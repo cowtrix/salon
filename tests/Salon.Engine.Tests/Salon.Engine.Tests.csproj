@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Salon.Engine\Salon.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
+    <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Approved\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\salon\.gitignore" Link="Fixtures\salon.gitignore" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

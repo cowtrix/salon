@@ -1,0 +1,245 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Salon.Engine;
+
+public sealed class GitException(string message) : Exception(message);
+
+internal sealed record ProcessResult(int ExitCode, string Output);
+
+internal static class Processes
+{
+    public static ProcessResult Run(
+        string fileName,
+        IEnumerable<string> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var info = NewStartInfo(fileName, workingDirectory);
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        {
+            info.Environment[key] = value;
+        }
+
+        return Run(info);
+    }
+
+    public static ProcessResult RunShell(string commandLine, string workingDirectory)
+    {
+        ProcessStartInfo info;
+        if (OperatingSystem.IsWindows())
+        {
+            info = NewStartInfo("cmd.exe", workingDirectory);
+            info.Arguments = $"/d /s /c \"{commandLine}\"";
+        }
+        else
+        {
+            info = NewStartInfo("/bin/sh", workingDirectory);
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add(commandLine);
+        }
+
+        return Run(info);
+    }
+
+    private static ProcessStartInfo NewStartInfo(string fileName, string workingDirectory)
+    {
+        var info = new ProcessStartInfo(fileName)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        // Inherited values would point git at some other repository or index.
+        foreach (var name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" })
+        {
+            info.Environment.Remove(name);
+        }
+
+        return info;
+    }
+
+    private static ProcessResult Run(ProcessStartInfo info)
+    {
+        using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
+        process.StandardInput.Close();
+        var stderr = process.StandardError.ReadToEndAsync();
+        var stdout = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        var error = stderr.GetAwaiter().GetResult();
+        return new ProcessResult(process.ExitCode, error.Length == 0 ? stdout : stdout + error);
+    }
+}
+
+/// <summary>
+/// A step's worktree. <see cref="GitDirectory"/> is recorded before the agent runs and used for every
+/// later git call, so nothing the agent writes into the worktree can redirect them.
+/// </summary>
+internal sealed record Worktree(string Path, string GitDirectory)
+{
+    public IReadOnlyDictionary<string, string> Environment { get; } = new Dictionary<string, string>
+    {
+        ["GIT_DIR"] = GitDirectory,
+        ["GIT_WORK_TREE"] = Path,
+        ["GIT_AUTHOR_NAME"] = Git.AuthorName,
+        ["GIT_AUTHOR_EMAIL"] = Git.AuthorEmail,
+        ["GIT_COMMITTER_NAME"] = Git.AuthorName,
+        ["GIT_COMMITTER_EMAIL"] = Git.AuthorEmail,
+    };
+}
+
+internal sealed class Git(string repositoryRoot)
+{
+    public const string AuthorName = "salon";
+    public const string AuthorEmail = "salon@localhost";
+    public const string CommitPrefix = "salon: ";
+
+    private const string NoCommit = "0000000000000000000000000000000000000000";
+
+    public string Root { get; } = repositoryRoot;
+
+    public static string FindRoot(string directory)
+    {
+        var result = Processes.Run("git", ["rev-parse", "--show-toplevel"], directory);
+        if (result.ExitCode != 0)
+        {
+            throw new GitException($"'{directory}' is not inside a git repository.");
+        }
+
+        return Path.GetFullPath(result.Output.Trim());
+    }
+
+    public string Head() => Run(Root, null, "rev-parse", "--verify", "HEAD^{commit}").Trim();
+
+    /// <summary>The branch checked out in the main checkout, or null when HEAD is detached.</summary>
+    public string? CheckedOutBranch()
+    {
+        var result = Processes.Run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], Root);
+        return result.ExitCode == 0 ? result.Output.Trim() : null;
+    }
+
+    public string ResolveBranch(string branch) => Run(Root, null, "rev-parse", "--verify", $"refs/heads/{branch}").Trim();
+
+    public bool BranchExists(string branch) =>
+        Processes.Run("git", ["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}"], Root).ExitCode == 0;
+
+    public void DeleteBranch(string branch, string expected) =>
+        Processes.Run("git", ["update-ref", "-d", $"refs/heads/{branch}", expected], Root);
+
+    public void CreateBranch(string branch, string commit) => Run(Root, null, "update-ref", $"refs/heads/{branch}", commit, NoCommit);
+
+    /// <summary>Fails if the branch is not at <paramref name="expected"/>: something other than salon moved it.</summary>
+    public void AdvanceBranch(string branch, string commit, string expected) =>
+        Run(Root, null, "update-ref", $"refs/heads/{branch}", commit, expected);
+
+    /// <summary>
+    /// Puts the branch back to where an interrupted attempt began. The branch may be there already,
+    /// or one commit ahead if the attempt was cut off between its commit and its step-finished event.
+    /// </summary>
+    public void RewindBranch(string branch, string commit)
+    {
+        var current = ResolveBranch(branch);
+        if (current == commit)
+        {
+            return;
+        }
+
+        var parents = Run(Root, null, "rev-list", "--parents", "--max-count=1", current).Trim().Split(' ');
+        var signature = Run(Root, null, "log", "--max-count=1", "--format=%an <%ae> %s", current).Trim();
+        if (parents.Length != 2 || parents[1] != commit || !signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal))
+        {
+            throw new GitException($"Branch '{branch}' was moved outside salon. It is at {current}; the run expects {commit} or its direct child.");
+        }
+
+        AdvanceBranch(branch, commit, current);
+    }
+
+    public Worktree AddWorktree(string path, string commit)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Run(Root, null, "worktree", "add", "--detach", path, commit);
+        var gitDirectory = Run(path, null, "rev-parse", "--absolute-git-dir").Trim();
+        return new Worktree(path, Path.GetFullPath(gitDirectory));
+    }
+
+    public void RemoveWorktree(string path)
+    {
+        Processes.Run("git", ["worktree", "remove", "--force", path], Root);
+        if (Directory.Exists(path))
+        {
+            DeleteDirectory(path);
+        }
+
+        Processes.Run("git", ["worktree", "prune"], Root);
+    }
+
+    public void RemoveWorktreesUnder(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            foreach (var path in Directory.GetDirectories(directory))
+            {
+                RemoveWorktree(path);
+            }
+
+            DeleteDirectory(directory);
+        }
+
+        Processes.Run("git", ["worktree", "prune"], Root);
+    }
+
+    /// <summary>Every changed, deleted and untracked file in the worktree, relative to its root.</summary>
+    public static IReadOnlyList<string> ChangedPaths(Worktree worktree)
+    {
+        var output = Run(worktree.Path, worktree.Environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames");
+        return output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => entry.Length > 3)
+            .Select(entry => entry[3..])
+            .ToList();
+    }
+
+    /// <summary>Commits everything in the worktree. Returns null when there is nothing to commit.</summary>
+    public static string? CommitAll(Worktree worktree, string message)
+    {
+        Run(worktree.Path, worktree.Environment, "add", "--all");
+        if (Processes.Run("git", ["diff", "--cached", "--quiet"], worktree.Path, worktree.Environment).ExitCode == 0)
+        {
+            return null;
+        }
+
+        Run(worktree.Path, worktree.Environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--message", message);
+        return Run(worktree.Path, worktree.Environment, "rev-parse", "HEAD").Trim();
+    }
+
+    private static string Run(string directory, IReadOnlyDictionary<string, string>? environment, params string[] arguments)
+    {
+        var result = Processes.Run("git", arguments, directory, environment);
+        if (result.ExitCode != 0)
+        {
+            throw new GitException($"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.Output.Trim()}");
+        }
+
+        return result.Output;
+    }
+
+    private static void DeleteDirectory(string path)
+    {
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(path, recursive: true);
+    }
+}

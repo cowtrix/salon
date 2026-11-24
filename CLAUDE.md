@@ -1,0 +1,58 @@
+# Salon
+
+Salon is an agent orchestrator. Given a task, it designs a workflow that fits it (one cheap
+agent, or plan / implement / test / review, or anything between), validates that workflow
+against fixed invariants, and runs it deterministically. A model designs the workflow; code
+validates and runs it.
+
+.NET, with a Blazor UI served by a local `salon` server. The first iteration runs on Claude
+Code only, reached through a provider adapter.
+
+## Where things are
+
+```
+docs/salon/design.md     the design: decisions, proposals, open points. Read before designing anything.
+docs/salon/plans/        active plans, <feature>_plan.md
+docs/salon/plans/done/   finished plans
+docs/salon/runs/         one folder per run; only summary.md is committed
+reports/, research_notes/  prior-art research behind the design
+agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
+```
+
+## Build and test
+
+```
+dotnet build                 warnings are errors
+dotnet test                  engine tests create throwaway git repositories under the temp directory
+dotnet run --project src/Salon.Cli -- validate direct
+```
+
+`nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
+
+## Process
+
+Salon is built with the process it implements (design.md section 14). Until the engine can run
+its own work, that process is followed by hand:
+
+- **Plan first.** Open a plan in `docs/salon/plans/` before anything multi-file, multi-concept
+  or multi-session. Steps are checkboxes that map to verifiable code state. Keep the plan
+  current as work lands.
+- **Independent verification.** A step is ticked only after a fresh-context, read-only agent on
+  a different model from the author has checked it against the code and given evidence. Unsure
+  means not done.
+- **Run the checks.** Build and test results come from running the commands. Never report a
+  result that was not observed.
+- **Write a run summary** for each unit of work at `docs/salon/runs/<yyyymmdd-hhmm>-<slug>/summary.md`,
+  including a Friction section on where the process helped or got in the way.
+- **The human commits and merges.** Do not commit unless asked.
+- **Commit messages** are short (under 100 words), a plain functional description of what
+  changed, with no agent credit or co-author lines.
+- When every required step of a plan is verified, move it to `plans/done/`.
+
+## Invariants of the codebase
+
+- `Salon.Core` does no I/O: no files, processes, network or clock reads.
+- `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
+  reached only through `Salon.Providers.Abstractions`.
+- Agents never write `docs/salon/salon.json`, `workflows/`, `roles/`, or anything under `runs/`.
+  Only the driver writes under `runs/`.

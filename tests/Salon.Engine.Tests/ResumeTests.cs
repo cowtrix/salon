@@ -1,0 +1,89 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class ResumeTests
+{
+    [Theory]
+    [InlineData("direct", nameof(DriverPoint.AfterStepStarted), "implement", 1)]
+    [InlineData("direct", nameof(DriverPoint.AfterProvider), "implement", 1)]
+    [InlineData("direct", nameof(DriverPoint.AfterCommit), "implement", 1)]
+    [InlineData("direct", nameof(DriverPoint.AfterStepStarted), "check", 1)]
+    [InlineData("direct", nameof(DriverPoint.AfterProvider), "review", 1)]
+    [InlineData("reviewed", nameof(DriverPoint.AfterStepStarted), "implement", 2)]
+    [InlineData("reviewed", nameof(DriverPoint.AfterProvider), "implement", 2)]
+    [InlineData("reviewed", nameof(DriverPoint.AfterCommit), "implement", 2)]
+    public async Task A_run_stopped_dead_resumes_to_the_same_result(string template, string point, string step, int attempt)
+    {
+        var workflow = Templates.Load(template);
+        var stopAt = Enum.Parse<DriverPoint>(point);
+        FakeScript NewScript() => template == "direct" ? Script(Passing) : Script(Failing, Passing);
+
+        using var reference = new TestRepo();
+        var expected = await reference.Driver(new FakeProvider(NewScript())).StartAsync(workflow, new RunOptions { RunId = "run" });
+
+        using var repo = new TestRepo();
+        var first = repo.Driver(new FakeProvider(NewScript()));
+        first.Probe = (p, s, a) => p == stopAt && s == step && a == attempt;
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(workflow, new RunOptions { RunId = "run" }));
+        Assert.Equal(stopAt == DriverPoint.AfterStepStarted ? 1 : 2, repo.WorktreeCount());
+
+        var provider = new FakeProvider(NewScript());
+        var resumed = await repo.Driver(provider).ResumeAsync("run");
+
+        var expectedState = RunState.Fold(reference.Events("run"));
+        var actualState = RunState.Fold(repo.Events("run"));
+        Assert.Equal(expected.Outcome, resumed.Outcome);
+        Assert.Equal(RunOutcome.AwaitingGate, resumed.Outcome);
+        Assert.Equal(reference.Tree(expected.RunBranch), repo.Tree(resumed.RunBranch));
+        Assert.Equal(expectedState.FinishedAttempts, actualState.FinishedAttempts);
+        Assert.Equal(expectedState.LoopCounts, actualState.LoopCounts);
+        Assert.Equal(attempt, provider.Requests.First(r => r.StepId == step || step == "check").Attempt);
+        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal("pass", repo.Show(resumed.RunBranch, "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task Resuming_after_the_commit_does_not_commit_twice()
+    {
+        using var repo = new TestRepo();
+        var first = repo.Driver(new FakeProvider(Script(Passing)));
+        first.Probe = (p, s, _) => p == DriverPoint.AfterCommit && s == "implement";
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Templates.Load("direct"), new RunOptions { RunId = "run" }));
+        var orphan = repo.Git("rev-parse", "salon/run");
+
+        await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("run");
+
+        Assert.Equal("1", repo.Git("rev-list", "--count", "main..salon/run"));
+        Assert.NotEqual(repo.Git("rev-parse", "main"), orphan);
+    }
+
+    [Fact]
+    public async Task Resuming_a_run_at_its_gate_changes_nothing()
+    {
+        using var repo = new TestRepo();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var run = await driver.StartAsync(Templates.Load("direct"), new RunOptions());
+        var before = repo.Events(run.RunId).Count;
+
+        var provider = new FakeProvider(Script(Passing));
+        var resumed = await repo.Driver(provider).ResumeAsync(run.RunId);
+
+        Assert.Equal(RunOutcome.AwaitingGate, resumed.Outcome);
+        Assert.Equal(before, repo.Events(run.RunId).Count);
+        Assert.Empty(provider.Requests);
+    }
+
+    [Fact]
+    public async Task An_unknown_run_is_refused()
+    {
+        using var repo = new TestRepo();
+
+        var e = await Assert.ThrowsAsync<SalonSetupException>(() => repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("nope"));
+
+        Assert.Equal(SetupError.RunNotFound, e.Error);
+    }
+}

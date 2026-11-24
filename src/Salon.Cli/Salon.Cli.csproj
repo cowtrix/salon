@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>salon</AssemblyName>
+    <RootNamespace>Salon.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
+    <ProjectReference Include="..\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,77 @@
+using System.Globalization;
+using System.Text;
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>Builds summary.md from the event log alone. The same log always gives the same text.</summary>
+public static class SummaryWriter
+{
+    public static string Write(IReadOnlyList<RunEvent> events)
+    {
+        var state = RunState.Fold(events);
+        var started = events.OfType<RunStarted>().FirstOrDefault();
+        var sb = new StringBuilder();
+
+        sb.Append("---\n");
+        sb.Append($"run: {state.RunId}\n");
+        sb.Append($"workflow: {state.WorkflowId}\n");
+        sb.Append($"outcome: {state.Outcome}\n");
+        sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");
+        sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
+        sb.Append($"branch: {state.RunBranch}\n");
+        sb.Append($"base: {started?.BaseCommit}\n");
+        sb.Append($"tokens: {state.TokensUsed}\n");
+        sb.Append($"budget: {state.Budget}\n");
+        sb.Append("---\n\n");
+        sb.Append($"# Run {state.RunId}\n\n");
+
+        sb.Append("## Steps\n\n");
+        sb.Append("| Step | Attempt | Model | Result | Tokens | Commit |\n|---|---|---|---|---|---|\n");
+        foreach (var finished in events.OfType<StepFinished>())
+        {
+            var model = events.OfType<StepStarted>().LastOrDefault(s => s.StepId == finished.StepId && s.Attempt == finished.Attempt)?.Model;
+            var tokens = events.OfType<UsageReported>()
+                .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
+                .Sum(u => u.InputTokens + u.OutputTokens);
+            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
+        }
+
+        Section(sb, "Checks", events.OfType<CheckResult>(),
+            c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}");
+        Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
+            v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
+        Section(sb, "Loops", events.OfType<LoopIteration>(),
+            l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
+        Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
+        Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => $"- stopped at {b.Used} of {b.Budget} tokens");
+        Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "rejected")}");
+
+        var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
+        Section(sb, "Files reported changed", files, f => $"- `{f}`");
+
+        return sb.ToString();
+    }
+
+    private static void Section<T>(StringBuilder sb, string title, IEnumerable<T> items, Func<T, string> line)
+    {
+        var lines = items.Select(line).ToList();
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append($"\n## {title}\n\n");
+        foreach (var l in lines)
+        {
+            sb.Append(l).Append('\n');
+        }
+    }
+
+    private static string Stamp(DateTimeOffset? at) =>
+        at?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
+
+    private static string Short(string? commit) => commit is null ? "" : commit[..Math.Min(8, commit.Length)];
+
+    private static string Cell(string text) => text.Replace("|", "\\|").ReplaceLineEndings(" ");
+}

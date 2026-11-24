@@ -1,0 +1,129 @@
+using System.Diagnostics;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>A throwaway git repository with a salon configuration and one commit.</summary>
+internal sealed class TestRepo : IDisposable
+{
+    public static readonly string PassingTest = OperatingSystem.IsWindows() ? "findstr /c:pass src\\ok.txt" : "grep -q pass src/ok.txt";
+    public static readonly string FailingCheck = OperatingSystem.IsWindows() ? "echo boom & exit /b 7" : "echo boom; exit 7";
+
+    public TestRepo(SalonConfig? config = null)
+    {
+        Root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(Root);
+        Git("init", "--quiet", "--initial-branch", "main");
+        Git("config", "user.name", "test");
+        Git("config", "user.email", "test@localhost");
+        Git("config", "core.autocrlf", "false");
+        Write("README.md", "readme\n");
+        Write("src/existing.txt", "existing\n");
+        WriteConfig(config ?? DefaultConfig);
+
+        Commit("initial");
+    }
+
+    public static SalonConfig DefaultConfig { get; } = new()
+    {
+        Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b", ["verifier"] = "model-c" },
+        Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = PassingTest },
+    };
+
+    public string Root { get; }
+
+    public string RunsDirectory => Path.Combine(Root, "docs", "salon", "runs");
+
+    public static FakeScript Script(params FakeAttempt[] implementAttempts) =>
+        new() { Steps = { ["implement"] = [.. implementAttempts] } };
+
+    public static FakeAttempt Writes(string path, string content, long tokens = 0) =>
+        new() { Files = { [path] = content }, InputTokens = tokens };
+
+    public static FakeAttempt Passing => Writes("src/ok.txt", "pass");
+
+    public static FakeAttempt Failing => Writes("src/ok.txt", "nope");
+
+    public Driver Driver(FakeProvider provider) => new(Root, provider);
+
+    public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
+
+    public void Write(string relative, string content)
+    {
+        var full = Path.Combine(Root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+    }
+
+    public void Commit(string message)
+    {
+        Git("add", "--all");
+        Git("commit", "--quiet", "--message", message);
+    }
+
+    public string Git(params string[] arguments)
+    {
+        var (exit, output) = TryGit(arguments);
+        return exit == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)}: {output}");
+    }
+
+    public (int ExitCode, string Output) TryGit(params string[] arguments)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(info)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, (output + error.Result).Trim());
+    }
+
+    public bool BranchHas(string branch, string path) => TryGit("cat-file", "-e", $"{branch}:{path}").ExitCode == 0;
+
+    public string Show(string branch, string path) => Git("show", $"{branch}:{path}");
+
+    public string Tree(string branch) => Git("rev-parse", $"{branch}^{{tree}}");
+
+    public int WorktreeCount() =>
+        Git("worktree", "list", "--porcelain").Split('\n').Count(l => l.StartsWith("worktree ", StringComparison.Ordinal));
+
+    public string[] SalonBranches() =>
+        Git("branch", "--list", "salon/*", "--format", "%(refname:short)").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    public string[] Status() =>
+        Git("status", "--porcelain", "--untracked-files=all").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    public IReadOnlyList<RunEvent> Events(string runId) =>
+        new EventStore(Path.Combine(RunsDirectory, runId, "events.jsonl")).ReadAll();
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+}

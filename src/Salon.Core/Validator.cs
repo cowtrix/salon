@@ -1,0 +1,170 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Core;
+
+public sealed record Violation(string Code, string? StepId, string Message);
+
+public static partial class Validator
+{
+    public const string UnverifiedAuthor = "SAL001";
+    public const string VerifierSharesModelLevel = "SAL002";
+    public const string ScopeOverlapsProtectedPath = "SAL003";
+    public const string VerifierCanWrite = "SAL004";
+    public const string NoCheckBeforeVerify = "SAL005";
+    public const string LoopWithoutLimit = "SAL006";
+    public const string NoFinalHumanGate = "SAL007";
+    public const string Structure = "SAL008";
+
+    /// <summary>
+    /// Structural violations are returned alone: the other rules assume references resolve.
+    /// </summary>
+    public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null)
+    {
+        protectedPaths ??= Policy.BuiltInProtectedPaths;
+
+        var structural = CheckStructure(workflow);
+        if (structural.Count > 0)
+        {
+            return structural;
+        }
+
+        var violations = new List<Violation>();
+        var steps = workflow.Steps;
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            switch (step.Kind)
+            {
+                case StepKind.Author:
+                    if (step.WriteScope.Count > 0 && !steps.Skip(i + 1).Any(s => s.Kind == StepKind.Verify && s.Verifies.Contains(step.Id)))
+                    {
+                        violations.Add(new(UnverifiedAuthor, step.Id,
+                            $"Author step '{step.Id}' changes files but no later Verify step verifies it."));
+                    }
+
+                    foreach (var scope in step.WriteScope)
+                    {
+                        var hit = protectedPaths.FirstOrDefault(p => Globs.Overlaps(scope, p));
+                        if (hit is not null)
+                        {
+                            violations.Add(new(ScopeOverlapsProtectedPath, step.Id,
+                                $"Write scope '{scope}' of step '{step.Id}' overlaps protected path '{hit}'."));
+                        }
+                    }
+
+                    break;
+
+                case StepKind.Verify:
+                    if (step.WriteScope.Count > 0)
+                    {
+                        violations.Add(new(VerifierCanWrite, step.Id, $"Verify step '{step.Id}' has a write scope."));
+                    }
+
+                    foreach (var authorId in step.Verifies)
+                    {
+                        var authorIndex = workflow.IndexOf(authorId);
+                        var author = steps[authorIndex];
+                        if (string.Equals(author.Model, step.Model, StringComparison.OrdinalIgnoreCase))
+                        {
+                            violations.Add(new(VerifierSharesModelLevel, step.Id,
+                                $"Verify step '{step.Id}' uses the same model level as '{authorId}', which it verifies."));
+                        }
+
+                        if (!steps.Skip(authorIndex + 1).Take(i - authorIndex - 1).Any(s => s.Kind == StepKind.Check))
+                        {
+                            violations.Add(new(NoCheckBeforeVerify, step.Id,
+                                $"No Check step runs between '{authorId}' and the Verify step '{step.Id}'."));
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        foreach (var loop in workflow.Loops.Where(l => l.Limit < 1))
+        {
+            violations.Add(new(LoopWithoutLimit, loop.From, $"The loop from '{loop.From}' has a limit below 1."));
+        }
+
+        if (steps.Count == 0 || steps[^1].Kind != StepKind.HumanGate)
+        {
+            violations.Add(new(NoFinalHumanGate, steps.Count == 0 ? null : steps[^1].Id, "The last step is not a HumanGate."));
+        }
+
+        return violations;
+    }
+
+    /// <summary>Ids become file names and branch names, so they are limited to characters safe in both.</summary>
+    public static bool IsValidId(string? id) => id is not null && id.Length <= 48 && IdPattern().IsMatch(id);
+
+    /// <summary>Longer than a workflow id, because a run id is a timestamp, a workflow id and a counter.</summary>
+    public static bool IsValidRunId(string? id) => id is not null && id.Length <= 80 && IdPattern().IsMatch(id);
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_-]*$")]
+    private static partial Regex IdPattern();
+
+    private static List<Violation> CheckStructure(Workflow workflow)
+    {
+        var violations = new List<Violation>();
+        var steps = workflow.Steps;
+
+        if (!IsValidId(workflow.Id))
+        {
+            violations.Add(new(Structure, null, $"Workflow id '{workflow.Id}' must be 1 to 48 letters, digits, '-' or '_'."));
+        }
+
+        foreach (var step in steps)
+        {
+            if (!IsValidId(step.Id))
+            {
+                violations.Add(new(Structure, step.Id, $"Step id '{step.Id}' must be 1 to 48 letters, digits, '-' or '_'."));
+            }
+
+            if (step.Kind == StepKind.Check && step.Checks.Count == 0)
+            {
+                violations.Add(new(Structure, step.Id, $"Check step '{step.Id}' names no checks."));
+            }
+        }
+
+        foreach (var duplicate in steps.GroupBy(s => s.Id).Where(g => g.Count() > 1))
+        {
+            violations.Add(new(Structure, duplicate.Key, $"Step id '{duplicate.Key}' is used more than once."));
+        }
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            var earlier = steps.Take(i).Select(s => s.Id).ToHashSet();
+            foreach (var reference in step.Verifies.Concat(step.Inputs).Where(r => !earlier.Contains(r)))
+            {
+                violations.Add(new(Structure, step.Id, $"Step '{step.Id}' refers to '{reference}', which is not an earlier step."));
+            }
+        }
+
+        foreach (var loop in workflow.Loops)
+        {
+            var from = workflow.IndexOf(loop.From);
+            var backTo = workflow.IndexOf(loop.BackTo);
+            if (from < 0 || backTo < 0)
+            {
+                violations.Add(new(Structure, loop.From, $"The loop from '{loop.From}' to '{loop.BackTo}' refers to a step that does not exist."));
+            }
+            else if (backTo >= from)
+            {
+                violations.Add(new(Structure, loop.From, $"The loop from '{loop.From}' does not go back to an earlier step."));
+            }
+            else if (steps[from].Kind == StepKind.HumanGate)
+            {
+                violations.Add(new(Structure, loop.From, $"The loop from '{loop.From}' starts at a HumanGate."));
+            }
+        }
+
+        foreach (var shared in workflow.Loops.GroupBy(l => l.From).Where(g => g.Count() > 1))
+        {
+            violations.Add(new(Structure, shared.Key, $"More than one loop starts at '{shared.Key}'."));
+        }
+
+        return violations;
+    }
+}

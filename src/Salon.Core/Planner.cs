@@ -1,0 +1,89 @@
+namespace Salon.Core;
+
+public abstract record DriverAction;
+
+/// <param name="RewindTo">Set when re-running an interrupted attempt: the run branch goes back to this commit first.</param>
+public sealed record RunStep(Step Step, int Attempt, string? RewindTo) : DriverAction;
+
+public sealed record OpenGate(Step Step) : DriverAction;
+
+public sealed record LoopBack(Loop Loop, int Count) : DriverAction;
+
+public sealed record Escalate(string StepId, string Reason) : DriverAction;
+
+public sealed record StopForBudget(long Used, long Budget) : DriverAction;
+
+public sealed record Finish(RunOutcome Outcome) : DriverAction;
+
+public sealed record WaitForGate(string StepId) : DriverAction;
+
+public sealed record Done : DriverAction;
+
+/// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
+public static class Planner
+{
+    public static DriverAction Next(RunState state, Workflow workflow)
+    {
+        if (state.Finished)
+        {
+            return new Done();
+        }
+
+        switch (state.Outcome)
+        {
+            case RunOutcome.AwaitingGate:
+                return new WaitForGate(state.CurrentStep!);
+            case RunOutcome.Escalated or RunOutcome.BudgetExceeded or RunOutcome.Rejected or RunOutcome.Approved:
+                return new Finish(state.Outcome);
+        }
+
+        switch (state.Phase)
+        {
+            case StepPhase.NotStarted:
+                return workflow.Steps.Count == 0 ? new Finish(RunOutcome.Approved) : Start(workflow.Steps[0], state);
+
+            case StepPhase.Ready:
+                return Start(workflow.FindStep(state.CurrentStep!)!, state);
+
+            case StepPhase.InProgress:
+                var interrupted = workflow.FindStep(state.CurrentStep!)!;
+                return OverBudget(interrupted, state)
+                    ? new StopForBudget(state.TokensUsed, state.Budget)
+                    : new RunStep(interrupted, state.CurrentAttempt, state.CurrentBaseCommit);
+
+            case StepPhase.Succeeded:
+                var index = workflow.IndexOf(state.CurrentStep!) + 1;
+                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(RunOutcome.Approved);
+
+            default:
+                var loop = workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
+                var used = loop is null ? 0 : state.LoopCounts.GetValueOrDefault(loop.From);
+                if (loop is not null && used < loop.Limit)
+                {
+                    return new LoopBack(loop, used + 1);
+                }
+
+                return new Escalate(state.CurrentStep!, loop is null
+                    ? $"Step '{state.CurrentStep}' failed and has no loop."
+                    : $"Step '{state.CurrentStep}' failed and its loop limit of {loop.Limit} is used up.");
+        }
+    }
+
+    private static bool OverBudget(Step step, RunState state) =>
+        step.RunsOnProvider && state.Budget > 0 && state.TokensUsed >= state.Budget;
+
+    private static DriverAction Start(Step step, RunState state)
+    {
+        if (step.Kind == StepKind.HumanGate)
+        {
+            return new OpenGate(step);
+        }
+
+        if (OverBudget(step, state))
+        {
+            return new StopForBudget(state.TokensUsed, state.Budget);
+        }
+
+        return new RunStep(step, state.FinishedAttempts.GetValueOrDefault(step.Id) + 1, RewindTo: null);
+    }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "reviewed",
+  "steps": [
+    {
+      "id": "implement",
+      "kind": "Author",
+      "role": "Implement the task.",
+      "model": "strong",
+      "writeScope": [
+        "src/**",
+        "tests/**"
+      ]
+    },
+    {
+      "id": "check",
+      "kind": "Check",
+      "checks": [
+        "build",
+        "test"
+      ]
+    },
+    {
+      "id": "review",
+      "kind": "Verify",
+      "role": "Review the change against the task. Succeed only if it is correct and complete.",
+      "model": "verifier",
+      "inputs": [
+        "implement"
+      ],
+      "verifies": [
+        "implement"
+      ]
+    },
+    {
+      "id": "approve",
+      "kind": "HumanGate"
+    }
+  ],
+  "loops": [
+    {
+      "from": "check",
+      "backTo": "implement",
+      "limit": 2
+    },
+    {
+      "from": "review",
+      "backTo": "implement",
+      "limit": 2
+    }
+  ]
+}

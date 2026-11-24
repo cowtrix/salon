@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Salon.Cli/Salon.Cli.csproj" />
+    <Project Path="src/Salon.Core/Salon.Core.csproj" />
+    <Project Path="src/Salon.Engine/Salon.Engine.csproj" />
+    <Project Path="src/Salon.Providers.Abstractions/Salon.Providers.Abstractions.csproj" />
+    <Project Path="src/Salon.Providers.Fake/Salon.Providers.Fake.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Salon.Core.Tests/Salon.Core.Tests.csproj" />
+    <Project Path="tests/Salon.Engine.Tests/Salon.Engine.Tests.csproj" />
+  </Folder>
+</Solution>
