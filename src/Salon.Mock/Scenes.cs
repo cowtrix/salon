@@ -82,6 +82,7 @@ public static class Scenes
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
+        (new("questions", "threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
@@ -204,6 +205,68 @@ public static class Scenes
             world.SetState(desk, NodeState.Waiting, "Idle.");
         });
         world.At(TimeSpan.FromSeconds(6), () => world.Play(task));
+    }
+
+    private static void Questions(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching one task.");
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
+        var agent = world.StepNode(task, "implement");
+        world.MayTalkTo(agent);
+
+        world.Say(agent, "implement", "The importer reads the file; I am on its error path now.");
+        world.Ask(agent, "implement", "When a row of the import is bad, should the import skip it or stop?", "Some rows have a date that cannot be read. A skipped row is lost quietly; a stop leaves the rest unread.", "the importer's error path");
+        var settled = world.Ask(agent, "implement", "Is the export's column order part of the public contract?", "A test pins the order, and nothing else says why.", "the export's tests");
+        world.Reply(agent, settled, "you", "Yes: other tools read it by position.", mine: true);
+        world.Reply(agent, settled, "implement", "Understood. I will keep the order and say so in the test.");
+        world.Settle(agent, settled);
+        world.Offer(
+            agent,
+            "implement",
+            "How should a retried charge be stored?",
+            [
+                new("one-row", "One row, updated", "A retry changes the row it retries", "Cheap: a migration back"),
+                new("row-per-try", "A row for each try", "Every attempt is kept, and the latest is the one that counts", "A migration and a backfill"),
+                new("event-log", "An event log", "The state is folded from what happened", "Costly: the readers change too"),
+            ],
+            "row-per-try",
+            "Support asks which attempt failed, and only this keeps the answer.",
+            "",
+            proceedsMeanwhile: true);
+
+        world.Say(desk, "you", "What is the state of the charge work?", mine: true);
+        world.Say(desk, "Desk", "One task is under way on it, and it has two questions for you.");
+        var taken = world.Offer(
+            desk,
+            "Desk",
+            "Where should the new report be written?",
+            [
+                new("docs", "docs/reports", "It is found with the other reports", "A move"),
+                new("out", "out/", "It is kept out of the repository", "A move and a change to the ignore list"),
+            ],
+            "docs",
+            "Every report so far lives there.",
+            "A report in the wrong place is lost to the one who looks for it.",
+            proceedsMeanwhile: false);
+        world.Take(desk, taken, "docs", "you");
+        var settledChoice = world.Offer(
+            desk,
+            "Desk",
+            "Should the nightly index run before or after the backup?",
+            [
+                new("before", "Before", "The backup holds a fresh index", "A schedule change"),
+                new("after", "After", "The backup is not slowed by it", "A schedule change"),
+            ],
+            null,
+            "",
+            "A stale index would make the morning's search wrong.",
+            proceedsMeanwhile: false);
+        world.Take(desk, settledChoice, "before", "you");
+        world.Raise(desk, "Desk", "estimate", [new("task", "Make the export resumable"), new("size", "about two hours")]);
+
+        world.Play(task);
+        world.At(TimeSpan.FromSeconds(4), () => world.Ask(agent, "implement", "May the importer write its rejects to a file in the repository?", "A rejects file would let the person fix the rows by hand.", "the importer's output"));
     }
 
     private static void SixtyFinished(MockWorld world)

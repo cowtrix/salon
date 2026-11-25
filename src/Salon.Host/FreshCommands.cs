@@ -19,6 +19,8 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed) : 
 
     public Task<CommandOutcome> SendAsync(string nodeId, string text) => inner.SendAsync(nodeId, text);
 
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => inner.AnswerAsync(nodeId, itemId, option, text);
+
     private CommandOutcome Refreshed(CommandOutcome outcome)
     {
         feed.Refresh();

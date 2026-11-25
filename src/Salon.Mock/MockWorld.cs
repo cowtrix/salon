@@ -27,7 +27,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     private readonly Dictionary<string, string> _doing = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<WorldMessage>> _said = [];
+    private readonly Dictionary<string, List<ConversationItem>> _said = [];
     private readonly List<Timed> _timeline = [];
     private readonly SortedSet<string> _folders = new(StringComparer.Ordinal) { "/", "/home", Home, Projects, $"{Home}/documents", $"{Home}/documents/notes", $"{Projects}/orchard", $"{Projects}/scratch" };
     private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
@@ -150,7 +150,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     {
         lock (_gate)
         {
-            return World.Find(nodeId) is { Kind: NodeKind.Board } ? new BoardDetail([.. _said.GetValueOrDefault(nodeId) ?? []]) : null;
+            return World.Find(nodeId) is { Kind: NodeKind.Board } ? new BoardDetail([.. (_said.GetValueOrDefault(nodeId) ?? []).Where(i => i.Message is not null).Select(i => i.Message!)]) : null;
         }
     }
 
@@ -158,7 +158,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     {
         lock (_gate)
         {
-            return _said.TryGetValue(id, out var said) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. said])
+            return _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
                 : _talkable.Contains(id) ? new Conversation([])
                 : null;
         }
@@ -222,6 +222,67 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
         _repositories.RemoveAll(r => r.Key == repository) > 0
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed."));
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Do(() =>
+    {
+        if (!_talkable.Contains(nodeId) || World.Find(nodeId) is null)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        var items = _said.GetValueOrDefault(nodeId) ?? [];
+        var at = items.FindIndex(i => i.Id == itemId);
+        if (at < 0)
+        {
+            return new CommandOutcome(false, "There is nothing here with that id.");
+        }
+
+        if (items[at].Widget is not { Open: true } widget)
+        {
+            return new CommandOutcome(false, "That is not waiting for an answer.");
+        }
+
+        var said = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (option is null && said is null)
+        {
+            return new CommandOutcome(false, "Choose an option or say something.");
+        }
+
+        if (option is not null && said is not null)
+        {
+            return new CommandOutcome(false, "Choose an option or say something, not both.");
+        }
+
+        switch (widget)
+        {
+            case AskWidget when option is not null:
+                return new CommandOutcome(false, "A question is answered with words.");
+            case ChooseWidget choose when option is not null:
+                if (choose.Options.All(o => o.Id != option))
+                {
+                    return new CommandOutcome(false, "That is not one of the options.");
+                }
+
+                items[at] = items[at] with { Widget = choose with { State = ChooseState.Chosen, Taken = option, TakenBy = "you" } };
+                return new CommandOutcome(true, "");
+            case ChooseWidget choose:
+                var offered = string.Join("; ", choose.Options.Select(o => $"{o.Label}: {o.LeadsTo}"));
+                items[at] = items[at] with { Widget = new AskWidget(choose.From, choose.At, choose.Fork, $"Offered: {offered}", "", AskState.Open, []) };
+                break;
+        }
+
+        Reply(nodeId, itemId, "you", said!, mine: true);
+        var agent = ((AskWidget)items[at].Widget!).From;
+        At(_elapsed + BeatLength, () =>
+        {
+            if (_said[nodeId].Find(i => i.Id == itemId)?.Widget is AskWidget { Open: true })
+            {
+                Reply(nodeId, itemId, agent, "Thanks, that settles it. This agent is made up.");
+                Settle(nodeId, itemId);
+            }
+        });
+        return new CommandOutcome(true, "");
+    });
 
     public Task<CommandOutcome> SendAsync(string nodeId, string text) => Do(() =>
     {
@@ -348,14 +409,58 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false)
+    internal void Say(string id, string from, string text, bool mine = false) =>
+        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine), null);
+
+    /// <summary>A thread an agent opens in the conversation with the id given. Returns the item's id.</summary>
+    internal string Ask(string conversationId, string from, string question, string background, string blocks) =>
+        Raise(conversationId, new AskWidget(from, Now, question, background, blocks, AskState.Open, []));
+
+    /// <summary>Choices an agent offers in the conversation with the id given. Returns the item's id.</summary>
+    internal string Offer(string conversationId, string from, string fork, IReadOnlyList<ChoiceOption> options, string? elevated, string why, string stake, bool proceedsMeanwhile) =>
+        Raise(conversationId, new ChooseWidget(from, Now, fork, options, elevated, why, stake, proceedsMeanwhile, ChooseState.Open, null, null));
+
+    /// <summary>A call to a tool the page does not know. Returns the item's id.</summary>
+    internal string Raise(string conversationId, string from, string tool, IReadOnlyList<KeyValuePair<string, string>> arguments) =>
+        Raise(conversationId, new OtherWidget(tool, from, Now, arguments));
+
+    /// <summary>A reply inside the thread <paramref name="itemId"/>.</summary>
+    internal void Reply(string conversationId, string itemId, string from, string text, bool mine = false) =>
+        Change(conversationId, itemId, w => w is AskWidget ask ? ask with { Replies = [.. ask.Replies, new WorldMessage(from, text, Now, mine)] } : w);
+
+    /// <summary>Marks the thread <paramref name="itemId"/> answered.</summary>
+    internal void Settle(string conversationId, string itemId) =>
+        Change(conversationId, itemId, w => w is AskWidget ask ? ask with { State = AskState.Answered } : w);
+
+    /// <summary>Marks the choices <paramref name="itemId"/> taken, by <paramref name="by"/>, with the option given.</summary>
+    internal void Take(string conversationId, string itemId, string option, string by) =>
+        Change(conversationId, itemId, w => w is ChooseWidget choose ? choose with { State = ChooseState.Chosen, Taken = option, TakenBy = by } : w);
+
+    private List<ConversationItem> Items(string id)
     {
-        if (!_said.TryGetValue(id, out var said))
+        if (!_said.TryGetValue(id, out var items))
         {
-            _said[id] = said = [];
+            _said[id] = items = [];
         }
 
-        said.Add(new WorldMessage(from, text, Now, mine));
+        return items;
+    }
+
+    private string Raise(string conversationId, Widget widget)
+    {
+        var id = $"w{Items(conversationId).Count + 1}";
+        Append(conversationId, id, null, widget);
+        return id;
+    }
+
+    private void Append(string conversationId, string id, WorldMessage? message, Widget? widget) =>
+        Items(conversationId).Add(new ConversationItem(id, message, widget));
+
+    private void Change(string conversationId, string itemId, Func<Widget, Widget> change)
+    {
+        var items = Items(conversationId);
+        var at = items.FindIndex(i => i.Id == itemId && i.Widget is not null);
+        items[at] = items[at] with { Widget = change(items[at].Widget!) };
     }
 
     internal void At(TimeSpan at, Action change) => _timeline.Add(new Timed
@@ -398,6 +503,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
             .. _extras.Where(n => listed.Contains(n.Repository!)),
         ];
         var world = new WorldView(nodes, [.. mapped.Links, .. _links]);
+        var waiting = _said.Where(c => _talkable.Contains(c.Key) && c.Value.Any(i => i.Widget is { Open: true })).Select(c => c.Key).ToHashSet();
+        if (waiting.Count > 0)
+        {
+            var tasksAsking = nodes.Where(n => waiting.Contains(n.Id) && n.TaskId is not null).Select(n => WorldView.TaskNodeId(n.Repository!, n.TaskId!)).ToHashSet();
+            nodes = [.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? n with { WaitsOnHuman = true } : n)];
+        }
+
         _shown = new Shown([.. _repositories], tasks, new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
     }
 

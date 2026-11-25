@@ -2,7 +2,9 @@
 @inject IWorldFeed World
 
 @{
-    var said = Board ? World.Board(Id)?.Messages : World.Conversation(Id)?.Messages;
+    IReadOnlyList<ConversationItem>? said = Board
+        ? World.Board(Id)?.Messages.Select((m, n) => new ConversationItem($"m{n + 1}", m)).ToList()
+        : World.Conversation(Id)?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
 }
 
@@ -12,12 +14,22 @@
         @if (said is { Count: > 0 })
         {
             <ol class="said">
-                @foreach (var message in said)
+                @foreach (var item in said)
                 {
-                    <li class="@(message.Mine ? "mine" : "")">
-                        <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
-                        <p>@message.Text</p>
-                    </li>
+                    @if (item.Message is { } message)
+                    {
+                        <li class="@(message.Mine ? "mine" : "")">
+                            <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
+                            <p>@message.Text</p>
+                        </li>
+                    }
+                    else if (item.Widget is { } widget)
+                    {
+                        <li class="widget" data-item="@item.Id">
+                            <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+                            <p><span class="tool">@widget.Tool</span> @Summary(widget)</p>
+                        </li>
+                    }
                 }
             </ol>
         }
@@ -58,6 +70,13 @@
 
     [Parameter]
     public ITaskCommands? Commands { get; set; }
+
+    private static string Summary(Widget widget) => widget switch
+    {
+        AskWidget ask => ask.Question,
+        ChooseWidget choose => choose.Fork,
+        _ => widget.Tool,
+    };
 
     private async Task SendAsync()
     {

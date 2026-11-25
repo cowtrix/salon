@@ -5,8 +5,83 @@ namespace Salon.UI;
 /// <summary>One thing said. <see cref="Mine"/> marks what the person at the page said.</summary>
 public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false);
 
-/// <summary>Everything said between the person and one node, or between the two ends of a link, oldest first.</summary>
-public sealed record Conversation(IReadOnlyList<WorldMessage> Messages);
+/// <summary>The names of salon's conversation tools, by which a page chooses how to draw a <see cref="Widget"/>.</summary>
+public static class Widgets
+{
+    public const string Ask = "ask";
+    public const string Choose = "choose";
+}
+
+/// <summary>
+/// The record of one call an agent made to one of salon's conversation tools, drawn by the tool's name.
+/// <see cref="Open"/> is true while the call waits on the human.
+/// </summary>
+public abstract record Widget(string Tool, string From, DateTimeOffset At)
+{
+    public abstract bool Open { get; }
+}
+
+public enum AskState { Open, Answered, Withdrawn }
+
+/// <summary>
+/// A thread: one question an agent asked, with what it blocks. Its <see cref="Replies"/> are inside it and are
+/// not in the main run of the conversation.
+/// </summary>
+public sealed record AskWidget(
+    string From,
+    DateTimeOffset At,
+    string Question,
+    string Background,
+    string Blocks,
+    AskState State,
+    IReadOnlyList<WorldMessage> Replies) : Widget(Widgets.Ask, From, At)
+{
+    public override bool Open => State == AskState.Open;
+}
+
+/// <summary>One of the ways a fork may be taken: what it leads to and what it costs to undo.</summary>
+public sealed record ChoiceOption(string Id, string Label, string LeadsTo, string CostToUndo);
+
+public enum ChooseState { Open, Chosen, TurnedIntoQuestion }
+
+/// <summary>
+/// Choices: a fork with a closed list of options. <see cref="Elevated"/> and <see cref="Taken"/> are ids of options;
+/// <see cref="TakenBy"/> says who took it.
+/// </summary>
+public sealed record ChooseWidget(
+    string From,
+    DateTimeOffset At,
+    string Fork,
+    IReadOnlyList<ChoiceOption> Options,
+    string? Elevated,
+    string Why,
+    string Stake,
+    bool ProceedsMeanwhile,
+    ChooseState State,
+    string? Taken,
+    string? TakenBy) : Widget(Widgets.Choose, From, At)
+{
+    public override bool Open => State == ChooseState.Open;
+}
+
+/// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>
+public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IReadOnlyList<KeyValuePair<string, string>> Arguments) : Widget(Tool, From, At)
+{
+    public override bool Open => false;
+}
+
+/// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
+public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null);
+
+/// <summary>Everything said or raised between the person and one node, or between the two ends of a link, oldest first.</summary>
+public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
+{
+    /// <summary>The messages of the main run, in order.</summary>
+    public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];
+
+    /// <summary>The items whose widget waits on the human.</summary>
+    public IEnumerable<ConversationItem> OpenWidgets => Items.Where(i => i.Widget is { Open: true });
+}
 
 public sealed record DeskDetail(string Doing);
 

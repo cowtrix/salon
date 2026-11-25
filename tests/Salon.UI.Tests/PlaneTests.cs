@@ -139,7 +139,7 @@ public sealed class TalkativeFeed(IWorldFeed inner) : IWorldFeed
 
     public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
 
-    public Conversation? Conversation(string id) => new([new WorldMessage("someone", "hello", DateTimeOffset.UnixEpoch)]);
+    public Conversation? Conversation(string id) => new([new ConversationItem("m1", new WorldMessage("someone", "hello", DateTimeOffset.UnixEpoch))]);
 
     public event Action? Changed
     {

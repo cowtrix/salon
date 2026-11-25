@@ -25,12 +25,12 @@ public class MockTests
         foreach (var node in world.World.Nodes)
         {
             text.AppendLine($"{node}");
-            text.AppendLine($"  {world.Desk(node.Id)} {Said(world.Board(node.Id)?.Messages)} {Said(world.Conversation(node.Id)?.Messages)}");
+            text.AppendLine($"  {world.Desk(node.Id)} {Said(world.Board(node.Id)?.Messages)} {Items(world.Conversation(node.Id))}");
         }
 
         foreach (var link in world.World.Links)
         {
-            text.AppendLine($"{link} {Said(world.Conversation(link.Id)?.Messages)}");
+            text.AppendLine($"{link} {Items(world.Conversation(link.Id))}");
         }
 
         foreach (var task in world.Tasks)
@@ -45,6 +45,18 @@ public class MockTests
         return text.ToString();
 
         static string Said(IReadOnlyList<WorldMessage>? messages) => messages is null ? "-" : string.Join('|', messages);
+
+        static string Items(Conversation? conversation) => conversation is null
+            ? "-"
+            : string.Join('|', conversation.Items.Select(i => $"{i.Id}={(i.Message is { } m ? m.ToString() : Described(i.Widget!))}"));
+
+        static string Described(Widget widget) => widget switch
+        {
+            AskWidget a => $"{a.Tool}/{a.From}/{a.At:o}/{a.State}/{a.Question}/{a.Background}/{a.Blocks}/[{string.Join('|', a.Replies)}]",
+            ChooseWidget c => $"{c.Tool}/{c.From}/{c.At:o}/{c.State}/{c.Fork}/[{string.Join('|', c.Options)}]/{c.Elevated}/{c.Why}/{c.Stake}/{c.ProceedsMeanwhile}/{c.Taken}/{c.TakenBy}",
+            OtherWidget o => $"{o.Tool}/{o.From}/{o.At:o}/[{string.Join('|', o.Arguments)}]",
+            _ => widget.ToString()!,
+        };
     }
 
     [Fact]
@@ -57,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "review-loop", "swarm", "three-repositories", "concept", "sixty-finished", "thirty-live", "fifty-live"],
+            ["quiet-task", "review-loop", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }
@@ -90,7 +102,8 @@ public class MockTests
         {
             var shown = world.World.Find(node.Id);
             Assert.NotNull(shown);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo }, shown);
+            Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
@@ -435,6 +448,263 @@ public class MockTests
 
         Assert.False((await world.SendAsync("demo/@desk", "   ")).Done);
         Assert.Equal(before, Picture(world));
+    }
+
+    private static string TalkingAgent(MockWorld world) => world.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
+
+    private static IReadOnlyList<ConversationItem> Items(MockWorld world, string id) => world.Conversation(id)!.Items;
+
+    private static T WidgetOf<T>(MockWorld world, string id, string item) where T : Widget =>
+        Assert.IsType<T>(Items(world, id).Single(i => i.Id == item).Widget);
+
+    private static WorldNode Node(MockWorld world, string id) => world.World.Find(id)!;
+
+    [Fact]
+    public void The_questions_scene_holds_threads_and_choices_in_the_conversations_of_an_agent_and_the_desk()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+
+        Assert.Equal(["m1", "w2", "w3", "w4"], Items(world, agent).Select(i => i.Id));
+        Assert.Equal("implement", Items(world, agent)[0].Message!.From);
+        var open = WidgetOf<AskWidget>(world, agent, "w2");
+        Assert.Equal((AskState.Open, "implement", "the importer's error path", Widgets.Ask), (open.State, open.From, open.Blocks, open.Tool));
+        Assert.Contains("skip it or stop", open.Question);
+        Assert.NotEmpty(open.Background);
+        Assert.Empty(open.Replies);
+        var answered = WidgetOf<AskWidget>(world, agent, "w3");
+        Assert.Equal(AskState.Answered, answered.State);
+        Assert.Equal([("you", true), ("implement", false)], answered.Replies.Select(r => (r.From, r.Mine)));
+        var choices = WidgetOf<ChooseWidget>(world, agent, "w4");
+        Assert.Equal((ChooseState.Open, "row-per-try", "", true, null, null), (choices.State, choices.Elevated, choices.Stake, choices.ProceedsMeanwhile, choices.Taken, choices.TakenBy));
+        Assert.Equal(["one-row", "row-per-try", "event-log"], choices.Options.Select(o => o.Id));
+        Assert.NotEmpty(choices.Why);
+        Assert.All(choices.Options, o => Assert.All([o.Label, o.LeadsTo, o.CostToUndo], text => Assert.NotEmpty(text)));
+
+        var desk = "demo/@desk";
+        Assert.Equal(["m1", "m2", "w3", "w4", "w5"], Items(world, desk).Select(i => i.Id));
+        Assert.Equal([("you", true), ("Desk", false)], Items(world, desk).Take(2).Select(i => (i.Message!.From, i.Message.Mine)));
+        Assert.All(["w3", "w4"], id =>
+        {
+            var made = WidgetOf<ChooseWidget>(world, desk, id);
+            Assert.Equal((ChooseState.Chosen, "you", false), (made.State, made.TakenBy, made.Open));
+            Assert.Contains(made.Options, o => o.Id == made.Taken);
+            Assert.NotEmpty(made.Stake);
+        });
+        var other = WidgetOf<OtherWidget>(world, desk, "w5");
+        Assert.Equal(("estimate", false, 2), (other.Tool, other.Open, other.Arguments.Count));
+        Assert.Equal(["w2", "w4"], world.Conversation(agent)!.OpenWidgets.Select(i => i.Id));
+        Assert.Empty(world.Conversation(desk)!.OpenWidgets);
+    }
+
+    [Fact]
+    public void In_the_questions_scene_a_new_thread_arrives_at_four_seconds()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        world.Advance(Clock);
+        world.Advance(Clock.AddSeconds(3.9));
+        var changes = 0;
+        world.Changed += () => changes++;
+        Assert.Equal(4, Items(world, agent).Count);
+
+        world.Advance(Clock.AddSeconds(4));
+
+        Assert.True(changes > 0);
+        Assert.Equal(5, Items(world, agent).Count);
+        var arrived = WidgetOf<AskWidget>(world, agent, "w5");
+        Assert.Equal((AskState.Open, "implement", MockWorld.Start.AddSeconds(4)), (arrived.State, arrived.From, arrived.At));
+        Assert.Equal(["w2", "w4", "w5"], world.Conversation(agent)!.OpenWidgets.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Words_in_an_open_thread_are_kept_in_it_and_the_agent_answers_two_seconds_later()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        world.Advance(Clock);
+        var changes = 0;
+        world.Changed += () => changes++;
+        var messages = world.Conversation(agent)!.Messages;
+
+        var outcome = await world.AnswerAsync(agent, "w2", null, "  Skip it and log it  ");
+
+        Assert.True(outcome.Done);
+        Assert.Equal(1, changes);
+        var thread = WidgetOf<AskWidget>(world, agent, "w2");
+        Assert.Equal(AskState.Open, thread.State);
+        var mine = Assert.Single(thread.Replies);
+        Assert.Equal(("you", "Skip it and log it", true, MockWorld.Start), (mine.From, mine.Text, mine.Mine, mine.At));
+        Assert.Equal(messages, world.Conversation(agent)!.Messages);
+
+        world.Advance(Clock.AddSeconds(1.9));
+        thread = WidgetOf<AskWidget>(world, agent, "w2");
+        Assert.Equal((AskState.Open, 1), (thread.State, thread.Replies.Count));
+
+        world.Advance(Clock.AddSeconds(2));
+        thread = WidgetOf<AskWidget>(world, agent, "w2");
+        Assert.Equal(AskState.Answered, thread.State);
+        Assert.Equal(2, thread.Replies.Count);
+        Assert.Equal(("implement", "Thanks, that settles it. This agent is made up.", false, MockWorld.Start.AddSeconds(2)), (thread.Replies[1].From, thread.Replies[1].Text, thread.Replies[1].Mine, thread.Replies[1].At));
+        Assert.True(changes > 1);
+        Assert.False((await world.AnswerAsync(agent, "w2", null, "More")).Done);
+    }
+
+    [Fact]
+    public async Task Taking_an_option_marks_the_choices_chosen_by_you_and_nothing_else_changes()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        world.Advance(Clock);
+        var changes = 0;
+        world.Changed += () => changes++;
+        var others = Items(world, agent).Where(i => i.Id != "w4").ToList();
+
+        var outcome = await world.AnswerAsync(agent, "w4", "event-log", null);
+
+        Assert.True(outcome.Done);
+        Assert.Equal(1, changes);
+        var choices = WidgetOf<ChooseWidget>(world, agent, "w4");
+        Assert.Equal((ChooseState.Chosen, "event-log", "you", false), (choices.State, choices.Taken, choices.TakenBy, choices.Open));
+        Assert.Equal(others, Items(world, agent).Where(i => i.Id != "w4"));
+        Assert.Equal(["w2"], world.Conversation(agent)!.OpenWidgets.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Words_in_place_of_an_option_turn_the_choices_into_a_thread_in_the_same_place()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        world.Advance(Clock);
+        world.Ask(agent, "implement", "Something after the choices?", "", "");
+        var before = WidgetOf<ChooseWidget>(world, agent, "w4");
+        var ids = Items(world, agent).Select(i => i.Id).ToList();
+        var changes = 0;
+        world.Changed += () => changes++;
+
+        var outcome = await world.AnswerAsync(agent, "w4", null, "None of these: keep both tables.");
+
+        Assert.True(outcome.Done);
+        Assert.Equal(1, changes);
+        Assert.Equal(ids, Items(world, agent).Select(i => i.Id));
+        var thread = WidgetOf<AskWidget>(world, agent, "w4");
+        Assert.Equal((before.From, before.At, before.Fork, "", AskState.Open), (thread.From, thread.At, thread.Question, thread.Blocks, thread.State));
+        Assert.All(before.Options, o => Assert.Contains(o.Label, thread.Background));
+        var mine = Assert.Single(thread.Replies);
+        Assert.Equal(("you", "None of these: keep both tables.", true), (mine.From, mine.Text, mine.Mine));
+
+        world.Advance(Clock.AddSeconds(2));
+        thread = WidgetOf<AskWidget>(world, agent, "w4");
+        Assert.Equal((AskState.Answered, 2), (thread.State, thread.Replies.Count));
+    }
+
+    [Fact]
+    public async Task An_answer_that_cannot_be_taken_is_refused_changes_nothing_and_raises_nothing()
+    {
+        var world = Load("questions");
+        var twin = Load("questions");
+        var agent = TalkingAgent(world);
+        var task = world.World.Nodes.First(n => n.Kind == NodeKind.Task).Id;
+        var gate = world.World.Nodes.First(n => n.Kind == NodeKind.Gate).Id;
+        world.Advance(Clock);
+        twin.Advance(Clock);
+        var changes = 0;
+        world.Changed += () => changes++;
+        (string Node, string Item, string? Option, string? Text)[] refused =
+        [
+            (task, "w2", null, "Hello"),
+            (gate, "w2", null, "Hello"),
+            ("demo", "w2", null, "Hello"),
+            ("demo/no-such", "w2", null, "Hello"),
+            (agent, "w99", null, "Hello"),
+            (agent, "m1", null, "Hello"),
+            (agent, "w3", null, "Hello"),
+            ("demo/@desk", "w3", "docs", null),
+            ("demo/@desk", "w5", null, "Hello"),
+            (agent, "w2", "one-row", null),
+            (agent, "w4", "no-such-option", null),
+            (agent, "w4", null, null),
+            (agent, "w4", null, "   "),
+            (agent, "w2", null, null),
+            (agent, "w4", "one-row", "and also words"),
+        ];
+
+        foreach (var (node, item, option, text) in refused)
+        {
+            var outcome = await world.AnswerAsync(node, item, option, text);
+            Assert.False(outcome.Done, $"{node} {item} {option} {text}");
+            Assert.NotEmpty(outcome.Message);
+        }
+
+        Assert.Equal(0, changes);
+        Assert.Equal(Picture(twin), Picture(world));
+        world.Advance(Clock.AddSeconds(30));
+        twin.Advance(Clock.AddSeconds(30));
+        Assert.Equal(Picture(twin), Picture(world));
+    }
+
+    [Fact]
+    public async Task A_widget_held_by_something_that_may_not_be_talked_to_is_not_answered_and_makes_nothing_wait()
+    {
+        var world = Load("questions");
+        var gate = world.World.Nodes.First(n => n.Kind == NodeKind.Gate).Id;
+        var item = world.Ask(gate, "someone", "Why?", "", "");
+        world.Show();
+        var before = Picture(world);
+        var changes = 0;
+        world.Changed += () => changes++;
+
+        var outcome = await world.AnswerAsync(gate, item, null, "Because.");
+
+        Assert.False(outcome.Done);
+        Assert.Equal((0, before), (changes, Picture(world)));
+        Assert.False(Node(world, gate).WaitsOnHuman);
+    }
+
+    [Fact]
+    public async Task A_node_with_an_open_widget_waits_on_you_and_so_does_the_task_of_an_agent()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        var task = Node(world, agent).Parent!;
+        var mapped = WorldView.Of(world.Repositories.Select(r => new WorldRepository(r.Key)), world.Tasks);
+
+        Assert.True(Node(world, agent).WaitsOnHuman);
+        Assert.True(Node(world, task).WaitsOnHuman);
+        Assert.Equal(mapped.Find(agent)!.State, Node(world, agent).State);
+        Assert.Equal(mapped.Find(task)!.State, Node(world, task).State);
+        Assert.False(Node(world, "demo/@desk").WaitsOnHuman);
+        Assert.All(world.World.Nodes.Where(n => n.Id != agent && n.Id != task), n => Assert.Equal(mapped.Find(n.Id)?.WaitsOnHuman ?? false, n.WaitsOnHuman));
+        Assert.Equal(1, world.World.Children("demo").Count(n => n.WaitsOnHuman));
+
+        await world.AnswerAsync(agent, "w4", "one-row", null);
+        Assert.True(Node(world, agent).WaitsOnHuman);
+        await world.AnswerAsync(agent, "w2", null, "Skip it.");
+        Assert.True(Node(world, agent).WaitsOnHuman);
+
+        world.Advance(Clock);
+        world.Advance(Clock.AddSeconds(2));
+        Assert.Empty(world.Conversation(agent)!.OpenWidgets);
+        Assert.False(Node(world, agent).WaitsOnHuman);
+        Assert.False(Node(world, task).WaitsOnHuman);
+        Assert.Equal(0, world.World.Children("demo").Count(n => n.WaitsOnHuman));
+    }
+
+    [Fact]
+    public async Task The_desk_waits_on_you_while_it_has_an_open_widget_and_stops_when_it_is_answered()
+    {
+        var world = Load("questions");
+        var desk = "demo/@desk";
+        var fork = world.Offer(desk, "Desk", "Which?", [new("a", "A", "to a", "free"), new("b", "B", "to b", "free")], null, "", "", proceedsMeanwhile: false);
+        world.Show();
+        Assert.True(Node(world, desk).WaitsOnHuman);
+        Assert.Equal(NodeState.Waiting, Node(world, desk).State);
+        Assert.Equal(2, world.World.Children("demo").Count(n => n.WaitsOnHuman));
+
+        Assert.True((await world.AnswerAsync(desk, fork, "b", null)).Done);
+
+        Assert.False(Node(world, desk).WaitsOnHuman);
+        Assert.Equal(1, world.World.Children("demo").Count(n => n.WaitsOnHuman));
     }
 
     [Fact]

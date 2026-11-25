@@ -42,6 +42,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
         Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
 
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) =>
+        Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
+
     private CommandOutcome Change(Func<RepositoryList, CommandOutcome> change)
     {
         if (list is null)

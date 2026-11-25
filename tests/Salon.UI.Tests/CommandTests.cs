@@ -19,6 +19,8 @@ internal sealed class FakeCommands : ITaskCommands
 
     public List<(string NodeId, string Text)> Sent { get; } = [];
 
+    public List<(string NodeId, string ItemId, string? Option, string? Text)> Answered { get; } = [];
+
     public CommandOutcome Answer { get; set; } = new(true, "", "20261125-1000-light");
 
     /// <summary>When set, a command does not finish until the test completes it.</summary>
@@ -54,6 +56,12 @@ internal sealed class FakeCommands : ITaskCommands
     public Task<CommandOutcome> SendAsync(string nodeId, string text)
     {
         Sent.Add((nodeId, text));
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+    {
+        Answered.Add((nodeId, itemId, option, text));
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 }

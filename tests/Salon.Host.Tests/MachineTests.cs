@@ -413,6 +413,17 @@ public class MachineCommandsTests
     }
 
     [Fact]
+    public async Task An_answer_is_refused_since_nothing_real_can_be_talked_to_yet()
+    {
+        var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
+
+        var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
+        var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
+
+        Assert.Equal([(false, "Nothing here can be talked to yet."), (false, "Nothing here can be talked to yet.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
+    }
+
+    [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
         using var one = new LaunchRepo();
