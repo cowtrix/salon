@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
+using Salon.Mock;
 using Salon.UI.Components;
 using Salon.UI.Layout;
 
@@ -337,5 +338,83 @@ public class LayoutTests : BunitContext
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);
+    }
+}
+
+/// <summary>The counts when the host has a world: what waits is what the world says waits.</summary>
+public class SidebarWorldTests : BunitContext
+{
+    public SidebarWorldTests() => JSInterop.Mode = JSRuntimeMode.Loose;
+
+    private static MockWorld Load(string scene) => Scenes.Load(scene)!;
+
+    private IRenderedComponent<Sidebar> Render(MockWorld world, bool withWorld = true)
+    {
+        Services.AddSingleton<ITaskFeed>(world);
+        if (withWorld)
+        {
+            Services.AddSingleton<IWorldFeed>(world);
+        }
+
+        return Render<Sidebar>();
+    }
+
+    private static string[] Counts(IRenderedComponent<Sidebar> side) =>
+        [.. side.FindAll(".side-list a.side-link").Select(l => l.QuerySelector(".count")?.TextContent ?? "")];
+
+    private static string AllTasks(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[1].QuerySelector(".count")?.TextContent ?? "";
+
+    [Fact]
+    public void A_task_that_waits_only_on_a_widget_is_counted_and_without_a_world_it_is_not()
+    {
+        var with = Render(Load("questions"));
+
+        Assert.Equal(["1"], Counts(with));
+        Assert.Equal("1", AllTasks(with));
+    }
+
+    [Fact]
+    public void Without_a_world_the_counts_are_of_the_tasks_as_before()
+    {
+        var world = Load("questions");
+        Assert.DoesNotContain(world.Tasks, Format.Waiting);
+
+        var side = Render(world, withWorld: false);
+
+        Assert.Equal([""], Counts(side));
+        Assert.Equal("", AllTasks(side));
+    }
+
+    [Fact]
+    public async Task A_desk_with_an_open_widget_is_counted_beside_the_task_and_stops_when_it_is_answered()
+    {
+        var world = Load("questions");
+        var fork = world.Offer("demo/@desk", "Desk", "Which?", [new("a", "A", "to a", "free"), new("b", "B", "to b", "free")], null, "", "", proceedsMeanwhile: false);
+        world.Show();
+
+        var side = Render(world);
+
+        Assert.Equal(["2"], Counts(side));
+        Assert.Equal("2", AllTasks(side));
+
+        Assert.True((await world.AnswerAsync("demo/@desk", fork, "a", null)).Done);
+
+        side.WaitForAssertion(() => Assert.Equal(["1"], Counts(side)));
+    }
+
+    [Fact]
+    public void With_a_world_a_task_at_a_gate_is_counted_as_it_is_without_one()
+    {
+        var world = Load("three-repositories");
+        var with = Render(world);
+        var withCounts = Counts(with);
+
+        using var other = new BunitContext();
+        other.JSInterop.Mode = JSRuntimeMode.Loose;
+        other.Services.AddSingleton<ITaskFeed>(world);
+        var without = Counts(other.Render<Sidebar>());
+
+        Assert.Equal(without, withCounts);
+        Assert.Contains("1", withCounts);
     }
 }

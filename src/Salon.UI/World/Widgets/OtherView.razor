@@ -1,0 +1,38 @@
+@namespace Salon.UI.World.Widgets
+
+@if (Item.Widget is { } widget)
+{
+    <article class="widget other" aria-label="A call to @widget.Tool by @widget.From">
+        <header>
+            <span class="tool">@widget.Tool</span>
+        </header>
+        @if (widget is OtherWidget { Arguments.Count: > 0 } other)
+        {
+            <dl class="facts">
+                @foreach (var (name, value) in other.Arguments)
+                {
+                    <div><dt>@name</dt><dd>@value</dd></div>
+                }
+            </dl>
+        }
+
+        <p class="muted">This page does not know how to show this, so it is shown as it was sent.</p>
+    </article>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+}

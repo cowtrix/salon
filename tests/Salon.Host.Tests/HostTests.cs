@@ -97,7 +97,7 @@ public sealed class HostTests : IAsyncLifetime
     {
         var html = await Page($"/list?at={Uri.EscapeDataString($"{_repo.Key()}/at-gate")}");
 
-        Assert.Contains("<aside class=\"column\"", html);
+        Assert.Contains("<aside class=\"column \"", html);
         Assert.Contains("salon decide at-gate approve", html);
         Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\" class=\"row is-task [^\"]*selected", html);
     }

@@ -1,47 +1,67 @@
 @namespace Salon.UI.World
+@using Microsoft.JSInterop
+@using Salon.UI.World.Widgets
+@implements IAsyncDisposable
 @inject IWorldFeed World
+@inject IJSRuntime Script
 
 @{
     IReadOnlyList<ConversationItem>? said = Board
         ? World.Board(Id)?.Messages.Select((m, n) => new ConversationItem($"m{n + 1}", m)).ToList()
         : World.Conversation(Id)?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
+    var waiting = said?.Where(i => i.Widget is { Open: true }).ToList() ?? [];
 }
 
 @if (said is not null || mayWrite)
 {
-    <section class="conversation" aria-label="@(Board ? "Messages on the board" : "Conversation")">
-        @if (said is { Count: > 0 })
+    <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Board ? "Messages on the board" : Node is null ? "Conversation" : $"Conversation with {Node.Label}")">
+        @* The list is anchored at its end by the stylesheet: the newest is at the bottom and stays in view. *@
+        <div class="said-scroll">
+            @if (said is { Count: > 0 })
+            {
+                <ol class="said">
+                    @foreach (var item in said)
+                    {
+                        @if (item.Message is { } message)
+                        {
+                            <li @key="item.Id" class="@(message.Mine ? "mine" : "")">
+                                <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
+                                <p>@message.Text</p>
+                            </li>
+                        }
+                        else if (item.Widget is { } widget)
+                        {
+                            <li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
+                                <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+                                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                            </li>
+                        }
+                    }
+                </ol>
+            }
+            else
+            {
+                <p class="muted none">Nothing has been said yet.</p>
+            }
+        </div>
+        <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↓</button>
+
+        @if (waiting.Count > 0)
         {
-            <ol class="said">
-                @foreach (var item in said)
+            <nav class="waiting-strip" aria-label="Waiting on you in this conversation">
+                <span class="muted">Waiting on you</span>
+                @foreach (var item in waiting)
                 {
-                    @if (item.Message is { } message)
-                    {
-                        <li class="@(message.Mine ? "mine" : "")">
-                            <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
-                            <p>@message.Text</p>
-                        </li>
-                    }
-                    else if (item.Widget is { } widget)
-                    {
-                        <li class="widget" data-item="@item.Id">
-                            <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
-                            <p><span class="tool">@widget.Tool</span> @Summary(widget)</p>
-                        </li>
-                    }
+                    <button type="button" @onclick="() => GoToAsync(item.Id)">@(item.Widget is AskWidget ? "Question" : item.Widget is ChooseWidget ? "Choice" : item.Widget!.Tool): @Format.Cut(Summary(item.Widget!), 40)</button>
                 }
-            </ol>
-        }
-        else
-        {
-            <p class="muted none">Nothing has been said yet.</p>
+            </nav>
         }
 
         @if (mayWrite)
         {
             <form class="say" @onsubmit="SendAsync">
-                <textarea rows="2" aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" title="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
                 <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
             </form>
             @if (_refusal is not null)
@@ -53,9 +73,15 @@
 }
 
 @code {
+    private readonly Dictionary<string, ElementReference> _widgets = [];
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    private ElementReference _element;
+    private IJSObjectReference? _module;
+    private string? _started;
     private string _text = "";
     private string? _refusal;
     private bool _busy;
+    private bool _disposed;
 
     /// <summary>The id of the node or link whose conversation this is, or of the board.</summary>
     [Parameter, EditorRequired]
@@ -71,12 +97,89 @@
     [Parameter]
     public ITaskCommands? Commands { get; set; }
 
+    /// <summary>Set where the conversation has a part of the column to itself and scrolls within it.</summary>
+    [Parameter]
+    public bool Docked { get; set; }
+
+    [Parameter]
+    public WidgetTable Table { get; set; } = WidgetTable.Default;
+
     private static string Summary(Widget widget) => widget switch
     {
         AskWidget ask => ask.Question,
         ChooseWidget choose => choose.Fork,
         _ => widget.Tool,
     };
+
+    /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _element.Id is null || _element.Id == _started)
+        {
+            return;
+        }
+
+        _started = _element.Id;
+        try
+        {
+            _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/chat.js");
+            await _module.InvokeVoidAsync("start", _element);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private Dictionary<string, object?> Parameters(ConversationItem item, bool mayWrite) => new()
+    {
+        ["Item"] = item,
+        ["CanAnswer"] = mayWrite && item.Widget is { Open: true },
+        ["Answer"] = (AnswerWidget)((option, text) => AnswerAsync(item.Id, option, text)),
+        ["Expanded"] = _expanded.Contains(item.Id),
+        ["OnExpand"] = EventCallback.Factory.Create<bool>(this, open => _ = open ? _expanded.Add(item.Id) : _expanded.Remove(item.Id)),
+    };
+
+    private async Task<string?> AnswerAsync(string itemId, string? option, string? text)
+    {
+        if (Commands is null || Node is null)
+        {
+            return "This cannot be answered here.";
+        }
+
+        var outcome = await Commands.AnswerAsync(Node.Id, itemId, option, text);
+        return outcome.Done ? null : outcome.Message;
+    }
+
+    /// <summary>Opens a widget that waits and puts it in view, by giving it the focus.</summary>
+    private async Task GoToAsync(string itemId)
+    {
+        _expanded.Add(itemId);
+        if (_widgets.TryGetValue(itemId, out var element))
+        {
+            try
+            {
+                await element.FocusAsync();
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+    }
 
     private async Task SendAsync()
     {

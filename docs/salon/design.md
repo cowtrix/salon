@@ -176,6 +176,27 @@ network drawn representing the state of salon", "core to the value of the projec
   message to it will carry the power to start work in that repository, which a message to
   a task's agent does not.
 
+Changed 2026-11-26, in `plans/chat_plan.md`: **a conversation holds widgets as well as
+messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to
+be capable of rendering mcp-driven widgets like threads and choices."
+
+- A widget is the record of one call an agent made to one of salon's conversation tools. The
+  page draws it by the tool's name, as something to act on, and the human's response is the
+  call's result. Two tools to begin with: `ask` raises a thread, one question with its
+  background, what it blocks, its own replies and its own state; `choose` offers choices, a
+  fork with a closed list of options, what each leads to and costs to undo, the one the
+  agent elevates and why, any stake it has, and whether work goes on meanwhile. These are
+  the two exchanges of section 14, given a form.
+- An answer to choices that is none of the options turns them into a thread. A widget whose
+  tool the page does not know is shown as its name and arguments, with no controls.
+- A table from tool name to component is the only place a widget is chosen, so another
+  widget is a component and a row.
+- Something with an open widget waits on the human, and carries that sign on every skin.
+- The newest is at the bottom with the box fixed beneath, in a part of the column of its
+  own under the detail.
+- Built against the made-up world. The tools themselves, their events and the answer going
+  back to the agent are not built; `ask` and `choose` belong with the tools of section 5.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each
@@ -406,6 +427,10 @@ compressed session is told to re-read it.
   runs afterwards and is the only result that counts (invariant 4).
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
+- **To come: `ask` and `choose`,** the conversation tools by which a user-facing agent raises
+  a thread or offers choices to the human (section 3, `plans/chat_plan.md`). Their shape is
+  fixed by what the page already draws for a made-up agent; the engine does not serve them
+  yet. Like `build` and `test`, each call is an event, and its result is the human's answer.
 
 **The cost, acknowledged:** this makes salon weaker at fixing the build and test setup
 itself. An agent repairing a broken test runner, a package restore or a build script needs to
@@ -1205,6 +1230,10 @@ What it suggests for salon:
 - **A gate is a question with teeth.** The human gate in a workflow and a question raised
   mid-plan are the same kind of exchange and could share one mechanism.
 
+On the page this is the `ask` widget of section 3: a thread in the conversation with its
+own state, replies and "blocks" line. Registering it as a `QN`, and the driver carrying on
+with what is not blocked, are not built.
+
 Until salon has this, at stage 0: questions go in the plan under "Open questions", numbered,
 each with what it blocks; they are discussed one per message; and each answer is written back
 under its question with the date before moving on.
@@ -1232,7 +1261,8 @@ options narrowed the discussion before it had started. Question 5 was a real jun
 What salon should make explicit:
 
 - **The two are different types** with different forms. A juncture would get its own type
-  code beside `QN` in section 15.
+  code beside `QN` in section 15. On the page they are the two widgets of section 3, `ask` and
+  `choose`.
 - **A juncture states:** the fork; the options, as a closed list; what each one leads to and
   what it costs to reverse; which option the agent elevates, if any, and why; and what
   happens if nobody answers.

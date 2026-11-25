@@ -9,9 +9,19 @@
     var task = node is { TaskId: { } taskId, Repository: { } key } ? Tasks.Find(key, taskId) : null;
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
     var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
+
+    // Whose conversation is docked under the detail: the thing itself, or for a task its own agent.
+    var speaker = Session.SelectedLink is not null ? null : node switch
+    {
+        { Kind: NodeKind.Desk } => node,
+        { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
+        { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo),
+        _ => null,
+    };
 }
 
-<aside class="column" aria-label="What is selected">
+<aside class="column @(speaker is null ? "" : "has-chat")" aria-label="What is selected">
+    <div class="column-detail">
     <button type="button" class="widen" title="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
 
     @if (Session.SelectedLink is { } link)
@@ -68,7 +78,6 @@
                     <p class="doing">@desk.Doing</p>
                 }
 
-                <ConversationView Id="@node.Id" Node="node" Commands="commands" />
                 @if (commands is not null && folder is { Missing: false })
                 {
                     <StartTask Commands="commands" Repositories="[folder]" />
@@ -80,7 +89,7 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <TaskSubject @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
+                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
@@ -107,16 +116,23 @@
                 }
 
                 <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
-                @if (node is { Kind: NodeKind.Agent, MayBeTalkedTo: true })
-                {
-                    <ConversationView Id="@node.Id" Node="node" Commands="commands" />
-                }
 
                 break;
             default:
                 <p class="muted">Salon holds nothing more about this.</p>
                 break;
         }
+    }
+    </div>
+
+    @if (speaker is not null)
+    {
+        @if (speaker.Id != node!.Id)
+        {
+            <p class="chat-with">With @speaker.Label</p>
+        }
+
+        <ConversationView @key="speaker.Id" Id="@speaker.Id" Node="speaker" Commands="commands" Docked="true" />
     }
 </aside>
 

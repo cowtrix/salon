@@ -135,7 +135,8 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal($"r/demo/tasks/{task.TaskId}", Column(cut).QuerySelector("a.full-width")!.GetAttribute("href"));
         Assert.Single(cut.FindComponents<TaskDetail>());
         var speaker = Session.Children(task.Id).First(n => n.MayBeTalkedTo);
-        Assert.Equal($"With {speaker.Label}", Column(cut).QuerySelectorAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
+        Assert.Equal($"With {speaker.Label}", Column(cut).QuerySelector("p.chat-with")!.TextContent);
+        Assert.Contains("docked", Column(cut).QuerySelector("section.conversation")!.ClassList);
         Assert.NotNull(Column(cut).QuerySelector("section.conversation form.say textarea"));
     }
 
@@ -247,6 +248,17 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal("Board", Head(cut));
         Assert.Equal(World.Board(board.Id)!.Messages.Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
         Assert.Empty(Column(cut).QuerySelectorAll("form.say, textarea"));
+    }
+
+    [Fact]
+    public async Task A_board_is_read_in_the_detail_and_nothing_is_docked_for_it()
+    {
+        var cut = List("swarm");
+        await Select(cut, Find(n => n.Kind == NodeKind.Board).Id);
+
+        Assert.DoesNotContain("has-chat", Column(cut).ClassList);
+        Assert.Empty(Column(cut).QuerySelectorAll(".docked"));
+        Assert.NotNull(Column(cut).QuerySelector(".column-detail section.conversation:not(.docked)"));
     }
 
     [Fact]
@@ -490,10 +502,12 @@ public class WorldColumnTests : PlaneContext
         var cut = List("three-repositories");
         var node = Find(n => n.Kind == NodeKind.Task && n.Id.EndsWith("0830-reviewed", StringComparison.Ordinal));
         await Select(cut, node.Id);
-        var inColumn = Assert.Single(cut.FindComponents<TaskSubject>());
+        var inColumn = Assert.Single(cut.FindComponents<TaskDetail>());
+        Assert.Empty(cut.FindComponents<TaskSubject>());
 
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, node.Repository!).Add(x => x.TaskId, node.TaskId!));
-        var onPage = Assert.Single(page.FindComponents<TaskSubject>());
+        Assert.Single(page.FindComponents<TaskSubject>());
+        var onPage = Assert.Single(page.FindComponents<TaskDetail>());
         Assert.NotNull(page.Find("section.conversation"));
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);

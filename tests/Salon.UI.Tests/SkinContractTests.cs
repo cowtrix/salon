@@ -33,7 +33,7 @@ public abstract class SkinContract : PlaneContext
 
     protected string Name => Column.QuerySelector(".column-head h2")!.TextContent;
 
-    protected bool HasBox => Column.QuerySelector("form.say textarea") is not null;
+    protected bool HasBox => Column.QuerySelector("section.conversation > form.say textarea") is not null;
 
     /// <summary>Opens what a node sits inside, so that a skin that folds things away shows it.</summary>
     protected async Task Reveal(string nodeId)
@@ -262,6 +262,26 @@ public abstract class SkinContract : PlaneContext
         Assert.False(HasBox);
         await ClickAt(task.Id);
         Assert.True(HasBox);
+    }
+
+    [Fact]
+    public async Task An_open_widget_on_an_agent_that_may_be_talked_to_can_be_answered_through_the_column()
+    {
+        await Start("questions");
+        var agent = Find(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
+        var task = Find(n => n.Kind == NodeKind.Task);
+        await ClickAt(agent.Id);
+        Assert.Contains("has-chat", Column.ClassList);
+        Assert.True(HasBox);
+        Assert.Equal(2, Column.QuerySelectorAll("nav.waiting-strip button").Length);
+
+        Column.QuerySelector("li[data-item=w4] button[aria-label='Take the option An event log']")!.Click();
+
+        Page.WaitForAssertion(() => Assert.NotNull(Column.QuerySelector("li[data-item=w4] article.widget.choose.chosen")));
+        Assert.Equal("taken by you", Column.QuerySelector("li[data-item=w4] .tag.taken")!.TextContent);
+        Assert.Single(Column.QuerySelectorAll("nav.waiting-strip button"));
+        Assert.True(HasBox);
+        Assert.True(World.World.Find(task.Id)!.WaitsOnHuman);
     }
 
     [Fact]

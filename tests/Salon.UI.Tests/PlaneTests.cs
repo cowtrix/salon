@@ -40,6 +40,9 @@ public sealed class FakeScript : IJSRuntime
 
     public void Open() => _gate.TrySetResult();
 
+    /// <summary>What the page itself asked the runtime for, other than an import or storage: a focus, for one.</summary>
+    public List<(string Name, object?[] Arguments)> Direct { get; } = [];
+
     public IEnumerable<object?[]> Of(string name) => Calls.Where(c => c.Name == name).Select(c => c.Arguments);
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -70,6 +73,7 @@ public sealed class FakeScript : IJSRuntime
 
         if (identifier != "import")
         {
+            Direct.Add((identifier, args ?? []));
             return default!;
         }
 

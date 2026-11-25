@@ -1,0 +1,116 @@
+@namespace Salon.UI.World.Widgets
+
+@if (Item.Widget is ChooseWidget choose)
+{
+    var open = choose.State == ChooseState.Open;
+    var elevated = choose.Options.FirstOrDefault(o => o.Id == choose.Elevated);
+    <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
+        <header>
+            <span class="tool">Choice</span>
+            <StatusBadge Kind="@(open ? "awaiting" : "passed")" Text="@(open ? "open" : "chosen")" />
+        </header>
+        <p class="fork">@choose.Fork</p>
+        <ul class="options">
+            @foreach (var option in choose.Options)
+            {
+                var taken = choose.Taken == option.Id;
+                <li class="option @(option.Id == choose.Elevated ? "elevated" : "") @(taken ? "taken" : "")">
+                    <div class="option-head">
+                        <b>@option.Label</b>
+                        @if (option.Id == choose.Elevated)
+                        {
+                            <span class="tag recommended">recommended</span>
+                        }
+
+                        @if (taken)
+                        {
+                            <span class="tag taken">taken by @choose.TakenBy</span>
+                        }
+                    </div>
+                    <p><span class="muted">Leads to</span> @option.LeadsTo</p>
+                    <p><span class="muted">To undo</span> @option.CostToUndo</p>
+                    @if (open && CanAnswer)
+                    {
+                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@_busy" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Take this</button>
+                    }
+                </li>
+            }
+        </ul>
+        @if (elevated is not null && choose.Why.Length > 0)
+        {
+            <p class="why"><b>Why @elevated.Label</b> @choose.Why</p>
+        }
+
+        @if (choose.Stake.Length > 0)
+        {
+            <p class="stake"><b>@choose.From has a stake in this</b> @choose.Stake</p>
+        }
+
+        @if (open)
+        {
+            <p class="meanwhile muted">@(choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone." : "Work that depends on this waits.")</p>
+            @if (CanAnswer)
+            {
+                <details class="something-else">
+                    <summary>Something else</summary>
+                    <form class="say" @onsubmit="SayAsync">
+                        <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="None of these: say what instead. It becomes a question." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                        <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+                    </form>
+                </details>
+            }
+        }
+
+        @if (_refusal is not null)
+        {
+            <p class="banner failed" role="alert">@_refusal</p>
+        }
+    </article>
+}
+
+@code {
+    private string _text = "";
+    private string? _refusal;
+    private bool _busy;
+
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    private Task TakeAsync(string option) => AnswerAsync(option, null);
+
+    private Task SayAsync() => string.IsNullOrWhiteSpace(_text) ? Task.CompletedTask : AnswerAsync(null, _text);
+
+    private async Task AnswerAsync(string? option, string? text)
+    {
+        if (_busy || Answer is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _refusal = await Answer(option, text);
+            if (_refusal is null)
+            {
+                _text = "";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

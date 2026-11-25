@@ -1,0 +1,98 @@
+@namespace Salon.UI.World.Widgets
+
+@if (Item.Widget is AskWidget ask)
+{
+    var open = ask.State == AskState.Open;
+    <article class="widget ask @ask.State.ToString().ToLowerInvariant()" aria-label="Question from @ask.From: @ask.Question">
+        <header>
+            <span class="tool">Question</span>
+            <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "open" : ask.State == AskState.Answered ? "answered" : "withdrawn")" />
+        </header>
+        <p class="ask-question">@ask.Question</p>
+        @if (ask.Blocks.Length > 0)
+        {
+            <p class="blocks"><b>Blocks</b> @ask.Blocks</p>
+        }
+
+        <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
+            @(Expanded ? "▾" : "▸") @(ask.Replies.Count == 0 ? "No replies yet" : ask.Replies.Count == 1 ? "1 reply" : $"{ask.Replies.Count} replies")
+        </button>
+        @if (Expanded)
+        {
+            <div class="thread">
+                @if (ask.Background.Length > 0)
+                {
+                    <p class="background">@ask.Background</p>
+                }
+
+                @if (ask.Replies.Count > 0)
+                {
+                    <ol class="said">
+                        @foreach (var reply in ask.Replies)
+                        {
+                            <li class="@(reply.Mine ? "mine" : "")">
+                                <span class="who">@reply.From</span> <time class="muted">@Format.Time(reply.At)</time>
+                                <p>@reply.Text</p>
+                            </li>
+                        }
+                    </ol>
+                }
+
+                @if (open && CanAnswer)
+                {
+                    <form class="say" @onsubmit="ReplyAsync">
+                        <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="Reply in this thread" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                        <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Reply</button>
+                    </form>
+                    @if (_refusal is not null)
+                    {
+                        <p class="banner failed" role="alert">@_refusal</p>
+                    }
+                }
+            </div>
+        }
+    </article>
+}
+
+@code {
+    private string _text = "";
+    private string? _refusal;
+    private bool _busy;
+
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    private async Task ReplyAsync()
+    {
+        if (_busy || Answer is null || string.IsNullOrWhiteSpace(_text))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _refusal = await Answer(null, _text);
+            if (_refusal is null)
+            {
+                _text = "";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -485,7 +485,10 @@ main:has(> .world) { max-width: none; padding: 0; }
 
 /* The column that follows the selection */
 
-.column { background: var(--panel); border-left: 1px solid var(--line); flex: none; overflow-y: auto; padding: 0.9rem 1rem 3rem; position: relative; width: 24rem; }
+.column { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex: none; flex-direction: column; min-height: 0; position: relative; width: 24rem; }
+.column-detail { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.9rem 1rem 3rem; }
+.column.has-chat .column-detail { flex: 0 1 auto; max-height: 45%; padding-bottom: 1rem; }
+.column .chat-with { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0; padding: 0.5rem 1rem 0; text-transform: uppercase; }
 .world.wide .column { width: min(52rem, 62vw); }
 .column .widen { border-color: transparent; color: var(--muted); padding: 0 0.4rem; position: absolute; right: 0.5rem; top: 0.6rem; }
 .column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 2rem; }
@@ -508,6 +511,46 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation .say { display: flex; flex-direction: column; gap: 0.4rem; }
 .conversation .say textarea { resize: vertical; width: 100%; }
 .conversation .say button { align-self: flex-end; }
+
+/* The conversation: newest at the bottom, the box beneath it */
+
+.conversation { display: flex; flex-direction: column; gap: 0.5rem; position: relative; }
+.conversation.docked { border-top: 1px solid var(--line); flex: 1 1 55%; min-height: 12rem; padding: 0.6rem 1rem 0.8rem; }
+.column .chat-with + .conversation.docked { border-top: 0; }
+.conversation .said-scroll { display: flex; flex-direction: column-reverse; }
+.conversation.docked .said-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.conversation .said { margin: 0; }
+.conversation .said li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
+.conversation .jump { align-self: center; border-radius: 999px; bottom: 5.2rem; display: none; font-size: 0.8rem; padding: 0.1rem 0.7rem; position: absolute; z-index: 2; }
+.conversation.scrolled-up .jump { display: block; }
+.waiting-strip { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.3rem; }
+.waiting-strip button { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); border-radius: 999px; color: var(--awaiting); max-width: 100%; overflow: hidden; padding: 0.05rem 0.6rem; text-overflow: ellipsis; white-space: nowrap; }
+.conversation > .say { flex-direction: row; }
+.conversation > .say textarea { flex: 1; min-width: 0; }
+.conversation > .say button { align-self: flex-end; }
+
+.widget { background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.25rem; padding: 0.55rem 0.7rem; }
+.widget.ask.open, .widget.choose.open { border-left-color: var(--awaiting); }
+.widget.ask.answered, .widget.choose.chosen { border-left-color: var(--passed); }
+li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
+.widget > header { align-items: center; display: flex; gap: 0.5rem; }
+.widget .tool { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.widget p { margin: 0; overflow-wrap: anywhere; }
+.widget .ask-question, .widget .fork { font-weight: 600; }
+.widget .blocks, .widget .why, .widget .stake, .widget .background { font-size: 0.87rem; }
+.widget .stake { color: var(--awaiting); }
+.widget .thread-toggle { align-self: flex-start; background: none; border: 0; color: var(--accent); font-size: 0.85rem; padding: 0; }
+.widget .thread { border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 0.5rem; padding-left: 0.6rem; }
+.widget .options { display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
+.widget .option { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; font-size: 0.87rem; gap: 0.2rem; padding: 0.45rem 0.6rem; }
+.widget .option.elevated { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.widget .option.taken { border-color: var(--passed); }
+.widget .option-head { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.93rem; gap: 0.4rem; }
+.widget .option button { align-self: flex-start; margin-top: 0.2rem; padding: 0.15rem 0.7rem; }
+.tag.recommended { border-color: var(--accent); color: var(--accent); }
+.tag.taken { border-color: var(--passed); color: var(--passed); }
+.widget .something-else summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget .say { margin-top: 0.4rem; }
 
 /* The outline */
 
