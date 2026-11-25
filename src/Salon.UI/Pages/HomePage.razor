@@ -1,0 +1,22 @@
+@page "/"
+@using Microsoft.JSInterop
+@inject IJSRuntime Script
+@inject NavigationManager Navigation
+
+<PageTitle>salon</PageTitle>
+
+<div class="world"></div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var skin = Skins.Find(await Skins.ChosenAsync(Script));
+        var query = new Uri(Navigation.Uri).Query;
+        Navigation.NavigateTo(skin.Address + query, replace: true);
+    }
+}

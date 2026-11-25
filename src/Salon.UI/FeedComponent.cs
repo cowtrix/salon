@@ -16,7 +16,12 @@ public abstract class FeedComponent : ComponentBase, IDisposable
     {
         _disposed = true;
         Feed.Changed -= OnFeedChanged;
+        OnDisposed();
         GC.SuppressFinalize(this);
+    }
+
+    protected virtual void OnDisposed()
+    {
     }
 
     private void OnFeedChanged() => _ = InvokeAsync(() =>

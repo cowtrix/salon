@@ -1,4 +1,6 @@
 @inherits FeedComponent
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
 
 @{
     var repositories = Feed.Repositories;
@@ -8,7 +10,11 @@
 <aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
     <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" title="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
     <nav class="side-nav">
-        <NavLink class="side-link" href="" Match="NavLinkMatch.All" title="All tasks">
+        <NavLink class="side-link" href="plane" Match="NavLinkMatch.All" title="The plane">
+            <span class="repo-icon all" aria-hidden="true">◎</span>
+            <span class="name">Plane</span>
+        </NavLink>
+        <NavLink class="side-link" href="list" Match="NavLinkMatch.All" title="All tasks">
             <span class="repo-icon all" aria-hidden="true">≡</span>
             <span class="name">All tasks</span>
             @if (tasks.Count(Format.Waiting) is > 0 and var all)
@@ -23,7 +29,8 @@
             {
                 var waiting = tasks.Count(r => r.Repository == repository.Key && Format.Waiting(r));
                 <li @key="repository.Key">
-                    <NavLink class="side-link" href="@Format.Address(repository)" title="@(_collapsed ? repository.Key : repository.Path)">
+                    <a class="side-link @(At(repository) ? "active" : "")" href="@Format.Address(repository)" title="@(_collapsed ? repository.Key : repository.Path)"
+                       @onclick="() => Choose(repository.Key)" @onclick:preventDefault="OnPlane">
                         <RepositoryBadge Repository="repository" />
                         <span class="name">@repository.Key</span>
                         @if (repository.Missing)
@@ -34,7 +41,7 @@
                         {
                             <span class="count waiting-on-you" title="Waiting on you">@waiting</span>
                         }
-                    </NavLink>
+                    </a>
                 </li>
             }
         </ul>
@@ -45,4 +52,28 @@
 
 @code {
     private bool _collapsed;
+
+    /// <summary>On the plane a repository is somewhere to go, not another page.</summary>
+    private bool At(RepositoryView repository) =>
+        Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] is var path && (path == Format.Address(repository) || path.StartsWith(Format.Address(repository) + "/", StringComparison.Ordinal));
+
+    private bool OnPlane => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "plane";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override void OnDisposed() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private void Choose(string repository)
+    {
+        if (OnPlane && Services.GetService(typeof(WorldSession)) is WorldSession session)
+        {
+            session.GoTo(repository);
+        }
+    }
 }

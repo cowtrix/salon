@@ -53,7 +53,7 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task The_tasks_page_lists_the_repositorys_tasks()
     {
-        var html = await Page("/");
+        var html = await Page("/list");
 
         Assert.Contains("<title>Tasks · salon</title>", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
@@ -63,6 +63,34 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains("Add a page &lt;script&gt;alert(1)&lt;/script&gt;", html);
         Assert.DoesNotContain("<script>alert(1)</script>", html);
         Assert.Contains(WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root)), html);
+    }
+
+    [Fact]
+    public async Task The_root_draws_the_sidebar_and_nothing_of_either_skin_until_it_is_live_and_leads_on()
+    {
+        var html = await Page("/");
+
+        Assert.Contains("<title>salon</title>", html);
+        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
+        Assert.Contains("<div class=\"world\"></div>", html);
+        Assert.DoesNotContain("class=\"plane\"", html);
+        Assert.DoesNotContain("class=\"mark ", html);
+        Assert.DoesNotContain("at-gate", html);
+        Assert.DoesNotContain("inbox-heading", html);
+    }
+
+    [Fact]
+    public async Task The_plane_page_has_the_sidebar_and_the_plane_with_no_mark_drawn_until_it_is_live()
+    {
+        var html = await Page("/plane");
+
+        Assert.Contains("<title>salon</title>", html);
+        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
+        Assert.Contains("<div class=\"plane\"", html);
+        Assert.DoesNotContain("class=\"mark ", html);
+        Assert.DoesNotContain("class=\"region", html);
+        Assert.DoesNotContain("at-gate", html);
+        Assert.Contains("href=\"plane\"", html);
     }
 
     [Fact]
@@ -147,7 +175,7 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task The_pages_name_the_repositorys_folder_and_claim_no_single_repository()
     {
-        var tasks = await Page("/");
+        var tasks = await Page("/list");
         var task = await Page($"{Tasks}/at-gate");
 
         Assert.DoesNotContain("read-only", tasks);

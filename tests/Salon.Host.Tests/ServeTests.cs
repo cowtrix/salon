@@ -44,7 +44,7 @@ public class ServeCommandTests
             var (address, before) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync(address);
+            var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Equal(["repositories 0"], before);
             Assert.Contains("Salon works on git repositories. Add one to begin.", html);
@@ -68,7 +68,7 @@ public class ServeCommandTests
             var (address, before) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync(address);
+            var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], before);
             Assert.Contains("Add a greeting to the start page", html);
@@ -186,7 +186,7 @@ public class ServeCommandTests
             var (address, before) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync(address);
+            var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Equal(["repositories 2"], before);
             Assert.Contains($"href=\"r/{one.Key()}/tasks/in-one\"", html);
@@ -212,13 +212,13 @@ public class ServeCommandTests
         {
             var (address, _) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
-            Assert.DoesNotContain("added-later", await http.GetStringAsync(address));
+            Assert.DoesNotContain("added-later", await http.GetStringAsync($"{address}/list"));
 
             Assert.Equal(0, Commands.Run("dotnet", repo.Root, [home.Setting], HeldTask.Cli, "repos", "add").ExitCode);
-            HeldTask.WaitFor(() => http.GetStringAsync(address).Result.Contains($"href=\"r/{repo.Key()}/tasks/added-later\""), "the added repository's task to show");
+            HeldTask.WaitFor(() => http.GetStringAsync($"{address}/list").Result.Contains($"href=\"r/{repo.Key()}/tasks/added-later\""), "the added repository's task to show");
 
             Assert.Equal(0, Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "repos", "remove", repo.Key()).ExitCode);
-            HeldTask.WaitFor(() => !http.GetStringAsync(address).Result.Contains("added-later"), "the removed repository to go");
+            HeldTask.WaitFor(() => !http.GetStringAsync($"{address}/list").Result.Contains("added-later"), "the removed repository to go");
         }
         finally
         {

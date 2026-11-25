@@ -360,11 +360,18 @@ clears it, unless the caret is in a message box.
 
 | Address | Shows |
 |---|---|
-| `/` | The plane |
-| `/?at=<node id>` | The plane with that thing selected |
+| `/` | Leads to the skin the person last chose, the plane at first; `?at=` is carried |
+| `/plane` | The plane |
+| `/plane?at=<node id>` | The plane with that thing selected |
 | `/list` | The outline of the whole world; `?at=` selects as on the plane |
 | `/r/<key>` | The outline of one repository |
 | `/r/<key>/tasks/<task id>` | One task's detail at full width: what the column shows for it |
+
+The human, 2026-11-26: "We should consider `/` to direct the user to the selected skin, not
+necessarily the plane." So each skin has an address of its own and `/` is none of them. The
+skins are one list in the interaction layer (name, address, label); the one last opened is
+kept in the browser's own storage, and `/` replaces itself with it once the page is live. A
+third skin is one more entry in that list.
 
 `/r/<key>/tasks/<task id>` stays. A list's links lead there, so a person using the lists
 never needs the plane. It is the column's task detail given the whole page, not a second
@@ -479,8 +486,8 @@ agent reading code.
   middle from it; a test gives a report and sees both.
 - [ ] C8. Choosing a repository in the left sidebar asks the module to move to that
   region's rectangle from the layout.
-- [ ] C9. An agent with more than one attempt opens out when selected or in the near band
-  and closes again; no other mark's place changes.
+- [ ] C9. An agent with more than one attempt opens out when it is selected, or when the
+  focus goes into it, and closes again; no other mark's place changes.
 - [ ] C10. A change in the feed keeps the selection and asks the module for nothing. A task
   that finishes keeps its element and is given its new place by a style.
 - [ ] C11. A feed change draws again only the marks whose node or place changed, and the
@@ -496,7 +503,9 @@ agent reading code.
 
 ### D. Selection and the right-hand column
 
-- [ ] D1. Selecting a node or link marks it and shows it in the column; `/?at=<node id>`
+- [ ] D0. `/` leads to the skin last opened, the plane at first, carrying `?at=`; each
+  skin has its own address and records that it was opened; the skins are one list.
+- [ ] D1. Selecting a node or link marks it and shows it in the column; `/plane?at=<node id>`
   opens with it selected; selecting replaces the history entry; Esc clears it, and does
   not while the caret is in a message box.
 - [ ] D2. With nothing selected, the column shows the Desk's conversation for the

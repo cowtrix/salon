@@ -1,0 +1,140 @@
+@namespace Salon.UI.Plane
+
+@{
+    _drawn = Snapshot;
+    Drawn?.Invoke(Node.Id);
+    var (sign, signPath) = PlaneIcons.Sign(Node.State);
+    var r = Place.R;
+    var glyph = PlaneIcons.Kind(Node);
+    var repository = Node.Kind == NodeKind.Repository;
+}
+
+<g id="@ElementId(Node.Id)" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Place.Over ? "over" : "") @(Node.Stalled ? "stalled" : "")"
+   style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
+   role="button" aria-label="@WorldSession.SpokenName(Node)" aria-pressed="@(Selected ? "true" : "false")"
+   @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
+    <title>@WorldSession.SpokenName(Node)</title>
+    <circle class="body" r="@PlaneIcons.N(r)" />
+    @if (Node is { Kind: NodeKind.Task, Progress: { Total: > 0 } progress })
+    {
+        <circle class="progress" r="@PlaneIcons.N(r + 5)" pathLength="100" stroke-dasharray="@PlaneIcons.N(100d * progress.Done / progress.Total) 100" transform="rotate(-90)" />
+    }
+    else if (Node is { Kind: NodeKind.Agent or NodeKind.Attempt, State: NodeState.Running })
+    {
+        <circle class="progress turning" r="@PlaneIcons.N(r + 4)" pathLength="100" stroke-dasharray="25 75" />
+    }
+
+    @if (glyph.Length > 0)
+    {
+        <path class="glyph" d="@glyph" transform="scale(@PlaneIcons.N(r / 20))" />
+    }
+    else if (Inner)
+    {
+        <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />
+    }
+
+    @if (!repository)
+    {
+        <g class="sign sign-@sign" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
+            <circle r="8" />
+            <path d="@signPath" />
+        </g>
+    }
+
+    @if (Node.Stalled)
+    {
+        <g class="sign sign-stalled" transform="translate(@PlaneIcons.N(-r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
+            <circle r="8" />
+            <path d="@PlaneIcons.Stalled" />
+        </g>
+    }
+
+    @if (Count > 0)
+    {
+        <g class="sign sign-awaiting waiting-count" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale * 1.6))">
+            <circle r="8" />
+            <PlaneText Text="@Count.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+        </g>
+    }
+
+    @if (Labelled && Node.Kind == NodeKind.Task)
+    {
+        var lines = Lines(Node.Label);
+        @for (var i = 0; i < lines.Count; i++)
+        {
+            <PlaneText Class="label inside" Y="@PlaneIcons.N(((i - ((lines.Count - 1) / 2d)) * 11) - 4)" Text="@lines[i]" />
+        }
+    }
+    else if (Labelled)
+    {
+        <PlaneText Class="label" Y="@PlaneIcons.N(r + 5)" Text="@Format.Cut(Node.Label, 14)" />
+    }
+</g>
+
+@code {
+    private object? _drawn;
+
+    [Parameter, EditorRequired]
+    public WorldNode Node { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Mark Place { get; set; } = default!;
+
+    [Parameter]
+    public bool Selected { get; set; }
+
+    [Parameter]
+    public bool Focused { get; set; }
+
+    [Parameter]
+    public bool Labelled { get; set; }
+
+    /// <summary>For a task whose parts are not drawn: the shape of its state is drawn large inside it.</summary>
+    [Parameter]
+    public bool Inner { get; set; }
+
+    /// <summary>For a repository's mark: how many of its things wait on the human.</summary>
+    [Parameter]
+    public int Count { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
+    /// <summary>Told the node's id each time the mark is drawn.</summary>
+    [Parameter]
+    public Action<string>? Drawn { get; set; }
+
+    internal static string ElementId(string nodeId) => $"mark:{nodeId}";
+
+    private object Snapshot => (Node, Place, Selected, Focused, Labelled, Inner, Count);
+
+    private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
+
+    /// <summary>A task's label in at most three short lines, to sit in the middle of its mark between its parts.</summary>
+    internal static List<string> Lines(string label)
+    {
+        const int width = 15;
+        var lines = new List<string>();
+        foreach (var word in label.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (lines.Count > 0 && lines[^1].Length + 1 + word.Length <= width)
+            {
+                lines[^1] += " " + word;
+            }
+            else
+            {
+                lines.Add(word);
+            }
+        }
+
+        if (lines.Count > 3)
+        {
+            lines = [lines[0], lines[1], lines[2] + "…"];
+        }
+
+        return [.. lines.Select(l => Format.Cut(l, width + 1))];
+    }
+
+    /// <summary>A mark is drawn again only when its node, its place or how it is shown has changed.</summary>
+    protected override bool ShouldRender() => !Snapshot.Equals(_drawn);
+}

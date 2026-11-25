@@ -88,6 +88,20 @@ public sealed class WorldSession
 
     public void Clear() => Select(null);
 
+    /// <summary>Raised with a node's id when the person asks to be taken to it: a skin brings it into view.</summary>
+    public event Action<string>? Wanted;
+
+    /// <summary>Asks to be taken to a node, from outside any skin. Its repository becomes the current one.</summary>
+    public void GoTo(string id)
+    {
+        if (World.Find(id) is { } node)
+        {
+            Repository = RepositoryOf(node) ?? Repository;
+            Changed?.Invoke();
+            Wanted?.Invoke(id);
+        }
+    }
+
     /// <summary>The skin says which repository the person is looking at.</summary>
     public void LookAt(string repository)
     {

@@ -10,7 +10,11 @@ public class TasksPageTests : BunitContext
 {
     private readonly FakeFeed _feed = new();
 
-    public TasksPageTests() => Services.AddSingleton<ITaskFeed>(_feed);
+    public TasksPageTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
 
     [Fact]
     public void A_task_whose_log_cannot_be_read_is_marked_in_the_list()

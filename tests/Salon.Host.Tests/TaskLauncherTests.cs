@@ -276,7 +276,7 @@ public class TaskLauncherTests
             var (address, _) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync(address);
+            var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Contains("class=\"primary new-task\">New task</button>", html);
             Assert.Contains("Add repository</button>", html);

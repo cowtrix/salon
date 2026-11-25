@@ -1,6 +1,7 @@
-@page "/"
+@page "/list"
 @inherits FeedComponent
 @inject IServiceProvider Services
+@inject Microsoft.JSInterop.IJSRuntime Script
 
 <PageTitle>Tasks · salon</PageTitle>
 
@@ -41,4 +42,8 @@ else
 {
     <WaitingTasks Tasks="@tasks.Where(Format.Waiting).ToList()" />
     <TaskList Tasks="tasks" ShowRepository="@(repositories.Count > 1)" />
+}
+
+@code {
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Skins.RememberAsync(Script, "outline") : Task.CompletedTask;
 }

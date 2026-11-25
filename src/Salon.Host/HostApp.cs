@@ -64,6 +64,7 @@ public static class HostApp
         {
             services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>()));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
+            services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (commands is not null)
             {
@@ -120,6 +121,7 @@ public static class HostApp
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+        builder.Services.AddScoped<WorldSession>();
         register(builder.Services);
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);

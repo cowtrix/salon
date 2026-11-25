@@ -49,6 +49,47 @@ public class WorldSessionTests
     private static string[] Ids(IEnumerable<WorldNode> nodes) => [.. nodes.Select(n => n.Id)];
 
     [Fact]
+    public void Going_to_a_node_raises_wanted_with_its_id_and_makes_its_repository_current()
+    {
+        var session = Session();
+        var wanted = new List<string>();
+        var changes = 0;
+        session.Wanted += wanted.Add;
+        session.Changed += () => changes++;
+        Assert.Equal("demo", session.Repository);
+
+        session.GoTo("other/o-1");
+
+        Assert.Equal(["other/o-1"], wanted);
+        Assert.Equal("other", session.Repository);
+        Assert.Equal(1, changes);
+        Assert.Null(session.Selected);
+        Assert.Null(session.Focus);
+
+        session.GoTo("demo");
+
+        Assert.Equal(["other/o-1", "demo"], wanted);
+        Assert.Equal("demo", session.Repository);
+    }
+
+    [Fact]
+    public void Going_to_something_that_is_not_in_the_world_does_nothing()
+    {
+        var session = Session();
+        var wanted = new List<string>();
+        var changes = 0;
+        session.Wanted += wanted.Add;
+        session.Changed += () => changes++;
+
+        session.GoTo("nowhere");
+        session.GoTo("demo/t-live/implement>HandsOverTo>demo/t-live/check");
+
+        Assert.Empty(wanted);
+        Assert.Equal(0, changes);
+        Assert.Equal("demo", session.Repository);
+    }
+
+    [Fact]
     public void A_repository_gives_its_desk_then_boards_then_tasks_waiting_live_and_finished()
     {
         var session = Session();

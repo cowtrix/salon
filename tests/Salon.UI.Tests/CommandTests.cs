@@ -231,6 +231,7 @@ public class WithoutCommandsTests : BunitContext
     public void A_host_that_offers_no_commands_gets_no_buttons_and_the_commands_to_type()
     {
         Services.AddSingleton<ITaskFeed>(new FakeFeed().With(Samples.AtGate()));
+        JSInterop.Mode = JSRuntimeMode.Loose;
 
         var page = Render<TasksPage>();
 

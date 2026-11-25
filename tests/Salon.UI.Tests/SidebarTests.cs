@@ -22,7 +22,9 @@ public class SidebarTests : BunitContext
 
     private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
 
-    private static AngleSharp.Dom.IElement All(IRenderedComponent<Sidebar> side) => side.Find(".side-nav > a.side-link");
+    private static AngleSharp.Dom.IElement Plane(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[0];
+
+    private static AngleSharp.Dom.IElement All(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[1];
 
     private static IReadOnlyList<AngleSharp.Dom.IElement> Links(IRenderedComponent<Sidebar> side) => side.FindAll(".side-list a.side-link");
 
@@ -34,7 +36,10 @@ public class SidebarTests : BunitContext
     {
         var side = Render<Sidebar>();
 
-        Assert.Equal("", All(side).GetAttribute("href"));
+        Assert.Equal("plane", Plane(side).GetAttribute("href"));
+        Assert.Equal("Plane", Plane(side).QuerySelector(".name")!.TextContent);
+        Assert.Equal(["Plane", "All tasks"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
+        Assert.Equal("list", All(side).GetAttribute("href"));
         Assert.Equal("All tasks", All(side).QuerySelector(".name")!.TextContent);
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
@@ -133,10 +138,13 @@ public class SidebarTests : BunitContext
     }
 
     [Theory]
-    [InlineData("", new[] { true, false, false })]
-    [InlineData("r/demo", new[] { false, true, false })]
-    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, true })]
-    [InlineData("r/demonstration", new[] { false, false, false })]
+    [InlineData("", new[] { false, false, false, false })]
+    [InlineData("plane", new[] { true, false, false, false })]
+    [InlineData("plane?at=demo", new[] { true, false, false, false })]
+    [InlineData("list", new[] { false, true, false, false })]
+    [InlineData("r/demo", new[] { false, false, true, false })]
+    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, false, true })]
+    [InlineData("r/demonstration", new[] { false, false, false, false })]
     public void The_link_to_the_place_being_shown_is_marked(string address, bool[] marked)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(address);
@@ -149,12 +157,83 @@ public class SidebarTests : BunitContext
     [Fact]
     public void The_mark_follows_the_address()
     {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("plane");
         var side = Render<Sidebar>();
-        Assert.True(All(side).ClassList.Contains("active"));
+        Assert.True(Plane(side).ClassList.Contains("active"));
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("r/other");
 
-        side.WaitForAssertion(() => Assert.Equal([false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+        side.WaitForAssertion(() => Assert.Equal([false, false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+    }
+
+    private WorldSession Session()
+    {
+        var session = new WorldSession();
+        session.Show(WorldView.Of([new WorldRepository(FakeFeed.Demo), new WorldRepository(Other)], []));
+        Services.AddSingleton(session);
+        return session;
+    }
+
+    [Fact]
+    public void On_the_plane_choosing_a_repository_asks_the_session_to_go_there_and_goes_nowhere_else()
+    {
+        var session = Session();
+        var wanted = new List<string>();
+        session.Wanted += wanted.Add;
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("plane");
+        var uri = navigation.Uri;
+        var side = Render<Sidebar>();
+
+        Links(side)[1].Click();
+
+        Assert.Equal([Other], wanted);
+        Assert.Equal(Other, session.Repository);
+        Assert.Equal(uri, navigation.Uri);
+        Assert.Contains("preventdefault", Links(side)[1].OuterHtml, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void On_the_plane_with_something_selected_in_the_address_it_is_still_the_plane()
+    {
+        var session = Session();
+        var wanted = new List<string>();
+        session.Wanted += wanted.Add;
+        Services.GetRequiredService<NavigationManager>().NavigateTo("plane?at=other");
+        var side = Render<Sidebar>();
+
+        Links(side)[0].Click();
+
+        Assert.Equal([FakeFeed.Demo], wanted);
+    }
+
+    [Theory]
+    [InlineData("list")]
+    [InlineData("r/demo")]
+    [InlineData("")]
+    public void Off_the_plane_choosing_a_repository_is_a_link_and_the_session_is_not_asked_to_go(string address)
+    {
+        var session = Session();
+        var wanted = new List<string>();
+        session.Wanted += wanted.Add;
+        Services.GetRequiredService<NavigationManager>().NavigateTo(address);
+        var side = Render<Sidebar>();
+
+        Links(side)[1].Click();
+
+        Assert.Empty(wanted);
+        Assert.Equal("r/other", Links(side)[1].GetAttribute("href"));
+        Assert.DoesNotContain("preventdefault", Links(side)[1].OuterHtml, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_sidebar_with_no_session_still_serves_as_links()
+    {
+        var side = Render<Sidebar>();
+
+        Links(side)[0].Click();
+
+        Assert.Equal("r/demo", Links(side)[0].GetAttribute("href"));
     }
 
     [Theory]
