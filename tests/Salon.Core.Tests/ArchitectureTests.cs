@@ -18,6 +18,8 @@ internal static class ForbiddenFixture
     ];
 
     public static object[] Processes() => [System.Diagnostics.Process.GetCurrentProcess(), new System.Diagnostics.Stopwatch()];
+
+    public static object[] Chance() => [Guid.NewGuid(), new Random(1), Task.Delay(0), new Timer(_ => { }), new PeriodicTimer(TimeSpan.FromSeconds(1))];
 }
 
 public class ArchitectureTests
@@ -52,6 +54,8 @@ public class ArchitectureTests
             "System.IO.StreamReader", "System.IO.StreamWriter",
             "System.Diagnostics.Process", "System.Diagnostics.Stopwatch", "System.TimeProvider",
             "System.Net.IPAddress",
+            "System.Guid::NewGuid", "System.Random", "System.Threading.Tasks.Task::Delay",
+            "System.Threading.Timer", "System.Threading.PeriodicTimer",
         ];
 
         Assert.All(expected, name => Assert.Contains(name, hits));

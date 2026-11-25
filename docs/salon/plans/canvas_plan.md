@@ -4,11 +4,15 @@ Status: approved to proceed, 2026-11-25 (human: "Generally sounds good, we can p
 Let's be sure to commit as we go."). All nine questions are answered. Read cold once (Opus,
 16 findings: buildable with changes) and revised from it; the revision, and the skin layer
 added after it, have not been read cold.
-Section A: the page-pass plan it points to has 37 of 39 steps verified over two rounds
-(Opus, then Sonnet); A5 is ticked on the first verifier's own run of the quick tests; the
-rest of A waits on one more look. B1 is verified by Sonnet. B2 was partial (a log that
-cannot be read shown as a stalled task; a task decided and not yet finished not live; four
-link states untested) and is fixed and tested, not yet looked at again.
+Section A: every step of the page-pass plan but its last is verified over three rounds
+(Opus, Sonnet, Opus). A5 is ticked on the first verifier's own run of the quick tests, A8
+and A9 on the third round; A1 to A4, A6 and A7 wait on one more look. Section B was
+checked by Opus against commit 267a997 with seventeen mutations: B2a, B3, B4, B5, B6 and
+B9 verified. B2, B7 and B8 were partial and are fixed and tested, not yet looked at again:
+a log that cannot be read was still shown as stalled when its workflow could be read;
+nothing tested that starting a task leaves the rest of a scene alone; nothing tested the
+default port of `serve --mock` or what the program hands the host. B1 was verified
+earlier by Sonnet.
 
 ## Goal
 
@@ -418,9 +422,9 @@ agent reading code.
 - [ ] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
   installer, the launcher and the hand-over, which the rename touched.
 - [ ] A7. No process is left after the tests.
-- [ ] A8. Every step of `plans/page_pass_plan.md` is checked by a fresh agent on another
+- [x] A8. Every step of `plans/page_pass_plan.md` is checked by a fresh agent on another
   model.
-- [ ] A9. `design.md` section 11 says that the page can list the folders of the machine,
+- [x] A9. `design.md` section 11 says that the page can list the folders of the machine,
   beside what it already says a local program can do through the page.
 
 ### B. The world model and the made-up world
@@ -431,23 +435,23 @@ agent reading code.
   tested: a node per step by kind, attempts beneath an agent, *hands over to*, *reviews*
   and *sends back* links, live against finished as defined, stalled when nothing drives a
   running task.
-- [ ] B2a. `WorldSession` in `Salon.UI`, pure: selection, focus, what is opened out, the
+- [x] B2a. `WorldSession` in `Salon.UI`, pure: selection, focus, what is opened out, the
   current repository; children, siblings and parent of a node in a stated order; a spoken
   name for each node. Tested without any component.
-- [ ] B3. `IWorldFeed` in `Salon.UI`, with `DeskDetail`, `BoardDetail` and `Conversation`.
+- [x] B3. `IWorldFeed` in `Salon.UI`, with `DeskDetail`, `BoardDetail` and `Conversation`.
   `ITaskCommands` has the message command. `Salon.UI` still passes its scan.
-- [ ] B4. `Salon.Mock` exists, is referenced by the program and the tests and not by the
+- [x] B4. `Salon.Mock` exists, is referenced by the program and the tests and not by the
   host, and passes the same scan as `Salon.Core`.
-- [ ] B5. Each named scene is the same on every load, and its tasks are folded from events
+- [x] B5. Each named scene is the same on every load, and its tasks are folded from events
   by `TaskView`.
-- [ ] B6. A scene plays from a caller's clock: the same readings give the same worlds.
+- [x] B6. A scene plays from a caller's clock: the same readings give the same worlds.
 - [ ] B7. Under a scene, starting a task, deciding a gate and sending a message change the
   made-up world and nothing else; a message to a node that may not be talked to is
   refused.
 - [ ] B8. `salon serve --mock <scene>` serves the scene on port 5141 unless told; the real
   commands and the real folders are not registered; an installed build refuses it; an
   unknown scene is named with the scenes there are.
-- [ ] B9. Every node kind, link kind and state appears in at least one scene. Every task
+- [x] B9. Every node kind, link kind and state appears in at least one scene. Every task
   and Desk in a scene has a shortcode; every part of a task has an address beneath its
   task's.
 
@@ -664,6 +668,24 @@ Made in revising after the cold read, and open to being overruled:
   content at full width.
 - Selection replaces the browser's history entry.
 - A scene serves on port 5141.
+
+Made while building section B, put to the human on 2026-11-25 and agreed ("Those choices
+are fine, continue"):
+
+- A Desk's shortcode has the kind `DK` (`DEM-DK-0001`). Section 15 has no kind for a Desk.
+- A swarm's workers are under way at once in the made-up world, though the engine runs
+  steps in order today.
+- A task started under a scene plays to its gate, one beat every two seconds.
+
+Made while building section B and not put to the human:
+
+- Scenes are named by slugs (`three-repositories`), with the plan's wording as their
+  description.
+- `Salon.Mock` references `Salon.UI` for the feeds it stands in for, and its tests are in
+  `Salon.UI.Tests`.
+- A link is selected by an id made of its ends and its kind.
+- The mapping draws a *hands over to* link between each step and the next, so a swarm's
+  workers are joined in a chain as well as to their plan.
 
 ## Known limits
 

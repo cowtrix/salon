@@ -280,12 +280,19 @@ public static class Scenes
 
         // Twice a second one task moves on. One that has reached its gate is approved, and another begins in its place.
         var begun = 50;
+        var done = new Queue<MockTask>();
         world.Every(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500), beat =>
         {
             var at = beat % live.Count;
             if (!live[at].Step(world.Clock))
             {
                 live[at].Decide(true, "you", "", world.Clock);
+                done.Enqueue(live[at]);
+                if (done.Count > 40)
+                {
+                    world.Forget(done.Dequeue());
+                }
+
                 live[at] = Six(world, live[at].Repository, begun++, 1, TimeSpan.Zero - world.Elapsed);
             }
 

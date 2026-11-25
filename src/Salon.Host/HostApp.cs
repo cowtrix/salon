@@ -36,24 +36,8 @@ public static class HostApp
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
-    /// <summary>
-    /// Serves what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.
-    /// </summary>
-    public static async Task<int> RunAsync(
-        ITaskFeed feed,
-        IWorldFeed world,
-        int port,
-        TextWriter output,
-        ITaskCommands? commands = null,
-        Action<string>? listening = null,
-        IFolders? folders = null,
-        CancellationToken cancellationToken = default)
-    {
-        await using var app = Build(feed, world, port, commands, folders);
-        return await ServeAsync(app, output, listening, cancellationToken);
-    }
-
-    private static async Task<int> ServeAsync(WebApplication app, TextWriter output, Action<string>? listening, CancellationToken cancellationToken)
+    /// <summary>Serves an app that was built here until told to stop.</summary>
+    public static async Task<int> ServeAsync(WebApplication app, TextWriter output, Action<string>? listening = null, CancellationToken cancellationToken = default)
     {
         await app.StartAsync(cancellationToken);
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
@@ -95,6 +79,7 @@ public static class HostApp
         return app;
     }
 
+    /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
     public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null) =>
         Build(port, services =>
         {

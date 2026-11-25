@@ -90,6 +90,11 @@ public class ServeCommandTests
     {
         Assert.Equal(5141, Program.MockPort);
         Assert.NotEqual(HostApp.DefaultPort, Program.MockPort);
+        Assert.Equal(("swarm", 5141), Program.MockArguments(["serve", "--mock", "swarm"]));
+        Assert.Equal(("swarm", 6000), Program.MockArguments(["serve", "--mock", "swarm", "--port", "6000"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock", "--port"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock", "swarm", "--port", "70000"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock"]));
     }
 
     [Fact]
@@ -121,7 +126,7 @@ public class ServeCommandTests
     public async Task Under_a_scene_the_host_has_only_what_it_was_handed()
     {
         var world = Salon.Mock.Scenes.Load("three-repositories")!;
-        await using var app = HostApp.Build(world, world, port: 0, world, world);
+        await using var app = Program.MockApp(world, port: 0);
 
         Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskFeed>());
         Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IWorldFeed>());
@@ -139,6 +144,19 @@ public class ServeCommandTests
         Assert.Contains("Salon.Mock", References(typeof(Program).Assembly));
         Assert.DoesNotContain("Salon.Mock", References(typeof(HostApp).Assembly));
         Assert.DoesNotContain("Salon.Mock", References(typeof(Salon.UI.ITaskFeed).Assembly));
+
+        var src = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(src!.FullName, "Salon.slnx")))
+        {
+            src = src.Parent;
+        }
+
+        string Project(string name) => File.ReadAllText(Path.Combine(src.FullName, "src", name, $"{name}.csproj"));
+        Assert.Contains("Salon.Mock", Project("Salon.Cli"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Host"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.UI"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Core"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Engine"));
     }
 
     [Fact]

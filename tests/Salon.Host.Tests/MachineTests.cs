@@ -405,6 +405,14 @@ public class MachineCommandsTests
     private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
 
     [Fact]
+    public async Task A_message_is_refused_since_nothing_real_can_be_talked_to_yet()
+    {
+        var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
+
+        Assert.Equal((false, "Nothing here can be talked to yet."), (outcome.Done, outcome.Message));
+    }
+
+    [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
         using var one = new LaunchRepo();

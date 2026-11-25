@@ -73,7 +73,7 @@ else
     {
         <div class="banner escalated"><b>Stopped for budget.</b> Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.</div>
     }
-    else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.Steps.Count > 0)
+    else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0)
     {
         @if (task.DrivenBy is { } driver)
         {

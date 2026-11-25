@@ -4,8 +4,9 @@ Status: built 2026-11-25 outside the process; this plan was written afterwards s
 work can be checked. Checked once by Opus against commit e4c3e98: 30 steps verified and
 ticked; B3, C6, C7, F2, F4, G2, G4 and G7 partial and G1 not verified. Looked at again by
 Sonnet against commit b5b8572 after fixes: B3, F2, F4, G1, G2 and G7 verified, C6 verified by
-reading the stylesheet, since no test drives a browser. C7 and G4 were partial again and
-have had a fix and a test since; they are not ticked.
+reading the stylesheet, since no test drives a browser. C7 and G4 were partial again, had
+a fix and a test, and were verified by Opus against commit 267a997. Every step but H1 is
+verified.
 
 What the check found, beyond missing tests: the task page's header had lost its styling
 (the stylesheet still named it for a run); the rename had turned the verb "run" into "task"
@@ -71,7 +72,7 @@ then replaced within the same day.
   typed in the bar and entered is gone to.
 - [x] C5. A folder that cannot be listed shows why as text, and the last listing stays.
 - [x] C6. The list of folders scrolls inside a box of fixed height.
-- [ ] C7. Cancel, Esc and a click outside close it and choose nothing.
+- [x] C7. Cancel, Esc and a click outside close it and choose nothing.
 - [x] C8. While a listing or a choice is under way, nothing more is asked or sent.
 - [x] C9. Folder names and reasons are shown as text, never as markup.
 
@@ -117,7 +118,7 @@ then replaced within the same day.
 - [x] G2. The command is `salon task <workflow>`, with `--description`,
   `--description-file` and `--task-id`. `salon run` is not a command.
 - [x] G3. A task's page is `/r/<key>/tasks/<task id>`.
-- [ ] G4. Tasks are kept under `docs/salon/tasks/<id>/`, with `task.json`, `task.lock` and
+- [x] G4. Tasks are kept under `docs/salon/tasks/<id>/`, with `task.json`, `task.lock` and
   `task.owner`. A log has `taskStarted` and `taskFinished`, `taskId` and `taskBranch`, and
   the task's text as `description`. A summary's front matter begins `task:`.
 - [x] G5. `docs/salon/.gitignore` keeps a task folder's files out of git except

@@ -210,6 +210,35 @@ public class MockTests
     }
 
     [Fact]
+    public void Changes_due_in_one_reading_are_made_in_the_order_of_their_times()
+    {
+        var world = Load("three-repositories");
+        var desk = "demo/@desk";
+        world.At(TimeSpan.FromSeconds(3), () => world.Say(desk, "Desk", "third"));
+        world.At(TimeSpan.FromSeconds(1), () => world.Say(desk, "Desk", "first"));
+        world.At(TimeSpan.FromSeconds(2), () => world.Say(desk, "Desk", "second"));
+        world.Advance(Clock);
+
+        world.Advance(Clock.AddSeconds(10));
+
+        Assert.Equal(
+            [("first", MockWorld.Start.AddSeconds(1)), ("second", MockWorld.Start.AddSeconds(2)), ("third", MockWorld.Start.AddSeconds(3))],
+            world.Conversation(desk)!.Messages.Select(m => (m.Text, m.At)));
+    }
+
+    [Fact]
+    public void The_scene_of_fifty_does_not_grow_without_end()
+    {
+        var world = Load("fifty-live");
+        world.Advance(Clock);
+
+        world.Advance(Clock.AddHours(2));
+
+        Assert.Equal(50, world.Tasks.Count(t => !t.Finished));
+        Assert.InRange(world.Tasks.Count(t => t.Finished), 30, 40);
+    }
+
+    [Fact]
     public void Time_that_goes_back_changes_nothing()
     {
         var world = Load("quiet-task");
@@ -276,11 +305,17 @@ public class MockTests
         world.Advance(Clock.AddSeconds(1));
         var changes = 0;
         world.Changed += () => changes++;
+        var before = world.Tasks;
+        var nodes = world.World.Nodes;
+        var links = world.World.Links;
 
         var outcome = await world.StartAsync("demo", "  Count the widgets\nand say how many  ", "light", 500);
 
         Assert.True(outcome.Done);
         Assert.Equal(1, changes);
+        Assert.Equal(before, world.Tasks.Where(t => t.TaskId != outcome.TaskId));
+        Assert.Equal(nodes, world.World.Nodes.Where(n => n.TaskId != outcome.TaskId));
+        Assert.Equal(links, world.World.Links.Where(l => !l.From.Contains(outcome.TaskId!)));
         var started = world.Find("demo", outcome.TaskId!)!;
         Assert.Equal(("light", "Count the widgets\nand say how many", 500L, TaskOutcome.Running), (started.WorkflowId, started.Description, started.Budget, started.Outcome));
         Assert.Equal(MockWorld.Start.AddSeconds(1), started.StartedAt);

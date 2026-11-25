@@ -176,8 +176,8 @@ public sealed class WorldView
         var id = TaskNodeId(task.Repository, task.TaskId);
         var waits = task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
 
-        // A log that could not be read at all leaves a view with nothing in it, which is not a task under way.
-        var unread = task.Problem is not null && task.Steps.Count == 0;
+        // A log that could not be read at all leaves a view with no events, which is not a task under way.
+        var unread = task.Problem is not null && task.EventCount == 0;
         nodes.Add(new WorldNode
         {
             Id = id,

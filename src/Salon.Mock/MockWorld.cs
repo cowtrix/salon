@@ -279,7 +279,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     {
         var begun = Start - age;
         var number = _minted[repository] = _minted.GetValueOrDefault(repository) + 1;
-        var id = $"{begun:yyyyMMdd-HHmm}-{workflow.Id}";
+        var id = $"{begun.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}-{workflow.Id}";
         if (_tasks.Any(t => t.Repository == repository && t.TaskId == id))
         {
             id = string.Create(CultureInfo.InvariantCulture, $"{id}-{number}");
@@ -343,6 +343,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     }
 
     internal void MayTalkTo(string nodeId) => _talkable.Add(nodeId);
+
+    /// <summary>Takes a task out of the world, so that a scene that plays without end does not grow without end.</summary>
+    internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
     internal void Say(string id, string from, string text, bool mine = false)

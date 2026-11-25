@@ -173,6 +173,15 @@ public class WorldViewTests
     }
 
     [Fact]
+    public void A_task_whose_workflow_was_read_and_whose_log_was_not_is_neither_live_nor_stalled()
+    {
+        var task = World(TaskViewTests.ViewOf() with { Repository = "demo", Problem = "line 1 cannot be read" }).Find("demo/r")!;
+
+        Assert.Equal((NodeState.Failed, false, false), (task.State, task.Live, task.Stalled));
+        Assert.NotEmpty(World(TaskViewTests.ViewOf() with { Repository = "demo", Problem = "line 1 cannot be read" }).Children("demo/r"));
+    }
+
+    [Fact]
     public void A_task_read_only_part_way_keeps_its_state_and_says_what_is_wrong()
     {
         var task = World(In("demo", "mid-step") with { Problem = "line 9 cannot be read" }).Find("demo/r")!;

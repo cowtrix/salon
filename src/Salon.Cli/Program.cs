@@ -69,8 +69,7 @@ public static class Program
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
-                ["serve", "--mock", var scene] when !scene.StartsWith('-') => await ServeMockAsync(scene, MockPort),
-                ["serve", "--mock", var scene, "--port", var port] when !scene.StartsWith('-') && int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeMockAsync(scene, number),
+                ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
                 ["install"] => await Installer.InstallAsync(Directory.GetCurrentDirectory(), "HEAD", Console.Out),
                 ["install", var commit] when !commit.StartsWith('-') => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out),
                 ["repos"] => ListRepositories(),
@@ -152,6 +151,17 @@ public static class Program
     /// <summary>Beside the machine's server, never in its place.</summary>
     public const int MockPort = HostApp.DefaultPort + 1;
 
+    /// <summary>The scene and the port of `serve --mock`, or null when the command is not one.</summary>
+    internal static (string Scene, int Port)? MockArguments(string[] args) => args switch
+    {
+        ["serve", "--mock", var scene] when !scene.StartsWith('-') => (scene, MockPort),
+        ["serve", "--mock", var scene, "--port", var port] when !scene.StartsWith('-') && int.TryParse(port, out var number) && number is >= 0 and <= 65535 => (scene, number),
+        _ => null,
+    };
+
+    /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
+    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world);
+
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
     private static async Task<int> ServeMockAsync(string scene, int port)
     {
@@ -177,7 +187,8 @@ public static class Program
         try
         {
             Console.Out.WriteLine($"scene {world.Scene}: {world.About}");
-            return await HostApp.RunAsync(world, world, port, Console.Out, world, address => held.Announce(address, Version), world);
+            await using var app = MockApp(world, port);
+            return await HostApp.ServeAsync(app, Console.Out, address => held.Announce(address, Version));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {

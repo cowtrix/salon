@@ -24,6 +24,7 @@ public class DriverTests
         Assert.Equal(head, repo.Git("rev-parse", "HEAD"));
         Assert.Equal("main", repo.Git("rev-parse", "--abbrev-ref", "HEAD"));
         Assert.All(repo.Status(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
+        Assert.True(File.Exists(Path.Combine(repo.Root, "docs", "salon", "tasks", result.TaskId, "task.json")));
         Assert.Equal(1, repo.WorktreeCount());
     }
 

@@ -18,6 +18,9 @@ internal static class ForbiddenApiScanner
         "System.Diagnostics.Process",
         "System.Diagnostics.Stopwatch",
         "System.TimeProvider",
+        "System.Threading.Timer",
+        "System.Threading.PeriodicTimer",
+        "System.Random",
     ];
 
     private static readonly HashSet<string> Members =
@@ -31,6 +34,8 @@ internal static class ForbiddenApiScanner
         "System.DateTime::get_UtcNow",
         "System.DateTimeOffset::get_Now",
         "System.DateTimeOffset::get_UtcNow",
+        "System.Guid::NewGuid",
+        "System.Threading.Tasks.Task::Delay",
     ];
 
     public static IReadOnlyList<string> Scan(string assemblyPath)
