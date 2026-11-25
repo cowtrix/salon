@@ -117,13 +117,14 @@ public class PublishedBuildTests
             Assert.True(address.Success, listening ?? $"The server stopped: {await process.StandardError.ReadToEndAsync()}");
 
             using var http = new HttpClient();
-            var html = await http.GetStringAsync(address.Groups[1].Value);
+            var html = await http.GetStringAsync($"{address.Groups[1].Value}/list");
             var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
             var script = Regex.Match(html, "<script src=\"([^\"]+)\"").Groups[1].Value;
 
             Assert.Contains("<h1", html);
             Assert.Contains("--passed:", await http.GetStringAsync($"{address.Groups[1].Value}/{stylesheet}"));
             Assert.Contains("blazor.web", script);
+            Assert.Contains("ViewSettled", await http.GetStringAsync($"{address.Groups[1].Value}/_content/Salon.UI/plane.js"));
             Assert.True((await http.GetByteArrayAsync($"{address.Groups[1].Value}/{script}")).Length > 50_000);
         }
         finally
