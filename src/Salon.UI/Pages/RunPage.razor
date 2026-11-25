@@ -1,19 +1,21 @@
-@page "/runs/{RunId}"
+@page "/r/{Repository}/runs/{RunId}"
 @inherits FeedComponent
 
-@if (Feed.Find(RunId) is not { } run)
+@if (Feed.Find(Repository, RunId) is not { } run)
 {
     <PageTitle>Run not found · salon</PageTitle>
     <h1>Run not found</h1>
-    <p>This repository has no run called <code>@RunId</code>. <a href="">Back to the runs</a></p>
+    <p>There is no run <code>@RunId</code> in a listed repository <code>@Repository</code>. <a href="">Back to the runs</a></p>
 }
 else
 {
+    var folder = Feed.Repositories.FirstOrDefault(r => r.Key == run.Repository)?.Path ?? run.Repository;
+
     var selected = run.FindStep(_selectedStep ?? run.CurrentStep ?? "") ?? run.Steps.FirstOrDefault();
 
     <PageTitle>@run.RunId · salon</PageTitle>
 
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="">Runs</a> / <span>@run.RunId</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="">Runs</a> / <span title="@folder">@run.Repository</span> / <span>@run.RunId</span></nav>
 
     <div class="run-head">
         <h1>@(string.IsNullOrWhiteSpace(run.Task) ? run.RunId : Format.FirstLine(run.Task, 200))</h1>
@@ -21,6 +23,7 @@ else
     </div>
 
     <dl class="facts wide">
+        <div><dt>Repository</dt><dd><code>@folder</code></dd></div>
         <div><dt>Workflow</dt><dd>@run.WorkflowId</dd></div>
         <div><dt>Branch</dt><dd><code>@(run.RunBranch ?? Format.NoValue)</code></dd></div>
         <div><dt>Commits</dt><dd><code>@Format.Commit(run.BaseCommit)</code> to <code>@Format.Commit(run.Head)</code></dd></div>
@@ -55,7 +58,7 @@ else
     {
         <div class="banner awaiting">
             <b>Waiting on you at gate @run.CurrentStep.</b>
-            <DecideCommands RunId="@run.RunId" Step="@run.CurrentStep" />
+            <DecideCommands Repository="@run.Repository" RunId="@run.RunId" Step="@run.CurrentStep" />
         </div>
     }
     else if (run.Outcome == RunOutcome.Escalated)
@@ -74,7 +77,7 @@ else
         }
         else
         {
-            <p class="banner failed" role="alert"><b>No process is driving this run.</b> It stopped part way through a step. <code>salon resume @run.RunId</code> continues it.</p>
+            <p class="banner failed" role="alert"><b>No process is driving this run.</b> It stopped part way through a step. In a terminal in <code>@folder</code>, <code>salon resume @run.RunId</code> continues it.</p>
         }
     }
 
@@ -93,7 +96,7 @@ else
             <BudgetPanel @key="run.RunId" Run="run" />
             break;
         case "change":
-            <ChangeView @key="run.RunId" RunId="@run.RunId" Base="@run.BaseCommit" Head="@run.WorkHead" />
+            <ChangeView @key="run.RunId" Repository="@run.Repository" RunId="@run.RunId" Base="@run.BaseCommit" Head="@run.WorkHead" />
             break;
         case "records":
             <RecordsView @key="run.RunId" Run="run" />
@@ -101,7 +104,7 @@ else
         default:
             @if (selected is not null)
             {
-                <StepDetail @key="run.RunId" RunId="@run.RunId" Step="selected" />
+                <StepDetail @key="run.RunId" Repository="@run.Repository" RunId="@run.RunId" Step="selected" />
             }
 
             break;
@@ -119,6 +122,9 @@ else
     private NavigationManager Navigation { get; set; } = default!;
 
     [Parameter]
+    public string Repository { get; set; } = "";
+
+    [Parameter]
     public string RunId { get; set; } = "";
 
     /// <summary>The step to open on, from the address. Selecting on the page does not change the address.</summary>
@@ -131,7 +137,7 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        if (Feed.Find(RunId) is null)
+        if (Feed.Find(Repository, RunId) is null)
         {
             Navigation.NotFound();
         }
@@ -139,7 +145,7 @@ else
 
     protected override void OnParametersSet()
     {
-        var address = $"{RunId}?{StepQuery}&{TabQuery}";
+        var address = $"{Repository}/{RunId}?{StepQuery}&{TabQuery}";
         if (_address != address)
         {
             _address = address;

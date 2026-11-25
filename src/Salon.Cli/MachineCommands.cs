@@ -1,0 +1,78 @@
+using Salon.Engine;
+using Salon.UI;
+
+namespace Salon.Cli;
+
+/// <summary>
+/// Carries out a page's commands for whichever listed repository it names. A run is started and decided by a
+/// <see cref="RunLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be changed.
+/// </summary>
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading) : IRunCommands
+{
+    public IReadOnlyList<string> Workflows(string repository) =>
+        Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
+
+    public Task<CommandOutcome> StartAsync(string repository, string task, string workflow, long? budget) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.StartAsync(task, workflow, budget)
+            : Task.FromResult(new CommandOutcome(false, why));
+
+    public Task<CommandOutcome> DecideAsync(string repository, string runId, bool approve, string reason) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.DecideAsync(runId, approve, reason)
+            : Task.FromResult(new CommandOutcome(false, why));
+
+    public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Change(repositories =>
+    {
+        path = path.Trim();
+        if (!Path.IsPathFullyQualified(path))
+        {
+            return new CommandOutcome(false, "Give the whole path of a folder in the repository.");
+        }
+
+        repositories.Add(path);
+        return new CommandOutcome(true, "");
+    }));
+
+    public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Task.FromResult(Change(repositories =>
+        repositories.Read().Any(r => r.Key == repository) && repositories.Remove(repository) is not null
+            ? new CommandOutcome(true, "")
+            : new CommandOutcome(false, $"No repository '{repository}' is listed.")));
+
+    private CommandOutcome Change(Func<RepositoryList, CommandOutcome> change)
+    {
+        if (list is null)
+        {
+            return new CommandOutcome(false, "This server was given its repositories when it started, and they cannot be changed.");
+        }
+
+        try
+        {
+            return change(list);
+        }
+        catch (RepositoryListException e)
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+    }
+
+    private RunLauncher? Launcher(string repository, out string why)
+    {
+        try
+        {
+            if (source.Read().FirstOrDefault(r => r.Key == repository) is { } listed)
+            {
+                why = "";
+                return new RunLauncher(listed.Path, fileName, leading);
+            }
+
+            why = $"No repository '{repository}' is listed.";
+        }
+        catch (RepositoryListException e)
+        {
+            why = e.Message;
+        }
+
+        return null;
+    }
+}

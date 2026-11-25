@@ -1,0 +1,350 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Host.Tests;
+
+public class ServeCommandTests
+{
+    private static async Task<(int ExitCode, string Error)> RefusedAsync(Process server)
+    {
+        try
+        {
+            var error = await server.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            await server.WaitForExitAsync();
+            return (server.ExitCode, error);
+        }
+        catch (TimeoutException)
+        {
+            await TestHome.StopAsync(server);
+            throw new InvalidOperationException("The server was to be refused, and it went on running.");
+        }
+    }
+
+    private static Task<RunResult> RunIn(TestRepo repo, string runId) =>
+        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions { RunId = runId });
+
+    [Fact]
+    public async Task Serve_starts_outside_any_repository_with_nothing_listed()
+    {
+        using var home = new TestHome();
+        using var server = home.Serve();
+        try
+        {
+            var (address, before) = await TestHome.ListeningAsync(server);
+            using var http = new HttpClient();
+
+            var html = await http.GetStringAsync(address);
+
+            Assert.Equal(["repositories 0"], before);
+            Assert.Contains("No repository is listed yet.", html);
+            Assert.Contains("id=\"add-repository\"", html);
+            Assert.DoesNotContain("id=\"start-task\"", html);
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+    }
+
+    [Fact]
+    public void A_build_of_the_source_tree_does_not_serve_the_machines_own_data_folder()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldRun.Cli, "serve", "--port", "0");
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
+        Assert.Contains("SALON_HOME", output);
+    }
+
+    [Fact]
+    public async Task Serve_shows_the_runs_of_every_listed_repository_whichever_folder_it_starts_in()
+    {
+        using var one = new TestRepo();
+        using var two = new TestRepo();
+        await RunIn(one, "in-one");
+        await RunIn(two, "in-two");
+        using var home = new TestHome().Listing(one, two);
+        using var server = home.Serve(directory: Path.Combine(one.Root, "src"));
+        try
+        {
+            var (address, before) = await TestHome.ListeningAsync(server);
+            using var http = new HttpClient();
+
+            var html = await http.GetStringAsync(address);
+
+            Assert.Equal(["repositories 2"], before);
+            Assert.Contains($"href=\"r/{one.Key()}/runs/in-one\"", html);
+            Assert.Contains($"href=\"r/{two.Key()}/runs/in-two\"", html);
+            Assert.Contains("<title>in-one · salon</title>", await http.GetStringAsync($"{address}/r/{one.Key()}/runs/in-one"));
+            var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
+            Assert.Contains("--passed:", await http.GetStringAsync($"{address}/{stylesheet}"));
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+    }
+
+    [Fact]
+    public async Task A_repository_added_or_removed_while_the_server_runs_shows_without_a_restart()
+    {
+        using var repo = new TestRepo();
+        await RunIn(repo, "added-later");
+        using var home = new TestHome();
+        using var server = home.Serve();
+        try
+        {
+            var (address, _) = await TestHome.ListeningAsync(server);
+            using var http = new HttpClient();
+            Assert.DoesNotContain("added-later", await http.GetStringAsync(address));
+
+            Assert.Equal(0, Commands.Run("dotnet", repo.Root, [home.Setting], HeldRun.Cli, "repos", "add").ExitCode);
+            HeldRun.WaitFor(() => http.GetStringAsync(address).Result.Contains($"href=\"r/{repo.Key()}/runs/added-later\""), "the added repository's run to show");
+
+            Assert.Equal(0, Commands.Run("dotnet", home.Path, [home.Setting], HeldRun.Cli, "repos", "remove", repo.Key()).ExitCode);
+            HeldRun.WaitFor(() => !http.GetStringAsync(address).Result.Contains("added-later"), "the removed repository to go");
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_second_server_is_refused_and_told_where_the_first_is(bool onTheSamePort)
+    {
+        using var home = new TestHome();
+        using var first = home.Serve();
+        try
+        {
+            var (address, _) = await TestHome.ListeningAsync(first);
+
+            using var second = home.Serve(port: onTheSamePort ? new Uri(address).Port : 0);
+            var (exitCode, error) = await RefusedAsync(second);
+
+            Assert.Equal(Program.SetupFailed, exitCode);
+            Assert.Contains($"salon is already serving at {address} (process {first.Id}, version dev)", error);
+            Assert.Contains("Only one server runs on a machine.", error);
+            Assert.False(first.HasExited);
+            using var http = new HttpClient();
+            Assert.Contains("salon", await http.GetStringAsync(address));
+        }
+        finally
+        {
+            await TestHome.StopAsync(first);
+        }
+    }
+
+    [Fact]
+    public async Task A_second_server_that_arrives_before_the_first_is_listening_is_told_one_is_starting()
+    {
+        using var home = new TestHome();
+        using (ServerLock.Take(home.Path))
+        {
+            using var second = home.Serve();
+            var (exitCode, error) = await RefusedAsync(second);
+
+            Assert.Equal(Program.SetupFailed, exitCode);
+            Assert.Contains("Another salon server is starting on this machine", error);
+        }
+    }
+
+    [Fact]
+    public async Task A_server_that_was_killed_does_not_block_the_next_nor_leave_it_its_address()
+    {
+        using var home = new TestHome();
+        using var first = home.Serve();
+        string gone;
+        try
+        {
+            (gone, _) = await TestHome.ListeningAsync(first);
+        }
+        finally
+        {
+            await TestHome.StopAsync(first);
+        }
+
+        Assert.Equal(gone, JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(home.OwnerFile)).GetProperty("address").GetString());
+
+        using var next = home.Serve();
+        try
+        {
+            var (address, _) = await TestHome.ListeningAsync(next);
+            var owner = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(home.OwnerFile));
+
+            Assert.Equal(address, owner.GetProperty("address").GetString());
+            Assert.Equal(next.Id, owner.GetProperty("processId").GetInt32());
+        }
+        finally
+        {
+            await TestHome.StopAsync(next);
+        }
+    }
+
+    [Fact]
+    public void Taking_the_lock_removes_the_address_a_killed_server_left()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+        File.WriteAllText(home.OwnerFile, """{"processId":1,"address":"http://127.0.0.1:1","version":"dev"}""");
+
+        using var held = ServerLock.Take(home.Path);
+
+        Assert.False(File.Exists(home.OwnerFile));
+        Assert.Contains("is starting", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+    }
+
+    [Fact]
+    public void The_lock_of_a_server_that_ended_leaves_no_address_behind()
+    {
+        using var home = new TestHome();
+        using (var held = ServerLock.Take(home.Path))
+        {
+            held.Announce("http://127.0.0.1:1", "dev");
+            Assert.True(File.Exists(home.OwnerFile));
+            Assert.Contains("already serving at http://127.0.0.1:1", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+        }
+
+        Assert.False(File.Exists(home.OwnerFile));
+        ServerLock.Take(home.Path).Dispose();
+    }
+
+    [Fact]
+    public async Task Servers_under_different_data_folders_do_not_block_each_other()
+    {
+        using var one = new TestHome();
+        using var two = new TestHome();
+        using var first = one.Serve();
+        try
+        {
+            using var second = two.Serve();
+            try
+            {
+                var (firstAddress, _) = await TestHome.ListeningAsync(first);
+                var (secondAddress, _) = await TestHome.ListeningAsync(second);
+
+                Assert.NotEqual(firstAddress, secondAddress);
+            }
+            finally
+            {
+                await TestHome.StopAsync(second);
+            }
+        }
+        finally
+        {
+            await TestHome.StopAsync(first);
+        }
+    }
+
+    [Fact]
+    public void The_machines_own_data_folder_is_known_however_it_is_spelled()
+    {
+        var machine = Salon.Install.SalonHome.Machine;
+
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine));
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine + Path.DirectorySeparatorChar));
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "versions", "..")));
+        Assert.Equal(OperatingSystem.IsWindows(), Salon.Install.SalonHome.IsMachineFolder(machine.ToUpperInvariant()));
+        Assert.False(Salon.Install.SalonHome.IsMachineFolder(machine + "-other"));
+        Assert.False(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "inside")));
+        Assert.False(Salon.Install.SalonHome.IsMachine);
+    }
+
+    [Fact]
+    public async Task A_port_held_by_something_else_is_said_to_be_that_and_the_lock_is_let_go()
+    {
+        using var home = new TestHome();
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var port = ((IPEndPoint)other.LocalEndpoint).Port;
+
+        using var refused = home.Serve(port: port);
+        var (exitCode, error) = await RefusedAsync(refused);
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains($"Port {port} is in use by something that is not this salon server.", error);
+        Assert.DoesNotContain("already serving", error);
+        Assert.False(File.Exists(home.OwnerFile));
+        ServerLock.Take(home.Path).Dispose();
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_stops_a_starting_server_naming_the_file()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+        File.WriteAllText(home.List.FilePath, "not json");
+
+        using var server = home.Serve();
+        var (exitCode, error) = await RefusedAsync(server);
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains(home.List.FilePath, error);
+        Assert.False(File.Exists(home.OwnerFile));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Serve_takes_no_listener_from_settings_in_the_environment(bool preferHostingUrls)
+    {
+        using var home = new TestHome();
+        int extra;
+        using (var probe = new TcpListener(IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            extra = ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        (string, string)[] environment = preferHostingUrls
+            ? [("ASPNETCORE_PREFERHOSTINGURLS", "true"), ("ASPNETCORE_URLS", $"http://0.0.0.0:{extra}"), ("DOTNET_URLS", $"http://0.0.0.0:{extra}")]
+            : [("Kestrel__Endpoints__Extra__Url", $"http://0.0.0.0:{extra}"), ("ASPNETCORE_URLS", $"http://0.0.0.0:{extra}")];
+        using var server = home.Serve(environment: environment);
+        try
+        {
+            // Kestrel first warns that it is setting aside the address the environment asked for.
+            var (address, _) = await TestHome.ListeningAsync(server);
+
+            Assert.DoesNotContain($":{extra}", address);
+            using var client = new TcpClient();
+            await Assert.ThrowsAnyAsync<SocketException>(() => client.ConnectAsync(IPAddress.Loopback, extra));
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+    }
+
+    [Theory]
+    [InlineData("serve", "--port", "nope")]
+    [InlineData("serve", "--port", "70000")]
+    [InlineData("serve", "--open")]
+    [InlineData("repos", "add", "a", "b")]
+    [InlineData("repos", "remove")]
+    public void Arguments_a_command_does_not_know_print_the_usage_and_exit_1(params string[] arguments)
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], [HeldRun.Cli, .. arguments]);
+
+        Assert.Equal(Program.Invalid, exitCode);
+        Assert.Contains("salon serve [--port <number>]", output);
+        Assert.Contains("salon repos add [<path>]", output);
+        Assert.False(File.Exists(Path.Combine(home.Path, ServerLock.LockFile)));
+    }
+}

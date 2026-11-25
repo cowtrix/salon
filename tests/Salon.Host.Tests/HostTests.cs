@@ -23,6 +23,8 @@ public sealed class HostTests : IAsyncLifetime
 
     private Uri Address => new(_app.Urls.Single());
 
+    private string Runs => $"/r/{_repo.Key()}/runs";
+
     public async Task InitializeAsync()
     {
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
@@ -54,8 +56,8 @@ public sealed class HostTests : IAsyncLifetime
         var html = await Page("/");
 
         Assert.Contains("<title>Runs · salon</title>", html);
-        Assert.Contains("href=\"runs/at-gate\"", html);
-        Assert.Contains("href=\"runs/gave-up\"", html);
+        Assert.Contains($"href=\"r/{_repo.Key()}/runs/at-gate\"", html);
+        Assert.Contains($"href=\"r/{_repo.Key()}/runs/gave-up\"", html);
         Assert.Contains("Waiting on you", html);
         Assert.Contains("salon decide at-gate approve", html);
         Assert.Contains("Add a page &lt;script&gt;alert(1)&lt;/script&gt;", html);
@@ -79,7 +81,7 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task A_run_page_shows_the_graph_and_the_step_the_run_is_at()
     {
-        var html = await Page("/runs/at-gate");
+        var html = await Page($"{Runs}/at-gate");
 
         Assert.Contains("<title>at-gate · salon</title>", html);
         Assert.Contains("<svg class=\"graph\"", html);
@@ -94,11 +96,11 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task The_address_can_name_the_step_and_the_tab_to_open()
     {
-        var step = await Page("/runs/at-gate?step=implement");
-        var budget = await Page("/runs/at-gate?tab=budget");
-        var change = await Page("/runs/at-gate?tab=change");
-        var records = await Page("/runs/at-gate?tab=records");
-        var escalated = await Page("/runs/gave-up?step=check");
+        var step = await Page($"{Runs}/at-gate?step=implement");
+        var budget = await Page($"{Runs}/at-gate?tab=budget");
+        var change = await Page($"{Runs}/at-gate?tab=change");
+        var records = await Page($"{Runs}/at-gate?tab=records");
+        var escalated = await Page($"{Runs}/gave-up?step=check");
 
         Assert.Contains("id=\"step-heading\">implement</h2>", step);
         Assert.Contains("Wrote &lt;i&gt;it&lt;/i&gt;.", step);
@@ -121,13 +123,46 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains("exit 1", escalated);
     }
 
+    [Theory]
+    [InlineData("/runs/at-gate")]
+    [InlineData("/r/no-such-repository/runs/at-gate")]
+    [InlineData("/r/runs/at-gate")]
+    [InlineData("/r/..%2F..%2Fx/runs/at-gate")]
+    public async Task A_run_asked_for_without_its_repositorys_key_is_not_found(string path)
+    {
+        using var response = await _http.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain("Add a page", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_key_in_another_case_is_not_the_repository()
+    {
+        using var response = await _http.GetAsync($"/r/{_repo.Key().ToUpperInvariant()}/runs/at-gate");
+
+        Assert.Equal(_repo.Key().Any(char.IsLetter) ? HttpStatusCode.NotFound : HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_pages_name_the_repositorys_folder_and_claim_no_single_repository()
+    {
+        var runs = await Page("/");
+        var run = await Page($"{Runs}/at-gate");
+
+        Assert.Contains("1 repository", runs);
+        Assert.DoesNotContain("read-only", runs);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(_repo.Root), runs);
+        Assert.Contains($"Decide in a terminal in {System.Net.WebUtility.HtmlEncode(_repo.Root)}:", run);
+    }
+
     [Fact]
     public async Task An_unknown_run_and_an_unknown_address_say_not_found()
     {
-        using var unknown = await _http.GetAsync("/runs/no-such-run");
+        using var unknown = await _http.GetAsync($"{Runs}/no-such-run");
         var run = await unknown.Content.ReadAsStringAsync();
         using var address = await _http.GetAsync("/no/such/page");
-        using var traversal = await _http.GetAsync("/runs/..%2F..%2Fsalon.json");
+        using var traversal = await _http.GetAsync($"{Runs}/..%2F..%2Fsalon.json");
 
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Contains("Not found", run);
@@ -175,7 +210,7 @@ public sealed class HostTests : IAsyncLifetime
     [InlineData("http://127.0.0.1:{port}", HttpStatusCode.OK)]
     public async Task A_request_sent_by_a_page_that_is_not_this_servers_own_is_refused(string origin, HttpStatusCode expected)
     {
-        foreach (var path in new[] { "/", "/runs/at-gate", "/_blazor/negotiate?negotiateVersion=1" })
+        foreach (var path in new[] { "/", $"{Runs}/at-gate", "/_blazor/negotiate?negotiateVersion=1" })
         {
             using var request = new HttpRequestMessage(path.StartsWith("/_blazor", StringComparison.Ordinal) ? HttpMethod.Post : HttpMethod.Get, path);
             request.Headers.Add("Origin", origin.Replace("{port}", Address.Port.ToString()));
@@ -214,7 +249,7 @@ public sealed class HostTests : IAsyncLifetime
         ];
         var before = Fingerprint();
 
-        foreach (var path in new[] { "/", "/runs/at-gate", "/runs/at-gate?tab=change", "/runs/at-gate?tab=records", "/runs/at-gate?tab=budget", "/runs/gave-up?tab=records", "/runs/gave-up?tab=change" })
+        foreach (var path in new[] { "/", $"{Runs}/at-gate", $"{Runs}/at-gate?tab=change", $"{Runs}/at-gate?tab=records", $"{Runs}/at-gate?tab=budget", $"{Runs}/gave-up?tab=records", $"{Runs}/gave-up?tab=change" })
         {
             await Page(path);
         }
@@ -256,138 +291,5 @@ public class HostSourceTests
         var pages = typeof(HostApp).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false).Length > 0);
 
         Assert.Empty(pages);
-    }
-}
-
-public class ServeCommandTests
-{
-    private static string CliPath() => Path.Combine(AppContext.BaseDirectory, "salon.dll");
-
-    private static Process Start(string directory, params string[] arguments) => Start(directory, [], arguments);
-
-    private static Process Start(string directory, (string Name, string Value)[] environment, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = directory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        foreach (var (name, value) in environment)
-        {
-            info.Environment[name] = value;
-        }
-
-        return Process.Start(info)!;
-    }
-
-    [Fact]
-    public async Task Serve_prints_where_it_listens_and_serves_the_runs_of_the_repository_it_was_started_in()
-    {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions { RunId = "from-the-cli" });
-        using var process = Start(Path.Combine(repo.Root, "src"), "serve", "--port", "0");
-        try
-        {
-            var watching = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
-            var listening = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
-
-            Assert.Equal($"watching {Path.GetFullPath(repo.Root)}", watching);
-            var address = Regex.Match(listening!, @"^listening on (http://127\.0\.0\.1:\d+)$");
-            Assert.True(address.Success, listening);
-
-            using var http = new HttpClient();
-            var html = await http.GetStringAsync(address.Groups[1].Value);
-            Assert.Contains("href=\"runs/from-the-cli\"", html);
-            var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
-            Assert.Contains("--passed:", await http.GetStringAsync($"{address.Groups[1].Value}/{stylesheet}"));
-        }
-        finally
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-        }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Serve_takes_no_listener_from_settings_in_the_environment(bool preferHostingUrls)
-    {
-        using var repo = new TestRepo();
-        int extra;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0))
-        {
-            probe.Start();
-            extra = ((IPEndPoint)probe.LocalEndpoint).Port;
-        }
-
-        (string, string)[] environment = preferHostingUrls
-            ? [("ASPNETCORE_PREFERHOSTINGURLS", "true"), ("ASPNETCORE_URLS", $"http://0.0.0.0:{extra}"), ("DOTNET_URLS", $"http://0.0.0.0:{extra}")]
-            : [("Kestrel__Endpoints__Extra__Url", $"http://0.0.0.0:{extra}"), ("ASPNETCORE_URLS", $"http://0.0.0.0:{extra}")];
-        using var process = Start(repo.Root, environment, "serve", "--port", "0");
-        try
-        {
-            // Kestrel first warns that it is setting aside the address the environment asked for.
-            string? listening;
-            do
-            {
-                listening = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
-            }
-            while (listening is not null && !listening.StartsWith("listening on", StringComparison.Ordinal));
-
-            Assert.Matches(@"^listening on http://127\.0\.0\.1:\d+$", listening);
-            Assert.DoesNotContain($":{extra}", listening);
-            using var client = new TcpClient();
-            await Assert.ThrowsAnyAsync<SocketException>(() => client.ConnectAsync(IPAddress.Loopback, extra));
-        }
-        finally
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-        }
-    }
-
-    [Theory]
-    [InlineData("serve", "--port", "nope")]
-    [InlineData("serve", "--port", "70000")]
-    [InlineData("serve", "--open")]
-    public async Task Serve_with_arguments_it_does_not_know_prints_the_usage_and_exits_1(params string[] arguments)
-    {
-        using var repo = new TestRepo();
-        using var process = Start(repo.Root, arguments);
-
-        var error = await process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-
-        Assert.Equal(1, process.ExitCode);
-        Assert.Contains("salon serve [--port <number>]", error);
-    }
-
-    [Fact]
-    public async Task Serve_outside_a_git_repository_exits_with_the_setup_error()
-    {
-        var directory = Directory.CreateTempSubdirectory("salon-not-a-repo");
-        try
-        {
-            using var process = Start(directory.FullName, "serve", "--port", "0");
-
-            var error = await process.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60));
-            await process.WaitForExitAsync();
-
-            Assert.Equal(4, process.ExitCode);
-            Assert.Contains("not inside a git repository", error);
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
     }
 }

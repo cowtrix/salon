@@ -1,0 +1,74 @@
+<section class="repositories" aria-labelledby="repositories-heading">
+    <h2 id="repositories-heading">Repositories <span class="count">@Repositories.Count</span></h2>
+    @if (Repositories.Count > 0)
+    {
+        <ul class="repository-list">
+            @foreach (var repository in Repositories)
+            {
+                <li @key="repository.Key">
+                    <b>@repository.Key</b>
+                    <code>@repository.Path</code>
+                    @if (repository.Missing)
+                    {
+                        <span class="problem">missing</span>
+                    }
+                    <button type="button" disabled="@_busy" aria-label="Remove @repository.Key from the list" @onclick="() => RemoveAsync(repository.Key)">Remove</button>
+                </li>
+            }
+        </ul>
+    }
+    <form class="start-row" @onsubmit="AddAsync">
+        <label for="add-repository">Add a repository</label>
+        <input id="add-repository" type="text" @bind="_path" placeholder="The folder of a git repository on this machine" />
+        <button type="submit" disabled="@_busy">Add</button>
+    </form>
+    @if (_message is not null)
+    {
+        <div class="banner failed" role="alert">@_message</div>
+    }
+</section>
+
+@code {
+    private string _path = "";
+    private bool _busy;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public IRunCommands Commands { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RepositoryView> Repositories { get; set; } = [];
+
+    private Task AddAsync() => SendAsync(async () =>
+    {
+        var outcome = await Commands.AddRepositoryAsync(_path);
+        if (outcome.Done)
+        {
+            _path = "";
+        }
+
+        return outcome;
+    });
+
+    private Task RemoveAsync(string key) => SendAsync(() => Commands.RemoveRepositoryAsync(key));
+
+    private async Task SendAsync(Func<Task<CommandOutcome>> command)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await command();
+            _message = outcome.Done ? null : outcome.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

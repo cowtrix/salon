@@ -242,6 +242,24 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 
     [Fact]
+    public void An_install_goes_through_while_the_machines_server_runs_and_its_check_leaves_the_servers_files_alone()
+    {
+        var owner = Path.Combine(salon.Home, ServerLock.OwnerFile);
+        Assert.False(File.Exists(owner));
+        File.Delete(Path.Combine(salon.VersionFolder, "complete"));
+        using var server = ServerLock.Take(salon.Home);
+        server.Announce("http://127.0.0.1:1", "dev");
+        var announced = File.ReadAllText(owner);
+
+        var (exitCode, output) = salon.Install();
+
+        Assert.True(exitCode == 0, output);
+        Assert.Contains($"building {salon.Version}", output);
+        Assert.Equal(announced, File.ReadAllText(owner));
+        Assert.False(File.Exists(Path.Combine(salon.Home, RepositoryList.FileName)));
+    }
+
+    [Fact]
     public async Task A_version_folder_without_its_marker_is_built_again_and_no_other_install_runs_meanwhile()
     {
         var marker = Path.Combine(salon.VersionFolder, "complete");

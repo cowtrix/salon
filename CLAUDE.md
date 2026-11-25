@@ -26,10 +26,30 @@ dotnet build                 warnings are errors
 dotnet test                  engine tests create throwaway git repositories under the temp directory
 dotnet test --filter "Speed!=slow"    leaves out the tests that publish a build, about a minute each
 dotnet run --project src/Salon.Cli -- validate direct
-dotnet run --project src/Salon.Cli -- serve    the runs of this repository at http://127.0.0.1:5140, read-only
+dotnet run --project src/Salon.Cli -- serve    a server from the source tree; needs SALON_HOME, see "The server"
 ```
 
-A running `salon serve` holds the build output open: stop it before building.
+A running `salon serve` from the source tree holds the build output open: stop it before building.
+
+## The server
+
+```
+salon serve [--port <number>]       this machine's one salon server, at http://127.0.0.1:5140 unless told
+salon repos                         the repositories the server shows
+salon repos add [<path>]            lists a repository, the current folder's unless given a path
+salon repos remove <key or path>    takes one off the list; nothing in the repository is touched
+```
+
+- Salon is an orchestrator for the machine, not for a project. `salon serve` starts in any
+  folder and shows the runs of every listed repository. Runs are started and gates decided
+  on its page; each run is still its own process in its own repository.
+- **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
+  `salon serve` is refused and told the address of the first.
+- A repository is on the list only because someone added it. A run started with `salon run`
+  in an unlisted repository works, and is not on the page until the repository is added.
+- A run's page is `/r/<key>/runs/<run-id>`. The key is given when the repository is added.
+- **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
+  and refuses to start without it. The machine's server is always an installed build.
 
 ## Installing
 
@@ -49,6 +69,9 @@ salon version                                               the commit an instal
 - A run stays on the build that started it. `decide` and `resume` hand over to that build.
 
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
+
+`Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the shared
+compiler, so a build or test run leaves no idle process holding memory. Keep them off.
 
 ## Process
 

@@ -6,5 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- With -nodeReuse:false in Directory.Build.rsp: a build leaves no process behind it. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
   </PropertyGroup>
 </Project>

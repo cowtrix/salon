@@ -115,11 +115,11 @@ public class RunLockTests
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
-        var driven = await http.GetStringAsync($"runs/{HeldRun.Id}");
+        var driven = await http.GetStringAsync($"r/{held.Repo.Key()}/runs/{HeldRun.Id}");
         held.Driver.Kill();
         held.Driver.WaitForExit();
         string? abandoned = null;
-        HeldRun.WaitFor(() => (abandoned = http.GetStringAsync($"runs/{HeldRun.Id}").Result).Contains("No process is driving this run."), "the page to notice the driver has gone");
+        HeldRun.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/runs/{HeldRun.Id}").Result).Contains("No process is driving this run."), "the page to notice the driver has gone");
 
         Assert.Contains($"Being driven by process {held.Driver.Id}.", driven);
         Assert.DoesNotContain("No process is driving", driven);

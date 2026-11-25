@@ -935,14 +935,15 @@ Consequences:
 
 Decided 2026-11-25, in `plans/done/web_monitor_plan.md`: the first UI is a monitor. `salon serve`
 starts `Salon.Host` inside the CLI process, and the host follows the run folders of the
-repository by reading them twice a second. It does not drive runs: `salon run` still does
+repository (since changed to every listed repository, below) by reading them twice a second. It does not drive runs: `salon run` still does
 that in its own process.
 
 - This is the "pure projection of the event log" of section 3 taken literally. Runs driven
   by any process, past or present, are shown, and the driver does not know it is watched.
-- The page is read-only. It shows the `salon decide` command for a gate and does not run
-  it. Nothing yet stops two processes driving one run, so a decide button needs a run lock
-  first. That, and starting runs from the page, is the next UI plan.
+- The page was read-only at first. It showed the `salon decide` command for a gate and did
+  not run it. Nothing then stopped two processes driving one run, so a decide button needed
+  a run lock first. That, and starting runs from the page, came with
+  `plans/installed_build_plan.md`.
 - Deferred with it: the host as the one engine process, the HTTP API and hub for the CLI,
   and the MCP endpoint. `IRunFeed` is the seam: an in-process feed can replace
   `FolderRunFeed` without touching a component.
@@ -950,6 +951,21 @@ that in its own process.
   name or from another site's page.
 - `Salon.UI` references `Salon.Core` only. A test scans it for file, process, network and
   clock APIs, as one does for `Salon.Core`.
+
+Changed 2026-11-25, in `plans/machine_service_plan.md`: **`salon serve` is the machine's one
+server, not a repository's.** Salon is an orchestrator for a computer (human, 2026-11-25),
+which is what "Installing and updating" above already said of the service.
+
+- The server starts in any folder and follows every repository on a list kept in the data
+  folder, `repositories.json`. A repository is listed only when the human adds it, with
+  `salon repos add` or on the page; nothing lists one as a side effect.
+- One server per data folder, and so per machine: it holds `serve.lock` there, as a run
+  holds `run.lock`, and a second is refused with the address of the first.
+- A run is addressed by its repository's key and its id, `/r/<key>/runs/<id>`, since ids
+  are unique only within a repository.
+- The page is no longer read-only: it starts runs, decides gates and changes the list.
+- A repository whose folder has gone stays listed and is shown as missing.
+- `salon run`, `decide` and `resume` in a terminal are unchanged and need no server.
 
 Checked while scaffolding: a console program can host the Blazor server from build output
 if it calls `UseStaticWebAssets()` and names the host assembly as the application; .NET 10
@@ -965,7 +981,9 @@ of the machine. Starting a run has an agent run commands in the repository as th
 this is code execution as the owner, on the owner's tokens, with whatever budget and
 workflow of the repository the program chooses. A program already running as the owner
 could do the same without salon, so nothing is built against it. A machine shared between
-users would need a secret per server start.
+users would need a secret per server start. Since the page can add a repository by its
+path, such a program can aim a run at any repository on the disk, not only at those the
+owner listed.
 
 ### To check when scaffolding
 
@@ -1210,8 +1228,9 @@ What salon takes from it:
 - **A stopped step can be taken up again** where the provider allows it, and the summary says
   whether it was.
 
-The first UI is read-only (section 11), so nothing there can stop work yet. This applies from
-the first control that can.
+The page can start runs and decide gates (section 11). Rejecting at a gate ends a run and
+asks first; nothing on the page can stop work that is under way yet. This applies from the
+first control that can.
 
 ### Salon changing salon
 

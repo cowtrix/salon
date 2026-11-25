@@ -93,7 +93,9 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 
 .brand { color: var(--text); font-weight: 700; letter-spacing: 0.02em; }
 .repository { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.readonly { border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.72rem; margin-left: auto; padding: 0.05rem 0.6rem; white-space: nowrap; }
+.repository-list { display: grid; gap: 0.4rem; list-style: none; margin: 0 0 0.8rem; padding: 0; }
+.repository-list li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.repository-list code { color: var(--muted); }
 
 main { margin: 0 auto; max-width: 1280px; padding: 1.4rem 1.5rem 4rem; }
 

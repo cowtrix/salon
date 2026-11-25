@@ -55,15 +55,15 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        var wanted = $"{Run.RunId} {Run.SummaryRecorded} {Run.OutcomeRecorded} {Run.Head}";
+        var wanted = $"{Run.Repository} {Run.RunId} {Run.SummaryRecorded} {Run.OutcomeRecorded} {Run.Head}";
         if (wanted == _loaded)
         {
             return;
         }
 
         _loaded = wanted;
-        var summary = await Feed.RecordAsync(Run.RunId, IRunFeed.Summary);
-        var outcome = await Feed.RecordAsync(Run.RunId, IRunFeed.Outcome);
+        var summary = await Feed.RecordAsync(Run.Repository, Run.RunId, IRunFeed.Summary);
+        var outcome = await Feed.RecordAsync(Run.Repository, Run.RunId, IRunFeed.Outcome);
         if (_loaded == wanted)
         {
             _summary = summary;

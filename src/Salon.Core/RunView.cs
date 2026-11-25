@@ -128,6 +128,9 @@ public sealed record RunView
     /// <summary>Tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
 
+    /// <summary>Set by the reader: the key of the repository the run is in, where there are several.</summary>
+    public string Repository { get; init; } = "";
+
     /// <summary>Set by the reader when the log could not be read to its end.</summary>
     public string? Problem { get; init; }
 

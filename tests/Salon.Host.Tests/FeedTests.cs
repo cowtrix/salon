@@ -9,19 +9,33 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+/// <summary>A feed of one repository, asked without naming it.</summary>
+internal static class OneRepository
+{
+    public static string Key(this TestRepo repo) => RepositoryList.KeyFor(Path.GetFileName(repo.Root), []);
+
+    public static string Only(this IRunFeed feed) => feed.Repositories.Single().Key;
+
+    public static RunView? Find(this FolderRunFeed feed, string runId) => feed.Find(feed.Only(), runId);
+
+    public static Task<string?> ChangeAsync(this FolderRunFeed feed, string runId) => feed.ChangeAsync(feed.Only(), runId);
+
+    public static Task<string?> RecordAsync(this FolderRunFeed feed, string runId, string fileName) => feed.RecordAsync(feed.Only(), runId, fileName);
+}
+
 public class FolderRunFeedTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
     private static Workflow Reviewed => Templates.Load("reviewed");
 
-    private static FolderRunFeed Feed(TestRepo repo) => new(new RunArchive(repo.Root), NullLogger<FolderRunFeed>.Instance);
+    private static FolderRunFeed Feed(TestRepo repo) => new(FixedRepositories.Of(repo.Root), NullLogger<FolderRunFeed>.Instance);
 
     private static string LogPath(TestRepo repo, string runId) => Path.Combine(repo.RunsDirectory, runId, "events.jsonl");
 
     private static string Json(RunView view) => JsonSerializer.Serialize(view);
 
-    private static RunView Rebuilt(TestRepo repo, string runId, Workflow workflow) => RunView.Build(runId, workflow, repo.Events(runId));
+    private static RunView Rebuilt(TestRepo repo, string runId, Workflow workflow) => RunView.Build(runId, workflow, repo.Events(runId)) with { Repository = repo.Key() };
 
     [Fact]
     public async Task It_lists_the_runs_of_the_repository_newest_first()
@@ -36,7 +50,7 @@ public class FolderRunFeedTests
         Assert.Empty(feed.Runs);
         Assert.True(feed.Refresh());
 
-        Assert.Equal(Path.GetFullPath(repo.Root), feed.Repository);
+        Assert.Equal([new RepositoryView(repo.Key(), Path.GetFullPath(repo.Root))], feed.Repositories);
         Assert.Equal(["a-newest", "m-middle", "z-oldest"], feed.Runs.Select(r => r.RunId));
         Assert.Equal([RunOutcome.AwaitingGate, RunOutcome.Escalated, RunOutcome.AwaitingGate], feed.Runs.Select(r => r.Outcome));
         Assert.Equal("the task", feed.Find("a-newest")!.Task);
@@ -80,6 +94,7 @@ public class FolderRunFeedTests
     {
         using var repo = new TestRepo();
         var feed = Feed(repo);
+        feed.Refresh();
         Assert.False(feed.Refresh());
 
         await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions { RunId = "later" });

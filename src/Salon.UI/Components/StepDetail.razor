@@ -85,7 +85,7 @@
                 {
                     <div class="result awaiting">
                         <h3>Open since @Format.Time(attempt.StartedAt)</h3>
-                        <DecideCommands RunId="@RunId" />
+                        <DecideCommands Repository="@Repository" RunId="@RunId" />
                     </div>
                 }
             }
@@ -207,6 +207,9 @@
     private string? _stepId;
     private int? _attempt;
     private bool _wholeTranscript;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
 
     [Parameter, EditorRequired]
     public string RunId { get; set; } = "";

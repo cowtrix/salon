@@ -17,7 +17,7 @@ public class RunsPageTests : BunitContext
     {
         var page = Render<RunsPage>();
 
-        Assert.Contains("No runs in this repository yet.", page.Markup);
+        Assert.Contains("No runs in demo yet.", page.Markup);
         Assert.Contains("salon run reviewed --provider claude-code --task", page.Find(".empty code").TextContent);
         Assert.Empty(page.FindAll("table"));
         Assert.Empty(page.FindAll(".inbox"));
@@ -32,7 +32,7 @@ public class RunsPageTests : BunitContext
         var items = page.FindAll(".inbox-item");
 
         Assert.Equal(["20261125-0900-reviewed", "20261125-0600-reviewed", "20261125-0500-reviewed"], items.Select(i => i.QuerySelector("a")!.TextContent));
-        Assert.Equal("runs/20261125-0900-reviewed", items[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal("r/demo/runs/20261125-0900-reviewed", items[0].QuerySelector("a")!.GetAttribute("href"));
         Assert.Equal(
             ["salon decide 20261125-0900-reviewed approve", "salon decide 20261125-0900-reviewed reject --reason \"<why>\""],
             items[0].QuerySelectorAll("code").Select(c => c.TextContent));
@@ -64,7 +64,7 @@ public class RunsPageTests : BunitContext
         Assert.Equal("Rejected", rows[3][3]);
         Assert.Equal("Escalated", rows[4][3]);
         Assert.Equal("Over budget", rows[5][3]);
-        Assert.Equal("runs/20261125-0930-reviewed", page.FindAll("table.runs tbody a")[1].GetAttribute("href"));
+        Assert.Equal("r/demo/runs/20261125-0930-reviewed", page.FindAll("table.runs tbody a")[1].GetAttribute("href"));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class RunPageTests : BunitContext
     private IRenderedComponent<RunPage> Open(RunView run)
     {
         _feed.With(run);
-        return Render<RunPage>(parameters => parameters.Add(p => p.RunId, run.RunId));
+        return Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, run.RunId));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class RunPageTests : BunitContext
     [Fact]
     public void An_unknown_run_says_so_and_links_back()
     {
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "no-such-run"));
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "no-such-run"));
 
         Assert.Equal("Run not found", page.Find("h1").TextContent);
         Assert.Contains("no-such-run", page.Find("code").TextContent);
@@ -252,7 +252,7 @@ public class RunPageTests : BunitContext
     {
         _feed.Changes["20261125-0900-reviewed"] = "+first";
         _feed.With(Samples.AtGate(), Samples.Running());
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "20261125-0900-reviewed"));
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "20261125-0900-reviewed"));
         Tab(page, "Change");
         page.WaitForAssertion(() => Assert.Contains("+first", page.Markup));
 
@@ -267,7 +267,7 @@ public class RunPageTests : BunitContext
     public void Opening_another_run_at_the_same_step_does_not_keep_the_attempt_chosen_in_the_first()
     {
         _feed.With(Samples.GateOpenedTwice("first"), Samples.GateOpenedTwice("second"));
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "first"));
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "first"));
         page.FindAll(".tabs.small button")[0].Click();
         Assert.Contains("1 of 2 · Replaced", page.Find(".attempt").TextContent);
 
@@ -416,7 +416,7 @@ public class StepDetailTests : BunitContext
     public StepDetailTests() => Services.AddSingleton<IRunFeed>(new FakeFeed());
 
     private IRenderedComponent<StepDetail> Open(RunView run, string stepId) =>
-        Render<StepDetail>(parameters => parameters.Add(p => p.RunId, run.RunId).Add(p => p.Step, run.FindStep(stepId)!));
+        Render<StepDetail>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, run.RunId).Add(p => p.Step, run.FindStep(stepId)!));
 
     private static Dictionary<string, string> Facts(IRenderedComponent<StepDetail> detail, string selector) =>
         detail.FindAll($"{selector} > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());

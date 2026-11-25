@@ -6,9 +6,16 @@
         <label for="start-task">Task</label>
         <textarea id="start-task" rows="4" @bind="_task" placeholder="What the run is to do"></textarea>
         <div class="start-row">
+            <label for="start-repository">Repository</label>
+            <select id="start-repository" value="@Chosen" @onchange="Choose">
+                @foreach (var repository in Repositories)
+                {
+                    <option value="@repository.Key" title="@repository.Path">@repository.Key</option>
+                }
+            </select>
             <label for="start-workflow">Workflow</label>
             <select id="start-workflow" @bind="_workflow">
-                @foreach (var name in Commands.Workflows)
+                @foreach (var name in Workflows)
                 {
                     <option value="@name">@name</option>
                 }
@@ -26,6 +33,7 @@
 
 @code {
     private string _task = "";
+    private string? _repository;
     private string? _workflow;
     private long? _budget;
     private bool _busy;
@@ -33,6 +41,21 @@
 
     [Parameter, EditorRequired]
     public IRunCommands Commands { get; set; } = default!;
+
+    /// <summary>The repositories a run can be started in.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RepositoryView> Repositories { get; set; } = [];
+
+    /// <summary>The chosen repository, or the first when none is chosen or the chosen one has left the list.</summary>
+    private string Chosen => Repositories.Any(r => r.Key == _repository) ? _repository! : Repositories.FirstOrDefault()?.Key ?? "";
+
+    private IReadOnlyList<string> Workflows => Chosen.Length == 0 ? [] : Commands.Workflows(Chosen);
+
+    private void Choose(ChangeEventArgs chosen)
+    {
+        _repository = chosen.Value?.ToString();
+        _workflow = null;
+    }
 
     private async Task StartAsync()
     {
@@ -45,10 +68,13 @@
         _message = null;
         try
         {
-            var outcome = await Commands.StartAsync(_task, _workflow ?? Commands.Workflows.FirstOrDefault() ?? "", _budget);
+            var repository = Chosen;
+            var workflows = Workflows;
+            var workflow = workflows.Contains(_workflow) ? _workflow! : workflows.FirstOrDefault() ?? "";
+            var outcome = await Commands.StartAsync(repository, _task, workflow, _budget);
             if (outcome is { Done: true, RunId: { } runId })
             {
-                Navigation.NavigateTo($"runs/{runId}");
+                Navigation.NavigateTo(Format.Address(repository, runId));
             }
             else
             {

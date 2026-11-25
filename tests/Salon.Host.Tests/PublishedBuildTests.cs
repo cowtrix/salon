@@ -14,7 +14,7 @@ internal sealed class PublishedBuild : IDisposable
         var sources = Path.Combine(_root, "sources");
         CopySources(sources);
 
-        var (exitCode, output) = Dotnet(sources, "publish", Path.Combine("src", "Salon.Cli"), "-c", "Release", "-o", Folder);
+        var (exitCode, output) = Dotnet(sources, "publish", Path.Combine("src", "Salon.Cli"), "-c", "Release", "-o", Folder, "--disable-build-servers");
         if (exitCode != 0)
         {
             Dispose();
@@ -37,7 +37,7 @@ internal sealed class PublishedBuild : IDisposable
             repository = repository.Parent;
         }
 
-        foreach (var file in Directory.EnumerateFiles(repository.FullName).Where(f => Path.GetExtension(f) is ".props" or ".config" or ".json"))
+        foreach (var file in Directory.EnumerateFiles(repository.FullName).Where(f => Path.GetExtension(f) is ".props" or ".rsp" or ".config" or ".json"))
         {
             Copy(file, Path.Combine(sources, Path.GetFileName(file)));
         }
@@ -103,6 +103,8 @@ public class PublishedBuildTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        using var home = new TestHome().Listing(repo);
+        info.Environment[TestHome.Variable] = home.Path;
         info.ArgumentList.Add("serve");
         info.ArgumentList.Add("--port");
         info.ArgumentList.Add("0");
@@ -126,8 +128,7 @@ public class PublishedBuildTests
         }
         finally
         {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
+            await TestHome.StopAsync(process);
         }
     }
 }

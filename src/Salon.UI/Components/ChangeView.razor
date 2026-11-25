@@ -33,6 +33,9 @@
     private bool _loading = true;
 
     [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
     public string RunId { get; set; } = "";
 
     [Parameter]
@@ -43,7 +46,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        var wanted = $"{RunId} {Base} {Head}";
+        var wanted = $"{Repository} {RunId} {Base} {Head}";
         if (wanted == _loaded)
         {
             return;
@@ -51,7 +54,7 @@
 
         _loaded = wanted;
         _loading = _text is null;
-        var text = await Feed.ChangeAsync(RunId);
+        var text = await Feed.ChangeAsync(Repository, RunId);
         if (_loaded == wanted)
         {
             _text = text;

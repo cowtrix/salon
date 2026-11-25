@@ -269,20 +269,14 @@ public class RunLauncherTests
         using var launch = new LaunchRepo();
         var started = await launch.Launcher.StartAsync("Do it", "direct", null);
         launch.WaitUntilAtRest(started.RunId!);
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = launch.Repo.Root, RedirectStandardOutput = true, UseShellExecute = false };
-        foreach (var argument in new[] { HeldRun.Cli, "serve", "--port", "0" })
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var server = Process.Start(info)!;
+        using var home = new TestHome().Listing(launch.Repo);
+        using var server = home.Serve();
         try
         {
-            await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
-            var listening = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            var (address, _) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync(listening!["listening on ".Length..]);
+            var html = await http.GetStringAsync(address);
 
             Assert.Contains("id=\"start-task\"", html);
             Assert.Contains("<option value=\"reviewed\"", html);
@@ -291,8 +285,7 @@ public class RunLauncherTests
         }
         finally
         {
-            server.Kill(entireProcessTree: true);
-            await server.WaitForExitAsync();
+            await TestHome.StopAsync(server);
         }
     }
 

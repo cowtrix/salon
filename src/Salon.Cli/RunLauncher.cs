@@ -6,10 +6,10 @@ using Salon.UI;
 namespace Salon.Cli;
 
 /// <summary>
-/// Carries out a page's commands by starting salon again as a process of its own, which drives the run and goes
+/// Starts and decides runs of one repository by starting salon again as a process of its own, which drives the run and goes
 /// on when this one ends. The command is <paramref name="fileName"/> with <paramref name="leading"/> before the rest.
 /// </summary>
-internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadOnlyList<string> leading) : IRunCommands
+internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadOnlyList<string> leading)
 {
     public const string Detached = "--detached";
     public const string DrivingPrefix = "driving ";

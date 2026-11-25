@@ -1,13 +1,18 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject IRunFeed Feed
 
 <header class="top">
     <a class="brand" href="">salon</a>
-    <span class="repository" title="The repository whose runs are shown">@Feed.Repository</span>
-    <span class="readonly" title="This page changes nothing. Decisions are made with the salon command.">read-only</span>
+    <span class="repository" title="The repositories on this machine's list">@Count(Feed.Repositories.Count)</span>
 </header>
 
 <main>
+    @if (Feed.Problem is { } problem)
+    {
+        <div class="banner failed" role="alert"><b>The list of repositories cannot be read.</b> What is shown is the last list that could be. @problem</div>
+    }
+
     @Body
 </main>
 
@@ -15,3 +20,25 @@
     Something went wrong on this page.
     <a href="." class="reload">Reload</a>
 </div>
+
+@code {
+    private bool _disposed;
+
+    private static string Count(int repositories) => repositories == 1 ? "1 repository" : $"{repositories} repositories";
+
+    protected override void OnInitialized() => Feed.Changed += OnFeedChanged;
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Feed.Changed -= OnFeedChanged;
+    }
+
+    private void OnFeedChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
+}

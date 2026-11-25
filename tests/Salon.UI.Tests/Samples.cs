@@ -7,21 +7,30 @@ internal sealed class FakeFeed : IRunFeed
 {
     public event Action? Changed;
 
-    public string Repository => @"C:\work\demo";
+    public const string Demo = "demo";
+
+    public const string DemoPath = @"C:\work\demo";
+
+    public IReadOnlyList<RepositoryView> Repositories { get; set; } = [new(Demo, DemoPath)];
+
+    public string? Problem { get; set; }
 
     public IReadOnlyList<RunView> Runs { get; private set; } = [];
 
+    /// <summary>By run id, for the runs of <see cref="Demo"/>.</summary>
     public Dictionary<string, string?> Changes { get; } = [];
 
     public Dictionary<(string RunId, string FileName), string> Records { get; } = [];
 
     public int Listeners => Changed?.GetInvocationList().Length ?? 0;
 
-    public RunView? Find(string runId) => Runs.FirstOrDefault(r => r.RunId == runId);
+    public RunView? Find(string repository, string runId) => Runs.FirstOrDefault(r => r.Repository == repository && r.RunId == runId);
 
-    public Task<string?> ChangeAsync(string runId) => Task.FromResult(Changes.GetValueOrDefault(runId));
+    public Task<string?> ChangeAsync(string repository, string runId) =>
+        Task.FromResult(repository == Demo ? Changes.GetValueOrDefault(runId) : null);
 
-    public Task<string?> RecordAsync(string runId, string fileName) => Task.FromResult(Records.GetValueOrDefault((runId, fileName)));
+    public Task<string?> RecordAsync(string repository, string runId, string fileName) =>
+        Task.FromResult(repository == Demo ? Records.GetValueOrDefault((runId, fileName)) : null);
 
     public FakeFeed With(params RunView[] runs)
     {
@@ -101,7 +110,7 @@ internal static class Samples
     ];
 
     public static RunView Build(string runId, params RunEvent[] events) =>
-        RunView.Build(runId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })]);
+        RunView.Build(runId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })]) with { Repository = FakeFeed.Demo };
 
     public static RunView AtGate(string runId = "20261125-0900-reviewed", string task = "Add a greeting") => Build(runId, ToTheGate(runId, task));
 

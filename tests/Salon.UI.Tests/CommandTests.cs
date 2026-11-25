@@ -9,26 +9,43 @@ namespace Salon.UI.Tests;
 /// <summary>Commands that record what a page asked for and answer as a test tells them to.</summary>
 internal sealed class FakeCommands : IRunCommands
 {
-    public List<(string Task, string Workflow, long? Budget)> Started { get; } = [];
+    public List<(string Repository, string Task, string Workflow, long? Budget)> Started { get; } = [];
 
-    public List<(string RunId, bool Approve, string Reason)> Decided { get; } = [];
+    public List<(string Repository, string RunId, bool Approve, string Reason)> Decided { get; } = [];
+
+    public List<string> Added { get; } = [];
+
+    public List<string> Removed { get; } = [];
 
     public CommandOutcome Answer { get; set; } = new(true, "", "20261125-1000-light");
 
     /// <summary>When set, a command does not finish until the test completes it.</summary>
     public TaskCompletionSource<CommandOutcome>? Pending { get; set; }
 
-    public IReadOnlyList<string> Workflows => ["direct", "light", "custom.json"];
+    public IReadOnlyList<string> Workflows(string repository) =>
+        repository == FakeFeed.Demo ? ["direct", "light", "custom.json"] : ["direct", $"only-in-{repository}"];
 
-    public Task<CommandOutcome> StartAsync(string task, string workflow, long? budget)
+    public Task<CommandOutcome> StartAsync(string repository, string task, string workflow, long? budget)
     {
-        Started.Add((task, workflow, budget));
+        Started.Add((repository, task, workflow, budget));
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 
-    public Task<CommandOutcome> DecideAsync(string runId, bool approve, string reason)
+    public Task<CommandOutcome> DecideAsync(string repository, string runId, bool approve, string reason)
     {
-        Decided.Add((runId, approve, reason));
+        Decided.Add((repository, runId, approve, reason));
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
+
+    public Task<CommandOutcome> AddRepositoryAsync(string path)
+    {
+        Added.Add(path);
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
+
+    public Task<CommandOutcome> RemoveRepositoryAsync(string repository)
+    {
+        Removed.Add(repository);
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 }
@@ -62,8 +79,8 @@ public class StartRunTests : BunitContext
 
         page.Find(".start form").Submit();
 
-        Assert.Equal([("Add a greeting <b>now</b>", "light", 5000L)], _commands.Started);
-        Assert.EndsWith("/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Equal([("demo", "Add a greeting <b>now</b>", "light", 5000L)], _commands.Started);
+        Assert.EndsWith("/r/demo/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]
@@ -74,7 +91,7 @@ public class StartRunTests : BunitContext
 
         page.Find(".start form").Submit();
 
-        Assert.Equal([("Do it", "direct", null)], _commands.Started);
+        Assert.Equal([("demo", "Do it", "direct", null)], _commands.Started);
     }
 
     [Fact]
@@ -91,7 +108,7 @@ public class StartRunTests : BunitContext
         Assert.True(page.Find(".start button").HasAttribute("disabled"));
 
         _commands.Pending.SetResult(_commands.Answer);
-        page.WaitForAssertion(() => Assert.EndsWith("/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri));
+        page.WaitForAssertion(() => Assert.EndsWith("/r/demo/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri));
     }
 
     [Fact]
@@ -131,7 +148,9 @@ public class WithoutCommandsTests : BunitContext
 
         Assert.Empty(page.FindAll(".start"));
         Assert.Empty(page.FindAll("button"));
+        Assert.Empty(page.FindAll(".repositories"));
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Markup);
+        Assert.Contains($"Decide in a terminal in {FakeFeed.DemoPath}:", page.Find(".commands").TextContent);
     }
 }
 
@@ -142,11 +161,12 @@ public class DecideTests : BunitContext
     public DecideTests()
     {
         Services.AddSingleton<IRunCommands>(_commands);
+        Services.AddSingleton<IRunFeed>(new FakeFeed());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     private IRenderedComponent<DecideCommands> Open() =>
-        Render<DecideCommands>(parameters => parameters.Add(p => p.RunId, "r1").Add(p => p.Step, "approve"));
+        Render<DecideCommands>(parameters => parameters.Add(p => p.Repository, "other").Add(p => p.RunId, "r1").Add(p => p.Step, "approve"));
 
     private static AngleSharp.Dom.IElement Button(IRenderedComponent<DecideCommands> gate, string label) =>
         gate.FindAll("button").Single(b => b.TextContent == label);
@@ -159,7 +179,7 @@ public class DecideTests : BunitContext
 
         Button(gate, "Approve").Click();
 
-        Assert.Equal([("r1", true, "looks right")], _commands.Decided);
+        Assert.Equal([("other", "r1", true, "looks right")], _commands.Decided);
         Assert.Contains("Decision sent.", gate.Markup);
         Assert.Empty(gate.FindAll("button"));
     }
@@ -213,7 +233,7 @@ public class DecideTests : BunitContext
 
         Button(gate, "Reject the run").Click();
 
-        Assert.Equal([("r1", false, "wrong approach")], _commands.Decided);
+        Assert.Equal([("other", "r1", false, "wrong approach")], _commands.Decided);
     }
 
     [Fact]

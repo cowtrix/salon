@@ -29,11 +29,16 @@ public static class Program
         salon resume <run-id>
         salon start <workflow> --task <text> | --task-file <path> [--budget <tokens>]
         salon serve [--port <number>]
+        salon repos
+        salon repos add [<path>]
+        salon repos remove <key or path>
         salon install [<commit>]
         salon version
 
         <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
-        serve shows the runs of this repository on a local web page, port 5140 unless told otherwise.
+        serve is this machine's one salon server: a local web page of the runs of every listed repository, where runs
+        are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
+        repos lists the repositories the server shows; add takes the current folder unless given a path.
         start begins a run with the provider named in salon.json and returns once it is under way; the run goes on by itself.
         --detached before run, resume or decide is for a caller that will not wait: it prints "driving <run-id>" once
         the run is in hand, and from then on writes to driver.out in the run folder.
@@ -59,11 +64,14 @@ public static class Program
                 ["decide", var runId, "approve" or "reject"] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve")),
                 ["decide", var runId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve", reason)),
                 ["resume", var runId] => Report(await (await DriverFor(runId)).ResumeAsync(runId)),
-                ["serve"] => await HostApp.RunAsync(Directory.GetCurrentDirectory(), HostApp.DefaultPort, Console.Out, Launcher()),
-                ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 =>
-                    await HostApp.RunAsync(Directory.GetCurrentDirectory(), number, Console.Out, Launcher()),
+                ["serve"] => await ServeAsync(HostApp.DefaultPort),
+                ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["install"] => await Installer.InstallAsync(Directory.GetCurrentDirectory(), "HEAD", Console.Out),
                 ["install", var commit] when !commit.StartsWith('-') => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out),
+                ["repos"] => ListRepositories(),
+                ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
+                ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
+                ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };
@@ -91,14 +99,44 @@ public static class Program
     /// <summary>The whole command line when it began with --detached, which is taken off before the command is read.</summary>
     private static string[]? _detachedAs;
 
-    /// <summary>Starts this same build again, for commands that are to go on after this process.</summary>
-    private static RunLauncher Launcher()
+    /// <summary>The command that starts this same build again, for commands that are to go on after this process.</summary>
+    private static (string FileName, string[] Leading) Self()
     {
         var self = Environment.ProcessPath!;
-        string[] leading = Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        return (self, Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             ? [typeof(Program).Assembly.Location]
-            : [];
-        return new RunLauncher(new RunArchive(Directory.GetCurrentDirectory()).Root, self, leading);
+            : []);
+    }
+
+    private static RunLauncher Launcher()
+    {
+        var (fileName, leading) = Self();
+        return new RunLauncher(new RunArchive(Directory.GetCurrentDirectory()).Root, fileName, leading);
+    }
+
+    /// <summary>The machine's one server: every listed repository, from whichever folder it is started in.</summary>
+    private static async Task<int> ServeAsync(int port)
+    {
+        if (Version == HandOver.Dev && SalonHome.IsMachine)
+        {
+            return Fail(SetupFailed,
+                $"A build of the source tree does not serve the machine's own data folder: it would take the installed server's place. " +
+                $"Name another folder in {SalonHome.Variable}, or use the installed salon.");
+        }
+
+        var repositories = Repositories;
+        repositories.Read();
+        using var held = ServerLock.Take(SalonHome.Root);
+        var (fileName, leading) = Self();
+        try
+        {
+            return await HostApp.RunAsync(
+                repositories, port, Console.Out, new MachineCommands(repositories, repositories, fileName, leading), address => held.Announce(address, Version));
+        }
+        catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
+        {
+            return Fail(SetupFailed, $"Port {port} is in use by something that is not this salon server. Free it, or serve on another with --port.");
+        }
     }
 
     private static async Task<int> StartAsync(string workflow, string[] rest)
@@ -190,6 +228,37 @@ public static class Program
         .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), inherit: false)
         .Cast<System.Reflection.AssemblyMetadataAttribute>()
         .First(a => a.Key == "SalonVersion").Value!;
+
+    private static RepositoryList Repositories => new(SalonHome.Root);
+
+    private static int ListRepositories()
+    {
+        foreach (var repository in Repositories.Read())
+        {
+            Console.Out.WriteLine(Line(repository) + (RepositoryList.IsPresent(repository.Path) ? "" : "  (missing)"));
+        }
+
+        return Ok;
+    }
+
+    private static int AddRepository(string folder)
+    {
+        Console.Out.WriteLine(Line(Repositories.Add(folder)));
+        return Ok;
+    }
+
+    private static int RemoveRepository(string keyOrPath)
+    {
+        if (Repositories.Remove(keyOrPath) is not { } removed)
+        {
+            return Fail(SetupFailed, $"'{keyOrPath}' is not on the list. `salon repos` shows it.");
+        }
+
+        Console.Out.WriteLine($"removed {Line(removed)}");
+        return Ok;
+    }
+
+    private static string Line(ListedRepository repository) => $"{repository.Key}  {repository.Path}";
 
     private static int PrintVersion()
     {

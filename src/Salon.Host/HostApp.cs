@@ -13,13 +13,25 @@ public static class HostApp
 
     private static readonly string[] LocalNames = ["localhost", "127.0.0.1"];
 
-    public static Task<int> Main(string[] args) =>
-        RunAsync(Directory.GetCurrentDirectory(), args is [var port] && int.TryParse(port, out var number) ? number : DefaultPort, Console.Out);
-
-    /// <summary>Serves the runs of the repository at <paramref name="repositoryPath"/> until the process is told to stop.</summary>
-    public static async Task<int> RunAsync(string repositoryPath, int port, TextWriter output, IRunCommands? commands = null, CancellationToken cancellationToken = default)
+    public static int Main()
     {
-        await using var app = Build(repositoryPath, port, commands);
+        Console.Error.WriteLine("The server is started with `salon serve`.");
+        return 1;
+    }
+
+    /// <summary>
+    /// Serves the runs of the listed repositories until told to stop. <paramref name="listening"/> is given the
+    /// address once the server answers on it.
+    /// </summary>
+    public static async Task<int> RunAsync(
+        IRepositorySource repositories,
+        int port,
+        TextWriter output,
+        IRunCommands? commands = null,
+        Action<string>? listening = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var app = Build(repositories, port, commands);
         await app.StartAsync(cancellationToken);
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
         {
@@ -28,16 +40,19 @@ public static class HostApp
             throw new InvalidOperationException($"Refusing to serve: the server was listening on {found}, and it may listen only on this machine.");
         }
 
-        output.WriteLine($"watching {app.Services.GetRequiredService<IRunFeed>().Repository}");
+        listening?.Invoke(app.Urls.First());
+        output.WriteLine($"repositories {app.Services.GetRequiredService<IRunFeed>().Repositories.Count}");
         output.WriteLine($"listening on {app.Urls.First()}");
         await app.WaitForShutdownAsync(cancellationToken);
         return 0;
     }
 
     /// <summary>The app, with the runs already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
-    public static WebApplication Build(string repositoryPath, int port, IRunCommands? commands = null)
+    public static WebApplication Build(string repositoryPath, int port, IRunCommands? commands = null) =>
+        Build(FixedRepositories.Of(repositoryPath), port, commands);
+
+    public static WebApplication Build(IRepositorySource repositories, int port, IRunCommands? commands = null)
     {
-        var archive = new RunArchive(repositoryPath);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(HostApp).Assembly.GetName().Name,
@@ -60,8 +75,7 @@ public static class HostApp
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-        builder.Services.AddSingleton(archive);
-        builder.Services.AddSingleton<FolderRunFeed>();
+        builder.Services.AddSingleton(services => new FolderRunFeed(repositories, services.GetRequiredService<ILogger<FolderRunFeed>>()));
         builder.Services.AddSingleton<IRunFeed>(services => services.GetRequiredService<FolderRunFeed>());
         builder.Services.AddHostedService(services => services.GetRequiredService<FolderRunFeed>());
         if (commands is not null)

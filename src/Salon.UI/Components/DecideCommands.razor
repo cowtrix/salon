@@ -1,9 +1,10 @@
 @inject IServiceProvider Services
+@inject IRunFeed Feed
 
 @if (_commands is null)
 {
     <div class="commands">
-        <span class="muted">Decide in a terminal in the repository:</span>
+        <span class="muted">Decide in a terminal in @(Feed.Repositories.FirstOrDefault(r => r.Key == Repository)?.Path ?? Repository):</span>
         <code>salon decide @RunId approve</code>
         <code>salon decide @RunId reject --reason "&lt;why&gt;"</code>
     </div>
@@ -45,6 +46,9 @@ else
     private bool _focusKeep;
 
     [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
     public string RunId { get; set; } = "";
 
     /// <summary>The gate, named when asking whether to reject.</summary>
@@ -80,7 +84,7 @@ else
         _message = null;
         try
         {
-            var outcome = await _commands.DecideAsync(RunId, approve, _reason);
+            var outcome = await _commands.DecideAsync(Repository, RunId, approve, _reason);
             _sent = outcome.Done;
             _message = outcome.Done ? null : outcome.Message;
             _rejecting = false;

@@ -7,6 +7,11 @@ internal static class Format
 {
     public const string NoValue = "–";
 
+    public static string Address(RunView run) => Address(run.Repository, run.RunId);
+
+    /// <summary>The address of a run's page, relative to the site's root.</summary>
+    public static string Address(string repository, string runId) => $"r/{repository}/runs/{runId}";
+
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
     public static string Time(DateTimeOffset? at) =>

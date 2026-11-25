@@ -1,0 +1,541 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using Salon.UI;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Host.Tests;
+
+/// <summary>A list a test changes, or makes unreadable, while a feed follows it.</summary>
+internal sealed class ChangingList : IRepositorySource
+{
+    public List<ListedRepository> Items { get; } = [];
+
+    public string? Unreadable { get; set; }
+
+    public IReadOnlyList<ListedRepository> Read() => Unreadable is { } why ? throw new RepositoryListException(why) : [.. Items];
+
+    public ListedRepository Add(TestRepo repo, string? key = null)
+    {
+        var listed = new ListedRepository(key ?? repo.Key(), repo.Root);
+        Items.Add(listed);
+        return listed;
+    }
+}
+
+internal sealed class HandClock : TimeProvider
+{
+    private long _ticks;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+    public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+}
+
+public class MachineFeedTests
+{
+    private static Task<RunResult> RunIn(TestRepo repo, string runId, string task = "", params string[] extraFiles)
+    {
+        var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } };
+        foreach (var file in extraFiles)
+        {
+            attempt.Files[file] = "written\n";
+        }
+
+        return repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new RunOptions { RunId = runId, Task = task });
+    }
+
+    private static FolderRunFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, RunArchive?>? open = null) =>
+        new(list, NullLogger<FolderRunFeed>.Instance, clock, open);
+
+    [Fact]
+    public async Task Runs_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
+    {
+        using var one = new TestRepo();
+        using var two = new TestRepo();
+        using var none = new TestRepo();
+        await RunIn(one, "a-run");
+        await RunIn(two, "b-run");
+        var list = new ChangingList();
+        list.Add(two, "second");
+        list.Add(none, "empty");
+        list.Add(one, "first");
+        var feed = Feed(list);
+
+        Assert.True(feed.Refresh());
+
+        Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
+        Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Runs.Select(r => (r.Repository, r.RunId)));
+        Assert.NotNull(feed.Find("first", "a-run"));
+        Assert.Null(feed.Find("second", "a-run"));
+        Assert.Null(feed.Find("First", "a-run"));
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public async Task Two_repositories_with_a_run_of_one_id_each_give_their_own_run_change_and_records()
+    {
+        using var one = new TestRepo();
+        using var two = new TestRepo();
+        await RunIn(one, "same", "Task in one", "src/only-in-one.txt");
+        await RunIn(two, "same", "Task in two", "src/only-in-two.txt");
+        await one.Driver(new FakeProvider(Script(Passing))).DecideAsync("same", approve: true, "fine in one");
+        var list = new ChangingList();
+        list.Add(one, "one");
+        list.Add(two, "two");
+        var feed = Feed(list);
+        feed.Refresh();
+
+        Assert.Equal("Task in one", feed.Find("one", "same")!.Task);
+        Assert.Equal("Task in two", feed.Find("two", "same")!.Task);
+        Assert.Equal(RunOutcome.Approved, feed.Find("one", "same")!.Outcome);
+        Assert.Equal(RunOutcome.AwaitingGate, feed.Find("two", "same")!.Outcome);
+        var (inOne, inTwo) = (await feed.ChangeAsync("one", "same"), await feed.ChangeAsync("two", "same"));
+        Assert.Contains("only-in-one.txt", inOne);
+        Assert.DoesNotContain("only-in-two.txt", inOne);
+        Assert.Contains("only-in-two.txt", inTwo);
+        Assert.DoesNotContain("only-in-one.txt", inTwo);
+        Assert.Contains("fine in one", await feed.RecordAsync("one", "same", IRunFeed.Outcome));
+        Assert.Null(await feed.RecordAsync("two", "same", IRunFeed.Outcome));
+        Assert.Null(await feed.ChangeAsync("three", "same"));
+    }
+
+    [Fact]
+    public async Task A_repository_added_to_the_list_appears_and_one_removed_goes_and_listeners_are_told()
+    {
+        using var one = new TestRepo();
+        using var two = new TestRepo();
+        await RunIn(one, "a-run");
+        await RunIn(two, "b-run");
+        var list = new ChangingList();
+        list.Add(one, "one");
+        var feed = Feed(list);
+        feed.Refresh();
+        var told = 0;
+        feed.Changed += () => told++;
+
+        var added = list.Add(two, "two");
+        Assert.True(feed.Refresh());
+
+        Assert.Equal(["one", "two"], feed.Repositories.Select(r => r.Key));
+        Assert.NotNull(feed.Find("two", "b-run"));
+        Assert.Equal(1, told);
+
+        list.Items.Remove(added);
+        Assert.True(feed.Refresh());
+
+        Assert.Equal(["one"], feed.Repositories.Select(r => r.Key));
+        Assert.Null(feed.Find("two", "b-run"));
+        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(2, told);
+    }
+
+    [Fact]
+    public async Task A_key_moved_to_another_folder_shows_that_folders_runs()
+    {
+        using var one = new TestRepo();
+        using var two = new TestRepo();
+        await RunIn(one, "a-run");
+        await RunIn(two, "b-run");
+        var list = new ChangingList();
+        list.Add(one, "key");
+        var feed = Feed(list);
+        feed.Refresh();
+
+        list.Items.Clear();
+        list.Add(two, "key");
+        feed.Refresh();
+
+        Assert.Equal(two.Root, feed.Repositories.Single().Path);
+        Assert.Equal(["b-run"], feed.Runs.Select(r => r.RunId));
+    }
+
+    [Fact]
+    public async Task The_running_feed_picks_up_a_change_to_the_list_by_itself()
+    {
+        using var one = new TestRepo();
+        await RunIn(one, "a-run");
+        var list = new ChangingList();
+        var feed = Feed(list);
+        await feed.StartAsync(CancellationToken.None);
+        try
+        {
+            list.Add(one, "one");
+
+            HeldRun.WaitFor(() => feed.Find("one", "a-run") is not null, "the feed to follow the list");
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task A_missing_repository_is_marked_and_looked_for_again_only_after_ten_seconds_while_others_go_on()
+    {
+        using var here = new TestRepo();
+        using var away = new TestRepo();
+        await RunIn(here, "a-run");
+        await RunIn(away, "c-run");
+        var list = new ChangingList();
+        list.Add(here, "here");
+        list.Add(away, "gone");
+        var clock = new HandClock();
+        var looks = 0;
+        var back = false;
+        var feed = Feed(list, clock, path =>
+        {
+            if (path == here.Root)
+            {
+                return new RunArchive(path);
+            }
+
+            looks++;
+            return back ? new RunArchive(path) : null;
+        });
+
+        feed.Refresh();
+
+        Assert.Equal([new("here", here.Root), new("gone", away.Root, Missing: true)], feed.Repositories);
+        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(1, looks);
+
+        await RunIn(here, "b-run");
+        clock.Advance(FolderRunFeed.MissingInterval - TimeSpan.FromSeconds(1));
+        Assert.True(feed.Refresh());
+        feed.Refresh();
+
+        Assert.Equal(["a-run", "b-run"], feed.Runs.Select(r => r.RunId).Order(StringComparer.Ordinal));
+        Assert.Equal(1, looks);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(feed.Refresh());
+        Assert.Equal(2, looks);
+
+        back = true;
+        clock.Advance(FolderRunFeed.MissingInterval);
+        Assert.True(feed.Refresh());
+
+        Assert.Equal(3, looks);
+        Assert.False(feed.Repositories[1].Missing);
+        Assert.NotNull(feed.Find("gone", "c-run"));
+        feed.Refresh();
+        Assert.Equal(3, looks);
+    }
+
+    [Fact]
+    public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_runs_go_while_others_stay()
+    {
+        using var stays = new TestRepo();
+        var goes = new TestRepo();
+        await RunIn(stays, "a-run");
+        await RunIn(goes, "b-run");
+        var list = new ChangingList();
+        list.Add(stays, "stays");
+        list.Add(goes, "goes");
+        var feed = Feed(list);
+        feed.Refresh();
+        Assert.Equal(2, feed.Runs.Count);
+
+        goes.Dispose();
+        Assert.True(feed.Refresh());
+
+        Assert.Equal([false, true], feed.Repositories.Select(r => r.Missing));
+        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+    }
+
+    [Fact]
+    public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()
+    {
+        using var repo = new TestRepo();
+        await RunIn(repo, "a-run");
+        var apart = repo.Root + "-git";
+        Directory.Move(Path.Combine(repo.Root, ".git"), apart);
+        File.WriteAllText(Path.Combine(repo.Root, ".git"), $"gitdir: {apart.Replace('\\', '/')}\n");
+        try
+        {
+            var list = new ChangingList();
+            list.Add(repo, "apart");
+            var feed = Feed(list);
+
+            feed.Refresh();
+            feed.Refresh();
+
+            Assert.False(feed.Repositories.Single().Missing);
+            Assert.NotNull(feed.Find("apart", "a-run"));
+        }
+        finally
+        {
+            File.Delete(Path.Combine(repo.Root, ".git"));
+            Directory.Move(apart, Path.Combine(repo.Root, ".git"));
+        }
+    }
+
+    [Fact]
+    public async Task A_reading_asked_for_while_a_repository_is_already_being_looked_for_waits_for_it()
+    {
+        using var repo = new TestRepo();
+        await RunIn(repo, "a-run");
+        var list = new ChangingList();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var feed = Feed(list, open: path =>
+        {
+            started.Set();
+            release.Wait();
+            return new RunArchive(path);
+        });
+        await feed.StartAsync(CancellationToken.None);
+        try
+        {
+            list.Add(repo, "slow");
+            Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
+
+            var asked = Task.Run(feed.Refresh);
+            await Task.Delay(300);
+            Assert.False(asked.IsCompleted);
+            release.Set();
+            await asked.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.NotNull(feed.Find("slow", "a-run"));
+        }
+        finally
+        {
+            release.Set();
+            await feed.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
+    {
+        using var repo = new TestRepo();
+        var list = new ChangingList();
+        list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
+        var feed = Feed(list);
+
+        feed.Refresh();
+
+        Assert.True(feed.Repositories.Single().Missing);
+    }
+
+    [Fact]
+    public async Task Looking_for_a_repository_that_does_not_answer_holds_up_no_other()
+    {
+        using var here = new TestRepo();
+        await RunIn(here, "a-run");
+        var list = new ChangingList();
+        list.Add(here, "here");
+        list.Items.Add(new ListedRepository("slow", Path.Combine(here.Root, "slow")));
+        using var release = new ManualResetEventSlim();
+        var feed = Feed(list, open: path =>
+        {
+            if (path == here.Root)
+            {
+                return new RunArchive(path);
+            }
+
+            release.Wait();
+            return null;
+        });
+        await feed.StartAsync(CancellationToken.None);
+        try
+        {
+            HeldRun.WaitFor(() => feed.Find("here", "a-run") is not null, "the repository that answers to show");
+            await RunIn(here, "b-run");
+            HeldRun.WaitFor(() => feed.Find("here", "b-run") is not null, "a new run to show while another repository is looked for");
+
+            Assert.False(feed.Repositories.Single(r => r.Key == "slow").Missing);
+            release.Set();
+            HeldRun.WaitFor(() => feed.Repositories.Single(r => r.Key == "slow").Missing, "the slow repository to be found missing");
+        }
+        finally
+        {
+            release.Set();
+            await feed.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task A_list_that_becomes_unreadable_leaves_the_last_one_showing_with_the_problem_until_it_is_mended()
+    {
+        using var one = new TestRepo();
+        await RunIn(one, "a-run");
+        var list = new ChangingList();
+        list.Add(one, "one");
+        var feed = Feed(list);
+        feed.Refresh();
+        Assert.Null(feed.Problem);
+
+        list.Unreadable = "The list is not valid.";
+        Assert.True(feed.Refresh());
+
+        Assert.Equal("The list is not valid.", feed.Problem);
+        Assert.Equal(["one"], feed.Repositories.Select(r => r.Key));
+        await RunIn(one, "b-run");
+        feed.Refresh();
+        Assert.NotNull(feed.Find("one", "b-run"));
+        Assert.Equal("The list is not valid.", feed.Problem);
+
+        list.Unreadable = null;
+        Assert.True(feed.Refresh());
+
+        Assert.Null(feed.Problem);
+        Assert.Equal(2, feed.Runs.Count);
+    }
+}
+
+public class MachineCommandsTests
+{
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", [HeldRun.Cli]);
+
+    private static void RunToTheGate(LaunchRepo launch, string runId)
+    {
+        var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
+        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldRun.Cli, "run", "direct", "--provider", "fake", "--script", script, "--run-id", runId);
+        Assert.True(Directory.Exists(launch.Folder(runId)), output);
+        Assert.Equal(RunOutcome.AwaitingGate, OutcomeOf(launch, runId));
+    }
+
+    private static RunOutcome OutcomeOf(LaunchRepo launch, string runId) => RunView.Build(runId, Templates.Load("direct"), launch.LiveEvents(runId)).Outcome;
+
+    [Fact]
+    public async Task A_run_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
+    {
+        using var one = new LaunchRepo();
+        using var two = new LaunchRepo();
+        two.Repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(Templates.Load("direct")));
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+
+        Assert.Equal(["direct", "light", "reviewed"], commands.Workflows("one"));
+        Assert.Equal(["direct", "light", "reviewed", "mine.json"], commands.Workflows("two"));
+        Assert.Empty(commands.Workflows("three"));
+
+        var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);
+
+        Assert.True(started.Done, started.Message);
+        two.WaitUntilAtRest(started.RunId!);
+        Assert.Equal("Do it in two", two.LiveEvents(started.RunId!).OfType<RunStarted>().Single().Task);
+        Assert.False(Directory.Exists(one.Folder(started.RunId!)));
+
+        var refused = await commands.StartAsync("one", "Do it", "mine.json", null);
+        Assert.False(refused.Done);
+        Assert.Contains("is not a workflow of this repository", refused.Message);
+    }
+
+    [Fact]
+    public async Task A_decision_reaches_the_run_of_the_repository_named_when_another_has_a_run_of_the_same_id()
+    {
+        using var one = new LaunchRepo();
+        using var two = new LaunchRepo();
+        RunToTheGate(one, "same");
+        RunToTheGate(two, "same");
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+
+        var decided = await commands.DecideAsync("two", "same", approve: false, "not in two");
+
+        Assert.True(decided.Done, decided.Message);
+        two.WaitUntilAtRest("same");
+        Assert.Equal(RunOutcome.Rejected, OutcomeOf(two, "same"));
+        Assert.Equal(RunOutcome.AwaitingGate, OutcomeOf(one, "same"));
+    }
+
+    [Fact]
+    public async Task A_repository_that_is_not_listed_gets_no_command()
+    {
+        using var one = new LaunchRepo();
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+
+        var started = await commands.StartAsync("One", "Do it", "direct", null);
+        var decided = await commands.DecideAsync(one.Repo.Root, "same", approve: true, "");
+
+        Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
+        Assert.False(decided.Done);
+        Assert.False(Directory.Exists(one.Repo.RunsDirectory) && Directory.EnumerateDirectories(one.Repo.RunsDirectory).Any());
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_is_the_answer_to_a_command()
+    {
+        var commands = For(new ChangingList { Unreadable = "The list is not valid." });
+
+        var outcome = await commands.StartAsync("one", "Do it", "direct", null);
+
+        Assert.Equal((false, "The list is not valid."), (outcome.Done, outcome.Message));
+        Assert.Empty(commands.Workflows("one"));
+    }
+
+    [Fact]
+    public async Task Repositories_are_added_by_whole_path_and_removed_by_key()
+    {
+        using var home = new TestHome();
+        using var repo = new TestRepo();
+        var commands = For(home.List, home.List);
+
+        var added = await commands.AddRepositoryAsync($"  {Path.Combine(repo.Root, "src")} ");
+
+        Assert.True(added.Done, added.Message);
+        Assert.Equal([new ListedRepository(repo.Key(), repo.Root)], home.List.Read());
+
+        var byPath = await commands.RemoveRepositoryAsync(repo.Root);
+        Assert.False(byPath.Done);
+        Assert.Single(home.List.Read());
+
+        var removed = await commands.RemoveRepositoryAsync(repo.Key());
+        Assert.True(removed.Done, removed.Message);
+        Assert.Empty(home.List.Read());
+        var again = await commands.RemoveRepositoryAsync(repo.Key());
+        Assert.Equal((false, $"No repository '{repo.Key()}' is listed."), (again.Done, again.Message));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("src")]
+    [InlineData(".")]
+    public async Task A_path_that_is_not_whole_is_refused(string path)
+    {
+        using var home = new TestHome();
+        var commands = For(home.List, home.List);
+
+        var added = await commands.AddRepositoryAsync(path);
+
+        Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
+        Assert.Empty(home.List.Read());
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_no_repository_and_a_list_that_cannot_be_read_are_refused_with_the_reason()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+        var commands = For(home.List, home.List);
+
+        var outside = await commands.AddRepositoryAsync(home.Path);
+        Assert.False(outside.Done);
+        Assert.Contains("is not inside a git repository", outside.Message);
+
+        File.WriteAllText(home.List.FilePath, "not json");
+        var unreadable = await commands.RemoveRepositoryAsync("anything");
+        Assert.False(unreadable.Done);
+        Assert.Contains(home.List.FilePath, unreadable.Message);
+    }
+
+    [Fact]
+    public async Task A_server_given_its_repositories_cannot_have_them_changed()
+    {
+        using var repo = new TestRepo();
+        var commands = For(FixedRepositories.Of(repo.Root));
+
+        var added = await commands.AddRepositoryAsync(repo.Root);
+        var removed = await commands.RemoveRepositoryAsync(repo.Key());
+
+        Assert.False(added.Done);
+        Assert.False(removed.Done);
+        Assert.Contains("cannot be changed", removed.Message);
+    }
+}

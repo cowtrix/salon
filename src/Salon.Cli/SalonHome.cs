@@ -5,10 +5,19 @@ internal static class SalonHome
 {
     public const string Variable = "SALON_HOME";
 
+    /// <summary>The data folder of this machine's installed salon.</summary>
+    public static string Machine => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "salon");
+
+    public static bool IsMachine => IsMachineFolder(Root);
+
+    public static bool IsMachineFolder(string folder) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)),
+            Machine,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     public static string Root =>
-        Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } set
-            ? Path.GetFullPath(set)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "salon");
+        Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } set ? Path.GetFullPath(set) : Machine;
 
     public static string Versions => Path.Combine(Root, "versions");
 

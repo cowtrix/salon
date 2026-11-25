@@ -65,7 +65,7 @@ internal static class Installer
                     {
                         output.WriteLine($"building {version}");
                         Publish(sources, "Salon.Cli", staging, $"-p:SalonVersion={version}");
-                        await CheckAsync(Path.Combine(staging, SalonHome.ExecutableName), repository, version);
+                        await CheckAsync(Path.Combine(staging, SalonHome.ExecutableName), repository, version, Path.Combine(work, "home"));
                         File.WriteAllText(Path.Combine(staging, SalonHome.CompleteMarker), hash.Trim() + "\n");
                     }
 
@@ -125,7 +125,7 @@ internal static class Installer
         else if (!OnPath(SalonHome.Bin))
         {
             output.WriteLine(OperatingSystem.IsWindows()
-                ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{SalonHome.Bin}', 'User')"
+                ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell.\nFor terminals opened from now on:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{SalonHome.Bin}', 'User')\nFor this terminal:\n  $env:Path += ';{SalonHome.Bin}'"
                 : $"To run it as `salon`, add the launcher's folder to your path:\n  export PATH=\"$PATH:{SalonHome.Bin}\"");
         }
 
@@ -170,7 +170,7 @@ internal static class Installer
     }
 
     /// <summary>The new build names itself rightly, validates a workflow and serves the page with its files.</summary>
-    private static async Task CheckAsync(string executable, string repository, string version)
+    private static async Task CheckAsync(string executable, string repository, string version, string home)
     {
         var named = Run(executable, repository, "version");
         if (named.ExitCode != 0 || named.Output.Trim() != version)
@@ -184,7 +184,10 @@ internal static class Installer
             throw new InvalidOperationException($"The new build did not validate the direct workflow.\n{validated.Output}{validated.Error}");
         }
 
-        using var process = Process.Start(StartInfo(executable, repository, "serve", "--port", "0"))!;
+        // A data folder of its own: the machine's server may be running, and holds the real one's lock.
+        var serve = StartInfo(executable, repository, "serve", "--port", "0");
+        serve.Environment[SalonHome.Variable] = home;
+        using var process = Process.Start(serve)!;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
         {
