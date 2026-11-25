@@ -134,11 +134,11 @@ public static class PromptBuilder
     {
         var body = Body(text);
         var longest = 0;
-        var task = 0;
+        var streak = 0;
         foreach (var c in body)
         {
-            task = c == '~' ? task + 1 : 0;
-            longest = Math.Max(longest, task);
+            streak = c == '~' ? streak + 1 : 0;
+            longest = Math.Max(longest, streak);
         }
 
         var fence = new string('~', Math.Max(3, longest + 1));

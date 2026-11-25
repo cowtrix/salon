@@ -120,7 +120,7 @@ internal static class Installer
 
         if (!File.Exists(launcherPath))
         {
-            output.WriteLine($"No launcher was installed: this commit has none. Task this version as {SalonHome.Executable(version)}");
+            output.WriteLine($"No launcher was installed: this commit has none. Run this version as {SalonHome.Executable(version)}");
         }
         else if (!OnPath(SalonHome.Bin))
         {

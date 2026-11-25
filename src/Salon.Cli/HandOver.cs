@@ -19,17 +19,17 @@ internal static class HandOver
     /// A build of the source tree drives whatever it is asked to, and anything drives a task that names no installed
     /// build. Otherwise the task's own build does, when it is installed.
     /// </summary>
-    public static HandOverKind Choose(string own, string? task, Func<string, bool> installed)
+    public static HandOverKind Choose(string own, string? taskVersion, Func<string, bool> installed)
     {
-        if (own == Dev || task is null or Dev || task == own)
+        if (own == Dev || taskVersion is null or Dev || taskVersion == own)
         {
             return HandOverKind.Stay;
         }
 
-        return SalonHome.IsVersionName(task) && installed(task) ? HandOverKind.Hand : HandOverKind.Refuse;
+        return SalonHome.IsVersionName(taskVersion) && installed(taskVersion) ? HandOverKind.Hand : HandOverKind.Refuse;
     }
 
-    /// <summary>Tasks the same command on another installed build and returns what it returned.</summary>
+    /// <summary>Runs the same command on another installed build and returns what it returned.</summary>
     public static int Run(string version, string[] args)
     {
         // Ctrl+C reaches the other build as well, which decides what to do with it.

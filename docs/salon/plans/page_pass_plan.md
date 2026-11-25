@@ -1,7 +1,14 @@
 # The page pass and the rename, written after the fact
 
 Status: built 2026-11-25 outside the process; this plan was written afterwards so that the
-work can be checked. No step is verified.
+work can be checked. Checked once by Opus against commit e4c3e98: 30 steps verified and
+ticked; B3, C6, C7, F2, F4, G2, G4 and G7 partial and G1 not verified. Those nine have had
+fixes or tests since and wait for a second look.
+
+What the check found, beyond missing tests: the task page's header had lost its styling
+(the stylesheet still named it for a run); the rename had turned the verb "run" into "task"
+in three messages and several comments; Esc stopped closing a dialog once the focus had
+left it; an unknown `/r/<key>` asked for directly gets the general not-found page.
 
 ## What this is
 
@@ -24,79 +31,80 @@ then replaced within the same day.
 
 ### A. The sidebar
 
-- [ ] A1. Every page has a left sidebar: a link to all tasks, then each listed repository
+- [x] A1. Every page has a left sidebar: a link to all tasks, then each listed repository
   as a link to `/r/<key>`, in the list's order.
-- [ ] A2. A count is shown beside "All tasks" and beside a repository only when tasks there
+- [x] A2. A count is shown beside "All tasks" and beside a repository only when tasks there
   wait on the human (at a gate, escalated, or over budget), and it is that number.
-- [ ] A3. A missing repository says so in the sidebar.
-- [ ] A4. The sidebar collapses to a strip and opens again; collapsed, each repository is
+- [x] A3. A missing repository says so in the sidebar.
+- [x] A4. The sidebar collapses to a strip and opens again; collapsed, each repository is
   still a link and its name is its tooltip.
-- [ ] A5. The link for the page being shown is marked as the current one, and a task's page
+- [x] A5. The link for the page being shown is marked as the current one, and a task's page
   marks its repository.
 
 ### B. Repository icons
 
-- [ ] B1. A repository with no icon of its own shows the first letter or digit of its key,
+- [x] B1. A repository with no icon of its own shows the first letter or digit of its key,
   upper case, on a colour that is the same for the same key every time.
-- [ ] B2. A repository with `docs/salon/icon.svg`, `.png`, `.jpg` or `.webp` shows it,
+- [x] B2. A repository with `docs/salon/icon.svg`, `.png`, `.jpg` or `.webp` shows it,
   taking the first of those in that order.
-- [ ] B3. An icon larger than 256 KB, an empty one and one that cannot be read are ignored
-  and the letter is shown.
-- [ ] B4. An icon that is changed or added is picked up without a restart.
-- [ ] B5. The page reaches no file for an icon: it is given a data address by the feed, and
+- [ ] B3. An icon larger than 256 KB or empty is passed over for the next kind, and with
+  none left the letter is shown.
+- [x] B4. An icon that is changed or added is picked up without a restart.
+- [x] B5. The page reaches no file for an icon: it is given a data address by the feed, and
   `Salon.UI` and `Salon.Host` still pass their scans.
 
 ### C. The folder picker
 
-- [ ] C1. `IFolders` lists a folder's subfolders by name, leaving out hidden folders and
+- [x] C1. `IFolders` lists a folder's subfolders by name, leaving out hidden folders and
   names beginning with a dot, and marks those that hold a `.git` and those that are the
   root of a listed repository. No path gives the home folder; the top is the drives on
   Windows and `/` elsewhere. What goes wrong comes back as a reason and nothing throws.
-- [ ] C2. `FolderPicker` is a dialog over the page that knows nothing of repositories: its
+- [x] C2. `FolderPicker` is a dialog over the page that knows nothing of repositories: its
   title, its confirm label, whether the folder shown may be chosen, the line of advice and
   the tag beside a folder all come from whoever uses it.
-- [ ] C3. It opens at the folder it last confirmed from, kept in the browser under a name
+- [x] C3. It opens at the folder it last confirmed from, kept in the browser under a name
   its user gives, and at the home folder when there is none or that one cannot be listed.
-- [ ] C4. Choosing a folder goes into it; Up goes to the parent and is disabled at the top;
+- [x] C4. Choosing a folder goes into it; Up goes to the parent and is disabled at the top;
   Back returns through the folders visited and is disabled when there are none; a path
   typed in the bar and entered is gone to.
-- [ ] C5. A folder that cannot be listed shows why as text, and the last listing stays.
+- [x] C5. A folder that cannot be listed shows why as text, and the last listing stays.
 - [ ] C6. The list of folders scrolls inside a box of fixed height.
 - [ ] C7. Cancel, Esc and a click outside close it and choose nothing.
-- [ ] C8. While a listing or a choice is under way, nothing more is asked or sent.
-- [ ] C9. Folder names and reasons are shown as text, never as markup.
+- [x] C8. While a listing or a choice is under way, nothing more is asked or sent.
+- [x] C9. Folder names and reasons are shown as text, never as markup.
 
 ### D. Adding and removing a repository
 
-- [ ] D1. "Add repository" is in the sidebar, and on the front page when nothing is listed.
+- [x] D1. "Add repository" is in the sidebar, and on the front page when nothing is listed.
   It is offered only when the host gives both commands and folders.
-- [ ] D2. It opens the picker. Folders that are git repositories are tagged, and those
+- [x] D2. It opens the picker. Folders that are git repositories are tagged, and those
   already listed say so. Only a git repository that is not listed can be confirmed.
-- [ ] D3. Confirming sends that folder's path once. Done, the dialog closes and the
+- [x] D3. Confirming sends that folder's path once. Done, the dialog closes and the
   repository is in the sidebar; refused, the reason is shown and the dialog stays.
-- [ ] D4. `salon serve` gives the host the machine's folders.
-- [ ] D5. A repository's page has "Remove from salon" behind a menu; it sends the key, and
+- [x] D4. `salon serve` gives the host the machine's folders.
+- [x] D5. A repository's page has "Remove from salon" behind a menu; it sends the key, and
   done, goes to the front page.
 
 ### E. Starting a task
 
-- [ ] E1. "New task" is a button on the front page and on a repository's page, shown when
+- [x] E1. "New task" is a button on the front page and on a repository's page, shown when
   the host has commands and a repository that is not missing.
-- [ ] E2. It opens a dialog with the description. The choice of repository is shown only
+- [x] E2. It opens a dialog with the description. The choice of repository is shown only
   when there is more than one; on a repository's page it is that repository.
-- [ ] E3. Workflow and budget are under Options, closed to begin with. Unchosen, the first
+- [x] E3. Workflow and budget are under Options, closed to begin with. Unchosen, the first
   workflow and the configured budget are used.
-- [ ] E4. Start sends the description, workflow and budget once, and done, goes to the
+- [x] E4. Start sends the description, workflow and budget once, and done, goes to the
   task. A refusal is shown as text and the dialog stays.
 
 ### F. The lists and the repository page
 
-- [ ] F1. The front page lists all tasks in one list: state, the first line of the
+- [x] F1. The front page lists all tasks in one list: state, the first line of the
   description (the id when there is none), the repository when there is more than one, and
   the day of the last event. What waits on the human is above it.
 - [ ] F2. `/r/<key>` shows that repository's tasks the same way, with its path behind the
-  menu. A missing repository says so. An unknown key says the repository is not found.
-- [ ] F3. With no repository listed the front page says so and offers to add one; with
+  menu. A missing repository says so. An unknown key is answered 404 with the page's
+  not-found page; reached from inside the page, it says the repository is not found.
+- [x] F3. With no repository listed the front page says so and offers to add one; with
   repositories and no tasks it says there are none.
 - [ ] F4. The task page's facts are under Details, and it links back to its repository.
 
@@ -106,13 +114,13 @@ then replaced within the same day.
   the thing now called a task. "Run" as a verb is unchanged.
 - [ ] G2. The command is `salon task <workflow>`, with `--description`,
   `--description-file` and `--task-id`. `salon run` is not a command.
-- [ ] G3. A task's page is `/r/<key>/tasks/<task id>`.
+- [x] G3. A task's page is `/r/<key>/tasks/<task id>`.
 - [ ] G4. Tasks are kept under `docs/salon/tasks/<id>/`, with `task.json`, `task.lock` and
   `task.owner`. A log has `taskStarted` and `taskFinished`, `taskId` and `taskBranch`, and
   the task's text as `description`. A summary's front matter begins `task:`.
-- [ ] G5. `docs/salon/.gitignore` keeps a task folder's files out of git except
+- [x] G5. `docs/salon/.gitignore` keeps a task folder's files out of git except
   `summary.md` and `outcome.md`, under the new folder name.
-- [ ] G6. This repository's task folders are under `docs/salon/tasks/`, and the three with
+- [x] G6. This repository's task folders are under `docs/salon/tasks/`, and the three with
   logs are read by this build: each is shown with its description and state.
 - [ ] G7. `CLAUDE.md`, `design.md` and the open plans use the new words and names.
   Finished plans and earlier summaries are left as they were.

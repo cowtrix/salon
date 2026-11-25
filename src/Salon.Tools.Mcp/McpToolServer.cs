@@ -109,7 +109,7 @@ internal sealed class StepToolCalls
         Call(accessor, "build", [], cancellationToken);
 
     [McpServerTool(Name = "test")]
-    [Description("Tasks the project's tests in your working directory and returns the exit code and the output.")]
+    [Description("Runs the project's tests in your working directory and returns the exit code and the output.")]
     public static Task<string> Test(
         IHttpContextAccessor accessor,
         [Description("Names of test classes or methods to run, made of letters, digits, '.' and '_'. Leave out to run every test.")] string[]? select = null,

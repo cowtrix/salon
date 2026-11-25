@@ -7,7 +7,7 @@ using Salon.Providers.ClaudeCode;
 namespace Salon.Providers.ClaudeCode.Tests;
 
 /// <summary>
-/// Tasks the real claude executable, which costs money, so every test here returns at once
+/// Runs the real claude executable, which costs money, so every test here returns at once
 /// unless SALON_LIVE is set. SALON_LIVE_MODEL names the model; a small one is the default.
 /// </summary>
 public sealed class LiveTests : IDisposable
@@ -37,7 +37,7 @@ public sealed class LiveTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    /// <summary>Tasks the adapter's own command line and returns the raw stream, so tool results can be inspected.</summary>
+    /// <summary>Runs the adapter's own command line and returns the raw stream, so tool results can be inspected.</summary>
     private List<string> RunRaw(StepRequest request)
     {
         var info = new ProcessStartInfo("claude")

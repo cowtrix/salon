@@ -4,7 +4,7 @@ using Salon.Providers.ClaudeCode;
 
 namespace Salon.Providers.ClaudeCode.Tests;
 
-/// <summary>Tasks the provider against the stub executable, in a throwaway working directory.</summary>
+/// <summary>Runs the provider against the stub executable, in a throwaway working directory.</summary>
 public sealed class ProviderTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);

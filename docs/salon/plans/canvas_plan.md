@@ -86,8 +86,8 @@ time, which page tests and a human reviewer can both check.
   usage. It is the only model of a task the page has. Nothing in it is called an agent.
 - A fast period on 2026-11-25, outside the process, changed the page: a left sidebar of
   repositories with generated icons, a folder picker in a dialog, "New task" in a dialog, a
-  page per repository, and the rename of run to task throughout. That work is uncommitted
-  and unverified, and left 51 page tests failing because they describe the old layout
+  page per repository, and the rename of run to task throughout. That work was unverified
+  when this plan was written, and left 51 page tests failing because they describe the old layout
   (46 in `Salon.UI.Tests`, 5 in `Salon.Host.Tests`). Its summary is
   `tasks/20261125-2200-fast-ux-pass/summary.md`. `plans/repository_picker_plan.md`
   describes a design that was replaced during it.

@@ -2,7 +2,7 @@
 @inject IJSRuntime Script
 
 <div class="modal-backdrop" @onclick="() => OnClose.InvokeAsync()" @onkeydown="OnKey">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
         <h2>@Title</h2>
 
         <form class="path-bar" @onsubmit="() => GoAsync(_path.Trim())">
@@ -116,18 +116,39 @@
     private async Task GoAsync(string path)
     {
         var from = _listing?.Path;
-        if (!_busy && await ListAsync(path) && from is not null && from != _listing?.Path)
+        if (_busy)
+        {
+            return;
+        }
+
+        if (await ListAsync(path) && from is not null && from != _listing?.Path)
         {
             _back.Add(from);
         }
+
+        await KeepFocusAsync();
+    }
+
+    /// <summary>The folder that was pressed leaves the list, and the focus with it; Escape is heard only inside the dialog.</summary>
+    private async Task KeepFocusAsync()
+    {
+        StateHasChanged();
+        await _box.FocusAsync();
     }
 
     private async Task BackAsync()
     {
-        if (!_busy && _back.Count > 0 && await ListAsync(_back[^1]))
+        if (_busy || _back.Count == 0)
+        {
+            return;
+        }
+
+        if (await ListAsync(_back[^1]))
         {
             _back.RemoveAt(_back.Count - 1);
         }
+
+        await KeepFocusAsync();
     }
 
     private async Task<bool> ListAsync(string? path)

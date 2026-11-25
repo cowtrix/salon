@@ -46,7 +46,7 @@ internal sealed class ServerLock : IDisposable
             }
 
             throw new InvalidOperationException(owner is null
-                ? "Another salon server is starting on this machine, and only one tasks at a time. Try again in a moment."
+                ? "Another salon server is starting on this machine, and only one runs at a time. Try again in a moment."
                 : $"salon is already serving at {owner.Address} (process {owner.ProcessId}, version {owner.Version}). Only one server runs on a machine.");
         }
 

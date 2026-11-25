@@ -439,7 +439,7 @@ public class CliTests
         Assert.Contains("the provider failed", repo.Events(TaskIdFrom(task.Output)).OfType<StepFinished>().Single().Result);
     }
 
-    /// <summary>Tasks the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
+    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
     public void A_real_agent_uses_the_test_tool_to_see_a_failure_and_then_a_pass()
     {
@@ -459,7 +459,7 @@ public class CliTests
         repo.Commit("a greeting the test check rejects");
 
         var task = Salon(repo, "task", "reviewed", "--provider", "claude-code", "--description",
-            "The project's test passes only when src/greeting.txt contains the word hello. First task the test tool and see it fail. "
+            "The project's test passes only when src/greeting.txt contains the word hello. First run the test tool and see it fail. "
             + "Then make the test pass, and run the test tool again to confirm before you finish.");
         var taskId = TaskIdFrom(task.Output);
         var events = repo.Events(taskId);
@@ -476,7 +476,7 @@ public class CliTests
         Assert.Contains("hello", repo.Show($"salon/{taskId}", "src/greeting.txt"));
     }
 
-    /// <summary>Tasks the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
+    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
     public void A_real_agent_takes_a_reviewed_task_from_a_failing_check_to_the_gate()
     {
