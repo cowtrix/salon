@@ -400,7 +400,8 @@ starting with C7; then D.
       green on the run branch. The check is a one-line command, not a unit test project, to
       keep the live run short. `reviewed` is used because the agent cannot compile and may
       need a retry.
-- [ ] D4. The human writes `docs/salon/salon.json` for this repository (model levels, the
+- [x] D4. (Closed by the human, 2026-11-25: the real run was made with tools and verified
+      as step D3 of `agent_tools_plan.md`, run `20261125-1352-reviewed`.) The human writes `docs/salon/salon.json` for this repository (model levels, the
       `build` and `test` checks). Then one real run in this repository on a small, real task chosen by the human, with its
       generated summary kept at `docs/salon/runs/`. This is the first run summary not written
       by hand.

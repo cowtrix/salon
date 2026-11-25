@@ -314,7 +314,8 @@ Discussed one at a time. Each answer is written under its question, with the dat
    proposed. The author's spike under A1 had shown it works.
 2. **The MCP SDK as a dependency.** Proposed: use the official `ModelContextProtocol`
    packages (2.4.0) in `Salon.Tools.Mcp` only. The alternative is to write the few messages
-   needed by hand. Blocks: C1. Status: open.
+   needed by hand. Blocks: C1.
+   Status: **answered 2026-11-25.** Keep the official packages, in `Salon.Tools.Mcp` only.
 3. **The shape of test selection.** Proposed above: a list of plain names, turned into a
    quoted argument by templates in `salon.json`. Blocks: B2, B3. Status: open.
 4. **A file a tool call leaves behind.** Proposed above: the attempt fails, naming the call,
@@ -322,7 +323,8 @@ Discussed one at a time. Each answer is written under its question, with the dat
    created, which hides a project whose `.gitignore` is incomplete. Blocks: B4. Status: open.
 5. **D4 of the adapter plan.** Proposed: it becomes D3 here, the adapter plan is marked
    complete without it and moved to `plans/done/`. Blocks: closing the adapter plan.
-   Status: open.
+   Status: **answered 2026-11-25.** D4 is closed by the real run verified as D3 here
+   (`20261125-1352-reviewed`). The adapter plan is in `plans/done/`.
 6. **Who gets the tools.** Write plus build is close to a shell (see Safety). Proposed:
    every `Author` and `Verify` step gets `build` and `test`, with the worktree checks above,
    because the `Check` step already runs the same agent-written code before the human gate.
