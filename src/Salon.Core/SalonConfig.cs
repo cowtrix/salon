@@ -27,6 +27,12 @@ public sealed record SalonConfig
     /// <summary>A provider step still running after this long is stopped and fails.</summary>
     public int StepTimeoutMinutes { get; init; } = 30;
 
+    /// <summary>How the tools salon offers agents are carried out.</summary>
+    public ToolsConfig Tools { get; init; } = new();
+
+    /// <summary>A tool call still running after this long is stopped.</summary>
+    public int ToolTimeoutMinutes { get; init; } = 10;
+
     /// <summary>Total tokens, input plus output, per run. Zero means no limit.</summary>
     public long Budget { get; init; }
 }

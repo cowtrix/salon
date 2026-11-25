@@ -1,0 +1,245 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Salon.Providers;
+
+namespace Salon.Tools.Mcp.Tests;
+
+public sealed class ServerTests : IAsyncLifetime
+{
+    private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+
+    private McpToolServer _server = null!;
+    private readonly Recording _tools = new();
+    private ToolEndpoint _endpoint = null!;
+
+    public async Task InitializeAsync()
+    {
+        _server = await McpToolServer.StartAsync();
+        _endpoint = _server.Register(_tools);
+    }
+
+    public async Task DisposeAsync() => await _server.DisposeAsync();
+
+    private static Task<McpClient> Connect(ToolEndpoint endpoint) =>
+        McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = endpoint.Address,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {endpoint.Token}" },
+        }));
+
+    private static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+
+    /// <summary>A bare request, so that a test decides every header.</summary>
+    private async Task<HttpStatusCode> Post(string? token, Action<HttpRequestMessage>? change = null, string? host = null)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint.Address)
+        {
+            Content = new StringContent(ListTools, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        if (host is not null)
+        {
+            request.Headers.Host = host;
+        }
+
+        change?.Invoke(request);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    [Fact]
+    public async Task A_client_with_the_token_lists_the_two_tools_and_calls_each()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var built = await client.CallToolAsync("build");
+        var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
+        var all = await client.CallToolAsync("test");
+
+        Assert.Equal(["build", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal("ran build", Text(built));
+        Assert.Equal("ran test A.B,C", Text(tested));
+        Assert.Equal("ran test", Text(all));
+        Assert.Equal(["build", "test A.B,C", "test"], _tools.Calls);
+    }
+
+    [Fact]
+    public async Task A_token_reaches_only_the_tools_registered_with_it()
+    {
+        var other = new Recording();
+        var second = _server.Register(other);
+        await using var client = await Connect(second);
+
+        await client.CallToolAsync("build");
+
+        Assert.Equal(["build"], other.Calls);
+        Assert.Empty(_tools.Calls);
+        Assert.NotEqual(_endpoint.Token, second.Token);
+        Assert.Equal(64, second.Token.Length);
+    }
+
+    [Fact]
+    public async Task A_request_is_refused_without_a_token_with_a_wrong_one_and_after_the_attempt_has_ended()
+    {
+        Assert.Equal(HttpStatusCode.OK, await Post(_endpoint.Token));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Post(null));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Post(new string('0', 64)));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Post(_endpoint.Token.ToLowerInvariant()));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Post(null, r => r.Headers.TryAddWithoutValidation("Authorization", _endpoint.Token)));
+
+        _server.Unregister(_endpoint);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await Post(_endpoint.Token));
+        Assert.Empty(_tools.Calls);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1")]
+    [InlineData("http://evil.example")]
+    [InlineData("null")]
+    public async Task A_request_from_a_web_page_is_refused_even_with_the_token(string origin)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, await Post(_endpoint.Token, r => r.Headers.TryAddWithoutValidation("Origin", origin)));
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("evil.example")]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.0.0.1:1")]
+    public async Task A_request_addressed_by_any_other_name_is_refused(string host)
+    {
+        var named = host == "localhost" ? $"localhost:{_endpoint.Address.Port}" : host;
+
+        Assert.Equal(HttpStatusCode.Forbidden, await Post(_endpoint.Token, host: named));
+    }
+
+    [Fact]
+    public async Task An_unknown_tool_is_an_error_and_reaches_nothing()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var failed = false;
+        try
+        {
+            failed = (await client.CallToolAsync("shell")).IsError == true;
+        }
+        catch (ModelContextProtocol.McpException)
+        {
+            failed = true;
+        }
+
+        Assert.True(failed);
+        Assert.Empty(_tools.Calls);
+    }
+
+    [Fact]
+    public async Task A_call_the_client_abandons_is_cancelled()
+    {
+        _tools.Hang = true;
+        await using var client = await Connect(_endpoint);
+        using var give = new CancellationTokenSource();
+
+        var call = client.CallToolAsync("build", cancellationToken: give.Token).AsTask();
+        await _tools.Started.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await give.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        await _tools.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public async Task It_listens_on_the_loopback_address_only_and_stops_when_disposed()
+    {
+        Assert.Equal("127.0.0.1", _endpoint.Address.Host);
+        Assert.Equal("/mcp", _endpoint.Address.AbsolutePath);
+        var others = Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        foreach (var other in others)
+        {
+            using var socket = new TcpClient();
+            await Assert.ThrowsAnyAsync<SocketException>(() => socket.ConnectAsync(other, _endpoint.Address.Port));
+        }
+
+        await _server.DisposeAsync();
+
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => Post(_endpoint.Token));
+    }
+
+    [Fact]
+    public async Task Settings_in_the_environment_cannot_move_the_listener()
+    {
+        Environment.SetEnvironmentVariable("ASPNETCORE_URLS", "http://0.0.0.0:0");
+        Environment.SetEnvironmentVariable("ASPNETCORE_PREFERHOSTINGURLS", "true");
+        try
+        {
+            await using var server = await McpToolServer.StartAsync();
+
+            Assert.Equal("127.0.0.1", server.Address.Host);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_PREFERHOSTINGURLS", null);
+        }
+    }
+
+    private sealed class Recording : IStepTools
+    {
+        private readonly List<string> _calls = [];
+
+        public bool Hang { get; set; }
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyList<string> Names => ["build", "test"];
+
+        public IReadOnlyList<string> Calls
+        {
+            get
+            {
+                lock (_calls)
+                {
+                    return [.. _calls];
+                }
+            }
+        }
+
+        public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+        {
+            var call = select.Count == 0 ? tool : $"{tool} {string.Join(',', select)}";
+            lock (_calls)
+            {
+                _calls.Add(call);
+            }
+
+            if (Hang)
+            {
+                Started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Cancelled.TrySetResult();
+                    throw;
+                }
+            }
+
+            return new ToolCallResult($"ran {call}", 0);
+        }
+    }
+}

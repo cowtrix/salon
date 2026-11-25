@@ -1,0 +1,210 @@
+using System.Globalization;
+using Salon.Core;
+using Salon.Providers;
+
+namespace Salon.Engine;
+
+/// <summary>Serves step tools to an agent that cannot be handed an object, and says where.</summary>
+public interface IToolServer
+{
+    ToolEndpoint Register(IStepTools tools);
+
+    void Unregister(ToolEndpoint endpoint);
+}
+
+/// <summary>Size and time of last write. Enough to tell that a file was written again; an agent's file tools cannot set either.</summary>
+internal readonly record struct FileMark(long Length, long WrittenTicks)
+{
+    public static FileMark? Of(string directory, string relativePath)
+    {
+        var file = new FileInfo(Path.Combine(directory, relativePath));
+        return file.Exists ? new FileMark(file.Length, file.LastWriteTimeUtc.Ticks) : null;
+    }
+
+    public static Dictionary<string, FileMark?> OfAll(string directory, IEnumerable<string> relativePaths) =>
+        relativePaths.Distinct(StringComparer.Ordinal).ToDictionary(path => path, path => Of(directory, path), StringComparer.Ordinal);
+}
+
+/// <summary>Files a tool call left changed in the worktree, as they were when it ended.</summary>
+internal sealed record LeftBehind(long Call, string Tool, IReadOnlyDictionary<string, FileMark?> Paths);
+
+/// <summary>Carries out the tool calls of one attempt of a step, one at a time, in that attempt's worktree.</summary>
+internal sealed class StepTools : IStepTools, IAsyncDisposable
+{
+    private readonly SalonConfig _config;
+    private readonly Step _step;
+    private readonly int _attempt;
+    private readonly Worktree _worktree;
+    private readonly TimeSpan _timeout;
+    private readonly Func<IReadOnlyList<string>, IReadOnlyList<string>> _outsideScope;
+    private readonly Func<RunEvent, RunEvent> _append;
+    private readonly Action? _afterStarted;
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly CancellationTokenSource _closing = new();
+    private readonly List<LeftBehind> _leftBehind = [];
+    private Dictionary<string, FileMark?> _ignored;
+    private bool _closed;
+
+    /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
+    /// <param name="append">Appends an event to the run's log and returns it as stamped.</param>
+    public StepTools(
+        SalonConfig config,
+        Step step,
+        int attempt,
+        Worktree worktree,
+        TimeSpan timeout,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
+        Func<RunEvent, RunEvent> append,
+        Action? afterStarted = null)
+    {
+        _config = config;
+        _step = step;
+        _attempt = attempt;
+        _worktree = worktree;
+        _timeout = timeout;
+        _outsideScope = outsideScope;
+        _append = append;
+        _afterStarted = afterStarted;
+        Names = ToolCommands.Available(config);
+        _ignored = Names.Count == 0 ? [] : Ignored();
+    }
+
+    public IReadOnlyList<string> Names { get; }
+
+    /// <summary>
+    /// What tool calls wrote and nothing has written since. Complete once the tools are closed.
+    /// </summary>
+    public IReadOnlyList<LeftBehind> StillLeftBehind() =>
+        _leftBehind
+            .Select(call => call with
+            {
+                Paths = call.Paths.Where(p => FileMark.Of(_worktree.Path, p.Key) == p.Value).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            })
+            .Where(call => call.Paths.Count > 0)
+            .ToList();
+
+    public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
+        try
+        {
+            await _turn.WaitAsync(stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return NotCarriedOut();
+        }
+
+        try
+        {
+            if (_closed || stop.IsCancellationRequested)
+            {
+                return NotCarriedOut();
+            }
+
+            var plan = ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows());
+            if (plan.CommandLine is null)
+            {
+                return Refuse(tool, select, plan.Refusal!);
+            }
+
+            var before = Git.ChangedPaths(_worktree);
+            var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook()]);
+            if (outside.Count > 0)
+            {
+                return Refuse(tool, select, _step.Kind == StepKind.Verify
+                    ? $"This step may not change files, and these have changed: {string.Join(", ", outside)}. Undo that before calling {tool}."
+                    : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
+            }
+
+            var marks = FileMark.OfAll(_worktree.Path, before);
+            var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
+            try
+            {
+                _afterStarted?.Invoke();
+                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token);
+                var changed = ChangedBy(marks);
+                _ignored = Ignored();
+                if (changed.Count > 0)
+                {
+                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Path, changed)));
+                }
+
+                _append(Finished(started, result.ExitCode, result.Output, result.End switch
+                {
+                    ToolProcessEnd.TimedOut => ToolCallFinished.TimedOut,
+                    ToolProcessEnd.Stopped => ToolCallFinished.Stopped,
+                    _ => ToolCallFinished.Completed,
+                }) with { DurationMs = (long)result.Duration.TotalMilliseconds, ChangedPaths = changed });
+                return new ToolCallResult(Describe(tool, result, changed), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+            }
+            catch (Exception e) when (e is not DriverInterruptedException)
+            {
+                _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
+                return new ToolCallResult($"{tool} could not be carried out: {e.Message}", null);
+            }
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+
+    /// <summary>Stops a running call with everything it started, waits for it, and refuses every later one.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _closing.CancelAsync();
+        await _turn.WaitAsync();
+        _closed = true;
+        _turn.Release();
+    }
+
+    private ToolCallFinished Finished(RunEvent started, int exitCode, string output, string end) =>
+        new() { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, ExitCode = exitCode, Output = output, End = end };
+
+    private Dictionary<string, FileMark?> Ignored() => FileMark.OfAll(_worktree.Path, Git.IgnoredFiles(_worktree));
+
+    /// <summary>
+    /// Ignored files made or written since the attempt began or the last call ended. Git's status leaves them out,
+    /// and a build may read them, so they are held to the write scope like any other file.
+    /// </summary>
+    private List<string> WrittenWhereGitDoesNotLook() =>
+        Ignored().Where(now => !_ignored.TryGetValue(now.Key, out var was) || was != now.Value).Select(now => now.Key).ToList();
+
+    /// <summary>Paths the call made dirty, and paths already dirty that it wrote again.</summary>
+    private List<string> ChangedBy(Dictionary<string, FileMark?> before)
+    {
+        var after = Git.ChangedPaths(_worktree);
+        return after
+            .Where(path => !before.TryGetValue(path, out var was) || was != FileMark.Of(_worktree.Path, path))
+            .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Path, path)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed)
+    {
+        var seconds = result.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
+        var head = result.End switch
+        {
+            ToolProcessEnd.TimedOut => $"{tool} was stopped after {seconds} seconds, the longest a tool call may run.",
+            ToolProcessEnd.Stopped => $"{tool} was stopped before it finished.",
+            _ => $"{tool} exited with code {result.ExitCode} after {seconds} seconds.",
+        };
+        var left = changed.Count == 0
+            ? ""
+            : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";
+        return $"{head}{left}\n\n{result.Output}";
+    }
+
+    private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)
+    {
+        _append(new ToolCallRefused { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select, Reason = reason });
+        return new ToolCallResult($"Refused: {reason}", null, Refused: true);
+    }
+
+    private ToolCallResult NotCarriedOut() => new(
+        _closed || _closing.IsCancellationRequested ? "Refused: this attempt has ended." : "Refused: the call was abandoned before its turn came.",
+        null,
+        Refused: true);
+}

@@ -372,6 +372,29 @@ public class CliTests
     }
 
     [Fact]
+    public void A_harness_reaches_the_tools_while_the_command_runs_and_nothing_listens_afterwards()
+    {
+        using var repo = new TestRepo();
+        var workflow = WriteWorkflow(repo, "direct", "implement", "usetools");
+
+        var run = Salon(repo, "run", workflow, "--provider", "claude-code", "--claude-path", StubPath(), "--task", "Make it pass.");
+        var events = repo.Events(RunIdFrom(run.Output));
+
+        var started = Assert.Single(events.OfType<ToolCallStarted>());
+        var finished = Assert.Single(events.OfType<ToolCallFinished>());
+        Assert.Equal(("implement", "test", started.Seq, 0), (started.StepId, started.Tool, finished.Call, finished.ExitCode));
+        var said = events.OfType<AgentOutput>().Single(o => o.Text.StartsWith("endpoint ", StringComparison.Ordinal)).Text;
+        Assert.Contains("status 200", said);
+        Assert.Contains("test exited with code 0", said);
+        Assert.DoesNotContain(events.OfType<AgentOutput>(), o => o.Kind == "toolCall" && o.Text.Contains("mcp__salon__"));
+
+        var url = new Uri(said.Split(' ')[1]);
+        Assert.Equal("127.0.0.1", url.Host);
+        using var socket = new System.Net.Sockets.TcpClient();
+        Assert.ThrowsAny<System.Net.Sockets.SocketException>(() => socket.Connect(url.Host, url.Port));
+    }
+
+    [Fact]
     public void Resume_and_decide_rebuild_the_claude_code_provider_from_the_run()
     {
         using var repo = new TestRepo();
@@ -414,6 +437,43 @@ public class CliTests
 
         Assert.Equal(2, run.ExitCode);
         Assert.Contains("the provider failed", repo.Events(RunIdFrom(run.Output)).OfType<StepFinished>().Single().Result);
+    }
+
+    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
+    [Fact]
+    public void A_real_agent_uses_the_test_tool_to_see_a_failure_and_then_a_pass()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))
+        {
+            return;
+        }
+
+        var check = OperatingSystem.IsWindows() ? "findstr /c:hello src\\greeting.txt" : "grep -q hello src/greeting.txt";
+        using var repo = new TestRepo(new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "claude-haiku-5-5", ["verifier"] = "claude-sonnet-5-5" },
+            Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = check },
+            StepTimeoutMinutes = 10,
+        });
+        repo.Write("src/greeting.txt", "goodbye\n");
+        repo.Commit("a greeting the test check rejects");
+
+        var run = Salon(repo, "run", "reviewed", "--provider", "claude-code", "--task",
+            "The project's test passes only when src/greeting.txt contains the word hello. First run the test tool and see it fail. "
+            + "Then make the test pass, and run the test tool again to confirm before you finish.");
+        var runId = RunIdFrom(run.Output);
+        var events = repo.Events(runId);
+
+        var said = string.Join("\n", events.Where(e => e is StepFinished or ToolCallFinished or ToolCallRefused).Select(e => SalonJson.SerializeEvent(e)));
+        Assert.True(run.ExitCode == 0, run.Output + said);
+        Assert.Contains("AwaitingGate", run.Output);
+        var calls = events.OfType<ToolCallFinished>().Where(c => c.StepId == "implement").ToList();
+        var failed = calls.FindIndex(c => c.End == ToolCallFinished.Completed && c.ExitCode != 0);
+        var passed = calls.FindLastIndex(c => c.End == ToolCallFinished.Completed && c.ExitCode == 0);
+        Assert.True(failed >= 0 && passed > failed, said);
+        Assert.Equal(["test"], events.OfType<ToolCallStarted>().Where(c => c.StepId == "implement").Select(c => c.Tool).Distinct());
+        Assert.DoesNotContain(events.OfType<AgentOutput>(), o => o.Kind == "toolCall" && o.Text.StartsWith("Bash", StringComparison.Ordinal));
+        Assert.Contains("hello", repo.Show($"salon/{runId}", "src/greeting.txt"));
     }
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>

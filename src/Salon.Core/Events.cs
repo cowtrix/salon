@@ -21,6 +21,9 @@ public enum RunOutcome
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
+[JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
+[JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
+[JsonDerivedType(typeof(ToolCallRefused), "toolCallRefused")]
 [JsonDerivedType(typeof(StepFinished), "stepFinished")]
 [JsonDerivedType(typeof(LoopIteration), "loopIteration")]
 [JsonDerivedType(typeof(Escalated), "escalated")]
@@ -82,6 +85,48 @@ public sealed record UsageReported : RunEvent
 
     /// <summary>The part of <see cref="InputTokens"/> read from the provider's cache.</summary>
     public long CachedInputTokens { get; init; }
+}
+
+/// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>
+public sealed record ToolCallStarted : RunEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Tool { get; init; }
+    public IReadOnlyList<string> Select { get; init; } = [];
+}
+
+public sealed record ToolCallFinished : RunEvent
+{
+    public const string Completed = "completed";
+    public const string TimedOut = "timedOut";
+    public const string Stopped = "stopped";
+
+    /// <summary>Salon could not carry the call out. <see cref="Output"/> says why.</summary>
+    public const string Failed = "failed";
+
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>The sequence number of the call's <see cref="ToolCallStarted"/>.</summary>
+    public required long Call { get; init; }
+    public required int ExitCode { get; init; }
+    public string Output { get; init; } = "";
+    public string End { get; init; } = Completed;
+    public long DurationMs { get; init; }
+
+    /// <summary>Paths the call left changed that were clean before it.</summary>
+    public IReadOnlyList<string> ChangedPaths { get; init; } = [];
+}
+
+/// <summary>A call salon would not carry out.</summary>
+public sealed record ToolCallRefused : RunEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Tool { get; init; }
+    public IReadOnlyList<string> Select { get; init; } = [];
+    public required string Reason { get; init; }
 }
 
 public sealed record ScopeViolation : RunEvent

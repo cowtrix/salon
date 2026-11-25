@@ -12,7 +12,8 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
     public string Name => ProviderName;
 
     public ProviderCapabilities Capabilities =>
-        ProviderCapabilities.RestrictsTools | ProviderCapabilities.StructuredOutput | ProviderCapabilities.CompressesSessions;
+        ProviderCapabilities.RestrictsTools | ProviderCapabilities.StructuredOutput | ProviderCapabilities.CompressesSessions
+        | ProviderCapabilities.AcceptsToolServer;
 
     public async IAsyncEnumerable<AgentEvent> RunStepAsync(
         StepRequest request,
@@ -30,7 +31,19 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in ClaudeCommand.Arguments(request))
+        // Kept out of the worktree and the scratch directory: it holds the token, and neither is the adapter's to write in.
+        string? mcpDirectory = null;
+        string? mcpConfig = null;
+        if (request.ToolEndpoint is { } endpoint && request.Tools is not null)
+        {
+            mcpDirectory = Directory.CreateTempSubdirectory("salon-mcp-").FullName;
+            mcpConfig = Path.Combine(mcpDirectory, "mcp.json");
+            await File.WriteAllTextAsync(mcpConfig, ClaudeCommand.McpConfig(endpoint), cancellationToken);
+            var wait = request.ToolTimeout + ClaudeCommand.ToolTimeoutMargin;
+            info.Environment["MCP_TOOL_TIMEOUT"] = ((long)wait.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        foreach (var argument in ClaudeCommand.Arguments(request, mcpConfig))
         {
             info.ArgumentList.Add(argument);
         }
@@ -103,6 +116,18 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
+            }
+
+            if (mcpDirectory is not null)
+            {
+                try
+                {
+                    Directory.Delete(mcpDirectory, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // A harness that has not let go of the file yet. The token in it dies with the attempt.
+                }
             }
         }
     }

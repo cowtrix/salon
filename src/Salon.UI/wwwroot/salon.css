@@ -312,6 +312,13 @@ button.link:hover { text-decoration: underline; }
 .transcript .tool .kind { color: var(--accent); }
 .transcript .said .text { font-family: inherit; font-size: 0.93rem; }
 .transcript .tool .text { color: var(--muted); max-height: 9rem; overflow: auto; }
+.transcript .salon-tool .text { color: inherit; max-height: none; }
+.transcript .salon-tool .call-state { color: var(--muted); font-size: 0.85rem; margin-left: 0.5rem; }
+.transcript .salon-tool.failed .call-state,
+.transcript .salon-tool.timedOut .call-state,
+.transcript .salon-tool.refused .call-state { color: var(--failed); }
+.transcript .salon-tool .left-behind { color: var(--failed); font-size: 0.85rem; margin: 0.2rem 0 0; }
+.transcript .salon-tool details pre { max-height: 20rem; overflow: auto; }
 
 .meter { background: var(--soft); border-radius: 999px; height: 0.5rem; min-width: 5rem; overflow: hidden; }
 .meter span { background: var(--accent); display: block; height: 100%; }

@@ -55,6 +55,7 @@ internal enum DriverPoint
     AfterStepStarted,
     AfterProvider,
     AfterCommit,
+    DuringToolCall,
 }
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
@@ -64,16 +65,21 @@ public sealed class Driver
     private readonly Git _git;
     private readonly IAgentProvider _provider;
     private readonly TimeProvider _time;
+    private readonly IToolServer? _toolServer;
 
-    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null)
+    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null)
     {
         _git = new Git(Git.FindRoot(repositoryPath));
         _provider = provider;
         _time = time ?? TimeProvider.System;
+        _toolServer = toolServer;
     }
 
     /// <summary>Tests return true to stop the driver dead at a point, as a crash would.</summary>
     internal Func<DriverPoint, string, int, bool>? Probe { get; set; }
+
+    /// <summary>Tests shorten the longest a tool call may run, which the configuration gives in whole minutes.</summary>
+    internal TimeSpan? ToolTimeout { get; set; }
 
     public static string RunsDirectory(string repositoryRoot) => Path.Combine(repositoryRoot, "docs", "salon", "runs");
 
@@ -259,11 +265,16 @@ public sealed class Driver
 
         public void Replay() => State = RunState.Fold(_store.ReadAll());
 
-        public void Append(RunEvent e)
+        /// <summary>Safe to call from any thread: tool calls arrive on their own while the driver records the agent's output.</summary>
+        public RunEvent Append(RunEvent e)
         {
-            var stamped = e with { Seq = State.LastSeq + 1, At = driver._time.GetUtcNow() };
-            _store.Append(stamped);
-            State = State.Apply(stamped);
+            lock (_store)
+            {
+                var stamped = e with { Seq = State.LastSeq + 1, At = driver._time.GetUtcNow() };
+                _store.Append(stamped);
+                State = State.Apply(stamped);
+                return stamped;
+            }
         }
 
         public async Task<RunResult> LoopAsync(CancellationToken cancellationToken)
@@ -391,13 +402,28 @@ public sealed class Driver
                 .Select(file => new ContextFile(file.path, file.text!))
                 .ToList();
 
+            var toolTimeout = driver.ToolTimeout ?? TimeSpan.FromMinutes(config.ToolTimeoutMinutes);
+            await using var tools = new StepTools(
+                config, step, action.Attempt, worktree,
+                toolTimeout,
+                paths => OutsideScope(step, _protectedPaths, paths),
+                Append,
+                () => Check(DriverPoint.DuringToolCall, action));
+            var capabilities = driver._provider.Capabilities;
+            var endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
+                ? driver._toolServer?.Register(tools)
+                : null;
+            IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
             var request = new StepRequest
             {
                 RunId = runId,
+                Tools = offered.Count > 0 ? tools : null,
+                ToolEndpoint = endpoint,
+                ToolTimeout = toolTimeout,
                 StepId = step.Id,
                 Attempt = action.Attempt,
                 Role = step.Role,
-                Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath),
+                Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config)),
                 Model = model,
                 Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                 WorkingDirectory = worktree.Path,
@@ -444,15 +470,45 @@ public sealed class Driver
                     }
                 }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not (OperationCanceledException or DriverInterruptedException))
             {
                 result = $"the provider failed: {e.Message}";
                 succeeded = false;
             }
+            finally
+            {
+                // Before anything looks at the worktree, so no build is still writing into it.
+                if (endpoint is not null)
+                {
+                    driver._toolServer!.Unregister(endpoint);
+                }
+
+                await tools.DisposeAsync();
+            }
 
             Check(DriverPoint.AfterProvider, action);
 
-            var outside = OutsideScope(step, _protectedPaths, Engine.Git.ChangedPaths(worktree));
+            var changedPaths = Engine.Git.ChangedPaths(worktree);
+            var left = tools.StillLeftBehind()
+                .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
+                .Where(call => call.Paths.Count > 0)
+                .ToList();
+            if (left.Count > 0)
+            {
+                var paths = left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList();
+                Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = paths });
+                Append(new StepFinished
+                {
+                    StepId = step.Id,
+                    Attempt = action.Attempt,
+                    Succeeded = false,
+                    Result = "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                        + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.",
+                });
+                return;
+            }
+
+            var outside = OutsideScope(step, _protectedPaths, changedPaths);
             if (outside.Count > 0)
             {
                 Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = outside });

@@ -62,6 +62,16 @@ public static class SalonJson
             throw new JsonException($"stepTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}, and compressAt greater than zero.");
         }
 
+        if (config.ToolTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes)
+        {
+            throw new JsonException($"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
+        }
+
+        if (config.Tools is null || ToolCommands.Problem(config) is not null)
+        {
+            throw new JsonException(config.Tools is null ? "tools is null." : ToolCommands.Problem(config));
+        }
+
         var outside = config.ContextFiles.FirstOrDefault(LeavesRepository);
         if (outside is not null)
         {

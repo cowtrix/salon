@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Salon.Engine;
+
+internal enum ToolProcessEnd
+{
+    Completed,
+    TimedOut,
+    Stopped,
+}
+
+internal sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End);
+
+/// <summary>Runs a command line for a tool call: bounded in time and output, and stoppable with everything it started.</summary>
+internal static class ToolProcess
+{
+    public const int OutputLimit = 20_000;
+    public const int OutputHead = 2_000;
+
+    /// <summary>How long output is still read after the process has exited, in case a child it left behind holds the pipe open.</summary>
+    internal static readonly TimeSpan Drain = TimeSpan.FromSeconds(2);
+
+    public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var info = Processes.ShellStartInfo(commandLine, workingDirectory);
+        var clock = Stopwatch.StartNew();
+        using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
+        process.StandardInput.Close();
+        var output = new CutText(OutputHead, OutputLimit - OutputHead);
+        var reading = Task.WhenAll(ReadAsync(process.StandardOutput, output), ReadAsync(process.StandardError, output));
+
+        var end = ToolProcessEnd.Completed;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        try
+        {
+            await process.WaitForExitAsync(deadline.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            end = cancellationToken.IsCancellationRequested ? ToolProcessEnd.Stopped : ToolProcessEnd.TimedOut;
+            Kill(process);
+            await process.WaitForExitAsync(CancellationToken.None);
+        }
+
+        await Task.WhenAny(reading, Task.Delay(Drain, CancellationToken.None));
+        return new ToolProcessResult(process.ExitCode, output.ToString(), clock.Elapsed, end);
+    }
+
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException)
+        {
+            // It exited between the deadline and the kill, or part of what it started could not be stopped.
+        }
+    }
+
+    private static async Task ReadAsync(StreamReader reader, CutText output)
+    {
+        var buffer = new char[4096];
+        try
+        {
+            int read;
+            while ((read = await reader.ReadAsync(buffer)) > 0)
+            {
+                output.Append(buffer.AsSpan(0, read));
+            }
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // The process was disposed while a child still held the pipe.
+        }
+    }
+}
+
+/// <summary>Keeps the start and the end of text that may be far longer than is wanted, and says how much went between.</summary>
+internal sealed class CutText(int head, int tail)
+{
+    private readonly StringBuilder _head = new();
+    private readonly Queue<char> _tail = new();
+    private long _removed;
+
+    public void Append(ReadOnlySpan<char> text)
+    {
+        lock (_head)
+        {
+            foreach (var c in text)
+            {
+                if (_head.Length < head)
+                {
+                    _head.Append(c);
+                    continue;
+                }
+
+                _tail.Enqueue(c);
+                if (_tail.Count > tail)
+                {
+                    _tail.Dequeue();
+                    _removed++;
+                }
+            }
+        }
+    }
+
+    public override string ToString()
+    {
+        lock (_head)
+        {
+            var end = new string(_tail.ToArray());
+            return _removed == 0 ? $"{_head}{end}" : $"{_head}\n[{_removed} characters removed]\n{end}";
+        }
+    }
+}

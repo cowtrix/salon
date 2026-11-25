@@ -44,6 +44,59 @@ public sealed class ProviderTests : IDisposable
 
     private StepRequest Verify(string mode) => Requests.Verify(Work, Scratch) with { Prompt = $"Review it.\n[stub:{mode}]\n" };
 
+    private sealed class NoTools : IStepTools
+    {
+        public IReadOnlyList<string> Names => ["build", "test"];
+
+        public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken) =>
+            Task.FromResult(new ToolCallResult("", 0));
+    }
+
+    [Fact]
+    public async Task A_step_with_tools_is_pointed_at_them_and_the_token_file_is_kept_out_of_reach_and_removed()
+    {
+        var endpoint = new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), "token-123");
+        var request = Author("author") with { Tools = new NoTools(), ToolEndpoint = endpoint, ToolTimeout = TimeSpan.FromMinutes(3) };
+
+        await RunAsync(request);
+
+        var arguments = File.ReadAllLines(Path.Combine(Scratch, "stub.args")).ToList();
+        var configPath = arguments[arguments.IndexOf("--mcp-config") + 1];
+        Assert.Equal("mcp__salon__build,mcp__salon__test", arguments[arguments.IndexOf("--allowedTools") + 1]);
+        Assert.Contains("--strict-mcp-config", arguments);
+        Assert.Equal(ClaudeCommand.AuthorTools, arguments[arguments.IndexOf("--tools") + 1]);
+        Assert.Equal(
+            """{"mcpServers":{"salon":{"type":"http","url":"http://127.0.0.1:5999/mcp","headers":{"Authorization":"Bearer token-123"}}}}""",
+            File.ReadAllText(Path.Combine(Scratch, "stub.mcp")));
+        Assert.Equal("240000", File.ReadAllText(Path.Combine(Scratch, "stub.tooltimeout")));
+        Assert.False(File.Exists(configPath));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(configPath)));
+        Assert.False(Path.GetFullPath(configPath).StartsWith(Path.GetFullPath(_root), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task A_step_without_an_endpoint_gets_no_tool_server_and_no_timeout_setting()
+    {
+        await RunAsync(Author("author") with { Tools = new NoTools() });
+
+        var arguments = File.ReadAllLines(Path.Combine(Scratch, "stub.args"));
+        Assert.DoesNotContain("--mcp-config", arguments);
+        Assert.DoesNotContain("--allowedTools", arguments);
+        Assert.Equal("", File.ReadAllText(Path.Combine(Scratch, "stub.tooltimeout")));
+    }
+
+    [Fact]
+    public void Calls_to_salons_own_tools_are_not_reported_as_tool_calls()
+    {
+        var stream = new ClaudeStream(Author("author"));
+
+        var own = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__test","input":{"select":["A"]}}]}}""");
+        var other = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"x"}}]}}""");
+
+        Assert.Empty(own);
+        Assert.Equal("Grep", Assert.IsType<AgentToolCall>(Assert.Single(other)).Name);
+    }
+
     private bool StubIsRunning()
     {
         var id = int.Parse(File.ReadAllText(Path.Combine(Scratch, "stub.pid")));

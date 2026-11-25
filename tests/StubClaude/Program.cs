@@ -20,6 +20,11 @@ if (scratch.Length > 0)
 {
     File.WriteAllText(Path.Combine(scratch, "stub.pid"), Environment.ProcessId.ToString());
     File.WriteAllLines(Path.Combine(scratch, "stub.args"), args);
+    File.WriteAllText(Path.Combine(scratch, "stub.tooltimeout"), Environment.GetEnvironmentVariable("MCP_TOOL_TIMEOUT") ?? "");
+    if (Array.IndexOf(args, "--mcp-config") is var m and >= 0)
+    {
+        File.Copy(args[m + 1], Path.Combine(scratch, "stub.mcp"), overwrite: true);
+    }
 }
 
 Line(new { type = "system", subtype = "init", cwd = Directory.GetCurrentDirectory() });
@@ -73,6 +78,25 @@ switch (mode)
         File.WriteAllText(path, text);
         Line(Assistant(new { type = "tool_use", id = "toolu_stub", name = "Write", input = new { file_path = path, content = text } }));
         Line(Assistant(new { type = "text", text = $"wrote {text}" }));
+        if (mode == "usetools")
+        {
+            // Calls salon's test tool the way a harness would, from the configuration it was started with.
+            using var config = JsonDocument.Parse(File.ReadAllText(args[Array.IndexOf(args, "--mcp-config") + 1]));
+            var server = config.RootElement.GetProperty("mcpServers").GetProperty("salon");
+            var url = server.GetProperty("url").GetString()!;
+            using var http = new HttpClient();
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"test","arguments":{}}}""", Encoding.UTF8, "application/json"),
+            };
+            request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+            request.Headers.TryAddWithoutValidation("Authorization", server.GetProperty("headers").GetProperty("Authorization").GetString());
+            using var response = http.Send(request);
+            var reply = new StreamReader(response.Content.ReadAsStream()).ReadToEnd();
+            Line(Assistant(new { type = "tool_use", id = "toolu_salon", name = "mcp__salon__test", input = new { } }));
+            Line(Assistant(new { type = "text", text = $"endpoint {url} status {(int)response.StatusCode} reply {reply}" }));
+        }
+
         Result(isError: false, $"wrote {text}", structured: null);
         return 0;
 }

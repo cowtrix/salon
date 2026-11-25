@@ -254,6 +254,64 @@ public class RunViewTests
     }
 
     [Fact]
+    public void Tool_calls_sit_in_the_transcript_in_order_with_how_each_ended()
+    {
+        var at = new DateTimeOffset(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
+        RunEvent[] events =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
+            new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "building", Seq = 3 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "build", Seq = 4, At = at },
+            new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 4, ExitCode = 1, Output = "error CS1002", DurationMs = 2500, ChangedPaths = ["a.txt"], Seq = 5 },
+            new ToolCallRefused { StepId = "implement", Attempt = 1, Tool = "shell", Reason = "There is no tool called 'shell'.", Seq = 6 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Select = ["A.B", "C"], Seq = 7 },
+            new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 7, ExitCode = -1, End = ToolCallFinished.TimedOut, DurationMs = 600_000, Seq = 8 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 9 },
+        ];
+
+        var transcript = RunView.Build("r", Workflow, events).Steps[0].Attempts[0].Transcript;
+
+        Assert.Equal(["text", "salonTool", "salonTool", "salonTool", "salonTool"], transcript.Select(t => t.Kind));
+        Assert.Equal(["building", "build", "shell", "test A.B, C", "test"], transcript.Select(t => t.Text));
+        Assert.Equal(at, transcript[1].At);
+        Assert.Equal(("completed", 1, 2500L, "error CS1002"), (transcript[1].Call!.State, transcript[1].Call!.ExitCode, transcript[1].Call!.DurationMs, transcript[1].Call!.Output));
+        Assert.Equal(["a.txt"], transcript[1].Call!.ChangedPaths);
+        Assert.Equal(("refused", "There is no tool called 'shell'."), (transcript[2].Call!.State, transcript[2].Call!.Output));
+        Assert.Equal(("timedOut", (int?)null), (transcript[3].Call!.State, transcript[3].Call!.ExitCode));
+        Assert.Equal(["A.B", "C"], transcript[3].Call!.Select);
+        Assert.Equal("running", transcript[4].Call!.State);
+    }
+
+    [Fact]
+    public void A_call_with_no_end_is_interrupted_once_its_attempt_is_over_or_started_again()
+    {
+        RunEvent[] finished =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 3 },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Seq = 4 },
+        ];
+        RunEvent[] startedAgain =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 3 },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 4 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 5 },
+            new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 0, Seq = 6 },
+        ];
+
+        var over = RunView.Build("r", Workflow, finished).Steps[0].Attempts;
+        var again = RunView.Build("r", Workflow, startedAgain).Steps[0].Attempts;
+
+        Assert.Equal("interrupted", over[0].Transcript[0].Call!.State);
+        Assert.Equal("interrupted", again[0].Transcript[0].Call!.State);
+        Assert.Equal("running", again[1].Transcript[0].Call!.State);
+    }
+
+    [Fact]
     public void A_workflow_that_names_a_step_twice_shows_it_once()
     {
         var twice = Workflow with { Steps = [.. Workflow.Steps, Workflow.Steps[1], Workflow.Steps[0]] };

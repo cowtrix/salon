@@ -1132,6 +1132,26 @@ What salon should make explicit:
 At stage 0: say which of the two is being asked. Give options and a recommendation only for a
 juncture; put an open question plainly, with background and no menu.
 
+### Observed: running work was stopped by a slip
+
+2026-11-25. While looking through the harness's view of its agents, the human stopped a
+verifier that was fifteen minutes into a check, without meaning to. The control acted at once.
+The work could be resumed, which was luck in the harness, not design.
+
+What salon takes from it:
+
+- **Stopping running work asks first.** Any control that stops a step, an agent or a run names
+  what will be stopped and how long it has been running, and waits for a second action. This
+  holds in the GUI and in the CLI.
+- **Looking is never stopping.** Views that show running work carry no control that ends it
+  on a single action.
+- **A stop is recorded** as an event with who asked, so a run that ended early says why.
+- **A stopped step can be taken up again** where the provider allows it, and the summary says
+  whether it was.
+
+The first UI is read-only (section 11), so nothing there can stop work yet. This applies from
+the first control that can.
+
 ### Salon changing salon
 
 A run that edits salon's validator, driver or scope enforcement is an agent changing the rules

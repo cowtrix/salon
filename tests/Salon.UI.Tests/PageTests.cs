@@ -411,6 +411,33 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
+    public void Calls_to_salons_tools_show_what_was_called_how_it_ended_and_the_output_as_text()
+    {
+        var workflow = Samples.Reviewed;
+        RunEvent[] events =
+        [
+            new RunStarted { RunId = "r", WorkflowId = "direct", BaseCommit = "c0", RunBranch = "salon/r", Seq = 1 },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "m", Seq = 2 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Select = ["HostTests"], Seq = 3 },
+            new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 1, Output = "<b>1 failed</b>", DurationMs = 12_340, ChangedPaths = ["TestResults/a.trx"], Seq = 4 },
+            new ToolCallRefused { StepId = "implement", Attempt = 1, Tool = "build", Reason = "These files are outside where this step may write: README.md.", Seq = 5 },
+            new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "build", Seq = 6 },
+        ];
+
+        var detail = Open(RunView.Build("r", workflow, events), "implement");
+
+        var calls = detail.FindAll(".transcript li.salon-tool");
+        Assert.Equal(["test HostTests", "build", "build"], calls.Select(c => c.QuerySelector("code")!.TextContent));
+        Assert.Equal(["exit 1 after 12.3 s", "refused", "running"], calls.Select(c => c.QuerySelector(".call-state")!.TextContent));
+        Assert.Equal("Left changed: TestResults/a.trx", calls[0].QuerySelector(".left-behind")!.TextContent);
+        Assert.Equal("<b>1 failed</b>", calls[0].QuerySelector("details pre")!.TextContent);
+        Assert.Equal("Output", calls[0].QuerySelector("summary")!.TextContent);
+        Assert.Equal("Reason", calls[1].QuerySelector("summary")!.TextContent);
+        Assert.Null(calls[2].QuerySelector("details"));
+        Assert.DoesNotContain("<b>1 failed</b>", detail.Markup);
+    }
+
+    [Fact]
     public void A_chosen_attempt_shows_transcript_files_tokens_violations_compressions_and_result()
     {
         var detail = Open(Samples.AtGate(), "implement");

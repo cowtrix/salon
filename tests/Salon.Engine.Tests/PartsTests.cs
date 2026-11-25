@@ -205,8 +205,8 @@ public sealed class FakeProviderTests : IDisposable
     }
 
     [Fact]
-    public void It_declares_no_capabilities()
+    public void It_declares_only_that_it_calls_tools_itself()
     {
-        Assert.Equal(ProviderCapabilities.None, new FakeProvider(new FakeScript()).Capabilities);
+        Assert.Equal(ProviderCapabilities.CallsTools, new FakeProvider(new FakeScript()).Capabilities);
     }
 }

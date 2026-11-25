@@ -29,7 +29,9 @@ internal static class Processes
         return Run(info);
     }
 
-    public static ProcessResult RunShell(string commandLine, string workingDirectory)
+    public static ProcessResult RunShell(string commandLine, string workingDirectory) => Run(ShellStartInfo(commandLine, workingDirectory));
+
+    public static ProcessStartInfo ShellStartInfo(string commandLine, string workingDirectory)
     {
         ProcessStartInfo info;
         if (OperatingSystem.IsWindows())
@@ -44,7 +46,7 @@ internal static class Processes
             info.ArgumentList.Add(commandLine);
         }
 
-        return Run(info);
+        return info;
     }
 
     private static ProcessStartInfo NewStartInfo(string fileName, string workingDirectory)
@@ -63,6 +65,12 @@ internal static class Processes
 
         // Inherited values would point git at some other repository or index.
         foreach (var name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" })
+        {
+            info.Environment.Remove(name);
+        }
+
+        // Salon's own switches, such as the one that lets its tests spend money, are not for a project's commands.
+        foreach (var name in info.Environment.Keys.Where(k => k.StartsWith("SALON_", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             info.Environment.Remove(name);
         }
@@ -238,6 +246,11 @@ internal sealed class Git(string repositoryRoot)
             .Select(entry => entry[3..])
             .ToList();
     }
+
+    /// <summary>Every file in the worktree that git ignores.</summary>
+    public static IReadOnlyList<string> IgnoredFiles(Worktree worktree) =>
+        Run(worktree.Path, worktree.Environment, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>Commits everything in the worktree. Returns null when there is nothing to commit.</summary>
     public static string? CommitAll(Worktree worktree, string message)

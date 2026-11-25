@@ -136,6 +136,9 @@ public sealed class ClaudeStream(StepRequest request)
                 case "text" when Text(block, "text").Length > 0:
                     events.Add(new AgentText(Text(block, "text")));
                     break;
+                // Salon carries its own tools out and records each call itself.
+                case "tool_use" when Text(block, "name").StartsWith(ClaudeCommand.SalonToolPrefix, StringComparison.Ordinal):
+                    break;
                 case "tool_use":
                     var name = Text(block, "name");
                     var input = block.TryGetProperty("input", out var i) ? i : default;

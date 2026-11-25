@@ -52,6 +52,7 @@ public static class SummaryWriter
 
         Section(sb, "Checks", events.OfType<CheckResult>(),
             c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}");
+        Section(sb, "Tool calls", ToolCalls(events), line => line);
         Section(sb, "Session compressions", events.OfType<SessionCompressed>().GroupBy(c => (c.StepId, c.Attempt)),
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
         Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
@@ -87,6 +88,20 @@ public static class SummaryWriter
         RunOutcome.Running => "running",
         _ => "gate",
     };
+
+    private static IEnumerable<string> ToolCalls(IReadOnlyList<RunEvent> events)
+    {
+        var started = events.OfType<ToolCallStarted>().Select(c => (c.StepId, c.Attempt, c.Tool, Refused: false));
+        var refused = events.OfType<ToolCallRefused>().Select(c => (c.StepId, c.Attempt, c.Tool, Refused: true));
+        return started.Concat(refused)
+            .GroupBy(c => (c.StepId, c.Attempt))
+            .Select(g =>
+            {
+                var tools = string.Join(", ", g.Where(c => !c.Refused).GroupBy(c => c.Tool).Select(t => $"`{t.Key}` {t.Count()}"));
+                var no = g.Count(c => c.Refused);
+                return $"- {g.Key.StepId} attempt {g.Key.Attempt}: {(tools.Length == 0 ? "none carried out" : tools)}{(no > 0 ? $", {no} refused" : "")}";
+            });
+    }
 
     private static void Section<T>(StringBuilder sb, string title, IEnumerable<T> items, Func<T, string> line)
     {

@@ -11,6 +11,9 @@ public sealed record FakeAttempt
     /// <summary>Relative path to content, written into the scratch directory.</summary>
     public Dictionary<string, string> ScratchFiles { get; init; } = [];
 
+    /// <summary>Calls made to salon's tools after the files are written, in order.</summary>
+    public List<FakeToolCall> ToolCalls { get; init; } = [];
+
     /// <summary>How many times the session reports being compressed.</summary>
     public int Compressions { get; init; }
 
@@ -21,6 +24,12 @@ public sealed record FakeAttempt
 
     /// <summary>When set, the provider throws this message after writing its files.</summary>
     public string? Throw { get; init; }
+}
+
+public sealed record FakeToolCall
+{
+    public string Tool { get; init; } = "";
+    public List<string> Select { get; init; } = [];
 }
 
 public sealed record FakeScript
@@ -48,7 +57,7 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider
 
     public string Name => "fake";
 
-    public ProviderCapabilities Capabilities => ProviderCapabilities.None;
+    public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools;
 
     public IReadOnlyList<StepRequest> Requests => _requests;
 
@@ -81,6 +90,14 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider
             var full = Path.Combine(request.ScratchDirectory, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             await File.WriteAllTextAsync(full, content, cancellationToken);
+        }
+
+        foreach (var call in attempt.ToolCalls)
+        {
+            var called = request.Tools is null
+                ? "no tools were offered"
+                : (await request.Tools.CallAsync(call.Tool, call.Select, cancellationToken)).Text;
+            yield return new AgentText($"fake: {call.Tool} said: {called}");
         }
 
         for (var i = 0; i < attempt.Compressions; i++)

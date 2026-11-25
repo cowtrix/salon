@@ -10,8 +10,34 @@ public enum StepStatus
     Escalated,
 }
 
-/// <summary>One thing an agent said or did. Kind is "text" or "toolCall".</summary>
-public sealed record TranscriptItem(DateTimeOffset At, string Kind, string Text);
+/// <summary>A call to one of salon's tools, as far as the log has it.</summary>
+public sealed record ToolCallView
+{
+    public const string Running = "running";
+    public const string Refused = "refused";
+    public const string Interrupted = "interrupted";
+
+    public required string Tool { get; init; }
+    public IReadOnlyList<string> Select { get; init; } = [];
+
+    /// <summary>Running, refused, interrupted, or how the call ended (see <see cref="ToolCallFinished.End"/>).</summary>
+    public string State { get; init; } = Running;
+
+    /// <summary>Null unless the command ran to its end.</summary>
+    public int? ExitCode { get; init; }
+    public long DurationMs { get; init; }
+    public string Output { get; init; } = "";
+    public IReadOnlyList<string> ChangedPaths { get; init; } = [];
+}
+
+/// <summary>One thing an agent said or did. Kind is "text", "toolCall", or "salonTool" for a call salon carried out.</summary>
+public sealed record TranscriptItem(DateTimeOffset At, string Kind, string Text)
+{
+    public const string SalonTool = "salonTool";
+
+    /// <summary>Set when <see cref="Kind"/> is <see cref="SalonTool"/>.</summary>
+    public ToolCallView? Call { get; init; }
+}
 
 public sealed record GateDecision(bool Approved, string By, string Reason, DateTimeOffset At);
 
@@ -138,6 +164,27 @@ public sealed record RunView
                 case AgentOutput x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Transcript.Add(new TranscriptItem(x.At, x.Kind, x.Text));
                     break;
+                case ToolCallStarted x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.OpenCalls[x.Seq] = attempt.Transcript.Count;
+                    attempt.Transcript.Add(CallItem(x.At, new ToolCallView { Tool = x.Tool, Select = x.Select }));
+                    break;
+                case ToolCallFinished x when Find(x.StepId)?.Latest is { } attempt && attempt.OpenCalls.Remove(x.Call, out var at):
+                    var open = attempt.Transcript[at];
+                    attempt.Transcript[at] = open with
+                    {
+                        Call = open.Call! with
+                        {
+                            State = x.End,
+                            ExitCode = x.End == ToolCallFinished.Completed ? x.ExitCode : null,
+                            DurationMs = x.DurationMs,
+                            Output = x.Output,
+                            ChangedPaths = x.ChangedPaths,
+                        },
+                    };
+                    break;
+                case ToolCallRefused x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.Transcript.Add(CallItem(x.At, new ToolCallView { Tool = x.Tool, Select = x.Select, State = ToolCallView.Refused, Output = x.Reason }));
+                    break;
                 case FileChanged x when Find(x.StepId)?.Latest is { } attempt:
                     if (!attempt.Files.Contains(x.Path))
                     {
@@ -237,8 +284,14 @@ public sealed record RunView
         };
     }
 
+    private static TranscriptItem CallItem(DateTimeOffset at, ToolCallView call) =>
+        new(at, TranscriptItem.SalonTool, call.Select.Count == 0 ? call.Tool : $"{call.Tool} {string.Join(", ", call.Select)}") { Call = call };
+
     private sealed class AttemptBuilder
     {
+        /// <summary>Calls started and not yet ended: the start's sequence number to its place in the transcript.</summary>
+        public readonly Dictionary<long, int> OpenCalls = [];
+
         public int Number;
         public DateTimeOffset StartedAt;
         public DateTimeOffset? FinishedAt;
@@ -256,7 +309,21 @@ public sealed record RunView
         public readonly List<string> ScopeViolations = [];
         public readonly List<SessionCompressed> Compressions = [];
 
-        public AttemptView Build() => new()
+        public AttemptView Build()
+        {
+            // A call cannot still be running once its attempt is over or has been started again.
+            if (FinishedAt is not null || Interrupted)
+            {
+                foreach (var at in OpenCalls.Values)
+                {
+                    Transcript[at] = Transcript[at] with { Call = Transcript[at].Call! with { State = ToolCallView.Interrupted } };
+                }
+            }
+
+            return View();
+        }
+
+        private AttemptView View() => new()
         {
             Number = Number,
             StartedAt = StartedAt,

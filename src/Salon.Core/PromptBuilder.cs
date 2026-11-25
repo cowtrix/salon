@@ -22,7 +22,9 @@ public static class PromptBuilder
     public const string DiffFileName = "change.diff";
 
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
-    public static string Build(Step step, int attempt, RunState state, IReadOnlyList<ContextFile> context, string? diffPath = null)
+    /// <param name="tools">The tools of salon's that the step can call. Null says nothing about tools.</param>
+    /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
+    public static string Build(Step step, int attempt, RunState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false)
     {
         var sb = new StringBuilder();
         sb.Append(step.Role.Trim()).Append('\n');
@@ -75,12 +77,41 @@ public static class PromptBuilder
             sb.Append("A verdict of `fail` needs at least one finding.\n");
         }
 
+        if (tools is not null)
+        {
+            Tools(sb, tools, selectTests);
+        }
+
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
         {
             sb.Append($"\n## Result of step `{input}`\n\n{Fenced(state.Results[input])}\n");
         }
 
         return sb.ToString();
+    }
+
+    private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests)
+    {
+        sb.Append("\n## Running things\n\n");
+        if (tools.Count == 0)
+        {
+            sb.Append("You have no shell and no way to build or run tests. Salon builds and tests the work itself once you finish.\n");
+            return;
+        }
+
+        sb.Append("You have no shell. Salon gives you these tools and carries them out in your working directory:\n\n");
+        foreach (var tool in tools)
+        {
+            sb.Append(tool switch
+            {
+                ToolCommands.Build => "- `build` builds the project.\n",
+                ToolCommands.Test when selectTests => "- `test` runs the project's tests. Give `select` a list of test class or method names to run only those.\n",
+                ToolCommands.Test => "- `test` runs all of the project's tests. It cannot be narrowed to some of them.\n",
+                _ => $"- `{tool}`\n",
+            });
+        }
+
+        sb.Append("\nUse them to find out whether the work is right before you finish. Salon runs its own checks afterwards, and those are the ones that count.\n");
     }
 
     private static void SentBack(StringBuilder sb, int attempt, string from, RunState state)

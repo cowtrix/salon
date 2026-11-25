@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace Salon.Providers.ClaudeCode;
 
@@ -16,7 +17,28 @@ public static class ClaudeCommand
     public const string VerdictSchema =
         """{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"findings":{"type":"array","items":{"type":"string"}}},"required":["verdict","findings"],"additionalProperties":false}""";
 
-    public static IReadOnlyList<string> Arguments(StepRequest request)
+    /// <summary>The name the harness gives one of salon's tools.</summary>
+    public const string SalonToolPrefix = "mcp__salon__";
+
+    /// <summary>How much longer than salon's own limit the harness waits for a tool call, so that salon's limit is the one that ends it.</summary>
+    public static readonly TimeSpan ToolTimeoutMargin = TimeSpan.FromMinutes(1);
+
+    /// <summary>The MCP configuration that points the harness at the step's tools.</summary>
+    public static string McpConfig(ToolEndpoint endpoint) => JsonSerializer.Serialize(new
+    {
+        mcpServers = new
+        {
+            salon = new
+            {
+                type = "http",
+                url = endpoint.Address.ToString(),
+                headers = new { Authorization = $"Bearer {endpoint.Token}" },
+            },
+        },
+    });
+
+    /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the step has tools to reach.</param>
+    public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null)
     {
         List<string> arguments =
         [
@@ -29,6 +51,11 @@ public static class ClaudeCommand
             "--strict-mcp-config", "--disable-slash-commands",
             "--no-session-persistence",
         ];
+
+        if (mcpConfigPath is not null && request.Tools is { } tools)
+        {
+            arguments.AddRange(["--mcp-config", mcpConfigPath, "--allowedTools", string.Join(',', tools.Names.Select(name => SalonToolPrefix + name))]);
+        }
 
         if (request.CompressAt is { } compressAt)
         {

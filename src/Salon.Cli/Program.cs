@@ -4,6 +4,7 @@ using Salon.Host;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Fake;
+using Salon.Tools.Mcp;
 
 namespace Salon.Cli;
 
@@ -39,9 +40,9 @@ public static class Program
             {
                 ["validate", var workflow] => Validate(workflow),
                 ["run", var workflow, .. var rest] => await RunAsync(workflow, rest),
-                ["decide", var runId, "approve" or "reject"] => Report(await DriverFor(runId).DecideAsync(runId, args[2] == "approve")),
-                ["decide", var runId, "approve" or "reject", "--reason", var reason] => Report(await DriverFor(runId).DecideAsync(runId, args[2] == "approve", reason)),
-                ["resume", var runId] => Report(await DriverFor(runId).ResumeAsync(runId)),
+                ["decide", var runId, "approve" or "reject"] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve")),
+                ["decide", var runId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve", reason)),
+                ["resume", var runId] => Report(await (await DriverFor(runId)).ResumeAsync(runId)),
                 ["serve"] => await HostApp.RunAsync(Directory.GetCurrentDirectory(), HostApp.DefaultPort, Console.Out),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 =>
                     await HostApp.RunAsync(Directory.GetCurrentDirectory(), number, Console.Out),
@@ -56,6 +57,26 @@ public static class Program
         {
             return Fail(SetupFailed, e.Message);
         }
+        finally
+        {
+            if (Interlocked.Exchange(ref _toolServer, null) is { } server)
+            {
+                await server.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
+    private static McpToolServer? _toolServer;
+
+    private static async Task<Driver> NewDriver(IAgentProvider provider)
+    {
+        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        {
+            _toolServer = await McpToolServer.StartAsync();
+        }
+
+        return new Driver(Directory.GetCurrentDirectory(), provider, toolServer: _toolServer);
     }
 
     private static int Validate(string nameOrPath)
@@ -123,7 +144,7 @@ public static class Program
             Budget = budget,
             Task = task.Trim(),
         };
-        var driver = new Driver(Directory.GetCurrentDirectory(), CreateProvider(providerName, providerOptions));
+        var driver = await NewDriver(CreateProvider(providerName, providerOptions));
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
     }
 
@@ -139,10 +160,10 @@ public static class Program
         }
     }
 
-    private static Driver DriverFor(string runId)
+    private static Task<Driver> DriverFor(string runId)
     {
         var info = Driver.ReadRunInfo(Directory.GetCurrentDirectory(), runId);
-        return new Driver(Directory.GetCurrentDirectory(), CreateProvider(info.ProviderName, info.ProviderOptions));
+        return NewDriver(CreateProvider(info.ProviderName, info.ProviderOptions));
     }
 
     private static IAgentProvider CreateProvider(string name, IReadOnlyDictionary<string, string> options) => name switch

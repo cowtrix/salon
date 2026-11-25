@@ -164,6 +164,30 @@
                     <ol class="transcript">
                         @foreach (var item in attempt.Transcript.Skip(hidden))
                         {
+                            @if (item.Call is { } call)
+                            {
+                                <li class="tool salon-tool @call.State">
+                                    <span class="when">@Format.Time(item.At)</span>
+                                    <span class="kind">salon</span>
+                                    <div class="text">
+                                        <code>@item.Text</code>
+                                        <span class="call-state">@CallState(call)</span>
+                                        @if (call.ChangedPaths.Count > 0)
+                                        {
+                                            <p class="left-behind">Left changed: @string.Join(", ", call.ChangedPaths)</p>
+                                        }
+                                        @if (call.Output.Length > 0)
+                                        {
+                                            <details>
+                                                <summary>@(call.State == ToolCallView.Refused ? "Reason" : "Output")</summary>
+                                                <pre>@call.Output</pre>
+                                            </details>
+                                        }
+                                    </div>
+                                </li>
+                                continue;
+                            }
+
                             <li class="@(item.Kind == "toolCall" ? "tool" : "said")">
                                 <span class="when">@Format.Time(item.At)</span>
                                 <span class="kind">@(item.Kind == "toolCall" ? "tool" : "text")</span>
@@ -189,6 +213,20 @@
 
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
+
+    private static string CallState(ToolCallView call) => call.State switch
+    {
+        ToolCallView.Running => "running",
+        ToolCallView.Refused => "refused",
+        ToolCallView.Interrupted => "interrupted",
+        ToolCallFinished.TimedOut => $"stopped at the time limit after {Seconds(call)}",
+        ToolCallFinished.Stopped => $"stopped when the attempt ended, after {Seconds(call)}",
+        ToolCallFinished.Failed => "could not be carried out",
+        _ => $"exit {call.ExitCode} after {Seconds(call)}",
+    };
+
+    private static string Seconds(ToolCallView call) =>
+        $"{(call.DurationMs / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s";
 
     private string Noun => Step.Step.Kind == StepKind.HumanGate ? "Opening" : "Attempt";
 

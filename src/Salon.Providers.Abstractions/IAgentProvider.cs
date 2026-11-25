@@ -9,7 +9,29 @@ public enum ProviderCapabilities
     Resume = 4,
     Sandbox = 8,
     CompressesSessions = 16,
+
+    /// <summary>The provider can point its agent at <see cref="StepRequest.ToolEndpoint"/>.</summary>
+    AcceptsToolServer = 32,
+
+    /// <summary>The provider calls <see cref="StepRequest.Tools"/> itself.</summary>
+    CallsTools = 64,
 }
+
+/// <param name="Text">What the agent is shown.</param>
+/// <param name="ExitCode">Null when the call was refused or did not run to its end.</param>
+public sealed record ToolCallResult(string Text, int? ExitCode, bool Refused = false);
+
+/// <summary>The tools salon carries out for one attempt of a step.</summary>
+public interface IStepTools
+{
+    IReadOnlyList<string> Names { get; }
+
+    /// <param name="select">For a test tool, the names of the tests to run. Empty runs them all.</param>
+    Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken);
+}
+
+/// <summary>Where an agent's harness reaches the tools of its step, over MCP.</summary>
+public sealed record ToolEndpoint(Uri Address, string Token);
 
 public enum AgentStepKind
 {
@@ -40,6 +62,15 @@ public sealed record StepRequest
 
     /// <summary>The provider stops the agent, and fails the step, after this long.</summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>The tools salon offers this step. Null when it offers none.</summary>
+    public IStepTools? Tools { get; init; }
+
+    /// <summary>Set when <see cref="Tools"/> is also being served to a harness that cannot be handed an object.</summary>
+    public ToolEndpoint? ToolEndpoint { get; init; }
+
+    /// <summary>The longest salon lets one tool call run. A harness with a limit of its own should wait longer than this.</summary>
+    public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Results of earlier steps, keyed by step id.</summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
