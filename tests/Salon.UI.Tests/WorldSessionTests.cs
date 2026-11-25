@@ -385,6 +385,30 @@ public class WorldSessionTests
     }
 
     [Fact]
+    public void A_selected_link_opens_the_node_it_starts_from_and_what_that_is_inside_while_it_is_selected()
+    {
+        var session = Session();
+        var link = session.World.Links[1];
+        Assert.Equal("demo/t-live/approve", link.From);
+        Assert.False(session.IsOpened(link.From));
+        Assert.False(session.IsOpened("demo/t-live"));
+
+        session.Select(link.Id);
+
+        Assert.True(session.IsOpened(link.From));
+        Assert.True(session.IsOpened("demo/t-live"));
+        Assert.True(session.IsOpened("demo"));
+        Assert.False(session.IsOpened(link.To));
+        Assert.False(session.IsOpened("demo/t-live/check"));
+        Assert.False(session.IsOpened("demo/t-waits"));
+
+        session.Clear();
+
+        Assert.False(session.IsOpened(link.From));
+        Assert.False(session.IsOpened("demo/t-live"));
+    }
+
+    [Fact]
     public void A_newer_world_keeps_what_is_still_there_and_lets_go_of_what_is_not()
     {
         var session = Session();

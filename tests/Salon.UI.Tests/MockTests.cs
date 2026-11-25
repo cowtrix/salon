@@ -551,6 +551,32 @@ public class MockTests
     }
 
     [Fact]
+    public async Task A_thread_replied_to_twice_before_the_agent_answers_gets_one_answer_and_then_refuses_more()
+    {
+        var world = Load("questions");
+        var agent = TalkingAgent(world);
+        world.Advance(Clock);
+        Assert.True((await world.AnswerAsync(agent, "w2", null, "First")).Done);
+        world.Advance(Clock.AddSeconds(1));
+        Assert.True((await world.AnswerAsync(agent, "w2", null, "Second")).Done);
+
+        world.Advance(Clock.AddSeconds(3));
+
+        var thread = WidgetOf<AskWidget>(world, agent, "w2");
+        Assert.Equal(AskState.Answered, thread.State);
+        Assert.Equal(["you", "you", "implement"], thread.Replies.Select(r => r.From));
+        Assert.Single(thread.Replies, r => r.From == "implement");
+        var before = Picture(world);
+        var changes = 0;
+        world.Changed += () => changes++;
+
+        var late = await world.AnswerAsync(agent, "w2", null, "Too late");
+
+        Assert.False(late.Done);
+        Assert.Equal((before, 0), (Picture(world), changes));
+    }
+
+    [Fact]
     public async Task Taking_an_option_marks_the_choices_chosen_by_you_and_nothing_else_changes()
     {
         var world = Load("questions");

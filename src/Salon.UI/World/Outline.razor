@@ -24,9 +24,8 @@
 
     private IEnumerable<WorldNode> Roots => Scope is null ? Session.Children(null) : Session.Children(null).Where(n => n.Id == Scope);
 
-    /// <summary>A repository always shows what is in it; anything else does once it is opened, or while a link from it is selected.</summary>
-    private bool Open(WorldNode node) =>
-        node.Kind == NodeKind.Repository || Session.IsOpened(node.Id) || Session.SelectedLink?.From == node.Id;
+    /// <summary>A repository always shows what is in it; anything else does once it is opened.</summary>
+    private bool Open(WorldNode node) => node.Kind == NodeKind.Repository || Session.IsOpened(node.Id);
 
     private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
         : node.WaitsOnHuman ? "Waiting on you"
@@ -80,6 +79,11 @@
                     }
 
                     <StatusBadge Kind="@css" Text="@WorldSession.StateName(node.State)" />
+                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
+                    {
+                        <StatusBadge Kind="awaiting" Text="waiting on you" />
+                    }
+
                     @if (node is { Kind: NodeKind.Task, Repository: { } key, TaskId: { } taskId })
                     {
                         <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" title="Open at full width" @onclick:stopPropagation="true">Open</a>

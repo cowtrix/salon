@@ -196,6 +196,8 @@ be capable of rendering mcp-driven widgets like threads and choices."
   own under the detail.
 - Built against the made-up world. The tools themselves, their events and the answer going
   back to the agent are not built; `ask` and `choose` belong with the tools of section 5.
+- Section 9 already gives boards a tool called `ask`, by which an agent asks other agents
+  and waits. This one asks the human. One of the two is to be renamed when either is built.
 
 ## 4. Triage
 

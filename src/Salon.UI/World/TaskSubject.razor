@@ -2,7 +2,7 @@
 @inject IWorldFeed World
 @inject IServiceProvider Services
 
-@* Everything shown for a task, in the column and at full width alike: its detail, and the conversation with its own agent. *@
+@* A task at full width: its detail, and beneath it the conversation with its own agent, which the column docks instead. *@
 <TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" />
 @if (World.World.Children(WorldView.TaskNodeId(Task.Repository, Task.TaskId)).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
 {

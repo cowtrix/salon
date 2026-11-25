@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
@@ -9,6 +10,7 @@ using Salon.UI.Components;
 using Salon.UI.Pages;
 using Salon.UI.World;
 using Salon.UI.World.Widgets;
+using SkinPlane = Salon.UI.Plane.Plane;
 
 namespace Salon.UI.Tests;
 
@@ -239,6 +241,17 @@ public class ChatTests : PlaneContext
         Assert.Contains("classList.toggle('scrolled-up'", js);
         Assert.Contains("closest('[data-jump]')", js);
         Assert.Contains("list.scrollTop = 0", js);
+    }
+
+    [Fact]
+    public void The_script_tells_scrolled_up_by_a_negative_position_starts_a_section_once_and_sends_only_what_is_not_blank()
+    {
+        var js = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "chat.js"));
+
+        Assert.Contains("list.scrollTop < -40", js);
+        Assert.DoesNotContain("scrollTop >", js);
+        Assert.Matches(new Regex(@"if \(!section \|\| started\.has\(section\)\) \{\s*return;\s*\}\s*started\.add\(section\);"), js);
+        Assert.Matches(new Regex(@"if \(box\.value\.trim\(\)\.length > 0\) \{\s*box\.form\?\.requestSubmit\(\);\s*\}"), js);
     }
 
     [Fact]
@@ -772,6 +785,266 @@ public class ChatTests : PlaneContext
     }
 }
 
+/// <summary>A tool nobody built a view for: it can be open, so it can be answered.</summary>
+public sealed record VoteWidget(string From, DateTimeOffset At, string Motion) : Widget("vote", From, At)
+{
+    public override bool Open => true;
+
+    public override string Label => "Vote";
+
+    public override string Summary => Motion;
+}
+
+public sealed class VoteView : ComponentBase
+{
+    [Parameter]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "vote-view");
+        builder.AddAttribute(2, "data-can-answer", CanAnswer ? "yes" : "no");
+        builder.OpenElement(3, "button");
+        builder.AddAttribute(4, "type", "button");
+        builder.AddAttribute(5, "onclick", EventCallback.Factory.Create(this, (Func<Task>)(async () => await Answer!("yes", null))));
+        builder.AddContent(6, "Vote yes");
+        builder.CloseElement();
+        builder.CloseElement();
+    }
+}
+
+/// <summary>A conversation with one more item, so that a widget of a third tool can be given to a page.</summary>
+public sealed class VotingFeed(IWorldFeed inner, string node) : IWorldFeed
+{
+    public WorldView World => inner.World;
+
+    public string? Notice => inner.Notice;
+
+    public DeskDetail? Desk(string nodeId) => inner.Desk(nodeId);
+
+    public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
+
+    public Conversation? Conversation(string id) => id == node && inner.Conversation(id) is { } held
+        ? new([.. held.Items, new ConversationItem("v1", Widget: new VoteWidget("implement", MockWorld.Start, "Ship it?"))])
+        : inner.Conversation(id);
+
+    public event Action? Changed
+    {
+        add => inner.Changed += value;
+        remove => inner.Changed -= value;
+    }
+}
+
+/// <summary>A third widget, open, is drawn by the component its row names, listed in the strip, and answered through the commands.</summary>
+public class WidgetSeamTests : PlaneContext
+{
+    private string _agent = "";
+
+    private IRenderedComponent<ConversationView> View(FakeCommands commands, WidgetTable? table = null)
+    {
+        Open("questions", world => new VotingFeed(world, _agent = world.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id));
+        var node = World.World.Find(_agent)!;
+        return Render<ConversationView>(p =>
+        {
+            p.Add(x => x.Id, _agent).Add(x => x.Node, node).Add(x => x.Commands, commands);
+            if (table is not null)
+            {
+                p.Add(x => x.Table, table);
+            }
+        });
+    }
+
+    [Fact]
+    public void An_open_widget_of_a_third_tool_is_drawn_by_its_row_may_be_answered_and_is_in_the_strip()
+    {
+        var commands = new FakeCommands();
+        var cut = View(commands, WidgetTable.Default.With<VoteView>("vote"));
+
+        var drawn = cut.Find("li[data-item=v1] .vote-view");
+        Assert.Equal("yes", drawn.GetAttribute("data-can-answer"));
+        Assert.Empty(cut.FindAll("li[data-item=v1] article"));
+        Assert.Contains("Vote: Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Equal(3, cut.FindAll("nav.waiting-strip button").Count);
+
+        cut.Find("li[data-item=v1] .vote-view button").Click();
+
+        Assert.Equal([(_agent, "v1", "yes", (string?)null)], commands.Answered);
+    }
+
+    [Fact]
+    public void Without_a_row_for_its_tool_the_widget_is_drawn_as_plain_text()
+    {
+        var cut = View(new FakeCommands());
+
+        Assert.Empty(cut.FindAll(".vote-view"));
+        Assert.Equal("vote", cut.Find("li[data-item=v1] article.widget.other .tool").TextContent);
+        Assert.Empty(cut.FindAll("li[data-item=v1] button, li[data-item=v1] textarea"));
+        Assert.Contains("Vote: Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+    }
+
+    [Fact]
+    public void The_conversation_names_no_widget_type_of_its_own_to_draw_or_to_list()
+    {
+        var text = File.ReadAllText(Path.Combine(Source.UI, "World", "ConversationView.razor"));
+
+        Assert.DoesNotContain("AskWidget", text);
+        Assert.DoesNotContain("ChooseWidget", text);
+    }
+}
+
+/// <summary>A node that waits on the human with a state of its own carries the sign of waiting beside it.</summary>
+public class WaitingSignTests : PlaneContext
+{
+    private static readonly string AwaitingPath = Salon.UI.Plane.PlaneIcons.Sign(NodeState.AwaitingHuman).Path;
+
+    private static AngleSharp.Dom.IElement? Waits(IRenderedComponent<SkinPlane> cut, string id) => Marks(cut)[id].QuerySelector("g.sign.waits");
+
+    [Fact]
+    public async Task An_agent_and_its_task_wait_while_a_widget_is_open_and_stop_when_all_are_answered()
+    {
+        Open("questions");
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+        var agent = World.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
+        var task = World.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
+
+        foreach (var id in new[] { agent, task })
+        {
+            var waits = Waits(cut, id)!;
+            Assert.Contains("sign-awaiting", waits.ClassList);
+            Assert.Equal(AwaitingPath, waits.QuerySelector("path")!.GetAttribute("d"));
+            Assert.NotEqual(NodeState.AwaitingHuman, World.World.Find(id)!.State);
+        }
+
+        Assert.All(Marks(cut).Where(m => m.Key != agent && m.Key != task), m => Assert.Null(m.Value.QuerySelector(".sign.waits")));
+
+        await World.AnswerAsync(agent, "w4", "one-row", null);
+        await World.AnswerAsync(agent, "w2", null, "Skip it.");
+        World.Advance(MockWorld.Start);
+        World.Advance(MockWorld.Start.AddSeconds(2));
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.Null(Waits(cut, agent));
+        Assert.Null(Waits(cut, task));
+    }
+
+    [Fact]
+    public async Task A_node_whose_state_already_says_it_waits_has_no_second_sign_and_one_that_does_not_wait_has_none()
+    {
+        Open("three-repositories");
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+
+        var drawn = Marks(cut).Keys.Select(id => World.World.Find(id)!).ToList();
+
+        Assert.Contains(drawn, n => n.State == NodeState.AwaitingHuman);
+        Assert.Contains(drawn, n => !n.WaitsOnHuman);
+        Assert.All(drawn, n => Assert.Equal(n.WaitsOnHuman && n.State != NodeState.AwaitingHuman, Waits(cut, n.Id) is not null));
+        Assert.All(drawn.Where(n => n.State == NodeState.AwaitingHuman), n => Assert.NotNull(Marks(cut)[n.Id].QuerySelector(".sign.sign-awaiting")));
+    }
+}
+
+/// <summary>The outline groups by what waits on the human, and keeps a selected link in view.</summary>
+public class WaitingOutlineTests : PlaneContext
+{
+    private static string GroupOf(IRenderedComponent<TasksPage> cut, string nodeId)
+    {
+        var inside = cut.Find(".outline > .branch > .inside");
+        var group = "";
+        foreach (var child in inside.Children)
+        {
+            if (child.ClassList.Contains("group-name"))
+            {
+                group = child.TextContent;
+            }
+            else if (child.ClassList.Contains("branch") && child.QuerySelector(".row")!.GetAttribute("id") == $"row:{nodeId}")
+            {
+                return group;
+            }
+        }
+
+        return "none";
+    }
+
+    [Fact]
+    public async Task A_task_that_waits_only_on_a_widget_is_in_the_group_waiting_on_you_with_a_second_badge_in_the_row_and_the_head()
+    {
+        Open("questions");
+        WithCommands();
+        var cut = RenderList();
+        var task = World.World.Nodes.Single(n => n.Kind == NodeKind.Task);
+        var row = cut.Find($"[id='row:{task.Id}']");
+
+        Assert.Equal(NodeState.Running, task.State);
+        Assert.Equal("Waiting on you", GroupOf(cut, task.Id));
+        Assert.Equal([WorldSession.StateName(NodeState.Running), "waiting on you"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
+        Assert.Contains("awaiting", row.QuerySelectorAll(".badge").Last().ClassList);
+
+        await cut.InvokeAsync(() => Session.Select(task.Id));
+
+        cut.WaitForAssertion(() => Assert.Equal([WorldSession.StateName(NodeState.Running), "waiting on you"], cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent)));
+    }
+
+    [Fact]
+    public void A_task_at_its_gate_and_one_that_does_not_wait_have_no_second_badge()
+    {
+        Open("three-repositories");
+        var cut = RenderList();
+
+        foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
+        {
+            var badges = cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent).ToList();
+            var expected = (node.State == NodeState.AwaitingHuman ? 1 : 0) + (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman ? 1 : 0);
+            Assert.Equal(expected, badges.Count(b => b == "waiting on you"));
+        }
+    }
+
+    [Fact]
+    public async Task A_link_selected_through_the_session_keeps_the_agent_it_starts_from_and_itself_in_view()
+    {
+        Open("swarm");
+        var cut = RenderList();
+        var plan = World.World.Nodes.First(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true });
+        var link = World.World.Links.First(l => l.From == plan.Id && l.To.EndsWith("/work-1", StringComparison.Ordinal));
+
+        await cut.InvokeAsync(() => Session.Select("demo/@desk"));
+        Assert.Empty(cut.FindAll($"[id='row:{plan.Id}']"));
+        await cut.InvokeAsync(() => Session.Select(link.Id));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll($"[id='row:{plan.Id}']")));
+        var chosen = Assert.Single(cut.FindAll(".row.is-link.selected"));
+        Assert.Equal(Session.SpokenName(link), chosen.GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_link_in_the_address_is_selected_with_the_agent_it_starts_from_and_itself_in_view()
+    {
+        Open("swarm");
+        var plan = World.World.Nodes.First(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true });
+        var link = World.World.Links.First(l => l.From == plan.Id && l.To.EndsWith("/work-1", StringComparison.Ordinal));
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/list?at={Uri.EscapeDataString(link.Id)}");
+
+        var cut = RenderList();
+
+        Assert.Equal(link.Id, Session.Selected);
+        Assert.Single(cut.FindAll($"[id='row:{plan.Id}']"));
+        Assert.Equal(Session.SpokenName(link), Assert.Single(cut.FindAll(".row.is-link.selected")).GetAttribute("aria-label"));
+    }
+}
+
 /// <summary>For a real task the column shows what the task page showed before the column held it.</summary>
 public class TaskDetailParityTests : BunitContext
 {
@@ -812,5 +1085,113 @@ public class TaskDetailParityTests : BunitContext
         Assert.Empty(list.FindAll("aside.column section.conversation, aside.column .docked, aside.column form.say, aside.column textarea"));
         Assert.DoesNotContain("has-chat", list.Find("aside.column").ClassList);
         Assert.Empty(page.FindAll("section.conversation, form.say"));
+    }
+
+    public static TheoryData<string> Pending() => ["AtGate", "Escalated", "OverBudget", "Running"];
+
+    private IRenderedComponent<TasksPage> Column(TaskView task)
+    {
+        var feed = new FakeFeed();
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddWorld(feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        feed.With(task);
+        var list = Render<TasksPage>();
+        list.InvokeAsync(() => Services.GetRequiredService<WorldSession>().Select(WorldView.TaskNodeId(task.Repository, task.TaskId))).GetAwaiter().GetResult();
+        return list;
+    }
+
+    // The stylesheet hides the h1 and the badge in the column; they are in the markup all the same.
+    [Theory]
+    [MemberData(nameof(Pending))]
+    public void The_column_holds_everything_the_task_page_held_before_it_was_split(string name)
+    {
+        var task = Sample(name);
+        var detail = Column(task).Find("aside.column .column-detail");
+
+        Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".task-head h1")!.TextContent);
+        Assert.Equal(Format.Label(task), detail.QuerySelector(".task-head .badge")!.TextContent);
+        Assert.Equal("Details", detail.QuerySelector("details.about summary")!.TextContent);
+        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Last event", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
+        var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
+        Assert.Equal(task.TaskId, facts["Id"]);
+        Assert.Equal(FakeFeed.DemoPath, facts["Repository"]);
+        Assert.Equal("reviewed", facts["Workflow"]);
+        Assert.Equal($"salon/{task.TaskId}", facts["Branch"]);
+        Assert.StartsWith("aaaaaaaa to ", facts["Commits"]);
+        Assert.Contains($"({task.EventCount} events)", facts["Last event"]);
+        Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
+        Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
+        Assert.Empty(detail.QuerySelectorAll("details.whole-description"));
+        Assert.DoesNotContain("The log cannot be read", detail.TextContent);
+    }
+
+    [Fact]
+    public void A_task_at_its_gate_shows_the_decision_in_the_column()
+    {
+        var task = Samples.AtGate();
+        var banner = Column(task).Find("aside.column .column-detail .banner.awaiting");
+
+        Assert.Contains("Waiting on you at gate approve.", banner.TextContent);
+        Assert.Contains($"salon decide {task.TaskId} approve", banner.TextContent);
+    }
+
+    [Fact]
+    public void An_escalated_task_says_why_it_stopped()
+    {
+        var escalated = Column(Samples.Escalated()).Find("aside.column .column-detail .banner.escalated").TextContent;
+
+        Assert.Contains("Escalated at step check.", escalated);
+        Assert.Contains("Step 'check' failed and its loop limit is used up.", escalated);
+    }
+
+    [Fact]
+    public void A_task_over_budget_says_how_much_was_used()
+    {
+        var budget = Column(Samples.OverBudget()).Find("aside.column .column-detail .banner.escalated").TextContent;
+
+        Assert.Contains("Stopped for budget.", budget);
+        Assert.Contains("575", budget);
+        Assert.Contains("500", budget);
+    }
+
+    [Fact]
+    public void A_running_task_with_nothing_driving_it_says_so_and_how_to_resume()
+    {
+        var idle = Samples.Running();
+
+        var note = Column(idle).Find("aside.column .column-detail .banner.failed[role=alert]").TextContent;
+
+        Assert.Contains("Nothing is working on this task.", note);
+        Assert.Contains($"salon resume {idle.TaskId}", note);
+    }
+
+    [Fact]
+    public void A_running_task_names_the_process_driving_it()
+    {
+        var driven = Column(Samples.Running() with { DrivenBy = 4242 }).Find("aside.column .column-detail");
+
+        Assert.Contains("Being driven by process 4242.", driven.QuerySelector("p.note")!.TextContent);
+        Assert.DoesNotContain("salon resume", driven.TextContent);
+    }
+
+    [Fact]
+    public void A_long_description_has_its_whole_text_in_a_disclosure()
+    {
+        var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
+
+        Assert.Equal("First line of it", detail.QuerySelector(".task-head h1")!.TextContent);
+        Assert.Equal("The whole description", detail.QuerySelector("details.whole-description summary")!.TextContent);
+        Assert.Equal("First line of it\nSecond line of it", detail.QuerySelector("details.whole-description pre")!.TextContent);
+    }
+
+    [Fact]
+    public void A_log_that_cannot_be_read_is_said_in_the_column()
+    {
+        var detail = Column(Samples.Running() with { Problem = "line 4 cannot be read" }).Find("aside.column .column-detail");
+
+        var banner = detail.QuerySelector(".banner.failed[role=alert]")!.TextContent;
+        Assert.Contains("The log cannot be read past a point.", banner);
+        Assert.Contains("line 4 cannot be read", banner);
     }
 }

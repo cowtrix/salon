@@ -141,6 +141,25 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task The_conversation_docked_for_a_task_and_the_one_on_its_page_are_with_the_same_speaker_and_show_the_same_items()
+    {
+        var cut = List("swarm");
+        var task = Find(n => n.Kind == NodeKind.Task);
+        await Select(cut, task.Id);
+
+        var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
+
+        var speaker = Session.Children(task.Id).First(n => n.MayBeTalkedTo);
+        Assert.Equal($"With {speaker.Label}", Column(cut).QuerySelector("p.chat-with")!.TextContent);
+        Assert.Equal($"With {speaker.Label}", page.FindAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
+        var docked = Column(cut).QuerySelectorAll("section.conversation ol.said li").Select(li => li.TextContent).ToList();
+        var full = page.FindAll("section.conversation ol.said li").Select(li => li.TextContent).ToList();
+        Assert.NotEmpty(docked);
+        Assert.Equal(full, docked);
+        Assert.Equal(World.Conversation(speaker.Id)!.Items.Count, docked.Count);
+    }
+
+    [Fact]
     public async Task A_task_with_no_agent_that_may_be_talked_to_has_no_conversation()
     {
         var cut = List("quiet-task");

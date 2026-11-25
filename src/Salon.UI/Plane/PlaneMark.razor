@@ -41,6 +41,14 @@
         </g>
     }
 
+    @if (Node.WaitsOnHuman && Node.State != NodeState.AwaitingHuman)
+    {
+        <g class="sign sign-awaiting waits" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(r * 0.72)) scale(@PlaneIcons.N(SignScale))">
+            <circle r="8" />
+            <path d="@PlaneIcons.Sign(NodeState.AwaitingHuman).Path" />
+        </g>
+    }
+
     @if (Node.Stalled)
     {
         <g class="sign sign-stalled" transform="translate(@PlaneIcons.N(-r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">

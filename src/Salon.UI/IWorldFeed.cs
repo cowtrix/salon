@@ -19,6 +19,12 @@ public static class Widgets
 public abstract record Widget(string Tool, string From, DateTimeOffset At)
 {
     public abstract bool Open { get; }
+
+    /// <summary>What kind of thing it is, in a word or two, for a list of what waits.</summary>
+    public virtual string Label => Tool;
+
+    /// <summary>What it asks, in a line.</summary>
+    public virtual string Summary => Tool;
 }
 
 public enum AskState { Open, Answered, Withdrawn }
@@ -37,12 +43,16 @@ public sealed record AskWidget(
     IReadOnlyList<WorldMessage> Replies) : Widget(Widgets.Ask, From, At)
 {
     public override bool Open => State == AskState.Open;
+
+    public override string Label => "Question";
+
+    public override string Summary => Question;
 }
 
 /// <summary>One of the ways a fork may be taken: what it leads to and what it costs to undo.</summary>
 public sealed record ChoiceOption(string Id, string Label, string LeadsTo, string CostToUndo);
 
-public enum ChooseState { Open, Chosen, TurnedIntoQuestion }
+public enum ChooseState { Open, Chosen }
 
 /// <summary>
 /// Choices: a fork with a closed list of options. <see cref="Elevated"/> and <see cref="Taken"/> are ids of options;
@@ -62,6 +72,10 @@ public sealed record ChooseWidget(
     string? TakenBy) : Widget(Widgets.Choose, From, At)
 {
     public override bool Open => State == ChooseState.Open;
+
+    public override string Label => "Choice";
+
+    public override string Summary => Fork;
 }
 
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>

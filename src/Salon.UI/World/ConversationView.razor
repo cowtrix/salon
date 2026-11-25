@@ -53,7 +53,7 @@
                 <span class="muted">Waiting on you</span>
                 @foreach (var item in waiting)
                 {
-                    <button type="button" @onclick="() => GoToAsync(item.Id)">@(item.Widget is AskWidget ? "Question" : item.Widget is ChooseWidget ? "Choice" : item.Widget!.Tool): @Format.Cut(Summary(item.Widget!), 40)</button>
+                    <button type="button" @onclick="() => GoToAsync(item.Id)">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </nav>
         }
@@ -103,13 +103,6 @@
 
     [Parameter]
     public WidgetTable Table { get; set; } = WidgetTable.Default;
-
-    private static string Summary(Widget widget) => widget switch
-    {
-        AskWidget ask => ask.Question,
-        ChooseWidget choose => choose.Fork,
-        _ => widget.Tool,
-    };
 
     /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)

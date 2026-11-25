@@ -609,7 +609,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .sign circle { fill: var(--status); stroke: var(--panel); stroke-width: 1.5; }
 .mark .sign path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .mark .sign-running path, .mark .sign-escalated path { fill: var(--panel); }
-.mark .sign-stalled circle, .mark .sign-awaiting.waiting-count circle { fill: var(--awaiting); }
+.mark .sign-stalled circle, .mark .sign-awaiting.waiting-count circle, .mark .sign-awaiting.waits circle { fill: var(--awaiting); }
 .mark .sign text { dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: 700; text-anchor: middle; }
 .mark .label { dominant-baseline: hanging; fill: var(--text); font-size: 7px; paint-order: stroke; pointer-events: none; stroke: var(--panel); stroke-width: 2; text-anchor: middle; }
 .mark .label.inside { font-size: 9px; font-weight: 600; }

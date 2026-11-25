@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
+using Salon.UI.World;
 
 namespace Salon.UI.Tests;
 
@@ -65,6 +66,27 @@ public class WorldFrameTests : PlaneContext
 
         await list.InvokeAsync(() => Session.Clear());
         list.WaitForAssertion(() => Assert.Equal(["plane", "list"], SwitchHrefs(list)));
+    }
+
+    [Fact]
+    public async Task A_parent_that_renders_again_with_the_address_it_had_does_not_undo_a_selection_made_since()
+    {
+        Open("three-repositories");
+        var tasks = World.World.Nodes.Where(n => n.Kind == NodeKind.Task).Select(n => n.Id).Take(3).ToList();
+        RenderFragment nothing = _ => { };
+        Action<ComponentParameterCollectionBuilder<WorldFrame>> Params(string at) =>
+            p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, nothing).Add(x => x.At, at);
+        var frame = Render<WorldFrame>(Params(tasks[0]));
+        Assert.Equal(tasks[0], Session.Selected);
+
+        await frame.InvokeAsync(() => Session.Select(tasks[1]));
+        frame.WaitForAssertion(() => Assert.Equal(tasks[1], At(Navigation.Uri)));
+
+        frame.Render(Params(tasks[0]));
+        Assert.Equal(tasks[1], Session.Selected);
+
+        frame.Render(Params(tasks[2]));
+        Assert.Equal(tasks[2], Session.Selected);
     }
 
     [Fact]

@@ -6,17 +6,13 @@ Let's be sure to commit as we go."). All nine questions are answered. Read cold 
 added after it, have not been read cold.
 Sections A to E were checked by Opus against commit 3b89e96 with 36 mutations of its own,
 after two earlier rounds on A and B. Ticked on that check: A1 to A3, A7, all of B, C1 to
-C3, C5, C6, C8 to C11, C13, D0 to D8, D10, D11 and E1. Partial then, fixed and tested
-since, and waiting on one more look: A4 (the deleted tests and their reasons are now in
-the task summary), C4 (a missing repository was told by colour alone), C7 (the test could
-not tell the middle of the view from its corner), C12 (a node with no mark could hold the
-focus with nothing standing for it), D9 (the full-width page lacked the conversation) and
-D12 (the scan looked for fewer words than it claimed). A6 was observed by the author only:
-26 of 26 slow tests. The same check found five bugs outside any step's wording, all fixed:
-the script module broke for good on an element with no size; a selection made from the
-column was not brought into view; an address naming another selection on the same page
-was ignored; links could not be reached from the outline; the list page drew twice for
-each change.
+C3, C5, C6, C8 to C11, C13, D0 to D8, D10, D11 and E1. A fourth check by Opus, against commit dcbadfc with 30 more mutations, verified what had
+been partial (A4, C4, C7, C12, D9, D12), section F by reading, and three of the five bug
+fixes; those steps are ticked. Still open after it: E2, where the test compared a
+component with itself and has been strengthened since; the guard that keeps a stale
+address from undoing a newer click, and a selected link's row staying on the page in the
+outline, both fixed or pinned since and not looked at again. A6 was observed by the author
+only: 26 of 26 slow tests at commit 3b89e96. C14, C15, E3 and E4 are the human's.
 
 ## Goal
 
@@ -427,7 +423,7 @@ agent reading code.
   `plans/repository_picker_plan.md` points to it.
 - [x] A3. Tests describe what is kept as it now is: the sidebar, repository icons, the
   folder picker, the two dialogs, the lists and the repository page.
-- [ ] A4. The task page's tests pass against the present page. Tests of things that are
+- [x] A4. The task page's tests pass against the present page. Tests of things that are
   gone are deleted, each with its reason recorded.
 - [x] A5. `dotnet test --filter "Speed!=slow"` passes in every project.
 - [ ] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
@@ -477,7 +473,7 @@ agent reading code.
   the same region size as none.
 - [x] C3. The plane draws a scene: regions, Desks, tasks, agents, gates, checks and links.
   A test finds each node of the scene at the place the layout gives it.
-- [ ] C4. Each mark shows state by colour and by icon; a task's mark shows the share of its
+- [x] C4. Each mark shows state by colour and by icon; a task's mark shows the share of its
   steps done as a ring. A test tells every state in the scenes from every other by icon
   alone.
 - [x] C5. The three zoom bands: given a band, only the kinds in its row of the table are on
@@ -486,7 +482,7 @@ agent reading code.
   element. Scroll, zoom about the pointer, the zoom bounds, keeping the view in the tab's
   storage and swallowing the click after a drag are in the module. Blazor writes no
   position or scale on the group the module moves. A test sees the module asked for.
-- [ ] C7. When the module reports a view, the page takes the band and the region under the
+- [x] C7. When the module reports a view, the page takes the band and the region under the
   middle from it; a test gives a report and sees both.
 - [x] C8. Choosing a repository in the left sidebar asks the module to move to that
   region's rectangle from the layout.
@@ -497,7 +493,7 @@ agent reading code.
   that finishes keeps its element and is given its new place by a style.
 - [x] C11. A feed change draws again only the marks whose node or place changed, and the
   page listens to a feed once. A test counts renders.
-- [ ] C12. Keyboard: one Tab stop; arrows between neighbours; Enter into a grouping and Esc
+- [x] C12. Keyboard: one Tab stop; arrows between neighbours; Enter into a grouping and Esc
   out; focus on a mark the band leaves out draws it and asks the module to move to it.
   Every mark has a spoken name of kind, label and state.
 - [x] C13. With reduced motion asked for, the stylesheet moves and pulses nothing.
@@ -525,7 +521,7 @@ agent reading code.
 - [x] D7. The task page's components (step detail, change, records, budget, decide) are
   used by the column.
 - [x] D8. Their tests pass against the column.
-- [ ] D9. `/r/<key>/tasks/<task id>` shows the column's task detail at full width, and the
+- [x] D9. `/r/<key>/tasks/<task id>` shows the column's task detail at full width, and the
   separate task page is gone.
 - [x] D10. The outline skin: `/list` shows every node of a scene as nested lists and
   `/r/<key>` one repository's; a switch goes between plane and outline keeping the
@@ -534,7 +530,7 @@ agent reading code.
 - [x] D11. One set of interaction tests (select, clear, move focus by sibling, child and
   parent, open out, the column's content for each kind, the message box only where
   allowed) is run against the plane and against the outline, and passes for both.
-- [ ] D12. Nothing outside the plane's own files names a ring, a slot, a zoom band or a
+- [x] D12. Nothing outside the plane's own files names a ring, a slot, a zoom band or a
   position; a test scans for it.
 
 ### E. The real world
@@ -549,15 +545,15 @@ agent reading code.
 
 ### F. Close
 
-- [ ] F1. `design.md` section 3 and section 11 describe the plane, the two feeds and the
+- [x] F1. `design.md` section 3 and section 11 describe the plane, the two feeds and the
   made-up world, and that a message to a Desk will carry the power to start work.
-- [ ] F2. `design.md` section 15's premise is rewritten as the human restated it, with `TK`
+- [x] F2. `design.md` section 15's premise is rewritten as the human restated it, with `TK`
   as the task.
-- [ ] F3. `design.md` section 16 gains the Desk as a repository's orchestration agent and
+- [x] F3. `design.md` section 16 gains the Desk as a repository's orchestration agent and
   direct conversation with a task's user-facing agent, as a proposal, with the registrar
   and its clerk left as they are and the question of how the two relate recorded as open.
-- [ ] F4. `CLAUDE.md` gives the page's addresses and how to serve a made-up world.
-- [ ] F5. A task summary with Friction.
+- [x] F4. `CLAUDE.md` gives the page's addresses and how to serve a made-up world.
+- [x] F5. A task summary with Friction.
 
 ## Questions and answers
 

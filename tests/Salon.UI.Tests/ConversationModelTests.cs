@@ -22,7 +22,6 @@ public class ConversationModelTests
     [Theory]
     [InlineData(ChooseState.Open, true)]
     [InlineData(ChooseState.Chosen, false)]
-    [InlineData(ChooseState.TurnedIntoQuestion, false)]
     public void Choices_are_open_only_while_they_are_open(ChooseState state, bool open)
     {
         Assert.Equal((open, Widgets.Choose), (Choose(state).Open, Choose(state).Tool));
@@ -57,5 +56,14 @@ public class ConversationModelTests
         Assert.Equal(["w2", "w5"], conversation.OpenWidgets.Select(i => i.Id));
         Assert.Empty(new Conversation([]).Messages);
         Assert.Empty(new Conversation([]).OpenWidgets);
+    }
+
+    [Fact]
+    public void A_widget_says_what_to_call_it_and_what_to_say_of_it_in_one_line()
+    {
+        Assert.Equal(("Question", "Q?"), (Ask(AskState.Open).Label, Ask(AskState.Open).Summary));
+        Assert.Equal(("Choice", "Fork?"), (Choose(ChooseState.Open).Label, Choose(ChooseState.Open).Summary));
+        var other = new OtherWidget("estimate", "agent", At, [new("size", "small")]);
+        Assert.Equal(("estimate", "estimate"), (other.Label, other.Summary));
     }
 }

@@ -90,7 +90,6 @@ listed in the plan under "Decisions by the author".
   fifty live tasks under load (C15); the installed build opening on a skin (E3); starting a
   task and deciding its gate from the column (E4).
 - One more look by another model at A4, C4, C7, C12, D9 and D12, and at the bug fixes.
-- E2: a test holding the column's content for a real task against the old task page.
 - The chat: `plans/chat_plan.md`, from the human's note that it should read bottom-up and
   carry widgets.
 

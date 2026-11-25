@@ -122,10 +122,11 @@ public sealed class WorldSession
 
     /// <summary>
     /// Whether a node's children are to be shown: it was opened, it is selected, or the selection or the focus
-    /// is somewhere inside it.
+    /// is somewhere inside it. A selected link counts as inside the node it starts from.
     /// </summary>
     public bool IsOpened(string id) =>
-        _opened.Contains(id) || Selected == id || Inside(SelectedNode, id) || Inside(Focus is { } focus ? World.Find(focus) : null, id);
+        _opened.Contains(id) || Selected == id || Inside(SelectedNode, id) || Inside(Focus is { } focus ? World.Find(focus) : null, id)
+        || (SelectedLink is { } link && (link.From == id || Inside(World.Find(link.From), id)));
 
     /// <summary>
     /// Moves focus one step. With no focus yet it lands on the selected node, or else on the first repository.
