@@ -1013,6 +1013,23 @@ public class WaitingOutlineTests : PlaneContext
     }
 
     [Fact]
+    public async Task The_columns_head_says_waiting_on_you_once_for_a_task_at_its_gate_and_not_at_all_for_one_that_does_not_wait()
+    {
+        Open("three-repositories");
+        var cut = RenderList();
+
+        foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
+        {
+            await cut.InvokeAsync(() => Session.Select(node.Id));
+            var badges = cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent).ToList();
+            Assert.Equal(node.WaitsOnHuman ? 1 : 0, badges.Count(b => b == "waiting on you"));
+        }
+
+        Assert.Contains(World.World.Nodes, n => n is { Kind: NodeKind.Task, State: NodeState.AwaitingHuman });
+        Assert.Contains(World.World.Nodes, n => n is { Kind: NodeKind.Task, WaitsOnHuman: false });
+    }
+
+    [Fact]
     public async Task A_link_selected_through_the_session_keeps_the_agent_it_starts_from_and_itself_in_view()
     {
         Open("swarm");
@@ -1120,6 +1137,9 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal($"salon/{task.TaskId}", facts["Branch"]);
         Assert.StartsWith("aaaaaaaa to ", facts["Commits"]);
         Assert.Contains($"({task.EventCount} events)", facts["Last event"]);
+        Assert.Equal(Format.Day(task.StartedAt), facts["Started"]);
+        Assert.StartsWith(Format.Day(task.LastEventAt), facts["Last event"]);
+        Assert.NotEqual(task.StartedAt, task.LastEventAt);
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
         Assert.Empty(detail.QuerySelectorAll("details.whole-description"));

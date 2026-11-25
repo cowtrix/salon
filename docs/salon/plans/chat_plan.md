@@ -3,10 +3,9 @@
 Status: built 2026-11-26. The model and the made-up world were written by a helper (Sonnet)
 to the author's specification, the page by the author (Fable), the tests by the helper
 with some sixty mutations. Checked by Opus against commit dcbadfc with 30 mutations of its
-own: A1 to A4, B1 to B3, C1 to C5, C7 and D1 verified and ticked. Partial then, fixed and
-tested since with twelve more mutations, and not looked at again: A5 (a node waiting only on a widget carried no sign
-on the plane and no word in the outline or the column) and C6 (the strip named its two
-widgets by type, so a third open one was labelled by its tool's name). B4 is the human's.
+own: A1 to A4, B1 to B3, C1 to C5, C7 and D1 verified and ticked. A5 and C6 were partial then, fixed and tested, and looked at again by Opus against commit
+bfe17d3: C6 verified; A5 right in the code with one test owed for the column's head, now
+written. Every step is ticked but B4, which is the human's.
 The plan was not read cold before it was built.
 
 ## Goal
@@ -121,7 +120,7 @@ not reach the feed or the commands themselves.
   thread, an answered thread, open choices with an elevated option, choices already made,
   and a widget of a tool the page does not know. It plays: a new thread arrives while the
   page is open.
-- [ ] A5. A node with an open widget waits on the human in the world, and so in the
+- [x] A5. A node with an open widget waits on the human in the world, and so in the
   sidebar's counts, the plane's signs and the outline's first group.
 
 ### B. Bottom-up
@@ -145,7 +144,7 @@ not reach the feed or the commands themselves.
   that may not be talked to, or with no commands on the host, has none either.
 - [x] C4. An unknown tool's widget is drawn as its name and arguments in plain text.
 - [x] C5. The strip above the box lists open widgets and going to one opens it.
-- [ ] C6. The table from tool name to component is the only place a widget is chosen; a
+- [x] C6. The table from tool name to component is the only place a widget is chosen; a
   test adds a made-up widget by a row and sees it drawn.
 - [x] C7. Every control has a spoken name; a thread and a set of choices can be worked by
   keyboard alone.

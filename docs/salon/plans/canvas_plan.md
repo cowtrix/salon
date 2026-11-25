@@ -8,11 +8,10 @@ Sections A to E were checked by Opus against commit 3b89e96 with 36 mutations of
 after two earlier rounds on A and B. Ticked on that check: A1 to A3, A7, all of B, C1 to
 C3, C5, C6, C8 to C11, C13, D0 to D8, D10, D11 and E1. A fourth check by Opus, against commit dcbadfc with 30 more mutations, verified what had
 been partial (A4, C4, C7, C12, D9, D12), section F by reading, and three of the five bug
-fixes; those steps are ticked. Still open after it: E2, where the test compared a
-component with itself and has been strengthened since; the guard that keeps a stale
-address from undoing a newer click, and a selected link's row staying on the page in the
-outline, both fixed or pinned since and not looked at again. A6 was observed by the author
-only: 26 of 26 slow tests at commit 3b89e96. C14, C15, E3 and E4 are the human's.
+fixes; those steps are ticked. A fifth, narrow check by Opus against commit bfe17d3 verified E2, the slow tests (A6, 26 of
+26 on its own run) and a selected link's row staying on the page, and found the guard
+against a stale address right in the code with one more test owed, which is now written.
+Every step is ticked but C14, C15, E3 and E4, which are the human's.
 
 ## Goal
 
@@ -426,7 +425,7 @@ agent reading code.
 - [x] A4. The task page's tests pass against the present page. Tests of things that are
   gone are deleted, each with its reason recorded.
 - [x] A5. `dotnet test --filter "Speed!=slow"` passes in every project.
-- [ ] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
+- [x] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
   installer, the launcher and the hand-over, which the rename touched.
 - [x] A7. No process is left after the tests.
 - [x] A8. Every step of `plans/page_pass_plan.md` is checked by a fresh agent on another
@@ -537,7 +536,7 @@ agent reading code.
 
 - [x] E1. The real `IWorldFeed` is the mapping of B2 over what `FolderTaskFeed` holds. It
   reads no file itself, and the host still passes its scan.
-- [ ] E2. For a real task the column shows what the task page showed before D9; a test
+- [x] E2. For a real task the column shows what the task page showed before D9; a test
   holds the two lists of content against each other.
 - [ ] E3. (human) `salon serve` on an installed build opens on the plane.
 - [ ] E4. (human) The human starts a task, watches it on the plane and decides its gate

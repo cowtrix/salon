@@ -90,6 +90,25 @@ public class WorldFrameTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_link_back_to_the_address_the_page_opened_on_is_followed_once_the_address_has_caught_up()
+    {
+        Open("three-repositories");
+        var tasks = World.World.Nodes.Where(n => n.Kind == NodeKind.Task).Select(n => n.Id).Take(2).ToList();
+        RenderFragment nothing = _ => { };
+        Action<ComponentParameterCollectionBuilder<WorldFrame>> Params(string at) =>
+            p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, nothing).Add(x => x.At, at);
+        var frame = Render<WorldFrame>(Params(tasks[0]));
+
+        await frame.InvokeAsync(() => Session.Select(tasks[1]));
+        frame.WaitForAssertion(() => Assert.Equal(tasks[1], At(Navigation.Uri)));
+        frame.Render(Params(tasks[1]));
+
+        frame.Render(Params(tasks[0]));
+
+        Assert.Equal(tasks[0], Session.Selected);
+    }
+
+    [Fact]
     public void An_address_with_a_node_opens_every_page_with_it_selected()
     {
         Open("three-repositories");
