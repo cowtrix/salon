@@ -42,9 +42,11 @@ public static class SummaryWriter
         foreach (var finished in events.OfType<StepFinished>())
         {
             var model = events.OfType<StepStarted>().LastOrDefault(s => s.StepId == finished.StepId && s.Attempt == finished.Attempt)?.Model;
-            var tokens = events.OfType<UsageReported>()
+            var usage = events.OfType<UsageReported>()
                 .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
-                .Sum(u => u.InputTokens + u.OutputTokens);
+                .ToList();
+            var cached = usage.Sum(u => u.CachedInputTokens);
+            var tokens = $"{usage.Sum(u => u.InputTokens + u.OutputTokens)}{(cached > 0 ? $" ({cached} cached)" : "")}";
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 

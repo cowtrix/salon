@@ -53,7 +53,8 @@ public sealed record AgentToolCall(string Name, string Input) : AgentEvent;
 
 public sealed record AgentFileChanged(string Path) : AgentEvent;
 
-public sealed record AgentUsage(long InputTokens, long OutputTokens) : AgentEvent;
+/// <summary><paramref name="CachedInputTokens"/> is the part of <paramref name="InputTokens"/> the provider read from its cache.</summary>
+public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0) : AgentEvent;
 
 public enum CompressionTrigger
 {

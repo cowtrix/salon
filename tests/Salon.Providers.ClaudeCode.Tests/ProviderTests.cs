@@ -68,7 +68,7 @@ public sealed class ProviderTests : IDisposable
             [
                 new AgentFileChanged("src/ok.txt"),
                 new AgentText("wrote pass v1"),
-                new AgentUsage(60, 5),
+                new AgentUsage(60, 5, CachedInputTokens: 30),
                 new AgentFinished("wrote pass v1", Succeeded: true),
             ],
             events.Where(e => e is not AgentToolCall));

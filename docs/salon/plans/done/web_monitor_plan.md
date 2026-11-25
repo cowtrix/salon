@@ -162,8 +162,8 @@ page, never an exception.
 - A gate opened again before anyone decided shows its earlier opening as "Replaced", with
   no commands.
 - A task that is blank is headed by the run id. Cut text never splits a surrogate pair.
-- An unknown run id is answered with the not-found message and status 200; an unknown
-  address with status 404.
+- An unknown run id and an unknown address are both answered with the not-found page and
+  status 404.
 - A long transcript shows its latest 500 items with a control to show all.
 - The address can name where to open: `?step=<id>` and `?tab=budget|change|records`.
   Selecting on the page does not change the address.

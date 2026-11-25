@@ -108,6 +108,9 @@ else
     private string? _selectedStep;
     private string _tab = "step";
 
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
     [Parameter]
     public string RunId { get; set; } = "";
 
@@ -117,6 +120,15 @@ else
 
     [SupplyParameterFromQuery(Name = "tab")]
     public string? TabQuery { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (Feed.Find(RunId) is null)
+        {
+            Navigation.NotFound();
+        }
+    }
 
     protected override void OnParametersSet()
     {

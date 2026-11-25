@@ -47,7 +47,7 @@ public class StreamTests
                 new AgentToolCall("Write", """{"file_path":"C:\\work\\repo\\b.txt","content":"ok\n"}"""),
                 new AgentFileChanged("b.txt"),
                 new AgentText("done"),
-                new AgentUsage(4 + 36375 + 36110, 144),
+                new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110),
                 new AgentFinished("done", Succeeded: true),
             ],
             events);
@@ -59,7 +59,7 @@ public class StreamTests
         var events = Replay("verdict.jsonl", Requests.Verify());
 
         Assert.Equal(["Read", "Write", "StructuredOutput"], events.OfType<AgentToolCall>().Select(c => c.Name));
-        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480), events[^2]);
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770), events[^2]);
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.True(finished.Succeeded);
         Assert.Equal(2, finished.Result.Split('\n').Length);
@@ -111,7 +111,7 @@ public class StreamTests
             [72880L, 68983, 74154, 69489, 74465],
             events.OfType<AgentSessionCompressed>().Select(c => c.TokensBefore));
         Assert.All(events.OfType<AgentSessionCompressed>(), c => Assert.Equal(CompressionTrigger.Auto, c.Trigger));
-        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173), events[^2]);
+        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173, CachedInputTokens: 456168), events[^2]);
         Assert.True(Assert.IsType<AgentFinished>(events[^1]).Succeeded);
     }
 

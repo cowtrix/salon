@@ -48,6 +48,20 @@ public class SummaryTests
     }
 
     [Fact]
+    public void Input_read_from_the_providers_cache_is_shown_beside_the_step_total()
+    {
+        RunEvent[] events =
+        [
+            new RunStarted { RunId = "r", WorkflowId = "direct", BaseCommit = "1111111111", RunBranch = "salon/r" },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "1111111111", Model = "model-b" },
+            new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100, OutputTokens = 20, CachedInputTokens = 90 },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "2222222222", Result = "done" },
+        ];
+
+        Assert.Contains("| 120 (90 cached) | 22222222", SummaryWriter.Write(events));
+    }
+
+    [Fact]
     public void The_same_log_always_gives_the_same_summary()
     {
         Assert.Equal(SummaryWriter.Write(RecordedLog()), SummaryWriter.Write(RecordedLog()));

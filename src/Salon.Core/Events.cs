@@ -79,6 +79,9 @@ public sealed record UsageReported : RunEvent
     public required int Attempt { get; init; }
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
+
+    /// <summary>The part of <see cref="InputTokens"/> read from the provider's cache.</summary>
+    public long CachedInputTokens { get; init; }
 }
 
 public sealed record ScopeViolation : RunEvent

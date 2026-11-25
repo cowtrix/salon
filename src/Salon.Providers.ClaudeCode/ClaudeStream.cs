@@ -58,9 +58,11 @@ public sealed class ClaudeStream(StepRequest request)
         var events = new List<AgentEvent>();
         if (_result is { } result && result.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
         {
+            var cached = Number(usage, "cache_read_input_tokens");
             events.Add(new AgentUsage(
-                Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + Number(usage, "cache_read_input_tokens"),
-                Number(usage, "output_tokens")));
+                Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + cached,
+                Number(usage, "output_tokens"),
+                cached));
         }
 
         events.Add(Outcome(end));

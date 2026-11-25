@@ -124,11 +124,13 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task An_unknown_run_and_an_unknown_address_say_not_found()
     {
-        var run = await Page("/runs/no-such-run");
+        using var unknown = await _http.GetAsync("/runs/no-such-run");
+        var run = await unknown.Content.ReadAsStringAsync();
         using var address = await _http.GetAsync("/no/such/page");
         using var traversal = await _http.GetAsync("/runs/..%2F..%2Fsalon.json");
 
-        Assert.Contains("Run not found", run);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Contains("Not found", run);
         Assert.Equal(HttpStatusCode.NotFound, address.StatusCode);
         Assert.Contains("Not found", await address.Content.ReadAsStringAsync());
         Assert.DoesNotContain("model-b", await traversal.Content.ReadAsStringAsync());
