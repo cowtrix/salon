@@ -4,6 +4,7 @@
     <Project Path="src/Salon.Core/Salon.Core.csproj" />
     <Project Path="src/Salon.Engine/Salon.Engine.csproj" />
     <Project Path="src/Salon.Host/Salon.Host.csproj" />
+    <Project Path="src/Salon.Launcher/Salon.Launcher.csproj" />
     <Project Path="src/Salon.Providers.Abstractions/Salon.Providers.Abstractions.csproj" />
     <Project Path="src/Salon.Providers.ClaudeCode/Salon.Providers.ClaudeCode.csproj" />
     <Project Path="src/Salon.Providers.Fake/Salon.Providers.Fake.csproj" />
@@ -18,5 +19,6 @@
     <Project Path="tests/Salon.Tools.Mcp.Tests/Salon.Tools.Mcp.Tests.csproj" />
     <Project Path="tests/Salon.UI.Tests/Salon.UI.Tests.csproj" />
     <Project Path="tests/StubClaude/StubClaude.csproj" />
+    <Project Path="tests/StubSalon/StubSalon.csproj" />
   </Folder>
 </Solution>

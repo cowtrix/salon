@@ -1,0 +1,63 @@
+@inject NavigationManager Navigation
+
+<section class="start" aria-labelledby="start-heading">
+    <h2 id="start-heading">Start a run</h2>
+    <form @onsubmit="StartAsync">
+        <label for="start-task">Task</label>
+        <textarea id="start-task" rows="4" @bind="_task" placeholder="What the run is to do"></textarea>
+        <div class="start-row">
+            <label for="start-workflow">Workflow</label>
+            <select id="start-workflow" @bind="_workflow">
+                @foreach (var name in Commands.Workflows)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+            <label for="start-budget">Budget in tokens</label>
+            <input id="start-budget" type="number" min="0" step="1" @bind="_budget" placeholder="as configured" />
+            <button type="submit" disabled="@_busy">Start</button>
+        </div>
+    </form>
+    @if (_message is not null)
+    {
+        <div class="banner failed" role="alert">@_message</div>
+    }
+</section>
+
+@code {
+    private string _task = "";
+    private string? _workflow;
+    private long? _budget;
+    private bool _busy;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public IRunCommands Commands { get; set; } = default!;
+
+    private async Task StartAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await Commands.StartAsync(_task, _workflow ?? Commands.Workflows.FirstOrDefault() ?? "", _budget);
+            if (outcome is { Done: true, RunId: { } runId })
+            {
+                Navigation.NavigateTo($"runs/{runId}");
+            }
+            else
+            {
+                _message = outcome.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

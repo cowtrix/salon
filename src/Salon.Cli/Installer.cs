@@ -1,0 +1,328 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+using Salon.Install;
+
+namespace Salon.Cli;
+
+/// <summary>Builds a commit of salon into a version folder of its own and makes it the version in use.</summary>
+internal static class Installer
+{
+    private static string LauncherBuiltAs => OperatingSystem.IsWindows() ? "salon-launcher.exe" : "salon-launcher";
+
+    public static async Task<int> InstallAsync(string directory, string commit, TextWriter output)
+    {
+        var (found, top, _) = Run("git", directory, "rev-parse", "--show-toplevel");
+        if (found != 0)
+        {
+            throw new InvalidOperationException($"{directory} is not inside a git repository.");
+        }
+
+        var repository = Path.GetFullPath(top.Trim());
+        var (resolved, hash, _) = Run("git", repository, "rev-parse", "--verify", "--quiet", commit + "^{commit}");
+        if (resolved != 0)
+        {
+            throw new InvalidOperationException($"'{commit}' does not name a commit in {repository}.");
+        }
+
+        var version = hash.Trim()[..12];
+        if (commit == "HEAD" && Run("git", repository, "status", "--porcelain").Output.Trim().Length > 0)
+        {
+            output.WriteLine("note: uncommitted changes are not installed; the build is made from the commit.");
+        }
+
+        Directory.CreateDirectory(SalonHome.Versions);
+        FileStream held;
+        try
+        {
+            held = new FileStream(Path.Combine(SalonHome.Root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            throw new InvalidOperationException($"Another install is at work in {SalonHome.Root}. Try again when it has finished.");
+        }
+
+        // An install that is killed takes the build and the server it started with it.
+        ChildProcesses.EndWithThisProcess();
+
+        var launcherPath = Path.Combine(SalonHome.Bin, SalonHome.ExecutableName);
+        using (held)
+        {
+            ClearLeftovers();
+            var target = Path.Combine(SalonHome.Versions, version);
+            var built = File.Exists(Path.Combine(target, SalonHome.CompleteMarker));
+            var hasLauncher = File.Exists(launcherPath);
+            if (!built || !hasLauncher)
+            {
+                var work = Path.Combine(SalonHome.Root, ".work-" + Guid.NewGuid().ToString("N")[..12]);
+                Directory.CreateDirectory(work);
+                var staging = Path.Combine(SalonHome.Versions, ".staging-" + Guid.NewGuid().ToString("N")[..12]);
+                var launcherStaging = Path.Combine(SalonHome.Root, ".bin-" + Guid.NewGuid().ToString("N")[..12]);
+                try
+                {
+                    var sources = Export(repository, hash.Trim(), work);
+                    if (!built)
+                    {
+                        output.WriteLine($"building {version}");
+                        Publish(sources, "Salon.Cli", staging, $"-p:SalonVersion={version}");
+                        await CheckAsync(Path.Combine(staging, SalonHome.ExecutableName), repository, version);
+                        File.WriteAllText(Path.Combine(staging, SalonHome.CompleteMarker), hash.Trim() + "\n");
+                    }
+
+                    var launcherBuilt = !hasLauncher && Directory.Exists(Path.Combine(sources, "src", "Salon.Launcher"));
+                    if (launcherBuilt)
+                    {
+                        Publish(sources, "Salon.Launcher", launcherStaging);
+
+                        // The executable finds its assembly by the name it was built with, whatever it is called itself.
+                        File.Move(Path.Combine(launcherStaging, LauncherBuiltAs), Path.Combine(launcherStaging, SalonHome.ExecutableName));
+                    }
+
+                    // Nothing is put in place until everything is built.
+                    if (!built)
+                    {
+                        Remove(target);
+                        Persistently(() => Directory.Move(staging, target));
+                    }
+
+                    if (launcherBuilt)
+                    {
+                        Remove(SalonHome.Bin);
+                        Persistently(() => Directory.Move(launcherStaging, SalonHome.Bin));
+                        output.WriteLine($"launcher {SalonHome.Bin}");
+                    }
+                }
+                finally
+                {
+                    Remove(staging);
+                    Remove(launcherStaging);
+                    Remove(work);
+                }
+            }
+
+            var pending = Path.Combine(SalonHome.Root, "current-" + Guid.NewGuid().ToString("N")[..12]);
+            try
+            {
+                File.WriteAllText(pending, version + "\n");
+                Persistently(() => File.Move(pending, SalonHome.CurrentFile, overwrite: true));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"{version} is built, and {SalonHome.CurrentFile} could not be replaced to put it in use: {e.Message}");
+            }
+            finally
+            {
+                File.Delete(pending);
+            }
+
+            output.WriteLine($"current {version}");
+        }
+
+        if (!File.Exists(launcherPath))
+        {
+            output.WriteLine($"No launcher was installed: this commit has none. Run this version as {SalonHome.Executable(version)}");
+        }
+        else if (!OnPath(SalonHome.Bin))
+        {
+            output.WriteLine(OperatingSystem.IsWindows()
+                ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{SalonHome.Bin}', 'User')"
+                : $"To run it as `salon`, add the launcher's folder to your path:\n  export PATH=\"$PATH:{SalonHome.Bin}\"");
+        }
+
+        return Program.Ok;
+    }
+
+    private static bool OnPath(string folder) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Any(p => string.Equals(p.TrimEnd(Path.DirectorySeparatorChar), folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+
+    /// <summary>The commit's files in a folder of their own, with nothing registered in the repository.</summary>
+    private static string Export(string repository, string hash, string work)
+    {
+        var archive = Path.Combine(work, "sources.zip");
+        var (exitCode, _, error) = Run("git", repository, "archive", "--format=zip", "-o", archive, hash);
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"git archive failed.\n{error}");
+        }
+
+        var sources = Path.Combine(work, "sources");
+        ZipFile.ExtractToDirectory(archive, sources);
+        if (!Directory.Exists(Path.Combine(sources, "src", "Salon.Cli")))
+        {
+            throw new InvalidOperationException($"{repository} at {hash[..12]} has no src/Salon.Cli: it is not salon's repository.");
+        }
+
+        return sources;
+    }
+
+    private static void Publish(string sources, string project, string into, params string[] more)
+    {
+        // A build server left running would hold the exported sources open.
+        string[] arguments = ["publish", Path.Combine("src", project), "-c", "Release", "-o", into, "--nologo", "--disable-build-servers", .. more];
+        var (exitCode, output, error) = Run("dotnet", sources, arguments);
+        if (exitCode != 0)
+        {
+            var lines = (output + error).Split('\n');
+            throw new InvalidOperationException($"{project} did not build.\n{string.Join('\n', lines.TakeLast(30))}");
+        }
+    }
+
+    /// <summary>The new build names itself rightly, validates a workflow and serves the page with its files.</summary>
+    private static async Task CheckAsync(string executable, string repository, string version)
+    {
+        var named = Run(executable, repository, "version");
+        if (named.ExitCode != 0 || named.Output.Trim() != version)
+        {
+            throw new InvalidOperationException($"The new build did not name itself {version}.\n{named.Output}{named.Error}");
+        }
+
+        var validated = Run(executable, repository, "validate", "direct");
+        if (validated.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"The new build did not validate the direct workflow.\n{validated.Output}{validated.Error}");
+        }
+
+        using var process = Process.Start(StartInfo(executable, repository, "serve", "--port", "0"))!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            string? address = null;
+            while (address is null && await process.StandardOutput.ReadLineAsync(limit.Token) is { } line)
+            {
+                const string prefix = "listening on ";
+                address = line.StartsWith(prefix, StringComparison.Ordinal) ? line[prefix.Length..] : null;
+            }
+
+            if (address is null)
+            {
+                throw new InvalidOperationException($"The new build did not serve.\n{await process.StandardError.ReadToEndAsync(limit.Token)}");
+            }
+
+            using var http = new HttpClient();
+            var html = await http.GetStringAsync(address, limit.Token);
+            foreach (var pattern in new[] { "<link rel=\"stylesheet\" href=\"([^\"]+)\"", "<script src=\"([^\"]+)\"" })
+            {
+                var link = Regex.Match(html, pattern);
+                if (!link.Success)
+                {
+                    throw new InvalidOperationException("The new build's page names no stylesheet or no script.");
+                }
+
+                using var response = await http.GetAsync($"{address}/{link.Groups[1].Value}", limit.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new InvalidOperationException($"The new build answered {(int)response.StatusCode} for {link.Groups[1].Value}.");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("The new build did not serve its page within a minute.");
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            await process.WaitForExitAsync();
+        }
+    }
+
+    private static void Remove(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Persistently(() => Directory.Delete(folder, recursive: true));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next install clears it; this one's result stands.
+        }
+    }
+
+    /// <summary>What an install that was killed left in the data folder.</summary>
+    private static void ClearLeftovers()
+    {
+        foreach (var folder in Directory.GetDirectories(SalonHome.Versions, ".staging-*")
+            .Concat(Directory.GetDirectories(SalonHome.Root, ".bin-*"))
+            .Concat(Directory.GetDirectories(SalonHome.Root, ".work-*")))
+        {
+            Remove(folder);
+        }
+
+        foreach (var file in Directory.GetFiles(SalonHome.Root, "current-*"))
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Held by something else; it names no version and does no harm where it is.
+            }
+        }
+    }
+
+    /// <summary>
+    /// A program that has just ended, or a scanner, may hold a file for a moment longer, so a move or removal is
+    /// tried for a few seconds.
+    /// </summary>
+    private static void Persistently(Action move)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                move();
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(250);
+            }
+        }
+    }
+
+    private static ProcessStartInfo StartInfo(string fileName, string directory, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(fileName)
+        {
+            WorkingDirectory = directory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        // Settings of a build that started this one would be applied to the build made here.
+        foreach (var name in info.Environment.Keys.Where(k => k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            info.Environment.Remove(name);
+        }
+
+        return info;
+    }
+
+    /// <summary>Output is what the program wrote as its result; warnings and errors come apart from it.</summary>
+    private static (int ExitCode, string Output, string Error) Run(string fileName, string directory, params string[] arguments)
+    {
+        using var process = Process.Start(StartInfo(fileName, directory, arguments))!;
+        process.StandardInput.Close();
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output, error.Result);
+    }
+}

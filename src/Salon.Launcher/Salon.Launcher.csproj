@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>salon-launcher</AssemblyName>
+    <RootNamespace>Salon.Launcher</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Salon.Cli\SalonHome.cs" Link="SalonHome.cs" />
+  </ItemGroup>
+</Project>

@@ -38,6 +38,9 @@ public sealed class RunArchive
 
     public EventStore Events(string runId) => new(Path.Combine(Folder(runId), "events.jsonl"));
 
+    /// <summary>The id of the process driving the run at this moment, or null when none is.</summary>
+    public int? DrivenBy(string runId) => RunLock.Driver(Folder(runId))?.ProcessId;
+
     /// <summary>
     /// A value that stays the same while a run's log only grows and changes when the log is replaced by another:
     /// a hash of its first line. Empty until that line is complete.

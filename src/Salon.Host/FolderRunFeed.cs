@@ -131,9 +131,11 @@ public sealed class FolderRunFeed(RunArchive archive, ILogger<FolderRunFeed> log
     {
         var events = run.Events.Count;
         var problem = run.ReadProblem;
+        var drivenBy = run.DrivenBy;
         var replaced = false;
         try
         {
+            run.DrivenBy = archive.DrivenBy(id);
             var identity = archive.Identity(id);
             if (run.Identity.Length > 0 && identity != run.Identity)
             {
@@ -162,14 +164,14 @@ public sealed class FolderRunFeed(RunArchive archive, ILogger<FolderRunFeed> log
             run.ReadProblem = e.Message;
         }
 
-        if (run.View is not null && !replaced && run.Events.Count == events && run.ReadProblem == problem)
+        if (run.View is not null && !replaced && run.Events.Count == events && run.ReadProblem == problem && run.DrivenBy == drivenBy)
         {
             return false;
         }
 
         try
         {
-            run.View = RunView.Build(id, run.Workflow ?? new Workflow { Id = "" }, run.Events) with { Problem = run.ReadProblem };
+            run.View = RunView.Build(id, run.Workflow ?? new Workflow { Id = "" }, run.Events) with { Problem = run.ReadProblem, DrivenBy = run.DrivenBy };
         }
         catch (Exception e)
         {
@@ -188,6 +190,7 @@ public sealed class FolderRunFeed(RunArchive archive, ILogger<FolderRunFeed> log
         public long Offset;
         public string Identity = "";
         public string? ReadProblem;
+        public int? DrivenBy;
         public RunView? View;
     }
 }

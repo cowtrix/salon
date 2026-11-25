@@ -67,6 +67,12 @@ public static class SalonJson
             throw new JsonException($"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
+        if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
+            || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
+        {
+            throw new JsonException("provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
+        }
+
         if (config.Tools is null || ToolCommands.Problem(config) is not null)
         {
             throw new JsonException(config.Tools is null ? "tools is null." : ToolCommands.Problem(config));

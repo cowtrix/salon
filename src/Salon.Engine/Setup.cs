@@ -17,6 +17,7 @@ public enum SetupError
     InvalidRunId,
     RunBranchCheckedOut,
     NoOpenGate,
+    RunBusy,
 }
 
 /// <summary>Raised before a run starts, when something about the request or the project rules it out.</summary>

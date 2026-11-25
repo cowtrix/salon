@@ -1,10 +1,75 @@
-<div class="commands">
-    <span class="muted">Decide in a terminal in the repository:</span>
-    <code>salon decide @RunId approve</code>
-    <code>salon decide @RunId reject --reason "&lt;why&gt;"</code>
-</div>
+@inject IServiceProvider Services
+
+@if (_commands is null)
+{
+    <div class="commands">
+        <span class="muted">Decide in a terminal in the repository:</span>
+        <code>salon decide @RunId approve</code>
+        <code>salon decide @RunId reject --reason "&lt;why&gt;"</code>
+    </div>
+}
+else if (_sent)
+{
+    <p class="muted">Decision sent.</p>
+}
+else if (_rejecting)
+{
+    <div class="commands" role="alertdialog" aria-label="Confirm rejecting the run">
+        <span><b>Reject run @RunId@(Step is null ? "" : $" at gate {Step}")?</b> This ends the run.</span>
+        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject the run</button>
+        <button type="button" disabled="@_busy" @onclick="() => _rejecting = false">Keep it open</button>
+    </div>
+}
+else
+{
+    <div class="commands">
+        <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
+        <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
+        <button type="button" disabled="@_busy" @onclick="() => _rejecting = true">Reject…</button>
+    </div>
+}
+
+@if (_message is not null)
+{
+    <div class="banner failed" role="alert">@_message</div>
+}
 
 @code {
+    private IRunCommands? _commands;
+    private string _reason = "";
+    private bool _rejecting;
+    private bool _busy;
+    private bool _sent;
+    private string? _message;
+
     [Parameter, EditorRequired]
     public string RunId { get; set; } = "";
+
+    /// <summary>The gate, named when asking whether to reject.</summary>
+    [Parameter]
+    public string? Step { get; set; }
+
+    protected override void OnInitialized() => _commands = Services.GetService(typeof(IRunCommands)) as IRunCommands;
+
+    private async Task DecideAsync(bool approve)
+    {
+        if (_busy || _commands is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await _commands.DecideAsync(RunId, approve, _reason);
+            _sent = outcome.Done;
+            _message = outcome.Done ? null : outcome.Message;
+            _rejecting = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 }

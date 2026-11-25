@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using Microsoft.AspNetCore.HostFiltering;
 using Salon.Engine;
 using Salon.Host.Components;
@@ -16,9 +17,9 @@ public static class HostApp
         RunAsync(Directory.GetCurrentDirectory(), args is [var port] && int.TryParse(port, out var number) ? number : DefaultPort, Console.Out);
 
     /// <summary>Serves the runs of the repository at <paramref name="repositoryPath"/> until the process is told to stop.</summary>
-    public static async Task<int> RunAsync(string repositoryPath, int port, TextWriter output, CancellationToken cancellationToken = default)
+    public static async Task<int> RunAsync(string repositoryPath, int port, TextWriter output, IRunCommands? commands = null, CancellationToken cancellationToken = default)
     {
-        await using var app = Build(repositoryPath, port);
+        await using var app = Build(repositoryPath, port, commands);
         await app.StartAsync(cancellationToken);
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
         {
@@ -33,8 +34,8 @@ public static class HostApp
         return 0;
     }
 
-    /// <summary>The app, with the runs already read once. Port 0 takes any free port.</summary>
-    public static WebApplication Build(string repositoryPath, int port)
+    /// <summary>The app, with the runs already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
+    public static WebApplication Build(string repositoryPath, int port, IRunCommands? commands = null)
     {
         var archive = new RunArchive(repositoryPath);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -44,7 +45,7 @@ public static class HostApp
         });
         builder.WebHost.UseStaticWebAssets();
 
-        // Settings files and environment variables could add a listener on another address, so none are read.
+        // Settings from files and the environment could add a listener on another address, so the app keeps none.
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -63,18 +64,36 @@ public static class HostApp
         builder.Services.AddSingleton<FolderRunFeed>();
         builder.Services.AddSingleton<IRunFeed>(services => services.GetRequiredService<FolderRunFeed>());
         builder.Services.AddHostedService(services => services.GetRequiredService<FolderRunFeed>());
+        if (commands is not null)
+        {
+            builder.Services.AddSingleton<IRunCommands>(services => new FreshCommands(commands, services.GetRequiredService<FolderRunFeed>()));
+        }
 
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
         app.UseStatusCodePagesWithReExecute("/not-found");
         app.UseAntiforgery();
-        app.MapStaticAssets();
+        app.MapStaticAssets(AssetManifest());
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(IRunFeed).Assembly);
 
         app.Services.GetRequiredService<FolderRunFeed>().Refresh();
         return app;
+    }
+
+    /// <summary>The list of the page's files: the host's own in a build output, the executable's in a published build.</summary>
+    private static string AssetManifest()
+    {
+        const string suffix = ".staticwebassets.endpoints.json";
+        var own = Path.Combine(AppContext.BaseDirectory, typeof(HostApp).Assembly.GetName().Name + suffix);
+        var entry = Assembly.GetEntryAssembly()?.GetName().Name;
+        if (Path.Exists(own) || entry is null)
+        {
+            return own;
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, entry + suffix);
     }
 
     /// <summary>Only this server's own pages may send it requests: an origin must be the address the request came to.</summary>

@@ -1,12 +1,18 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>salon</AssemblyName>
     <RootNamespace>Salon.Cli</RootNamespace>
+    <SalonVersion Condition="'$(SalonVersion)' == ''">dev</SalonVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="SalonVersion" Value="$(SalonVersion)" />
+    <InternalsVisibleTo Include="Salon.Host.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
     <ProjectReference Include="..\Salon.Host\Salon.Host.csproj" />
+    <ProjectReference Include="..\Salon.UI\Salon.UI.csproj" />
     <ProjectReference Include="..\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\Salon.Tools.Mcp\Salon.Tools.Mcp.csproj" />
     <ProjectReference Include="..\Salon.Providers.ClaudeCode\Salon.Providers.ClaudeCode.csproj" />

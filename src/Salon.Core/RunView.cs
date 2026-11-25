@@ -131,6 +131,9 @@ public sealed record RunView
     /// <summary>Set by the reader when the log could not be read to its end.</summary>
     public string? Problem { get; init; }
 
+    /// <summary>Set by the reader: the id of the process driving the run at this moment, when there is one.</summary>
+    public int? DrivenBy { get; init; }
+
     public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
 
     public static RunView Build(string runId, Workflow workflow, IReadOnlyList<RunEvent> events)

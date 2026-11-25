@@ -20,6 +20,9 @@ public sealed record RunOptions
     public string ProviderName { get; init; } = "";
 
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The build of salon that starts the run. Stored in run.json.</summary>
+    public string? Version { get; init; }
 }
 
 public sealed record RunInfo
@@ -29,6 +32,9 @@ public sealed record RunInfo
     public required string RunBranch { get; init; }
     public string ProviderName { get; init; } = "";
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The build of salon that started the run; null in runs from before this was recorded.</summary>
+    public string? Version { get; init; }
 }
 
 internal static class RunInfoJson
@@ -75,6 +81,9 @@ public sealed class Driver
         _toolServer = toolServer;
     }
 
+    /// <summary>Called with the run id and run folder once this driver holds the run and is about to carry it on.</summary>
+    public Action<string, string>? Driving { get; set; }
+
     /// <summary>Tests return true to stop the driver dead at a point, as a crash would.</summary>
     internal Func<DriverPoint, string, int, bool>? Probe { get; set; }
 
@@ -109,12 +118,21 @@ public sealed class Driver
         }
 
         var run = new Run(this, runId, workflow, config);
-        if (Directory.Exists(run.Directory))
+        if (HoldsMore(run.Directory))
         {
             throw new SalonSetupException(SetupError.RunExists, $"Run '{runId}' already exists. Use resume to continue it.");
         }
 
         var head = _git.Head();
+        Directory.CreateDirectory(run.Directory);
+        using var held = RunLock.Take(run.Directory, runId);
+
+        // Another start of this id may have finished between the look above and the lock.
+        if (HoldsMore(run.Directory))
+        {
+            throw new SalonSetupException(SetupError.RunExists, $"Run '{runId}' already exists. Use resume to continue it.");
+        }
+
         var info = new RunInfo
         {
             RunId = runId,
@@ -122,13 +140,23 @@ public sealed class Driver
             RunBranch = $"salon/{runId}",
             ProviderName = options.ProviderName,
             ProviderOptions = options.ProviderOptions,
+            Version = options.Version,
         };
 
-        _git.RemoveWorktreesUnder(run.WorktreeRoot);
-        _git.CreateBranch(info.RunBranch, head);
         try
         {
-            Directory.CreateDirectory(run.Directory);
+            _git.RemoveWorktreesUnder(run.WorktreeRoot);
+            _git.CreateBranch(info.RunBranch, head);
+        }
+        catch
+        {
+            held.Dispose();
+            Directory.Delete(run.Directory, recursive: true);
+            throw;
+        }
+
+        try
+        {
             File.WriteAllText(Path.Combine(run.Directory, "workflow.json"), SalonJson.Serialize(workflow));
             File.WriteAllText(Path.Combine(run.Directory, "run.json"), RunInfoJson.Write(info));
             run.Append(new RunStarted
@@ -144,27 +172,28 @@ public sealed class Driver
         }
         catch
         {
-            if (Directory.Exists(run.Directory))
-            {
-                Directory.Delete(run.Directory, recursive: true);
-            }
-
+            held.Dispose();
+            Directory.Delete(run.Directory, recursive: true);
             _git.DeleteBranch(info.RunBranch, head);
             throw;
         }
 
+        Driving?.Invoke(runId, run.Directory);
         return await run.LoopAsync(cancellationToken);
     }
 
     public async Task<RunResult> ResumeAsync(string runId, CancellationToken cancellationToken = default)
     {
+        using var held = Hold(runId);
         var run = Open(runId);
         _git.RemoveWorktreesUnder(run.WorktreeRoot);
+        Driving?.Invoke(runId, run.Directory);
         return await run.LoopAsync(cancellationToken);
     }
 
     public async Task<RunResult> DecideAsync(string runId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
     {
+        using var held = Hold(runId);
         var run = Open(runId);
         if (run.State.Outcome != RunOutcome.AwaitingGate)
         {
@@ -176,6 +205,7 @@ public sealed class Driver
         run.Settle();
         run.RequireBranchAtHead();
         run.Append(new GateDecided { StepId = run.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
+        Driving?.Invoke(runId, run.Directory);
         return await run.LoopAsync(cancellationToken);
     }
 
@@ -205,6 +235,22 @@ public sealed class Driver
     {
         var normalized = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..12];
+    }
+
+    /// <summary>True when a run folder holds anything but the lock and its owner: a run, or someone's notes.</summary>
+    private static bool HoldsMore(string runDirectory) =>
+        Directory.Exists(runDirectory)
+        && Directory.EnumerateFileSystemEntries(runDirectory).Any(e => Path.GetFileName(e) is not (RunLock.LockFile or RunLock.OwnerFile));
+
+    private RunLock Hold(string runId)
+    {
+        var directory = Path.Combine(RunsDirectory(_git.Root), runId);
+        if (!Validator.IsValidRunId(runId) || !File.Exists(Path.Combine(directory, "workflow.json")))
+        {
+            throw new SalonSetupException(SetupError.RunNotFound, $"Run '{runId}' was not found.");
+        }
+
+        return RunLock.Take(directory, runId);
     }
 
     private Run Open(string runId)

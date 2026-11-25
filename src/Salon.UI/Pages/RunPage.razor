@@ -55,7 +55,7 @@ else
     {
         <div class="banner awaiting">
             <b>Waiting on you at gate @run.CurrentStep.</b>
-            <DecideCommands RunId="@run.RunId" />
+            <DecideCommands RunId="@run.RunId" Step="@run.CurrentStep" />
         </div>
     }
     else if (run.Outcome == RunOutcome.Escalated)
@@ -68,7 +68,14 @@ else
     }
     else if (!run.Finished && run.Outcome == RunOutcome.Running)
     {
-        <p class="muted note">In progress as far as the log shows. If the last event is old, the process driving the run may have stopped; <code>salon resume @run.RunId</code> continues it.</p>
+        @if (run.DrivenBy is { } driver)
+        {
+            <p class="muted note">Being driven by process @driver.</p>
+        }
+        else
+        {
+            <p class="banner failed" role="alert"><b>No process is driving this run.</b> It stopped part way through a step. <code>salon resume @run.RunId</code> continues it.</p>
+        }
     }
 
     <RunGraph Run="run" Selected="@selected?.Step.Id" OnSelect="Select" />

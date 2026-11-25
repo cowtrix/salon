@@ -120,6 +120,35 @@ public class RunPageTests : BunitContext
         return Render<RunPage>(parameters => parameters.Add(p => p.RunId, run.RunId));
     }
 
+    [Fact]
+    public void A_run_in_progress_names_the_process_driving_it()
+    {
+        var page = Open(Samples.Running() with { DrivenBy = 4242 });
+
+        Assert.Contains("Being driven by process 4242.", page.Markup);
+        Assert.DoesNotContain("salon resume", page.Markup);
+    }
+
+    [Fact]
+    public void A_run_in_progress_that_nothing_drives_says_so_and_how_to_continue_it()
+    {
+        var run = Samples.Running();
+
+        var page = Open(run);
+
+        Assert.Contains("No process is driving this run.", page.Find(".banner.failed").TextContent);
+        Assert.Contains($"salon resume {run.RunId}", page.Markup);
+    }
+
+    [Fact]
+    public void A_run_at_its_gate_says_nothing_about_a_driver()
+    {
+        var page = Open(Samples.AtGate());
+
+        Assert.DoesNotContain("driving this run", page.Markup);
+        Assert.DoesNotContain("Being driven", page.Markup);
+    }
+
     private static void Tab(IRenderedComponent<RunPage> page, string label) =>
         page.FindAll(".tabs:not(.small) button").Single(b => b.TextContent == label).Click();
 
@@ -265,7 +294,7 @@ public class RunPageTests : BunitContext
         var page = Open(Samples.Running(said: 2));
         Assert.Equal("Running", page.Find("g.node.selected text.status").TextContent);
         Assert.Equal(2, page.FindAll(".transcript li").Count);
-        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".note").TextContent);
+        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".banner.failed").TextContent);
 
         _feed.Publish(Samples.Running(said: 5));
 

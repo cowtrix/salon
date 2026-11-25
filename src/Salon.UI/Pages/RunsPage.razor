@@ -1,5 +1,6 @@
 @page "/"
 @inherits FeedComponent
+@inject IServiceProvider Services
 
 <PageTitle>Runs · salon</PageTitle>
 
@@ -8,6 +9,11 @@
 @{
     var runs = Feed.Runs;
     var waiting = runs.Where(r => r.Outcome is RunOutcome.AwaitingGate or RunOutcome.Escalated or RunOutcome.BudgetExceeded).ToList();
+}
+
+@if (Services.GetService(typeof(IRunCommands)) is IRunCommands commands)
+{
+    <StartRun Commands="commands" />
 }
 
 @if (runs.Count == 0)
@@ -34,7 +40,7 @@ else
                     <p class="task">@Format.FirstLine(run.Task)</p>
                     @if (run.Outcome == RunOutcome.AwaitingGate)
                     {
-                        <DecideCommands RunId="@run.RunId" />
+                        <DecideCommands RunId="@run.RunId" Step="@run.CurrentStep" />
                     }
                     else if (run.Outcome == RunOutcome.Escalated)
                     {

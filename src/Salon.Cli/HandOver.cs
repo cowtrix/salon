@@ -1,0 +1,56 @@
+using System.Diagnostics;
+using Salon.Install;
+
+namespace Salon.Cli;
+
+internal enum HandOverKind
+{
+    Stay,
+    Hand,
+    Refuse,
+}
+
+/// <summary>A run stays on the build that started it: an installed build passes the run's commands to that one.</summary>
+internal static class HandOver
+{
+    public const string Dev = "dev";
+
+    /// <summary>
+    /// A build of the source tree drives whatever it is asked to, and anything drives a run that names no installed
+    /// build. Otherwise the run's own build does, when it is installed.
+    /// </summary>
+    public static HandOverKind Choose(string own, string? run, Func<string, bool> installed)
+    {
+        if (own == Dev || run is null or Dev || run == own)
+        {
+            return HandOverKind.Stay;
+        }
+
+        return SalonHome.IsVersionName(run) && installed(run) ? HandOverKind.Hand : HandOverKind.Refuse;
+    }
+
+    /// <summary>Runs the same command on another installed build and returns what it returned.</summary>
+    public static int Run(string version, string[] args)
+    {
+        // Ctrl+C reaches the other build as well, which decides what to do with it.
+        Console.CancelKeyPress += (_, e) => e.Cancel = true;
+
+        var info = new ProcessStartInfo(SalonHome.Executable(version)) { UseShellExecute = false };
+        foreach (var argument in args)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            using var process = Process.Start(info)!;
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Console.Error.WriteLine($"salon {version} could not be started from {SalonHome.Executable(version)}: {e.Message}");
+            return Program.SetupFailed;
+        }
+    }
+}

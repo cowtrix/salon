@@ -1,7 +1,9 @@
 # An installed build, and runs driven from the page
 
-Status: draft, 2026-11-25. Not yet read cold by a verifier. Nothing is built. Starts after
-`agent_tools_plan.md` is finished.
+Status: in progress, 2026-11-25. Read cold once (Opus, 10 findings: buildable with changes)
+and revised from it; the revision has not been read cold. Sections A and B are verified: A1, A5 and B0 to B3 by
+Sonnet, A2, A3 and A4 by Opus (A2 and A4 at the third round, the first two finding tests
+missing more than faults). C1 to C6 are built and not yet verified. C7 is the human's.
 
 ## Goal
 
@@ -27,120 +29,239 @@ When this plan is done:
   asks first; it needs a channel to the run's process that is not designed.
 - Resuming a paused run on a newer version than the one that started it. A run here stays on
   its own version, which is kept.
+- Removing old versions.
 
 ## Current state
 
 - Salon is run with `dotnet run --project src/Salon.Cli`, from the working tree. A run on
   salon's own repository therefore executes the code being edited, which section 14 forbids.
-- `dotnet publish` does not carry the page's stylesheet and script: the server takes them
-  from the build output through static web assets.
+- A published `Salon.Cli` cannot serve at all. `dotnet publish src/Salon.Cli` produces no
+  `wwwroot` and no static assets manifest, and `salon serve` from it exits with code 4
+  ("The static resources manifest file ... was not found"). Publishing `Salon.Host` does
+  produce both, and copying them beside the published CLI makes it serve the stylesheet and
+  the Blazor script (observed in the cold read).
 - A running `salon serve` holds the build output open, so the tree cannot be built.
-- `salon run` drives a run in the foreground and ends with it. `salon decide` and
-  `salon resume` each build a driver for the run from `run.json`. Nothing stops two of them
-  working on one run at once.
-- The page is read-only. A gate shows the `salon decide` command to type.
+- `salon run` drives a run in the foreground and ends with it. `salon resume` and
+  `salon decide` each build a driver from `run.json`, and `decide` goes on to drive the rest
+  of the run, so it can last as long as `run` does. Nothing stops two of them working on one
+  run at once.
+- `StartAsync` refuses a run whose folder exists and deletes the folder when starting fails.
+  `RunOptions.RunId` exists; `salon run` has no flag for it.
+- The page is read-only and is Interactive Server throughout: every action is a handler on
+  the SignalR circuit, not an HTTP request of its own. What protects it is the origin rule on
+  `/_blazor` and host filtering. A request with no `Origin` header is let through.
+- A gate shows the `salon decide` command to type.
 - `run.json` records the provider and its options, not the version of salon.
+- The fake provider cannot be made to wait, so no test can hold a driver in the middle of a
+  step.
 
 ## Design
 
 ### Versions
 
-- Data lives under the user's local application data folder, in `salon/`:
+- **Where.** Data lives in `salon/` under the user's local application data folder:
   `versions/<version>/` holds one published build each, and `current` is a one-line file
-  naming the version in use.
-- A version is named by the commit it was built from: the short hash, with `-dirty` never
-  allowed. `salon install` refuses a tree with uncommitted changes.
-- `salon install [<commit>]` (default `HEAD`): checks the commit out to a temporary worktree,
-  publishes `Salon.Cli` from it into `versions/<version>/`, runs the installed
-  `salon validate direct` and a request to an installed `salon serve` as a check, and only
-  then writes `current`. A version folder that already exists is left alone and made current.
-- The published build carries the page's assets, and a test proves it by serving the
-  stylesheet from a published copy.
-- A small launcher on the user's path, `salon`, starts `versions/<current>/salon` with the
-  same arguments. It is installed once and changes rarely. Open question 1.
-- `run.json` gains `version`. `decide` and `resume` for a run are carried out by that
-  version when it is installed, and refuse with a clear message when it is not.
+  naming the version in use. `SALON_HOME` names another folder, for tests. Checks and tools
+  do not inherit `SALON_` variables, so the server passes it on by hand to what it launches.
+- **A version's name** is the first 12 characters of the commit hash, a fixed length so the
+  same commit always gets the same name.
+- **A build knows its version.** `salon install` passes it to the publish, which embeds it in
+  the assembly. A build from the source tree is version `dev`.
+- **`salon install [<commit>]`** (default `HEAD`):
+  1. Takes `install.lock` in the data folder, so two installs do not overlap.
+  2. If `versions/<version>/` exists with its `complete` marker, only moves `current`.
+  3. Otherwise exports the commit with `git archive` to a temporary folder (no worktree is
+     registered), publishes `Salon.Cli` from it into `versions/.staging-<random>/`, and
+     checks the staged build: `salon validate direct`, and a request to `salon serve` for
+     the page, the stylesheet and the script.
+  4. Writes `complete` last, renames the staging folder to `versions/<version>/`, then
+     replaces `current` through a temporary file and a move.
+  5. Removes the export and any staging folder, whatever happened.
+- Uncommitted changes are never installed, since the build comes from the commit. Installing
+  `HEAD` from a tree with uncommitted changes says so in one line and carries on.
+- **Publishing carries the page's assets.** `Salon.Cli` is a web SDK project, so its publish
+  includes `wwwroot` and a list of the page's files named for the executable. The host uses
+  its own list when a build output has one and the executable's otherwise.
+- **The launcher**, `salon` on the user's path, reads `current` (sharing the file with a
+  writer) and starts `versions/<current>/salon` with the same arguments. Open question 1.
+- **A run stays on its version.** `run.json` gains `version`.
+  - `decide` and `resume` read `run.json` before taking the lock. When the run's version is
+    another installed one, they start that version with the same arguments, wait for it, and
+    pass on its output and exit code. When it is not installed, they refuse and name it.
+  - A run with no version, or version `dev`, is driven by whichever build is asked.
+  - A `dev` build never hands over: it is the source tree at work.
 
 ### One driver per run
 
-- A driver takes `run.lock` in the run folder before it reads the log, and holds it until it
-  returns. The lock is an open file handle that excludes others, with the process id and
-  start time written in it for the message.
-- A second driver is refused: "run X is being driven by process N since T".
-- A lock left by a process that has died is released by the operating system with the
-  handle, so there is nothing stale to clear. The plan verifies this on Windows.
+- **The lock.** A driver holds `run.lock` in the run folder open, shared with nobody, from
+  before it reads the log until it returns. The operating system releases it when the
+  process ends, however it ends (observed on Windows in the cold read).
+- **The owner file.** Nobody else can read a file held that way, so after taking the lock the
+  driver writes its process id and start time to `run.owner`, which anyone may read. The
+  refusal message and the monitor both use it: "run X is being driven by process N since T".
+  The monitor never opens `run.lock`. A run has a driver when the process in `run.owner` is
+  alive with that start time.
+- **Starting a run** changes order: create the folder, take the lock, then write. A run
+  exists when its `workflow.json` does, not when its folder does. When starting fails, the
+  lock is released before the folder is removed.
+- **A driver's children die with it.** On Windows `run`, `resume` and `decide` put
+  themselves in a job object that ends its processes when the driver ends, so a killed
+  driver does not leave an agent editing a worktree. Elsewhere this is a known limit.
 
 ### Runs from the page
 
-- The server starts a run by launching the installed `salon run` as a detached process, with
-  its output going to `run.out` in the run folder. It decides a gate by launching
-  `salon decide`. It never drives a run itself.
-- **Starting a run** from the page: a form with the task, the workflow (built-in names and
-  files under `docs/salon/workflows/`), and the budget. The run id is chosen by the server so
-  the page can go to the run at once.
+- **The server never drives a run.** It starts its own build again as a process, by path and
+  with an argument list, never through the launcher or a shell. A decision on a run of
+  another build is handed on by that process, as for a command typed in a terminal (A4).
+- **Detached.** `salon --detached run|resume|decide ...` is for a caller that will not wait.
+  The caller gives it pipes, never its own handles, and no window. Once it holds the lock
+  and the run can be read, it prints one line, `driving <run id>`, and from then on writes
+  its output to `driver.out` in the run folder, appending under a header with the time and
+  command. It does not touch the pipes again. The caller waits up to a minute for that line
+  or for the process to end, then lets go. If the process ended first, its error output is
+  the message shown on the page.
+- **`salon start <workflow> --task ...`** does from a terminal what the page's form does, and
+  returns once the run is under way.
+- On Windows a process started with pipes of its own still inherits the starter's own input
+  and output handles unless they are marked otherwise, and a reader of the starter's output
+  would then wait for the run. The starter marks them before it starts anything. A test
+  found this.
+- `driver.out` is written by the driving process while it holds the lock, so the rule that
+  only the driver writes under `runs/` holds. A driver that is refused writes nothing there.
+- **Starting a run**: a form with the task, the workflow and the budget.
+  - The workflow is chosen from a list the server made: the built-in names, and files under
+    `docs/salon/workflows/` passed on as full paths.
+  - The task goes in a file in a temporary folder the server owns (`--task-file`, added if
+    absent), not on the command line, and is removed once the run has started.
+  - The run chooses its id as before and gives it in the `driving` line; the page goes to
+    the run when that arrives, and the host reads the run folders again first so the run is
+    there to show. `salon run --run-id` exists for tests and scripts.
 - **Deciding a gate**: approve and reject, with a reason. Reject asks first, with the run and
-  step named, since it ends the run. Approve does not ask.
-- A command that fails to start, or is refused by the lock, shows its message on the page.
-- **Safety.** These are the first requests that change anything. They are accepted only from
-  the server's own pages (the existing origin rule), only as POST, and only with the
-  antiforgery token Blazor already issues. The task text and reason are passed as arguments
-  or a file, never through a shell. The workflow is chosen from a list the server made, not a
-  path from the page.
-- `IRunFeed` stays read-only. A second interface, `IRunCommands`, carries start and decide;
-  `Salon.UI` depends on it and `Salon.Host` implements it by launching the CLI.
-- The provider for a run started from the page comes from `salon.json` (`provider`, default
-  `claude-code`). Open question 2.
+  step named, since it ends the run. Approve does not ask. Open question 3.
+- **How the requests arrive.** Start and decide are handlers on the page's circuit that call
+  `IRunCommands`. There are no new HTTP endpoints, and antiforgery tokens play no part: the
+  circuit is protected by the origin rule that already exists and is already tested.
+- **Who can reach them.** Any program on the machine that sends no `Origin` header can open
+  a circuit, including one run by another user of the machine. Until now that exposed
+  reading. With this plan it lets them start runs and approve gates as the owner. Salon
+  assumes a machine with one user, where such a program could do the same without salon
+  (open question 4).
+- `IRunFeed` stays read-only. `IRunCommands` carries start and decide; `Salon.UI` depends on
+  it. `Salon.Host` still writes no file and starts no process, as its source test demands:
+  the implementation that launches the CLI lives in `Salon.Cli` and is handed to the host.
+- The provider for a run started from the page comes from `salon.json`: `provider`
+  (default `claude-code`) and `providerOptions`, a map handed to it as options, such as
+  `claude-path`. Open question 2.
+- A host given no commands shows the pages as before, with the commands to type.
 
 ## Steps
 
 A step is ticked only after a fresh-context verifier on a different model has checked it.
+Tests that publish do so from an exported copy with its own output folders, never from the
+tree the tests are running in. They take about a minute each and carry the trait
+`Speed=slow`, so `dotnet test --filter "Speed!=slow"` leaves them out.
 
 ### A. Installed build
 
-- [ ] A1. A published `Salon.Cli` serves the page with its stylesheet and script. A test
-      publishes to a temporary folder and requests both from it.
-- [ ] A2. `salon install` builds a version folder from a commit and writes `current` only
-      after its checks pass. Tests: a clean tree installs; a dirty tree is refused; a commit
-      that does not build leaves `current` as it was; installing an existing version only
-      moves the pointer.
-- [ ] A3. The launcher starts the current version with its arguments and exit code passed
-      through, and says what to do when nothing is installed.
-- [ ] A4. `run.json` records the version. `decide` and `resume` from another version hand
-      over to the run's own version when installed and refuse when it is not.
-- [ ] A5. `CLAUDE.md` says how salon is installed and that salon's own runs use the
+- [x] A1. A published `Salon.Cli` serves the page, its stylesheet and the Blazor script. A
+      test publishes an exported copy to a temporary folder and requests all three.
+- [x] A2. `salon install` as designed. Tests, all under a `SALON_HOME` of their own: a commit
+      installs and becomes current; a commit that does not build leaves `current` and
+      `versions/` as they were; a version folder without `complete` is rebuilt; installing an
+      existing version only moves the pointer; a second install at the same time waits or is
+      refused; nothing is left registered in the repository's `.git`.
+- [x] A3. The launcher starts the current version, passes arguments through unchanged
+      (quotes, `%`, `^`), passes the exit code back, leaves Ctrl+C to the child, and says what
+      to do when nothing is installed.
+- [x] A4. A build knows its version; `run.json` records it. `decide` and `resume` hand over
+      to the run's version, refuse when it is not installed, and do neither for a run with no
+      version, a `dev` run, or from a `dev` build. One test each.
+- [x] A5. `CLAUDE.md` says how salon is installed and that salon's own runs use the
       installed build.
 
 ### B. One driver per run
 
-- [ ] B1. `run`, `resume` and `decide` take the run's lock. A second process is refused with
-      the holder named, and changes nothing. Tests start two real processes.
-- [ ] B2. A lock held by a process that was killed does not block the next driver. A test
-      kills the holder.
-- [ ] B3. The monitor shows whether a run that is not finished has a driver.
+- [x] B0. A run can be held in the middle of a step by a test: a check command that waits
+      for a file to appear.
+- [x] B1. `run`, `resume` and `decide` take the lock and write `run.owner`. A second process
+      is refused with the holder named, and changes nothing. A run whose start fails leaves
+      no folder. Tests start two real processes.
+- [x] B2. A lock held by a process that was killed does not block the next driver, and on
+      Windows the killed driver's child process is gone. A test kills the holder and resumes.
+- [x] B3. The monitor shows whether a run that is not finished has a driver, from
+      `run.owner`, with the value supplied by the host.
 
 ### C. From the page
 
-- [ ] C1. `IRunCommands` exists; the host implements it by launching the installed CLI
-      detached. A run started this way outlives the server: a test starts one, stops the
-      server, and finds the run finished.
-- [ ] C2. The start form. Tests: a run starts and the page goes to it; a blank task is
-      refused; a failure to start shows its message.
-- [ ] C3. Approve and reject on a gate. Reject asks first. Tests: each decision reaches the
-      log; a decision on a run someone else is driving shows the lock's message.
-- [ ] C4. The safety rules hold, each with a test over HTTP: another origin, a missing
-      antiforgery token, a workflow not on the list, a task with shell characters arriving
-      unchanged in the log.
-- [ ] C5. One real run on salon's own repository, started and approved from the page, on an
-      installed build.
+- [ ] C1. `salon run` takes `--run-id` and `--task-file`. A driver started with `--detached`
+      prints `driving <id>` once it holds the lock and writes to `driver.out` from then on.
+- [ ] C2. `IRunCommands` and its implementation in `Salon.Cli`: this build is started again by
+      path, the `driving` line or the failure message comes back, a workflow not on the list is
+      refused, and a task with quotes and shell characters arrives unchanged in the log.
+- [ ] C3. A run started this way outlives its starter. A test runs `salon start` as its own
+      process, which ends while the run is held in mid-step; the run is then released and
+      reaches its gate. (No test presses the page's button in a real server and then kills
+      the server: the server starts runs through the same code, and a button over the
+      page's connection cannot be pressed without a browser.)
+- [ ] C4. The start form, tested with a stand-in for `IRunCommands`: a run starts and the
+      page goes to it; a blank task is refused; a failure to start shows its message.
+- [ ] C5. Approve and reject on a gate, tested the same way: reject asks first; each decision
+      is passed on once; a refusal by the lock shows its message. One test through the real
+      host implementation for each decision reaching the log.
+- [ ] C6. `design.md` states that salon assumes a machine with one user, and what another
+      program on the machine can do through the page.
+- [ ] C7. One real run on salon's own repository, started and approved from the page, on an
+      installed build. Done by the human; it spends real tokens.
+
+## Known limits
+
+- An address in a settings file beside the executable reaches Kestrel's list of addresses,
+  though the app's own settings hold none. Kestrel sets it aside and the server still
+  listens on this machine only, which is checked after it starts. Found while verifying A1;
+  it is so for a build output too and is older than this plan. The cause is not found.
+- A server that is itself inside a job object which ends its processes on close (some tool
+  harnesses do this) takes its runs with it.
+- Locks and the death of a driver's children are checked on Windows only.
+- A terminal that was open before the launcher was put on the path does not see it.
+- The launcher is installed when `bin` has none and is not replaced after that. To replace
+  it, delete `bin` and install again, through `dotnet run --project src/Salon.Cli -- install`
+  or a version's own executable, since `salon` is gone meanwhile. While `bin` is missing,
+  an install of a version that is already built still exports the commit, to build the
+  launcher.
+- No test sends Ctrl+C to the launcher. The verifier of A3 sent one by hand: the version
+  handled it and the launcher returned its exit code.
+- An install that is killed leaves its staging folder and its export, both in the data
+  folder. The next install clears them. On Windows the build and the server it started end
+  with it.
+- Where the system does not say when a process started, a driver is recognised by its
+  process id alone.
+- A second driver that arrives in the moment between the first taking the lock and writing
+  its name is told "another process" after half a second of looking.
+- The install tests share one installed build, so one real failure can show as several.
+- A relative `SALON_HOME` is taken from the folder a command runs in.
+- On Linux and macOS nothing here has been run. The line printed for the path lasts for one
+  shell, and a signal sent to the launcher alone does not reach the version it started.
 
 ## Open questions
 
 Discussed one at a time. Each answer is written under its question, with the date.
 
-1. **The launcher.** Proposed: a small native-looking `salon` on the path that only reads
-   `current` and starts that version. The alternative is `dotnet tool install`, which is
-   simpler to publish and gives no side-by-side versions. Blocks: A3. Status: open.
+1. **The launcher.** Proposed: a small .NET executable that reads `current`, starts that
+   version, leaves Ctrl+C to it and returns its exit code. `salon install` puts it in
+   `salon/bin` and prints the line that adds that folder to the path. The alternatives: a
+   `.cmd` file, which is a shell, alters `%` and `^` in a task and asks "Terminate batch
+   job?" on Ctrl+C; or `dotnet tool install`, which is simpler and gives no side-by-side
+   versions. Blocks: A3.
+   Status: **answered 2026-11-25.** A small .NET executable, as proposed.
 2. **Which provider a run from the page uses.** Proposed: a `provider` setting in
-   `salon.json`. Blocks: C2. Status: open.
+   `salon.json`. Blocks: C2.
+   Status: **answered 2026-11-25.** A `provider` setting in `salon.json`, as proposed.
 3. **Whether approve should also ask first.** Proposed: no; it is the common action and the
-   merge that follows is still the human's. Blocks: C3. Status: open.
+   merge that follows is still the human's. Blocks: C5.
+   Status: **answered 2026-11-25.** No; only reject asks.
+4. **Other programs and users on the machine.** Proposed: `salon serve` makes a secret when
+   it starts, puts it in the address it prints, keeps it in a cookie, and refuses a circuit
+   without it. The alternative is to state that salon assumes a machine with one user and
+   leave it. Blocks: C6.
+   Status: **answered 2026-11-25.** Salon assumes a machine with one user. Nothing is built;
+   the assumption is written into `design.md`.

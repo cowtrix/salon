@@ -24,11 +24,29 @@ agent-council-spec.md    the original spec. A source of ideas, superseded by des
 ```
 dotnet build                 warnings are errors
 dotnet test                  engine tests create throwaway git repositories under the temp directory
+dotnet test --filter "Speed!=slow"    leaves out the tests that publish a build, about a minute each
 dotnet run --project src/Salon.Cli -- validate direct
 dotnet run --project src/Salon.Cli -- serve    the runs of this repository at http://127.0.0.1:5140, read-only
 ```
 
 A running `salon serve` holds the build output open: stop it before building.
+
+## Installing
+
+```
+dotnet run --project src/Salon.Cli -- install [<commit>]    builds a commit (HEAD unless told) and makes it the version in use
+salon version                                               the commit an installed build was made from; "dev" for the source tree
+```
+
+- An install goes to `salon/versions/<first 12 of the commit hash>/` under the local application
+  data folder, and `salon/current` names the version in use. `SALON_HOME` names another folder;
+  tests set it so the real one is never touched.
+- `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
+  there by the first install and not replaced after; delete `bin` and install again to replace it.
+- Uncommitted changes are never installed.
+- **Salon's own runs use the installed build.** A run on this repository is started with
+  `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
+- A run stays on the build that started it. `decide` and `resume` hand over to that build.
 
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
 

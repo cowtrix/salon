@@ -956,6 +956,15 @@ if it calls `UseStaticWebAssets()` and names the host assembly as the applicatio
 serves the Blazor script as a static web asset, so without that call the script is empty.
 `dotnet publish` of the CLI does not carry those assets yet.
 
+Decided 2026-11-25, in `plans/installed_build_plan.md`: **salon assumes a machine with one
+user.** The origin rule stops another site's page in a browser. It does not stop a program on
+the machine that sends no `Origin` header, which can open the page's connection and do
+whatever the page can: read runs, and once the page drives runs, start them and decide gates
+with the owner's git and provider credentials. That includes a program run by another user
+of the machine. A program already running as the owner could do the same without salon, so
+nothing is built against it. A machine shared between users would need a secret per server
+start.
+
 ### To check when scaffolding
 
 Package and platform details were not verified today:

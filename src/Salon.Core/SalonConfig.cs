@@ -33,6 +33,12 @@ public sealed record SalonConfig
     /// <summary>A tool call still running after this long is stopped.</summary>
     public int ToolTimeoutMinutes { get; init; } = 10;
 
+    /// <summary>The provider of a run that is started without one being named, as from the page.</summary>
+    public string Provider { get; init; } = "claude-code";
+
+    /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
+    public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Total tokens, input plus output, per run. Zero means no limit.</summary>
     public long Budget { get; init; }
 }
