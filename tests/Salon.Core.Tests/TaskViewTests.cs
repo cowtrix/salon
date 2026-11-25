@@ -87,7 +87,7 @@ public class TaskViewTests
     private static TaskEvent[] Stamped(string name) =>
         [.. Logs[name].Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })];
 
-    private static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name));
+    internal static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name));
 
     private static StepStatus[] Statuses(TaskView view) => [.. view.Steps.Select(s => s.Status)];
 

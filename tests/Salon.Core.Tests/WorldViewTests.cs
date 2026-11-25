@@ -1,0 +1,177 @@
+using Salon.Core;
+
+namespace Salon.Core.Tests;
+
+public class WorldViewTests
+{
+    private static readonly WorldRepository[] Listed = [new("demo"), new("gone", Missing: true)];
+
+    private static TaskView In(string repository, string name, int? drivenBy = null) =>
+        TaskViewTests.View(name) with { Repository = repository, DrivenBy = drivenBy };
+
+    private static WorldView World(params TaskView[] tasks) => WorldView.Of(Listed, tasks);
+
+    private static WorldLink Link(WorldView world, LinkKind kind, string from, string to) =>
+        Assert.Single(world.Links, l => l.Kind == kind && l.From == $"demo/r/{from}" && l.To == $"demo/r/{to}");
+
+    [Fact]
+    public void With_no_tasks_there_is_a_node_for_each_repository_and_nothing_else()
+    {
+        var world = World();
+
+        Assert.Equal(["demo", "gone"], world.Nodes.Select(n => n.Id));
+        Assert.All(world.Nodes, n => Assert.Equal(NodeKind.Repository, n.Kind));
+        Assert.Equal([NodeState.Waiting, NodeState.Failed], world.Nodes.Select(n => n.State));
+        Assert.Empty(world.Links);
+        Assert.Equal(["demo", "gone"], world.Children(null).Select(n => n.Id));
+    }
+
+    [Fact]
+    public void A_task_sits_in_its_repository_with_a_node_for_each_step_by_its_kind()
+    {
+        var world = World(In("demo", "at the gate"));
+
+        var task = Assert.Single(world.Children("demo"));
+        Assert.Equal(("demo/r", NodeKind.Task, "r", "do it"), (task.Id, task.Kind, task.Address, task.Label));
+        Assert.Equal(("demo", "r", null), (task.Repository, task.TaskId, task.StepId));
+        Assert.Equal(
+            [("demo/r/implement", NodeKind.Agent), ("demo/r/check", NodeKind.Check), ("demo/r/review", NodeKind.Agent), ("demo/r/approve", NodeKind.Gate)],
+            world.Children("demo/r").Select(n => (n.Id, n.Kind)));
+        Assert.Equal(["author", "build", "verify", ""], world.Children("demo/r").Select(n => n.Role));
+        Assert.Equal(["r/implement", "r/check", "r/review", "r/approve"], world.Children("demo/r").Select(n => n.Address));
+        Assert.All(world.Children("demo/r"), n => Assert.Equal(("demo", "r", n.Label), (n.Repository, n.TaskId, n.StepId)));
+        Assert.Empty(world.Children("gone"));
+    }
+
+    [Fact]
+    public void A_task_of_a_repository_that_is_not_listed_is_left_out()
+    {
+        var world = World(In("elsewhere", "at the gate"));
+
+        Assert.Equal(2, world.Nodes.Count);
+    }
+
+    [Fact]
+    public void An_agents_attempts_sit_beneath_it_and_a_check_or_gate_has_none()
+    {
+        var world = World(In("demo", "at the gate"));
+
+        var attempts = world.Children("demo/r/implement").ToList();
+        Assert.Equal(["demo/r/implement/1", "demo/r/implement/2"], attempts.Select(a => a.Id));
+        Assert.All(attempts, a => Assert.Equal((NodeKind.Attempt, NodeState.Passed, "model-s"), (a.Kind, a.State, a.Role)));
+        Assert.Equal([1, 2], attempts.Select(a => a.Attempt));
+        Assert.Equal(["r/implement/1", "r/implement/2"], attempts.Select(a => a.Address));
+        Assert.Single(world.Children("demo/r/review"));
+        Assert.Empty(world.Children("demo/r/check"));
+        Assert.Empty(world.Children("demo/r/approve"));
+    }
+
+    [Theory]
+    [InlineData("mid-step", NodeState.Running, true, false, 0)]
+    [InlineData("at the gate", NodeState.AwaitingHuman, true, true, 3)]
+    [InlineData("approved", NodeState.Passed, false, false, 4)]
+    [InlineData("rejected", NodeState.Failed, false, false, 3)]
+    [InlineData("escalated", NodeState.Escalated, true, true, 1)]
+    [InlineData("over budget", NodeState.Escalated, true, true, 0)]
+    public void A_task_says_its_state_whether_it_is_live_whether_it_waits_on_the_human_and_how_far_it_is(
+        string log, NodeState state, bool live, bool waits, int done)
+    {
+        var task = World(In("demo", log, drivenBy: 7)).Find("demo/r")!;
+
+        Assert.Equal((state, live, waits), (task.State, task.Live, task.WaitsOnHuman));
+        Assert.Equal(new Progress(done, 4), task.Progress);
+        Assert.False(task.Stalled);
+    }
+
+    [Fact]
+    public void A_running_task_that_nothing_drives_has_stalled_and_one_at_its_gate_has_not()
+    {
+        Assert.True(World(In("demo", "mid-step")).Find("demo/r")!.Stalled);
+        Assert.False(World(In("demo", "mid-step", drivenBy: 7)).Find("demo/r")!.Stalled);
+        Assert.False(World(In("demo", "at the gate")).Find("demo/r")!.Stalled);
+        Assert.False(World(In("demo", "approved")).Find("demo/r")!.Stalled);
+    }
+
+    [Fact]
+    public void A_step_shows_its_own_state_and_an_open_gate_waits_on_the_human()
+    {
+        var world = World(In("demo", "at the gate"));
+
+        Assert.Equal(
+            [NodeState.Passed, NodeState.Passed, NodeState.Passed, NodeState.AwaitingHuman],
+            world.Children("demo/r").Select(n => n.State));
+        Assert.Equal([false, false, false, true], world.Children("demo/r").Select(n => n.WaitsOnHuman));
+        Assert.All(world.Nodes, n => Assert.False(n.MayBeTalkedTo));
+    }
+
+    [Fact]
+    public void Each_step_hands_over_to_the_next_and_the_link_says_how_far_the_work_has_come()
+    {
+        var world = World(In("demo", "mid-step"));
+
+        Assert.Equal(LinkState.Waiting, Link(world, LinkKind.HandsOverTo, "implement", "check").State);
+        Assert.Equal(LinkState.Waiting, Link(world, LinkKind.HandsOverTo, "check", "review").State);
+
+        world = World(In("demo", "at the gate"));
+
+        Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "implement", "check").State);
+        Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "check", "review").State);
+        Assert.Equal(LinkState.Live, Link(world, LinkKind.HandsOverTo, "review", "approve").State);
+        Assert.Equal(3, world.Links.Count(l => l.Kind == LinkKind.HandsOverTo));
+    }
+
+    [Fact]
+    public void A_verifier_reviews_the_steps_it_is_set_to_judge()
+    {
+        var waiting = Link(World(In("demo", "mid-step")), LinkKind.Reviews, "review", "implement");
+        var done = Link(World(In("demo", "at the gate")), LinkKind.Reviews, "review", "implement");
+
+        Assert.Equal(LinkState.Waiting, waiting.State);
+        Assert.Equal((LinkState.Done, 1), (done.State, done.Count));
+    }
+
+    [Fact]
+    public void Work_sent_back_is_a_link_with_how_many_times_of_how_many_and_none_before_it_happens()
+    {
+        Assert.DoesNotContain(World(In("demo", "mid-step")).Links, l => l.Kind == LinkKind.SendsBack);
+
+        var live = Link(World(In("demo", "sent back")), LinkKind.SendsBack, "check", "implement");
+        var done = Link(World(In("demo", "at the gate")), LinkKind.SendsBack, "check", "implement");
+
+        Assert.Equal((LinkState.Live, 1, 2), (live.State, live.Count, live.Limit));
+        Assert.Equal((LinkState.Done, 1, 2), (done.State, done.Count, done.Limit));
+        Assert.Single(World(In("demo", "at the gate")).Links, l => l.Kind == LinkKind.SendsBack);
+    }
+
+    [Fact]
+    public void A_task_with_no_description_is_labelled_by_its_id_and_a_long_one_by_its_first_line()
+    {
+        var blank = World(In("demo", "at the gate") with { Description = "  \n " }).Find("demo/r")!;
+        var long_ = World(In("demo", "at the gate") with { Description = "\n First line \nSecond" }).Find("demo/r")!;
+
+        Assert.Equal("r", blank.Label);
+        Assert.Equal("First line", long_.Label);
+    }
+
+    [Fact]
+    public void Two_repositories_with_a_task_of_one_id_give_two_nodes()
+    {
+        var world = WorldView.Of([new("one"), new("two")], [In("one", "approved"), In("two", "mid-step")]);
+
+        Assert.Equal(NodeState.Passed, world.Find("one/r")!.State);
+        Assert.Equal(NodeState.Running, world.Find("two/r")!.State);
+        Assert.Equal(world.Nodes.Count, world.Nodes.Select(n => n.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Every_link_joins_two_nodes_that_are_there()
+    {
+        foreach (var name in TaskViewTests.LogNames())
+        {
+            var world = World(In("demo", name));
+
+            Assert.All(world.Links, l => Assert.True(world.Find(l.From) is not null && world.Find(l.To) is not null));
+            Assert.All(world.Nodes.Where(n => n.Parent is not null), n => Assert.NotNull(world.Find(n.Parent!)));
+        }
+    }
+}

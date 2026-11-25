@@ -1,0 +1,298 @@
+namespace Salon.Core;
+
+public enum NodeKind
+{
+    Repository,
+    Desk,
+    Task,
+    Agent,
+    Attempt,
+    Gate,
+    Check,
+    Board,
+}
+
+public enum NodeState
+{
+    Waiting,
+    Running,
+    AwaitingHuman,
+    Passed,
+    Failed,
+    Escalated,
+}
+
+public enum LinkKind
+{
+    HandsOverTo,
+    Reviews,
+    SendsBack,
+    TalksTo,
+    Spawned,
+}
+
+public enum LinkState
+{
+    Waiting,
+    Live,
+    Done,
+    Refused,
+}
+
+public sealed record Progress(int Done, int Total);
+
+/// <summary>
+/// One thing salon knows of, as a picture of its state may show it. Where it is drawn is no part of it.
+/// </summary>
+public sealed record WorldNode
+{
+    /// <summary>Unique on the machine and the same for the life of the thing.</summary>
+    public required string Id { get; init; }
+
+    public required NodeKind Kind { get; init; }
+
+    /// <summary>The agreed way to refer to the thing, for the kinds that have one.</summary>
+    public string? Address { get; init; }
+
+    public string Label { get; init; } = "";
+
+    /// <summary>What an agent is there to do, or which checks a check runs: what its mark's icon says.</summary>
+    public string Role { get; init; } = "";
+
+    public NodeState State { get; init; }
+
+    public Progress? Progress { get; init; }
+
+    /// <summary>The id of the node this one sits inside.</summary>
+    public string? Parent { get; init; }
+
+    public bool MayBeTalkedTo { get; init; }
+
+    public bool WaitsOnHuman { get; init; }
+
+    /// <summary>Under way with nothing driving it.</summary>
+    public bool Stalled { get; init; }
+
+    /// <summary>For a task: not yet finished, or stopped where only the human can move it on.</summary>
+    public bool Live { get; init; }
+
+    public DateTimeOffset? ChangedAt { get; init; }
+
+    /// <summary>For a task and its parts: where the task feed has them.</summary>
+    public string? Repository { get; init; }
+
+    public string? TaskId { get; init; }
+
+    public string? StepId { get; init; }
+
+    public int? Attempt { get; init; }
+}
+
+/// <summary>An interaction between two nodes. <see cref="Limit"/> is how many times it may happen, when that is bounded.</summary>
+public sealed record WorldLink(string From, string To, LinkKind Kind, LinkState State, int Count = 0, int? Limit = null, DateTimeOffset? ChangedAt = null);
+
+public sealed record WorldRepository(string Key, bool Missing = false);
+
+/// <summary>Everything a picture of salon's state draws: nodes, what each sits inside, and the links between them.</summary>
+public sealed class WorldView
+{
+    private readonly Dictionary<string, WorldNode> _byId;
+    private readonly ILookup<string?, WorldNode> _byParent;
+
+    public WorldView(IEnumerable<WorldNode> nodes, IEnumerable<WorldLink> links)
+    {
+        Nodes = [.. nodes];
+        Links = [.. links];
+        _byId = Nodes.ToDictionary(n => n.Id);
+        _byParent = Nodes.ToLookup(n => n.Parent);
+    }
+
+    public static WorldView Empty { get; } = new([], []);
+
+    public IReadOnlyList<WorldNode> Nodes { get; }
+
+    public IReadOnlyList<WorldLink> Links { get; }
+
+    public WorldNode? Find(string id) => _byId.GetValueOrDefault(id);
+
+    /// <summary>The nodes that sit directly inside the one named, in the order they were given. Null gives the repositories.</summary>
+    public IEnumerable<WorldNode> Children(string? id) => _byParent[id];
+
+    public static string TaskNodeId(string repository, string taskId) => $"{repository}/{taskId}";
+
+    public static string StepNodeId(string repository, string taskId, string stepId) => $"{repository}/{taskId}/{stepId}";
+
+    /// <summary>
+    /// The world as far as tasks give it: a node for each repository, task, step and attempt, and the links a
+    /// workflow implies. A task's address is its id until it has a shortcode.
+    /// </summary>
+    public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks)
+    {
+        var nodes = new List<WorldNode>();
+        var links = new List<WorldLink>();
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var repository in repositories)
+        {
+            listed.Add(repository.Key);
+            nodes.Add(new WorldNode
+            {
+                Id = repository.Key,
+                Kind = NodeKind.Repository,
+                Label = repository.Key,
+                State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
+                Repository = repository.Key,
+            });
+        }
+
+        foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
+        {
+            Add(task, nodes, links);
+        }
+
+        return new WorldView(nodes, links);
+    }
+
+    private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links)
+    {
+        var id = TaskNodeId(task.Repository, task.TaskId);
+        var waits = task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
+        nodes.Add(new WorldNode
+        {
+            Id = id,
+            Kind = NodeKind.Task,
+            Address = task.TaskId,
+            Label = FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId,
+            State = task.Outcome switch
+            {
+                TaskOutcome.Running => NodeState.Running,
+                TaskOutcome.AwaitingGate => NodeState.AwaitingHuman,
+                TaskOutcome.Approved => NodeState.Passed,
+                TaskOutcome.Rejected => NodeState.Failed,
+                _ => NodeState.Escalated,
+            },
+            Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
+            Parent = task.Repository,
+            WaitsOnHuman = waits,
+            Stalled = task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
+            Live = waits || task is { Outcome: TaskOutcome.Running, Finished: false },
+            ChangedAt = task.LastEventAt,
+            Repository = task.Repository,
+            TaskId = task.TaskId,
+        });
+
+        foreach (var step in task.Steps)
+        {
+            var stepId = StepNodeId(task.Repository, task.TaskId, step.Step.Id);
+            var agent = step.Step.RunsOnProvider;
+            nodes.Add(new WorldNode
+            {
+                Id = stepId,
+                Kind = step.Step.Kind switch
+                {
+                    StepKind.HumanGate => NodeKind.Gate,
+                    StepKind.Check => NodeKind.Check,
+                    _ => NodeKind.Agent,
+                },
+                Address = $"{task.TaskId}/{step.Step.Id}",
+                Label = step.Step.Id,
+                Role = step.Step.Kind switch
+                {
+                    StepKind.Author => "author",
+                    StepKind.Verify => "verify",
+                    StepKind.Check => string.Join(", ", step.Step.Checks),
+                    _ => "",
+                },
+                State = Of(step.Status),
+                Parent = id,
+                WaitsOnHuman = step.Status is StepStatus.AwaitingDecision or StepStatus.Escalated,
+                ChangedAt = step.Attempts.Count > 0 ? step.Attempts[^1].FinishedAt ?? step.Attempts[^1].StartedAt : null,
+                Repository = task.Repository,
+                TaskId = task.TaskId,
+                StepId = step.Step.Id,
+            });
+
+            if (agent)
+            {
+                foreach (var attempt in step.Attempts)
+                {
+                    nodes.Add(new WorldNode
+                    {
+                        Id = $"{stepId}/{attempt.Number}",
+                        Kind = NodeKind.Attempt,
+                        Address = $"{task.TaskId}/{step.Step.Id}/{attempt.Number}",
+                        Label = attempt.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Role = attempt.Model ?? "",
+                        State = attempt switch
+                        {
+                            { Succeeded: true } => NodeState.Passed,
+                            { Succeeded: false } => NodeState.Failed,
+                            { Interrupted: true } => NodeState.Waiting,
+                            _ => NodeState.Running,
+                        },
+                        Parent = stepId,
+                        ChangedAt = attempt.FinishedAt ?? attempt.StartedAt,
+                        Repository = task.Repository,
+                        TaskId = task.TaskId,
+                        StepId = step.Step.Id,
+                        Attempt = attempt.Number,
+                    });
+                }
+            }
+        }
+
+        for (var i = 1; i < task.Steps.Count; i++)
+        {
+            var from = task.Steps[i - 1];
+            var to = task.Steps[i];
+            var state = to.Status switch
+            {
+                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Running or StepStatus.AwaitingDecision => LinkState.Live,
+                _ => LinkState.Done,
+            };
+            links.Add(new WorldLink(Node(from), Node(to), LinkKind.HandsOverTo, state));
+        }
+
+        foreach (var step in task.Steps.Where(s => s.Step.Kind == StepKind.Verify))
+        {
+            var state = step.Status switch
+            {
+                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Running => LinkState.Live,
+                StepStatus.Failed or StepStatus.Escalated => LinkState.Refused,
+                _ => LinkState.Done,
+            };
+            foreach (var judged in step.Step.Verifies.Select(task.FindStep).OfType<StepView>())
+            {
+                links.Add(new WorldLink(Node(step), Node(judged), LinkKind.Reviews, state, step.Attempts.Count));
+            }
+        }
+
+        foreach (var loop in task.Loops.Where(l => l.Count > 0))
+        {
+            if (task.FindStep(loop.From) is { } from && task.FindStep(loop.BackTo) is { } backTo)
+            {
+                links.Add(new WorldLink(Node(from), Node(backTo), LinkKind.SendsBack, backTo.Status is StepStatus.Running or StepStatus.Waiting ? LinkState.Live : LinkState.Done, loop.Count, loop.Limit));
+            }
+        }
+
+        string Node(StepView step) => StepNodeId(task.Repository, task.TaskId, step.Step.Id);
+    }
+
+    private static NodeState Of(StepStatus status) => status switch
+    {
+        StepStatus.Running => NodeState.Running,
+        StepStatus.AwaitingDecision => NodeState.AwaitingHuman,
+        StepStatus.Passed => NodeState.Passed,
+        StepStatus.Failed => NodeState.Failed,
+        StepStatus.Escalated => NodeState.Escalated,
+        _ => NodeState.Waiting,
+    };
+
+    private static string FirstLine(string text)
+    {
+        var trimmed = text.AsSpan().Trim();
+        var end = trimmed.IndexOfAny('\r', '\n');
+        return (end < 0 ? trimmed : trimmed[..end]).Trim().ToString();
+    }
+}
