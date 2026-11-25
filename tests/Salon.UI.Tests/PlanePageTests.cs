@@ -388,7 +388,8 @@ public class PlaneStylesheetTests
         var reduced = ReducedPart(PlanePart);
 
         Assert.Matches(@"\.mark\b[^{]*\{[^}]*transition:\s*none", reduced);
-        Assert.Matches(@"\.plane-view\.gliding[^{]*\{[^}]*transition:\s*none", reduced);
+        Assert.Matches(@"\.spoke\b[^{]*\{[^}]*transition:\s*none", reduced);
+        Assert.Matches(@"\.link\b[^{]*\{[^}]*transition:\s*none", reduced);
     }
 
     [Fact]

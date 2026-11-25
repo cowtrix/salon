@@ -78,9 +78,7 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         Script.Open();
         cut.WaitForState(() => cut.FindAll(".mark").Count > 0);
 
-        var mark = cut.Instance.Layout.Find(task.Id)!;
-        var reach = Math.Max(mark.R * 2.2, 240);
-        Assert.Equal(new Box(mark.X - reach, mark.Y - reach, reach * 2, reach * 2), Option(Assert.Single(Script.Of("start")), "show"));
+        Assert.Equal(cut.Instance.Layout.Reach(World.World, task.Id), Option(Assert.Single(Script.Of("start")), "show"));
     }
 
     [Fact]
@@ -180,8 +178,8 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
 
         Assert.Contains("addEventListener('wheel', state.onWheel, { passive: false })", script);
         Assert.Contains("Math.exp(-turn", script);
-        Assert.Contains("set(wx - px / zoom, wy - py / zoom, zoom)", script);
-        Assert.Contains("clamp(before * Math.exp(", script);
+        Assert.Contains("clamp(aim * Math.exp(", script);
+        Assert.Contains("set(wx - px / z, wy - py / z, z)", script);
         Assert.Contains("state.zoom = clamp(zoom, minZoom(), state.maxZoom)", script);
         Assert.Contains("state.bounds.width * 1.1", script);
     }
@@ -244,7 +242,7 @@ public class PlaneNavigationTests : PlaneContext
     }
 
     [Fact]
-    public void Going_to_a_task_asks_the_module_to_show_its_slot_with_room_about_it()
+    public void Going_to_a_task_asks_the_module_to_show_it_with_its_parts_and_room_about_them()
     {
         Open("three-repositories");
         var cut = RenderPlane();
@@ -253,9 +251,7 @@ public class PlaneNavigationTests : PlaneContext
         Session.GoTo(task.Id);
 
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        var mark = cut.Instance.Layout.Find(task.Id)!;
-        var reach = Math.Max(mark.R * 2.2, 240);
-        Assert.Equal(new Box(mark.X - reach, mark.Y - reach, reach * 2, reach * 2), Script.Of("moveTo").Single()[1]);
+        Assert.Equal(cut.Instance.Layout.Reach(World.World, task.Id), Script.Of("moveTo").Single()[1]);
     }
 
     [Fact]
@@ -283,28 +279,25 @@ public class PlaneNavigationTests : PlaneContext
     }
 
     [Fact]
-    public async Task Selecting_an_agent_with_several_attempts_shows_them_and_clearing_hides_them_and_moves_no_other_mark()
+    public async Task Selecting_an_agent_with_several_attempts_shows_them_over_the_picture_and_clearing_hides_them()
     {
         Open("review-loop");
         var agent = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Children(n.Id).Count() > 1);
         var attempts = World.World.Children(agent.Id).Select(a => a.Id).ToList();
         var cut = Page();
         Assert.DoesNotContain(Marks(cut).Values, m => Kind(m) == "attempt");
-        var before = Marks(cut).ToDictionary(m => m.Key, m => m.Value.GetAttribute("style"));
 
         await cut.InvokeAsync(() => Session.Select(agent.Id));
 
         cut.WaitForAssertion(() => Assert.Equal(attempts.Order(StringComparer.Ordinal), Marks(cut).Where(m => Kind(m.Value) == "attempt").Select(m => m.Key).Order(StringComparer.Ordinal)));
         var during = Marks(cut);
-        Assert.All(before, pair => Assert.Equal(pair.Value, during[pair.Key].GetAttribute("style")));
         Assert.All(attempts, a => Assert.Contains("over", during[a].ClassList));
         Assert.Contains("selected", during[agent.Id].ClassList);
 
         await cut.InvokeAsync(() => Session.Clear());
 
         cut.WaitForAssertion(() => Assert.DoesNotContain(Marks(cut).Values, m => Kind(m) == "attempt"));
-        var after = Marks(cut);
-        Assert.All(before, pair => Assert.Equal(pair.Value, after[pair.Key].GetAttribute("style")));
+        Assert.Contains(agent.Id, Marks(cut).Keys);
     }
 
     [Fact]
@@ -353,18 +346,16 @@ public class PlaneNavigationTests : PlaneContext
         Assert.Equal(calls, Script.Calls.Count);
     }
 
-    [Theory]
-    [InlineData(0.4)]
-    [InlineData(1)]
-    public async Task A_change_in_the_feed_draws_again_only_the_marks_of_the_task_that_changed(double zoom)
+    [Fact]
+    public async Task A_change_that_moves_nothing_draws_nothing_and_a_task_that_finishes_draws_again_only_what_moved_or_changed()
     {
         Open("thirty-live");
         var drawn = new List<string>();
         var cut = RenderPlane(drawn.Add);
-        await Settle(cut, zoom, "demo");
+        await Settle(cut, 1, "demo");
         var waiting = AtGate();
-        var marks = Marks(cut).Count;
-        Assert.True(marks > 30);
+        var before = Marks(cut).ToDictionary(m => m.Key, m => m.Value.GetAttribute("style"));
+        Assert.True(before.Count > 30);
         drawn.Clear();
 
         cut.Render(p => p.Add(x => x.World, World.World));
@@ -374,14 +365,17 @@ public class PlaneNavigationTests : PlaneContext
         Session.Show(World.World);
         cut.Render(p => p.Add(x => x.World, World.World));
 
+        var after = Marks(cut).ToDictionary(m => m.Key, m => m.Value.GetAttribute("style"));
+        var moved = after.Where(m => before[m.Key] != m.Value).Select(m => m.Key).ToList();
         Assert.Contains(waiting.Id, drawn);
+        Assert.Contains(waiting.Id, moved);
+        Assert.Equal(drawn.Count, drawn.Distinct().Count());
+        Assert.All(moved, id => Assert.Contains(id, drawn));
         Assert.All(drawn, id =>
         {
             var node = World.World.Find(id)!;
-            Assert.True(node.Id == waiting.Id || (node.TaskId == waiting.TaskId && node.Repository == waiting.Repository), $"{id} was drawn again and is not of the task that changed");
+            Assert.True(moved.Contains(id) || node.Kind == NodeKind.Desk || (node.TaskId == waiting.TaskId && node.Repository == waiting.Repository), $"{id} was drawn again though it neither moved nor changed");
         });
-        Assert.Equal(drawn.Count, drawn.Distinct().Count());
-        Assert.True(drawn.Count < marks / 4);
     }
 
     [Fact]
@@ -427,9 +421,10 @@ public class PlaneNavigationTests : PlaneContext
 
         void At(string expected)
         {
+            var drawn = Marks(cut).ContainsKey(expected);
             Assert.Equal(expected, Session.Focus);
-            Assert.Equal($"mark:{expected}", cut.Find(".plane").GetAttribute("aria-activedescendant"));
-            Assert.Equal([expected], cut.FindAll(".mark.focused").Select(NodeId));
+            Assert.Equal(drawn ? $"mark:{expected}" : $"region:{expected}", cut.Find(".plane").GetAttribute("aria-activedescendant"));
+            Assert.Equal(drawn ? [expected] : [], cut.FindAll(".mark.focused").Select(NodeId));
         }
 
         Assert.Null(cut.Find(".plane").GetAttribute("aria-activedescendant"));
@@ -479,7 +474,7 @@ public class PlaneNavigationTests : PlaneContext
         Press(cut, " ");
 
         Assert.Equal("demo", Session.Selected);
-        Assert.Contains("selected", Marks(cut)["demo"].ClassList);
+        Assert.Contains("focused", cut.Find("[id='region:demo'] .region-box").ClassList);
     }
 
     [Fact]
@@ -507,24 +502,21 @@ public class PlaneNavigationTests : PlaneContext
     }
 
     [Fact]
-    public async Task Focus_on_a_mark_the_band_leaves_out_draws_it_and_asks_the_module_to_move_to_it()
+    public async Task Entering_a_repository_focuses_its_desk_on_the_plane_and_a_mark_in_view_is_not_moved_to()
     {
         Open("three-repositories");
         var cut = RenderPlane();
         await SettleOver(cut, 0.05);
         Press(cut, "ArrowRight");
-        Assert.Empty(Script.Of("moveTo"));
         var desk = WorldView.DeskNodeId("demo");
-        Assert.DoesNotContain(desk, Marks(cut).Keys);
+        Assert.Equal($"region:demo", cut.Find(".plane").GetAttribute("aria-activedescendant"));
 
         Press(cut, "Enter");
 
         Assert.Equal(desk, Session.Focus);
-        Assert.Contains(desk, Marks(cut).Keys);
+        Assert.Contains("focused", Marks(cut)[desk].ClassList);
         Assert.Equal($"mark:{desk}", cut.Find(".plane").GetAttribute("aria-activedescendant"));
-        var move = Assert.Single(Script.Of("moveTo"));
-        var mark = cut.Instance.Layout.Find(desk)!;
-        Assert.Equal(new Box(mark.X - 560, mark.Y - 560, 1120, 1120), move[1]);
+        Assert.Empty(Script.Of("moveTo"));
     }
 
     [Fact]
@@ -553,6 +545,7 @@ public class PlaneNavigationTests : PlaneContext
     public async Task Every_mark_and_every_link_has_a_spoken_name_of_kind_label_and_state()
     {
         var mock = Open("swarm");
+        OpenEveryTask();
         var cut = RenderPlane();
         await Settle(cut, 1, "demo");
 

@@ -15,10 +15,15 @@
     <div class="world-body">
         <div class="world-skin">
             <nav class="skins" aria-label="Ways to see salon">
-                @foreach (var skin in Skins.All)
-                {
-                    <a class="@(skin.Name == Skin ? "active" : "")" aria-current="@(skin.Name == Skin ? "page" : null)" href="@Address(skin)">@skin.Label</a>
-                }
+                <details>
+                    <summary>View: <b>@Skins.Find(Skin).Label</b></summary>
+                    <ul>
+                        @foreach (var skin in Skins.All)
+                        {
+                            <li><a class="@(skin.Name == Skin ? "active" : "")" aria-current="@(skin.Name == Skin ? "page" : null)" href="@Address(skin)">@skin.Label</a></li>
+                        }
+                    </ul>
+                </details>
             </nav>
             @ChildContent
         </div>

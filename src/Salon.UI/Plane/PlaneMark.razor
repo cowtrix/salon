@@ -28,12 +28,12 @@
     {
         <path class="glyph" d="@glyph" transform="scale(@PlaneIcons.N(r / 20))" />
     }
-    else if (Inner)
+    else
     {
         <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />
     }
 
-    @if (!repository || Node.State == NodeState.Failed)
+    @if (!(repository || (Node.Kind == NodeKind.Desk && Count > 0)) || Node.State == NodeState.Failed)
     {
         <g class="sign sign-@sign" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
             <circle r="8" />
@@ -65,17 +65,9 @@
         </g>
     }
 
-    @if (Labelled && Node.Kind == NodeKind.Task)
+    @if (Label is { Length: > 0 })
     {
-        var lines = Lines(Node.Label);
-        @for (var i = 0; i < lines.Count; i++)
-        {
-            <PlaneText Class="label inside" Y="@PlaneIcons.N(((i - ((lines.Count - 1) / 2d)) * 11) - 4)" Text="@lines[i]" />
-        }
-    }
-    else if (Labelled)
-    {
-        <PlaneText Class="label" Y="@PlaneIcons.N(r + 5)" Text="@Format.Cut(Node.Label, 14)" />
+        <PlaneText Class="label" Y="@PlaneIcons.N(r + 8)" Text="@Label" />
     }
 </g>
 
@@ -94,14 +86,11 @@
     [Parameter]
     public bool Focused { get; set; }
 
+    /// <summary>The words under the mark, when it has any.</summary>
     [Parameter]
-    public bool Labelled { get; set; }
+    public string? Label { get; set; }
 
-    /// <summary>For a task whose parts are not drawn: the shape of its state is drawn large inside it.</summary>
-    [Parameter]
-    public bool Inner { get; set; }
-
-    /// <summary>For a repository's mark: how many of its things wait on the human.</summary>
+    /// <summary>For the mark at a repository's centre: how many of its things wait on the human.</summary>
     [Parameter]
     public int Count { get; set; }
 
@@ -114,34 +103,9 @@
 
     internal static string ElementId(string nodeId) => $"mark:{nodeId}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Labelled, Inner, Count);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count);
 
     private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
-
-    /// <summary>A task's label in at most three short lines, to sit in the middle of its mark between its parts.</summary>
-    internal static List<string> Lines(string label)
-    {
-        const int width = 15;
-        var lines = new List<string>();
-        foreach (var word in label.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (lines.Count > 0 && lines[^1].Length + 1 + word.Length <= width)
-            {
-                lines[^1] += " " + word;
-            }
-            else
-            {
-                lines.Add(word);
-            }
-        }
-
-        if (lines.Count > 3)
-        {
-            lines = [lines[0], lines[1], lines[2] + "…"];
-        }
-
-        return [.. lines.Select(l => Format.Cut(l, width + 1))];
-    }
 
     /// <summary>A mark is drawn again only when its node, its place or how it is shown has changed.</summary>
     protected override bool ShouldRender() => !Snapshot.Equals(_drawn);

@@ -56,7 +56,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 
 ```
 /                          leads to the skin last opened in this browser, the plane at first
-/plane                     salon as a plane: repositories as regions, tasks and agents as marks
+/plane                     salon as a plane: each repository a tree about its Desk; selecting a task opens it out
 /list                      the same world as nested lists
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width

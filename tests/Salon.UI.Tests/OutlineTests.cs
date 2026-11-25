@@ -252,24 +252,6 @@ public class OutlineTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_more_mark_of_a_region_on_the_plane_opens_that_repositorys_outline()
-    {
-        var mock = Open("thirty-live");
-        for (var n = 0; n < 20; n++)
-        {
-            await mock.StartAsync("demo", $"Extra {n}", "direct", null);
-        }
-
-        Session.Show(mock.World);
-        var page = RenderPage();
-        page.WaitForState(() => page.FindAll(".mark").Count > 0);
-
-        page.Find(".rest.more").Click();
-
-        Assert.EndsWith("/r/demo", Services.GetRequiredService<NavigationManager>().Uri);
-    }
-
-    [Fact]
     public void The_two_task_lists_are_gone()
     {
         var names = typeof(Skins).Assembly.GetTypes().Select(t => t.Name).ToList();

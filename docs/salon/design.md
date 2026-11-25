@@ -163,11 +163,10 @@ network drawn representing the state of salon", "core to the value of the projec
   focus, keys and what is opened out, with the page's addresses and a right-hand column
   that follows the selection. *Skin*: a way of drawing the state. Only a skin knows where
   anything is.
-- Two skins exist. The plane: repositories as regions, a Desk at each centre, live tasks in
-  kept slots on rings, finished ones in a band, state told by colour, icon and a progress
-  ring, three zoom bands. The outline: the same world as nested lists. `/` leads to the one
-  last opened. A third, such as a building in cross-section with a floor per task, is a new
-  component and one entry in a list.
+- Two skins exist. The plane: repositories as regions, a Desk at each centre, tasks round
+  it, state told by colour, icon and a progress ring. The outline: the same world as nested
+  lists. `/` leads to the one last opened. A third, such as a building in cross-section
+  with a floor per task, is a new component and one entry in a list.
 - The inbox is no longer a list of its own: what waits on the human is a sign on a mark, a
   count on a repository, and the first group under each repository in the outline.
 - Conversation is in the column. The constraint above holds and is how it is seen: a node
@@ -175,6 +174,24 @@ network drawn representing the state of salon", "core to the value of the projec
   Nothing real may be talked to yet. When a repository's Desk can be (section 16), a
   message to it will carry the power to start work in that repository, which a message to
   a task's agent does not.
+
+Changed 2026-11-26, in `plans/plane_second_pass_plan.md`: **the plane is a tree about each
+Desk, and detail follows selection.** The human: "a more elastic and conneceted placement
+model (i.e. each task has a link to the desk, the hierarchy is shown)", and "this more
+detailed view should be gated on selection, not on zoom distance."
+
+- Every task is joined by a line to its repository's centre, an opened task's parts to the
+  task, an agent's attempts to the agent. The lines are the skin's, drawn from what sits
+  inside what; they are not links of the world.
+- There are no kept slots and no limit on live tasks. Each thing takes a share of the
+  circle, tasks step out over as many rings as it takes, and a region is as large as what
+  is in it. An opened task takes a wider share for its parts and its neighbours move aside.
+  The layout is still worked out, never simulated, and keeps no history: things move when a
+  task arrives, finishes or is opened.
+- Zoom changes nothing but whether labels are drawn. A task shows its parts when it is
+  selected or holds the selection, and the view glides to fit it.
+- The Desk's mark is labelled, and selecting it says what a Desk is and what its repository
+  holds.
 
 Changed 2026-11-26, in `plans/chat_plan.md`: **a conversation holds widgets as well as
 messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to

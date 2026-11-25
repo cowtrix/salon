@@ -916,10 +916,11 @@ public class WaitingSignTests : PlaneContext
     public async Task An_agent_and_its_task_wait_while_a_widget_is_open_and_stop_when_all_are_answered()
     {
         Open("questions");
-        var cut = RenderPlane();
-        await Settle(cut, 1, "demo");
         var agent = World.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
         var task = World.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
+        Session.Open(task);
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
 
         foreach (var id in new[] { agent, task })
         {

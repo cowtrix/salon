@@ -1,7 +1,11 @@
-// Owns the view of the plane: where it is scrolled to and how far it is zoomed. Nothing else.
+// Owns the view of the plane: where it is scrolled to, how far it is zoomed, and the grid behind it.
 // The page draws inside the group this module moves and never writes that group's transform.
 
 const planes = new WeakMap();
+
+// How long a glide to a selected thing takes, and the zoom below which the stylesheet hides labels.
+const GLIDE = 450;
+const FAR = 0.3;
 
 function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
@@ -13,14 +17,25 @@ export function start(element, page, options) {
         element, group, page,
         bounds: options.bounds,
         maxZoom: options.maxZoom,
+        grid: options.grid > 0 ? options.grid : 100,
         key: options.key,
         x: 0, y: 0, zoom: 1,
-        drag: null, dragged: false, settle: 0,
+        drag: null, dragged: false, settle: 0, frame: 0, wheel: null,
     };
     planes.set(element, state);
 
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
     const apply = () => {
         group.style.transform = `translate(${-state.x * state.zoom}px, ${-state.y * state.zoom}px) scale(${state.zoom})`;
+        // The grid's lines are never closer than 24 points on the screen: zoomed out, every fifth line is left.
+        let cell = state.grid * state.zoom;
+        while (cell > 0 && cell < 24) {
+            cell *= 5;
+        }
+        element.style.backgroundSize = `${cell}px ${cell}px`;
+        element.style.backgroundPosition = `${-state.x * state.zoom}px ${-state.y * state.zoom}px`;
+        element.classList.toggle('far', state.zoom < FAR);
     };
 
     // Out until everything fits, with a margin; in until one task fills the view.
@@ -64,18 +79,54 @@ export function start(element, page, options) {
         apply();
     };
 
+    const halt = () => {
+        cancelAnimationFrame(state.frame);
+        state.frame = 0;
+        state.wheel = null;
+    };
+
+    // Moves the middle of the view and the zoom together, frame by frame, easing in and out.
+    const glide = (cx, cy, zoom) => {
+        halt();
+        const { clientWidth: w, clientHeight: h } = element;
+        const to = { cx, cy, zoom: clamp(zoom, minZoom(), state.maxZoom) };
+        if (still.matches) {
+            set(to.cx - w / to.zoom / 2, to.cy - h / to.zoom / 2, to.zoom);
+            settle();
+            return;
+        }
+        const from = { cx: state.x + w / state.zoom / 2, cy: state.y + h / state.zoom / 2, zoom: state.zoom };
+        const began = performance.now();
+        const step = (now) => {
+            const t = clamp((now - began) / GLIDE, 0, 1);
+            const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            const z = from.zoom * Math.pow(to.zoom / from.zoom, e);
+            set(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z);
+            if (t < 1) {
+                state.frame = requestAnimationFrame(step);
+            } else {
+                state.frame = 0;
+                settle();
+            }
+        };
+        state.frame = requestAnimationFrame(step);
+    };
+
     state.set = set;
-    state.settleSoon = settle;
-    state.fit = (box) => {
+    state.halt = halt;
+    state.fit = (box, moving) => {
         if (!sized()) {
             state.wanted = box;
             return;
         }
         state.wanted = null;
         const { clientWidth: w, clientHeight: h } = element;
-        const zoom = Math.min(w / box.width, h / box.height);
-        const clamped = clamp(zoom, minZoom(), state.maxZoom);
-        set(box.x + box.width / 2 - w / clamped / 2, box.y + box.height / 2 - h / clamped / 2, clamped);
+        const zoom = clamp(Math.min(w / box.width, h / box.height), minZoom(), state.maxZoom);
+        if (moving) {
+            glide(box.x + box.width / 2, box.y + box.height / 2, zoom);
+        } else {
+            set(box.x + box.width / 2 - w / zoom / 2, box.y + box.height / 2 - h / zoom / 2, zoom);
+        }
     };
 
     state.onWheel = (e) => {
@@ -85,17 +136,52 @@ export function start(element, page, options) {
         // Zoom about the pointer: the point of the plane under it stays under it. A wheel that counts in lines
         // turns further per notch than one that counts in pixels.
         const turn = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
-        const before = state.zoom;
-        const wx = state.x + px / before, wy = state.y + py / before;
-        const zoom = clamp(before * Math.exp(-turn * 0.0015), minZoom(), state.maxZoom);
-        set(wx - px / zoom, wy - py / zoom, zoom);
-        settle();
+        const aim = state.wheel ? state.wheel.zoom : state.zoom;
+        const zoom = clamp(aim * Math.exp(-turn * 0.0015), minZoom(), state.maxZoom);
+        const about = (z) => {
+            const wx = state.x + px / state.zoom, wy = state.y + py / state.zoom;
+            set(wx - px / z, wy - py / z, z);
+        };
+        if (still.matches) {
+            halt();
+            about(zoom);
+            settle();
+            return;
+        }
+
+        // Each turn of the wheel sets where the zoom is going; the view closes a share of the distance each frame.
+        const running = state.wheel !== null;
+        if (!running) {
+            halt();
+        }
+        state.wheel = { zoom, about };
+        if (running) {
+            return;
+        }
+        const step = () => {
+            const wheel = state.wheel;
+            if (!wheel) {
+                return;
+            }
+            const left = Math.log(wheel.zoom / state.zoom);
+            if (Math.abs(left) < 0.004) {
+                wheel.about(wheel.zoom);
+                state.wheel = null;
+                state.frame = 0;
+                settle();
+                return;
+            }
+            wheel.about(state.zoom * Math.exp(left * 0.3));
+            state.frame = requestAnimationFrame(step);
+        };
+        state.frame = requestAnimationFrame(step);
     };
 
     state.onDown = (e) => {
         if (e.button !== 0) {
             return;
         }
+        halt();
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };
         state.dragged = false;
     };
@@ -191,10 +277,7 @@ export function resize(element, bounds) {
 export function moveTo(element, box) {
     const state = planes.get(element);
     if (state) {
-        state.group.classList.add('gliding');
-        state.fit(box);
-        setTimeout(() => state.group.classList.remove('gliding'), 350);
-        state.settleSoon();
+        state.fit(box, true);
     }
 }
 
@@ -204,6 +287,7 @@ export function stop(element) {
         return;
     }
     clearTimeout(state.settle);
+    state.halt();
     state.resize.disconnect();
     element.removeEventListener('wheel', state.onWheel);
     element.removeEventListener('pointerdown', state.onDown);

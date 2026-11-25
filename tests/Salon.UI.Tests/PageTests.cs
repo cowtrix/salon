@@ -145,7 +145,7 @@ public class TasksPageTests : BunitContext
         var page = Render<TasksPage>();
 
         Assert.Empty(page.FindAll("script"));
-        Assert.Empty(page.FindAll("b"));
+        Assert.DoesNotContain(page.FindAll("b"), b => b.Closest(".skins") is null);
         Assert.Equal($"Greet {Samples.Markup}", page.Find(".row.is-task .what").TextContent);
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", page.Markup);
     }

@@ -4,13 +4,13 @@
 @inject IJSRuntime Script
 @inject NavigationManager Navigation
 
-@* The module moves .plane-view and marks .plane ready; neither element's class or style is ever written from here. *@
+@* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
      aria-activedescendant="@Standing()"
      @onkeydown="OnKeyAsync" @onclick="() => Session.Clear()">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
-            <marker id="plane-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="plane-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
                 <path d="M0 0 L10 5 L0 10 Z" />
             </marker>
         </defs>
@@ -25,52 +25,45 @@
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
                         <rect class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" x="@PlaneIcons.N(region.Box.X)" y="@PlaneIcons.N(region.Box.Y)" width="@PlaneIcons.N(region.Box.Width)" height="@PlaneIcons.N(region.Box.Height)" rx="100" />
-                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.X + 90)" Y="@PlaneIcons.N(region.Box.Y + 160)" Text="@region.Repository" />
-                        @if (_band != ZoomBand.Far)
+                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.X + 70)" Y="@PlaneIcons.N(region.Box.Y + 120)" Text="@region.Repository" />
+                        @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
-                            @if (region.MoreCount > 0)
-                            {
-                                <g class="rest more" style="transform: translate(@(PlaneIcons.N(region.More.X))px, @(PlaneIcons.N(region.More.Y))px)" role="link" aria-label="@region.MoreCount more live tasks in @region.Repository, in the list"
-                                   @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
-                                    <circle r="@PlaneIcons.N(region.More.R)" />
-                                    <PlaneText Text="@($"+{region.MoreCount}")" />
-                                </g>
-                            }
-
-                            @if (region.EarlierCount > 0)
-                            {
-                                <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(region.Earlier.X))px, @(PlaneIcons.N(region.Earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier tasks in @region.Repository, in the list"
-                                   @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
-                                    <circle r="@PlaneIcons.N(region.Earlier.R)" />
-                                    <PlaneText Text="@($"+{region.EarlierCount}")" />
-                                </g>
-                            }
+                            <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
+                            <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(earlier.X))px, @(PlaneIcons.N(earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier tasks in @region.Repository, in the list"
+                               @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
+                                <circle r="@PlaneIcons.N(earlier.R)" />
+                                <PlaneText Text="@($"+{region.EarlierCount}")" />
+                            </g>
                         }
                     </g>
                 }
 
-                @* What holds other things is drawn first, then the links, then what is held, then what is opened out over the picture. *@
-                @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id) && Holds(n)))
+                @* Under everything, a line from each thing to what it sits inside; then the links; then the marks. *@
+                @foreach (var node in world.Nodes)
                 {
-                    <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Labelled="@Labelled(node)" Inner="@(node.Kind == NodeKind.Task && !PartsShown(node))" Count="@(node.Kind == NodeKind.Repository ? Waiting(world, node.Id) : 0)"
-                               OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                    if (node.Parent is { } parent && !Centre(node) && shown.Contains(node.Id) && layout.Find(node.Id) is { } to && layout.Find(parent) is { } from)
+                    {
+                        var line = Line(from, to);
+                        <path @key="@((node.Id, "spoke"))" class="spoke @(to.R < PlaneLayout.TaskRadius ? "small" : "") @(Session.IsOpened(parent) && node.Kind != NodeKind.Task ? "opened" : "")"
+                              data-of="@node.Id" d="@line" style="d: path('@line')" aria-hidden="true" />
+                    }
                 }
 
                 @foreach (var link in world.Links)
                 {
                     if (shown.Contains(link.From) && shown.Contains(link.To) && layout.Find(link.From) is { } from && layout.Find(link.To) is { } to)
                     {
+                        var curve = Curve(from, to);
                         <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
-                              d="@Curve(from, to)" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
+                              d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                               @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
                     }
                 }
 
-                @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id) && !Holds(n)).OrderBy(n => layout.Find(n.Id)!.Over))
+                @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)).OrderBy(n => layout.Find(n.Id)!.Over))
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Labelled="@Labelled(node)" Inner="@(node.Kind == NodeKind.Task && !PartsShown(node))" Count="@(node.Kind == NodeKind.Repository ? Waiting(world, node.Id) : 0)"
+                               Label="@Label(node, layout)" Count="@(Centre(node) ? Waiting(world, node) : 0)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
             }
@@ -84,7 +77,7 @@
     private DotNetObjectReference<Plane>? _self;
     private PlaneLayout _layout = PlaneLayout.Empty;
     private WorldView? _laidOut;
-    private ZoomBand _band = ZoomBand.Middle;
+    private string _opened = "";
     private Box _view;
     private string? _focus;
     private string? _selected;
@@ -101,23 +94,25 @@
     [Parameter]
     public Action<string>? OnMarkDrawn { get; set; }
 
-    internal ZoomBand Band => _band;
-
     internal PlaneLayout Layout => _layout;
 
     protected override void OnInitialized() => Session.Wanted += OnWanted;
 
     protected override void OnParametersSet()
     {
-        if (!ReferenceEquals(World, _laidOut))
+        // Opening a task or an agent changes where things stand, so the layout follows the session as well as the world.
+        var opened = string.Join('\n', World.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Agent && Session.IsOpened(n.Id)).Select(n => n.Id));
+        if (ReferenceEquals(World, _laidOut) && opened == _opened)
         {
-            var before = _layout.Bounds;
-            _layout = PlaneLayout.Of(World, _layout);
-            _laidOut = World;
-            if (_module is not null && before != _layout.Bounds)
-            {
-                _ = TellAsync("resize", _layout.Bounds);
-            }
+            return;
+        }
+
+        var before = _layout.Bounds;
+        _layout = PlaneLayout.Of(World, Session.IsOpened);
+        (_laidOut, _opened) = (World, opened);
+        if (_module is not null && before != _layout.Bounds)
+        {
+            _ = TellAsync("resize", _layout.Bounds);
         }
     }
 
@@ -125,14 +120,11 @@
     {
         if (!firstRender)
         {
-            // A selection made anywhere, such as from the column, is brought into view like a focus is.
+            // A selection made anywhere, such as from the column, moves the view as one made here does.
             if (_live && Session.Selected != _selected)
             {
                 _selected = Session.Selected;
-                if (Session.SelectedNode is { } chosen)
-                {
-                    await BringIntoViewAsync(chosen.Id);
-                }
+                await FollowSelectionAsync();
             }
 
             return;
@@ -154,6 +146,7 @@
         {
             bounds = _layout.Bounds,
             maxZoom = MaxZoom,
+            grid = GridStep,
             key = "salon.plane.view",
             show = Session.SelectedNode is { } selected ? Around(selected.Id) : null,
             first = Session.Repository is { } repository ? _layout.RegionOf(repository)?.Box : null,
@@ -162,8 +155,10 @@
         StateHasChanged();
     }
 
-    /// <summary>The furthest in the view goes: one task's slot is then some four hundred points across.</summary>
     internal const double MaxZoom = 2;
+
+    /// <summary>The distance between the grid's finest lines, in the plane's units.</summary>
+    internal const double GridStep = 100;
 
     /// <summary>Called by the module when the view has come to rest: the rectangle of the plane in view, and the zoom.</summary>
     [JSInvokable]
@@ -175,16 +170,9 @@
         }
 
         _view = new Box(x, y, width, height);
-        var band = PlaneLayout.Band(zoom);
         if (_layout.RegionAt(_view.CentreX, _view.CentreY) is { } region)
         {
             Session.LookAt(region.Repository);
-        }
-
-        if (band != _band)
-        {
-            _band = band;
-            StateHasChanged();
         }
     }
 
@@ -207,27 +195,13 @@
         _self?.Dispose();
     }
 
-    /// <summary>The ids of the nodes that are on the page: what the zoom band draws, and whatever the person has gone into.</summary>
+    /// <summary>The ids of the nodes that are on the page: all that the layout gave a place, with one mark at each centre.</summary>
     internal HashSet<string> Shown(WorldView world, PlaneLayout layout)
     {
         var shown = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in world.Nodes)
         {
-            if (layout.Find(node.Id) is not { } mark)
-            {
-                continue;
-            }
-
-            var held = Session.Selected == node.Id || Session.Focus == node.Id;
-            var show = node.Kind switch
-            {
-                NodeKind.Repository => _band == ZoomBand.Far || world.Find(WorldView.DeskNodeId(node.Id)) is null,
-                NodeKind.Desk or NodeKind.Task => _band != ZoomBand.Far || held || Session.IsOpened(node.Id),
-                _ when mark.Over => node.Parent is { } parent && Session.IsOpened(parent),
-                NodeKind.Board when node.Parent == node.Repository => _band == ZoomBand.Near || held,
-                _ => _band == ZoomBand.Near || (node.Parent is { } parent && Session.IsOpened(parent)),
-            };
-            if (show)
+            if (layout.Find(node.Id) is not null && (node.Kind != NodeKind.Repository || world.Find(WorldView.DeskNodeId(node.Id)) is null))
             {
                 shown.Add(node.Id);
             }
@@ -236,20 +210,30 @@
         return shown;
     }
 
-    private static bool Holds(WorldNode node) => node.Kind is NodeKind.Repository or NodeKind.Task;
+    private static bool Centre(WorldNode node) => node.Kind is NodeKind.Repository or NodeKind.Desk;
 
-    private bool PartsShown(WorldNode task) => _layout.Find(task.Id) is { R: >= PlaneLayout.SlotRadius } && (_band == ZoomBand.Near || Session.IsOpened(task.Id));
-
-    private bool Labelled(WorldNode node) => node.Kind switch
+    /// <summary>The words under a mark. A finished task's small mark has none; its name is in its title.</summary>
+    private static string? Label(WorldNode node, PlaneLayout layout) => node.Kind switch
     {
-        NodeKind.Repository or NodeKind.Desk => false,
-        NodeKind.Task => _band == ZoomBand.Near && _layout.Find(node.Id) is { R: >= PlaneLayout.SlotRadius },
-        _ => true,
+        NodeKind.Repository => node.Id,
+        NodeKind.Desk => "Desk",
+        NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
+        _ => Format.Cut(node.Label, 14),
     };
 
-    private static int Waiting(WorldView world, string repository) => world.Children(repository).Count(n => n.WaitsOnHuman);
+    private static int Waiting(WorldView world, WorldNode centre) =>
+        world.Children(centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository).Count(n => n.WaitsOnHuman);
 
     private void OpenList(string repository) => Navigation.NavigateTo($"r/{repository}");
+
+    /// <summary>A straight line from the edge of what holds a thing to the edge of the thing.</summary>
+    private static string Line(Mark from, Mark to)
+    {
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
+        var (ux, uy) = (dx / length, dy / length);
+        return $"M{PlaneIcons.N(from.X + (ux * from.R))} {PlaneIcons.N(from.Y + (uy * from.R))} L{PlaneIcons.N(to.X - (ux * to.R))} {PlaneIcons.N(to.Y - (uy * to.R))}";
+    }
 
     /// <summary>A line from the edge of one mark to the edge of the other, bent a little so that a link back does not lie on a link there.</summary>
     private static string Curve(Mark from, Mark to)
@@ -284,7 +268,7 @@
 
     /// <summary>
     /// The element that stands for the focus: its mark when that is on the page, and otherwise its repository's
-    /// region, as for a task behind "earlier" or "more".
+    /// region, as for a task behind "earlier" or a part of a task that is not opened.
     /// </summary>
     private string? Standing()
     {
@@ -312,29 +296,27 @@
         }
     }
 
-    /// <summary>Moves the view to a node when it is out of view or too small to make out at the present zoom.</summary>
-    private Task BringIntoViewAsync(string id)
+    /// <summary>
+    /// A repository, a Desk or a task that is selected is fitted to the view, a task with its parts. A part or a
+    /// link moves the view only when it is out of it.
+    /// </summary>
+    private Task FollowSelectionAsync()
     {
-        var node = World.Find(id);
-        var mark = _layout.Find(id);
-        if (node is null)
+        if (Session.SelectedLink is { } link)
         {
-            return Task.CompletedTask;
+            return BringIntoViewAsync(link.From);
         }
 
-        if (mark is null)
+        return Session.SelectedNode switch
         {
-            return MoveToAsync(id);
-        }
-
-        var inBand = node.Kind switch
-        {
-            NodeKind.Repository => true,
-            NodeKind.Desk or NodeKind.Task => _band != ZoomBand.Far,
-            _ => _band == ZoomBand.Near,
+            null => Task.CompletedTask,
+            { Kind: NodeKind.Repository or NodeKind.Desk or NodeKind.Task } node => MoveToAsync(node.Id),
+            var node => BringIntoViewAsync(node.Id),
         };
-        return inBand && _view.Holds(mark.X, mark.Y) ? Task.CompletedTask : MoveToAsync(id);
     }
+
+    private Task BringIntoViewAsync(string id) =>
+        World.Find(id) is null || (_layout.Find(id) is { } mark && _view.Holds(mark.X, mark.Y)) ? Task.CompletedTask : MoveToAsync(id);
 
     private async Task MoveToAsync(string id)
     {
@@ -344,7 +326,10 @@
         }
     }
 
-    /// <summary>The rectangle to show for a node: a repository's whole region, a task's slot with room about it, and for a part its task.</summary>
+    /// <summary>
+    /// The rectangle to show for a node: a repository's or a Desk's whole region; a task with whatever of it is
+    /// drawn; for a part, its task's. A thing with no mark is shown by its region.
+    /// </summary>
     private Box? Around(string id)
     {
         if (World.Find(id) is not { } node)
@@ -352,17 +337,22 @@
             return null;
         }
 
-        if (node.Kind == NodeKind.Repository || _layout.Find(id) is not { } mark)
+        var task = node;
+        while (task is { Kind: not NodeKind.Task, Parent: { } parent })
         {
-            return (node.Kind == NodeKind.Repository ? id : node.Repository) is { } repository ? _layout.RegionOf(repository)?.Box : null;
+            task = World.Find(parent);
         }
 
-        var reach = node.Kind switch
+        if (!Centre(node) && task is { Kind: NodeKind.Task } && _layout.Reach(World, task.Id) is { } reach)
         {
-            NodeKind.Desk => 560,
-            NodeKind.Task => Math.Max(mark.R * 2.2, 240),
-            _ => 240,
-        };
-        return new Box(mark.X - reach, mark.Y - reach, reach * 2, reach * 2);
+            return reach;
+        }
+
+        if (!Centre(node) && _layout.Reach(World, id) is { } own)
+        {
+            return own;
+        }
+
+        return (node.Kind == NodeKind.Repository ? id : node.Repository) is { } repository ? _layout.RegionOf(repository)?.Box : null;
     }
 }

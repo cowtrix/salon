@@ -23,9 +23,7 @@ public class SidebarTests : BunitContext
 
     private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
 
-    private static AngleSharp.Dom.IElement Plane(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[0];
-
-    private static AngleSharp.Dom.IElement All(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[1];
+    private static AngleSharp.Dom.IElement Everything(IRenderedComponent<Sidebar> side) => side.Find(".side-nav > a.side-link");
 
     private static IReadOnlyList<AngleSharp.Dom.IElement> Links(IRenderedComponent<Sidebar> side) => side.FindAll(".side-list a.side-link");
 
@@ -33,15 +31,13 @@ public class SidebarTests : BunitContext
     private static string[] Counts(IRenderedComponent<Sidebar> side) => [.. Links(side).Select(l => l.QuerySelector(".count")?.TextContent ?? "")];
 
     [Fact]
-    public void It_links_to_all_tasks_and_to_each_repository_in_the_order_of_the_list()
+    public void It_has_one_entry_for_everything_and_one_for_each_repository_in_the_order_of_the_list()
     {
         var side = Render<Sidebar>();
 
-        Assert.Equal("plane", Plane(side).GetAttribute("href"));
-        Assert.Equal("Plane", Plane(side).QuerySelector(".name")!.TextContent);
-        Assert.Equal(["Plane", "All tasks"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
-        Assert.Equal("list", All(side).GetAttribute("href"));
-        Assert.Equal("All tasks", All(side).QuerySelector(".name")!.TextContent);
+        Assert.Equal(["Everything"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
+        Assert.Equal("", Everything(side).GetAttribute("href"));
+        Assert.DoesNotContain(side.FindAll("a"), a => a.TextContent.Contains("All tasks") || a.TextContent.Trim() == "Plane");
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("title")));
@@ -57,8 +53,8 @@ public class SidebarTests : BunitContext
         var side = Render<Sidebar>();
 
         Assert.Equal(["3", ""], Counts(side));
-        Assert.Equal("3", All(side).QuerySelector(".count")!.TextContent);
-        Assert.Equal("Waiting on you", All(side).QuerySelector(".count")!.GetAttribute("title"));
+        Assert.Equal("3", Everything(side).QuerySelector(".count")!.TextContent);
+        Assert.Equal("Waiting on you", Everything(side).QuerySelector(".count")!.GetAttribute("title"));
     }
 
     [Fact]
@@ -72,14 +68,14 @@ public class SidebarTests : BunitContext
     }
 
     [Fact]
-    public void All_tasks_counts_what_waits_in_every_repository()
+    public void Everything_counts_what_waits_in_every_repository()
     {
         _feed.With(Samples.AtGate(), In(Other, Samples.AtGate()), In(Other, Samples.Escalated()));
 
         var side = Render<Sidebar>();
 
         Assert.Equal(["1", "2"], Counts(side));
-        Assert.Equal("3", All(side).QuerySelector(".count")!.TextContent);
+        Assert.Equal("3", Everything(side).QuerySelector(".count")!.TextContent);
     }
 
     [Fact]
@@ -139,13 +135,13 @@ public class SidebarTests : BunitContext
     }
 
     [Theory]
-    [InlineData("", new[] { false, false, false, false })]
-    [InlineData("plane", new[] { true, false, false, false })]
-    [InlineData("plane?at=demo", new[] { true, false, false, false })]
-    [InlineData("list", new[] { false, true, false, false })]
-    [InlineData("r/demo", new[] { false, false, true, false })]
-    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, false, true })]
-    [InlineData("r/demonstration", new[] { false, false, false, false })]
+    [InlineData("", new[] { false, false, false })]
+    [InlineData("plane", new[] { true, false, false })]
+    [InlineData("plane?at=demo", new[] { true, false, false })]
+    [InlineData("list", new[] { true, false, false })]
+    [InlineData("r/demo", new[] { false, true, false })]
+    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, true })]
+    [InlineData("r/demonstration", new[] { false, false, false })]
     public void The_link_to_the_place_being_shown_is_marked(string address, bool[] marked)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(address);
@@ -155,16 +151,32 @@ public class SidebarTests : BunitContext
         Assert.Equal(marked, side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active")));
     }
 
+    [Theory]
+    [InlineData("plane", "plane")]
+    [InlineData("plane?at=demo", "plane")]
+    [InlineData("list", "list")]
+    [InlineData("r/demo", "")]
+    [InlineData("", "")]
+    public void Everything_leads_to_the_skin_being_shown_and_is_current_on_either(string address, string href)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(address);
+
+        var side = Render<Sidebar>();
+
+        Assert.Equal(href, Everything(side).GetAttribute("href"));
+        Assert.Equal(href != "" ? "page" : null, Everything(side).GetAttribute("aria-current"));
+    }
+
     [Fact]
     public void The_mark_follows_the_address()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("plane");
         var side = Render<Sidebar>();
-        Assert.True(Plane(side).ClassList.Contains("active"));
+        Assert.True(Everything(side).ClassList.Contains("active"));
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("r/other");
 
-        side.WaitForAssertion(() => Assert.Equal([false, false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+        side.WaitForAssertion(() => Assert.Equal([false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
     }
 
     private WorldSession Session()
@@ -362,7 +374,7 @@ public class SidebarWorldTests : BunitContext
     private static string[] Counts(IRenderedComponent<Sidebar> side) =>
         [.. side.FindAll(".side-list a.side-link").Select(l => l.QuerySelector(".count")?.TextContent ?? "")];
 
-    private static string AllTasks(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[1].QuerySelector(".count")?.TextContent ?? "";
+    private static string AllTasks(IRenderedComponent<Sidebar> side) => side.FindAll(".side-nav > a.side-link")[0].QuerySelector(".count")?.TextContent ?? "";
 
     [Fact]
     public void A_task_that_waits_only_on_a_widget_is_counted_and_without_a_world_it_is_not()

@@ -78,9 +78,33 @@
                 <RepositoryDetail Repository="@node.Id" />
                 break;
             case NodeKind.Desk:
+                var held = Session.World.Children(node.Repository).ToList();
+                var waiting = held.Where(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToList();
+                <p class="about muted">A Desk is a repository's own agent. Tasks are started through it, it keeps the repository's boards, and it is who to talk to about the repository as a whole.</p>
                 @if (World.Desk(node.Id) is { } desk)
                 {
                     <p class="doing">@desk.Doing</p>
+                }
+
+                <dl class="facts desk-facts">
+                    <div><dt>Repository</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(node.Repository)">@node.Repository</button></dd></div>
+                    <div><dt>Waiting on you</dt><dd>@waiting.Count</dd></div>
+                    <div><dt>Under way</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
+                    <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
+                    <div><dt>Boards</dt><dd>@held.Count(n => n.Kind == NodeKind.Board)</dd></div>
+                </dl>
+                @if (waiting.Count > 0)
+                {
+                    <h3>Waiting on you</h3>
+                    <ul class="waiting-list">
+                        @foreach (var one in waiting)
+                        {
+                            <li @key="one.Id">
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@one.Label</button>
+                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one.State)" />
+                            </li>
+                        }
+                    </ul>
                 }
 
                 @if (commands is not null && folder is { Missing: false })

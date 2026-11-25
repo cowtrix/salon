@@ -218,6 +218,15 @@ public abstract class PlaneContext : BunitContext
         return cut.InvokeAsync(() => cut.Instance.ViewSettled(bounds.X, bounds.Y, bounds.Width, bounds.Height, zoom));
     }
 
+    /// <summary>Every task of the world opened, so that its parts have marks.</summary>
+    protected void OpenEveryTask()
+    {
+        foreach (var task in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
+        {
+            Session.Open(task.Id);
+        }
+    }
+
     protected static string NodeId(AngleSharp.Dom.IElement mark) => mark.GetAttribute("id")!["mark:".Length..];
 
     protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark").ToDictionary(NodeId);
@@ -249,6 +258,7 @@ public class PlaneDrawingTests : PlaneContext
     public async Task The_near_view_has_each_node_that_has_a_place_at_the_place_the_layout_gives_it(string scene, string[] kinds)
     {
         var mock = Open(scene);
+        OpenEveryTask();
         var world = mock.World;
         var cut = RenderPlane();
         await Settle(cut, 1, mock.Repositories[0].Key);
@@ -275,6 +285,7 @@ public class PlaneDrawingTests : PlaneContext
     public async Task The_swarm_draws_links_between_its_agents()
     {
         Open("swarm");
+        OpenEveryTask();
         var cut = RenderPlane();
         await Settle(cut, 1, "demo");
 

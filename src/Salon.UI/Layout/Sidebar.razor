@@ -17,18 +17,14 @@
 <aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
     <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" title="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
     <nav class="side-nav">
-        <NavLink class="side-link" href="plane" Match="NavLinkMatch.All" title="The plane">
+        <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" title="Every repository, in the view last opened">
             <span class="repo-icon all" aria-hidden="true">◎</span>
-            <span class="name">Plane</span>
-        </NavLink>
-        <NavLink class="side-link" href="list" Match="NavLinkMatch.All" title="All tasks">
-            <span class="repo-icon all" aria-hidden="true">≡</span>
-            <span class="name">All tasks</span>
+            <span class="name">Everything</span>
             @if (everywhere > 0)
             {
                 <span class="count waiting-on-you" title="Waiting on you">@everywhere</span>
             }
-        </NavLink>
+        </a>
 
         <h2 class="side-heading">Repositories</h2>
         <ul class="side-list">
@@ -64,7 +60,12 @@
     private bool At(RepositoryView repository) =>
         Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] is var path && (path == Format.Address(repository) || path.StartsWith(Format.Address(repository) + "/", StringComparison.Ordinal));
 
-    private bool OnPlane => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "plane";
+    private string Path => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
+
+    private bool OnPlane => Path == "plane";
+
+    /// <summary>The skin whose page this is, when it is one that shows every repository.</summary>
+    private Skin? Skin => Skins.All.FirstOrDefault(s => s.Address == Path);
 
     protected override void OnInitialized()
     {

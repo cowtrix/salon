@@ -1,0 +1,637 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.Mock;
+using Salon.UI.Pages;
+using Salon.UI.Plane;
+using SkinPlane = Salon.UI.Plane.Plane;
+
+namespace Salon.UI.Tests;
+
+internal static class Sources
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "Salon.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir.FullName;
+    }
+
+    public static string Wwwroot(string name) => File.ReadAllText(Path.Combine(Root(), "src", "Salon.UI", "wwwroot", name));
+
+    public static IEnumerable<(string Name, string Text)> Plane() =>
+        Directory.GetFiles(Path.Combine(Root(), "src", "Salon.UI", "Plane")).Select(f => (Path.GetFileName(f), File.ReadAllText(f)));
+
+    /// <summary>The text of the braces that follow the first appearance of a marker.</summary>
+    public static string Block(string source, string marker)
+    {
+        var start = source.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"{marker} is not there");
+        var open = source.IndexOf('{', start);
+        var depth = 0;
+        for (var i = open; i < source.Length; i++)
+        {
+            depth += source[i] == '{' ? 1 : source[i] == '}' ? -1 : 0;
+            if (depth == 0)
+            {
+                return source[start..(i + 1)];
+            }
+        }
+
+        throw new InvalidOperationException($"{marker} is never closed");
+    }
+}
+
+public class PlaneSpokeTests : PlaneContext
+{
+    private static readonly Regex Spoke = new(@"^M(?<x1>-?[\d.]+) (?<y1>-?[\d.]+) L(?<x2>-?[\d.]+) (?<y2>-?[\d.]+)$");
+
+    private static double Number(Match m, string group) => double.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture);
+
+    private static Dictionary<string, AngleSharp.Dom.IElement> Spokes(IRenderedComponent<SkinPlane> cut) =>
+        cut.FindAll("path.spoke").Where(s => s.GetAttribute("data-of") is not null).ToDictionary(s => s.GetAttribute("data-of")!);
+
+    private async Task<IRenderedComponent<SkinPlane>> Drawn(string scene, bool everyTaskOpened = false)
+    {
+        Open(scene);
+        if (everyTaskOpened)
+        {
+            OpenEveryTask();
+        }
+
+        var cut = RenderPlane();
+        await Settle(cut, 1, World.Repositories[0].Key);
+        return cut;
+    }
+
+    [Theory]
+    [InlineData("three-repositories", true)]
+    [InlineData("sixty-finished", false)]
+    [InlineData("concept", false)]
+    public async Task Every_mark_but_the_centre_has_a_line_from_the_edge_of_what_it_sits_inside_to_its_own_edge(string scene, bool opened)
+    {
+        var cut = await Drawn(scene, opened);
+        var layout = cut.Instance.Layout;
+        var spokes = Spokes(cut);
+        var marks = Marks(cut);
+
+        Assert.NotEmpty(marks);
+        foreach (var (id, _) in marks)
+        {
+            var node = World.World.Find(id)!;
+            if (node.Kind == NodeKind.Repository)
+            {
+                Assert.DoesNotContain(id, spokes.Keys);
+                continue;
+            }
+
+            if (node.Kind == NodeKind.Desk)
+            {
+                continue;
+            }
+
+            var line = Spoke.Match(spokes[id].GetAttribute("d")!);
+            Assert.True(line.Success, $"{id}: {spokes[id].GetAttribute("d")}");
+            var (parent, child) = (layout.Find(node.Parent!)!, layout.Find(id)!);
+            Assert.Equal(parent.R, Math.Sqrt(Math.Pow(Number(line, "x1") - parent.X, 2) + Math.Pow(Number(line, "y1") - parent.Y, 2)), 0.1);
+            Assert.Equal(child.R, Math.Sqrt(Math.Pow(Number(line, "x2") - child.X, 2) + Math.Pow(Number(line, "y2") - child.Y, 2)), 0.1);
+        }
+
+        var earlier = cut.Instance.Layout.Regions.Count(r => r.Earlier is not null);
+        Assert.Equal(marks.Count(m => World.World.Find(m.Key)!.Kind is not (NodeKind.Repository or NodeKind.Desk)), spokes.Keys.Count(k => World.World.Find(k)!.Kind != NodeKind.Desk));
+        Assert.Equal(spokes.Count + earlier, cut.FindAll("path.spoke").Count);
+    }
+
+    [Fact]
+    public async Task A_part_has_its_line_to_its_task_and_an_attempt_to_its_agent()
+    {
+        Open("review-loop");
+        var agent = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Children(n.Id).Any());
+        Session.Select(agent.Id);
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+        var attempt = World.World.Children(agent.Id).First();
+
+        var spokes = Spokes(cut);
+
+        Assert.Contains(agent.Id, spokes.Keys);
+        Assert.Contains(attempt.Id, spokes.Keys);
+        var line = Spoke.Match(spokes[attempt.Id].GetAttribute("d")!);
+        var from = cut.Instance.Layout.Find(agent.Id)!;
+        Assert.Equal(from.R, Math.Sqrt(Math.Pow(Number(line, "x1") - from.X, 2) + Math.Pow(Number(line, "y1") - from.Y, 2)), 0.1);
+    }
+
+    [Fact]
+    public async Task A_line_is_neither_named_nor_focusable_nor_a_link_and_is_given_to_the_stylesheet_as_well()
+    {
+        var cut = await Drawn("three-repositories", true);
+
+        var spokes = cut.FindAll("path.spoke");
+
+        Assert.NotEmpty(spokes);
+        Assert.All(spokes, s =>
+        {
+            Assert.Equal("true", s.GetAttribute("aria-hidden"));
+            Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(s.HasAttribute(a), $"a line has {a}"));
+            Assert.DoesNotContain("link", s.ClassList);
+            Assert.Equal($"d: path('{s.GetAttribute("d")}')", s.GetAttribute("style"));
+        });
+        Assert.Empty(cut.FindAll("path.spoke title"));
+        Assert.Matches(@"\.spoke\b[^{]*\{[^}]*pointer-events:\s*none", Sources.Wwwroot("salon.css"));
+    }
+
+    [Fact]
+    public async Task Pressing_on_a_line_selects_nothing()
+    {
+        var cut = await Drawn("three-repositories", true);
+
+        cut.Find("path.spoke").Click();
+
+        Assert.Null(Session.Selected);
+    }
+
+    [Fact]
+    public async Task The_mark_for_the_tasks_behind_earlier_has_a_line_from_the_centre()
+    {
+        var cut = await Drawn("sixty-finished");
+        var region = cut.Instance.Layout.Regions.Single();
+        var centre = cut.Instance.Layout.Find("demo")!;
+
+        var small = cut.FindAll("path.spoke.small").Where(s => s.GetAttribute("data-of") is null).ToList();
+
+        var line = Spoke.Match(Assert.Single(small).GetAttribute("d")!);
+        Assert.Equal(centre.R, Math.Sqrt(Math.Pow(Number(line, "x1") - centre.X, 2) + Math.Pow(Number(line, "y1") - centre.Y, 2)), 0.1);
+        Assert.Equal(region.Earlier!.R, Math.Sqrt(Math.Pow(Number(line, "x2") - region.Earlier.X, 2) + Math.Pow(Number(line, "y2") - region.Earlier.Y, 2)), 0.1);
+    }
+}
+
+public class PlaneByStateNotZoomTests : PlaneContext
+{
+    [Fact]
+    public void Nothing_in_Plane_reads_a_zoom_band()
+    {
+        var files = Sources.Plane().ToList();
+
+        Assert.Contains(files, f => f.Name == "Plane.razor");
+        Assert.All(files, f =>
+        {
+            Assert.DoesNotMatch(@"ZoomBand|\bBand\b|NearFrom|MiddleFrom|\bFar\b", f.Text);
+            Assert.DoesNotContain("zoom <", f.Text);
+            Assert.DoesNotContain("zoom >", f.Text);
+        });
+        var plane = files.Single(f => f.Name == "Plane.razor").Text;
+        var code = string.Join('\n', plane.Split('\n').Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
+        Assert.Single(Regex.Matches(code, @"\bzoom\b"));
+        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom)", plane);
+    }
+
+    [Fact]
+    public async Task What_is_drawn_is_the_same_at_every_zoom_the_module_reports()
+    {
+        Open("three-repositories");
+        Session.Select(FirstOf(World.World, NodeKind.Task, n => n.Live).Id);
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+        var at = cut.Find(".plane-view").InnerHtml;
+
+        foreach (var zoom in new[] { 0.05, 0.29, 0.31, 0.7, 2 })
+        {
+            await Settle(cut, zoom, "demo");
+
+            Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
+        }
+    }
+}
+
+public class PlaneFitTests : PlaneContext
+{
+    private IRenderedComponent<SkinPlane> Live(string scene)
+    {
+        Open(scene);
+        var cut = RenderPlane();
+        cut.WaitForState(() => cut.FindAll(".mark").Count > 0);
+        return cut;
+    }
+
+    private void Choose(IRenderedComponent<SkinPlane> cut, string id)
+    {
+        Session.Select(id);
+        cut.Render(p => p.Add(x => x.World, World.World));
+    }
+
+    [Theory]
+    [InlineData("atlas")]
+    [InlineData("garden")]
+    public void Selecting_a_repository_asks_the_script_to_fit_its_region(string repository)
+    {
+        var cut = Live("three-repositories");
+
+        Choose(cut, repository);
+
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        Assert.Equal(cut.Instance.Layout.RegionOf(repository)!.Box, Script.Of("moveTo").Single()[1]);
+    }
+
+    [Fact]
+    public void Selecting_a_desk_asks_the_script_to_fit_its_repositorys_region()
+    {
+        var cut = Live("three-repositories");
+
+        Choose(cut, WorldView.DeskNodeId("atlas"));
+
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        Assert.Equal(cut.Instance.Layout.RegionOf("atlas")!.Box, Script.Of("moveTo").Single()[1]);
+    }
+
+    [Fact]
+    public void Selecting_a_task_asks_the_script_to_fit_it_with_its_parts()
+    {
+        var cut = Live("three-repositories");
+        var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true } && World.World.Children(n.Id).Count() > 1);
+
+        Choose(cut, task.Id);
+
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        var box = Assert.IsType<Box>(Script.Of("moveTo").Single()[1]);
+        var layout = cut.Instance.Layout;
+        Assert.Equal(layout.Reach(World.World, task.Id), box);
+        Assert.All(World.World.Children(task.Id), part =>
+        {
+            var mark = layout.Find(part.Id)!;
+            Assert.True(box.Holds(mark.X - mark.R, mark.Y - mark.R) && box.Holds(mark.X + mark.R, mark.Y + mark.R), $"{part.Id} is outside the box asked for");
+        });
+        var own = layout.Find(task.Id)!;
+        Assert.True(box.Width > 2 * own.R + 400 || box.Height > 2 * own.R + 400);
+    }
+
+    [Fact]
+    public async Task Selecting_a_part_that_is_in_view_asks_for_nothing_and_one_out_of_view_asks_for_its_task()
+    {
+        var cut = Live("three-repositories");
+        var part = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Find(n.Parent!)!.Live && n.Repository == "demo");
+        await SettleOver(cut, 0.1);
+
+        await cut.InvokeAsync(() => Choose(cut, part.Id));
+
+        Assert.NotNull(cut.Instance.Layout.Find(part.Id));
+        Assert.Empty(Script.Of("moveTo"));
+
+        await cut.InvokeAsync(() => Session.Clear());
+        cut.Render(p => p.Add(x => x.World, World.World));
+        await cut.InvokeAsync(() => cut.Instance.ViewSettled(-5000, -5000, 100, 100, 2));
+        await cut.InvokeAsync(() => Choose(cut, part.Id));
+
+        cut.WaitForAssertion(() => Assert.Equal(cut.Instance.Layout.Reach(World.World, part.Parent!), Assert.Single(Script.Of("moveTo"))[1]));
+    }
+
+    [Fact]
+    public void The_script_is_started_with_the_grids_step_and_the_furthest_zoom()
+    {
+        var cut = Live("three-repositories");
+
+        var options = Assert.Single(Script.Of("start"))[2]!;
+
+        Assert.Equal(100d, options.GetType().GetProperty("grid")!.GetValue(options));
+        Assert.Equal(2d, options.GetType().GetProperty("maxZoom")!.GetValue(options));
+        Assert.NotNull(cut.Instance);
+    }
+
+    [Fact]
+    public void Selecting_a_task_after_another_lays_the_plane_out_again_and_asks_for_the_new_one()
+    {
+        var cut = Live("thirty-live");
+        var tasks = World.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" }).Take(2).ToList();
+
+        Choose(cut, tasks[0].Id);
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        var first = cut.Instance.Layout.Find(tasks[0].Id);
+        Choose(cut, tasks[1].Id);
+        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+
+        Assert.Equal(cut.Instance.Layout.Reach(World.World, tasks[1].Id), Script.Of("moveTo").Last()[1]);
+        Assert.NotNull(first);
+        Assert.NotNull(cut.Instance.Layout.Find(World.World.Children(tasks[1].Id).First().Id));
+        Assert.Null(cut.Instance.Layout.Find(World.World.Children(tasks[0].Id).First().Id));
+    }
+}
+
+public class PlaneLabelTests : PlaneContext
+{
+    private async Task<IRenderedComponent<SkinPlane>> Drawn(string scene)
+    {
+        Open(scene);
+        var cut = RenderPlane();
+        await Settle(cut, 1, World.Repositories[0].Key);
+        return cut;
+    }
+
+    private static string? LabelOf(AngleSharp.Dom.IElement mark) => mark.QuerySelector(":scope > text.label")?.TextContent;
+
+    [Fact]
+    public async Task A_desk_is_labelled_Desk_and_a_repository_with_a_desk_has_no_mark_of_its_own()
+    {
+        var cut = await Drawn("three-repositories");
+
+        var desks = cut.FindAll(".mark.desk");
+
+        Assert.Equal(3, desks.Count);
+        Assert.All(desks, d => Assert.Equal("Desk", LabelOf(d)));
+        Assert.Empty(cut.FindAll(".mark.repository"));
+    }
+
+    [Fact]
+    public async Task A_repository_with_no_desk_has_its_own_mark_labelled_with_its_key()
+    {
+        var cut = await Drawn("quiet-task");
+
+        var mark = Assert.Single(cut.FindAll(".mark.repository"));
+
+        Assert.Equal("demo", LabelOf(mark));
+        Assert.Empty(cut.FindAll(".mark.desk"));
+    }
+
+    [Fact]
+    public async Task A_tasks_label_is_its_name_under_its_mark_and_a_small_finished_task_has_none()
+    {
+        var cut = await Drawn("sixty-finished");
+        var layout = cut.Instance.Layout;
+
+        var tasks = Marks(cut).Where(m => Kind(m.Value) == "task").ToList();
+
+        Assert.Contains(tasks, t => World.World.Find(t.Key)!.Live);
+        Assert.Contains(tasks, t => !World.World.Find(t.Key)!.Live);
+        Assert.All(tasks, t =>
+        {
+            var node = World.World.Find(t.Key)!;
+            var mark = layout.Find(t.Key)!;
+            var label = t.Value.QuerySelector(":scope > text.label");
+            if (node.Live)
+            {
+                Assert.Equal(Format.Cut(node.Label, 20), label!.TextContent);
+                Assert.Equal(PlaneIcons.N(mark.R + 8), label.GetAttribute("y"));
+                Assert.Null(label.GetAttribute("x"));
+            }
+            else
+            {
+                Assert.Null(label);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_task_shows_its_state_glyph_inside_and_no_label_inside()
+    {
+        var cut = await Drawn("three-repositories");
+
+        var tasks = cut.FindAll(".mark.task");
+
+        Assert.NotEmpty(tasks);
+        Assert.All(tasks, t =>
+        {
+            var glyph = t.QuerySelector(":scope > path.glyph.state")!;
+            Assert.Equal(PlaneIcons.Sign(World.World.Find(NodeId(t))!.State).Path, glyph.GetAttribute("d"));
+            Assert.All(t.QuerySelectorAll(":scope > text"), x => Assert.Equal("label", x.ClassName));
+        });
+    }
+
+    [Fact]
+    public async Task The_count_of_what_waits_on_the_human_is_on_the_centre_mark()
+    {
+        var cut = await Drawn("three-repositories");
+
+        var waiting = cut.FindAll(".mark.desk").ToDictionary(d => NodeId(d), d => d.QuerySelector(".waiting-count text")?.TextContent);
+
+        Assert.Equal(
+            World.World.Nodes.Where(n => n.Kind == NodeKind.Desk).ToDictionary(d => d.Id, d => World.World.Children(d.Repository).Count(n => n.WaitsOnHuman) is var c and > 0 ? c.ToString(CultureInfo.InvariantCulture) : null),
+            waiting);
+        Assert.Contains(waiting.Values, v => v is not null);
+        Assert.All(cut.FindAll(".mark.task"), t => Assert.Null(t.QuerySelector(".waiting-count")));
+    }
+}
+
+public class PlaneScriptSecondPassTests
+{
+    private static readonly string Script = Sources.Wwwroot("plane.js");
+
+    [Fact]
+    public void The_grid_is_drawn_from_the_view_by_the_background_it_moves_with_the_view_and_steps_to_coarser_lines()
+    {
+        var apply = Sources.Block(Script, "const apply = () =>");
+
+        Assert.Contains("element.style.backgroundPosition = `${-state.x * state.zoom}px ${-state.y * state.zoom}px`", apply);
+        Assert.Contains("let cell = state.grid * state.zoom", apply);
+        Assert.Contains("while (cell > 0 && cell < 24)", apply);
+        Assert.Contains("cell *= 5", apply);
+        Assert.Contains("element.style.backgroundSize = `${cell}px ${cell}px`", apply);
+        Assert.Contains("element.classList.toggle('far', state.zoom < FAR)", apply);
+        Assert.Contains("const FAR = 0.3", Script);
+        Assert.Contains("grid: options.grid > 0 ? options.grid : 100", Script);
+    }
+
+    [Fact]
+    public void A_glide_moves_the_centre_and_the_zoom_together_a_frame_at_a_time_and_a_new_one_stops_the_last()
+    {
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom) =>");
+
+        Assert.StartsWith("const glide", glide);
+        Assert.Contains("halt();", glide);
+        Assert.Contains("requestAnimationFrame(step)", glide);
+        Assert.Contains("performance.now()", glide);
+        Assert.Contains("Math.pow(to.zoom / from.zoom, e)", glide);
+        Assert.Contains("set(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z)", glide);
+        Assert.Contains("const GLIDE = 450", Script);
+        Assert.Contains("cancelAnimationFrame(state.frame)", Sources.Block(Script, "const halt = () =>"));
+        Assert.Contains("halt();", Sources.Block(Script, "state.onDown = (e) =>"));
+        Assert.Contains("state.fit(box, true)", Sources.Block(Script, "export function moveTo"));
+        Assert.DoesNotContain("transition", Script);
+        Assert.DoesNotContain("gliding", Script);
+    }
+
+    [Fact]
+    public void The_wheel_sets_where_the_zoom_is_going_and_the_view_closes_a_share_of_the_way_each_frame()
+    {
+        var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
+
+        Assert.Contains("const aim = state.wheel ? state.wheel.zoom : state.zoom", wheel);
+        Assert.Contains("clamp(aim * Math.exp(-turn * 0.0015), minZoom(), state.maxZoom)", wheel);
+        Assert.Contains("state.wheel = { zoom, about }", wheel);
+        Assert.Contains("const left = Math.log(wheel.zoom / state.zoom)", wheel);
+        Assert.Contains("wheel.about(state.zoom * Math.exp(left * 0.3))", wheel);
+        Assert.Contains("requestAnimationFrame(step)", wheel);
+        Assert.Contains("e.deltaMode === 1", wheel);
+    }
+
+    [Fact]
+    public void Reduced_motion_is_asked_of_the_browser_and_makes_a_glide_and_a_wheel_turn_arrive_at_once()
+    {
+        Assert.Contains("window.matchMedia('(prefers-reduced-motion: reduce)')", Script);
+
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom) =>");
+        var stillInGlide = glide[glide.IndexOf("if (still.matches)", StringComparison.Ordinal)..];
+        stillInGlide = stillInGlide[..stillInGlide.IndexOf("return;", StringComparison.Ordinal)];
+        Assert.Contains("set(to.cx - w / to.zoom / 2, to.cy - h / to.zoom / 2, to.zoom)", stillInGlide);
+        Assert.DoesNotContain("requestAnimationFrame", stillInGlide);
+
+        var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
+        var stillInWheel = wheel[wheel.IndexOf("if (still.matches)", StringComparison.Ordinal)..];
+        stillInWheel = stillInWheel[..stillInWheel.IndexOf("return;", StringComparison.Ordinal)];
+        Assert.Contains("about(zoom)", stillInWheel);
+        Assert.DoesNotContain("requestAnimationFrame", stillInWheel);
+    }
+
+    [Fact]
+    public void Stopping_cancels_a_glide_in_flight()
+    {
+        var stop = Sources.Block(Script, "export function stop");
+
+        Assert.Contains("state.halt()", stop);
+    }
+}
+
+public class PlaneAroundTests : PlaneContext
+{
+    private static readonly string Css = Sources.Wwwroot("salon.css");
+
+    private static string Rule(string selector) => Regex.Match(Css, @"(?m)^" + Regex.Escape(selector) + @" \{(?<body>[^}]*)\}").Groups["body"].Value;
+
+    [Fact]
+    public void The_plane_has_a_background_darker_than_the_page_and_a_grid_of_lines_on_it()
+    {
+        var plane = Rule(".plane");
+
+        Assert.Contains("background-color: var(--plane)", plane);
+        Assert.Contains("linear-gradient(var(--plane-line) 1px, transparent 1px)", plane);
+        Assert.Contains("linear-gradient(90deg, var(--plane-line) 1px, transparent 1px)", plane);
+        Assert.Matches(@"--plane: #0[0-9a-f]{5};\s+--plane-line: #1[0-9a-f]{5};", Css);
+    }
+
+    [Fact]
+    public void Labels_are_hidden_by_the_stylesheet_when_far_out_and_the_centres_keep_theirs()
+    {
+        Assert.Contains("display: none", Rule(".plane.far .mark .label"));
+        Assert.Contains("display: block", Rule(".plane.far .mark.desk .label, .plane.far .mark.repository .label"));
+    }
+
+    [Fact]
+    public void The_column_is_about_twice_as_wide_as_before_and_wider_still_when_widened()
+    {
+        var column = Rule(".column");
+        var wide = Rule(".world.wide .column");
+
+        Assert.Contains("width: clamp(22rem, 48vw, 50rem)", column);
+        Assert.DoesNotContain("24rem", column);
+        Assert.Contains("width: min(76rem, 68vw)", wide);
+        Assert.True(76 > 50 && 68 > 48);
+    }
+
+    [Fact]
+    public async Task The_skins_switch_is_a_menu_that_names_the_current_skin_and_lists_every_skin()
+    {
+        Open("three-repositories");
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
+        var plane = RenderPage();
+        var list = RenderList();
+
+        Assert.Equal("View: Plane", plane.Find("nav.skins details > summary").TextContent);
+        Assert.Equal("Plane", plane.Find("nav.skins summary b").TextContent);
+        Assert.Equal("View: List", list.Find("nav.skins details > summary").TextContent);
+        Assert.Equal(Skins.All.Select(s => s.Label), plane.FindAll("nav.skins details > ul > li > a").Select(a => a.TextContent));
+        Assert.Equal(Skins.All.Count, plane.FindAll("nav.skins ul li").Count);
+        Assert.Equal(["active", ""], plane.FindAll("nav.skins li a").Select(a => a.GetAttribute("class")));
+        Assert.Equal(["", "active"], list.FindAll("nav.skins li a").Select(a => a.GetAttribute("class")));
+        Assert.Equal(["page", null], plane.FindAll("nav.skins li a").Select(a => a.GetAttribute("aria-current")));
+
+        await list.InvokeAsync(() => Session.Select(task.Id));
+
+        var expected = Skins.All.Select(s => $"{s.Address}?at={Uri.EscapeDataString(task.Id)}").ToList();
+        list.WaitForAssertion(() => Assert.Equal(expected, list.FindAll("nav.skins li a").Select(a => a.GetAttribute("href"))));
+        Assert.DoesNotContain(plane.FindAll("nav.skins a"), a => a.GetAttribute("href") is null);
+    }
+
+    [Fact]
+    public void The_skins_stylesheet_makes_a_menu_of_it()
+    {
+        Assert.Contains("list-style: none", Rule(".skins summary"));
+        Assert.Contains("position: absolute", Rule(".skins ul"));
+        Assert.DoesNotContain("border-radius: 999px", Rule(".skins"));
+    }
+}
+
+public class DeskColumnTests : PlaneContext
+{
+    private IRenderedComponent<TasksPage> Selected(string scene, string id)
+    {
+        Open(scene);
+        WithCommands();
+        var cut = RenderList();
+        cut.InvokeAsync(() => Session.Select(id)).GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => Assert.Equal(id, Session.Selected));
+        return cut;
+    }
+
+    private static AngleSharp.Dom.IElement Column(IRenderedComponent<TasksPage> cut) => cut.Find("aside.column");
+
+    private static Dictionary<string, string> Facts(IRenderedComponent<TasksPage> cut) =>
+        Column(cut).QuerySelectorAll("dl.desk-facts > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+
+    [Fact]
+    public void A_selected_desk_says_what_a_desk_is_what_it_is_doing_and_its_counts()
+    {
+        var cut = Selected("three-repositories", "demo/@desk");
+        var held = World.World.Children("demo").ToList();
+
+        Assert.StartsWith("A Desk is a repository's own agent.", Column(cut).QuerySelector("p.about")!.TextContent);
+        Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["Repository"] = "demo",
+                ["Waiting on you"] = held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
+                ["Under way"] = held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
+                ["Finished"] = held.Count(n => n.Kind == NodeKind.Task && !n.Live).ToString(CultureInfo.InvariantCulture),
+                ["Boards"] = held.Count(n => n.Kind == NodeKind.Board).ToString(CultureInfo.InvariantCulture),
+            },
+            Facts(cut));
+        Assert.True(held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman) > 0);
+        Assert.True(held.Count(n => n.Kind == NodeKind.Task && !n.Live) > 0);
+    }
+
+    [Fact]
+    public void The_repository_in_the_facts_is_a_way_to_select_it()
+    {
+        var cut = Selected("three-repositories", "demo/@desk");
+
+        cut.Find("dl.desk-facts button").Click();
+
+        Assert.Equal("demo", Session.Selected);
+    }
+
+    [Fact]
+    public void Each_task_that_waits_on_the_human_is_a_way_to_select_it_and_no_other_is_listed()
+    {
+        var cut = Selected("three-repositories", "demo/@desk");
+        var waiting = World.World.Children("demo").Where(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToList();
+
+        var buttons = Column(cut).QuerySelectorAll("ul.waiting-list > li > button").ToList();
+
+        Assert.NotEmpty(waiting);
+        Assert.Equal(waiting.Select(w => w.Label), buttons.Select(b => b.TextContent));
+        buttons[0].Click();
+        Assert.Equal(waiting[0].Id, Session.Selected);
+    }
+
+    [Fact]
+    public void A_desk_with_nothing_waiting_lists_nobody_and_counts_zero()
+    {
+        var cut = Selected("swarm", "demo/@desk");
+
+        Assert.Empty(Column(cut).QuerySelectorAll("ul.waiting-list"));
+        Assert.Equal("0", Facts(cut)["Waiting on you"]);
+    }
+}
