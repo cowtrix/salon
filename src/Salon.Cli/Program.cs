@@ -146,7 +146,7 @@ public static class Program
 
         var file = new FileStream(Path.Combine(runDirectory, "driver.out"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         var output = new StreamWriter(file) { AutoFlush = true };
-        output.WriteLine($"--- {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..])}");
+        output.WriteLine($"--- {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
         Console.SetOut(output);
         Console.SetError(output);
     }

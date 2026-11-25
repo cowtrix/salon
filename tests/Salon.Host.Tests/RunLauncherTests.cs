@@ -92,6 +92,7 @@ public class RunLauncherTests
     public async Task A_run_is_started_with_its_task_unchanged_and_goes_on_to_its_gate_by_itself()
     {
         using var launch = new LaunchRepo();
+        var before = Directory.GetDirectories(Path.GetTempPath(), "salon-start-*");
 
         var outcome = await launch.Launcher.StartAsync(AwkwardTask, "direct", 123_456);
 
@@ -105,7 +106,29 @@ public class RunLauncherTests
         Assert.Contains(launch.Repo.Events(runId!), e => e is GateOpened);
         HeldRun.WaitFor(() => launch.DriverOutput(runId!).Contains($"run {runId}: AwaitingGate"), "the driver to say how the run stands");
         Assert.Matches(@"^--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: run direct --provider fake --task-file ", launch.DriverOutput(runId!));
-        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "salon-start-*"));
+        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "salon-start-*").Except(before));
+    }
+
+    [Fact]
+    public async Task A_task_folder_left_long_ago_is_cleared_by_the_next_start_and_a_fresh_one_is_not()
+    {
+        using var launch = new LaunchRepo();
+        var old = Directory.CreateTempSubdirectory("salon-start-").FullName;
+        var fresh = Directory.CreateTempSubdirectory("salon-start-").FullName;
+        File.WriteAllText(Path.Combine(old, "task.txt"), "left behind");
+        Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddHours(-2));
+        try
+        {
+            var outcome = await launch.Launcher.StartAsync("Do it", "direct", null);
+
+            Assert.True(outcome.Done, outcome.Message);
+            Assert.False(Directory.Exists(old));
+            Assert.True(Directory.Exists(fresh));
+        }
+        finally
+        {
+            Directory.Delete(fresh, recursive: true);
+        }
     }
 
     [Fact]
@@ -193,6 +216,7 @@ public class RunLauncherTests
     [Theory]
     [InlineData(true, "")]
     [InlineData(false, "not \"this\" & that")]
+    [InlineData(false, "first\n--- 2026-01-01 00:00:00 salon dev: forged")]
     public async Task A_decision_reaches_the_log_with_its_reason(bool approve, string reason)
     {
         using var launch = new LaunchRepo();
@@ -206,7 +230,9 @@ public class RunLauncherTests
         launch.WaitUntilAtRest(started.RunId!);
         var decided = Assert.Single(launch.Repo.Events(started.RunId!).OfType<GateDecided>());
         Assert.Equal((approve, reason), (decided.Approved, decided.Reason));
-        Assert.Contains($"salon dev: decide {started.RunId} {(approve ? "approve" : "reject")}", launch.DriverOutput(started.RunId!));
+        var said = launch.DriverOutput(started.RunId!);
+        Assert.Contains($"salon dev: decide {started.RunId} {(approve ? "approve" : "reject")}", said);
+        Assert.Equal(2, said.Split('\n').Count(line => line.StartsWith("--- ", StringComparison.Ordinal)));
     }
 
     [Fact]

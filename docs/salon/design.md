@@ -961,9 +961,11 @@ user.** The origin rule stops another site's page in a browser. It does not stop
 the machine that sends no `Origin` header, which can open the page's connection and do
 whatever the page can: read runs, and once the page drives runs, start them and decide gates
 with the owner's git and provider credentials. That includes a program run by another user
-of the machine. A program already running as the owner could do the same without salon, so
-nothing is built against it. A machine shared between users would need a secret per server
-start.
+of the machine. Starting a run has an agent run commands in the repository as the owner, so
+this is code execution as the owner, on the owner's tokens, with whatever budget and
+workflow of the repository the program chooses. A program already running as the owner
+could do the same without salon, so nothing is built against it. A machine shared between
+users would need a secret per server start.
 
 ### To check when scaffolding
 

@@ -15,18 +15,21 @@ internal sealed class FakeCommands : IRunCommands
 
     public CommandOutcome Answer { get; set; } = new(true, "", "20261125-1000-light");
 
+    /// <summary>When set, a command does not finish until the test completes it.</summary>
+    public TaskCompletionSource<CommandOutcome>? Pending { get; set; }
+
     public IReadOnlyList<string> Workflows => ["direct", "light", "custom.json"];
 
     public Task<CommandOutcome> StartAsync(string task, string workflow, long? budget)
     {
         Started.Add((task, workflow, budget));
-        return Task.FromResult(Answer);
+        return Pending?.Task ?? Task.FromResult(Answer);
     }
 
     public Task<CommandOutcome> DecideAsync(string runId, bool approve, string reason)
     {
         Decided.Add((runId, approve, reason));
-        return Task.FromResult(Answer);
+        return Pending?.Task ?? Task.FromResult(Answer);
     }
 }
 
@@ -75,6 +78,23 @@ public class StartRunTests : BunitContext
     }
 
     [Fact]
+    public void A_second_press_while_a_start_is_under_way_sends_nothing()
+    {
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        var page = Render<RunsPage>();
+        page.Find("#start-task").Change("Do it");
+
+        page.Find(".start form").Submit();
+        page.Find(".start form").Submit();
+
+        Assert.Single(_commands.Started);
+        Assert.True(page.Find(".start button").HasAttribute("disabled"));
+
+        _commands.Pending.SetResult(_commands.Answer);
+        page.WaitForAssertion(() => Assert.EndsWith("/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri));
+    }
+
+    [Fact]
     public void A_start_that_is_refused_shows_why_and_stays_on_the_page()
     {
         _commands.Answer = new CommandOutcome(false, "Say what the run is to do.");
@@ -119,7 +139,11 @@ public class DecideTests : BunitContext
 {
     private readonly FakeCommands _commands = new();
 
-    public DecideTests() => Services.AddSingleton<IRunCommands>(_commands);
+    public DecideTests()
+    {
+        Services.AddSingleton<IRunCommands>(_commands);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
 
     private IRenderedComponent<DecideCommands> Open() =>
         Render<DecideCommands>(parameters => parameters.Add(p => p.RunId, "r1").Add(p => p.Step, "approve"));
@@ -138,6 +162,34 @@ public class DecideTests : BunitContext
         Assert.Equal([("r1", true, "looks right")], _commands.Decided);
         Assert.Contains("Decision sent.", gate.Markup);
         Assert.Empty(gate.FindAll("button"));
+    }
+
+    [Fact]
+    public void A_second_press_while_a_decision_is_under_way_sends_nothing()
+    {
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        var gate = Open();
+
+        Button(gate, "Approve").Click();
+        Button(gate, "Approve").Click();
+
+        Assert.Single(_commands.Decided);
+        Assert.All(gate.FindAll("button"), b => Assert.True(b.HasAttribute("disabled")));
+
+        _commands.Pending.SetResult(_commands.Answer);
+        gate.WaitForAssertion(() => Assert.Contains("Decision sent.", gate.Markup));
+    }
+
+    [Fact]
+    public void Asking_whether_to_reject_puts_the_focus_on_keeping_the_run_open()
+    {
+        var gate = Open();
+
+        Button(gate, "Reject…").Click();
+
+        var focus = Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
+        Assert.NotNull(focus.Arguments[0]);
+        Assert.Equal("Keep it open", gate.FindAll("button").Last().TextContent);
     }
 
     [Fact]

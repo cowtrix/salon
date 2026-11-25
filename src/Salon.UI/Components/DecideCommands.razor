@@ -17,7 +17,7 @@ else if (_rejecting)
     <div class="commands" role="alertdialog" aria-label="Confirm rejecting the run">
         <span><b>Reject run @RunId@(Step is null ? "" : $" at gate {Step}")?</b> This ends the run.</span>
         <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject the run</button>
-        <button type="button" disabled="@_busy" @onclick="() => _rejecting = false">Keep it open</button>
+        <button type="button" disabled="@_busy" @ref="_keep" @onclick="() => _rejecting = false">Keep it open</button>
     </div>
 }
 else
@@ -25,7 +25,7 @@ else
     <div class="commands">
         <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
         <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
-        <button type="button" disabled="@_busy" @onclick="() => _rejecting = true">Reject…</button>
+        <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
 }
 
@@ -41,6 +41,8 @@ else
     private bool _busy;
     private bool _sent;
     private string? _message;
+    private ElementReference _keep;
+    private bool _focusKeep;
 
     [Parameter, EditorRequired]
     public string RunId { get; set; } = "";
@@ -50,6 +52,22 @@ else
     public string? Step { get; set; }
 
     protected override void OnInitialized() => _commands = Services.GetService(typeof(IRunCommands)) as IRunCommands;
+
+    private void AskToReject()
+    {
+        _rejecting = true;
+        _focusKeep = true;
+    }
+
+    /// <summary>The button that was pressed is gone, so the question takes the focus, on the answer that changes nothing.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusKeep && _rejecting)
+        {
+            _focusKeep = false;
+            await _keep.FocusAsync();
+        }
+    }
 
     private async Task DecideAsync(bool approve)
     {

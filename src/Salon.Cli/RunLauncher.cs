@@ -13,6 +13,7 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
 {
     public const string Detached = "--detached";
     public const string DrivingPrefix = "driving ";
+    public const string TaskFolderPrefix = "salon-start-";
 
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
@@ -54,7 +55,9 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
         }
 
         // The task goes in a file, so that no command line carries its text.
-        var folder = Directory.CreateTempSubdirectory("salon-start-").FullName;
+        ClearOldTasks();
+        var folder = Directory.CreateTempSubdirectory(TaskFolderPrefix).FullName;
+        var settled = false;
         try
         {
             var taskFile = Path.Combine(folder, "task.txt");
@@ -74,19 +77,43 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
                 arguments.AddRange([$"--{name}", value]);
             }
 
-            return await LaunchAsync(arguments);
+            (var outcome, settled) = await LaunchAsync(arguments);
+            return outcome;
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            // A process that has not answered may not have read the task yet; a later start clears the folder.
+            if (settled)
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
     }
 
-    public Task<CommandOutcome> DecideAsync(string runId, bool approve, string reason)
+    /// <summary>Task folders left by a starter that was killed, or that gave up waiting.</summary>
+    private static void ClearOldTasks()
+    {
+        foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), TaskFolderPrefix + "*"))
+        {
+            try
+            {
+                if (Directory.GetCreationTimeUtc(folder) < DateTime.UtcNow.AddHours(-1))
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // In use, or another user's; the next start tries again.
+            }
+        }
+    }
+
+    public async Task<CommandOutcome> DecideAsync(string runId, bool approve, string reason)
     {
         if (!Validator.IsValidRunId(runId))
         {
-            return Task.FromResult(new CommandOutcome(false, $"'{runId}' is not a run id."));
+            return new CommandOutcome(false, $"'{runId}' is not a run id.");
         }
 
         List<string> arguments = [Detached, "decide", runId, approve ? "approve" : "reject"];
@@ -95,11 +122,14 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
             arguments.AddRange(["--reason", reason.Trim()]);
         }
 
-        return LaunchAsync(arguments);
+        return (await LaunchAsync(arguments)).Outcome;
     }
 
-    /// <summary>Starts the command and waits until it says it is driving a run, or ends, whichever is first.</summary>
-    private async Task<CommandOutcome> LaunchAsync(IEnumerable<string> arguments)
+    /// <summary>
+    /// Starts the command and waits until it says it is driving a run, or ends, whichever is first. Settled is
+    /// false when neither happened in time and the process may still be starting.
+    /// </summary>
+    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments)
     {
         // The process gets pipes of its own: handles shared with this one would tie the two together.
         var info = new ProcessStartInfo(fileName)
@@ -124,7 +154,7 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            return new CommandOutcome(false, $"salon could not be started from {fileName}: {e.Message}");
+            return (new CommandOutcome(false, $"salon could not be started from {fileName}: {e.Message}"), true);
         }
 
         using (process)
@@ -139,17 +169,17 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
                     if (line.StartsWith(DrivingPrefix, StringComparison.Ordinal))
                     {
                         var runId = line[DrivingPrefix.Length..].Trim();
-                        return new CommandOutcome(true, $"Run {runId} is being driven.", runId);
+                        return (new CommandOutcome(true, $"Run {runId} is being driven.", runId), true);
                     }
                 }
 
                 await process.WaitForExitAsync(limit.Token);
                 var said = (await error).Trim();
-                return new CommandOutcome(false, said.Length > 0 ? said : $"salon ended with exit code {process.ExitCode} and said nothing.");
+                return (new CommandOutcome(false, said.Length > 0 ? said : $"salon ended with exit code {process.ExitCode} and said nothing."), true);
             }
             catch (OperationCanceledException)
             {
-                return new CommandOutcome(false, "salon was started and has not said in a minute that it is driving the run. It may still be starting; look for the run in the list.");
+                return (new CommandOutcome(false, "salon was started and has not said in a minute that it is driving the run. It may still be starting; look for the run in the list."), false);
             }
         }
     }

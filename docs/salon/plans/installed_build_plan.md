@@ -3,7 +3,8 @@
 Status: in progress, 2026-11-25. Read cold once (Opus, 10 findings: buildable with changes)
 and revised from it; the revision has not been read cold. Sections A and B are verified: A1, A5 and B0 to B3 by
 Sonnet, A2, A3 and A4 by Opus (A2 and A4 at the third round, the first two finding tests
-missing more than faults). C1 to C6 are built and not yet verified. C7 is the human's.
+missing more than faults). C1, C2, C3 and C6 are verified by Opus, C4 and C5
+by Sonnet at a second round. Every step but C7 is ticked. C7 is the human's.
 
 ## Goal
 
@@ -193,28 +194,38 @@ tree the tests are running in. They take about a minute each and carry the trait
 
 ### C. From the page
 
-- [ ] C1. `salon run` takes `--run-id` and `--task-file`. A driver started with `--detached`
+- [x] C1. `salon run` takes `--run-id` and `--task-file`. A driver started with `--detached`
       prints `driving <id>` once it holds the lock and writes to `driver.out` from then on.
-- [ ] C2. `IRunCommands` and its implementation in `Salon.Cli`: this build is started again by
+- [x] C2. `IRunCommands` and its implementation in `Salon.Cli`: this build is started again by
       path, the `driving` line or the failure message comes back, a workflow not on the list is
       refused, and a task with quotes and shell characters arrives unchanged in the log.
-- [ ] C3. A run started this way outlives its starter. A test runs `salon start` as its own
+- [x] C3. A run started this way outlives its starter. A test runs `salon start` as its own
       process, which ends while the run is held in mid-step; the run is then released and
       reaches its gate. (No test presses the page's button in a real server and then kills
       the server: the server starts runs through the same code, and a button over the
       page's connection cannot be pressed without a browser.)
-- [ ] C4. The start form, tested with a stand-in for `IRunCommands`: a run starts and the
+- [x] C4. The start form, tested with a stand-in for `IRunCommands`: a run starts and the
       page goes to it; a blank task is refused; a failure to start shows its message.
-- [ ] C5. Approve and reject on a gate, tested the same way: reject asks first; each decision
+- [x] C5. Approve and reject on a gate, tested the same way: reject asks first; each decision
       is passed on once; a refusal by the lock shows its message. One test through the real
       host implementation for each decision reaching the log.
-- [ ] C6. `design.md` states that salon assumes a machine with one user, and what another
+- [x] C6. `design.md` states that salon assumes a machine with one user, and what another
       program on the machine can do through the page.
 - [ ] C7. One real run on salon's own repository, started and approved from the page, on an
       installed build. Done by the human; it spends real tokens.
 
 ## Known limits
 
+- A detached decision handed to an installed build from before `--detached` existed fails
+  with that build's usage text. No such build exists yet.
+- A process that hands a run over waits for the other build until the run ends, holding
+  nothing.
+- A starter that is killed, or that gives up after a minute, leaves the task in a folder of
+  its own in the temporary folder, readable by the owner. A later start removes those more
+  than an hour old.
+- `driver.out` records each command line, with the reason given for a decision.
+- `SalonConfig.Provider` in `Salon.Core` defaults to the name `claude-code`. It is a name in
+  a setting, not a reference to the provider.
 - An address in a settings file beside the executable reaches Kestrel's list of addresses,
   though the app's own settings hold none. Kestrel sets it aside and the server still
   listens on this machine only, which is checked after it starts. Found while verifying A1;

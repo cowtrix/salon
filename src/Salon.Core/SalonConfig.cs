@@ -36,6 +36,9 @@ public sealed record SalonConfig
     /// <summary>The provider of a run that is started without one being named, as from the page.</summary>
     public string Provider { get; init; } = "claude-code";
 
+    /// <summary>What a run is told by salon itself, and so never by a provider option of the same name.</summary>
+    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "task", "task-file", "run-id"];
+
     /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
 

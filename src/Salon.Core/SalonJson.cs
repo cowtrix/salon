@@ -73,6 +73,11 @@ public static class SalonJson
             throw new JsonException("provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
         }
 
+        if (config.ProviderOptions.Keys.FirstOrDefault(SalonConfig.ReservedOptions.Contains) is { } reserved)
+        {
+            throw new JsonException($"providerOptions names '{reserved}', which salon sets itself.");
+        }
+
         if (config.Tools is null || ToolCommands.Problem(config) is not null)
         {
             throw new JsonException(config.Tools is null ? "tools is null." : ToolCommands.Problem(config));
