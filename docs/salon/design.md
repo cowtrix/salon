@@ -983,7 +983,9 @@ workflow of the repository the program chooses. A program already running as the
 could do the same without salon, so nothing is built against it. A machine shared between
 users would need a secret per server start. Since the page can add a repository by its
 path, such a program can aim a task at any repository on the disk, not only at those the
-owner listed.
+owner listed. Since the page's folder picker lists folders (added 2026-11-25, outside the
+process), such a program can also list the folders of the machine that the owner can read:
+names and paths, and which are git repositories, and nothing inside a file.
 
 ### To check when scaffolding
 
