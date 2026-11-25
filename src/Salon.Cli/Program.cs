@@ -1,6 +1,8 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Host;
 using Salon.Providers;
+using Salon.Providers.ClaudeCode;
 using Salon.Providers.Fake;
 
 namespace Salon.Cli;
@@ -13,15 +15,20 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "task", "task-file", "claude-path"];
 
     private const string Usage = """
         salon validate <workflow>
         salon run <workflow> --provider fake --script <script.json> [--budget <tokens>]
-        salon decide <run-id> approve|reject
+                  [--task <text> | --task-file <path>]
+        salon run <workflow> --provider claude-code --task <text> | --task-file <path>
+                  [--budget <tokens>] [--claude-path <executable>]
+        salon decide <run-id> approve|reject [--reason <text>]
         salon resume <run-id>
+        salon serve [--port <number>]
 
-        <workflow> is a built-in name (direct, reviewed) or a path to a workflow file.
+        <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
+        serve shows the runs of this repository on a local web page, port 5140 unless told otherwise.
         """;
 
     public static async Task<int> Main(string[] args)
@@ -33,7 +40,11 @@ public static class Program
                 ["validate", var workflow] => Validate(workflow),
                 ["run", var workflow, .. var rest] => await RunAsync(workflow, rest),
                 ["decide", var runId, "approve" or "reject"] => Report(await DriverFor(runId).DecideAsync(runId, args[2] == "approve")),
+                ["decide", var runId, "approve" or "reject", "--reason", var reason] => Report(await DriverFor(runId).DecideAsync(runId, args[2] == "approve", reason)),
                 ["resume", var runId] => Report(await DriverFor(runId).ResumeAsync(runId)),
+                ["serve"] => await HostApp.RunAsync(Directory.GetCurrentDirectory(), HostApp.DefaultPort, Console.Out),
+                ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 =>
+                    await HostApp.RunAsync(Directory.GetCurrentDirectory(), number, Console.Out),
                 _ => Fail(Invalid, Usage),
             };
         }
@@ -82,10 +93,27 @@ public static class Program
             budget = parsed;
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget")).ToDictionary(f => f.Key, f => f.Value);
+        if (flags.ContainsKey("task") && flags.ContainsKey("task-file"))
+        {
+            return Fail(Invalid, "Give --task or --task-file, not both.");
+        }
+
+        var task = flags.TryGetValue("task-file", out var taskFile) ? File.ReadAllText(taskFile) : flags.GetValueOrDefault("task", "");
+        if (string.IsNullOrWhiteSpace(task) && providerName != "fake")
+        {
+            return Fail(Invalid, $"Provider '{providerName}' needs a task: give --task <text> or --task-file <path>.");
+        }
+
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "task" or "task-file")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
+        }
+
+        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
+        if (providerOptions.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
+        {
+            providerOptions["claude-path"] = Path.GetFullPath(claude);
         }
 
         var options = new RunOptions
@@ -93,6 +121,7 @@ public static class Program
             ProviderName = providerName,
             ProviderOptions = providerOptions,
             Budget = budget,
+            Task = task.Trim(),
         };
         var driver = new Driver(Directory.GetCurrentDirectory(), CreateProvider(providerName, providerOptions));
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
@@ -120,6 +149,7 @@ public static class Program
     {
         "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
         "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
+        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(options.GetValueOrDefault("claude-path", "claude")),
         _ => throw new ArgumentException($"Unknown provider '{name}'."),
     };
 
@@ -143,7 +173,15 @@ public static class Program
     {
         Console.Out.WriteLine($"run {result.RunId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.RunBranch}");
-        Console.Out.WriteLine($"summary {Path.Combine(result.RunDirectory, "summary.md")}");
+        var summary = Path.Combine(result.RunDirectory, "summary.md");
+        if (File.Exists(summary))
+        {
+            Console.Out.WriteLine($"summary {summary}");
+        }
+        else if (result.SummaryCommit is not null)
+        {
+            Console.Out.WriteLine($"summary git show {result.RunBranch}:{Driver.RecordPath(result.RunId, "summary.md")}");
+        }
         return result.Outcome switch
         {
             RunOutcome.Escalated => Escalated,

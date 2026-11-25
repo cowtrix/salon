@@ -1,0 +1,106 @@
+@page "/"
+@inherits FeedComponent
+
+<PageTitle>Runs · salon</PageTitle>
+
+<h1>Runs</h1>
+
+@{
+    var runs = Feed.Runs;
+    var waiting = runs.Where(r => r.Outcome is RunOutcome.AwaitingGate or RunOutcome.Escalated or RunOutcome.BudgetExceeded).ToList();
+}
+
+@if (runs.Count == 0)
+{
+    <div class="empty">
+        <p>No runs in this repository yet.</p>
+        <p>Start one in a terminal here, and it will appear on this page:</p>
+        <code>salon run reviewed --provider claude-code --task "&lt;what to do&gt;"</code>
+    </div>
+}
+else
+{
+    @if (waiting.Count > 0)
+    {
+        <section class="inbox" aria-labelledby="inbox-heading">
+            <h2 id="inbox-heading">Waiting on you <span class="count">@waiting.Count</span></h2>
+            @foreach (var run in waiting)
+            {
+                <article class="inbox-item @Format.Css(run)" @key="run.RunId">
+                    <div class="inbox-head">
+                        <StatusBadge Kind="@Format.Css(run)" Text="@Reason(run)" />
+                        <a href="runs/@run.RunId">@run.RunId</a>
+                    </div>
+                    <p class="task">@Format.FirstLine(run.Task)</p>
+                    @if (run.Outcome == RunOutcome.AwaitingGate)
+                    {
+                        <DecideCommands RunId="@run.RunId" />
+                    }
+                    else if (run.Outcome == RunOutcome.Escalated)
+                    {
+                        <p class="muted">At step <b>@run.EscalatedStep</b>: @run.EscalationReason</p>
+                    }
+                    else if (run.BudgetStop is { } stop)
+                    {
+                        <p class="muted">Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.</p>
+                    }
+                </article>
+            }
+        </section>
+    }
+
+    <section aria-labelledby="all-heading">
+        <h2 id="all-heading">All runs <span class="count">@runs.Count</span></h2>
+        <div class="scroll">
+            <table class="runs">
+                <thead>
+                    <tr>
+                        <th>Run</th>
+                        <th>Workflow</th>
+                        <th>Task</th>
+                        <th>State</th>
+                        <th>Step</th>
+                        <th class="number">Tokens</th>
+                        <th>Started</th>
+                        <th>Last event</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var run in runs)
+                    {
+                        <tr @key="run.RunId">
+                            <td><a href="runs/@run.RunId">@run.RunId</a></td>
+                            <td>@run.WorkflowId</td>
+                            <td class="task">
+                                @Format.FirstLine(run.Task, 90)
+                                @if (run.Problem is not null)
+                                {
+                                    <span class="problem" title="@run.Problem">log unreadable</span>
+                                }
+                            </td>
+                            <td><StatusBadge Kind="@Format.Css(run)" Text="@Format.Label(run)" /></td>
+                            <td>@(run.Finished ? Format.NoValue : run.CurrentStep ?? Format.NoValue)</td>
+                            <td class="number">
+                                @Format.Tokens(run.TokensUsed)
+                                @if (run.Budget > 0)
+                                {
+                                    <span class="muted"> of @Format.Tokens(run.Budget)</span>
+                                }
+                            </td>
+                            <td>@Format.Day(run.StartedAt)</td>
+                            <td>@Format.Day(run.LastEventAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private static string Reason(RunView run) => run.Outcome switch
+    {
+        RunOutcome.AwaitingGate => $"Gate {run.CurrentStep}",
+        _ => Format.Label(run),
+    };
+}

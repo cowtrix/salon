@@ -10,6 +10,9 @@ public sealed record RunOptions
 {
     public string? RunId { get; init; }
 
+    /// <summary>What the run is asked to do. Placed in every prompt.</summary>
+    public string Task { get; init; } = "";
+
     /// <summary>Overrides the configured budget for this run.</summary>
     public long? Budget { get; init; }
 
@@ -41,7 +44,11 @@ internal static class RunInfoJson
     public static RunInfo Read(string json) => JsonSerializer.Deserialize<RunInfo>(json, Options)!;
 }
 
-public sealed record RunResult(string RunId, RunOutcome Outcome, string RunDirectory, string RunBranch);
+public sealed record RunResult(string RunId, RunOutcome Outcome, string RunDirectory, string RunBranch)
+{
+    /// <summary>The run branch commit that holds the summary, when it was committed there.</summary>
+    public string? SummaryCommit { get; init; }
+}
 
 internal enum DriverPoint
 {
@@ -69,6 +76,9 @@ public sealed class Driver
     internal Func<DriverPoint, string, int, bool>? Probe { get; set; }
 
     public static string RunsDirectory(string repositoryRoot) => Path.Combine(repositoryRoot, "docs", "salon", "runs");
+
+    /// <summary>Repository-relative path of a run's committed record, such as summary.md.</summary>
+    public static string RecordPath(string runId, string fileName) => $"docs/salon/runs/{runId}/{fileName}";
 
     public static RunInfo ReadRunInfo(string repositoryPath, string runId)
     {
@@ -121,6 +131,7 @@ public sealed class Driver
                 WorkflowId = workflow.Id,
                 BaseCommit = head,
                 RunBranch = info.RunBranch,
+                Task = options.Task,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
             });
@@ -146,7 +157,7 @@ public sealed class Driver
         return await run.LoopAsync(cancellationToken);
     }
 
-    public async Task<RunResult> DecideAsync(string runId, bool approve, CancellationToken cancellationToken = default)
+    public async Task<RunResult> DecideAsync(string runId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
     {
         var run = Open(runId);
         if (run.State.Outcome != RunOutcome.AwaitingGate)
@@ -154,7 +165,11 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NoOpenGate, $"Run '{runId}' has no open gate.");
         }
 
-        run.Append(new GateDecided { StepId = run.State.CurrentStep!, Approved = approve });
+        // A decision is recorded only against the branch the run produced, so a refusal here can be retried.
+        _git.RemoveWorktreesUnder(run.WorktreeRoot);
+        run.Settle();
+        run.RequireBranchAtHead();
+        run.Append(new GateDecided { StepId = run.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
         return await run.LoopAsync(cancellationToken);
     }
 
@@ -163,6 +178,21 @@ public sealed class Driver
         changedPaths
             .Where(path => !Globs.MatchesAny(step.WriteScope, path) || Policy.IsProtected(protectedPaths, path))
             .ToList();
+
+    /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
+    internal static void CutTo(string path, int limit)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        var removed = file.Length - limit;
+        if (removed <= 0)
+        {
+            return;
+        }
+
+        file.SetLength(limit);
+        file.Seek(0, SeekOrigin.End);
+        file.Write(Encoding.UTF8.GetBytes($"\n[{removed} more bytes removed]\n"));
+    }
 
     /// <summary>Run ids are only unique within a repository, so worktree folders are keyed by repository too.</summary>
     private static string RepositoryKey(string repositoryRoot)
@@ -262,10 +292,13 @@ public sealed class Driver
                         Append(new RunFinished { Outcome = finish.Outcome });
                         break;
                     default:
-                        File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(_store.ReadAll()));
+                        Settle();
                         RemoveIfEmpty(WorktreeRoot);
                         RemoveIfEmpty(Path.GetDirectoryName(WorktreeRoot)!);
-                        return new RunResult(runId, State.Outcome, Directory, State.RunBranch!);
+                        return new RunResult(runId, State.Outcome, Directory, State.RunBranch!)
+                        {
+                            SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
+                        };
                 }
             }
         }
@@ -285,6 +318,7 @@ public sealed class Driver
             Check(DriverPoint.AfterStepStarted, action);
 
             var worktree = Git.AddWorktree(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);
+            var scratch = $"{worktree.Path}-scratch";
             var crashed = false;
             try
             {
@@ -294,7 +328,8 @@ public sealed class Driver
                 }
                 else
                 {
-                    await RunOnProviderAsync(action, model!, head, worktree, cancellationToken);
+                    System.IO.Directory.CreateDirectory(scratch);
+                    await RunOnProviderAsync(action, model!, head, worktree, scratch, cancellationToken);
                 }
             }
             catch (DriverInterruptedException)
@@ -307,6 +342,10 @@ public sealed class Driver
                 if (!crashed)
                 {
                     Git.RemoveWorktree(worktree.Path);
+                    if (System.IO.Directory.Exists(scratch))
+                    {
+                        Engine.Git.DeleteDirectory(scratch);
+                    }
                 }
             }
         }
@@ -334,18 +373,37 @@ public sealed class Driver
             });
         }
 
-        private async Task RunOnProviderAsync(RunStep action, string model, string head, Worktree worktree, CancellationToken cancellationToken)
+        private async Task RunOnProviderAsync(RunStep action, string model, string head, Worktree worktree, string scratch, CancellationToken cancellationToken)
         {
             var step = action.Step;
+            string? diffPath = null;
+            if (step.Kind == StepKind.Verify)
+            {
+                diffPath = Path.Combine(scratch, PromptBuilder.DiffFileName);
+                Git.WriteDiff(State.BaseCommit!, head, diffPath);
+                CutTo(diffPath, PromptBuilder.DiffLimit);
+            }
+
+            // Read as committed on the run branch, so the agent is told what the branch says, not the main checkout.
+            var context = config.ContextFiles
+                .Select(path => (path, text: Git.ReadFileAt(head, path.Replace('\\', '/'))))
+                .Where(file => file.text is not null)
+                .Select(file => new ContextFile(file.path, file.text!))
+                .ToList();
+
             var request = new StepRequest
             {
                 RunId = runId,
                 StepId = step.Id,
                 Attempt = action.Attempt,
                 Role = step.Role,
-                Prompt = step.Role,
+                Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath),
                 Model = model,
+                Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                 WorkingDirectory = worktree.Path,
+                ScratchDirectory = scratch,
+                CompressAt = config.CompressAt,
+                Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
                 WriteScope = step.WriteScope,
                 Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
             };
@@ -369,6 +427,15 @@ public sealed class Driver
                             break;
                         case AgentUsage usage:
                             Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens });
+                            break;
+                        case AgentSessionCompressed compressed:
+                            Append(new SessionCompressed
+                            {
+                                StepId = step.Id,
+                                Attempt = action.Attempt,
+                                Trigger = compressed.Trigger == CompressionTrigger.Auto ? "auto" : "requested",
+                                TokensBefore = compressed.TokensBefore,
+                            });
                             break;
                         case AgentFinished finished:
                             result = finished.Result;
@@ -411,6 +478,85 @@ public sealed class Driver
             }
 
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded, Commit = commit, Result = result });
+        }
+
+        public void RequireBranchAtHead()
+        {
+            var head = Git.ResolveBranch(State.RunBranch!);
+            if (head != State.Head)
+            {
+                throw new GitException($"Branch '{State.RunBranch}' was moved outside salon. It is at {head}; the run expects {State.Head}.");
+            }
+        }
+
+        /// <summary>Writes the summary when the run reaches its final gate or ends before it, and the outcome once a human has ended it.</summary>
+        public void Settle()
+        {
+            var atFinalGate = State.Outcome == RunOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
+            if (!State.SummaryRecorded && (State.Finished || atFinalGate))
+            {
+                var text = SummaryWriter.Write(_store.ReadAll());
+                string? commit = null;
+                if (State.Outcome is RunOutcome.AwaitingGate or RunOutcome.Approved)
+                {
+                    commit = CommitRecord("summary.md", text);
+                }
+                else if (State.Outcome != RunOutcome.Rejected)
+                {
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
+                }
+
+                Append(new SummaryRecorded { Commit = commit });
+            }
+
+            var events = _store.ReadAll();
+            if (State.Finished && !State.OutcomeRecorded && State.Outcome is RunOutcome.Approved or RunOutcome.Rejected)
+            {
+                var text = OutcomeWriter.Write(events);
+                string? commit = null;
+                if (State.Outcome == RunOutcome.Approved)
+                {
+                    commit = CommitRecord("outcome.md", text);
+                }
+                else
+                {
+                    // A rejected branch is not merged, so its records are left here for the human to commit.
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events));
+                    File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
+                }
+
+                Append(new OutcomeRecorded { Commit = commit });
+            }
+        }
+
+        private string CommitRecord(string fileName, string text)
+        {
+            var relative = RecordPath(runId, fileName);
+            var branch = State.RunBranch!;
+            var head = Git.ResolveBranch(branch);
+
+            // Cut off between this commit and its event: the record is already on the branch.
+            if (head != State.Head && Git.IsSalonChildOf(head, State.Head!) && Git.FileExistsAt(head, relative))
+            {
+                return head;
+            }
+
+            RequireBranchAtHead();
+
+            var worktree = Git.AddWorktree(Path.Combine(WorktreeRoot, $"record-{Guid.NewGuid():N}"[..15]), head);
+            try
+            {
+                var full = Path.Combine(worktree.Path, relative);
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllText(full, text);
+                var commit = Engine.Git.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of run {runId}");
+                Git.AdvanceBranch(branch, commit, head);
+                return commit;
+            }
+            finally
+            {
+                Git.RemoveWorktree(worktree.Path);
+            }
         }
 
         private static void RemoveIfEmpty(string directory)

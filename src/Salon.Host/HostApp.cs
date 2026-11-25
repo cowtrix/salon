@@ -1,0 +1,92 @@
+using System.Net;
+using Microsoft.AspNetCore.HostFiltering;
+using Salon.Engine;
+using Salon.Host.Components;
+using Salon.UI;
+
+namespace Salon.Host;
+
+public static class HostApp
+{
+    public const int DefaultPort = 5140;
+
+    private static readonly string[] LocalNames = ["localhost", "127.0.0.1"];
+
+    public static Task<int> Main(string[] args) =>
+        RunAsync(Directory.GetCurrentDirectory(), args is [var port] && int.TryParse(port, out var number) ? number : DefaultPort, Console.Out);
+
+    /// <summary>Serves the runs of the repository at <paramref name="repositoryPath"/> until the process is told to stop.</summary>
+    public static async Task<int> RunAsync(string repositoryPath, int port, TextWriter output, CancellationToken cancellationToken = default)
+    {
+        await using var app = Build(repositoryPath, port);
+        await app.StartAsync(cancellationToken);
+        if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
+        {
+            var found = string.Join(", ", app.Urls);
+            await app.StopAsync(CancellationToken.None);
+            throw new InvalidOperationException($"Refusing to serve: the server was listening on {found}, and it may listen only on this machine.");
+        }
+
+        output.WriteLine($"watching {app.Services.GetRequiredService<IRunFeed>().Repository}");
+        output.WriteLine($"listening on {app.Urls.First()}");
+        await app.WaitForShutdownAsync(cancellationToken);
+        return 0;
+    }
+
+    /// <summary>The app, with the runs already read once. Port 0 takes any free port.</summary>
+    public static WebApplication Build(string repositoryPath, int port)
+    {
+        var archive = new RunArchive(repositoryPath);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(HostApp).Assembly.GetName().Name,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.WebHost.UseStaticWebAssets();
+
+        // Settings files and environment variables could add a listener on another address, so none are read.
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AllowedHosts"] = string.Join(';', LocalNames),
+            [WebHostDefaults.ServerUrlsKey] = "",
+            [WebHostDefaults.PreferHostingUrlsKey] = "false",
+        });
+        builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, "");
+        builder.WebHost.UseSetting(WebHostDefaults.PreferHostingUrlsKey, "false");
+        builder.Services.Configure<HostFilteringOptions>(options => options.AllowEmptyHosts = false);
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, port));
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+
+        builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+        builder.Services.AddSingleton(archive);
+        builder.Services.AddSingleton<FolderRunFeed>();
+        builder.Services.AddSingleton<IRunFeed>(services => services.GetRequiredService<FolderRunFeed>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<FolderRunFeed>());
+
+        var app = builder.Build();
+        app.Use(RefuseOtherOrigins);
+        app.UseStatusCodePagesWithReExecute("/not-found");
+        app.UseAntiforgery();
+        app.MapStaticAssets();
+        app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode()
+            .AddAdditionalAssemblies(typeof(IRunFeed).Assembly);
+
+        app.Services.GetRequiredService<FolderRunFeed>().Refresh();
+        return app;
+    }
+
+    /// <summary>Only this server's own pages may send it requests: an origin must be the address the request came to.</summary>
+    private static Task RefuseOtherOrigins(HttpContext context, RequestDelegate next)
+    {
+        var origin = context.Request.Headers.Origin.ToString();
+        if (origin.Length > 0 && !string.Equals(origin, $"http://{context.Request.Host.Value}", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+
+        return next(context);
+    }
+}

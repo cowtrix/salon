@@ -25,7 +25,10 @@ agent-council-spec.md    the original spec. A source of ideas, superseded by des
 dotnet build                 warnings are errors
 dotnet test                  engine tests create throwaway git repositories under the temp directory
 dotnet run --project src/Salon.Cli -- validate direct
+dotnet run --project src/Salon.Cli -- serve    the runs of this repository at http://127.0.0.1:5140, read-only
 ```
+
+A running `salon serve` holds the build output open: stop it before building.
 
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
 

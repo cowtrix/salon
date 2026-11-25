@@ -38,7 +38,8 @@ public class ResumeTests
         var actualState = RunState.Fold(repo.Events("run"));
         Assert.Equal(expected.Outcome, resumed.Outcome);
         Assert.Equal(RunOutcome.AwaitingGate, resumed.Outcome);
-        Assert.Equal(reference.Tree(expected.RunBranch), repo.Tree(resumed.RunBranch));
+        // The last commit on each branch is the summary, which carries its own run's timestamps.
+        Assert.Equal(reference.Tree($"{expected.RunBranch}~1"), repo.Tree($"{resumed.RunBranch}~1"));
         Assert.Equal(expectedState.FinishedAttempts, actualState.FinishedAttempts);
         Assert.Equal(expectedState.LoopCounts, actualState.LoopCounts);
         Assert.Equal(attempt, provider.Requests.First(r => r.StepId == step || step == "check").Attempt);
@@ -57,7 +58,7 @@ public class ResumeTests
 
         await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("run");
 
-        Assert.Equal("1", repo.Git("rev-list", "--count", "main..salon/run"));
+        Assert.Equal(["salon: summary of run run", "salon: implement (attempt 1)"], repo.Git("log", "--format=%s", "main..salon/run").Split('\n'));
         Assert.NotEqual(repo.Git("rev-parse", "main"), orphan);
     }
 

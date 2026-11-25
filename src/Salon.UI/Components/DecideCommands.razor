@@ -1,0 +1,10 @@
+<div class="commands">
+    <span class="muted">Decide in a terminal in the repository:</span>
+    <code>salon decide @RunId approve</code>
+    <code>salon decide @RunId reject --reason "&lt;why&gt;"</code>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string RunId { get; set; } = "";
+}

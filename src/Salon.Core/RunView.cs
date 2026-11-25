@@ -1,0 +1,308 @@
+namespace Salon.Core;
+
+public enum StepStatus
+{
+    Waiting,
+    Running,
+    AwaitingDecision,
+    Passed,
+    Failed,
+    Escalated,
+}
+
+/// <summary>One thing an agent said or did. Kind is "text" or "toolCall".</summary>
+public sealed record TranscriptItem(DateTimeOffset At, string Kind, string Text);
+
+public sealed record GateDecision(bool Approved, string By, string Reason, DateTimeOffset At);
+
+/// <summary>One attempt at a step, or for a gate, one time it was opened.</summary>
+public sealed record AttemptView
+{
+    public required int Number { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public DateTimeOffset? FinishedAt { get; init; }
+
+    /// <summary>Null until the attempt finishes.</summary>
+    public bool? Succeeded { get; init; }
+
+    /// <summary>True when the step was started again before this attempt finished.</summary>
+    public bool Interrupted { get; init; }
+
+    public string Result { get; init; } = "";
+    public string? Commit { get; init; }
+    public string? Model { get; init; }
+    public long InputTokens { get; init; }
+    public long OutputTokens { get; init; }
+    public IReadOnlyList<TranscriptItem> Transcript { get; init; } = [];
+    public IReadOnlyList<string> Files { get; init; } = [];
+    public IReadOnlyList<CheckResult> Checks { get; init; } = [];
+    public IReadOnlyList<string> ScopeViolations { get; init; } = [];
+    public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
+    public GateDecision? Decision { get; init; }
+
+    public long Tokens => InputTokens + OutputTokens;
+}
+
+public sealed record StepView
+{
+    public required Step Step { get; init; }
+    public StepStatus Status { get; init; }
+
+    /// <summary>The concrete model the step's role level maps to in this run, when it runs on a provider.</summary>
+    public string? Model { get; init; }
+
+    public IReadOnlyList<AttemptView> Attempts { get; init; } = [];
+
+    /// <summary>Added without an overflow check: a log may claim any number, and a page must not fail on one.</summary>
+    public long InputTokens => Attempts.Aggregate(0L, (total, a) => total + a.InputTokens);
+
+    public long OutputTokens => Attempts.Aggregate(0L, (total, a) => total + a.OutputTokens);
+
+    public long Tokens => InputTokens + OutputTokens;
+}
+
+public sealed record LoopView(string From, string BackTo, int Limit, int Count);
+
+public sealed record BudgetStop(long Used, long Budget);
+
+/// <summary>What a person watching a run is shown, built from its workflow and its events alone.</summary>
+public sealed record RunView
+{
+    public required string RunId { get; init; }
+    public string WorkflowId { get; init; } = "";
+    public string Task { get; init; } = "";
+    public string? RunBranch { get; init; }
+    public string? BaseCommit { get; init; }
+    public string? Head { get; init; }
+
+    /// <summary>The run branch head before salon added its own records: the end of the work itself.</summary>
+    public string? WorkHead { get; init; }
+
+    public RunOutcome Outcome { get; init; }
+    public bool Finished { get; init; }
+    public long Budget { get; init; }
+    public long TokensUsed { get; init; }
+    public DateTimeOffset? StartedAt { get; init; }
+    public DateTimeOffset? LastEventAt { get; init; }
+    public int EventCount { get; init; }
+    public string? CurrentStep { get; init; }
+    public IReadOnlyList<StepView> Steps { get; init; } = [];
+    public IReadOnlyList<LoopView> Loops { get; init; } = [];
+    public string? EscalatedStep { get; init; }
+    public string? EscalationReason { get; init; }
+    public BudgetStop? BudgetStop { get; init; }
+    public bool SummaryRecorded { get; init; }
+
+    /// <summary>The run-branch commit holding the summary; null when it is in the run folder or not written.</summary>
+    public string? SummaryCommit { get; init; }
+
+    public bool OutcomeRecorded { get; init; }
+    public string? OutcomeCommit { get; init; }
+
+    /// <summary>Tokens per concrete model name.</summary>
+    public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
+
+    /// <summary>Set by the reader when the log could not be read to its end.</summary>
+    public string? Problem { get; init; }
+
+    public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
+
+    public static RunView Build(string runId, Workflow workflow, IReadOnlyList<RunEvent> events)
+    {
+        var state = RunState.Fold(events);
+        var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
+        var byId = new Dictionary<string, StepBuilder>();
+        foreach (var each in steps)
+        {
+            byId.TryAdd(each.Step.Id, each);
+        }
+
+        var tokensByModel = new Dictionary<string, long>();
+        string? escalatedStep = null, escalationReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
+        BudgetStop? budgetStop = null;
+
+        StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
+
+        foreach (var e in events)
+        {
+            switch (e)
+            {
+                case RunStarted x:
+                    workHead = x.BaseCommit;
+                    break;
+                case StepStarted x when Find(x.StepId) is { } step:
+                    workHead = x.BaseCommit;
+                    step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, Model = x.Model });
+                    step.Status = StepStatus.Running;
+                    break;
+                case AgentOutput x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.Transcript.Add(new TranscriptItem(x.At, x.Kind, x.Text));
+                    break;
+                case FileChanged x when Find(x.StepId)?.Latest is { } attempt:
+                    if (!attempt.Files.Contains(x.Path))
+                    {
+                        attempt.Files.Add(x.Path);
+                    }
+
+                    break;
+                case UsageReported x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.InputTokens += x.InputTokens;
+                    attempt.OutputTokens += x.OutputTokens;
+                    var model = attempt.Model ?? "";
+                    tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + x.InputTokens + x.OutputTokens;
+                    break;
+                case SessionCompressed x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.Compressions.Add(x);
+                    break;
+                case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.ScopeViolations.AddRange(x.Paths);
+                    break;
+                case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.Checks.Add(x);
+                    break;
+                case StepFinished x when Find(x.StepId) is { Latest: { } attempt } step:
+                    attempt.FinishedAt = x.At;
+                    attempt.Succeeded = x.Succeeded;
+                    attempt.Result = x.Result;
+                    attempt.Commit = x.Commit;
+                    workHead = x.Commit ?? workHead;
+                    step.Status = x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
+                    break;
+                case GateOpened x when Find(x.StepId) is { } step:
+                    step.Start(new AttemptBuilder { Number = step.Attempts.Count + 1, StartedAt = x.At });
+                    step.Status = StepStatus.AwaitingDecision;
+                    break;
+                case GateDecided x when Find(x.StepId) is { Latest: { } attempt } step:
+                    attempt.FinishedAt = x.At;
+                    attempt.Succeeded = x.Approved;
+                    attempt.Decision = new GateDecision(x.Approved, x.By, x.Reason, x.At);
+                    step.Status = x.Approved ? StepStatus.Passed : StepStatus.Failed;
+                    break;
+                case LoopIteration x:
+                    var from = steps.FindIndex(s => s.Step.Id == x.From);
+                    for (var i = Math.Max(0, steps.FindIndex(s => s.Step.Id == x.BackTo)); i <= from; i++)
+                    {
+                        steps[i].Status = StepStatus.Waiting;
+                    }
+
+                    break;
+                case Escalated x:
+                    escalatedStep = x.StepId;
+                    escalationReason = x.Reason;
+                    if (Find(x.StepId) is { } escalated)
+                    {
+                        escalated.Status = StepStatus.Escalated;
+                    }
+
+                    break;
+                case BudgetExceeded x:
+                    budgetStop = new BudgetStop(x.Used, x.Budget);
+                    break;
+                case SummaryRecorded x:
+                    summaryCommit = x.Commit;
+                    break;
+                case OutcomeRecorded x:
+                    outcomeCommit = x.Commit;
+                    break;
+            }
+        }
+
+        return new RunView
+        {
+            RunId = runId,
+            WorkflowId = state.WorkflowId ?? workflow.Id,
+            Task = state.Task,
+            RunBranch = state.RunBranch,
+            BaseCommit = state.BaseCommit,
+            Head = state.Head,
+            WorkHead = workHead,
+            Outcome = state.Outcome,
+            Finished = state.Finished,
+            Budget = state.Budget,
+            TokensUsed = state.TokensUsed,
+            StartedAt = events.Count > 0 ? events[0].At : null,
+            LastEventAt = events.Count > 0 ? events[^1].At : null,
+            EventCount = events.Count,
+            CurrentStep = state.CurrentStep,
+            Steps = [.. steps.Select(s => s.Build(state))],
+            Loops = [.. workflow.Loops.Select(l => new LoopView(l.From, l.BackTo, l.Limit, state.LoopCounts.GetValueOrDefault(l.From)))],
+            EscalatedStep = escalatedStep,
+            EscalationReason = escalationReason,
+            BudgetStop = budgetStop,
+            SummaryRecorded = state.SummaryRecorded,
+            SummaryCommit = summaryCommit,
+            OutcomeRecorded = state.OutcomeRecorded,
+            OutcomeCommit = outcomeCommit,
+            TokensByModel = tokensByModel,
+        };
+    }
+
+    private sealed class AttemptBuilder
+    {
+        public int Number;
+        public DateTimeOffset StartedAt;
+        public DateTimeOffset? FinishedAt;
+        public bool? Succeeded;
+        public bool Interrupted;
+        public string Result = "";
+        public string? Commit;
+        public string? Model;
+        public long InputTokens;
+        public long OutputTokens;
+        public GateDecision? Decision;
+        public readonly List<TranscriptItem> Transcript = [];
+        public readonly List<string> Files = [];
+        public readonly List<CheckResult> Checks = [];
+        public readonly List<string> ScopeViolations = [];
+        public readonly List<SessionCompressed> Compressions = [];
+
+        public AttemptView Build() => new()
+        {
+            Number = Number,
+            StartedAt = StartedAt,
+            FinishedAt = FinishedAt,
+            Succeeded = Succeeded,
+            Interrupted = Interrupted,
+            Result = Result,
+            Commit = Commit,
+            Model = Model,
+            InputTokens = InputTokens,
+            OutputTokens = OutputTokens,
+            Decision = Decision,
+            Transcript = Transcript,
+            Files = Files,
+            Checks = Checks,
+            ScopeViolations = ScopeViolations,
+            Compressions = Compressions,
+        };
+    }
+
+    private sealed class StepBuilder(Step step)
+    {
+        public Step Step { get; } = step;
+
+        public StepStatus Status { get; set; }
+
+        public List<AttemptBuilder> Attempts { get; } = [];
+
+        public AttemptBuilder? Latest => Attempts.Count > 0 ? Attempts[^1] : null;
+
+        public void Start(AttemptBuilder attempt)
+        {
+            if (Latest is { FinishedAt: null } unfinished)
+            {
+                unfinished.Interrupted = true;
+            }
+
+            Attempts.Add(attempt);
+        }
+
+        public StepView Build(RunState state) => new()
+        {
+            Step = Step,
+            Status = Status,
+            Model = Step.RunsOnProvider ? state.Models.GetValueOrDefault(Step.Model) : null,
+            Attempts = [.. Attempts.Select(a => a.Build())],
+        };
+    }
+}

@@ -1,0 +1,71 @@
+@inject IRunFeed Feed
+
+<section class="panel" aria-labelledby="change-heading">
+    <header class="panel-head">
+        <h2 id="change-heading">Change</h2>
+        <span class="muted"><code>@Format.Commit(Base)</code> to <code>@Format.Commit(Head)</code></span>
+    </header>
+
+    @if (_loading)
+    {
+        <p class="muted">Reading the change…</p>
+    }
+    else if (_text is null)
+    {
+        <p class="muted">The change cannot be read. The run branch or its commits may have been deleted.</p>
+    }
+    else if (_text.Length == 0)
+    {
+        <p class="muted">No change yet: the run branch is where it started.</p>
+    }
+    else
+    {
+        <pre class="diff">@foreach (var line in _text.Split('\n'))
+            {
+                <span class="@Css(line)">@(line.Length == 0 ? " " : line)</span>
+            }</pre>
+    }
+</section>
+
+@code {
+    private string? _loaded;
+    private string? _text;
+    private bool _loading = true;
+
+    [Parameter, EditorRequired]
+    public string RunId { get; set; } = "";
+
+    [Parameter]
+    public string? Base { get; set; }
+
+    [Parameter]
+    public string? Head { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = $"{RunId} {Base} {Head}";
+        if (wanted == _loaded)
+        {
+            return;
+        }
+
+        _loaded = wanted;
+        _loading = _text is null;
+        var text = await Feed.ChangeAsync(RunId);
+        if (_loaded == wanted)
+        {
+            _text = text;
+            _loading = false;
+        }
+    }
+
+    private static string Css(string line) => line switch
+    {
+        _ when line.StartsWith("+++", StringComparison.Ordinal) || line.StartsWith("---", StringComparison.Ordinal) => "file",
+        _ when line.StartsWith("diff ", StringComparison.Ordinal) => "file start",
+        _ when line.StartsWith("@@", StringComparison.Ordinal) => "hunk",
+        _ when line.StartsWith('+') => "add",
+        _ when line.StartsWith('-') => "del",
+        _ => "",
+    };
+}

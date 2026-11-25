@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Salon.Host\Salon.Host.csproj" />
+    <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
+    <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Salon.Engine.Tests\TestRepo.cs" Link="TestRepo.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<span class="badge @Kind"><span class="dot" aria-hidden="true"></span>@Text</span>
+
+@code {
+    /// <summary>One of waiting, running, awaiting, passed, failed, escalated.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "waiting";
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

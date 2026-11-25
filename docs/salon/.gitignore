@@ -1,3 +1,4 @@
 runs/*/*
 !runs/*/summary.md
+!runs/*/outcome.md
 boards/

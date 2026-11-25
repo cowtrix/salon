@@ -60,9 +60,9 @@ public class SummaryTests
 
         var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions());
 
-        var written = File.ReadAllText(Path.Combine(result.RunDirectory, "summary.md"));
-        Assert.Equal(SummaryWriter.Write(repo.Events(result.RunId)), written);
-        Assert.Contains("outcome: AwaitingGate", written);
+        var written = repo.Show(result.RunBranch, Driver.RecordPath(result.RunId, "summary.md"));
+        Assert.Equal(SummaryWriter.Write(repo.Events(result.RunId)).Trim(), written);
+        Assert.Contains("stopped: gate", written);
     }
 }
 
@@ -121,6 +121,7 @@ public class CliTests
 
         Assert.Equal(0, Salon(repo, "validate", "direct").ExitCode);
         Assert.Equal(0, Salon(repo, "validate", "reviewed").ExitCode);
+        Assert.Equal("valid", Salon(repo, "validate", "light").Output.Trim());
     }
 
     [Fact]
@@ -242,7 +243,7 @@ public class CliTests
     }
 
     [Fact]
-    public void Only_the_summary_of_a_run_is_visible_to_git()
+    public void A_run_waiting_at_its_gate_leaves_nothing_visible_to_git()
     {
         using var repo = new TestRepo();
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "salon.gitignore"), Path.Combine(repo.Root, "docs", "salon", ".gitignore"));
@@ -255,7 +256,182 @@ public class CliTests
         var directory = Path.Combine(repo.RunsDirectory, runId);
         Assert.True(File.Exists(Path.Combine(directory, "workflow.json")));
         Assert.True(File.Exists(Path.Combine(directory, "events.jsonl")));
-        Assert.True(File.Exists(Path.Combine(directory, "summary.md")));
-        Assert.Equal([$"?? docs/salon/runs/{runId}/summary.md"], repo.Status());
+        Assert.False(File.Exists(Path.Combine(directory, "summary.md")));
+        Assert.Empty(repo.Status());
+        Assert.Contains($"summary git show salon/{runId}:docs/salon/runs/{runId}/summary.md", run.Output);
+    }
+
+    [Fact]
+    public void A_task_given_on_the_command_line_is_recorded_and_quoted_in_the_summary()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Passing));
+
+        var run = Salon(repo, "run", "direct", "--provider", "fake", "--script", script, "--task", "Add the greeting.");
+        var runId = RunIdFrom(run.Output);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("Add the greeting.", repo.Events(runId).OfType<RunStarted>().Single().Task);
+        Assert.Contains("> Add the greeting.", repo.Show($"salon/{runId}", Driver.RecordPath(runId, "summary.md")));
+    }
+
+    [Fact]
+    public void A_task_can_be_read_from_a_file()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Passing));
+        var task = Path.Combine(repo.Root, ".git", "task.md");
+        File.WriteAllText(task, "Add the greeting.\n\nKeep it short.\n");
+
+        var run = Salon(repo, "run", "direct", "--provider", "fake", "--script", script, "--task-file", task);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("Add the greeting.\n\nKeep it short.", repo.Events(RunIdFrom(run.Output)).OfType<RunStarted>().Single().Task);
+    }
+
+    [Fact]
+    public void Giving_the_task_twice_is_refused()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Passing));
+
+        var run = Salon(repo, "run", "direct", "--provider", "fake", "--script", script, "--task", "a", "--task-file", script);
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("not both", run.Output);
+        Assert.Empty(repo.SalonBranches());
+    }
+
+    [Fact]
+    public void Only_the_fake_provider_runs_without_a_task()
+    {
+        using var repo = new TestRepo();
+
+        var run = Salon(repo, "run", "direct", "--provider", "claude-code");
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("needs a task", run.Output);
+        Assert.Empty(repo.SalonBranches());
+    }
+
+    private static string StubPath()
+    {
+        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        var tests = output.Parent!.Parent!.Parent!.Parent!.FullName;
+        var name = OperatingSystem.IsWindows() ? "stub-claude.exe" : "stub-claude";
+        return Path.Combine(tests, "StubClaude", "bin", output.Parent.Name, output.Name, name);
+    }
+
+    /// <summary>The stub chooses what to do from a marker in the prompt, so the marker goes in a step's role.</summary>
+    private static string WriteWorkflow(TestRepo repo, string template, string stepId, string marker)
+    {
+        var workflow = Templates.Load(template);
+        workflow = workflow with
+        {
+            Steps = [.. workflow.Steps.Select(s => s.Id == stepId ? s with { Role = $"{s.Role}\n[stub:{marker}]" } : s)],
+        };
+        var path = Path.Combine(repo.Root, ".git", "workflow.json");
+        File.WriteAllText(path, SalonJson.Serialize(workflow));
+        return path;
+    }
+
+    [Fact]
+    public void The_claude_code_provider_takes_a_reviewed_run_through_a_failed_review_and_a_retry_to_the_gate()
+    {
+        using var repo = new TestRepo();
+        var workflow = WriteWorkflow(repo, "reviewed", "review", "review");
+
+        var run = Salon(repo, "run", workflow, "--provider", "claude-code", "--claude-path", StubPath(), "--task", "Make it pass.");
+        var runId = RunIdFrom(run.Output);
+        var events = repo.Events(runId);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("AwaitingGate", run.Output);
+        Assert.Equal(
+            [("implement", 1, true), ("check", 1, true), ("review", 1, false), ("implement", 2, true), ("check", 2, true), ("review", 2, true)],
+            events.OfType<StepFinished>().Select(f => (f.StepId, f.Attempt, f.Succeeded)));
+        Assert.Equal("- src/ok.txt must say v2", events.OfType<StepFinished>().First(f => f.StepId == "review").Result);
+        Assert.Equal("review", Assert.Single(events.OfType<LoopIteration>()).From);
+        Assert.Equal("pass v2", repo.Show($"salon/{runId}", "src/ok.txt"));
+        Assert.Equal(4 * 65, events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens));
+        Assert.Empty(repo.Events(runId).OfType<ScopeViolation>());
+    }
+
+    [Fact]
+    public void Resume_and_decide_rebuild_the_claude_code_provider_from_the_run()
+    {
+        using var repo = new TestRepo();
+        var workflow = WriteWorkflow(repo, "reviewed", "review", "review");
+
+        var run = Salon(repo, "run", workflow, "--provider", "claude-code", "--claude-path", StubPath(), "--task", "Make it pass.");
+        var runId = RunIdFrom(run.Output);
+        var info = Driver.ReadRunInfo(repo.Root, runId);
+        var resume = Salon(repo, "resume", runId);
+        var decide = Salon(repo, "decide", runId, "approve");
+
+        Assert.Equal("claude-code", info.ProviderName);
+        Assert.Equal(StubPath(), info.ProviderOptions["claude-path"]);
+        Assert.Equal(0, resume.ExitCode);
+        Assert.Contains("AwaitingGate", resume.Output);
+        Assert.Equal(0, decide.ExitCode);
+        Assert.Contains("Approved", decide.Output);
+    }
+
+    [Fact]
+    public void A_step_that_ends_without_a_usable_result_commits_nothing()
+    {
+        using var repo = new TestRepo();
+        var workflow = WriteWorkflow(repo, "direct", "implement", "writethenstop");
+
+        var run = Salon(repo, "run", workflow, "--provider", "claude-code", "--claude-path", StubPath(), "--task", "Make it pass.");
+        var runId = RunIdFrom(run.Output);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Equal("claude ended without a result (exit code 0).", repo.Events(runId).OfType<StepFinished>().Single().Result);
+        Assert.Equal("0", repo.Git("rev-list", "--count", $"main..salon/{runId}"));
+    }
+
+    [Fact]
+    public void A_claude_executable_that_does_not_exist_fails_the_step_and_says_why()
+    {
+        using var repo = new TestRepo();
+
+        var run = Salon(repo, "run", "direct", "--provider", "claude-code", "--claude-path", Path.Combine(repo.Root, "no-such-claude"), "--task", "x");
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("the provider failed", repo.Events(RunIdFrom(run.Output)).OfType<StepFinished>().Single().Result);
+    }
+
+    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
+    [Fact]
+    public void A_real_agent_takes_a_reviewed_run_from_a_failing_check_to_the_gate()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))
+        {
+            return;
+        }
+
+        var check = OperatingSystem.IsWindows() ? "findstr /c:hello src\\greeting.txt" : "grep -q hello src/greeting.txt";
+        using var repo = new TestRepo(new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "claude-haiku-5-5", ["verifier"] = "claude-sonnet-5-5" },
+            Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = check },
+            StepTimeoutMinutes = 10,
+        });
+        repo.Write("src/greeting.txt", "goodbye\n");
+        repo.Commit("a greeting the test check rejects");
+        Assert.NotEqual(0, repo.TryGit("grep", "--quiet", "hello", "--", "src/greeting.txt").ExitCode);
+
+        var run = Salon(repo, "run", "reviewed", "--provider", "claude-code", "--task",
+            "The test check passes only when src/greeting.txt contains the word hello. Make the test pass.");
+        var runId = RunIdFrom(run.Output);
+        var events = repo.Events(runId);
+
+        Assert.True(run.ExitCode == 0, run.Output + string.Join("\n", events.OfType<StepFinished>().Select(f => $"{f.StepId} {f.Attempt} {f.Succeeded}: {f.Result}")));
+        Assert.Contains("AwaitingGate", run.Output);
+        Assert.Contains("hello", repo.Show($"salon/{runId}", "src/greeting.txt"));
+        Assert.Equal(0, events.OfType<CheckResult>().Last(c => c.Name == "test").ExitCode);
+        Assert.True(events.OfType<StepFinished>().Last(f => f.StepId == "review").Succeeded);
+        Assert.True(events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens) > 0);
     }
 }

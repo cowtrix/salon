@@ -1,0 +1,77 @@
+@inject IRunFeed Feed
+
+<section class="panel" aria-labelledby="summary-heading">
+    <header class="panel-head">
+        <h2 id="summary-heading">Summary</h2>
+        @if (Run.SummaryRecorded)
+        {
+            <span class="muted">@Where(Run.SummaryCommit)</span>
+        }
+    </header>
+    @if (_loading)
+    {
+        <p class="muted">Reading the records…</p>
+    }
+    else if (_summary is not null)
+    {
+        <pre class="record">@_summary</pre>
+    }
+    else
+    {
+        <p class="muted">No summary yet. It is written when the run reaches its final gate, or ends before it.</p>
+    }
+</section>
+
+<section class="panel" aria-labelledby="outcome-heading">
+    <header class="panel-head">
+        <h2 id="outcome-heading">Outcome</h2>
+        @if (Run.OutcomeRecorded)
+        {
+            <span class="muted">@Where(Run.OutcomeCommit)</span>
+        }
+    </header>
+    @if (_loading)
+    {
+        <p class="muted">Reading the records…</p>
+    }
+    else if (_outcome is not null)
+    {
+        <pre class="record">@_outcome</pre>
+    }
+    else
+    {
+        <p class="muted">No outcome yet. It is written when a person approves or rejects the run.</p>
+    }
+</section>
+
+@code {
+    private string? _loaded;
+    private string? _summary;
+    private string? _outcome;
+    private bool _loading = true;
+
+    [Parameter, EditorRequired]
+    public RunView Run { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = $"{Run.RunId} {Run.SummaryRecorded} {Run.OutcomeRecorded} {Run.Head}";
+        if (wanted == _loaded)
+        {
+            return;
+        }
+
+        _loaded = wanted;
+        var summary = await Feed.RecordAsync(Run.RunId, IRunFeed.Summary);
+        var outcome = await Feed.RecordAsync(Run.RunId, IRunFeed.Outcome);
+        if (_loaded == wanted)
+        {
+            _summary = summary;
+            _outcome = outcome;
+            _loading = false;
+        }
+    }
+
+    private static string Where(string? commit) =>
+        commit is null ? "in the run folder, not committed" : $"committed on the run branch at {Format.Commit(commit)}";
+}

@@ -4,6 +4,9 @@ public sealed record SalonConfig
 {
     public const string RelativePath = "docs/salon/salon.json";
 
+    /// <summary>One week.</summary>
+    public const int LongestStepTimeoutMinutes = 10_080;
+
     public int SchemaVersion { get; init; } = 1;
 
     /// <summary>Role level to concrete model name.</summary>
@@ -14,6 +17,15 @@ public sealed record SalonConfig
 
     /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/>; cannot remove from it.</summary>
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
+
+    /// <summary>Repository paths whose text is placed in every prompt. A file that does not exist is skipped.</summary>
+    public IReadOnlyList<string> ContextFiles { get; init; } = ["CLAUDE.md"];
+
+    /// <summary>Session size in tokens at which a provider is asked to compress. Null leaves it to the provider.</summary>
+    public long? CompressAt { get; init; }
+
+    /// <summary>A provider step still running after this long is stopped and fails.</summary>
+    public int StepTimeoutMinutes { get; init; } = 30;
 
     /// <summary>Total tokens, input plus output, per run. Zero means no limit.</summary>
     public long Budget { get; init; }
@@ -27,6 +39,7 @@ public static class Policy
         "docs/salon/workflows/**",
         "docs/salon/roles/**",
         "docs/salon/runs/**",
+        ".claude/**",
     ];
 
     public static IReadOnlyList<string> ProtectedPaths(SalonConfig? config) =>

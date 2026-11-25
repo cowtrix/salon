@@ -55,7 +55,7 @@ public class TemplateTests
     [Fact]
     public void Template_names_are_the_embedded_resources()
     {
-        Assert.Equal(["direct", "reviewed"], Templates.Names);
+        Assert.Equal(["direct", "light", "reviewed"], Templates.Names);
         Assert.Throws<ArgumentException>(() => Templates.Load("missing"));
     }
 }

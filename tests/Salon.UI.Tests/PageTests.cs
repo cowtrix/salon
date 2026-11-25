@@ -1,0 +1,601 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Components;
+using Salon.UI.Pages;
+
+namespace Salon.UI.Tests;
+
+public class RunsPageTests : BunitContext
+{
+    private readonly FakeFeed _feed = new();
+
+    public RunsPageTests() => Services.AddSingleton<IRunFeed>(_feed);
+
+    [Fact]
+    public void With_no_runs_it_says_how_to_start_one()
+    {
+        var page = Render<RunsPage>();
+
+        Assert.Contains("No runs in this repository yet.", page.Markup);
+        Assert.Contains("salon run reviewed --provider claude-code --task", page.Find(".empty code").TextContent);
+        Assert.Empty(page.FindAll("table"));
+        Assert.Empty(page.FindAll(".inbox"));
+    }
+
+    [Fact]
+    public void Runs_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you()
+    {
+        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
+
+        var page = Render<RunsPage>();
+        var items = page.FindAll(".inbox-item");
+
+        Assert.Equal(["20261125-0900-reviewed", "20261125-0600-reviewed", "20261125-0500-reviewed"], items.Select(i => i.QuerySelector("a")!.TextContent));
+        Assert.Equal("runs/20261125-0900-reviewed", items[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal(
+            ["salon decide 20261125-0900-reviewed approve", "salon decide 20261125-0900-reviewed reject --reason \"<why>\""],
+            items[0].QuerySelectorAll("code").Select(c => c.TextContent));
+        Assert.Contains("Gate approve", items[0].TextContent);
+        Assert.Contains("Add a greeting", items[0].TextContent);
+        Assert.Contains("At step check: Step 'check' failed and its loop limit is used up.", items[1].TextContent);
+        Assert.Empty(items[1].QuerySelectorAll("code"));
+        Assert.Contains("Used 575 of 500 tokens.", items[2].TextContent);
+    }
+
+    [Fact]
+    public void Every_run_is_listed_with_its_state_step_tokens_and_times()
+    {
+        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
+
+        var page = Render<RunsPage>();
+
+        Assert.Equal(
+            ["Run", "Workflow", "Task", "State", "Step", "Tokens", "Started", "Last event"],
+            page.FindAll("table.runs th").Select(h => h.TextContent));
+        var rows = page.FindAll("table.runs tbody tr").Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray()).ToList();
+        Assert.Equal(6, rows.Count);
+        Assert.Equal(["20261125-0900-reviewed", "reviewed", "Add a greeting", "Waiting on you", "approve"], rows[0][..5]);
+        Assert.Matches(@"^800\s+of 1,000$", rows[0][5]);
+        Assert.Equal(Samples.Start.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0][6]);
+        Assert.Equal(Samples.Start.AddSeconds(280).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0][7]);
+        Assert.Equal(["Fix the importer", "Running", "implement", "0"], rows[1][2..6]);
+        Assert.Equal(["Approved", "–"], rows[2][3..5]);
+        Assert.Equal("Rejected", rows[3][3]);
+        Assert.Equal("Escalated", rows[4][3]);
+        Assert.Equal("Over budget", rows[5][3]);
+        Assert.Equal("runs/20261125-0930-reviewed", page.FindAll("table.runs tbody a")[1].GetAttribute("href"));
+    }
+
+    [Fact]
+    public void A_run_whose_log_cannot_be_read_is_marked()
+    {
+        _feed.With(Samples.Running() with { Problem = "line 4 cannot be read" });
+
+        var page = Render<RunsPage>();
+
+        Assert.Equal("line 4 cannot be read", page.Find(".problem").GetAttribute("title"));
+    }
+
+    [Fact]
+    public async Task A_change_in_the_feed_shows_without_a_reload_and_a_disposed_page_stops_listening()
+    {
+        _feed.With(Samples.Running());
+        var page = Render<RunsPage>();
+        Assert.Empty(page.FindAll(".inbox-item"));
+        Assert.Equal(1, _feed.Listeners);
+
+        _feed.Publish(Samples.AtGate("20261125-0930-reviewed"));
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".inbox-item")));
+        Assert.Contains("Waiting on you", page.Find("table.runs tbody tr").TextContent);
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+
+    [Fact]
+    public void A_task_is_text_whatever_it_contains()
+    {
+        _feed.With(Samples.AtGate(task: $"Greet {Samples.Markup}"));
+
+        var page = Render<RunsPage>();
+
+        Assert.Empty(page.FindAll("script"));
+        Assert.Empty(page.FindAll("b"));
+        Assert.Contains($"Greet {Samples.Markup}", page.Find(".inbox-item .task").TextContent);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", page.Markup);
+    }
+}
+
+public class RunPageTests : BunitContext
+{
+    private readonly FakeFeed _feed = new();
+
+    public RunPageTests() => Services.AddSingleton<IRunFeed>(_feed);
+
+    private IRenderedComponent<RunPage> Open(RunView run)
+    {
+        _feed.With(run);
+        return Render<RunPage>(parameters => parameters.Add(p => p.RunId, run.RunId));
+    }
+
+    private static void Tab(IRenderedComponent<RunPage> page, string label) =>
+        page.FindAll(".tabs:not(.small) button").Single(b => b.TextContent == label).Click();
+
+    [Fact]
+    public void An_unknown_run_says_so_and_links_back()
+    {
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "no-such-run"));
+
+        Assert.Equal("Run not found", page.Find("h1").TextContent);
+        Assert.Contains("no-such-run", page.Find("code").TextContent);
+        Assert.Equal("", page.Find("p a").GetAttribute("href"));
+        Assert.Empty(page.FindAll("svg"));
+    }
+
+    [Fact]
+    public void The_header_shows_the_task_state_branch_commits_and_tokens()
+    {
+        var page = Open(Samples.AtGate());
+
+        Assert.Equal("Add a greeting", page.Find("h1").TextContent);
+        Assert.Equal("Waiting on you", page.Find(".run-head .badge").TextContent);
+        var facts = page.FindAll("dl.wide > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
+        Assert.Equal("reviewed", facts["Workflow"]);
+        Assert.Equal("salon/20261125-0900-reviewed", facts["Branch"]);
+        Assert.Equal("aaaaaaaa to dddddddd", facts["Commits"]);
+        Assert.Matches(@"^800\s+of 1,000$", facts["Tokens"]);
+        Assert.Contains("(29 events)", facts["Last event"]);
+        Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".banner.awaiting").TextContent);
+    }
+
+    [Fact]
+    public void The_graph_has_a_node_per_step_with_kind_model_status_and_attempts_and_each_loop_with_its_count()
+    {
+        var page = Open(Samples.AtGate());
+
+        var nodes = page.FindAll("svg g.node");
+        Assert.Equal(["implement", "check", "review", "approve"], nodes.Select(n => n.QuerySelector("text.id")!.TextContent));
+        Assert.Equal(["Author", "Check", "Verify", "Human gate"], nodes.Select(n => n.QuerySelector("text.kind")!.TextContent));
+        Assert.Equal(["model-strong", "build, test", "model-verifier", "decided by a person"], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
+        Assert.Equal(["Passed", "Passed", "Passed", "Awaiting decision"], nodes.Select(n => n.QuerySelector("text.status")!.TextContent));
+        Assert.Equal(["×3", "×2", "×1", "×1"], nodes.Select(n => n.QuerySelector("text.times")!.TextContent));
+        Assert.Equal(
+            ["Step implement, Passed. 3 attempts", "Step check, Passed. 2 attempts", "Step review, Passed. 1 attempt", "Step approve, Awaiting decision. Opened once"],
+            nodes.Select(n => n.GetAttribute("aria-label")));
+        Assert.Equal(["passed", "passed", "passed", "awaiting"], nodes.Select(n => n.ClassList.First(c => c is not ("node" or "selected"))));
+        Assert.Equal(["back 1 of 2", "back 0 of 3"], page.FindAll("svg g.loop text").Select(t => t.ChildNodes.Last().TextContent.Trim()));
+        Assert.Equal([true, false], page.FindAll("svg g.loop").Select(l => l.ClassList.Contains("used")));
+        Assert.Equal(3, page.FindAll("svg line.edge").Count);
+    }
+
+    [Fact]
+    public void The_step_the_run_is_at_is_shown_until_another_is_selected()
+    {
+        var page = Open(Samples.AtGate());
+        Assert.Equal("approve", page.Find("#step-heading").TextContent);
+        Assert.Equal("approve", page.Find("g.node.selected text.id").TextContent);
+
+        page.FindAll("svg g.node")[1].Click();
+
+        Assert.Equal("check", page.Find("#step-heading").TextContent);
+        Assert.Equal("check", page.Find("g.node.selected text.id").TextContent);
+
+        _feed.Publish(Samples.Approved("20261125-0900-reviewed"));
+
+        page.WaitForAssertion(() => Assert.Equal("Approved", page.Find(".run-head .badge").TextContent));
+        Assert.Equal("check", page.Find("#step-heading").TextContent);
+    }
+
+    [Fact]
+    public void A_step_that_has_not_started_shows_no_count()
+    {
+        var page = Open(Samples.Running());
+
+        Assert.Equal(["×1", "", "", ""], page.FindAll("svg g.node text.times").Select(t => t.TextContent));
+        Assert.Contains("Not started", page.FindAll("svg g.node")[1].GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_task_of_nothing_but_space_is_headed_by_the_run_id()
+    {
+        var page = Open(Samples.AtGate(task: "  \n  "));
+
+        Assert.Equal("20261125-0900-reviewed", page.Find("h1").TextContent);
+        Assert.Empty(page.FindAll("details.whole-task"));
+    }
+
+    [Fact]
+    public void Text_is_never_cut_in_the_middle_of_a_character()
+    {
+        var page = Open(Samples.AtGate(task: "x" + string.Concat(Enumerable.Repeat("\U0001F600", 130))));
+
+        var heading = page.Find("h1").TextContent;
+        Assert.EndsWith("\U0001F600…", heading);
+        Assert.DoesNotContain('\uFFFD', heading);
+        Assert.All(heading.Where(char.IsHighSurrogate).Select((c, i) => i), _ => { });
+        Assert.Equal(heading.Count(char.IsHighSurrogate), heading.Count(char.IsLowSurrogate));
+    }
+
+    [Fact]
+    public void Opening_another_run_in_the_same_page_starts_from_that_runs_own_state()
+    {
+        _feed.Changes["20261125-0900-reviewed"] = "+first";
+        _feed.With(Samples.AtGate(), Samples.Running());
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "20261125-0900-reviewed"));
+        Tab(page, "Change");
+        page.WaitForAssertion(() => Assert.Contains("+first", page.Markup));
+
+        page.Render(parameters => parameters.Add(p => p.RunId, "20261125-0930-reviewed"));
+
+        Assert.Equal("Fix the importer", page.Find("h1").TextContent);
+        Assert.Equal("implement", page.Find("#step-heading").TextContent);
+        Assert.DoesNotContain("+first", page.Markup);
+    }
+
+    [Fact]
+    public void Opening_another_run_at_the_same_step_does_not_keep_the_attempt_chosen_in_the_first()
+    {
+        _feed.With(Samples.GateOpenedTwice("first"), Samples.GateOpenedTwice("second"));
+        var page = Render<RunPage>(parameters => parameters.Add(p => p.RunId, "first"));
+        page.FindAll(".tabs.small button")[0].Click();
+        Assert.Contains("1 of 2 · Replaced", page.Find(".attempt").TextContent);
+
+        page.Render(parameters => parameters.Add(p => p.RunId, "second"));
+
+        Assert.Contains("2 of 2 · Open", page.Find(".attempt").TextContent);
+        Assert.Contains("salon decide second approve", page.Find(".result.awaiting").TextContent);
+    }
+
+    [Fact]
+    public void A_node_is_selected_from_the_keyboard()
+    {
+        var page = Open(Samples.AtGate());
+
+        page.FindAll("svg g.node")[2].KeyDown("Enter");
+
+        Assert.Equal("review", page.Find("#step-heading").TextContent);
+        Assert.All(page.FindAll("svg g.node"), n => Assert.Equal("0", n.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public async Task A_running_run_follows_the_feed()
+    {
+        var page = Open(Samples.Running(said: 2));
+        Assert.Equal("Running", page.Find("g.node.selected text.status").TextContent);
+        Assert.Equal(2, page.FindAll(".transcript li").Count);
+        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".note").TextContent);
+
+        _feed.Publish(Samples.Running(said: 5));
+
+        page.WaitForAssertion(() => Assert.Equal(5, page.FindAll(".transcript li").Count));
+        Assert.Equal("saying 5", page.FindAll(".transcript li .text").Last().TextContent);
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+
+    [Fact]
+    public void Escalated_over_budget_and_unreadable_runs_say_why()
+    {
+        Assert.Contains("Escalated at step check. Step 'check' failed and its loop limit is used up.", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
+        Assert.Contains("Stopped for budget. Used 575 of 500 tokens.", Open(Samples.OverBudget()).Find(".banner.escalated").TextContent);
+        Assert.Contains("line 9 is damaged", Open(Samples.Running() with { Problem = "line 9 is damaged" }).Find(".banner.failed").TextContent);
+    }
+
+    [Fact]
+    public void A_long_or_many_lined_task_is_shown_whole_on_request()
+    {
+        var page = Open(Samples.AtGate(task: "First line\nSecond line"));
+
+        Assert.Equal("First line", page.Find("h1").TextContent);
+        Assert.Equal("First line\nSecond line", page.Find("details.whole-task pre").TextContent);
+        Assert.Empty(Open(Samples.AtGate()).FindAll("details.whole-task"));
+    }
+
+    [Fact]
+    public void The_budget_tab_shows_used_of_limit_and_the_split_by_step_and_by_model()
+    {
+        var page = Open(Samples.AtGate());
+
+        Tab(page, "Budget");
+
+        Assert.Contains("800 tokens used", page.Find(".panel p").TextContent);
+        Assert.Contains("of a limit of 1,000", page.Find(".panel p").TextContent);
+        Assert.Equal("width: 80%", page.Find(".panel > .meter span").GetAttribute("style"));
+        var tables = page.FindAll("table.split");
+        string[][] Rows(int table) => [.. tables[table].QuerySelectorAll("tbody tr").Select(r => r.QuerySelectorAll("td").Take(5).Select(c => c.TextContent.Trim()).ToArray())];
+        Assert.Equal([["implement", "3", "500", "75", "575"], ["review", "1", "200", "25", "225"]], Rows(0));
+        Assert.Equal([["model-strong", "575", ""], ["model-verifier", "225", ""]], Rows(1));
+        Assert.Equal("width: 71.9%", tables[0].QuerySelector(".meter span")!.GetAttribute("style"));
+    }
+
+    [Fact]
+    public void A_run_with_no_limit_says_so_and_shows_no_meter()
+    {
+        var page = Open(Samples.Running());
+
+        Tab(page, "Budget");
+
+        Assert.Contains("no limit set", page.Find(".panel p").TextContent);
+        Assert.Empty(page.FindAll(".panel > .meter"));
+        Assert.Contains("No tokens reported yet.", page.Markup);
+    }
+
+    [Fact]
+    public void The_change_tab_shows_the_diff_as_text_with_added_and_removed_lines_marked()
+    {
+        _feed.Changes["20261125-0900-reviewed"] = $"diff --git a/src/a.cs b/src/a.cs\n--- a/src/a.cs\n+++ b/src/a.cs\n@@ -1 +1 @@\n-old\n+new {Samples.Markup}\n same\n";
+        var page = Open(Samples.AtGate());
+
+        Tab(page, "Change");
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("pre.diff")));
+        Assert.Equal(["file start", "file", "file", "hunk", "del", "add", "", ""], page.FindAll("pre.diff span").Select(s => s.ClassName ?? ""));
+        Assert.Equal($"+new {Samples.Markup}", page.Find("pre.diff .add").TextContent);
+        Assert.Empty(page.FindAll("pre.diff script, pre.diff b"));
+        Assert.Contains("aaaaaaaa", page.Find(".panel-head").TextContent);
+        Assert.Contains("cccccccc", page.Find(".panel-head").TextContent);
+    }
+
+    [Fact]
+    public void The_change_tab_says_when_there_is_no_change_or_it_cannot_be_read()
+    {
+        var page = Open(Samples.Running());
+        Tab(page, "Change");
+        page.WaitForAssertion(() => Assert.Contains("The change cannot be read.", page.Markup));
+
+        _feed.Changes["20261125-0930-reviewed"] = "";
+        var empty = Open(Samples.Running());
+        Tab(empty, "Change");
+        empty.WaitForAssertion(() => Assert.Contains("No change yet", empty.Markup));
+    }
+
+    [Fact]
+    public void The_records_tab_shows_the_summary_and_outcome_as_text_and_says_where_they_are()
+    {
+        _feed.Records[("20261125-0700-reviewed", IRunFeed.Summary)] = $"# Run\n{Samples.Markup}";
+        _feed.Records[("20261125-0700-reviewed", IRunFeed.Outcome)] = "decision: rejected";
+        var page = Open(Samples.Rejected());
+
+        Tab(page, "Records");
+
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("pre.record").Count));
+        Assert.Equal($"# Run\n{Samples.Markup}", page.FindAll("pre.record")[0].TextContent);
+        Assert.Equal("decision: rejected", page.FindAll("pre.record")[1].TextContent);
+        Assert.Empty(page.FindAll("pre.record script, pre.record b"));
+        Assert.Contains("committed on the run branch at dddddddd", page.FindAll(".panel-head")[0].TextContent);
+        Assert.Contains("in the run folder, not committed", page.FindAll(".panel-head")[1].TextContent);
+    }
+
+    [Fact]
+    public void The_records_tab_says_when_a_record_has_not_been_written()
+    {
+        var page = Open(Samples.Running());
+
+        Tab(page, "Records");
+
+        page.WaitForAssertion(() => Assert.Contains("No summary yet.", page.Markup));
+        Assert.Contains("No outcome yet.", page.Markup);
+        Assert.Empty(page.FindAll("pre.record"));
+    }
+}
+
+public class StepDetailTests : BunitContext
+{
+    public StepDetailTests() => Services.AddSingleton<IRunFeed>(new FakeFeed());
+
+    private IRenderedComponent<StepDetail> Open(RunView run, string stepId) =>
+        Render<StepDetail>(parameters => parameters.Add(p => p.RunId, run.RunId).Add(p => p.Step, run.FindStep(stepId)!));
+
+    private static Dictionary<string, string> Facts(IRenderedComponent<StepDetail> detail, string selector) =>
+        detail.FindAll($"{selector} > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
+
+    [Fact]
+    public void An_author_step_shows_its_role_model_scope_and_its_latest_attempt()
+    {
+        var detail = Open(Samples.AtGate(), "implement");
+
+        var step = Facts(detail, "section > dl.facts");
+        Assert.Equal("Author", step["Kind"]);
+        Assert.Equal("model-strong (strong)", step["Model"]);
+        Assert.Equal("Implement the task.", step["Role"]);
+        Assert.Equal("src/**, tests/**", step["May write"]);
+        Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
+        Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
+        Assert.Equal(["failed", "passed", "passed"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
+        Assert.Equal("3 of 3 · Passed", Facts(detail, ".attempt > dl.facts")["Attempt"]);
+        Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
+        Assert.Equal("Fixed the test.", detail.Find(".result.passed pre").TextContent);
+    }
+
+    [Fact]
+    public void A_chosen_attempt_shows_transcript_files_tokens_violations_compressions_and_result()
+    {
+        var detail = Open(Samples.AtGate(), "implement");
+
+        detail.FindAll(".tabs.small button")[0].Click();
+
+        var attempt = Facts(detail, ".attempt > dl.facts");
+        Assert.Equal("1 of 3 · Failed", attempt["Attempt"]);
+        Assert.Equal("400 in · 50 out", attempt["Tokens"]);
+        Assert.Equal(Samples.Start.AddSeconds(10).ToLocalTime().ToString("HH:mm:ss"), attempt["Started"]);
+        Assert.StartsWith(Samples.Start.AddSeconds(80).ToLocalTime().ToString("HH:mm:ss"), attempt["Finished"]);
+        Assert.Contains("(1m 10s)", attempt["Finished"]);
+
+        var items = detail.FindAll(".transcript li");
+        Assert.Equal(["said", "tool"], items.Select(i => i.ClassName));
+        Assert.Equal(["text", "tool"], items.Select(i => i.QuerySelector(".kind")!.TextContent));
+        Assert.Equal($"I will add it. {Samples.Markup}", items[0].QuerySelector(".text")!.TextContent);
+        Assert.Equal("Edit {\"file_path\":\"src/a.cs\"}", items[1].QuerySelector(".text")!.TextContent);
+        Assert.Empty(detail.FindAll(".transcript script, .transcript b"));
+
+        Assert.Equal("scope violation: docs/notes.md", detail.Find(".result.failed pre").TextContent);
+        var lists = detail.FindAll("ul.files").Select(l => l.TextContent.Trim()).ToList();
+        Assert.Equal(3, lists.Count);
+        Assert.Equal("docs/notes.md", lists[0]);
+        Assert.Equal("src/a.cs", lists[1]);
+        Assert.Contains("auto · 71,234 tokens before", lists[2]);
+        Assert.Contains("Wrote outside its scope", detail.Markup);
+    }
+
+    [Fact]
+    public void A_check_step_shows_each_check_with_its_exit_code_and_output_and_opens_the_failed_one()
+    {
+        var detail = Open(Samples.AtGate(), "check");
+
+        detail.FindAll(".tabs.small button")[0].Click();
+
+        var checks = detail.FindAll("details.check");
+        Assert.Equal(["passed", "failed"], checks.Select(c => c.ClassList.Last()));
+        Assert.Contains("build exit 0", checks[0].QuerySelector("summary")!.TextContent);
+        Assert.Contains("test exit 3", checks[1].QuerySelector("summary")!.TextContent);
+        Assert.False(checks[0].HasAttribute("open"));
+        Assert.True(checks[1].HasAttribute("open"));
+        Assert.Equal("built", checks[0].QuerySelector("pre")!.TextContent);
+        Assert.Equal($"1 test failed {Samples.Markup}", checks[1].QuerySelector("pre")!.TextContent);
+        Assert.Empty(detail.FindAll("details script, details b:not(summary b)"));
+        Assert.Equal("check failed: test", detail.Find(".result.failed pre").TextContent);
+        Assert.Equal("build, test", Facts(detail, "section > dl.facts")["Checks"]);
+        Assert.Empty(detail.FindAll(".transcript"));
+    }
+
+    [Fact]
+    public void A_check_with_no_output_says_so()
+    {
+        var detail = Open(Samples.AtGate(), "check");
+
+        Assert.Equal("(no output)", detail.Find("details.check pre").TextContent);
+    }
+
+    [Fact]
+    public void A_verify_step_shows_what_it_verifies_and_is_given()
+    {
+        var detail = Open(Samples.AtGate(), "review");
+
+        var step = Facts(detail, "section > dl.facts");
+        Assert.Equal("implement", step["Verifies"]);
+        Assert.Equal("implement", step["Is given the result of"]);
+        Assert.Equal("nothing", step["May write"]);
+        Assert.Equal("Correct and complete.", detail.Find(".result.passed pre").TextContent);
+        Assert.Contains("Nothing said yet.", detail.Markup);
+        Assert.Empty(detail.FindAll(".tabs.small"));
+    }
+
+    [Fact]
+    public void An_open_gate_shows_the_commands_and_a_decided_one_shows_who_and_why()
+    {
+        var open = Open(Samples.AtGate(), "approve");
+        Assert.Equal("1 of 1 · Open", Facts(open, ".attempt > dl.facts")["Opening"]);
+        Assert.Contains("salon decide 20261125-0900-reviewed approve", open.Find(".result.awaiting").TextContent);
+
+        var approved = Open(Samples.Approved(), "approve");
+        Assert.StartsWith("Approved by Sean at ", approved.Find(".result.passed h3").TextContent);
+        Assert.Equal("Looks right.", approved.Find(".result.passed pre").TextContent);
+        Assert.Equal("Approved", approved.Find(".panel-head .badge").TextContent);
+
+        var rejected = Open(Samples.Rejected(), "approve");
+        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed pre").TextContent);
+        Assert.Empty(rejected.FindAll("script, .result b"));
+        Assert.Equal("1 of 1 · Rejected", Facts(rejected, ".attempt > dl.facts")["Opening"]);
+    }
+
+    [Fact]
+    public void A_gate_opening_replaced_by_a_later_one_is_not_shown_as_open()
+    {
+        var detail = Open(Samples.GateOpenedTwice(), "approve");
+        Assert.Equal(["Opening 1 Replaced", "Opening 2 Open"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
+        Assert.Equal(["waiting", "awaiting"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
+        Assert.Equal("2 of 2 · Open", Facts(detail, ".attempt > dl.facts")["Opening"]);
+        Assert.NotEmpty(detail.FindAll(".result.awaiting .commands"));
+
+        detail.FindAll(".tabs.small button")[0].Click();
+
+        Assert.Equal("1 of 2 · Replaced", Facts(detail, ".attempt > dl.facts")["Opening"]);
+        Assert.Empty(detail.FindAll(".commands"));
+        Assert.Contains("replaced by a later one", detail.Markup);
+    }
+
+    [Fact]
+    public void A_step_that_has_not_started_says_so()
+    {
+        var detail = Open(Samples.Running(), "review");
+
+        Assert.Contains("This step has not started.", detail.Markup);
+        Assert.Empty(detail.FindAll(".attempt"));
+    }
+
+    [Fact]
+    public void A_long_transcript_shows_its_latest_500_items_and_all_of_them_on_request()
+    {
+        var detail = Open(Samples.Running(said: 620), "implement");
+
+        Assert.Equal(500, detail.FindAll(".transcript li").Count);
+        Assert.Equal("saying 121", detail.Find(".transcript li .text").TextContent);
+        Assert.Equal("saying 620", detail.FindAll(".transcript li .text").Last().TextContent);
+        Assert.Contains("Showing the latest 500 of 620.", detail.Find("p.muted").TextContent);
+
+        detail.Find("button.link").Click();
+
+        Assert.Equal(620, detail.FindAll(".transcript li").Count);
+        Assert.Equal("saying 1", detail.Find(".transcript li .text").TextContent);
+        Assert.Empty(detail.FindAll("button.link"));
+    }
+
+    [Fact]
+    public void Moving_to_another_step_goes_back_to_its_latest_attempt()
+    {
+        var run = Samples.AtGate();
+        var detail = Open(run, "implement");
+        detail.FindAll(".tabs.small button")[0].Click();
+        Assert.Equal("1 of 3 · Failed", Facts(detail, ".attempt > dl.facts")["Attempt"]);
+
+        detail.Render(parameters => parameters.Add(p => p.Step, run.FindStep("check")!));
+
+        Assert.Equal("2 of 2 · Passed", Facts(detail, ".attempt > dl.facts")["Attempt"]);
+    }
+}
+
+public class ArchitectureTests
+{
+    private static string Source(string project)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return Path.Combine(directory.FullName, "src", project);
+    }
+
+    [Fact]
+    public void The_pages_reference_only_the_core()
+    {
+        var references = typeof(IRunFeed).Assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => n.StartsWith("Salon", StringComparison.Ordinal));
+
+        Assert.Equal(["Salon.Core"], references);
+    }
+
+    [Fact]
+    public void The_pages_touch_no_file_process_network_or_clock()
+    {
+        Assert.Empty(Salon.Core.Tests.ForbiddenApiScanner.Scan(typeof(IRunFeed).Assembly.Location));
+    }
+
+    [Theory]
+    [InlineData("Salon.UI")]
+    [InlineData("Salon.Host")]
+    public void Nothing_is_rendered_as_markup(string project)
+    {
+        var files = Directory.EnumerateFiles(Source(project), "*", SearchOption.AllDirectories)
+            .Where(f => Path.GetExtension(f) is ".razor" or ".cs" && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToList();
+
+        Assert.NotEmpty(files);
+        Assert.All(files, f => Assert.DoesNotContain("MarkupString", File.ReadAllText(f)));
+        Assert.All(files, f => Assert.DoesNotContain("AddMarkupContent", File.ReadAllText(f)));
+    }
+}

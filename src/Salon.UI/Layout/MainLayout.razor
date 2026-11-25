@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+@inject IRunFeed Feed
+
+<header class="top">
+    <a class="brand" href="">salon</a>
+    <span class="repository" title="The repository whose runs are shown">@Feed.Repository</span>
+    <span class="readonly" title="This page changes nothing. Decisions are made with the salon command.">read-only</span>
+</header>
+
+<main>
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong on this page.
+    <a href="." class="reload">Reload</a>
+</div>

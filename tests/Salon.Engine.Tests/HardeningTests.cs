@@ -213,7 +213,9 @@ public class HardeningTests
         var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
 
         Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
-        Assert.Equal("salon <salon@localhost> salon: implement (attempt 1)", repo.Git("log", "-1", "--format=%an <%ae> %s", result.RunBranch));
+        Assert.Equal(
+            [$"salon <salon@localhost> salon: summary of run {result.RunId}", "salon <salon@localhost> salon: implement (attempt 1)"],
+            repo.Git("log", "--format=%an <%ae> %s", $"main..{result.RunBranch}").Split('\n'));
     }
 
     [Fact]
@@ -230,7 +232,7 @@ public class HardeningTests
         Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
     }
 
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    internal sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
     }

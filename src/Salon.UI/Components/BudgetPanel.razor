@@ -1,0 +1,72 @@
+<section class="panel" aria-labelledby="budget-heading">
+    <header class="panel-head">
+        <h2 id="budget-heading">Budget</h2>
+    </header>
+
+    <p>
+        <b>@Format.Tokens(Run.TokensUsed)</b> tokens used
+        @if (Run.Budget > 0)
+        {
+            <span> of a limit of <b>@Format.Tokens(Run.Budget)</b></span>
+        }
+        else
+        {
+            <span class="muted"> · no limit set</span>
+        }
+    </p>
+    @if (Run.Budget > 0)
+    {
+        <div class="meter @(Run.TokensUsed >= Run.Budget ? "over" : "")" role="img" aria-label="@Format.Percent(Run.TokensUsed, Run.Budget) of the budget used">
+            <span style="width: @Format.Percent(Run.TokensUsed, Run.Budget)"></span>
+        </div>
+    }
+
+    <h3>By step</h3>
+    <table class="split">
+        <thead>
+            <tr><th>Step</th><th class="number">Attempts</th><th class="number">In</th><th class="number">Out</th><th class="number">Total</th><th class="share">Share</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var step in Run.Steps.Where(s => s.Step.RunsOnProvider))
+            {
+                <tr>
+                    <td>@step.Step.Id</td>
+                    <td class="number">@step.Attempts.Count</td>
+                    <td class="number">@Format.Tokens(step.InputTokens)</td>
+                    <td class="number">@Format.Tokens(step.OutputTokens)</td>
+                    <td class="number">@Format.Tokens(step.Tokens)</td>
+                    <td class="share"><div class="meter"><span style="width: @Format.Percent(step.Tokens, Run.TokensUsed)"></span></div></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h3>By model</h3>
+    @if (Run.TokensByModel.Count == 0)
+    {
+        <p class="muted">No tokens reported yet.</p>
+    }
+    else
+    {
+        <table class="split">
+            <thead>
+                <tr><th>Model</th><th class="number">Total</th><th class="share">Share</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var (model, tokens) in Run.TokensByModel.OrderByDescending(m => m.Value))
+                {
+                    <tr>
+                        <td>@(model.Length == 0 ? "(not named)" : model)</td>
+                        <td class="number">@Format.Tokens(tokens)</td>
+                        <td class="share"><div class="meter"><span style="width: @Format.Percent(tokens, Run.TokensUsed)"></span></div></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public RunView Run { get; set; } = default!;
+}

@@ -155,14 +155,44 @@ internal sealed class Git(string repositoryRoot)
             return;
         }
 
-        var parents = Run(Root, null, "rev-list", "--parents", "--max-count=1", current).Trim().Split(' ');
-        var signature = Run(Root, null, "log", "--max-count=1", "--format=%an <%ae> %s", current).Trim();
-        if (parents.Length != 2 || parents[1] != commit || !signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal))
+        if (!IsSalonChildOf(current, commit))
         {
             throw new GitException($"Branch '{branch}' was moved outside salon. It is at {current}; the run expects {commit} or its direct child.");
         }
 
         AdvanceBranch(branch, commit, current);
+    }
+
+    /// <summary>True when <paramref name="commit"/> is a single salon-authored commit on top of <paramref name="parent"/>.</summary>
+    public bool IsSalonChildOf(string commit, string parent)
+    {
+        var parents = Run(Root, null, "rev-list", "--parents", "--max-count=1", commit).Trim().Split(' ');
+        var signature = Run(Root, null, "log", "--max-count=1", "--format=%an <%ae> %s", commit).Trim();
+        return parents.Length == 2 && parents[1] == parent
+            && signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal);
+    }
+
+    public bool FileExistsAt(string commit, string path) =>
+        Processes.Run("git", ["cat-file", "-e", $"{commit}:{path}"], Root).ExitCode == 0;
+
+    /// <summary>The name git would put on the user's own commits here, or an empty string.</summary>
+    public string UserName()
+    {
+        var result = Processes.Run("git", ["config", "user.name"], Root);
+        return result.ExitCode == 0 ? result.Output.Trim() : "";
+    }
+
+    /// <summary>Git writes the file itself, so the bytes are exactly its diff, whatever the encoding of the content.</summary>
+    public void WriteDiff(string from, string to, string path) =>
+        Run(Root, null, "diff", "--no-color", "--no-ext-diff", $"--output={path}", from, to);
+
+    /// <summary>The text of a regular file as committed, or null when the path is missing, a directory or a link.</summary>
+    public string? ReadFileAt(string commit, string path)
+    {
+        var entry = Processes.Run("git", ["ls-tree", commit, "--", path], Root);
+        return entry.ExitCode == 0 && entry.Output.StartsWith("100", StringComparison.Ordinal) && entry.Output.TrimEnd('\n').EndsWith($"\t{path}", StringComparison.Ordinal)
+            ? Run(Root, null, "show", $"{commit}:{path}")
+            : null;
     }
 
     public Worktree AddWorktree(string path, string commit)
@@ -173,9 +203,9 @@ internal sealed class Git(string repositoryRoot)
         return new Worktree(path, Path.GetFullPath(gitDirectory));
     }
 
+    /// <summary>Deletes the folder here, not with git, which follows a directory link an agent left and deletes what it points at.</summary>
     public void RemoveWorktree(string path)
     {
-        Processes.Run("git", ["worktree", "remove", "--force", path], Root);
         if (Directory.Exists(path))
         {
             DeleteDirectory(path);
@@ -222,6 +252,14 @@ internal sealed class Git(string repositoryRoot)
         return Run(worktree.Path, worktree.Environment, "rev-parse", "HEAD").Trim();
     }
 
+    /// <summary>Commits one file, even where an ignore rule covers it.</summary>
+    public static string CommitFile(Worktree worktree, string relativePath, string message)
+    {
+        Run(worktree.Path, worktree.Environment, "add", "--force", "--", relativePath);
+        Run(worktree.Path, worktree.Environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--message", message);
+        return Run(worktree.Path, worktree.Environment, "rev-parse", "HEAD").Trim();
+    }
+
     private static string Run(string directory, IReadOnlyDictionary<string, string>? environment, params string[] arguments)
     {
         var result = Processes.Run("git", arguments, directory, environment);
@@ -233,13 +271,32 @@ internal sealed class Git(string repositoryRoot)
         return result.Output;
     }
 
-    private static void DeleteDirectory(string path)
+    /// <summary>Deletes a directory an agent may have written in. Links are removed, never followed.</summary>
+    public static void DeleteDirectory(string path)
     {
-        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        var directory = new DirectoryInfo(path);
+        if (!directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            File.SetAttributes(file, FileAttributes.Normal);
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                if (entry is DirectoryInfo)
+                {
+                    DeleteDirectory(entry.FullName);
+                }
+                else
+                {
+                    if (!entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        entry.Attributes = FileAttributes.Normal;
+                    }
+
+                    entry.Delete();
+                }
+            }
+
         }
 
-        Directory.Delete(path, recursive: true);
+        directory.Attributes &= ~FileAttributes.ReadOnly;
+        directory.Delete();
     }
 }

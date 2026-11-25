@@ -8,6 +8,12 @@ public sealed record FakeAttempt
     /// <summary>Relative path to content, written into the working directory.</summary>
     public Dictionary<string, string> Files { get; init; } = [];
 
+    /// <summary>Relative path to content, written into the scratch directory.</summary>
+    public Dictionary<string, string> ScratchFiles { get; init; } = [];
+
+    /// <summary>How many times the session reports being compressed.</summary>
+    public int Compressions { get; init; }
+
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public string Result { get; init; } = "done";
@@ -68,6 +74,18 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             await File.WriteAllTextAsync(full, content, cancellationToken);
             yield return new AgentFileChanged(relative);
+        }
+
+        foreach (var (relative, content) in attempt.ScratchFiles)
+        {
+            var full = Path.Combine(request.ScratchDirectory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllTextAsync(full, content, cancellationToken);
+        }
+
+        for (var i = 0; i < attempt.Compressions; i++)
+        {
+            yield return new AgentSessionCompressed(CompressionTrigger.Auto, TokensBefore: 150_000);
         }
 
         if (attempt.InputTokens > 0 || attempt.OutputTokens > 0)

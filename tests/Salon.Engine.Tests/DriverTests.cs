@@ -157,17 +157,20 @@ public class DriverTests
     }
 
     [Fact]
-    public async Task A_verifier_receives_the_authors_result()
+    public async Task A_step_that_lists_an_input_receives_that_steps_result()
     {
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "implemented it" }));
+        var workflow = Direct with
+        {
+            Steps = [.. Direct.Steps.Select(s => s.Id == "review" ? s with { Inputs = ["implement"] } : s)],
+        };
 
-        await repo.Driver(provider).StartAsync(Direct, new RunOptions());
+        await repo.Driver(provider).StartAsync(workflow, new RunOptions());
 
         var review = provider.Requests.Single(r => r.StepId == "review");
         Assert.Equal("implemented it", review.Inputs["implement"]);
-        Assert.Equal("model-c", review.Model);
-        Assert.Equal("model-b", provider.Requests.Single(r => r.StepId == "implement").Model);
+        Assert.EndsWith("\n## Result of step `implement`\n\n~~~\nimplemented it\n~~~\n", review.Prompt);
     }
 
     [Fact]

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="bunit" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Salon.UI\Salon.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Salon.Core.Tests\ForbiddenApiScanner.cs" Link="ForbiddenApiScanner.cs" />
+  </ItemGroup>
+</Project>

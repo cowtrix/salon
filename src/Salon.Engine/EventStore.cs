@@ -1,13 +1,20 @@
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Salon.Core;
 
 namespace Salon.Engine;
 
+/// <summary>What <see cref="EventStore.ReadFrom"/> found, and the offset to read from next.</summary>
+public sealed record EventRead(IReadOnlyList<RunEvent> Events, long Offset, string? Problem);
+
 /// <summary>An append-only log, one JSON event per line.</summary>
 public sealed class EventStore(string path)
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> NeverNull = new();
 
     public string Path { get; } = path;
 
@@ -39,6 +46,93 @@ public sealed class EventStore(string path)
         }
 
         return events;
+    }
+
+    /// <summary>
+    /// The events on the complete lines after a byte offset. Never refused by an append in progress, and never
+    /// refuses one. A line that cannot be read ends the result, with <see cref="EventRead.Problem"/> set and the
+    /// offset left at that line. An offset past the end means the log was replaced: the result is empty with
+    /// offset 0, to read it again from its start.
+    /// </summary>
+    public EventRead ReadFrom(long offset)
+    {
+        byte[] bytes;
+        try
+        {
+            using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length < offset)
+            {
+                return new EventRead([], 0, null);
+            }
+
+            stream.Seek(offset, SeekOrigin.Begin);
+            bytes = new byte[stream.Length - offset];
+            stream.ReadExactly(bytes);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new EventRead([], offset, null);
+        }
+
+        var events = new List<RunEvent>();
+        var start = 0;
+        while (Array.IndexOf(bytes, (byte)'\n', start) is var end and >= 0)
+        {
+            if (end > start)
+            {
+                string? fault;
+                try
+                {
+                    var parsed = SalonJson.ParseEvent(Utf8.GetString(bytes, start, end - start));
+                    fault = Missing(parsed) is { } name ? $"it has no {name}" : null;
+                    if (fault is null)
+                    {
+                        events.Add(parsed);
+                    }
+                }
+                catch (Exception e) when (e is JsonException or NotSupportedException)
+                {
+                    fault = e.Message;
+                }
+
+                if (fault is not null)
+                {
+                    return new EventRead(events, offset + start, $"the line at byte {offset + start} cannot be read: {fault}");
+                }
+            }
+
+            start = end + 1;
+        }
+
+        return new EventRead(events, offset + start, null);
+    }
+
+    /// <summary>The name of a member the event's type says is never null but which is, or holds a null. Json can say so; the types cannot stop it.</summary>
+    private static string? Missing(RunEvent e)
+    {
+        var members = NeverNull.GetOrAdd(e.GetType(), type =>
+        {
+            var nullability = new NullabilityInfoContext();
+            return [.. type.GetProperties().Where(p => !p.PropertyType.IsValueType && nullability.Create(p).ReadState == NullabilityState.NotNull)];
+        });
+
+        foreach (var member in members)
+        {
+            var holdsNull = member.GetValue(e) switch
+            {
+                null => true,
+                string => false,
+                IEnumerable<KeyValuePair<string, string>> pairs => pairs.Any(pair => pair.Value is null),
+                IEnumerable items => items.Cast<object?>().Any(item => item is null),
+                _ => false,
+            };
+            if (holdsNull)
+            {
+                return member.Name;
+            }
+        }
+
+        return null;
     }
 
     public void Append(RunEvent e)

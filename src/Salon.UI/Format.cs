@@ -1,0 +1,123 @@
+using System.Globalization;
+using Salon.Core;
+
+namespace Salon.UI;
+
+internal static class Format
+{
+    public const string NoValue = "–";
+
+    public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
+
+    public static string Time(DateTimeOffset? at) =>
+        at is { } value ? value.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) : NoValue;
+
+    public static string Day(DateTimeOffset? at) =>
+        at is { } value ? value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : NoValue;
+
+    public static string Duration(TimeSpan span) => span switch
+    {
+        { TotalSeconds: < 1 } => "under 1s",
+        { TotalMinutes: < 1 } => $"{span.Seconds}s",
+        { TotalHours: < 1 } => $"{span.Minutes}m {span.Seconds}s",
+        _ => $"{(int)span.TotalHours}h {span.Minutes}m",
+    };
+
+    public static string Commit(string? hash) => hash is { Length: > 8 } ? hash[..8] : hash ?? NoValue;
+
+    public static string FirstLine(string text, int limit = 120)
+    {
+        var line = text.AsSpan().Trim();
+        var end = line.IndexOfAny('\r', '\n');
+        if (end >= 0)
+        {
+            line = line[..end];
+        }
+
+        return Cut(line.ToString(), limit + 1);
+    }
+
+    /// <summary>At most <paramref name="limit"/> characters, the last an ellipsis when something was removed. A surrogate pair is never split.</summary>
+    public static string Cut(string text, int limit)
+    {
+        if (text.Length <= limit)
+        {
+            return text;
+        }
+
+        var keep = limit - 1;
+        if (char.IsHighSurrogate(text[keep - 1]))
+        {
+            keep--;
+        }
+
+        return $"{text[..keep]}…";
+    }
+
+    public static string Label(RunView run) => run.Outcome switch
+    {
+        RunOutcome.Running => "Running",
+        RunOutcome.AwaitingGate => "Waiting on you",
+        RunOutcome.Approved => "Approved",
+        RunOutcome.Rejected => "Rejected",
+        RunOutcome.Escalated => "Escalated",
+        RunOutcome.BudgetExceeded => "Over budget",
+        _ => run.Outcome.ToString(),
+    };
+
+    public static string Css(RunView run) => run.Outcome switch
+    {
+        RunOutcome.Running => "running",
+        RunOutcome.AwaitingGate => "awaiting",
+        RunOutcome.Approved => "passed",
+        RunOutcome.Rejected => "failed",
+        RunOutcome.Escalated => "escalated",
+        RunOutcome.BudgetExceeded => "escalated",
+        _ => "waiting",
+    };
+
+    public static string Label(StepStatus status) => status switch
+    {
+        StepStatus.AwaitingDecision => "Awaiting decision",
+        _ => status.ToString(),
+    };
+
+    public static string Css(StepStatus status) => status switch
+    {
+        StepStatus.Running => "running",
+        StepStatus.AwaitingDecision => "awaiting",
+        StepStatus.Passed => "passed",
+        StepStatus.Failed => "failed",
+        StepStatus.Escalated => "escalated",
+        _ => "waiting",
+    };
+
+    public static string Label(StepView step) => (step.Step.Kind, step.Status) switch
+    {
+        (StepKind.HumanGate, StepStatus.Passed) => "Approved",
+        (StepKind.HumanGate, StepStatus.Failed) => "Rejected",
+        _ => Label(step.Status),
+    };
+
+    public static string Label(StepKind kind) => kind == StepKind.HumanGate ? "Human gate" : kind.ToString();
+
+    public static string Label(AttemptView attempt) => attempt switch
+    {
+        { Interrupted: true } => "Interrupted",
+        { Succeeded: true } => "Passed",
+        { Succeeded: false } => "Failed",
+        _ => "Running",
+    };
+
+    public static string Css(AttemptView attempt) => attempt switch
+    {
+        { Interrupted: true } => "waiting",
+        { Succeeded: true } => "passed",
+        { Succeeded: false } => "failed",
+        _ => "running",
+    };
+
+    /// <summary>A share of a whole as a CSS width, never over 100%.</summary>
+    public static string Percent(long part, long whole) =>
+        whole <= 0 ? "0%" : string.Create(CultureInfo.InvariantCulture, $"{Math.Min(100d, 100d * part / whole):0.#}%");
+}

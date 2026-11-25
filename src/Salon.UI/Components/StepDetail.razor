@@ -1,0 +1,219 @@
+<section class="panel step-detail" aria-labelledby="step-heading">
+    <header class="panel-head">
+        <h2 id="step-heading">@Step.Step.Id</h2>
+        <StatusBadge Kind="@Format.Css(Step.Status)" Text="@Format.Label(Step)" />
+    </header>
+
+    <dl class="facts">
+        <div><dt>Kind</dt><dd>@Format.Label(Step.Step.Kind)</dd></div>
+        @if (Step.Step.RunsOnProvider)
+        {
+            <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue) <span class="muted">(@Step.Step.Model)</span></dd></div>
+            <div><dt>Role</dt><dd>@Step.Step.Role</dd></div>
+            <div><dt>May write</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "nothing" : string.Join(", ", Step.Step.WriteScope))</dd></div>
+        }
+        @if (Step.Step.Verifies.Count > 0)
+        {
+            <div><dt>Verifies</dt><dd>@string.Join(", ", Step.Step.Verifies)</dd></div>
+        }
+        @if (Step.Step.Inputs.Count > 0)
+        {
+            <div><dt>Is given the result of</dt><dd>@string.Join(", ", Step.Step.Inputs)</dd></div>
+        }
+        @if (Step.Step.Checks.Count > 0)
+        {
+            <div><dt>Checks</dt><dd>@string.Join(", ", Step.Step.Checks)</dd></div>
+        }
+    </dl>
+
+    @if (Step.Attempts.Count == 0)
+    {
+        <p class="muted">This step has not started.</p>
+    }
+    else
+    {
+        var attempt = Chosen;
+        @if (Step.Attempts.Count > 1)
+        {
+            <div class="tabs small" role="tablist" aria-label="Attempts">
+                @for (var i = 0; i < Step.Attempts.Count; i++)
+                {
+                    var index = i;
+                    var each = Step.Attempts[i];
+                    <button type="button" role="tab" aria-selected="@(each == attempt ? "true" : "false")" class="@Css(each)" @onclick="() => _attempt = index">
+                        <span class="dot" aria-hidden="true"></span>@Noun @(i + 1) <span class="state">@State(each)</span>
+                    </button>
+                }
+            </div>
+        }
+
+        <div class="attempt">
+            <dl class="facts">
+                <div><dt>@Noun</dt><dd>@(Step.Attempts.ToList().IndexOf(attempt) + 1) of @Step.Attempts.Count · @State(attempt)</dd></div>
+                <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
+                @if (attempt.FinishedAt is { } finished)
+                {
+                    <div><dt>Finished</dt><dd>@Format.Time(finished) <span class="muted">(@Format.Duration(finished - attempt.StartedAt))</span></dd></div>
+                }
+                @if (Step.Step.RunsOnProvider)
+                {
+                    <div><dt>Tokens</dt><dd>@Format.Tokens(attempt.InputTokens) in · @Format.Tokens(attempt.OutputTokens) out</dd></div>
+                }
+                @if (attempt.Commit is not null)
+                {
+                    <div><dt>Commit</dt><dd><code>@Format.Commit(attempt.Commit)</code></dd></div>
+                }
+            </dl>
+
+            @if (Step.Step.Kind == StepKind.HumanGate)
+            {
+                @if (attempt.Interrupted)
+                {
+                    <p class="muted">This opening was replaced by a later one before anyone decided.</p>
+                }
+                else if (attempt.Decision is { } decision)
+                {
+                    <div class="result @(decision.Approved ? "passed" : "failed")">
+                        <h3>@(decision.Approved ? "Approved" : "Rejected")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
+                        @if (decision.Reason.Length > 0)
+                        {
+                            <pre class="text">@decision.Reason</pre>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="result awaiting">
+                        <h3>Open since @Format.Time(attempt.StartedAt)</h3>
+                        <DecideCommands RunId="@RunId" />
+                    </div>
+                }
+            }
+            else if (attempt.FinishedAt is not null)
+            {
+                <div class="result @Format.Css(attempt)">
+                    <h3>Result</h3>
+                    <pre class="text">@attempt.Result</pre>
+                </div>
+            }
+
+            @if (attempt.ScopeViolations.Count > 0)
+            {
+                <div class="result failed">
+                    <h3>Wrote outside its scope</h3>
+                    <ul class="files">
+                        @foreach (var path in attempt.ScopeViolations)
+                        {
+                            <li><code>@path</code></li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            @if (attempt.Checks.Count > 0)
+            {
+                <h3>Checks</h3>
+                @foreach (var check in attempt.Checks)
+                {
+                    <details class="check @(check.ExitCode == 0 ? "passed" : "failed")" open="@(check.ExitCode != 0)">
+                        <summary><span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span></summary>
+                        <pre class="output">@(check.Output.Length == 0 ? "(no output)" : check.Output)</pre>
+                    </details>
+                }
+            }
+
+            @if (attempt.Files.Count > 0)
+            {
+                <h3>Files reported changed <span class="count">@attempt.Files.Count</span></h3>
+                <ul class="files">
+                    @foreach (var path in attempt.Files)
+                    {
+                        <li><code>@path</code></li>
+                    }
+                </ul>
+            }
+
+            @if (attempt.Compressions.Count > 0)
+            {
+                <h3>Session compressed <span class="count">@attempt.Compressions.Count</span></h3>
+                <ul class="files">
+                    @foreach (var compression in attempt.Compressions)
+                    {
+                        <li>@Format.Time(compression.At) · @compression.Trigger · @Format.Tokens(compression.TokensBefore) tokens before</li>
+                    }
+                </ul>
+            }
+
+            @if (Step.Step.RunsOnProvider)
+            {
+                var hidden = _wholeTranscript ? 0 : Math.Max(0, attempt.Transcript.Count - TranscriptWindow);
+                <h3>Transcript <span class="count">@attempt.Transcript.Count</span></h3>
+                @if (attempt.Transcript.Count == 0)
+                {
+                    <p class="muted">Nothing said yet.</p>
+                }
+                else
+                {
+                    @if (hidden > 0)
+                    {
+                        <p class="muted">
+                            Showing the latest @TranscriptWindow of @attempt.Transcript.Count.
+                            <button type="button" class="link" @onclick="() => _wholeTranscript = true">Show all</button>
+                        </p>
+                    }
+                    <ol class="transcript">
+                        @foreach (var item in attempt.Transcript.Skip(hidden))
+                        {
+                            <li class="@(item.Kind == "toolCall" ? "tool" : "said")">
+                                <span class="when">@Format.Time(item.At)</span>
+                                <span class="kind">@(item.Kind == "toolCall" ? "tool" : "text")</span>
+                                <pre class="text">@item.Text</pre>
+                            </li>
+                        }
+                    </ol>
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    public const int TranscriptWindow = 500;
+
+    private string? _stepId;
+    private int? _attempt;
+    private bool _wholeTranscript;
+
+    [Parameter, EditorRequired]
+    public string RunId { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public StepView Step { get; set; } = default!;
+
+    private string Noun => Step.Step.Kind == StepKind.HumanGate ? "Opening" : "Attempt";
+
+    private string Css(AttemptView attempt) =>
+        Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt);
+
+    private string State(AttemptView attempt) => (Step.Step.Kind, attempt.Decision) switch
+    {
+        (StepKind.HumanGate, null) when attempt.Interrupted => "Replaced",
+        (StepKind.HumanGate, null) => "Open",
+        (StepKind.HumanGate, { Approved: true }) => "Approved",
+        (StepKind.HumanGate, _) => "Rejected",
+        _ => Format.Label(attempt),
+    };
+
+    /// <summary>The latest attempt, until the person picks one.</summary>
+    private AttemptView Chosen => Step.Attempts[_attempt is { } index && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1];
+
+    protected override void OnParametersSet()
+    {
+        if (_stepId != Step.Step.Id)
+        {
+            _stepId = Step.Step.Id;
+            _attempt = null;
+            _wholeTranscript = false;
+        }
+    }
+}

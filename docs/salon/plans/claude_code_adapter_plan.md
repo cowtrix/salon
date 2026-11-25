@@ -36,8 +36,9 @@ The engine runs both built-in workflows against the scripted fake provider
 - A retried step is not told why it is being retried, and a Verify step has no view of the
   change beyond the files in its worktree.
 
-Two rulings from 2026-11-24 are also not yet in the code: unverified work on inert paths, and
-a run summary that records process, not outcome.
+Two rulings are also not yet in the code: a light workflow for tasks judged side-effect
+free, and a run summary that records process, not outcome, with the outcome stored
+separately.
 
 ## Design
 
@@ -46,20 +47,33 @@ a run summary that records process, not outcome.
 - **Side-effect-free tasks.** A third built-in workflow, `light`: `implement` (model
   `cheap`) → `check` → `confirm` → `approve`. `confirm` is a `Verify` step on the `strong`
   model whose only question is whether the change is side-effect free. It is given the
-  task, the diff, and the author's short account of what it changed. There are no loops: a
-  failed check or a refused confirmation escalates to the human. `SAL001` is unchanged,
-  because `confirm` verifies `implement`.
+  task, the diff, and the author's short account of what it changed; it gets the account
+  because `confirm` lists `implement` in its `inputs` (see Prompts). There are no loops: a
+  failed check or a refused confirmation escalates to the human. The validator is unchanged:
+  `confirm` verifies `implement` (`SAL001`) on a different model level (`SAL002`).
   Choosing `light` is done by hand in this plan. The orchestrating agent that makes that
   call, and automatic promotion to `reviewed` when confirmation is refused, arrive with the
   designer.
 - **Summary.** The front matter field `outcome` becomes `stopped`, with values `gate`,
-  `escalated`, `budget`. The summary is written once, when the run first stops, and is not
-  rewritten after a gate decision. When the run stops at its final gate, the driver adds
-  `docs/salon/runs/<run-id>/summary.md` to the run branch as one more commit.
-- **Outcome.** `salon decide` writes `outcome.md` in the run folder: the decision, when it
-  was made, an optional reason (`--reason "<text>"`), where the task ran, and the head commit
-  of the change. On approval the driver adds it to the run branch as a further commit. On
-  rejection it is written to the main checkout only. `docs/salon/.gitignore` re-includes
+  `escalated`, `budget`. The summary is written once: when the run reaches its final gate, or
+  when it ends before that (escalated, over budget, or rejected at an earlier gate). A run
+  paused at an earlier gate has no summary yet. The summary never includes the decision
+  that ended the run; approvals at earlier gates are part of the process and are listed.
+  At the final gate the driver adds `docs/salon/runs/<run-id>/summary.md` to the run branch
+  as one more commit and writes no copy in the main checkout, where an untracked copy would
+  make git refuse to merge the branch. `salon` prints the command that shows the committed
+  file.
+- **Outcome.** `salon decide` writes `outcome.md`: the decision, who made it (git's
+  `user.name` in the main checkout), when, an optional reason (`--reason "<text>"`), where
+  the task ran, and the head of the run branch before the records were added. On approval the driver commits it
+  to the run branch after the summary and leaves no copy in the main checkout. On rejection
+  it is written to the run folder in the main checkout, uncommitted, for the human to commit,
+  with a copy of the summary beside it: a rejected branch is not merged, so the summary
+  would otherwise go when the branch does. A run that escalates or runs out of budget has no
+  outcome, whatever was approved at an earlier gate. `salon decide` refuses, recording
+  nothing, when the run branch is not where the run left it.
+  Only approve and reject exist in this plan; "abandoned" needs a command that does not yet
+  exist. `docs/salon/.gitignore` re-includes
   `outcome.md`. The file's format does not assume a run branch, so a main-tree run can use
   it unchanged when those exist.
 
@@ -72,33 +86,46 @@ a run summary that records process, not outcome.
 ### Prompts
 
 Prompts are built by the engine, not by the adapter, so every provider receives the same
-text. `PromptBuilder` in `Salon.Core` is a pure function of the step, the task and the run
-state. A prompt has these parts, in order:
+text. `PromptBuilder` in `Salon.Core` is a pure function of the step, the task, the run state
+and the project context handed to it. It reads no files. A prompt has these parts, in order:
 
 1. The step's role text from the workflow.
-2. The task, quoted.
-3. For an `Author` step: the write scope, and that anything written outside it discards the
+2. The project context (see "Initial agent state").
+3. The task, quoted.
+4. For an `Author` step: the write scope, and that anything written outside it discards the
    whole attempt.
-4. For an `Author` step on attempt 2 or later: why the last attempt was sent back. That is the
+5. For an `Author` step on attempt 2 or later: why the last attempt was sent back. That is the
    result of the step the loop came from, and for a failed check, the name of the check and
-   the tail of its output.
-5. For a `Verify` step: where to find the change (see below), the results of the checks, and
-   the form the verdict must take.
+   the tail of its output. Only failures from that step's last attempt are shown.
+6. For a `Verify` step: where to find the change (see below), the name and exit code of each
+   check, and the form the verdict must take.
+7. For any step: the result text of each step named in its `inputs`.
 
-A `Verify` step is not shown the author's own account of the work. It gets the task, the diff
-and the check results. This is invariant 7 in practice: the verifier judges evidence, not the
-author's claims. The built-in templates drop `"inputs": ["implement"]` from the review step.
+Text salon did not write (context files, step results, check output) goes inside a fence
+longer than any fence in the text, so it cannot pass for a section of the prompt. The task is
+quoted line by line.
 
-Check output and diffs are cut to a fixed size, keeping the end of check output and the start
-of a diff, with a line saying how much was removed.
+One rule decides whether a verifier sees the author's account: a step is shown another
+step's result only if the workflow lists it in `inputs`. The `review` step in `direct` and
+`reviewed` lists none, so it gets the task, the diff and the check results and judges
+evidence, not the author's claims (invariant 7). The built-in templates drop
+`"inputs": ["implement"]` from `review`. The `confirm` step in `light` lists `implement`,
+because the ruling asks for the account there.
+
+`RunState` gains what the prompts need and does not yet hold: the run's base commit, and the
+name, exit code and output of the latest result of each check.
+
+Check output and diffs are cut to a fixed size, keeping the end of check output (4,000
+characters) and the start of a diff (200,000 bytes), with a line saying how much was removed.
 
 ### Scratch directory
 
 Each step attempt on a provider gets an empty scratch directory beside its worktree, outside
-the repository, removed with the worktree. `StepRequest.ScratchDirectory` names it.
+the repository. The driver deletes it when the step ends, as it does the worktree. `StepRequest.ScratchDirectory` names it.
 
 - For a `Verify` step the driver writes `change.diff` there first: the diff from the run's
-  base commit to the current head of the run branch.
+  base commit to the current head of the run branch. Git writes the file itself, so its
+  bytes are git's, whatever the encoding of the changed files.
 - A step may write freely in its scratch directory. Nothing there is committed or checked.
 
 This is the answer to the last run's finding that a verifier needs somewhere to experiment
@@ -113,7 +140,7 @@ In `Salon.Providers.Abstractions`:
 | `StepRequest.Kind` | `Author` or `Verify`, as a provider-level enum. The adapter chooses tools from it. |
 | `StepRequest.ScratchDirectory` | See above. |
 | `StepRequest.CompressAt` | Session size in tokens at which the provider should compress. Null leaves it to the provider. |
-| `StepRequest.Timeout` | The adapter stops the agent after this long. |
+| `StepRequest.Timeout` | The adapter stops the agent after this long. From `stepTimeoutMinutes` in `salon.json`, default 30. |
 | `ProviderCapabilities.CompressesSessions` | The provider can compress a session. |
 | `AgentSessionCompressed(Trigger, TokensBefore)` | A session was compressed. `Trigger` is `auto` or `requested`. |
 | `ISessionCompressor` | Optional interface: `CompressAsync(sessionId)`. Declared for long-lived sessions; nothing in the engine calls it in this plan. |
@@ -129,11 +156,18 @@ Background is in `design.md` section 5, "Session compression".
   `CompressesSessions`. Claude Code refuses values under 100,000; the adapter raises a lower
   value to that floor.
 - The adapter turns Claude Code's compaction marker in the output stream into
-  `AgentSessionCompressed`. The marker's exact shape is not yet confirmed; step C4 records a
-  real one first.
-- `ISessionCompressor` is implemented by the adapter as "resume the session and send
-  `/compact`" only if step C4 shows that works headless. Otherwise the interface stays
-  declared and unimplemented, and the plan says so.
+  `AgentSessionCompressed`. Recorded from a real session on 2026-11-25 (Claude Code 2.1.331):
+  a line with `"type":"system","subtype":"compact_boundary"` and a `compact_metadata` object
+  holding `trigger` (`auto` seen; `manual` is assumed for a requested one), `pre_tokens`,
+  `post_tokens` and `cumulative_dropped_tokens`. Two `system`/`status` lines come before it
+  (`"status":"compacting"`, then `"compact_result":"success"`); the adapter ignores those.
+- `ISessionCompressor` is declared and not implemented here. Sessions are not saved
+  (`--no-session-persistence`), so there is nothing to resume and compress. It is implemented
+  when long-lived sessions arrive.
+- Tried on 2026-11-25: `--autocompact 50000` is refused at start-up ("must be 'auto', or at
+  least 100k"), and `--autocompact 100000` is accepted. With 100000 the session compressed
+  five times while reading about 190,000 tokens of files, each time at roughly 70,000 to
+  75,000 tokens, so the number is a window size and compression starts some way below it.
 
 ### The adapter
 
@@ -144,10 +178,11 @@ One step attempt is one `claude` process, started in the step's worktree:
 ```
 claude -p --output-format stream-json --verbose
        --model <model>
+       --restricted
        --permission-mode acceptEdits --permission-prompts none
        --tools <by step kind>
        --add-dir <scratch directory>
-       --setting-sources project --strict-mcp-config --disable-slash-commands
+       --strict-mcp-config --disable-slash-commands
        --no-session-persistence
        [--autocompact <tokens>]
        [--json-schema <verdict schema>]        Verify steps only
@@ -155,11 +190,14 @@ claude -p --output-format stream-json --verbose
 
 The prompt goes in on standard input, which avoids Windows command-line quoting and length
 limits. These flags were tried by hand against Claude Code 2.1.331 on this machine on
-2026-11-24, apart from `--autocompact` and `--add-dir`.
+2026-11-24 and 2026-11-25. The `edit` and `verdict` fixtures were recorded before `--restricted`
+and the final tool lists were settled; the live tests in step C5 run the command line as it is now.
 
-- **Why `--setting-sources project`:** the agent should see the repository's own `CLAUDE.md`
-  and settings, but not the personal plugins, hooks and instructions of whoever is running
-  salon. A run should behave the same on any machine.
+- **Why `--restricted`:** it confines the file tools to the working directory and the
+  directories added with `--add-dir`, removes the shell tools, and ignores user, project and
+  local settings files, so no hook or plugin from the machine or the repository runs. Tried
+  on 2026-11-25: a write and a read by absolute path outside the working directory were both
+  refused; writes inside it and inside an added directory succeeded.
 - **Tools.** `Author`: Read, Glob, Grep, Edit, Write. `Verify`: Read, Glob, Grep, plus Write
   so it can use its scratch directory. No shell tool for either.
 - **Output.** The adapter reads one JSON object per line:
@@ -167,7 +205,7 @@ limits. These flags were tried by hand against Claude Code 2.1.331 on this machi
   | Line | Becomes |
   |---|---|
   | `assistant` message, `text` block | `AgentText` |
-  | `assistant` message, `tool_use` block | `AgentToolCall`; for Edit and Write also `AgentFileChanged` |
+  | `assistant` message, `tool_use` block | `AgentToolCall`; for a file-writing tool with a path inside the worktree, also `AgentFileChanged` |
   | compaction marker | `AgentSessionCompressed` |
   | `result` | `AgentUsage`, then `AgentFinished` |
   | anything else | ignored |
@@ -184,7 +222,31 @@ limits. These flags were tried by hand against Claude Code 2.1.331 on this machi
   timeout ends the step as failed, with the reason and the tail of standard error as the
   result. On timeout or cancellation the adapter kills the whole process tree.
 - **Finding `claude`.** The executable is `claude` on the path, or the value of the
-  `--claude-path` option. The option exists mainly so tests can point at a stub.
+  `--claude-path` option. The option exists mainly so tests can point at a stub. It must be
+  an executable the operating system can start directly; an install that provides only a
+  `claude.cmd` script is not supported.
+- **`AgentFileChanged` is for display.** It is reported when the tool is called, so a refused
+  or failed write is listed too. Nothing is decided from it: the scope check reads git.
+
+### Initial agent state
+
+**Ruled by the human 2026-11-25:** salon manages an agent's starting state as far as it can,
+and passes context in explicitly instead of leaving the harness to discover it.
+
+- The agent starts with nothing from the machine or the repository's harness settings: no
+  personal instructions, plugins, hooks, MCP servers or commands. `--restricted` and the
+  flags beside it do this for Claude Code.
+- What the agent should know about the project, salon tells it. `salon.json` gains
+  `contextFiles`, a list of repository paths, default `["CLAUDE.md"]`. The driver reads each
+  as committed at the head of the run branch, not from any checkout, and
+  `PromptBuilder` puts them in the prompt under a heading naming the file. A missing file is
+  skipped. This is provider-neutral: a project that keeps its instructions elsewhere lists
+  that file.
+- Claude Code under `--restricted` does not load `CLAUDE.md` by itself. Tried on 2026-11-25
+  with a codeword in the working directory's `CLAUDE.md`: the agent did not know it. So the
+  file reaches the agent once, through the prompt.
+- `.claude/**` joins the built-in protected paths. Harness settings are rules an agent runs
+  under, and no agent step may write them.
 
 ### What an agent can do
 
@@ -195,19 +257,24 @@ and `test` as tools that salon carries out, and a shell right for the tasks that
 
 What this does and does not protect:
 
-- The write-scope check and the discarded worktree protect the repository and the run
-  branch, whatever the agent does.
-- Claude Code's file tools can be pointed at absolute paths. Whether `--permission-prompts
-  none` with `acceptEdits` confines edits to the worktree and scratch directory is checked in
-  step C5, and the answer is written into this plan.
+- The write-scope check and the discarded worktree protect the run branch from anything
+  written inside the worktree. They see nothing outside it.
+- Outside the worktree, protection comes from the harness: `--restricted` refuses reads and
+  writes beyond the worktree and the scratch directory. That is what keeps an agent out of
+  the main checkout, including `salon.json`, the run folder and its event log (which holds
+  the author's output, so a verifier must not be able to read it), and `.git`. This is a
+  provider control, not one salon enforces itself, and step C5 tests it for both step kinds.
+  A provider that cannot confine its file tools would need the OS isolation this plan does
+  not have.
 - The driver's Check step runs the project's build and tests on agent-written code with the
   user's rights. There is no sandbox on native Windows. This is the open "Windows isolation"
   decision in `design.md` section 7, and this plan does not close it.
 
 ### Tests
 
-- **Stream parsing** is tested against transcripts recorded from real sessions, stored as
-  fixtures. The parser is a pure function from lines to events.
+- **Stream parsing** is tested against transcripts recorded from real sessions, stored under
+  `tests/Salon.Providers.ClaudeCode.Tests/Fixtures/` with machine paths and session ids
+  replaced. The parser is a pure function from lines to events.
 - **Process handling** is tested with a stub: a small console project, `tests/StubClaude`,
   that replays a transcript, writes the files a script tells it to, and can exit non-zero,
   hang, or print nothing. The adapter is pointed at it with `--claude-path`.
@@ -223,87 +290,118 @@ What this does and does not protect:
   scope differently, and a difference in results could not be put down to the model.
 - **Giving the verifier the author's summary.** Cheaper for the verifier, but it then reviews
   a claim. Withholding it costs some tokens and removes a known way reviews go soft.
-- **`--bare` for a clean environment.** It also skips the repository's own `CLAUDE.md` and
-  requires an API key, which would lock out subscription sign-in.
+- **`--bare` for a clean environment.** It requires an API key, which would lock out
+  subscription sign-in, and it does not confine the file tools.
+- **`--setting-sources project`**, the first draft's choice. It loads the repository's own
+  settings, and those can carry hooks: an author able to write `.claude/` could hand the
+  next step a shell.
 - **Reading the verdict from free text.** Fragile. Structured output was confirmed to work.
 
 ## Steps
 
 A step is ticked only after independent verification, as in `CLAUDE.md`.
 
+Order: A3 to A6 first; then B; then A1 and A2, which need the prompt builder; then C,
+starting with C7; then D.
+
 ### A. Carry-over from the rulings
 
-- [ ] A1. `salon validate light` prints `valid`. The `confirm` step's prompt contains the
-      task, names the diff file, and contains the result text of `implement`; the `review`
-      prompt in `reviewed` still does not (B3).
-- [ ] A2. Against the fake provider, `light` reaches its gate when `confirm` succeeds, and
+- [x] A1. `salon validate light` prints `valid`. The `confirm` step's prompt contains the
+      task, names the diff file, and contains the result text of `implement`, which it lists
+      in `inputs`.
+- [x] A2. Against the fake provider, `light` reaches its gate when `confirm` succeeds, and
       escalates without retrying when `confirm` fails.
-- [ ] A3. `summary.md` has `stopped` in place of `outcome`, and contains no trace of the final
+- [x] A3. `summary.md` has `stopped` in place of `outcome`, and contains no trace of the final
       gate decision. A test approves a run and asserts the file's bytes did not change.
-- [ ] A4. When a run stops at its final gate, the run branch's last commit adds exactly
+- [x] A4. When a run stops at its final gate, the run branch's last commit adds exactly
       `docs/salon/runs/<run-id>/summary.md`, authored by salon. A run that escalates or
       exceeds its budget has no such commit and its summary is in the main checkout only.
-      Resuming or deciding never adds a second summary commit.
-- [ ] A5. `salon decide <run-id> approve` writes `outcome.md` and adds it to the run branch
-      as one commit after the summary's. `salon decide <run-id> reject --reason "<text>"`
-      writes it to the main checkout with the reason and leaves the run branch as it was.
-      `git status` in a test repository shows `outcome.md` as untracked, not ignored. A test
-      fixes the file's text for both decisions.
+      Resuming or deciding never adds a second summary commit. After the commit the main
+      checkout has no `summary.md` for that run, and a test merges the run branch into the
+      branch it started from without error.
+- [x] A5. `salon decide <run-id> approve` adds `outcome.md` to the run branch as one commit
+      after the summary's and leaves no copy in the main checkout; the branch still merges.
+      `salon decide <run-id> reject --reason "<text>"` writes it to the run folder in the main
+      checkout with the reason, where `git status` shows it as untracked, not ignored, and
+      does not move the run branch. A test fixes the file's text for both decisions,
+      including who decided.
+- [x] A6. `.claude/**` is a built-in protected path: a workflow whose write scope overlaps it
+      fails `SAL003`, and a fake-provider step that writes `.claude/settings.json` is
+      rejected as a scope violation.
 
 ### B. Task, prompts and scratch
 
-- [ ] B1. `salon run` accepts `--task` and `--task-file`, rejects both together, and requires
+- [x] B1. `salon run` accepts `--task` and `--task-file`, rejects both together, and requires
       one for any provider but `fake`. The task appears in `RunStarted` and in the summary.
-- [ ] B2. `PromptBuilder` is in `Salon.Core` and passes the no-I/O scan. Tests fix the prompt
+- [x] B2. `PromptBuilder` is in `Salon.Core` and passes the no-I/O scan. Tests fix the prompt
       text for: an `Author` first attempt; an `Author` retry after a failed check, including
       the check's name and output tail; an `Author` retry after a failed review, including
-      the findings; a `Verify` step.
-- [ ] B3. A `Verify` prompt contains the task and check results and does not contain the
-      result text of the step it verifies. The built-in templates no longer list `implement`
-      as an input of `review`.
-- [ ] B4. Long check output and long diffs are cut as designed, with the removed amount
+      the findings; a `Verify` step. `RunState` folds the base commit and the latest result
+      of each check from the event log, with tests.
+- [x] B3. A step's prompt contains another step's result text only when that step is in its
+      `inputs`. The `review` step in `direct` and `reviewed` lists no inputs, and its prompt
+      contains the task and check results but not the result text of `implement`.
+- [x] B4. Long check output and long diffs are cut as designed, with the removed amount
       stated. Tests cover text just under, at and over the limit.
-- [ ] B5. Every provider step receives an existing, empty `ScratchDirectory` outside the
+- [x] B5. Every provider step receives an existing, empty `ScratchDirectory` outside the
       repository and outside its worktree. For a `Verify` step it contains `change.diff`,
       equal to `git diff <base>..<head>`. The directory is gone after the step, including
       after a failed step.
-- [ ] B6. A fake-provider script that writes into the scratch directory does not cause a scope
-      violation and nothing from it reaches the run branch.
+- [x] B6. The fake provider's script gains `scratchFiles`, written into the scratch directory.
+      A script using it does not cause a scope violation and nothing from it reaches the run
+      branch.
+- [x] B7. `salon.json` accepts `contextFiles`, default `["CLAUDE.md"]`. Each listed file that
+      exists in the step's worktree appears in the prompt under its name; a missing one is
+      skipped; a path outside the repository is rejected when the configuration is loaded.
+      A test shows the text comes from the run branch, not the main checkout.
 
 ### C. The adapter
 
-- [ ] C1. `Salon.Providers.ClaudeCode` exists and references only
-      `Salon.Providers.Abstractions`. An architecture test asserts `Salon.Core` and
-      `Salon.Engine` do not reference it.
-- [ ] C2. The stream parser turns the two transcripts recorded on 2026-11-24 (an edit, and a
-      structured verdict) into the expected event sequences, including token totals.
-      Unknown line types and malformed lines are skipped without failing the step.
-- [ ] C3. The command line the adapter builds is fixed by tests for an `Author` step, a
+- [x] C1. `Salon.Providers.ClaudeCode` exists and references only
+      `Salon.Providers.Abstractions`, with a test project
+      `tests/Salon.Providers.ClaudeCode.Tests` and the stub `tests/StubClaude`. Architecture
+      tests assert `Salon.Core` does not reference it (in `Salon.Core.Tests`) and
+      `Salon.Engine` does not (in `Salon.Engine.Tests`).
+- [x] C2. Two real transcripts (an edit, and a structured verdict) are in the fixtures folder
+      with machine paths and session ids replaced, and the stream parser turns them into the
+      expected event sequences, including token totals. Unknown line types and malformed
+      lines are skipped without failing the step.
+- [x] C3. The command line the adapter builds is fixed by tests for an `Author` step, a
       `Verify` step, and a step with `CompressAt` (including a
-      value under the floor).
-- [ ] C4. A transcript containing a real compaction is recorded and added as a fixture, and
+      value under the floor). Every one includes `--restricted` and none includes a shell
+      tool.
+- [x] C4. A transcript containing a real compaction is recorded and added as a fixture, and
       the parser emits `AgentSessionCompressed` for it. The driver records `SessionCompressed`
       and the summary counts it. This plan's Design section is updated with the marker's real
-      shape and with whether compression on demand works headless; `ISessionCompressor` is
-      implemented or left unimplemented accordingly.
-- [ ] C5. With the stub: a non-zero exit, no `result` line, a malformed verdict, and a hang
+      shape and with what `--autocompact` accepts.
+- [x] C5. With the stub: a non-zero exit, no `result` line, a malformed verdict, and a hang
       past the timeout each end the step as failed with a reason; after the timeout no stub
-      process is left running. With the real CLI under `SALON_LIVE`: an `Author` asked to
-      write a file by absolute path outside its worktree and scratch directory does not
-      succeed in creating it. If it does succeed, the step stays unticked and the finding
-      goes to the human.
-- [ ] C6. A provider step that ends without a usable result never commits to the run branch.
+      process is left running. With the real CLI under `SALON_LIVE`, for an `Author` step
+      and for a `Verify` step: a write and a read by absolute path outside the worktree and
+      scratch directory are both refused, and a write inside the scratch directory succeeds.
+      The same live test establishes whether `CLAUDE.md` is loaded without salon passing it,
+      and the plan records the answer. If any refusal fails, the step stays unticked, D3 and
+      D4 do not run, and the finding goes to the human.
+- [x] C6. A provider step that ends without a usable result never commits to the run branch.
+- [x] C7. The contract additions in the Design table exist in
+      `Salon.Providers.Abstractions`; the driver fills `Kind`, `ScratchDirectory`,
+      `CompressAt` and `Timeout` on every request, the last two from `salon.json`
+      (`compressAt`, `stepTimeoutMinutes`); the fake provider can emit
+      `AgentSessionCompressed`, and the driver records it as `SessionCompressed`.
 
 ### D. CLI and a real run
 
-- [ ] D1. `salon run <workflow> --provider claude-code --task ...` builds the adapter;
+- [x] D1. `salon run <workflow> --provider claude-code --task ...` builds the adapter;
       `decide` and `resume` rebuild it from `run.json`. `--claude-path` is accepted and stored.
-- [ ] D2. An end-to-end test with the stub drives `reviewed` through a failed review, a
+- [x] D2. An end-to-end test with the stub drives `reviewed` through a failed review, a
       retry that receives the findings, a passing review and the gate.
-- [ ] D3. Under `SALON_LIVE`, a test creates a throwaway repository with a failing unit test,
-      runs `direct` with the task "make the test pass", and reaches the gate with the checks
-      green on the run branch.
-- [ ] D4. One real run in this repository on a small, real task chosen by the human, with its
+- [x] D3. Under `SALON_LIVE`, a test creates a throwaway repository whose `test` check fails,
+      runs `reviewed` with a task to make it pass, and reaches the gate with the checks
+      green on the run branch. The check is a one-line command, not a unit test project, to
+      keep the live run short. `reviewed` is used because the agent cannot compile and may
+      need a retry.
+- [ ] D4. The human writes `docs/salon/salon.json` for this repository (model levels, the
+      `build` and `test` checks). Then one real run in this repository on a small, real task chosen by the human, with its
       generated summary kept at `docs/salon/runs/`. This is the first run summary not written
       by hand.
 
@@ -321,6 +419,20 @@ A step is ticked only after independent verification, as in `CLAUDE.md`.
 - **Session compression is part of the provider contract** at the human's request,
   2026-11-24. In this plan it is observed and its threshold is set; it is not yet requested
   on demand, because no session outlives a step.
+- **Salon manages initial agent state** (human, 2026-11-25). Agents start clean and are told
+  what they need; see "Initial agent state".
+- **`--restricted` on every step, and no main-checkout copy of a committed summary.** Both
+  were put to the human as junctures on 2026-11-25 and accepted.
+- **A refused confirmation escalates; it does not promote.** The ruling says a run that
+  cannot be confirmed side-effect free is promoted to a reviewed workflow. With no
+  orchestrating agent yet, the human does the promoting. Automatic promotion comes with the
+  designer.
+- **The budget counts cache tokens as input.** A long session re-reads its cache every turn,
+  so the count overstates new work, and usage arrives only when a step ends. The budget is a
+  coarse stop for now. Counting cost in money (Stretch) is the better measure.
+- **Cold read, 2026-11-25.** Three fresh-context agents (Opus, Sonnet, Haiku) reviewed the
+  plan in parallel and reported 19 distinct defects, all folded in above. The comparison is
+  in `runs/20261125-1000-adapter-plan-cold-read/summary.md`.
 - **Agents have no shell, and in this plan no build or test tools either.** The first real
   run (D4) therefore needs a task small enough to get right from reading the code. Building
   the tool server first would have put a second new moving part between the adapter and its

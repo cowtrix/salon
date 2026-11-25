@@ -328,6 +328,22 @@ Two families of adapter:
 - **Raw model APIs**, with no tools. Enough for classification, triage and review over supplied
   text.
 
+### Initial agent state
+
+**Decided 2026-11-25:** salon manages an agent's starting state as far as it can. Context is
+passed in explicitly, not left for the harness to discover.
+
+- An agent starts clean: none of the machine's or the repository's harness settings,
+  personal instructions, plugins, hooks or tool servers, unless salon put them there.
+- What the agent should know, salon tells it: project instructions (a `CLAUDE.md` or its
+  equivalent), the task, the scope, earlier results. These are assembled by the engine, so
+  they are the same for every provider and are visible in the run log.
+- The benefits are that a run behaves the same on any machine, a difference between two
+  runs can be put down to the model or the task and not to hidden context, and the GUI can
+  show exactly what an agent was given.
+- Each adapter is responsible for switching off its harness's own discovery as far as the
+  harness allows, and for saying where it cannot.
+
 ### Session compression
 
 A long session outgrows its context window, and every harness has some way of compressing it:
@@ -864,6 +880,31 @@ Consequences:
   exposed casually.
 - Interactive rendering runs server-side in the host, so the UI holds no state of its own and
   reconnecting replays from the log.
+
+### The first UI reads the run folder
+
+Decided 2026-11-25, in `plans/done/web_monitor_plan.md`: the first UI is a monitor. `salon serve`
+starts `Salon.Host` inside the CLI process, and the host follows the run folders of the
+repository by reading them twice a second. It does not drive runs: `salon run` still does
+that in its own process.
+
+- This is the "pure projection of the event log" of section 3 taken literally. Runs driven
+  by any process, past or present, are shown, and the driver does not know it is watched.
+- The page is read-only. It shows the `salon decide` command for a gate and does not run
+  it. Nothing yet stops two processes driving one run, so a decide button needs a run lock
+  first. That, and starting runs from the page, is the next UI plan.
+- Deferred with it: the host as the one engine process, the HTTP API and hub for the CLI,
+  and the MCP endpoint. `IRunFeed` is the seam: an in-process feed can replace
+  `FolderRunFeed` without touching a component.
+- The host listens on the loopback address only, and refuses requests under another host
+  name or from another site's page.
+- `Salon.UI` references `Salon.Core` only. A test scans it for file, process, network and
+  clock APIs, as one does for `Salon.Core`.
+
+Checked while scaffolding: a console program can host the Blazor server from build output
+if it calls `UseStaticWebAssets()` and names the host assembly as the application; .NET 10
+serves the Blazor script as a static web asset, so without that call the script is empty.
+`dotnet publish` of the CLI does not carry those assets yet.
 
 ### To check when scaffolding
 

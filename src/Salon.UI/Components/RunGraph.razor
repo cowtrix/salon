@@ -1,0 +1,119 @@
+<div class="scroll graph-frame">
+    <svg class="graph" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="group" aria-label="Workflow steps">
+        <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead" />
+            </marker>
+            <marker id="arrow-used" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead used" />
+            </marker>
+        </defs>
+
+        @for (var i = 1; i < Run.Steps.Count; i++)
+        {
+            <line class="edge" x1="@(Left(i - 1) + NodeWidth)" y1="@Middle" x2="@(Left(i) - 2)" y2="@Middle" marker-end="url(#arrow)" />
+        }
+
+        @foreach (var (loop, level) in Arcs)
+        {
+            var from = Centre(Index(loop.From));
+            var to = Centre(Index(loop.BackTo)) - 30 + 20 * level;
+            var y = Top + NodeHeight + 24 + level * ArcStep;
+            var used = loop.Count > 0 ? "used" : "";
+            <g class="loop @used">
+                <path d="M @from @(Top + NodeHeight) L @from @(y - 8) Q @from @y @(from - 8) @y L @(to + 8) @y Q @to @y @to @(y - 8) L @to @(Top + NodeHeight + 3)"
+                      marker-end="url(#@(loop.Count > 0 ? "arrow-used" : "arrow"))" />
+                <text x="@((from + to) / 2)" y="@(y - 5)" text-anchor="middle">
+                    <title>When @loop.From fails the run goes back to @loop.BackTo, at most @loop.Limit times</title>
+                    back @loop.Count of @loop.Limit
+                </text>
+            </g>
+        }
+
+        @for (var i = 0; i < Run.Steps.Count; i++)
+        {
+            var step = Run.Steps[i];
+            var x = Left(i);
+            var selected = step.Step.Id == Selected;
+            <g class="node @Format.Css(step.Status) @(selected ? "selected" : "")" tabindex="0" role="button" aria-pressed="@(selected ? "true" : "false")"
+               aria-label="@($"Step {step.Step.Id}, {Format.Label(step)}. {Times(step)}")"
+               @key="step.Step.Id" @onclick="() => OnSelect.InvokeAsync(step.Step.Id)" @onkeydown="e => OnKey(e, step.Step.Id)">
+                <title>@step.Step.Id: @Detail(step). @Times(step)</title>
+                <rect class="box" x="@x" y="@Top" width="@NodeWidth" height="@NodeHeight" rx="8" />
+                <rect class="bar" x="@x" y="@(Top + 8)" width="4" height="@(NodeHeight - 16)" rx="2" />
+                <text class="id" x="@(x + 16)" y="@(Top + 24)">@Format.Cut(step.Step.Id, 20)</text>
+                <text class="kind" x="@(x + 16)" y="@(Top + 43)">@Format.Label(step.Step.Kind)</text>
+                <text class="model" x="@(x + 16)" y="@(Top + 60)">@Format.Cut(Detail(step), 24)</text>
+                <circle class="dot" cx="@(x + 20)" cy="@(Top + 77)" r="4" />
+                <text class="status" x="@(x + 30)" y="@(Top + 81)">@Format.Label(step)</text>
+                <text class="times" x="@(x + NodeWidth - 10)" y="@(Top + 81)" text-anchor="end">@(step.Attempts.Count > 0 ? $"×{step.Attempts.Count}" : "")</text>
+            </g>
+        }
+    </svg>
+</div>
+
+@code {
+    private const int NodeWidth = 176;
+    private const int NodeHeight = 94;
+    private const int Gap = 40;
+    private const int Top = 10;
+    private const int Side = 10;
+    private const int ArcStep = 26;
+
+    [Parameter, EditorRequired]
+    public RunView Run { get; set; } = default!;
+
+    [Parameter]
+    public string? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
+    private int Width => Side * 2 + Run.Steps.Count * NodeWidth + Math.Max(0, Run.Steps.Count - 1) * Gap;
+
+    private int Height => Top * 2 + NodeHeight + (Run.Loops.Count == 0 ? 0 : 24 + Run.Loops.Count * ArcStep - 10);
+
+    private static int Middle => Top + NodeHeight / 2;
+
+    /// <summary>Loops whose two steps exist, shortest first so that longer arcs pass under shorter ones.</summary>
+    private IEnumerable<(LoopView Loop, int Level)> Arcs => Run.Loops
+        .Where(l => Run.FindStep(l.From) is not null && Run.FindStep(l.BackTo) is not null)
+        .OrderBy(l => Index(l.From) - Index(l.BackTo))
+        .Select((l, level) => (l, level));
+
+    private static int Left(int index) => Side + index * (NodeWidth + Gap);
+
+    private static int Centre(int index) => Left(index) + NodeWidth / 2;
+
+    private int Index(string stepId)
+    {
+        for (var i = 0; i < Run.Steps.Count; i++)
+        {
+            if (Run.Steps[i].Step.Id == stepId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static string Detail(StepView step) => step.Step.Kind switch
+    {
+        StepKind.Check => string.Join(", ", step.Step.Checks),
+        StepKind.HumanGate => "decided by a person",
+        _ => step.Model ?? step.Step.Model,
+    };
+
+    private static string Times(StepView step) => (step.Step.Kind, step.Attempts.Count) switch
+    {
+        (_, 0) => "Not started",
+        (StepKind.HumanGate, 1) => "Opened once",
+        (StepKind.HumanGate, var count) => $"Opened {count} times",
+        (_, 1) => "1 attempt",
+        (_, var count) => $"{count} attempts",
+    };
+
+    private Task OnKey(KeyboardEventArgs e, string stepId) =>
+        e.Key is "Enter" or " " ? OnSelect.InvokeAsync(stepId) : Task.CompletedTask;
+}

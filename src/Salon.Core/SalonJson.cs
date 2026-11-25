@@ -51,14 +51,28 @@ public static class SalonJson
     public static SalonConfig ParseConfig(string json)
     {
         var config = JsonSerializer.Deserialize<SalonConfig>(json, Indented) ?? throw new JsonException("The configuration document is empty.");
-        if (config.Models is null || config.Checks is null || config.ProtectedPaths is null
-            || config.Models.Values.Concat(config.Checks.Values).Concat(config.ProtectedPaths).Any(string.IsNullOrWhiteSpace))
+        if (config.Models is null || config.Checks is null || config.ProtectedPaths is null || config.ContextFiles is null
+            || config.Models.Values.Concat(config.Checks.Values).Concat(config.ProtectedPaths).Concat(config.ContextFiles).Any(string.IsNullOrWhiteSpace))
         {
             throw new JsonException("The configuration contains an empty or null value where a name, command or path is required.");
         }
 
+        if (config.StepTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes || config.CompressAt <= 0)
+        {
+            throw new JsonException($"stepTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}, and compressAt greater than zero.");
+        }
+
+        var outside = config.ContextFiles.FirstOrDefault(LeavesRepository);
+        if (outside is not null)
+        {
+            throw new JsonException($"contextFiles names '{outside}', which is not a path inside the repository.");
+        }
+
         return config;
     }
+
+    private static bool LeavesRepository(string path) =>
+        path[0] is '/' or '\\' || path.Contains(':') || path.Split('/', '\\').Contains("..");
 
     public static string Serialize(SalonConfig config) => JsonSerializer.Serialize(config, Indented);
 

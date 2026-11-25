@@ -19,6 +19,8 @@ public sealed record RunState
     public string? RunId { get; init; }
     public string? WorkflowId { get; init; }
     public string? RunBranch { get; init; }
+    public string? BaseCommit { get; init; }
+    public string Task { get; init; } = "";
     public long Budget { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
@@ -39,9 +41,17 @@ public sealed record RunState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Per check name, its latest result.</summary>
+    public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
+
+    /// <summary>The step whose failure caused the latest loop back.</summary>
+    public string? SentBackBy { get; init; }
+
     public long TokensUsed { get; init; }
     public RunOutcome Outcome { get; init; } = RunOutcome.Running;
     public bool Finished { get; init; }
+    public bool SummaryRecorded { get; init; }
+    public bool OutcomeRecorded { get; init; }
     public long LastSeq { get; init; }
 
     public static RunState Fold(IEnumerable<RunEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
@@ -55,6 +65,8 @@ public sealed record RunState
                 RunId = x.RunId,
                 WorkflowId = x.WorkflowId,
                 RunBranch = x.RunBranch,
+                BaseCommit = x.BaseCommit,
+                Task = x.Task,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
@@ -82,7 +94,9 @@ public sealed record RunState
                 CurrentStep = x.BackTo,
                 Phase = StepPhase.Ready,
                 LoopCounts = LoopCounts.SetItem(x.From, x.Count),
+                SentBackBy = x.From,
             },
+            CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
             Escalated => this with { Outcome = RunOutcome.Escalated },
             BudgetExceeded => this with { Outcome = RunOutcome.BudgetExceeded },
             GateOpened x => this with
@@ -95,6 +109,8 @@ public sealed record RunState
                 ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = RunOutcome.Running }
                 : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = RunOutcome.Rejected },
             RunFinished x => this with { Outcome = x.Outcome, Finished = true },
+            SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
+            OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             _ => this,
         };
 

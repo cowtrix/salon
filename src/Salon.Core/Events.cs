@@ -18,6 +18,7 @@ public enum RunOutcome
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
+[JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
 [JsonDerivedType(typeof(StepFinished), "stepFinished")]
@@ -27,6 +28,8 @@ public enum RunOutcome
 [JsonDerivedType(typeof(GateDecided), "gateDecided")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(RunFinished), "runFinished")]
+[JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
+[JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 public abstract record RunEvent
 {
     public long Seq { get; init; }
@@ -39,6 +42,7 @@ public sealed record RunStarted : RunEvent
     public required string WorkflowId { get; init; }
     public required string BaseCommit { get; init; }
     public required string RunBranch { get; init; }
+    public string Task { get; init; } = "";
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
 }
@@ -127,6 +131,8 @@ public sealed record GateDecided : RunEvent
 {
     public required string StepId { get; init; }
     public required bool Approved { get; init; }
+    public string By { get; init; } = "";
+    public string Reason { get; init; } = "";
 }
 
 public sealed record BudgetExceeded : RunEvent
@@ -138,4 +144,28 @@ public sealed record BudgetExceeded : RunEvent
 public sealed record RunFinished : RunEvent
 {
     public required RunOutcome Outcome { get; init; }
+}
+
+/// <summary>The summary was written. Events from this one on are not part of it.</summary>
+public sealed record SummaryRecorded : RunEvent
+{
+    /// <summary>Set when the summary was committed to the run branch; null when it was left in the run folder.</summary>
+    public string? Commit { get; init; }
+}
+
+public sealed record OutcomeRecorded : RunEvent
+{
+    /// <summary>Set when the outcome was committed to the run branch; null when it was left in the run folder.</summary>
+    public string? Commit { get; init; }
+}
+
+public sealed record SessionCompressed : RunEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>"auto" when the provider chose to, "requested" when it was asked.</summary>
+    public required string Trigger { get; init; }
+
+    public long TokensBefore { get; init; }
 }

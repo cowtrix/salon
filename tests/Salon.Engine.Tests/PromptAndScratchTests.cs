@@ -1,0 +1,392 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class PromptAndScratchTests
+{
+    /// <summary>Lets a test look at each request while its step is still running.</summary>
+    private sealed class Spy(FakeProvider inner, Action<StepRequest> see) : IAgentProvider
+    {
+        public string Name => "spy";
+
+        public ProviderCapabilities Capabilities => ProviderCapabilities.None;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken)
+        {
+            see(request);
+            return inner.RunStepAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed record Seen(StepRequest Request, string[] ScratchEntries, byte[]? Diff);
+
+    private static Spy Watching(FakeScript script, List<Seen> seen) => new(new FakeProvider(script), request =>
+    {
+        var diff = Path.Combine(request.ScratchDirectory, PromptBuilder.DiffFileName);
+        seen.Add(new Seen(
+            request,
+            [.. Directory.EnumerateFileSystemEntries(request.ScratchDirectory).Select(Path.GetFileName)!],
+            File.Exists(diff) ? File.ReadAllBytes(diff) : null));
+    });
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("reviewed")]
+    public async Task The_reviewer_is_given_the_task_and_the_check_results_but_not_the_authors_account(string template)
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Passing with { Result = "implemented it" }));
+
+        await repo.Driver(provider).StartAsync(Templates.Load(template), new RunOptions { Task = "Add the greeting." });
+
+        var review = provider.Requests.Single(r => r.StepId == "review");
+        Assert.Equal(AgentStepKind.Verify, review.Kind);
+        Assert.Empty(review.Inputs);
+        Assert.Contains("> Add the greeting.", review.Prompt);
+        Assert.Contains("- `test` exited with 0", review.Prompt);
+        Assert.DoesNotContain("implemented it", review.Prompt);
+        Assert.Equal("model-c", review.Model);
+
+        var implement = provider.Requests.Single(r => r.StepId == "implement");
+        Assert.Equal(AgentStepKind.Author, implement.Kind);
+        Assert.Contains("> Add the greeting.", implement.Prompt);
+        Assert.Equal("model-b", implement.Model);
+    }
+
+    [Fact]
+    public async Task The_task_is_recorded_when_the_run_starts()
+    {
+        using var repo = new TestRepo();
+
+        var run = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions { Task = "Add the greeting." });
+
+        Assert.Equal("Add the greeting.", repo.Events(run.RunId).OfType<RunStarted>().Single().Task);
+        Assert.Contains("## Task\n\n> Add the greeting.\n", repo.Show(run.RunBranch, Driver.RecordPath(run.RunId, "summary.md")).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task A_retry_is_told_which_check_failed_and_what_it_printed()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Failing, Passing));
+
+        var run = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new RunOptions());
+
+        var retry = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2);
+        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
+        Assert.Contains("This is attempt 2. Step `check` did not pass. Its result:\n\n~~~\ncheck failed: test\n~~~\n", retry.Prompt);
+        Assert.Contains("Check `test` exited with 1.", retry.Prompt);
+    }
+
+    [Fact]
+    public async Task Each_step_gets_an_empty_scratch_directory_that_is_gone_afterwards()
+    {
+        using var repo = new TestRepo();
+        var seen = new List<Seen>();
+
+        var run = await new Driver(repo.Root, Watching(Script(Passing), seen)).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.Equal(["implement", "review"], seen.Select(s => s.Request.StepId));
+        Assert.Empty(seen[0].ScratchEntries);
+        Assert.Equal([PromptBuilder.DiffFileName], seen[1].ScratchEntries);
+        var expected = Path.Combine(repo.Root, ".git", "expected.diff");
+        repo.Git("diff", $"--output={expected}", "main", $"{run.RunBranch}~1");
+        Assert.NotEmpty(seen[1].Diff!);
+        Assert.Equal(File.ReadAllBytes(expected), seen[1].Diff);
+        Assert.Contains($"`{Path.Combine(seen[1].Request.ScratchDirectory, PromptBuilder.DiffFileName)}`", seen[1].Request.Prompt);
+        foreach (var request in seen.Select(s => s.Request))
+        {
+            var scratch = Path.GetFullPath(request.ScratchDirectory);
+            Assert.False(scratch.StartsWith(Path.GetFullPath(repo.Root), StringComparison.OrdinalIgnoreCase));
+            Assert.False(scratch.StartsWith(Path.GetFullPath(request.WorkingDirectory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            Assert.False(Directory.Exists(scratch));
+        }
+    }
+
+    [Fact]
+    public async Task The_diff_file_keeps_bytes_that_are_not_valid_text()
+    {
+        using var repo = new TestRepo();
+        var seen = new List<Seen>();
+        var provider = new Spy(new FakeProvider(Script(Passing)), request =>
+        {
+            if (request.Kind == AgentStepKind.Author)
+            {
+                File.WriteAllBytes(Path.Combine(request.WorkingDirectory, "src", "latin.txt"), [0x63, 0x61, 0x66, 0xE9, 0x0D, 0x0A]);
+            }
+            else
+            {
+                seen.Add(new Seen(request, [], File.ReadAllBytes(Path.Combine(request.ScratchDirectory, PromptBuilder.DiffFileName))));
+            }
+        });
+
+        var run = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        var expected = Path.Combine(repo.Root, ".git", "expected.diff");
+        repo.Git("diff", $"--output={expected}", "main", $"{run.RunBranch}~1");
+        Assert.Contains((byte)0xE9, seen.Single().Diff!);
+        Assert.Equal(File.ReadAllBytes(expected), seen.Single().Diff);
+    }
+
+    [Theory]
+    [InlineData(9, "123456789")]
+    [InlineData(10, "1234567890")]
+    [InlineData(13, "1234567890\n[3 more bytes removed]\n")]
+    public void A_file_over_the_limit_is_cut_and_says_how_much_went(int length, string expected)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "salon-tests", $"{Guid.NewGuid():N}.diff");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            File.WriteAllText(path, "1234567890abc"[..length]);
+
+            Driver.CutTo(path, 10);
+
+            Assert.Equal(expected, File.ReadAllText(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task The_scratch_directory_of_a_failed_step_is_removed_too()
+    {
+        using var repo = new TestRepo();
+        var seen = new List<Seen>();
+        var script = Script(Passing with { Succeeded = false, ScratchFiles = new() { ["notes/a.txt"] = "x" } });
+
+        var run = await new Driver(repo.Root, Watching(script, seen)).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.Equal(RunOutcome.Escalated, run.Outcome);
+        Assert.False(Directory.Exists(seen.Single().Request.ScratchDirectory));
+    }
+
+    [Fact]
+    public async Task Files_written_to_scratch_break_no_scope_and_never_reach_the_branch()
+    {
+        using var repo = new TestRepo();
+        var script = Script(Passing with { ScratchFiles = new() { ["probe/notes.txt"] = "x" } });
+
+        var run = await repo.Driver(new FakeProvider(script)).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
+        Assert.Empty(repo.Events(run.RunId).OfType<ScopeViolation>());
+        Assert.DoesNotContain("notes.txt", repo.Git("ls-tree", "-r", "--name-only", run.RunBranch));
+    }
+
+    [Fact]
+    public async Task Context_files_are_read_from_the_run_branch_and_a_missing_one_is_skipped()
+    {
+        using var repo = new TestRepo(DefaultConfig with { ContextFiles = ["CLAUDE.md", "docs/missing.md"] });
+        repo.Write("CLAUDE.md", "committed rules\n");
+        repo.Commit("instructions");
+        repo.Write("CLAUDE.md", "uncommitted rules\n");
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.All(provider.Requests, request =>
+        {
+            Assert.Contains("### CLAUDE.md\n\n~~~\ncommitted rules\n~~~\n", request.Prompt);
+            Assert.DoesNotContain("uncommitted rules", request.Prompt);
+            Assert.DoesNotContain("missing.md", request.Prompt);
+        });
+    }
+
+    [Fact]
+    public void A_configuration_naming_a_context_file_outside_the_repository_does_not_load()
+    {
+        using var repo = new TestRepo();
+        repo.Write(SalonConfig.RelativePath, """{ "contextFiles": ["../notes.md"] }""");
+
+        var e = Assert.Throws<SalonSetupException>(() => ConfigLoader.Load(repo.Root));
+
+        Assert.Equal(SetupError.ConfigInvalid, e.Error);
+    }
+
+    [Fact]
+    public async Task The_light_workflow_confirms_with_the_authors_account_and_the_diff()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Passing with { Result = "changed one string; nothing else reads it" }));
+
+        var run = await repo.Driver(provider).StartAsync(Templates.Load("light"), new RunOptions { Task = "Fix the typo." });
+
+        var confirm = provider.Requests.Single(r => r.StepId == "confirm");
+        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
+        Assert.Empty(Validator.Validate(Templates.Load("light")));
+        Assert.Equal("model-a", provider.Requests.Single(r => r.StepId == "implement").Model);
+        Assert.Equal("model-b", confirm.Model);
+        Assert.Contains("> Fix the typo.", confirm.Prompt);
+        Assert.Contains($"`{Path.Combine(confirm.ScratchDirectory, PromptBuilder.DiffFileName)}`", confirm.Prompt);
+        Assert.EndsWith("\n## Result of step `implement`\n\n~~~\nchanged one string; nothing else reads it\n~~~\n", confirm.Prompt);
+    }
+
+    [Fact]
+    public async Task The_light_workflow_escalates_without_a_retry_when_confirmation_is_refused()
+    {
+        using var repo = new TestRepo();
+        var script = Script(Passing);
+        script.Steps["confirm"] = [new FakeAttempt { Succeeded = false, Result = "- the change also alters the log format" }];
+        var provider = new FakeProvider(script);
+
+        var run = await repo.Driver(provider).StartAsync(Templates.Load("light"), new RunOptions());
+
+        Assert.Equal(RunOutcome.Escalated, run.Outcome);
+        Assert.Equal(["implement", "confirm"], provider.Requests.Select(r => r.StepId));
+        Assert.Empty(repo.Events(run.RunId).OfType<LoopIteration>());
+    }
+
+    [Fact]
+    public async Task A_context_path_that_is_a_directory_or_a_link_is_skipped()
+    {
+        using var repo = new TestRepo(DefaultConfig with { ContextFiles = ["src", "src/", "LINK.md", "README.md"] });
+        repo.Write("target.txt", "README.md");
+        var blob = repo.Git("hash-object", "-w", "target.txt");
+        repo.Git("update-index", "--add", "--cacheinfo", $"120000,{blob},LINK.md");
+        repo.Git("commit", "--quiet", "--message", "a link");
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        var prompt = provider.Requests[0].Prompt;
+        Assert.Contains("### README.md\n\n~~~\nreadme\n~~~\n", prompt);
+        Assert.DoesNotContain("### src", prompt);
+        Assert.DoesNotContain("### LINK.md", prompt);
+    }
+
+    private static void Junction(string link, string target)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", link, target])
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_directory_link_left_in_a_worktree_does_not_take_its_target_with_it()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var repo = new TestRepo();
+        var outside = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "kept.txt"), "x");
+        var worktrees = new List<string>();
+        var provider = new Spy(new FakeProvider(Script(Passing)), request =>
+        {
+            worktrees.Add(request.WorkingDirectory);
+            Junction(Path.Combine(request.WorkingDirectory, "link"), outside);
+        });
+
+        try
+        {
+            await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+            Assert.NotEmpty(worktrees);
+            Assert.All(worktrees, w => Assert.False(Directory.Exists(w)));
+            Assert.Equal(1, repo.WorktreeCount());
+            Assert.True(File.Exists(Path.Combine(outside, "kept.txt")));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Deleting_a_scratch_directory_removes_read_only_entries_and_does_not_follow_a_link()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
+        var scratch = Path.Combine(root, "scratch");
+        var outside = Path.Combine(root, "outside");
+        var kept = Path.Combine(outside, "kept.txt");
+        Directory.CreateDirectory(Path.Combine(scratch, "locked"));
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(kept, "x");
+        File.SetAttributes(kept, FileAttributes.ReadOnly | FileAttributes.Hidden);
+        File.WriteAllText(Path.Combine(scratch, "locked", "a.txt"), "x");
+        File.SetAttributes(Path.Combine(scratch, "locked", "a.txt"), FileAttributes.ReadOnly);
+        new DirectoryInfo(Path.Combine(scratch, "locked")).Attributes |= FileAttributes.ReadOnly;
+        Junction(Path.Combine(scratch, "link"), outside);
+        new DirectoryInfo(Path.Combine(scratch, "link")).Attributes |= FileAttributes.ReadOnly;
+
+        try
+        {
+            Git.DeleteDirectory(scratch);
+
+            Assert.False(Directory.Exists(scratch));
+            Assert.Equal(FileAttributes.ReadOnly | FileAttributes.Hidden, File.GetAttributes(kept) & (FileAttributes.ReadOnly | FileAttributes.Hidden));
+        }
+        finally
+        {
+            File.SetAttributes(kept, FileAttributes.Normal);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Every_request_carries_the_configured_timeout_and_compression_size()
+    {
+        using var repo = new TestRepo(DefaultConfig with { StepTimeoutMinutes = 7, CompressAt = 120_000 });
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.Equal(2, provider.Requests.Count);
+        Assert.All(provider.Requests, request =>
+        {
+            Assert.Equal(TimeSpan.FromMinutes(7), request.Timeout);
+            Assert.Equal(120_000, request.CompressAt);
+        });
+    }
+
+    [Fact]
+    public async Task Without_configuration_the_timeout_is_thirty_minutes_and_compression_is_the_providers_choice()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        Assert.All(provider.Requests, request =>
+        {
+            Assert.Equal(TimeSpan.FromMinutes(30), request.Timeout);
+            Assert.Null(request.CompressAt);
+        });
+    }
+
+    [Fact]
+    public async Task A_compressed_session_is_recorded_and_counted_in_the_summary()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Passing with { Compressions = 2 }));
+
+        var run = await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+
+        var recorded = repo.Events(run.RunId).OfType<SessionCompressed>().ToList();
+        Assert.Equal(2, recorded.Count);
+        Assert.All(recorded, c => Assert.Equal(("implement", 1, "auto", 150_000L), (c.StepId, c.Attempt, c.Trigger, c.TokensBefore)));
+        Assert.Contains(
+            "## Session compressions\n\n- implement attempt 1: 2\n",
+            repo.Show(run.RunBranch, Driver.RecordPath(run.RunId, "summary.md")).ReplaceLineEndings("\n"));
+    }
+}

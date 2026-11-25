@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
+    <ProjectReference Include="..\Salon.UI\Salon.UI.csproj" />
+  </ItemGroup>
+</Project>

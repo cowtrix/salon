@@ -7,8 +7,9 @@ namespace Salon.Engine;
 /// <summary>Builds summary.md from the event log alone. The same log always gives the same text.</summary>
 public static class SummaryWriter
 {
-    public static string Write(IReadOnlyList<RunEvent> events)
+    public static string Write(IReadOnlyList<RunEvent> log)
     {
+        var events = Process(log);
         var state = RunState.Fold(events);
         var started = events.OfType<RunStarted>().FirstOrDefault();
         var sb = new StringBuilder();
@@ -16,7 +17,7 @@ public static class SummaryWriter
         sb.Append("---\n");
         sb.Append($"run: {state.RunId}\n");
         sb.Append($"workflow: {state.WorkflowId}\n");
-        sb.Append($"outcome: {state.Outcome}\n");
+        sb.Append($"stopped: {Stopped(state.Outcome)}\n");
         sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.RunBranch}\n");
@@ -25,6 +26,16 @@ public static class SummaryWriter
         sb.Append($"budget: {state.Budget}\n");
         sb.Append("---\n\n");
         sb.Append($"# Run {state.RunId}\n\n");
+        if (state.Task.Length > 0)
+        {
+            sb.Append("## Task\n\n");
+            foreach (var line in state.Task.ReplaceLineEndings("\n").Trim('\n').Split('\n'))
+            {
+                sb.Append(line.Length == 0 ? ">\n" : $"> {line}\n");
+            }
+
+            sb.Append('\n');
+        }
 
         sb.Append("## Steps\n\n");
         sb.Append("| Step | Attempt | Model | Result | Tokens | Commit |\n|---|---|---|---|---|---|\n");
@@ -39,6 +50,8 @@ public static class SummaryWriter
 
         Section(sb, "Checks", events.OfType<CheckResult>(),
             c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}");
+        Section(sb, "Session compressions", events.OfType<SessionCompressed>().GroupBy(c => (c.StepId, c.Attempt)),
+            g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
         Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
             v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
         Section(sb, "Loops", events.OfType<LoopIteration>(),
@@ -52,6 +65,26 @@ public static class SummaryWriter
 
         return sb.ToString();
     }
+
+    /// <summary>The part of the log a summary covers: up to where it was recorded, and never the decision that ended the run.</summary>
+    internal static IReadOnlyList<RunEvent> Process(IReadOnlyList<RunEvent> log)
+    {
+        var events = log.TakeWhile(e => e is not SummaryRecorded).ToList();
+        if (RunState.Fold(events).Outcome is RunOutcome.Approved or RunOutcome.Rejected)
+        {
+            events = events[..events.FindLastIndex(e => e is GateDecided)];
+        }
+
+        return events;
+    }
+
+    private static string Stopped(RunOutcome outcome) => outcome switch
+    {
+        RunOutcome.Escalated => "escalated",
+        RunOutcome.BudgetExceeded => "budget",
+        RunOutcome.Running => "running",
+        _ => "gate",
+    };
 
     private static void Section<T>(StringBuilder sb, string title, IEnumerable<T> items, Func<T, string> line)
     {
@@ -68,10 +101,45 @@ public static class SummaryWriter
         }
     }
 
-    private static string Stamp(DateTimeOffset? at) =>
+    internal static string Stamp(DateTimeOffset? at) =>
         at?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
 
     private static string Short(string? commit) => commit is null ? "" : commit[..Math.Min(8, commit.Length)];
 
     private static string Cell(string text) => text.Replace("|", "\\|").ReplaceLineEndings(" ");
+}
+
+/// <summary>Builds outcome.md from the event log: the human's decision on a run, kept apart from the summary.</summary>
+public static class OutcomeWriter
+{
+    public static string Write(IReadOnlyList<RunEvent> events)
+    {
+        var state = RunState.Fold(events);
+        var decision = events.OfType<GateDecided>().Last();
+        var change = RunState.Fold(SummaryWriter.Process(events)).Head;
+        if (change == events.OfType<RunStarted>().First().BaseCommit)
+        {
+            change = null;
+        }
+
+        var by = decision.By.Length == 0 ? "unknown" : decision.By;
+        var sb = new StringBuilder();
+
+        sb.Append("---\n");
+        sb.Append($"run: {state.RunId}\n");
+        sb.Append($"decision: {(decision.Approved ? "accepted" : "rejected")}\n");
+        sb.Append($"by: {by}\n");
+        sb.Append($"at: {SummaryWriter.Stamp(decision.At)}\n");
+        sb.Append($"ran: worktree, branch {state.RunBranch}\n");
+        sb.Append($"change: {change ?? "none"}\n");
+        sb.Append("---\n\n");
+        sb.Append($"# Outcome of run {state.RunId}\n\n");
+        sb.Append($"{(decision.Approved ? "Accepted" : "Rejected")} by {by} at gate `{decision.StepId}`.\n");
+        if (decision.Reason.Length > 0)
+        {
+            sb.Append("\n## Reason\n\n").Append(decision.Reason.ReplaceLineEndings("\n").Trim()).Append('\n');
+        }
+
+        return sb.ToString();
+    }
 }

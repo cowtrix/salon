@@ -1,0 +1,29 @@
+{
+  "id": "light",
+  "steps": [
+    {
+      "id": "implement",
+      "kind": "Author",
+      "role": "Implement the task. This workflow is for changes with no effect beyond the task itself. End with a short account of what you changed and why nothing else is affected.",
+      "model": "cheap",
+      "writeScope": ["src/**", "tests/**"]
+    },
+    {
+      "id": "check",
+      "kind": "Check",
+      "checks": ["build", "test"]
+    },
+    {
+      "id": "confirm",
+      "kind": "Verify",
+      "role": "Confirm that the change does what the task asks and has no effect beyond it. The author's account is below; hold it against the diff. Fail if the change could alter any behaviour the task did not ask for, or if the account does not match the diff.",
+      "model": "strong",
+      "inputs": ["implement"],
+      "verifies": ["implement"]
+    },
+    {
+      "id": "approve",
+      "kind": "HumanGate"
+    }
+  ]
+}

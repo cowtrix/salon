@@ -24,9 +24,6 @@
       "kind": "Verify",
       "role": "Review the change against the task. Succeed only if it is correct and complete.",
       "model": "verifier",
-      "inputs": [
-        "implement"
-      ],
       "verifies": [
         "implement"
       ]

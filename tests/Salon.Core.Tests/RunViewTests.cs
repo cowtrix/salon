@@ -1,0 +1,298 @@
+using Salon.Core;
+
+namespace Salon.Core.Tests;
+
+public class RunViewTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
+
+    private static readonly Workflow Workflow = Workflows.WithLoops();
+
+    private static readonly RunStarted Started = new()
+    {
+        RunId = "r",
+        WorkflowId = "test",
+        BaseCommit = "c0",
+        RunBranch = "salon/r",
+        Task = "do it",
+        Budget = 1000,
+        Models = new Dictionary<string, string> { ["strong"] = "model-s", ["verifier"] = "model-v" },
+    };
+
+    /// <summary>implement, a failed check, back to implement, a passed check, review, and the gate opened.</summary>
+    private static readonly RunEvent[] ToTheGate =
+    [
+        Started,
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+        new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "reading" },
+        new AgentOutput { StepId = "implement", Attempt = 1, Kind = "toolCall", Text = "Edit a.cs" },
+        new FileChanged { StepId = "implement", Attempt = 1, Path = "src/a.cs" },
+        new FileChanged { StepId = "implement", Attempt = 1, Path = "src/a.cs" },
+        new SessionCompressed { StepId = "implement", Attempt = 1, Trigger = "auto", TokensBefore = 90 },
+        new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100, OutputTokens = 20 },
+        new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "c1", Result = "first try" },
+        new StepStarted { StepId = "check", Attempt = 1, BaseCommit = "c1" },
+        new CheckResult { StepId = "check", Attempt = 1, Name = "build", ExitCode = 7, Output = "boom" },
+        new StepFinished { StepId = "check", Attempt = 1, Succeeded = false, Result = "check failed: build" },
+        new LoopIteration { From = "check", BackTo = "implement", Count = 1 },
+        new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c1", Model = "model-s" },
+        new UsageReported { StepId = "implement", Attempt = 2, InputTokens = 50, OutputTokens = 10 },
+        new StepFinished { StepId = "implement", Attempt = 2, Succeeded = true, Commit = "c2", Result = "second try" },
+        new StepStarted { StepId = "check", Attempt = 2, BaseCommit = "c2" },
+        new CheckResult { StepId = "check", Attempt = 2, Name = "build", ExitCode = 0 },
+        new StepFinished { StepId = "check", Attempt = 2, Succeeded = true, Result = "checks passed" },
+        new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "c2", Model = "model-v" },
+        new UsageReported { StepId = "review", Attempt = 1, InputTokens = 30, OutputTokens = 5 },
+        new StepFinished { StepId = "review", Attempt = 1, Succeeded = true, Result = "fine" },
+        new GateOpened { StepId = "approve" },
+        new SummaryRecorded { Commit = "c3" },
+    ];
+
+    public static TheoryData<string> LogNames() => [.. Logs.Keys];
+
+    private static Dictionary<string, RunEvent[]> Logs { get; } = new()
+    {
+        ["mid-step"] = ToTheGate[..5],
+        ["sent back"] = ToTheGate[..13],
+        ["at the gate"] = ToTheGate,
+        ["approved"] =
+        [
+            .. ToTheGate,
+            new GateDecided { StepId = "approve", Approved = true, By = "sean", Reason = "good" },
+            new RunFinished { Outcome = RunOutcome.Approved },
+            new OutcomeRecorded { Commit = "c4" },
+        ],
+        ["rejected"] =
+        [
+            .. ToTheGate,
+            new GateDecided { StepId = "approve", Approved = false, By = "sean", Reason = "not wanted" },
+            new RunFinished { Outcome = RunOutcome.Rejected },
+            new OutcomeRecorded(),
+        ],
+        ["escalated"] =
+        [
+            .. ToTheGate[..12],
+            new Escalated { StepId = "check", Reason = "the loop limit is used up" },
+            new RunFinished { Outcome = RunOutcome.Escalated },
+            new SummaryRecorded(),
+        ],
+        ["over budget"] =
+        [
+            .. ToTheGate[..13],
+            new BudgetExceeded { Used = 120, Budget = 100 },
+            new RunFinished { Outcome = RunOutcome.BudgetExceeded },
+        ],
+    };
+
+    private static RunEvent[] Stamped(string name) =>
+        [.. Logs[name].Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })];
+
+    private static RunView View(string name) => RunView.Build("r", Workflow, Stamped(name));
+
+    private static StepStatus[] Statuses(RunView view) => [.. view.Steps.Select(s => s.Status)];
+
+    [Fact]
+    public void A_run_stopped_mid_step_shows_that_step_running_with_what_it_has_said_and_done()
+    {
+        var view = View("mid-step");
+
+        Assert.Equal([StepStatus.Running, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
+        Assert.Equal(RunOutcome.Running, view.Outcome);
+        Assert.False(view.Finished);
+        Assert.Equal("implement", view.CurrentStep);
+        Assert.Equal("do it", view.Task);
+        Assert.Equal(Start, view.StartedAt);
+        Assert.Equal(Start.AddSeconds(4), view.LastEventAt);
+        Assert.Equal(5, view.EventCount);
+
+        var attempt = Assert.Single(view.Steps[0].Attempts);
+        Assert.Null(attempt.Succeeded);
+        Assert.Null(attempt.FinishedAt);
+        Assert.Equal("model-s", attempt.Model);
+        Assert.Equal([("text", "reading"), ("toolCall", "Edit a.cs")], attempt.Transcript.Select(t => (t.Kind, t.Text)));
+        Assert.Equal(["src/a.cs"], attempt.Files);
+        Assert.Equal("model-s", view.Steps[0].Model);
+        Assert.Equal("model-v", view.Steps[2].Model);
+        Assert.Null(view.Steps[1].Model);
+    }
+
+    [Fact]
+    public void A_failed_check_sent_back_by_a_loop_leaves_both_steps_waiting_with_their_attempts_kept()
+    {
+        var view = View("sent back");
+
+        Assert.Equal([StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
+        Assert.Equal([new LoopView("check", "implement", 2, 1), new LoopView("review", "implement", 2, 0)], view.Loops);
+
+        var implement = Assert.Single(view.Steps[0].Attempts);
+        Assert.True(implement.Succeeded);
+        Assert.Equal("first try", implement.Result);
+        Assert.Equal("c1", implement.Commit);
+        Assert.Equal((100, 20), (implement.InputTokens, implement.OutputTokens));
+        Assert.Equal(90, Assert.Single(implement.Compressions).TokensBefore);
+
+        var check = Assert.Single(view.Steps[1].Attempts);
+        Assert.False(check.Succeeded);
+        Assert.Equal("check failed: build", check.Result);
+        Assert.Equal(("build", 7, "boom"), Assert.Single(check.Checks) is var c ? (c.Name, c.ExitCode, c.Output) : default);
+        Assert.Equal("c1", view.WorkHead);
+    }
+
+    [Fact]
+    public void A_run_at_its_gate_shows_the_gate_awaiting_a_decision()
+    {
+        var view = View("at the gate");
+
+        Assert.Equal([StepStatus.Passed, StepStatus.Passed, StepStatus.Passed, StepStatus.AwaitingDecision], Statuses(view));
+        Assert.Equal(RunOutcome.AwaitingGate, view.Outcome);
+        Assert.Equal([2, 2, 1, 1], view.Steps.Select(s => s.Attempts.Count));
+        Assert.Null(Assert.Single(view.Steps[3].Attempts).Decision);
+        Assert.True(view.SummaryRecorded);
+        Assert.Equal("c3", view.SummaryCommit);
+        Assert.Equal("c3", view.Head);
+        Assert.Equal("c2", view.WorkHead);
+        Assert.False(view.OutcomeRecorded);
+    }
+
+    [Fact]
+    public void An_approved_run_shows_who_decided_and_why()
+    {
+        var view = View("approved");
+
+        Assert.Equal(StepStatus.Passed, view.Steps[3].Status);
+        Assert.Equal(RunOutcome.Approved, view.Outcome);
+        Assert.True(view.Finished);
+        var decision = Assert.Single(view.Steps[3].Attempts).Decision!;
+        Assert.Equal((true, "sean", "good"), (decision.Approved, decision.By, decision.Reason));
+        Assert.True(view.OutcomeRecorded);
+        Assert.Equal("c4", view.OutcomeCommit);
+        Assert.Equal("c2", view.WorkHead);
+    }
+
+    [Fact]
+    public void A_rejected_run_shows_its_gate_failed_and_the_outcome_left_uncommitted()
+    {
+        var view = View("rejected");
+
+        Assert.Equal(StepStatus.Failed, view.Steps[3].Status);
+        Assert.Equal(RunOutcome.Rejected, view.Outcome);
+        Assert.False(Assert.Single(view.Steps[3].Attempts).Decision!.Approved);
+        Assert.True(view.OutcomeRecorded);
+        Assert.Null(view.OutcomeCommit);
+    }
+
+    [Fact]
+    public void An_escalated_run_names_the_step_and_the_reason()
+    {
+        var view = View("escalated");
+
+        Assert.Equal([StepStatus.Passed, StepStatus.Escalated, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
+        Assert.Equal(RunOutcome.Escalated, view.Outcome);
+        Assert.Equal(("check", "the loop limit is used up"), (view.EscalatedStep, view.EscalationReason));
+        Assert.True(view.SummaryRecorded);
+        Assert.Null(view.SummaryCommit);
+    }
+
+    [Fact]
+    public void A_run_stopped_for_budget_says_what_was_used()
+    {
+        var view = View("over budget");
+
+        Assert.Equal(RunOutcome.BudgetExceeded, view.Outcome);
+        Assert.Equal(new BudgetStop(120, 100), view.BudgetStop);
+        Assert.True(view.Finished);
+    }
+
+    [Fact]
+    public void A_step_started_again_before_it_finished_marks_the_earlier_attempt_interrupted()
+    {
+        RunEvent[] events =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "before the crash" },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "after the resume" },
+        ];
+
+        var attempts = RunView.Build("r", Workflow, events).Steps[0].Attempts;
+
+        Assert.Equal([true, false], attempts.Select(a => a.Interrupted));
+        Assert.Equal(["before the crash"], attempts[0].Transcript.Select(t => t.Text));
+        Assert.Equal(["after the resume"], attempts[1].Transcript.Select(t => t.Text));
+    }
+
+    [Fact]
+    public void An_empty_log_and_events_for_unknown_steps_give_a_view_and_no_error()
+    {
+        var empty = RunView.Build("r", Workflow, []);
+        var strange = RunView.Build("r", Workflow, [Started, new StepStarted { StepId = "nowhere", Attempt = 1, BaseCommit = "c0" }, new StepFinished { StepId = "nowhere", Attempt = 1, Succeeded = true }]);
+
+        Assert.Equal("r", empty.RunId);
+        Assert.Null(empty.StartedAt);
+        Assert.All(empty.Steps, s => Assert.Equal(StepStatus.Waiting, s.Status));
+        Assert.All(strange.Steps, s => Assert.Empty(s.Attempts));
+    }
+
+    [Fact]
+    public void Token_counts_too_large_to_add_do_not_throw()
+    {
+        RunEvent[] events =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new UsageReported { StepId = "implement", Attempt = 1, InputTokens = long.MaxValue, OutputTokens = long.MaxValue },
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c0", Model = "model-s" },
+            new UsageReported { StepId = "implement", Attempt = 2, InputTokens = long.MaxValue, OutputTokens = long.MaxValue },
+        ];
+
+        var step = RunView.Build("r", Workflow, events).Steps[0];
+
+        Assert.Equal(-2, step.InputTokens);
+        Assert.Equal(-2, step.OutputTokens);
+        Assert.Equal(-4, step.Tokens);
+    }
+
+    [Fact]
+    public void A_workflow_that_names_a_step_twice_shows_it_once()
+    {
+        var twice = Workflow with { Steps = [.. Workflow.Steps, Workflow.Steps[1], Workflow.Steps[0]] };
+
+        var view = RunView.Build("r", twice, Stamped("sent back"));
+
+        Assert.Equal(["implement", "check", "review", "approve"], view.Steps.Select(s => s.Step.Id));
+        Assert.Equal([StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
+        Assert.Single(view.Steps[1].Attempts);
+    }
+
+    [Theory]
+    [MemberData(nameof(LogNames))]
+    public void Tokens_by_step_and_by_model_each_add_up_to_the_runs_total(string name)
+    {
+        var events = Stamped(name);
+        var view = RunView.Build("r", Workflow, events);
+        var total = RunState.Fold(events).TokensUsed;
+
+        Assert.Equal(total, view.TokensUsed);
+        Assert.Equal(total, view.Steps.Sum(s => s.Tokens));
+        Assert.Equal(total, view.TokensByModel.Values.Sum());
+    }
+
+    [Fact]
+    public void Tokens_are_split_by_the_model_each_attempt_ran_on()
+    {
+        var view = View("at the gate");
+
+        Assert.Equal(180, view.TokensByModel["model-s"]);
+        Assert.Equal(35, view.TokensByModel["model-v"]);
+        Assert.Equal([180, 0, 35, 0], view.Steps.Select(s => s.Tokens));
+    }
+
+    [Fact]
+    public void Every_status_is_covered_by_these_logs()
+    {
+        var seen = Logs.Keys.SelectMany(name => Statuses(View(name))).ToHashSet();
+
+        Assert.Equal(Enum.GetValues<StepStatus>().ToHashSet(), seen);
+    }
+}

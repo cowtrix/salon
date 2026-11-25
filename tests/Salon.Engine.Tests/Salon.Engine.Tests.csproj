@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\Salon.Engine\Salon.Engine.csproj" />
     <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
+    <ProjectReference Include="..\StubClaude\StubClaude.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Approved\**" CopyToOutputDirectory="PreserveNewest" />

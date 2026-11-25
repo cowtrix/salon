@@ -1,7 +1,7 @@
 ---
 run: 20261124-0900-reviewed
 workflow: reviewed
-outcome: Escalated
+stopped: escalated
 started: 2026-11-24T09:00:00Z
 ended: 2026-11-24T09:02:30Z
 branch: salon/20261124-0900-reviewed

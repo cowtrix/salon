@@ -8,6 +8,13 @@ public enum ProviderCapabilities
     StructuredOutput = 2,
     Resume = 4,
     Sandbox = 8,
+    CompressesSessions = 16,
+}
+
+public enum AgentStepKind
+{
+    Author,
+    Verify,
 }
 
 public sealed record StepRequest
@@ -21,8 +28,18 @@ public sealed record StepRequest
     public required string Role { get; init; }
     public required string Prompt { get; init; }
     public required string Model { get; init; }
+    public AgentStepKind Kind { get; init; }
     public required string WorkingDirectory { get; init; }
+
+    /// <summary>An existing directory outside the repository that the step may write in freely. Nothing in it is kept.</summary>
+    public string ScratchDirectory { get; init; } = "";
     public IReadOnlyList<string> WriteScope { get; init; } = [];
+
+    /// <summary>Session size in tokens at which the provider should compress. Null leaves it to the provider.</summary>
+    public long? CompressAt { get; init; }
+
+    /// <summary>The provider stops the agent, and fails the step, after this long.</summary>
+    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>Results of earlier steps, keyed by step id.</summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
@@ -38,6 +55,15 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 
 public sealed record AgentUsage(long InputTokens, long OutputTokens) : AgentEvent;
 
+public enum CompressionTrigger
+{
+    Auto,
+    Requested,
+}
+
+/// <summary>The session was compressed: earlier turns were replaced by a summary of them.</summary>
+public sealed record AgentSessionCompressed(CompressionTrigger Trigger, long TokensBefore) : AgentEvent;
+
 /// <summary>The last event of a step. For a Verify step, <see cref="Succeeded"/> is the verdict.</summary>
 public sealed record AgentFinished(string Result, bool Succeeded) : AgentEvent;
 
@@ -48,4 +74,10 @@ public interface IAgentProvider
     ProviderCapabilities Capabilities { get; }
 
     IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Implemented by a provider that can compress a session it still holds, when asked.</summary>
+public interface ISessionCompressor
+{
+    Task CompressAsync(string sessionId, CancellationToken cancellationToken);
 }

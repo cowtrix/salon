@@ -1,0 +1,173 @@
+using System.Text.Json;
+
+namespace Salon.Providers.ClaudeCode;
+
+/// <summary>How the process ended, as far as the stream cannot say.</summary>
+public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan? TimedOutAfter = null);
+
+/// <summary>
+/// Turns the lines of a stream-json session into provider events. Reads no files and starts nothing,
+/// so the same lines always give the same events.
+/// </summary>
+public sealed class ClaudeStream(StepRequest request)
+{
+    private const int ErrorTail = 2_000;
+
+    private static readonly string[] FileTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+    private JsonElement? _result;
+
+    /// <summary>Events for one line. A line that is not a JSON object, or is of a kind not known here, gives none.</summary>
+    public IReadOnlyList<AgentEvent> Read(string line)
+    {
+        JsonElement root;
+        try
+        {
+            using var document = JsonDocument.Parse(line);
+            root = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        switch (Text(root, "type"))
+        {
+            case "assistant":
+                return Assistant(root);
+            case "system" when Text(root, "subtype") == "compact_boundary":
+                var metadata = root.TryGetProperty("compact_metadata", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
+                var trigger = Text(metadata, "trigger") == "manual" ? CompressionTrigger.Requested : CompressionTrigger.Auto;
+                return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"))];
+            case "result":
+                _result = root;
+                return [];
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>The closing events: usage when the session reported it, then the step's outcome.</summary>
+    public IReadOnlyList<AgentEvent> Finish(ProcessEnd end)
+    {
+        var events = new List<AgentEvent>();
+        if (_result is { } result && result.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+        {
+            events.Add(new AgentUsage(
+                Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + Number(usage, "cache_read_input_tokens"),
+                Number(usage, "output_tokens")));
+        }
+
+        events.Add(Outcome(end));
+        return events;
+    }
+
+    private AgentFinished Outcome(ProcessEnd end)
+    {
+        if (end.TimedOutAfter is { } limit)
+        {
+            return Failed($"claude was stopped after {limit.TotalMinutes:0.##} minutes without finishing.", end);
+        }
+
+        if (_result is not { } result)
+        {
+            return Failed($"claude ended without a result (exit code {end.ExitCode}).", end);
+        }
+
+        if (end.ExitCode != 0)
+        {
+            return Failed($"claude exited with code {end.ExitCode}. {Text(result, "result")}".Trim(), end);
+        }
+
+        if (!result.TryGetProperty("is_error", out var isError) || isError.ValueKind != JsonValueKind.False)
+        {
+            return Failed($"claude reported an error ({Text(result, "subtype")}). {Text(result, "result")}".Trim(), end);
+        }
+
+        return request.Kind == AgentStepKind.Verify ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
+    }
+
+    private static AgentFinished Verdict(JsonElement result)
+    {
+        if (!result.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object
+            || Text(output, "verdict") is not ("pass" or "fail")
+            || !output.TryGetProperty("findings", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.String))
+        {
+            return new AgentFinished("The verdict was missing or malformed, which counts as a fail.", Succeeded: false);
+        }
+
+        var passed = Text(output, "verdict") == "pass";
+        var findings = list.EnumerateArray().Select(f => $"- {f.GetString()}").ToList();
+        return new AgentFinished(findings.Count > 0 ? string.Join('\n', findings) : passed ? "pass" : "fail, with no findings given", passed);
+    }
+
+    private static AgentFinished Failed(string reason, ProcessEnd end)
+    {
+        var error = end.ErrorOutput.Trim();
+        if (error.Length > ErrorTail)
+        {
+            error = error[^ErrorTail..];
+        }
+
+        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false);
+    }
+
+    private IReadOnlyList<AgentEvent> Assistant(JsonElement root)
+    {
+        if (!root.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var events = new List<AgentEvent>();
+        foreach (var block in content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object))
+        {
+            switch (Text(block, "type"))
+            {
+                case "text" when Text(block, "text").Length > 0:
+                    events.Add(new AgentText(Text(block, "text")));
+                    break;
+                case "tool_use":
+                    var name = Text(block, "name");
+                    var input = block.TryGetProperty("input", out var i) ? i : default;
+                    events.Add(new AgentToolCall(name, input.ValueKind == JsonValueKind.Undefined ? "" : input.GetRawText()));
+                    if (FileTools.Contains(name) && Relative(Text(input, "file_path")) is { } path)
+                    {
+                        events.Add(new AgentFileChanged(path));
+                    }
+
+                    break;
+            }
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// The path relative to the working directory, with forward slashes, or null when it is outside it.
+    /// A file elsewhere, such as in the scratch directory, is not a change to the repository.
+    /// </summary>
+    private string? Relative(string path)
+    {
+        var root = request.WorkingDirectory.Replace('\\', '/').TrimEnd('/') + "/";
+        var normalized = path.Replace('\\', '/');
+        return normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? normalized[root.Length..] : null;
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : "";
+
+    private static long Number(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
+            ? number
+            : 0;
+}
