@@ -189,7 +189,8 @@ detailed view should be gated on selection, not on zoom distance."
   The layout is still worked out, never simulated, and keeps no history: things move when a
   task arrives, finishes or is opened.
 - Zoom changes nothing but whether labels are drawn. A task shows its parts when it is
-  selected or holds the selection, and the view glides to fit it.
+  selected, holds the selection or the focus, or is opened with Enter, and the view glides
+  to fit it.
 - The Desk's mark is labelled, and selecting it says what a Desk is and what its repository
   holds.
 

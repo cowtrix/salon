@@ -171,7 +171,15 @@ export function start(element, page, options) {
                 settle();
                 return;
             }
+            // A zoom that will go no further, held at an edge or with nothing to measure, ends the turn too.
+            const before = state.zoom;
             wheel.about(state.zoom * Math.exp(left * 0.3));
+            if (state.zoom === before) {
+                state.wheel = null;
+                state.frame = 0;
+                settle();
+                return;
+            }
             state.frame = requestAnimationFrame(step);
         };
         state.frame = requestAnimationFrame(step);
@@ -180,6 +188,10 @@ export function start(element, page, options) {
     state.onDown = (e) => {
         if (e.button !== 0) {
             return;
+        }
+        // A press that stops the view mid-move leaves it somewhere the page has not been told of.
+        if (state.frame) {
+            settle();
         }
         halt();
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };

@@ -120,6 +120,11 @@ Open to being overruled:
 
 ## Known limits
 
+- A repository's boards stand on one fixed ring: more than twenty-two of them overlap.
+- A Desk that itself waits on the human is counted on its mark and in the sidebar, and
+  shown by its own badge in the column, but is not in the column's count or list.
+- The skins menu does not close on Escape or on a press outside it.
+
 - The script is still checked only as text.
 - Lines between marks glide with their marks only in browsers that animate an SVG path's
   `d` from the stylesheet; elsewhere they jump.

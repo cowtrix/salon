@@ -418,6 +418,34 @@ public class PlaneLayoutTests
         Assert.Contains(others, id => shut.Find(id) != open.Find(id));
     }
 
+    private const double MaxDrift = Math.PI / 3;
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(30)]
+    [InlineData(50)]
+    public void Opening_a_live_task_keeps_it_near_its_own_bearing_from_the_centre(int live)
+    {
+        var world = Made.World(new Shape("r", live, 8, Parts: 4));
+        var shut = PlaneLayout.Of(world);
+        var worst = (Id: "", Turn: 0d);
+        foreach (var i in Enumerable.Range(0, live))
+        {
+            var id = Made.TaskId("r", $"L{i:00}");
+            var open = PlaneLayout.Of(world, Open(id));
+            var turn = Math.Abs(Math.IEEERemainder(Bearing(open, id) - Bearing(shut, id), 2 * Math.PI));
+            worst = turn > worst.Turn ? (id, turn) : worst;
+        }
+
+        Assert.True(worst.Turn <= MaxDrift, $"{worst.Id} turned {worst.Turn * 180 / Math.PI:0.0} degrees, the bound is 60");
+    }
+
+    private static double Bearing(PlaneLayout layout, string id)
+    {
+        var (centre, m) = (layout.Find("r")!, layout.Find(id)!);
+        return Math.Atan2(m.Y - centre.Y, m.X - centre.X);
+    }
+
     /// <summary>The tasks as they come going round: the innermost ring first, each from the bottom on.</summary>
     private static List<string> Round(PlaneLayout layout, IEnumerable<string> ids)
     {
@@ -514,5 +542,115 @@ public class PlaneLayoutTests
         await world.DecideAsync("demo", gate.TaskId, true, "");
 
         Assert.Equal(PlaneLayout.FinishedRadius, PlaneLayout.Of(world.World).Find(id)!.R);
+    }
+
+    [Fact]
+    public void An_opened_task_stays_in_the_order_round_the_centre_when_it_stands_on_the_first_ring()
+    {
+        var world = Made.World(new Shape("r", 9, 8, Parts: 4));
+        var shut = PlaneLayout.Of(world);
+        var centre = shut.Find("r")!;
+        var all = Enumerable.Range(0, 9).Select(i => Made.TaskId("r", $"L{i:00}")).ToList();
+        var inner = all.Where(id => Math.Round(Apart(centre, shut.Find(id)!)) == Math.Round(Apart(centre, shut.Find(all[0])!))).ToList();
+
+        Assert.NotEmpty(inner);
+        Assert.All(inner, id => Assert.Equal(all, Round(PlaneLayout.Of(world, Open(id)), all)));
+    }
+
+    public static TheoryData<int, int, string> Fans()
+    {
+        var data = new TheoryData<int, int, string>();
+        foreach (var parts in new[] { 12, 15 })
+        {
+            foreach (var which in new[] { "first", "middle", "last" })
+            {
+                data.Add(30, parts, which);
+                data.Add(9, parts, which);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Fans))]
+    public void No_marks_overlap_with_an_opened_task_of_many_parts(int live, int parts, string which)
+    {
+        var world = Made.World(new Shape("r", live, 5, Parts: parts));
+
+        AssertSeparate(world, PlaneLayout.Of(world, Open(Named(live, which))), $"{parts} parts, {which}");
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(12)]
+    public void No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts(int parts)
+    {
+        var world = Made.World(new Shape("r", 30, 5, Parts: parts, Attempts: 6));
+        var task = Made.TaskId("r", "L12");
+
+        var layout = PlaneLayout.Of(world, Open(task, $"{task}/p{parts - 1}", $"{task}/p0"));
+
+        Assert.All(Enumerable.Range(0, 6), a => Assert.True(layout.Find($"{task}/p0/a{a}")!.Over));
+        AssertSeparate(world, layout, "agents opened at either end of the fan");
+    }
+
+    public static TheoryData<string> OpenedSets() =>
+    [
+        "L10,L11",
+        "L00,L29",
+        "L03,L10,L17,L24",
+        "F03",
+        "F00,F19",
+        "F03,L07",
+        "F03,L07,L08,F10",
+    ];
+
+    [Theory]
+    [MemberData(nameof(OpenedSets))]
+    public void No_marks_overlap_when_several_tasks_are_opened_at_once(string set)
+    {
+        var world = Made.World(new Shape("r", 30, 25, Parts: 6), new Shape("s", 9, 4, Parts: 3));
+        var ids = set.Split(',').Select(n => Made.TaskId("r", n)).ToArray();
+
+        var layout = PlaneLayout.Of(world, Open(ids));
+
+        Assert.All(ids, id => Assert.All(world.Children(id), p => Assert.NotNull(layout.Find(p.Id))));
+        AssertSeparate(world, layout, set);
+    }
+
+    [Theory]
+    [InlineData("L10,L11", 9)]
+    [InlineData("L00,L08", 9)]
+    [InlineData("F02,L04", 9)]
+    public void No_marks_overlap_when_several_tasks_are_opened_at_nine_live(string set, int live)
+    {
+        var world = Made.World(new Shape("r", live, 25, Parts: 5));
+        var layout = PlaneLayout.Of(world, Open(set.Split(',').Select(n => Made.TaskId("r", n)).ToArray()));
+
+        AssertSeparate(world, layout, set);
+    }
+
+    [Theory]
+    [InlineData(9, 3)]
+    [InlineData(30, 0)]
+    [InlineData(30, 12)]
+    public void An_opened_finished_task_stands_at_the_far_end_of_the_circle_where_the_finished_share_begins(int live, int which)
+    {
+        var world = Made.World(new Shape("r", live, 25, Parts: 5));
+        var task = Made.TaskId("r", $"F{which:00}");
+        var layout = PlaneLayout.Of(world, Open(task));
+        var centre = layout.Find("r")!;
+        double Round(string id)
+        {
+            var m = layout.Find(id)!;
+            return ((Math.Atan2(m.Y - centre.Y, m.X - centre.X) - (Math.PI / 2) + (4 * Math.PI)) % (2 * Math.PI));
+        }
+
+        var onTheCircle = Enumerable.Range(0, live).Select(i => Made.TaskId("r", $"L{i:00}")).ToList();
+
+        Assert.All(onTheCircle, id => Assert.True(Round(task) > Round(id), $"{id} is further round than the opened finished task"));
+        Assert.True(Round(task) > Math.PI);
+        Assert.Equal(PlaneLayout.TaskRadius, layout.Find(task)!.R);
     }
 }

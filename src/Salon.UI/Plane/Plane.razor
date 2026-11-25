@@ -7,7 +7,7 @@
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
      aria-activedescendant="@Standing()"
-     @onkeydown="OnKeyAsync" @onclick="() => Session.Clear()">
+     @onkeydown="OnKey" @onclick="() => Session.Clear()">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
             <marker id="plane-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
@@ -123,8 +123,14 @@
             // A selection made anywhere, such as from the column, moves the view as one made here does.
             if (_live && Session.Selected != _selected)
             {
-                _selected = Session.Selected;
+                (_selected, _focus) = (Session.Selected, Session.Focus);
                 await FollowSelectionAsync();
+            }
+            else if (_live && Session.Focus is { } focus && focus != _focus)
+            {
+                // Focus may open or close a task, so it is followed here, once the marks stand where they will.
+                _focus = focus;
+                await BringIntoViewAsync(focus);
             }
 
             return;
@@ -139,7 +145,7 @@
         }
 
         _module = module;
-        _selected = Session.Selected;
+        (_selected, _focus) = (Session.Selected, Session.Focus);
 
         // The view the address asks for comes first; else the view this tab had; else the current repository.
         await _module.InvokeVoidAsync("start", _element, _self, new
@@ -248,19 +254,7 @@
         return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} Q{PlaneIcons.N(mx)} {PlaneIcons.N(my)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
     }
 
-    private async Task OnKeyAsync(KeyboardEventArgs e)
-    {
-        if (!Session.Press(e.Key))
-        {
-            return;
-        }
-
-        if (Session.Focus is { } focus && focus != _focus)
-        {
-            _focus = focus;
-            await BringIntoViewAsync(focus);
-        }
-    }
+    private void OnKey(KeyboardEventArgs e) => Session.Press(e.Key);
 
     private void OnWanted(string id) => _ = InvokeAsync(() => MoveToAsync(id));
 

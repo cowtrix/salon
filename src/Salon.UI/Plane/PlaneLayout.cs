@@ -142,8 +142,11 @@ public sealed class PlaneLayout
     /// <summary>One repository, drawn about (0, 0).</summary>
     private sealed record Local(List<Mark> Marks, Mark? Earlier, int EarlierCount, double Half);
 
-    /// <summary>A share of the circle that one opened task and its parts have to themselves.</summary>
-    private sealed record Cone(WorldNode Task, int Before, List<Mark> Marks, double Width);
+    /// <summary>
+    /// A share of the circle that one opened task and its parts have to themselves. <see cref="Index"/> is the
+    /// task's place among the live ones, or -1 for a finished task.
+    /// </summary>
+    private sealed record Cone(WorldNode Task, int Index, List<Mark> Marks, double Width);
 
     private static Local Place(WorldView world, WorldNode repository, Func<string, bool> opened)
     {
@@ -177,20 +180,15 @@ public sealed class PlaneLayout
         for (var tries = 0; ; tries++)
         {
             cones = [];
-            var before = 0;
-            foreach (var task in live)
+            for (var i = 0; i < live.Count; i++)
             {
-                if (opened(task.Id))
+                if (opened(live[i].Id))
                 {
-                    cones.Add(Fan(world, task, before, first, opened));
-                }
-                else
-                {
-                    before++;
+                    cones.Add(Fan(world, live[i], i, first, opened));
                 }
             }
 
-            cones.AddRange(shown.Where(t => opened(t.Id)).Select(task => Fan(world, task, closed.Count, first, opened)));
+            cones.AddRange(shown.Where(t => opened(t.Id)).Select(task => Fan(world, task, -1, first, opened)));
             wedge = smallCount == 0 ? 0 : WedgeInner(smallCount, first) + (2 * WedgeMargin);
             free = (2 * Math.PI) - wedge - cones.Sum(c => c.Width);
             if (free >= (closed.Count > 0 ? 1 : 0) || tries == 12)
@@ -204,7 +202,11 @@ public sealed class PlaneLayout
 
         // The finished tasks' share is at the bottom; the rest of the circle is gone round from its far edge.
         var start = (Math.PI / 2) + (wedge / 2);
-        var blocks = cones.Select(c => (At: closed.Count == 0 ? 0 : free * c.Before / closed.Count, Cone: c)).ToList();
+
+        // An opened task's share is where the task would stand closed, so that opening it moves it out or in
+        // and not round; a finished one's is beside the finished tasks.
+        var whole = Rings(live.Count, (2 * Math.PI) - wedge, first);
+        var blocks = cones.Select(c => (At: free * Along(whole, c.Index), Cone: c)).OrderBy(b => b.At).ToList();
 
         double Angle(double along) => start + along + blocks.Where(b => b.At <= along).Sum(b => b.Cone.Width);
 
@@ -280,6 +282,22 @@ public sealed class PlaneLayout
         return holds;
     }
 
+    /// <summary>How far round its ring the task at an index stands, from 0 to 1; 1 for an index of none.</summary>
+    private static double Along(List<int> rings, int index)
+    {
+        foreach (var holds in rings)
+        {
+            if (index >= 0 && index < holds)
+            {
+                return (index + 0.5) / holds;
+            }
+
+            index -= holds;
+        }
+
+        return 1;
+    }
+
     private static int WedgeArcs(int count) => count <= 4 ? 1 : count <= 10 ? 2 : 3;
 
     private static double WedgeRadius(double first, int arc) => first - 20 + (arc * FinishedArcStep);
@@ -296,7 +314,7 @@ public sealed class PlaneLayout
     /// An opened task standing at (<paramref name="first"/>, 0) with its parts fanned out beyond it, and the
     /// angle about the centre that holds them all with room for a neighbour at either edge.
     /// </summary>
-    private static Cone Fan(WorldView world, WorldNode task, int before, double first, Func<string, bool> opened)
+    private static Cone Fan(WorldView world, WorldNode task, int index, double first, Func<string, bool> opened)
     {
         var marks = new List<Mark> { new(task.Id, first, 0, TaskRadius) };
         var parts = world.Children(task.Id).ToList();
@@ -326,7 +344,7 @@ public sealed class PlaneLayout
             var far = Math.Sqrt((m.X * m.X) + (m.Y * m.Y));
             return Math.Abs(Math.Atan2(m.Y, m.X)) + Math.Asin(Math.Min(1, m.R / far));
         });
-        return new Cone(task, before, marks, 2 * (half + Math.Asin(Math.Min(1, (TaskRadius + 20) / first))));
+        return new Cone(task, index, marks, 2 * (half + Math.Asin(Math.Min(1, (TaskRadius + 20) / first))));
     }
 
     private static Mark Turned(Mark mark, double angle)

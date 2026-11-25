@@ -93,6 +93,7 @@ public class PlaneSpokeTests : PlaneContext
 
             if (node.Kind == NodeKind.Desk)
             {
+                Assert.DoesNotContain(id, spokes.Keys);
                 continue;
             }
 
@@ -104,7 +105,8 @@ public class PlaneSpokeTests : PlaneContext
         }
 
         var earlier = cut.Instance.Layout.Regions.Count(r => r.Earlier is not null);
-        Assert.Equal(marks.Count(m => World.World.Find(m.Key)!.Kind is not (NodeKind.Repository or NodeKind.Desk)), spokes.Keys.Count(k => World.World.Find(k)!.Kind != NodeKind.Desk));
+        Assert.Equal(marks.Count(m => World.World.Find(m.Key)!.Kind is not (NodeKind.Repository or NodeKind.Desk)), spokes.Count);
+        Assert.DoesNotContain(cut.FindAll("path.spoke"), x => x.GetAttribute("data-of") is { } of && World.World.Find(of)!.Kind == NodeKind.Desk);
         Assert.Equal(spokes.Count + earlier, cut.FindAll("path.spoke").Count);
     }
 
@@ -144,6 +146,19 @@ public class PlaneSpokeTests : PlaneContext
         });
         Assert.Empty(cut.FindAll("path.spoke title"));
         Assert.Matches(@"\.spoke\b[^{]*\{[^}]*pointer-events:\s*none", Sources.Wwwroot("salon.css"));
+    }
+
+    [Fact]
+    public async Task The_line_to_the_earlier_mark_is_hidden_from_the_spoken_page_too()
+    {
+        var cut = await Drawn("sixty-finished");
+
+        var earlier = cut.FindAll("path.spoke").Where(x => x.GetAttribute("data-of") is null).ToList();
+
+        var line = Assert.Single(earlier);
+        Assert.Equal("true", line.GetAttribute("aria-hidden"));
+        Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(line.HasAttribute(a)));
+        Assert.Equal($"d: path('{line.GetAttribute("d")}')", line.GetAttribute("style"));
     }
 
     [Fact]
@@ -527,7 +542,12 @@ public class PlaneAroundTests : PlaneContext
         Assert.Contains("width: clamp(22rem, 48vw, 50rem)", column);
         Assert.DoesNotContain("24rem", column);
         Assert.Contains("width: min(76rem, 68vw)", wide);
-        Assert.True(76 > 50 && 68 > 48);
+        double Number(string text, string pattern) => double.Parse(Regex.Match(text, pattern).Groups[1].Value, CultureInfo.InvariantCulture);
+        var (narrowMax, narrowShare) = (Number(column, @"clamp\([\d.]+rem, [\d.]+vw, ([\d.]+)rem\)"), Number(column, @"clamp\([\d.]+rem, ([\d.]+)vw"));
+        var (wideMax, wideShare) = (Number(wide, @"min\(([\d.]+)rem"), Number(wide, @"min\([\d.]+rem, ([\d.]+)vw"));
+        Assert.True(narrowMax >= 2 * 24, "its widest is at least twice the old 24rem");
+        Assert.True(narrowShare >= 45, "it is about half the window");
+        Assert.True(wideMax > narrowMax && wideShare > narrowShare, "wider still when widened");
     }
 
     [Fact]
@@ -633,5 +653,145 @@ public class DeskColumnTests : PlaneContext
 
         Assert.Empty(Column(cut).QuerySelectorAll("ul.waiting-list"));
         Assert.Equal("0", Facts(cut)["Waiting on you"]);
+    }
+}
+
+public class DeskColumnCountsTests : PlaneContext
+{
+    private IRenderedComponent<TasksPage> Selected(string scene, string id)
+    {
+        Open(scene);
+        WithCommands();
+        var cut = RenderList();
+        cut.InvokeAsync(() => Session.Select(id)).GetAwaiter().GetResult();
+        cut.WaitForAssertion(() => Assert.Equal(id, Session.Selected));
+        return cut;
+    }
+
+    private static Dictionary<string, string> Facts(IRenderedComponent<TasksPage> cut) =>
+        cut.Find("aside.column").QuerySelectorAll("dl.desk-facts > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+
+    [Fact]
+    public void The_counts_of_a_known_scene_are_these_numbers()
+    {
+        var cut = Selected("three-repositories", "demo/@desk");
+
+        Assert.Equal(
+            new Dictionary<string, string> { ["Repository"] = "demo", ["Waiting on you"] = "1", ["Under way"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
+            Facts(cut));
+        Assert.Equal(["Waiting on you"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t == "Waiting on you"));
+    }
+
+    [Fact]
+    public async Task Only_tasks_are_listed_as_waiting_though_a_desk_and_a_board_wait_on_the_human_too()
+    {
+        Open("questions");
+        WithCommands();
+        var cut = RenderList();
+        var nodes = World.World.Nodes.Select(n => n.Kind == NodeKind.Desk ? n with { WaitsOnHuman = true, State = NodeState.AwaitingHuman } : n)
+            .Append(new WorldNode { Id = "demo/@board/b", Kind = NodeKind.Board, Label = "b", Parent = "demo", Repository = "demo", WaitsOnHuman = true });
+        var world = new WorldView(nodes, World.World.Links);
+        var task = Assert.Single(world.Nodes, n => n.Kind == NodeKind.Task);
+
+        await cut.InvokeAsync(() =>
+        {
+            Session.Show(world);
+            Session.Select("demo/@desk");
+        });
+
+        cut.WaitForAssertion(() => Assert.Equal("1", Facts(cut)["Boards"]));
+        Assert.True(task.WaitsOnHuman);
+        Assert.Equal("1", Facts(cut)["Waiting on you"]);
+        Assert.Equal([task.Label], cut.FindAll("ul.waiting-list > li > button").Select(b => b.TextContent));
+    }
+}
+
+public class PlaneLinkFollowTests : PlaneContext
+{
+    [Fact]
+    public async Task A_selected_link_that_is_in_view_asks_the_module_for_nothing_and_one_out_of_view_asks_for_where_it_starts()
+    {
+        Open("swarm");
+        OpenEveryTask();
+        var cut = RenderPlane();
+        cut.WaitForState(() => cut.FindAll(".mark").Count > 0);
+        await SettleOver(cut, 0.1);
+        var link = World.World.Links.First(l => cut.Instance.Layout.Find(l.From) is not null && cut.Instance.Layout.Find(l.To) is not null);
+
+        Session.Select(link.Id);
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.NotNull(Session.SelectedLink);
+        Assert.Empty(Script.Of("moveTo"));
+
+        Session.Clear();
+        cut.Render(p => p.Add(x => x.World, World.World));
+        await cut.InvokeAsync(() => cut.Instance.ViewSettled(-9000, -9000, 100, 100, 2));
+        Session.Select(link.Id);
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+    }
+}
+
+public class PlaneKeyboardFollowTests : PlaneContext
+{
+    private static void Press(IRenderedComponent<SkinPlane> cut, string key) =>
+        cut.Find(".plane").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = key });
+
+    private static void AssertBoxHolds(Box box, PlaneLayout layout, WorldView world, string task)
+    {
+        var parts = world.Children(task).ToList();
+        Assert.True(parts.Count > 1);
+        Assert.All(parts, part =>
+        {
+            var mark = layout.Find(part.Id)!;
+            Assert.True(box.Holds(mark.X - mark.R, mark.Y - mark.R) && box.Holds(mark.X + mark.R, mark.Y + mark.R), $"{part.Id} is outside the box");
+        });
+    }
+
+    [Fact]
+    public async Task Keys_that_open_a_task_ask_for_the_box_of_the_new_layout_and_Escape_asks_for_the_closed_one()
+    {
+        Open("three-repositories");
+        var page = RenderPage();
+        page.WaitForState(() => page.FindAll(".mark").Count > 0);
+        var plane = page.FindComponent<SkinPlane>();
+        var tasks = World.World.Children("demo").Where(n => n.Kind == NodeKind.Task).ToList();
+        var at = tasks.FindIndex(t => t.Live && World.World.Children(t.Id).Count() > 1 && tasks.ElementAtOrDefault(tasks.IndexOf(t) + 1) is { Live: true } next && World.World.Children(next.Id).Count() > 1);
+        Assert.True(at >= 0);
+        var (a, b) = (tasks[at], tasks[at + 1]);
+        await page.InvokeAsync(() => Session.Select(a.Id));
+        Press(plane, "Escape");
+        Assert.Null(Session.Selected);
+        Assert.Equal(a.Id, Session.Focus);
+        await page.InvokeAsync(() => plane.Instance.ViewSettled(-9000, -9000, 100, 100, 2));
+        lock (Script.Calls)
+        {
+            Script.Calls.Clear();
+        }
+
+        Press(plane, "ArrowRight");
+
+        Assert.Equal(b.Id, Session.Focus);
+        page.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        Assert.Equal(plane.Instance.Layout.Reach(World.World, b.Id), Script.Of("moveTo").Single()[1]);
+        Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
+
+        Press(plane, "Enter");
+
+        Assert.Equal(World.World.Children(b.Id).First().Id, Session.Focus);
+        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+        var layout = plane.Instance.Layout;
+        var box = Assert.IsType<Box>(Script.Of("moveTo").Last()[1]);
+        Assert.Equal(layout.Reach(World.World, b.Id), box);
+        AssertBoxHolds(box, layout, World.World, b.Id);
+
+        Press(plane, "Escape");
+
+        Assert.Equal(b.Id, Session.Focus);
+        page.WaitForAssertion(() => Assert.Equal(3, Script.Of("moveTo").Count()));
+        Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
+        Assert.Equal(plane.Instance.Layout.Reach(World.World, b.Id), Script.Of("moveTo").Last()[1]);
     }
 }
