@@ -5,6 +5,7 @@
     <Project Path="src/Salon.Engine/Salon.Engine.csproj" />
     <Project Path="src/Salon.Host/Salon.Host.csproj" />
     <Project Path="src/Salon.Launcher/Salon.Launcher.csproj" />
+    <Project Path="src/Salon.Mock/Salon.Mock.csproj" />
     <Project Path="src/Salon.Providers.Abstractions/Salon.Providers.Abstractions.csproj" />
     <Project Path="src/Salon.Providers.ClaudeCode/Salon.Providers.ClaudeCode.csproj" />
     <Project Path="src/Salon.Providers.Fake/Salon.Providers.Fake.csproj" />

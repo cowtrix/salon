@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
     <ProjectReference Include="..\Salon.Host\Salon.Host.csproj" />
     <ProjectReference Include="..\Salon.UI\Salon.UI.csproj" />
+    <ProjectReference Include="..\Salon.Mock\Salon.Mock.csproj" />
     <ProjectReference Include="..\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\Salon.Tools.Mcp\Salon.Tools.Mcp.csproj" />
     <ProjectReference Include="..\Salon.Providers.ClaudeCode\Salon.Providers.ClaudeCode.csproj" />

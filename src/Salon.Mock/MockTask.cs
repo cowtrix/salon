@@ -1,0 +1,305 @@
+using System.Globalization;
+using Salon.Core;
+
+namespace Salon.Mock;
+
+/// <summary>The events of a task that land together.</summary>
+internal delegate void Beat(MockTask task);
+
+/// <summary>
+/// A made-up task: a log of events as a real task writes them, and the beats still to come. It is shown by
+/// folding the log, as a real task is.
+/// </summary>
+internal sealed class MockTask(string repository, string taskId, string shortcode, Workflow workflow, string description, IReadOnlyList<Beat> script, long budget)
+{
+    private static readonly Dictionary<string, string> Models = new()
+    {
+        ["strong"] = "model-strong",
+        ["verifier"] = "model-verifier",
+        ["cheap"] = "model-cheap",
+    };
+
+    private readonly List<TaskEvent> _events = [];
+    private readonly Dictionary<string, int> _attempts = [];
+    private readonly Dictionary<string, int> _loops = [];
+    private DateTimeOffset _now;
+    private int _next;
+    private TaskView? _view;
+
+    public string Repository => repository;
+
+    public string TaskId => taskId;
+
+    public string Shortcode => shortcode;
+
+    public Workflow Workflow => workflow;
+
+    /// <summary>False for a task that nothing drives, which shows as stalled while it is under way.</summary>
+    public bool Driven { get; set; } = true;
+
+    public int BeatsLeft => script.Count - _next;
+
+    public TaskView View => _view ??= Fold();
+
+    /// <summary>Plays the next beat at the time given, or later when the log has already gone past it. False when the script is over.</summary>
+    public bool Step(DateTimeOffset at)
+    {
+        if (_next >= script.Count)
+        {
+            return false;
+        }
+
+        if (at > _now)
+        {
+            _now = at;
+        }
+
+        script[_next++](this);
+        return true;
+    }
+
+    public void Begin() => Add(new TaskStarted
+    {
+        TaskId = taskId,
+        WorkflowId = workflow.Id,
+        BaseCommit = Commit(0),
+        TaskBranch = $"salon/{taskId}",
+        Description = description,
+        Models = Models,
+        Budget = budget,
+    });
+
+    public void Start(Step step)
+    {
+        var attempt = _attempts[step.Id] = _attempts.GetValueOrDefault(step.Id) + 1;
+        Add(new StepStarted { StepId = step.Id, Attempt = attempt, BaseCommit = Commit(_events.Count), Model = step.RunsOnProvider ? Models.GetValueOrDefault(step.Model, "model-strong") : null });
+    }
+
+    public void Say(Step step, string text) => Add(new AgentOutput { StepId = step.Id, Attempt = _attempts[step.Id], Kind = "text", Text = text });
+
+    public void Touch(Step step, string path)
+    {
+        Add(new AgentOutput { StepId = step.Id, Attempt = _attempts[step.Id], Kind = "toolCall", Text = $"Edit {{\"file_path\":\"{path}\"}}" });
+        Add(new FileChanged { StepId = step.Id, Attempt = _attempts[step.Id], Path = path });
+    }
+
+    public void Use(Step step, long input, long output) =>
+        Add(new UsageReported { StepId = step.Id, Attempt = _attempts[step.Id], InputTokens = input, OutputTokens = output });
+
+    public void Check(Step step, string name, bool passed) =>
+        Add(new CheckResult { StepId = step.Id, Attempt = _attempts[step.Id], Name = name, ExitCode = passed ? 0 : 1, Output = passed ? "" : $"{name} failed (made up)" });
+
+    public void Finish(Step step, bool succeeded, string result) => Add(new StepFinished
+    {
+        StepId = step.Id,
+        Attempt = _attempts[step.Id],
+        Succeeded = succeeded,
+        Commit = succeeded && step.Kind == StepKind.Author ? Commit(_events.Count) : null,
+        Result = result,
+    });
+
+    public void Back(Loop loop)
+    {
+        var count = _loops[loop.From] = _loops.GetValueOrDefault(loop.From) + 1;
+        Add(new LoopIteration { From = loop.From, BackTo = loop.BackTo, Count = count });
+    }
+
+    public void Open(Step gate)
+    {
+        Add(new GateOpened { StepId = gate.Id });
+        Add(new SummaryRecorded { Commit = Commit(_events.Count) });
+    }
+
+    public void Escalate(Step step, string reason) => End(new Escalated { StepId = step.Id, Reason = reason }, TaskOutcome.Escalated);
+
+    public void GoOverBudget() => End(new BudgetExceeded { Used = View.TokensUsed, Budget = budget }, TaskOutcome.BudgetExceeded);
+
+    /// <summary>False when the task is not waiting at a gate.</summary>
+    public bool Decide(bool approve, string by, string reason, DateTimeOffset at)
+    {
+        if (View.Outcome != TaskOutcome.AwaitingGate || View.Steps.FirstOrDefault(s => s.Status == StepStatus.AwaitingDecision)?.Step.Id is not { } gate)
+        {
+            return false;
+        }
+
+        if (at > _now)
+        {
+            _now = at;
+        }
+
+        Add(new GateDecided { StepId = gate, Approved = approve, By = by, Reason = reason });
+        Add(new TaskFinished { Outcome = approve ? TaskOutcome.Approved : TaskOutcome.Rejected });
+        Add(new OutcomeRecorded { Commit = approve ? Commit(_events.Count) : null });
+        return true;
+    }
+
+    private void End(TaskEvent why, TaskOutcome outcome)
+    {
+        Add(why);
+        Add(new TaskFinished { Outcome = outcome });
+        Add(new SummaryRecorded());
+    }
+
+    private void Add(TaskEvent e)
+    {
+        _events.Add(e with { Seq = _events.Count + 1, At = _now });
+        _now = _now.AddMilliseconds(200);
+        _view = null;
+    }
+
+    private TaskView Fold()
+    {
+        var view = TaskView.Build(taskId, workflow, _events) with { Repository = repository };
+        return view with { DrivenBy = Driven && !view.Finished ? 1 : null };
+    }
+
+    /// <summary>A commit hash that says which task and which point of its log it stands for.</summary>
+    private string Commit(int at)
+    {
+        var hash = 2166136261;
+        foreach (var c in taskId)
+        {
+            hash = (hash ^ c) * 16777619;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{hash:x8}{at:x8}");
+    }
+}
+
+internal static class Scripts
+{
+    /// <summary>
+    /// The whole life of a task under a workflow, up to its gate. <paramref name="failsOnce"/> names a step whose
+    /// first try fails and is sent back by its loop; <paramref name="escalatesAt"/> one that fails and ends the
+    /// task; after <paramref name="overBudgetAt"/> the task is stopped for its budget.
+    /// </summary>
+    public static List<Beat> Of(Workflow workflow, string? failsOnce = null, string? escalatesAt = null, string? overBudgetAt = null)
+    {
+        var beats = new List<Beat> { task => task.Begin() };
+        var sentBack = false;
+        for (var i = 0; i < workflow.Steps.Count; i++)
+        {
+            var step = workflow.Steps[i];
+            if (step.Kind == StepKind.HumanGate)
+            {
+                beats.Add(task => task.Open(step));
+                break;
+            }
+
+            var loop = step.Id == failsOnce && !sentBack ? workflow.Loops.FirstOrDefault(l => l.From == step.Id) : null;
+            var fails = step.Id == escalatesAt || loop is not null;
+            Add(beats, step, i, !fails);
+            if (step.Id == escalatesAt)
+            {
+                beats[^1] += task => task.Escalate(step, $"Step '{step.Id}' failed and its loop limit is used up.");
+                break;
+            }
+
+            if (step.Id == overBudgetAt)
+            {
+                beats[^1] += task => task.GoOverBudget();
+                break;
+            }
+
+            if (loop is not null)
+            {
+                sentBack = true;
+                beats[^1] += task => task.Back(loop);
+                i = workflow.IndexOf(loop.BackTo) - 1;
+            }
+        }
+
+        return beats;
+    }
+
+    /// <summary>Every agent step of the stretch named is under way before any of them ends, as in a swarm.</summary>
+    public static List<Beat> Together(Workflow workflow, string first, string last)
+    {
+        var from = workflow.IndexOf(first);
+        var to = workflow.IndexOf(last);
+        var beats = new List<Beat> { task => task.Begin() };
+        for (var i = 0; i < workflow.Steps.Count; i++)
+        {
+            var step = workflow.Steps[i];
+            if (step.Kind == StepKind.HumanGate)
+            {
+                beats.Add(task => task.Open(step));
+                break;
+            }
+
+            if (i != from)
+            {
+                Add(beats, step, i, true);
+                continue;
+            }
+
+            var crew = workflow.Steps.Skip(from).Take(to - from + 1).ToList();
+            beats.Add(task =>
+            {
+                foreach (var each in crew)
+                {
+                    task.Start(each);
+                    task.Say(each, Opening(each));
+                }
+            });
+            foreach (var (each, n) in crew.Select((s, n) => (s, n)))
+            {
+                beats.Add(task =>
+                {
+                    task.Touch(each, Path(each, from + n));
+                    task.Use(each, 900 + (150 * n), 120 + (20 * n));
+                    task.Finish(each, true, $"Done: {each.Id}.");
+                });
+            }
+
+            i = to;
+        }
+
+        return beats;
+    }
+
+    private static void Add(List<Beat> beats, Step step, int index, bool succeeds)
+    {
+        if (step.Kind == StepKind.Check)
+        {
+            beats.Add(task => task.Start(step));
+            beats.Add(task =>
+            {
+                for (var c = 0; c < step.Checks.Count; c++)
+                {
+                    task.Check(step, step.Checks[c], succeeds || c < step.Checks.Count - 1);
+                }
+
+                task.Finish(step, succeeds, succeeds ? "checks passed" : $"check failed: {step.Checks.LastOrDefault()}");
+            });
+            return;
+        }
+
+        beats.Add(task =>
+        {
+            task.Start(step);
+            task.Say(step, Opening(step));
+        });
+        beats.Add(task =>
+        {
+            if (step.Kind == StepKind.Author)
+            {
+                task.Touch(step, Path(step, index));
+            }
+
+            task.Say(step, step.Kind == StepKind.Author ? "The change is in; reading it over." : "One thing does not hold up; writing down why.");
+        });
+        beats.Add(task =>
+        {
+            task.Use(step, 1200 + (300 * index), 150 + (40 * index));
+            task.Finish(step, succeeds, succeeds
+                ? step.Kind == StepKind.Author ? $"Done: {step.Id}." : "Correct and complete."
+                : step.Kind == StepKind.Author ? "Could not finish." : "Not yet: the change misses a case.");
+        });
+    }
+
+    private static string Opening(Step step) =>
+        step.Kind == StepKind.Author ? "Reading the code around the change." : "Reading the change against what was asked.";
+
+    private static string Path(Step step, int index) => $"src/{step.Id}/part{index + 1}.cs";
+}

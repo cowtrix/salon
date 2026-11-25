@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Salon.UI\Salon.UI.csproj" />
+    <ProjectReference Include="..\..\src\Salon.Mock\Salon.Mock.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Salon.Core.Tests\ForbiddenApiScanner.cs" Link="ForbiddenApiScanner.cs" />

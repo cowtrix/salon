@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -54,6 +56,89 @@ public class ServeCommandTests
         {
             await TestHome.StopAsync(server);
         }
+    }
+
+    [Fact]
+    public async Task Serve_with_a_scene_shows_a_made_up_world_and_holds_the_data_folders_lock()
+    {
+        using var home = new TestHome();
+        using var server = home.ServeMock("quiet-task");
+        try
+        {
+            var (address, before) = await TestHome.ListeningAsync(server);
+            using var http = new HttpClient();
+
+            var html = await http.GetStringAsync(address);
+
+            Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], before);
+            Assert.Contains("Add a greeting to the start page", html);
+            Assert.Contains("New task", html);
+            Assert.Contains(address, File.ReadAllText(home.OwnerFile));
+
+            var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "quiet-task", "--port", "0");
+            Assert.Equal(Program.SetupFailed, exitCode);
+            Assert.Contains(address, output);
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+    }
+
+    [Fact]
+    public void A_made_up_world_is_served_beside_the_machines_server_and_never_on_its_port()
+    {
+        Assert.Equal(5141, Program.MockPort);
+        Assert.NotEqual(HostApp.DefaultPort, Program.MockPort);
+    }
+
+    [Fact]
+    public void A_scene_that_is_not_one_is_named_with_the_scenes_there_are()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "no-such-scene");
+
+        Assert.Equal(Program.Invalid, exitCode);
+        Assert.Contains("There is no scene 'no-such-scene'. The scenes are: quiet-task, review-loop, swarm, three-repositories, concept, sixty-finished, thirty-live, fifty-live.", output);
+        Assert.False(File.Exists(home.OwnerFile));
+    }
+
+    [Fact]
+    public void A_made_up_world_is_not_served_from_the_machines_own_data_folder()
+    {
+        using var home = new TestHome();
+        Directory.CreateDirectory(home.Path);
+
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldTask.Cli, "serve", "--mock", "quiet-task", "--port", "0");
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
+    }
+
+    [Fact]
+    public async Task Under_a_scene_the_host_has_only_what_it_was_handed()
+    {
+        var world = Salon.Mock.Scenes.Load("three-repositories")!;
+        await using var app = HostApp.Build(world, world, port: 0, world, world);
+
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskFeed>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IWorldFeed>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskCommands>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IFolders>());
+        Assert.Null(app.Services.GetService<FolderTaskFeed>());
+        Assert.Empty(app.Services.GetServices<IHostedService>().OfType<FolderTaskFeed>());
+    }
+
+    [Fact]
+    public void The_program_knows_the_made_up_world_and_the_host_does_not()
+    {
+        static string?[] References(System.Reflection.Assembly assembly) => [.. assembly.GetReferencedAssemblies().Select(a => a.Name)];
+
+        Assert.Contains("Salon.Mock", References(typeof(Program).Assembly));
+        Assert.DoesNotContain("Salon.Mock", References(typeof(HostApp).Assembly));
+        Assert.DoesNotContain("Salon.Mock", References(typeof(Salon.UI.ITaskFeed).Assembly));
     }
 
     [Fact]

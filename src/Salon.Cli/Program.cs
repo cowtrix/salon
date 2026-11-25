@@ -2,6 +2,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Host;
 using Salon.Install;
+using Salon.Mock;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Fake;
@@ -29,6 +30,7 @@ public static class Program
         salon resume <task-id>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
         salon serve [--port <number>]
+        salon serve --mock <scene> [--port <number>]
         salon repos
         salon repos add [<path>]
         salon repos remove <key or path>
@@ -38,6 +40,7 @@ public static class Program
         <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
+        serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
         --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
@@ -66,6 +69,8 @@ public static class Program
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
+                ["serve", "--mock", var scene] when !scene.StartsWith('-') => await ServeMockAsync(scene, MockPort),
+                ["serve", "--mock", var scene, "--port", var port] when !scene.StartsWith('-') && int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeMockAsync(scene, number),
                 ["install"] => await Installer.InstallAsync(Directory.GetCurrentDirectory(), "HEAD", Console.Out),
                 ["install", var commit] when !commit.StartsWith('-') => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out),
                 ["repos"] => ListRepositories(),
@@ -141,6 +146,42 @@ public static class Program
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
             return Fail(SetupFailed, $"Port {port} is in use by something that is not this salon server. Free it, or serve on another with --port.");
+        }
+    }
+
+    /// <summary>Beside the machine's server, never in its place.</summary>
+    public const int MockPort = HostApp.DefaultPort + 1;
+
+    /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
+    private static async Task<int> ServeMockAsync(string scene, int port)
+    {
+        if (Version != HandOver.Dev)
+        {
+            return Fail(SetupFailed, "An installed salon serves no made-up world. Serve one from the source tree: dotnet run --project src/Salon.Cli -- serve --mock <scene>");
+        }
+
+        if (Scenes.Load(scene) is not { } world)
+        {
+            return Fail(Invalid, $"There is no scene '{scene}'. The scenes are: {string.Join(", ", Scenes.All.Select(s => s.Name))}.");
+        }
+
+        if (SalonHome.IsMachine)
+        {
+            return Fail(SetupFailed,
+                $"A build of the source tree does not serve the machine's own data folder: it would take the installed server's place. " +
+                $"Name another folder in {SalonHome.Variable}.");
+        }
+
+        using var held = ServerLock.Take(SalonHome.Root);
+        using var clock = new Timer(_ => world.Advance(DateTimeOffset.UtcNow), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+        try
+        {
+            Console.Out.WriteLine($"scene {world.Scene}: {world.About}");
+            return await HostApp.RunAsync(world, world, port, Console.Out, world, address => held.Announce(address, Version), world);
+        }
+        catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
+        {
+            return Fail(SetupFailed, $"Port {port} is in use. Free it, or serve on another with --port.");
         }
     }
 

@@ -1,0 +1,302 @@
+using Salon.Core;
+
+namespace Salon.Mock;
+
+internal static class MockWorkflows
+{
+    public static readonly Workflow Direct = new()
+    {
+        Id = "direct",
+        Steps =
+        [
+            new Step { Id = "implement", Kind = StepKind.Author, Role = "Do the task.", Model = "cheap", WriteScope = ["**"] },
+            new Step { Id = "approve", Kind = StepKind.HumanGate },
+        ],
+    };
+
+    public static readonly Workflow Light = new()
+    {
+        Id = "light",
+        Steps =
+        [
+            new Step { Id = "implement", Kind = StepKind.Author, Role = "Implement the task.", Model = "strong", WriteScope = ["src/**"] },
+            new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "test"] },
+            new Step { Id = "approve", Kind = StepKind.HumanGate },
+        ],
+        Loops = [new Loop("check", "implement", 2)],
+    };
+
+    public static readonly Workflow Reviewed = new()
+    {
+        Id = "reviewed",
+        Steps =
+        [
+            new Step { Id = "implement", Kind = StepKind.Author, Role = "Implement the task.", Model = "strong", WriteScope = ["src/**", "tests/**"] },
+            new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "test"] },
+            new Step { Id = "review", Kind = StepKind.Verify, Role = "Review the change.", Model = "verifier", Verifies = ["implement"], Inputs = ["implement"] },
+            new Step { Id = "approve", Kind = StepKind.HumanGate },
+        ],
+        Loops = [new Loop("check", "implement", 2), new Loop("review", "implement", 3)],
+    };
+
+    /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
+    public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
+
+    /// <summary>Six agents, a check and a gate.</summary>
+    public static readonly Workflow Six = Crew("six", 5, review: false);
+
+    /// <summary>What a page may start a task with.</summary>
+    public static readonly Workflow[] Offered = [Direct, Light, Reviewed];
+
+    public const string FirstWorker = "work-1";
+
+    public static string LastWorker(Workflow crew) => crew.Steps.Last(s => s.Id.StartsWith("work-", StringComparison.Ordinal)).Id;
+
+    private static Workflow Crew(string id, int workers, bool review)
+    {
+        string[] names = [.. Enumerable.Range(1, workers).Select(n => $"work-{n}")];
+        return new Workflow
+        {
+            Id = id,
+            Steps =
+            [
+                new Step { Id = "plan", Kind = StepKind.Author, Role = "Split the task.", Model = "strong", WriteScope = ["docs/**"] },
+                .. names.Select(n => new Step { Id = n, Kind = StepKind.Author, Role = "Do one part.", Model = "cheap", WriteScope = ["src/**"], Inputs = ["plan"] }),
+                new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "test"] },
+                .. review ? [new Step { Id = "review", Kind = StepKind.Verify, Role = "Review the whole.", Model = "verifier", Verifies = names, Inputs = names }] : Array.Empty<Step>(),
+                new Step { Id = "approve", Kind = StepKind.HumanGate },
+            ],
+        };
+    }
+}
+
+public sealed record SceneInfo(string Name, string About, bool Proposal);
+
+/// <summary>The named made-up worlds. Each is the same every time it is loaded.</summary>
+public static class Scenes
+{
+    private static readonly (SceneInfo Info, Action<MockWorld> Build)[] Known =
+    [
+        (new("quiet-task", "one quiet task", false), QuietTask),
+        (new("review-loop", "a review loop", false), ReviewLoop),
+        (new("swarm", "a swarm of five with a board", true), Swarm),
+        (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
+        (new("concept", "an agent asking the Desk for a concept", true), Concept),
+        (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
+        (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
+        (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
+    ];
+
+    private static readonly string[] Wanted =
+    [
+        "Add a greeting to the start page", "Fix the importer's date parsing", "Make the export resumable", "Tidy the settings form",
+        "Speed up the nightly index", "Give the report a totals row", "Stop the cache growing without bound", "Rename the billing module",
+        "Cover the parser with tests", "Show progress while uploading", "Retry a failed webhook", "Drop the unused endpoints",
+    ];
+
+    public static IReadOnlyList<SceneInfo> All { get; } = [.. Known.Select(k => k.Info)];
+
+    /// <summary>Null when there is no scene of that name.</summary>
+    public static MockWorld? Load(string name)
+    {
+        if (Known.FirstOrDefault(k => k.Info.Name == name) is not { Info: { } info, Build: { } build })
+        {
+            return null;
+        }
+
+        var world = new MockWorld(info.Name, info.About, info.Proposal);
+        build(world);
+        world.Show();
+        return world;
+    }
+
+    private static string Want(int n) => Wanted[n % Wanted.Length];
+
+    private static TimeSpan Minutes(int n) => TimeSpan.FromMinutes(n);
+
+    private static void QuietTask(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void ReviewLoop(MockWorld world)
+    {
+        world.AddRepository("demo");
+        Finished(world, "demo", MockWorkflows.Reviewed, 1, Minutes(90), approve: true);
+
+        // Eleven beats: the review has failed and sent the work back, and the second try is under way.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 11, Minutes(6)));
+    }
+
+    private static void Swarm(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching one task.");
+        var task = world.AddTask("demo", MockWorkflows.Swarm, Want(4), Scripts.Together(MockWorkflows.Swarm, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(MockWorkflows.Swarm)), 5, Minutes(5));
+        var plan = world.StepNode(task, "plan");
+        var board = world.AddBoard("demo", "swarm", task);
+        world.MayTalkTo(plan);
+        world.Link(desk, plan, LinkKind.Spawned, LinkState.Done);
+        foreach (var worker in task.Workflow.Steps.Where(s => s.Id.StartsWith("work-", StringComparison.Ordinal)))
+        {
+            var node = world.StepNode(task, worker.Id);
+            world.Link(plan, node, LinkKind.Spawned, LinkState.Done);
+            world.Link(node, board, LinkKind.TalksTo, LinkState.Live);
+        }
+
+        world.Say(board, "work-1", "I have the index; nobody else touch src/index.");
+        world.Say(board, "work-3", "Taking the report. I need the index's new shape when it is settled.");
+        world.Say(plan, "you", "Keep the public names as they are.", mine: true);
+        world.Say(plan, "plan", "They are kept: only what is inside changes.");
+        world.Play(task);
+        world.At(TimeSpan.FromSeconds(3), () => world.Say(board, "work-1", "Settled: an entry is now (key, offset, length)."));
+        world.At(TimeSpan.FromSeconds(7), () => world.Say(board, "work-3", "Using it. Thanks."));
+    }
+
+    private static void ThreeRepositories(MockWorld world)
+    {
+        string[] repositories = ["demo", "atlas", "garden"];
+        foreach (var repository in repositories)
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+        }
+
+        var gate = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.MayTalkTo(world.StepNode(gate, "implement"));
+        for (var n = 0; n < 5; n++)
+        {
+            var workflow = n % 2 == 0 ? MockWorkflows.Reviewed : MockWorkflows.Light;
+            var task = world.AddTask(repositories[n % 3], workflow, Want(n + 1), Scripts.Of(workflow), 2 + n, Minutes(4 + (3 * n)));
+            world.MayTalkTo(world.StepNode(task, "implement"));
+            if (n == 4)
+            {
+                task.Driven = false;
+            }
+            else
+            {
+                world.Play(task, TimeSpan.FromSeconds(3 + n));
+            }
+        }
+
+        for (var n = 0; n < 6; n++)
+        {
+            Finished(world, repositories[n % 3], n % 2 == 0 ? MockWorkflows.Direct : MockWorkflows.Reviewed, n + 6, Minutes(120 + (40 * n)), approve: n != 5);
+        }
+    }
+
+    private static void Concept(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Answering an agent.", NodeState.Running);
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
+        var agent = world.StepNode(task, "implement");
+        world.MayTalkTo(agent);
+        var asking = world.Link(agent, desk, LinkKind.TalksTo, LinkState.Live);
+        world.Say(asking.Id, "implement", "Is there an agreed name for the thing that takes a payment and may be retried?");
+        world.At(TimeSpan.FromSeconds(4), () =>
+        {
+            world.Say(asking.Id, "Desk", "Yes: DEM-DC-0007, a \"charge attempt\". Use that name.");
+            world.Link(agent, desk, LinkKind.TalksTo, LinkState.Done);
+            world.SetState(desk, NodeState.Waiting, "Idle.");
+        });
+        world.At(TimeSpan.FromSeconds(6), () => world.Play(task));
+    }
+
+    private static void SixtyFinished(MockWorld world)
+    {
+        world.AddRepository("demo");
+        for (var n = 0; n < 60; n++)
+        {
+            Finished(world, "demo", n % 3 == 0 ? MockWorkflows.Reviewed : n % 3 == 1 ? MockWorkflows.Light : MockWorkflows.Direct, n, Minutes(60 + (45 * n)), approve: n % 7 != 3);
+        }
+
+        world.Play(world.AddTask("demo", MockWorkflows.Light, Want(5), Scripts.Of(MockWorkflows.Light), 2, Minutes(1)));
+    }
+
+    private static void ThirtyLive(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Watching thirty tasks.", NodeState.Running);
+        Workflow[] workflows = [MockWorkflows.Direct, MockWorkflows.Light, MockWorkflows.Reviewed, MockWorkflows.Swarm];
+        var playing = new List<MockTask>();
+        for (var n = 0; n < 30; n++)
+        {
+            var workflow = workflows[n % workflows.Length];
+            var script = n switch
+            {
+                4 => Scripts.Of(MockWorkflows.Reviewed, escalatesAt: "review"),
+                5 => Scripts.Of(MockWorkflows.Light, overBudgetAt: "implement"),
+                _ when workflow == MockWorkflows.Swarm => Scripts.Together(workflow, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(workflow)),
+                _ => Scripts.Of(workflow, failsOnce: n % 6 == 2 ? "review" : null),
+            };
+
+            // Four are played to the end of their scripts: two at a gate, one escalated, one over budget.
+            var played = n is 4 or 5 or 6 or 7 ? 100 : 1 + (n % 5);
+            var task = world.AddTask("demo", n is 4 ? MockWorkflows.Reviewed : n is 5 ? MockWorkflows.Light : workflow, Want(n), script, played, Minutes(2 + n), n is 5 ? 1000 : 0);
+            world.MayTalkTo(world.StepNode(task, task.Workflow.Steps[0].Id));
+            if (n == 8)
+            {
+                task.Driven = false;
+            }
+            else if (task.BeatsLeft > 0)
+            {
+                playing.Add(task);
+            }
+        }
+
+        for (var n = 0; n < 4; n++)
+        {
+            Finished(world, "demo", MockWorkflows.Light, n + 3, Minutes(100 + (30 * n)), approve: n != 2);
+        }
+
+        world.Every(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2), beat =>
+        {
+            playing.RemoveAll(t => t.BeatsLeft == 0);
+            if (playing.Count > 0)
+            {
+                playing[beat % playing.Count].Step(world.Clock);
+            }
+
+            return playing.Count > 0;
+        });
+    }
+
+    private static void FiftyLive(MockWorld world)
+    {
+        string[] repositories = ["demo", "atlas"];
+        foreach (var repository in repositories)
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Watching twenty-five tasks.", NodeState.Running);
+        }
+
+        var live = new List<MockTask>();
+        for (var n = 0; n < 50; n++)
+        {
+            live.Add(Six(world, repositories[n % 2], n, 1 + (n % 9), Minutes(1 + n)));
+        }
+
+        // Twice a second one task moves on. One that has reached its gate is approved, and another begins in its place.
+        var begun = 50;
+        world.Every(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500), beat =>
+        {
+            var at = beat % live.Count;
+            if (!live[at].Step(world.Clock))
+            {
+                live[at].Decide(true, "you", "", world.Clock);
+                live[at] = Six(world, live[at].Repository, begun++, 1, TimeSpan.Zero - world.Elapsed);
+            }
+
+            return true;
+        });
+    }
+
+    private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>
+        world.AddTask(repository, MockWorkflows.Six, Want(n), Scripts.Together(MockWorkflows.Six, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(MockWorkflows.Six)), played, age);
+
+    private static void Finished(MockWorld world, string repository, Workflow workflow, int n, TimeSpan age, bool approve) =>
+        world.AddTask(repository, workflow, Want(n), Scripts.Of(workflow), 100, age)
+            .Decide(approve, "you", approve ? "Looks right." : "Not wanted after all.", MockWorld.Start - age + Minutes(20));
+}

@@ -1,0 +1,443 @@
+using System.Globalization;
+using System.Text;
+using Salon.Core;
+using Salon.UI;
+
+namespace Salon.Mock;
+
+/// <summary>
+/// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
+/// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
+/// </summary>
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
+{
+    /// <summary>The moment every scene begins at.</summary>
+    public static readonly DateTimeOffset Start = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
+
+    internal const string Home = "/home/you";
+    internal const string Projects = "/home/you/projects";
+
+    private static readonly TimeSpan BeatLength = TimeSpan.FromSeconds(2);
+
+    private readonly Lock _gate = new();
+    private readonly List<RepositoryView> _repositories = [];
+    private readonly List<MockTask> _tasks = [];
+    private readonly Dictionary<string, int> _minted = [];
+    private readonly List<WorldNode> _extras = [];
+    private readonly Dictionary<string, string> _doing = [];
+    private readonly List<WorldLink> _links = [];
+    private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<WorldMessage>> _said = [];
+    private readonly List<Timed> _timeline = [];
+    private readonly SortedSet<string> _folders = new(StringComparer.Ordinal) { "/", "/home", Home, Projects, $"{Home}/documents", $"{Home}/documents/notes", $"{Projects}/orchard", $"{Projects}/scratch" };
+    private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
+    private DateTimeOffset? _origin;
+    private TimeSpan _elapsed;
+    private volatile Shown _shown = new([], [], WorldView.Empty);
+
+    internal MockWorld(string scene, string about, bool proposal)
+    {
+        Scene = scene;
+        About = about;
+        Proposal = proposal;
+    }
+
+    public event Action? Changed;
+
+    public string Scene { get; }
+
+    public string About { get; }
+
+    /// <summary>The scene shows a part of the design that is not built.</summary>
+    public bool Proposal { get; }
+
+    public IReadOnlyList<RepositoryView> Repositories => _shown.Repositories;
+
+    public string? Problem => null;
+
+    public IReadOnlyList<TaskView> Tasks => _shown.Tasks;
+
+    public WorldView World => _shown.World;
+
+    public string Notice => Proposal
+        ? $"A made-up world: {About}. It shows a part of the design that is still a proposal."
+        : $"A made-up world: {About}.";
+
+    private DateTimeOffset Now => Start + _elapsed;
+
+    /// <summary>
+    /// Plays every change that is due by <paramref name="now"/>. The first reading is where the scene's own time
+    /// begins, and a reading earlier than the last does nothing. The same readings give the same worlds.
+    /// </summary>
+    public void Advance(DateTimeOffset now)
+    {
+        var changed = false;
+        lock (_gate)
+        {
+            _origin ??= now;
+            var until = now - _origin.Value;
+            if (until <= _elapsed)
+            {
+                return;
+            }
+
+            while (_timeline.Where(t => t.At <= until).MinBy(t => t.At) is { } due)
+            {
+                _elapsed = due.At;
+                var keep = due.Do(due.Count++);
+                if (keep && due.Every is { } every)
+                {
+                    due.At += every;
+                }
+                else
+                {
+                    _timeline.Remove(due);
+                }
+
+                changed = true;
+            }
+
+            _elapsed = until;
+            if (changed)
+            {
+                Show();
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    public TaskView? Find(string repository, string taskId) => Tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
+
+    public Task<string?> ChangeAsync(string repository, string taskId)
+    {
+        var files = Find(repository, taskId)?.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct().ToList() ?? [];
+        if (files.Count == 0)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        var diff = new StringBuilder();
+        foreach (var file in files)
+        {
+            diff.Append(CultureInfo.InvariantCulture, $"diff --git a/{file} b/{file}\n--- a/{file}\n+++ b/{file}\n@@ -1,2 +1,3 @@\n namespace Made.Up;\n-// before\n+// after\n+// a made-up change to {file}\n");
+        }
+
+        return Task.FromResult<string?>(diff.ToString());
+    }
+
+    public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult(Find(repository, taskId) switch
+    {
+        { SummaryRecorded: true } task when fileName == ITaskFeed.Summary =>
+            $"---\ntask: {task.TaskId}\n---\n\n# Summary\n\nA made-up summary of \"{task.Description}\".\n\n## Friction\n\nNone: nothing happened.\n",
+        { OutcomeRecorded: true } task when fileName == ITaskFeed.Outcome =>
+            $"# Outcome\n\n{task.Outcome}: a made-up outcome of \"{task.Description}\".\n",
+        _ => null,
+    });
+
+    public DeskDetail? Desk(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _doing.TryGetValue(nodeId, out var doing) ? new DeskDetail(doing) : null;
+        }
+    }
+
+    public BoardDetail? Board(string nodeId)
+    {
+        lock (_gate)
+        {
+            return World.Find(nodeId) is { Kind: NodeKind.Board } ? new BoardDetail([.. _said.GetValueOrDefault(nodeId) ?? []]) : null;
+        }
+    }
+
+    public Conversation? Conversation(string id)
+    {
+        lock (_gate)
+        {
+            return _said.TryGetValue(id, out var said) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. said])
+                : _talkable.Contains(id) ? new Conversation([])
+                : null;
+        }
+    }
+
+    public IReadOnlyList<string> Workflows(string repository) =>
+        Repositories.Any(r => r.Key == repository) ? [.. MockWorkflows.Offered.Select(w => w.Id)] : [];
+
+    public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Do(() =>
+    {
+        if (_repositories.All(r => r.Key != repository))
+        {
+            return new CommandOutcome(false, $"No repository '{repository}' is listed.");
+        }
+
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return new CommandOutcome(false, "Say what the task is.");
+        }
+
+        if (MockWorkflows.Offered.FirstOrDefault(w => w.Id == workflow) is not { } found)
+        {
+            return new CommandOutcome(false, $"There is no workflow '{workflow}'.");
+        }
+
+        var task = AddTask(repository, found, description.Trim(), Scripts.Of(found), 1, TimeSpan.Zero - _elapsed, budget ?? 0);
+        Play(task);
+        return new CommandOutcome(true, "", task.TaskId);
+    });
+
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Do(() =>
+        _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
+            ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
+            : task.Decide(approve, "you", reason, Now)
+                ? new CommandOutcome(true, "", taskId)
+                : new CommandOutcome(false, $"Task '{taskId}' is not waiting at a gate."));
+
+    public Task<CommandOutcome> AddRepositoryAsync(string path) => Do(() =>
+    {
+        var folder = Clean(path);
+        while (folder != "/" && !_repositoryFolders.Contains(folder))
+        {
+            folder = Above(folder)!;
+        }
+
+        if (folder == "/" || !_folders.Contains(Clean(path)))
+        {
+            return new CommandOutcome(false, $"'{path}' is not inside a repository.");
+        }
+
+        if (_repositories.Any(r => r.Path == folder))
+        {
+            return new CommandOutcome(false, $"'{folder}' is already listed.");
+        }
+
+        _repositories.Add(new RepositoryView(Name(folder), folder));
+        return new CommandOutcome(true, "");
+    });
+
+    public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Do(() =>
+        _repositories.RemoveAll(r => r.Key == repository) > 0
+            ? new CommandOutcome(true, "")
+            : new CommandOutcome(false, $"No repository '{repository}' is listed."));
+
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Do(() =>
+    {
+        if (!_talkable.Contains(nodeId) || World.Find(nodeId) is not { } node)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new CommandOutcome(false, "Say something first.");
+        }
+
+        Say(nodeId, "you", text.Trim(), mine: true);
+        At(_elapsed + BeatLength, () => Say(nodeId, node.Label, node.Kind == NodeKind.Desk
+            ? "Noted. This Desk is made up, so nothing was started."
+            : "Understood. This agent is made up, so nothing changes."));
+        return new CommandOutcome(true, "");
+    });
+
+    public Task<FolderListing> ListAsync(string? path)
+    {
+        lock (_gate)
+        {
+            var folder = path is null ? Home : Clean(path);
+            if (!_folders.Contains(folder))
+            {
+                return Task.FromResult(new FolderListing(folder, null, [], Problem: $"There is no folder '{folder}'."));
+            }
+
+            FolderEntry[] inside =
+            [
+                .. _folders.Where(f => f != "/" && Above(f) == folder).Select(f => new FolderEntry(Name(f), f, _repositoryFolders.Contains(f), Listed(f))),
+            ];
+            return Task.FromResult(new FolderListing(folder, Above(folder), inside, _repositoryFolders.Contains(folder), Listed(folder)));
+        }
+
+        bool Listed(string folder) => _repositories.Any(r => r.Path == folder);
+    }
+
+    internal void AddRepository(string key)
+    {
+        var folder = $"{Projects}/{key}";
+        _folders.Add(folder);
+        _folders.Add($"{folder}/src");
+        _repositoryFolders.Add(folder);
+        _repositories.Add(new RepositoryView(key, folder));
+    }
+
+    /// <summary>
+    /// A task begun <paramref name="age"/> before the scene's start, with the first <paramref name="played"/>
+    /// beats of its script behind it, twenty seconds apart.
+    /// </summary>
+    internal MockTask AddTask(string repository, Workflow workflow, string description, List<Beat> script, int played, TimeSpan age, long budget = 0)
+    {
+        var begun = Start - age;
+        var number = _minted[repository] = _minted.GetValueOrDefault(repository) + 1;
+        var id = $"{begun:yyyyMMdd-HHmm}-{workflow.Id}";
+        if (_tasks.Any(t => t.Repository == repository && t.TaskId == id))
+        {
+            id = string.Create(CultureInfo.InvariantCulture, $"{id}-{number}");
+        }
+
+        var task = new MockTask(repository, id, string.Create(CultureInfo.InvariantCulture, $"{Prefix(repository)}-TK-{number:0000}"), workflow, description, script, budget);
+        for (var i = 0; i < played && task.Step(begun.AddSeconds(20 * i)); i++)
+        {
+        }
+
+        _tasks.Add(task);
+        return task;
+    }
+
+    /// <summary>The repository's Desk, which may be talked to.</summary>
+    internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
+    {
+        var id = WorldView.DeskNodeId(repository);
+        _extras.Add(new WorldNode
+        {
+            Id = id,
+            Kind = NodeKind.Desk,
+            Address = $"{Prefix(repository)}-DK-0001",
+            Label = "Desk",
+            State = state,
+            Parent = repository,
+            MayBeTalkedTo = true,
+            Repository = repository,
+        });
+        _doing[id] = doing;
+        _talkable.Add(id);
+        return id;
+    }
+
+    /// <summary>A board inside a repository, or inside a task when one is named.</summary>
+    internal string AddBoard(string repository, string name, MockTask? task = null)
+    {
+        var parent = task is null ? repository : WorldView.TaskNodeId(repository, task.TaskId);
+        var id = task is null ? WorldView.BoardNodeId(repository, name) : $"{parent}/@board/{name}";
+        _extras.Add(new WorldNode { Id = id, Kind = NodeKind.Board, Label = name, State = NodeState.Running, Parent = parent, Repository = repository });
+        return id;
+    }
+
+    internal void SetState(string nodeId, NodeState state, string? doing = null)
+    {
+        var at = _extras.FindIndex(n => n.Id == nodeId);
+        _extras[at] = _extras[at] with { State = state, ChangedAt = Now };
+        if (doing is not null)
+        {
+            _doing[nodeId] = doing;
+        }
+    }
+
+    /// <summary>Adds the link, or replaces the one with the same ends and kind.</summary>
+    internal WorldLink Link(string from, string to, LinkKind kind, LinkState state)
+    {
+        var link = new WorldLink(from, to, kind, state, ChangedAt: Now);
+        _links.RemoveAll(l => l.Id == link.Id);
+        _links.Add(link);
+        return link;
+    }
+
+    internal void MayTalkTo(string nodeId) => _talkable.Add(nodeId);
+
+    /// <summary>Something said in the conversation or on the board with the id given.</summary>
+    internal void Say(string id, string from, string text, bool mine = false)
+    {
+        if (!_said.TryGetValue(id, out var said))
+        {
+            _said[id] = said = [];
+        }
+
+        said.Add(new WorldMessage(from, text, Now, mine));
+    }
+
+    internal void At(TimeSpan at, Action change) => _timeline.Add(new Timed
+    {
+        At = at,
+        Do = _ =>
+        {
+            change();
+            return false;
+        },
+    });
+
+    /// <summary>A change made again and again from <paramref name="first"/> on, given how many times it has been made, until it answers false.</summary>
+    internal void Every(TimeSpan period, TimeSpan first, Func<int, bool> change) => _timeline.Add(new Timed { At = first, Every = period, Do = change });
+
+    /// <summary>Plays the rest of a task's script, a beat at a time from now on.</summary>
+    internal void Play(MockTask task, TimeSpan? beat = null) =>
+        Every(beat ?? BeatLength, _elapsed + (beat ?? BeatLength), _ => task.Step(Now) && task.BeatsLeft > 0);
+
+    internal MockTask TaskAt(int index) => _tasks[index];
+
+    internal string StepNode(MockTask task, string stepId) => WorldView.StepNodeId(task.Repository, task.TaskId, stepId);
+
+    internal TimeSpan Elapsed => _elapsed;
+
+    internal DateTimeOffset Clock => Now;
+
+    /// <summary>Replaces what the feeds show with the world as it now is.</summary>
+    internal void Show()
+    {
+        var codes = _tasks.ToDictionary(t => WorldView.TaskNodeId(t.Repository, t.TaskId), t => t.Shortcode);
+        var listed = _repositories.Select(r => r.Key).ToHashSet();
+        TaskView[] tasks = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
+        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks);
+        WorldNode[] nodes =
+        [
+            .. mapped.Nodes.Select(n => n.TaskId is { } id && n.Address is { } address
+                ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
+                : n),
+            .. _extras.Where(n => listed.Contains(n.Repository!)),
+        ];
+        var world = new WorldView(nodes, [.. mapped.Links, .. _links]);
+        _shown = new Shown([.. _repositories], tasks, new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+    }
+
+    private Task<CommandOutcome> Do(Func<CommandOutcome> command)
+    {
+        CommandOutcome outcome;
+        lock (_gate)
+        {
+            outcome = command();
+            if (outcome.Done)
+            {
+                Show();
+            }
+        }
+
+        if (outcome.Done)
+        {
+            Changed?.Invoke();
+        }
+
+        return Task.FromResult(outcome);
+    }
+
+    private static string Prefix(string repository)
+    {
+        var letters = new string([.. repository.Where(char.IsAsciiLetterOrDigit).Take(3)]).ToUpperInvariant();
+        return letters.Length == 0 ? "REP" : letters;
+    }
+
+    private static string Clean(string path) => path.Trim() is { Length: > 1 } text ? text.TrimEnd('/') : "/";
+
+    private static string? Above(string folder) =>
+        folder == "/" ? null : folder.LastIndexOf('/') is > 0 and var slash ? folder[..slash] : "/";
+
+    private static string Name(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
+
+    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, WorldView World);
+
+    private sealed class Timed
+    {
+        public TimeSpan At;
+        public TimeSpan? Every;
+        public int Count;
+        public required Func<int, bool> Do;
+    }
+}

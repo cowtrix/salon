@@ -39,7 +39,13 @@ internal sealed class TestHome : IDisposable
     }
 
     /// <summary>Starts `salon serve` under this data folder, in a folder that is no repository unless one is given.</summary>
-    public Process Serve(string? directory = null, int port = 0, params (string Name, string Value)[] environment)
+    public Process Serve(string? directory = null, int port = 0, params (string Name, string Value)[] environment) =>
+        Start(directory, ["serve", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)], environment);
+
+    /// <summary>Starts `salon serve --mock` under this data folder, on any free port.</summary>
+    public Process ServeMock(string scene) => Start(null, ["serve", "--mock", scene, "--port", "0"], []);
+
+    private Process Start(string? directory, string[] arguments, (string Name, string Value)[] environment)
     {
         Directory.CreateDirectory(Path);
         var info = new ProcessStartInfo("dotnet")
@@ -49,7 +55,7 @@ internal sealed class TestHome : IDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in new[] { HeldTask.Cli, "serve", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+        foreach (var argument in (string[])[HeldTask.Cli, .. arguments])
         {
             info.ArgumentList.Add(argument);
         }

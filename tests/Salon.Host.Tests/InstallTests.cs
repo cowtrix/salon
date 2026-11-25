@@ -136,6 +136,15 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 
     [Fact]
+    public void An_installed_build_serves_no_made_up_world()
+    {
+        var (exitCode, output) = Installed("serve", "--mock", "quiet-task", "--port", "0");
+
+        Assert.Equal(Salon.Cli.Program.SetupFailed, exitCode);
+        Assert.Contains("An installed salon serves no made-up world.", output);
+    }
+
+    [Fact]
     public void An_install_leaves_nothing_in_the_repository_and_no_half_built_folder()
     {
         Assert.Single(salon.Git("worktree", "list").Split('\n', StringSplitOptions.RemoveEmptyEntries));

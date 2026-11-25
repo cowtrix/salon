@@ -33,6 +33,28 @@ public static class HostApp
         CancellationToken cancellationToken = default)
     {
         await using var app = Build(repositories, port, commands, folders);
+        return await ServeAsync(app, output, listening, cancellationToken);
+    }
+
+    /// <summary>
+    /// Serves what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.
+    /// </summary>
+    public static async Task<int> RunAsync(
+        ITaskFeed feed,
+        IWorldFeed world,
+        int port,
+        TextWriter output,
+        ITaskCommands? commands = null,
+        Action<string>? listening = null,
+        IFolders? folders = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var app = Build(feed, world, port, commands, folders);
+        return await ServeAsync(app, output, listening, cancellationToken);
+    }
+
+    private static async Task<int> ServeAsync(WebApplication app, TextWriter output, Action<string>? listening, CancellationToken cancellationToken)
+    {
         await app.StartAsync(cancellationToken);
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
         {
@@ -53,6 +75,43 @@ public static class HostApp
         Build(FixedRepositories.Of(repositoryPath), port, commands);
 
     public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null)
+    {
+        var app = Build(port, services =>
+        {
+            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>()));
+            services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
+            services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
+            if (commands is not null)
+            {
+                services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>()));
+            }
+
+            if (folders is not null)
+            {
+                services.AddSingleton(folders);
+            }
+        });
+        app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
+        return app;
+    }
+
+    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null) =>
+        Build(port, services =>
+        {
+            services.AddSingleton(feed);
+            services.AddSingleton(world);
+            if (commands is not null)
+            {
+                services.AddSingleton(commands);
+            }
+
+            if (folders is not null)
+            {
+                services.AddSingleton(folders);
+            }
+        });
+
+    private static WebApplication Build(int port, Action<IServiceCollection> register)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -76,19 +135,7 @@ public static class HostApp
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-        builder.Services.AddSingleton(services => new FolderTaskFeed(repositories, services.GetRequiredService<ILogger<FolderTaskFeed>>()));
-        builder.Services.AddSingleton<ITaskFeed>(services => services.GetRequiredService<FolderTaskFeed>());
-        builder.Services.AddHostedService(services => services.GetRequiredService<FolderTaskFeed>());
-        if (commands is not null)
-        {
-            builder.Services.AddSingleton<ITaskCommands>(services => new FreshCommands(commands, services.GetRequiredService<FolderTaskFeed>()));
-        }
-
-        if (folders is not null)
-        {
-            builder.Services.AddSingleton(folders);
-        }
-
+        register(builder.Services);
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
         app.UseStatusCodePagesWithReExecute("/not-found");
@@ -97,8 +144,6 @@ public static class HostApp
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
-
-        app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         return app;
     }
 
