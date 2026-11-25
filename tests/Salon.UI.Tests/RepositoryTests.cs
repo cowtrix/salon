@@ -438,18 +438,19 @@ public class RepositoryPageTests : BunitContext
     }
 
     [Fact]
-    public async Task A_repository_added_while_its_page_is_open_shows_and_a_disposed_page_stops_listening()
+    public async Task A_repository_added_while_its_page_is_open_shows_and_a_disposed_page_stops_listening_the_page_alone_while_there_is_no_repository_and_with_its_frame_once_there_is()
     {
         _feed.Repositories = [];
         var page = Open();
         Assert.Equal("Repository not found", page.Find("h1").TextContent);
-        Assert.True(_feed.Listeners > 0);
+        Assert.Equal(1, _feed.Listeners);
 
         _feed.Repositories = [new(Other, OtherPath)];
         _feed.Publish(In(Other, Samples.Running()));
 
         page.WaitForAssertion(() => Assert.Equal(Other, page.Find("h1").TextContent));
         Assert.Single(page.FindAll(".row.is-task"));
+        Assert.Equal(2, _feed.Listeners);
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);

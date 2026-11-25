@@ -32,7 +32,7 @@ public class PlaneStateTests : PlaneContext
         var cut = RenderPlane();
         await Settle(cut, 1, mock.Repositories[0].Key);
 
-        var shown = Marks(cut).Where(m => Kind(m.Value) != "repository").ToList();
+        var shown = Marks(cut).Where(m => Kind(m.Value) != "repository" || mock.World.Find(m.Key)!.State == NodeState.Failed).ToList();
 
         Assert.NotEmpty(shown);
         Assert.All(shown, pair =>

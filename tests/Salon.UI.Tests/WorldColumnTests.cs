@@ -490,10 +490,11 @@ public class WorldColumnTests : PlaneContext
         var cut = List("three-repositories");
         var node = Find(n => n.Kind == NodeKind.Task && n.Id.EndsWith("0830-reviewed", StringComparison.Ordinal));
         await Select(cut, node.Id);
-        var inColumn = Assert.Single(cut.FindComponents<TaskDetail>());
+        var inColumn = Assert.Single(cut.FindComponents<TaskSubject>());
 
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, node.Repository!).Add(x => x.TaskId, node.TaskId!));
-        var onPage = Assert.Single(page.FindComponents<TaskDetail>());
+        var onPage = Assert.Single(page.FindComponents<TaskSubject>());
+        Assert.NotNull(page.Find("section.conversation"));
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);
         Assert.Equal(inColumn.Instance.Folder, onPage.Instance.Folder);
@@ -532,5 +533,100 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal("Nothing has been said yet.", cut.Find(".none").TextContent);
         Assert.Empty(cut.FindAll("form"));
+    }
+
+    [Fact]
+    public async Task The_full_width_page_shows_the_conversation_with_the_tasks_agent_and_a_box_when_there_are_commands()
+    {
+        Open("swarm");
+        WithCommands();
+        var task = Find(n => n.Kind == NodeKind.Task);
+        var plan = Find(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
+
+        var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
+
+        Assert.Equal($"With {plan.Label}", page.FindAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
+        Assert.Equal(World.Conversation(plan.Id)!.Messages.Count, page.FindAll("section.conversation ol.said li").Count);
+        Assert.NotNull(page.Find("section.conversation form.say textarea"));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void The_full_width_page_of_a_task_with_no_agent_to_talk_to_has_no_conversation()
+    {
+        Open("quiet-task");
+        WithCommands();
+        var task = Find(n => n.Kind == NodeKind.Task);
+
+        var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
+
+        Assert.Empty(page.FindAll("section.conversation, form.say"));
+    }
+
+    [Fact]
+    public void The_full_width_page_has_no_box_without_commands_but_still_shows_what_was_said()
+    {
+        Open("swarm");
+        var task = Find(n => n.Kind == NodeKind.Task);
+
+        var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
+
+        Assert.NotEmpty(page.FindAll("section.conversation ol.said li"));
+        Assert.Empty(page.FindAll("form.say"));
+    }
+
+    [Fact]
+    public async Task An_agent_that_may_not_be_talked_to_shows_no_conversation_even_when_the_feed_holds_one_for_it()
+    {
+        Open("swarm", world => new TalkativeFeed(world));
+        WithCommands();
+        var cut = RenderList();
+        var worker = Find(n => n.Kind == NodeKind.Agent && !n.MayBeTalkedTo);
+        var plan = Find(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
+        Assert.NotNull(Session.World.Find(worker.Id));
+
+        await Select(cut, worker.Id);
+
+        Assert.NotNull(cut.Services.GetRequiredService<IWorldFeed>().Conversation(worker.Id));
+        Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, ol.said"));
+
+        await Select(cut, plan.Id);
+        Assert.NotNull(Column(cut).QuerySelector("section.conversation form.say"));
+    }
+
+    [Theory]
+    [InlineData("thirty-live", LinkKind.Reviews, LinkState.Refused, "refused: the review did not pass")]
+    [InlineData("three-repositories", LinkKind.Reviews, LinkState.Done, "done: the review passed")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Live, "live")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Waiting, "waiting")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Done, "done")]
+    [InlineData("review-loop", LinkKind.SendsBack, LinkState.Live, "live")]
+    public async Task A_link_says_what_state_it_is_in_and_a_review_says_what_the_verdict_was(string scene, LinkKind kind, LinkState state, string said)
+    {
+        var cut = List(scene);
+        var link = World.World.Links.First(l => l.Kind == kind && l.State == state);
+
+        await cut.InvokeAsync(() => Session.Select(link.Id));
+        cut.WaitForAssertion(() => Assert.Equal(link.Id, Session.Selected));
+
+        var fact = Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "State");
+        Assert.Equal(said, fact.QuerySelector("dd")!.TextContent);
+    }
+
+    [Fact]
+    public async Task A_repositorys_finished_count_leaves_out_what_is_over_but_waits_on_you_and_waiting_includes_it()
+    {
+        var cut = List("thirty-live");
+        var own = World.Tasks.Where(t => t.Repository == "demo").ToList();
+        Assert.Contains(own, t => t.Outcome == TaskOutcome.Escalated);
+        Assert.Contains(own, t => t.Outcome == TaskOutcome.BudgetExceeded);
+        Assert.Contains(own, t => t.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected);
+        await Select(cut, "demo");
+
+        var counts = Column(cut).QuerySelectorAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+
+        Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Waiting on you"]);
+        Assert.Equal(own.Count(t => t.Outcome == TaskOutcome.Running).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Under way"]);
+        Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Finished"]);
     }
 }

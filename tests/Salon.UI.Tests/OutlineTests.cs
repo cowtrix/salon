@@ -16,7 +16,7 @@ public class OutlineTests : PlaneContext
 
     private static string RowOf(string nodeId) => $"[id='row:{nodeId}']";
 
-    private static IReadOnlyList<string> RowIds(IRenderedComponent<TasksPage> cut) => [.. cut.FindAll(".outline .row").Select(r => r.GetAttribute("id")!["row:".Length..])];
+    private static IReadOnlyList<string> RowIds(IRenderedComponent<TasksPage> cut) => [.. cut.FindAll(".outline .row:not(.is-link)").Select(r => r.GetAttribute("id")!["row:".Length..])];
 
     private static string? ParentRowOf(AngleSharp.Dom.IElement row) =>
         row.ParentElement!.ParentElement is { ClassName: "inside" } inside ? inside.ParentElement!.QuerySelector(":scope > .row")!.GetAttribute("id")!["row:".Length..] : null;
@@ -58,7 +58,7 @@ public class OutlineTests : PlaneContext
 
         await OpenAll(cut);
 
-        var rows = cut.FindAll(".outline .row");
+        var rows = cut.FindAll(".outline .row:not(.is-link)");
         Assert.Equal(mock.World.Nodes.Select(n => n.Id).Order(StringComparer.Ordinal), rows.Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
         Assert.All(rows, row => Assert.Equal(mock.World.Find(row.GetAttribute("id")!["row:".Length..])!.Parent, ParentRowOf(row)));
     }
@@ -73,11 +73,11 @@ public class OutlineTests : PlaneContext
         Assert.Empty(cut.FindAll(RowOf(agent.Id)));
 
         await cut.InvokeAsync(() => Session.Open(task.Id));
-        Assert.Equal(mock.World.Children(task.Id).Select(n => n.Id).Order(StringComparer.Ordinal), cut.FindAll(".outline .row").Where(r => ParentRowOf(r) == task.Id).Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
+        Assert.Equal(mock.World.Children(task.Id).Select(n => n.Id).Order(StringComparer.Ordinal), cut.FindAll(".outline .row:not(.is-link)").Where(r => ParentRowOf(r) == task.Id).Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
         Assert.Empty(cut.FindAll(RowOf(mock.World.Children(agent.Id).First().Id)));
 
         await cut.InvokeAsync(() => Session.Open(agent.Id));
-        Assert.Equal(mock.World.Children(agent.Id).Count(), cut.FindAll(".outline .row").Count(r => ParentRowOf(r) == agent.Id));
+        Assert.Equal(mock.World.Children(agent.Id).Count(), cut.FindAll(".outline .row:not(.is-link)").Count(r => ParentRowOf(r) == agent.Id));
 
         await cut.InvokeAsync(() => Session.Open(task.Id, false));
         Assert.Empty(cut.FindAll(RowOf(agent.Id)));
@@ -90,7 +90,7 @@ public class OutlineTests : PlaneContext
 
         var cut = RenderRepository("atlas");
 
-        var rows = cut.FindAll(".outline .row").Select(r => r.GetAttribute("id")!["row:".Length..]).ToList();
+        var rows = cut.FindAll(".outline .row:not(.is-link)").Select(r => r.GetAttribute("id")!["row:".Length..]).ToList();
         Assert.Equal(["atlas"], cut.FindAll(".outline > .branch > .row").Select(r => r.GetAttribute("id")!["row:".Length..]));
         Assert.All(rows, id => Assert.Equal("atlas", mock.World.Find(id)!.Repository ?? id));
         Assert.Contains("atlas/@desk", rows);
@@ -277,5 +277,45 @@ public class OutlineTests : PlaneContext
         Assert.DoesNotContain("TaskList", names);
         Assert.DoesNotContain("WaitingTasks", names);
         Assert.Contains("Outline", names);
+    }
+
+    [Fact]
+    public async Task A_selected_agent_lists_its_outgoing_links_as_rows_and_clicking_one_selects_the_link()
+    {
+        var mock = Open("swarm");
+        var cut = RenderList();
+        var plan = mock.World.Nodes.First(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true });
+        var outgoing = mock.World.Links.Where(l => l.From == plan.Id).ToList();
+        Assert.True(outgoing.Count > 1);
+        Assert.Empty(cut.FindAll(".row.is-link"));
+
+        await cut.InvokeAsync(() => Session.Open(plan.Parent!));
+        await cut.InvokeAsync(() => Session.Open(plan.Id));
+        await cut.InvokeAsync(() => Session.Select(plan.Id));
+
+        var rows = cut.FindAll(".row.is-link");
+        Assert.Equal(outgoing.Select(Session.SpokenName).Order(), rows.Select(r => r.GetAttribute("aria-label")!).Order());
+        Assert.All(rows, r => Assert.Equal("false", r.GetAttribute("aria-selected")));
+
+        rows[0].Click();
+
+        var chosen = outgoing.Single(l => Session.SpokenName(l) == rows[0].GetAttribute("aria-label"));
+        Assert.Equal(chosen.Id, Session.Selected);
+        Assert.Equal("Link", cut.Find("aside.column .column-head .kind").TextContent);
+        Assert.Single(cut.FindAll(".row.is-link.selected"));
+    }
+
+    [Fact]
+    public void A_repository_level_board_comes_after_the_desk_and_before_the_tasks()
+    {
+        Open("concept");
+        var cut = RenderList();
+
+        var inside = cut.Find(".outline > .branch > .inside");
+        var rows = inside.Children.Where(c => c.ClassList.Contains("branch")).Select(c => c.QuerySelector(".row")!).ToList();
+
+        Assert.Equal(["row:demo/@desk", "row:demo/@board/notes"], rows.Take(2).Select(r => r.GetAttribute("id")));
+        Assert.Contains("is-board", rows[1].ClassList);
+        Assert.Contains("is-task", rows[2].ClassList);
     }
 }

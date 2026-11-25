@@ -126,7 +126,7 @@ public class TasksPageTests : BunitContext
         _feed.With(Samples.Running());
         var page = Render<TasksPage>();
         Assert.DoesNotContain(page.FindAll(".group-name"), g => g.TextContent == "Waiting on you");
-        Assert.True(_feed.Listeners > 0);
+        Assert.Equal(1, _feed.Listeners);
 
         _feed.Publish(Samples.AtGate("20261125-0930-reviewed"));
 
@@ -156,7 +156,11 @@ public class TaskPageTests : BunitContext
 {
     private readonly FakeFeed _feed = new();
 
-    public TaskPageTests() => Services.AddSingleton<ITaskFeed>(_feed);
+    public TaskPageTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
+    }
 
     private IRenderedComponent<TaskPage> Open(TaskView task)
     {

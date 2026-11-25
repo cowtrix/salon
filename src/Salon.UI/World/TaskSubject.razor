@@ -1,0 +1,25 @@
+@namespace Salon.UI.World
+@inject IWorldFeed World
+@inject IServiceProvider Services
+
+@* Everything shown for a task, in the column and at full width alike: its detail, and the conversation with its own agent. *@
+<TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" />
+@if (World.World.Children(WorldView.TaskNodeId(Task.Repository, Task.TaskId)).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
+{
+    <h3>With @speaker.Label</h3>
+    <ConversationView Id="@speaker.Id" Node="speaker" Commands="@(Services.GetService(typeof(ITaskCommands)) as ITaskCommands)" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Folder { get; set; } = "";
+
+    [Parameter]
+    public string? Step { get; set; }
+
+    [Parameter]
+    public string? Tab { get; set; }
+}

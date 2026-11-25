@@ -108,13 +108,18 @@ public sealed class WorldView
 
     public WorldView(IEnumerable<WorldNode> nodes, IEnumerable<WorldLink> links)
     {
-        Nodes = [.. nodes];
-        Links = [.. links];
         _byId = [];
-        foreach (var node in Nodes)
+        var kept = new List<WorldNode>();
+        foreach (var node in nodes)
         {
-            _byId.TryAdd(node.Id, node);
+            if (_byId.TryAdd(node.Id, node))
+            {
+                kept.Add(node);
+            }
         }
+
+        Nodes = kept;
+        Links = [.. links];
 
         _byParent = Nodes.ToLookup(n => n.Parent);
     }

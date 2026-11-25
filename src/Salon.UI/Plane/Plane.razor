@@ -6,7 +6,7 @@
 
 @* The module moves .plane-view and marks .plane ready; neither element's class or style is ever written from here. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
-     aria-activedescendant="@(Session.Focus is { } focus && _live ? PlaneMark.ElementId(focus) : null)"
+     aria-activedescendant="@Standing()"
      @onkeydown="OnKeyAsync" @onclick="() => Session.Clear()">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -23,7 +23,7 @@
                 @foreach (var region in layout.Regions)
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
-                       id="@(shown.Contains(region.Repository) ? null : PlaneMark.ElementId(region.Repository))" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
+                       id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
                         <rect class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" x="@PlaneIcons.N(region.Box.X)" y="@PlaneIcons.N(region.Box.Y)" width="@PlaneIcons.N(region.Box.Width)" height="@PlaneIcons.N(region.Box.Height)" rx="100" />
                         <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.X + 90)" Y="@PlaneIcons.N(region.Box.Y + 160)" Text="@region.Repository" />
                         @if (_band != ZoomBand.Far)
@@ -87,6 +87,7 @@
     private ZoomBand _band = ZoomBand.Middle;
     private Box _view;
     private string? _focus;
+    private string? _selected;
     private bool _live;
     private bool _disposed;
 
@@ -95,10 +96,6 @@
 
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
-
-    /// <summary>A repository the page is about, when it is about one: the view begins there.</summary>
-    [Parameter]
-    public string? Scope { get; set; }
 
     /// <summary>Told a node's id each time its mark is drawn.</summary>
     [Parameter]
@@ -119,7 +116,7 @@
             _laidOut = World;
             if (_module is not null && before != _layout.Bounds)
             {
-                _ = _module.InvokeVoidAsync("resize", _element, _layout.Bounds).AsTask();
+                _ = TellAsync("resize", _layout.Bounds);
             }
         }
     }
@@ -128,15 +125,29 @@
     {
         if (!firstRender)
         {
+            // A selection made anywhere, such as from the column, is brought into view like a focus is.
+            if (_live && Session.Selected != _selected)
+            {
+                _selected = Session.Selected;
+                if (Session.SelectedNode is { } chosen)
+                {
+                    await BringIntoViewAsync(chosen.Id);
+                }
+            }
+
             return;
         }
 
         _self = DotNetObjectReference.Create(this);
-        _module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/plane.js");
+        var module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/plane.js");
         if (_disposed)
         {
+            await module.DisposeAsync();
             return;
         }
+
+        _module = module;
+        _selected = Session.Selected;
 
         // The view the address asks for comes first; else the view this tab had; else the current repository.
         await _module.InvokeVoidAsync("start", _element, _self, new
@@ -158,6 +169,11 @@
     [JSInvokable]
     public void ViewSettled(double x, double y, double width, double height, double zoom)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _view = new Box(x, y, width, height);
         var band = PlaneLayout.Band(zoom);
         if (_layout.RegionAt(_view.CentreX, _view.CentreY) is { } region)
@@ -264,14 +280,51 @@
 
     private void OnWanted(string id) => _ = InvokeAsync(() => MoveToAsync(id));
 
+    internal static string RegionId(string repository) => $"region:{repository}";
+
+    /// <summary>
+    /// The element that stands for the focus: its mark when that is on the page, and otherwise its repository's
+    /// region, as for a task behind "earlier" or "more".
+    /// </summary>
+    private string? Standing()
+    {
+        if (!_live || Session.Focus is not { } focus || World.Find(focus) is not { } node)
+        {
+            return null;
+        }
+
+        return Shown(World, _layout).Contains(focus) ? PlaneMark.ElementId(focus)
+            : (node.Kind == NodeKind.Repository ? node.Id : node.Repository) is { } repository ? RegionId(repository)
+            : null;
+    }
+
+    private async Task TellAsync(string what, object argument)
+    {
+        try
+        {
+            if (_module is not null && !_disposed)
+            {
+                await _module.InvokeVoidAsync(what, _element, argument);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
     /// <summary>Moves the view to a node when it is out of view or too small to make out at the present zoom.</summary>
     private Task BringIntoViewAsync(string id)
     {
         var node = World.Find(id);
         var mark = _layout.Find(id);
-        if (node is null || mark is null)
+        if (node is null)
         {
             return Task.CompletedTask;
+        }
+
+        if (mark is null)
+        {
+            return MoveToAsync(id);
         }
 
         var inBand = node.Kind switch
@@ -285,23 +338,23 @@
 
     private async Task MoveToAsync(string id)
     {
-        if (_module is not null && !_disposed && Around(id) is { } box)
+        if (Around(id) is { } box)
         {
-            await _module.InvokeVoidAsync("moveTo", _element, box);
+            await TellAsync("moveTo", box);
         }
     }
 
     /// <summary>The rectangle to show for a node: a repository's whole region, a task's slot with room about it, and for a part its task.</summary>
     private Box? Around(string id)
     {
-        if (World.Find(id) is not { } node || _layout.Find(id) is not { } mark)
+        if (World.Find(id) is not { } node)
         {
             return null;
         }
 
-        if (node.Kind == NodeKind.Repository)
+        if (node.Kind == NodeKind.Repository || _layout.Find(id) is not { } mark)
         {
-            return _layout.RegionOf(id)?.Box;
+            return (node.Kind == NodeKind.Repository ? id : node.Repository) is { } repository ? _layout.RegionOf(repository)?.Box : null;
         }
 
         var reach = node.Kind switch

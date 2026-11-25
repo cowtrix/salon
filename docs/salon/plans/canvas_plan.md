@@ -4,15 +4,19 @@ Status: approved to proceed, 2026-11-25 (human: "Generally sounds good, we can p
 Let's be sure to commit as we go."). All nine questions are answered. Read cold once (Opus,
 16 findings: buildable with changes) and revised from it; the revision, and the skin layer
 added after it, have not been read cold.
-Section A: every step of the page-pass plan but its last is verified over three rounds
-(Opus, Sonnet, Opus). A5 is ticked on the first verifier's own run of the quick tests, A8
-and A9 on the third round; A1 to A4, A6 and A7 wait on one more look. Section B was
-checked by Opus against commit 267a997 with seventeen mutations: B2a, B3, B4, B5, B6 and
-B9 verified. B2, B7 and B8 were partial and are fixed and tested, not yet looked at again:
-a log that cannot be read was still shown as stalled when its workflow could be read;
-nothing tested that starting a task leaves the rest of a scene alone; nothing tested the
-default port of `serve --mock` or what the program hands the host. B1 was verified
-earlier by Sonnet.
+Sections A to E were checked by Opus against commit 3b89e96 with 36 mutations of its own,
+after two earlier rounds on A and B. Ticked on that check: A1 to A3, A7, all of B, C1 to
+C3, C5, C6, C8 to C11, C13, D0 to D8, D10, D11 and E1. Partial then, fixed and tested
+since, and waiting on one more look: A4 (the deleted tests and their reasons are now in
+the task summary), C4 (a missing repository was told by colour alone), C7 (the test could
+not tell the middle of the view from its corner), C12 (a node with no mark could hold the
+focus with nothing standing for it), D9 (the full-width page lacked the conversation) and
+D12 (the scan looked for fewer words than it claimed). A6 was observed by the author only:
+26 of 26 slow tests. The same check found five bugs outside any step's wording, all fixed:
+the script module broke for good on an element with no size; a selection made from the
+column was not brought into view; an address naming another selection on the same page
+was ignored; links could not be reached from the outline; the list page drew twice for
+each change.
 
 ## Goal
 
@@ -415,20 +419,20 @@ agent reading code.
 
 ### A. Close the fast period
 
-- [ ] A1. The fast period has a task summary with a Friction section, saying what was built
+- [x] A1. The fast period has a task summary with a Friction section, saying what was built
   outside the process and what was not checked.
-- [ ] A2. `plans/page_pass_plan.md` states what the fast period built as steps that can be
+- [x] A2. `plans/page_pass_plan.md` states what the fast period built as steps that can be
   checked: the sidebar, repository icons, the folder picker, the two dialogs, the
   repository page, and the rename with its moved and rewritten files.
   `plans/repository_picker_plan.md` points to it.
-- [ ] A3. Tests describe what is kept as it now is: the sidebar, repository icons, the
+- [x] A3. Tests describe what is kept as it now is: the sidebar, repository icons, the
   folder picker, the two dialogs, the lists and the repository page.
 - [ ] A4. The task page's tests pass against the present page. Tests of things that are
   gone are deleted, each with its reason recorded.
 - [x] A5. `dotnet test --filter "Speed!=slow"` passes in every project.
 - [ ] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
   installer, the launcher and the hand-over, which the rename touched.
-- [ ] A7. No process is left after the tests.
+- [x] A7. No process is left after the tests.
 - [x] A8. Every step of `plans/page_pass_plan.md` is checked by a fresh agent on another
   model.
 - [x] A9. `design.md` section 11 says that the page can list the folders of the machine,
@@ -438,7 +442,7 @@ agent reading code.
 
 - [x] B1. `WorldView` in `Salon.Core`: nodes with the fields and kinds above, links with
   the kinds above, ids in the stated form; no I/O.
-- [ ] B2. The mapping from repositories and `TaskView`s to nodes and links, pure and
+- [x] B2. The mapping from repositories and `TaskView`s to nodes and links, pure and
   tested: a node per step by kind, attempts beneath an agent, *hands over to*, *reviews*
   and *sends back* links, live against finished as defined, stalled when nothing drives a
   running task.
@@ -452,10 +456,10 @@ agent reading code.
 - [x] B5. Each named scene is the same on every load, and its tasks are folded from events
   by `TaskView`.
 - [x] B6. A scene plays from a caller's clock: the same readings give the same worlds.
-- [ ] B7. Under a scene, starting a task, deciding a gate and sending a message change the
+- [x] B7. Under a scene, starting a task, deciding a gate and sending a message change the
   made-up world and nothing else; a message to a node that may not be talked to is
   refused.
-- [ ] B8. `salon serve --mock <scene>` serves the scene on port 5141 unless told; the real
+- [x] B8. `salon serve --mock <scene>` serves the scene on port 5141 unless told; the real
   commands and the real folders are not registered; an installed build refuses it; an
   unknown scene is named with the scenes there are.
 - [x] B9. Every node kind, link kind and state appears in at least one scene. Every task
@@ -464,38 +468,39 @@ agent reading code.
 
 ### C. The plane
 
-- [ ] C1. Layout, pure, in `Salon.UI`: the same world gives the same layout; regions are
+- [x] C1. Layout, pure, in `Salon.UI`: the same world gives the same layout; regions are
   one size in the list's order; a Desk or repository mark is at each centre; no two slots,
   marks or regions overlap; every part of a task is inside its slot.
-- [ ] C2. Slots are kept: in the thirty-live-task scene, when one task starts, finishes or
+- [x] C2. Slots are kept: in the thirty-live-task scene, when one task starts, finishes or
   folds into "earlier", no other task's place changes. Past 48 live tasks there is a
   "more" mark; past twenty finished there is an "earlier" mark; sixty finished tasks give
   the same region size as none.
-- [ ] C3. The plane draws a scene: regions, Desks, tasks, agents, gates, checks and links.
+- [x] C3. The plane draws a scene: regions, Desks, tasks, agents, gates, checks and links.
   A test finds each node of the scene at the place the layout gives it.
 - [ ] C4. Each mark shows state by colour and by icon; a task's mark shows the share of its
   steps done as a ring. A test tells every state in the scenes from every other by icon
   alone.
-- [ ] C5. The three zoom bands: given a band, only the kinds in its row of the table are on
+- [x] C5. The three zoom bands: given a band, only the kinds in its row of the table are on
   the page.
-- [ ] C6. The script module is loaded once the page is live and is given the plane's
+- [x] C6. The script module is loaded once the page is live and is given the plane's
   element. Scroll, zoom about the pointer, the zoom bounds, keeping the view in the tab's
   storage and swallowing the click after a drag are in the module. Blazor writes no
   position or scale on the group the module moves. A test sees the module asked for.
 - [ ] C7. When the module reports a view, the page takes the band and the region under the
   middle from it; a test gives a report and sees both.
-- [ ] C8. Choosing a repository in the left sidebar asks the module to move to that
+- [x] C8. Choosing a repository in the left sidebar asks the module to move to that
   region's rectangle from the layout.
-- [ ] C9. An agent with more than one attempt opens out when it is selected, or when the
-  focus goes into it, and closes again; no other mark's place changes.
-- [ ] C10. A change in the feed keeps the selection and asks the module for nothing. A task
+- [x] C9. An agent's attempts open out when it is selected, or when the focus goes into
+  it, and close again; no other mark's place changes.
+- [x] C10. A change in the feed keeps the selection and asks the module for nothing but the
+  picture's new size when that has changed. A task
   that finishes keeps its element and is given its new place by a style.
-- [ ] C11. A feed change draws again only the marks whose node or place changed, and the
+- [x] C11. A feed change draws again only the marks whose node or place changed, and the
   page listens to a feed once. A test counts renders.
 - [ ] C12. Keyboard: one Tab stop; arrows between neighbours; Enter into a grouping and Esc
   out; focus on a mark the band leaves out draws it and asks the module to move to it.
   Every mark has a spoken name of kind, label and state.
-- [ ] C13. With reduced motion asked for, the stylesheet moves and pulses nothing.
+- [x] C13. With reduced motion asked for, the stylesheet moves and pulses nothing.
 - [ ] C14. (human) Scrolling, zooming and dragging feel right in a browser, and a drag does
   not select.
 - [ ] C15. (human) The scene of fifty live tasks and three hundred agents, playing changes
@@ -503,30 +508,30 @@ agent reading code.
 
 ### D. Selection and the right-hand column
 
-- [ ] D0. `/` leads to the skin last opened, the plane at first, carrying `?at=`; each
+- [x] D0. `/` leads to the skin last opened, the plane at first, carrying `?at=`; each
   skin has its own address and records that it was opened; the skins are one list.
-- [ ] D1. Selecting a node or link marks it and shows it in the column; `/plane?at=<node id>`
+- [x] D1. Selecting a node or link marks it and shows it in the column; `/plane?at=<node id>`
   opens with it selected; selecting replaces the history entry; Esc clears it, and does
   not while the caret is in a message box.
-- [ ] D2. With nothing selected, the column shows the Desk's conversation for the
+- [x] D2. With nothing selected, the column shows the Desk's conversation for the
   repository under the middle of the view, or the repository where there is no Desk.
-- [ ] D3. A test for each row of the column's table shows what that row says is shown.
-- [ ] D4. A message box is drawn only for a node that may be talked to and only when the
+- [x] D3. A test for each row of the column's table shows what that row says is shown.
+- [x] D4. A message box is drawn only for a node that may be talked to and only when the
   host has commands; sending shows the message and the reply in that conversation and no
   other.
-- [ ] D5. Deciding a gate from the column sends the command the page sends today.
-- [ ] D6. The column has its narrow and its wide width, and a task's column links to its
+- [x] D5. Deciding a gate from the column sends the command the page sends today.
+- [x] D6. The column has its narrow and its wide width, and a task's column links to its
   full-width address.
-- [ ] D7. The task page's components (step detail, change, records, budget, decide) are
+- [x] D7. The task page's components (step detail, change, records, budget, decide) are
   used by the column.
-- [ ] D8. Their tests pass against the column.
+- [x] D8. Their tests pass against the column.
 - [ ] D9. `/r/<key>/tasks/<task id>` shows the column's task detail at full width, and the
   separate task page is gone.
-- [ ] D10. The outline skin: `/list` shows every node of a scene as nested lists and
+- [x] D10. The outline skin: `/list` shows every node of a scene as nested lists and
   `/r/<key>` one repository's; a switch goes between plane and outline keeping the
   selection; "earlier" and "more" open the repository's outline. Today's two task lists
   are gone.
-- [ ] D11. One set of interaction tests (select, clear, move focus by sibling, child and
+- [x] D11. One set of interaction tests (select, clear, move focus by sibling, child and
   parent, open out, the column's content for each kind, the message box only where
   allowed) is run against the plane and against the outline, and passes for both.
 - [ ] D12. Nothing outside the plane's own files names a ring, a slot, a zoom band or a
@@ -534,7 +539,7 @@ agent reading code.
 
 ### E. The real world
 
-- [ ] E1. The real `IWorldFeed` is the mapping of B2 over what `FolderTaskFeed` holds. It
+- [x] E1. The real `IWorldFeed` is the mapping of B2 over what `FolderTaskFeed` holds. It
   reads no file itself, and the host still passes its scan.
 - [ ] E2. For a real task the column shows what the task page showed before D9; a test
   holds the two lists of content against each other.
@@ -707,6 +712,8 @@ Made while building section B and not put to the human:
 - A repository with more than 48 live tasks cannot show them all on the plane.
 - Adding or removing a repository moves the regions after it.
 - Two tabs each have their own view and selection.
+- A repository's page listens to the task feed itself as well as through the frame, so that
+  it notices its repository being added or removed; a change there draws its outline twice.
 - A skin is a component, not a plug-in: adding one means building salon again.
 - Two skins are a thin proof of a seam. A third, unlike both, may still find something the
   session assumed.

@@ -1,18 +1,18 @@
 @page "/list"
 @using Salon.UI.World
-@inherits FeedComponent
+@inject ITaskFeed Feed
 @inject IServiceProvider Services
 @inject WorldSession Session
 
 <PageTitle>Tasks · salon</PageTitle>
 
-@{
-    var repositories = Feed.Repositories;
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
-    var present = repositories.Where(r => !r.Missing).ToList();
-}
-
 <WorldFrame Skin="outline" At="@At">
+    @{
+        var repositories = Feed.Repositories;
+        var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+        var present = repositories.Where(r => !r.Missing).ToList();
+    }
+
     <div class="page-head">
         <h1>All tasks</h1>
         @if (commands is not null && present.Count > 0)

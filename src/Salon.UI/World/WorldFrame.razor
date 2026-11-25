@@ -30,6 +30,7 @@
     private bool _disposed;
     private bool _wide;
     private string? _addressed;
+    private string? _at;
 
     /// <summary>The name of the skin the page shows, which becomes the one "/" leads to.</summary>
     [Parameter, EditorRequired]
@@ -59,8 +60,28 @@
         }
 
         _addressed = Session.Selected;
+        _at = At;
         Feed.Changed += OnFeedChanged;
         Session.Changed += OnSessionChanged;
+    }
+
+    /// <summary>
+    /// An address that comes to name another selection, as a link to this same page may make it, is followed.
+    /// The same address given again is not, or it would undo a selection made since and not yet in the address.
+    /// </summary>
+    protected override void OnParametersSet()
+    {
+        if (At == _at)
+        {
+            return;
+        }
+
+        _at = At;
+        if (At != Session.Selected)
+        {
+            Session.Select(At);
+            _addressed = Session.Selected;
+        }
     }
 
     public void Dispose()

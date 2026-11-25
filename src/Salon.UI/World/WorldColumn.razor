@@ -23,6 +23,9 @@
         <dl class="facts">
             <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>
             <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
+            <div><dt>State</dt><dd>@(link is { Kind: LinkKind.Reviews, State: LinkState.Refused } ? "refused: the review did not pass"
+                : link is { Kind: LinkKind.Reviews, State: LinkState.Done } ? "done: the review passed"
+                : link.State.ToString().ToLowerInvariant())</dd></div>
             @if (link.Kind == LinkKind.SendsBack)
             {
                 <div><dt>Sent back</dt><dd>@link.Count @(link.Limit is { } limit ? $"of {limit} times allowed" : "times")</dd></div>
@@ -77,12 +80,7 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
-                @if (Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
-                {
-                    <h3>With @speaker.Label</h3>
-                    <ConversationView Id="@speaker.Id" Node="speaker" Commands="commands" />
-                }
+                <TaskSubject @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
@@ -109,7 +107,7 @@
                 }
 
                 <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
-                @if (node.Kind == NodeKind.Agent && (node.MayBeTalkedTo || World.Conversation(node.Id) is not null))
+                @if (node is { Kind: NodeKind.Agent, MayBeTalkedTo: true })
                 {
                     <ConversationView Id="@node.Id" Node="node" Commands="commands" />
                 }

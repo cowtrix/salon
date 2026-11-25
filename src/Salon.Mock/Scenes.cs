@@ -190,6 +190,8 @@ public static class Scenes
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Answering an agent.", NodeState.Running);
+        var notes = world.AddBoard("demo", "notes");
+        world.Say(notes, "implement", "Payments: a retried charge keeps its first id.");
         var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
         var agent = world.StepNode(task, "implement");
         world.MayTalkTo(agent);

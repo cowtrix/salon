@@ -24,8 +24,9 @@
 
     private IEnumerable<WorldNode> Roots => Scope is null ? Session.Children(null) : Session.Children(null).Where(n => n.Id == Scope);
 
-    /// <summary>A repository always shows what is in it; anything else does once it is opened.</summary>
-    private bool Open(WorldNode node) => node.Kind == NodeKind.Repository || Session.IsOpened(node.Id);
+    /// <summary>A repository always shows what is in it; anything else does once it is opened, or while a link from it is selected.</summary>
+    private bool Open(WorldNode node) =>
+        node.Kind == NodeKind.Repository || Session.IsOpened(node.Id) || Session.SelectedLink?.From == node.Id;
 
     private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
         : node.WaitsOnHuman ? "Waiting on you"
@@ -35,6 +36,7 @@
     private RenderFragment Row(WorldNode node, int level) => __builder =>
     {
         var inside = Session.Children(node.Id);
+        var links = node.Kind == NodeKind.Repository ? [] : World.Links.Where(l => l.From == node.Id).ToList();
         var open = Open(node);
         var css = Format.Css(node.State);
         <div class="branch" @key="node.Id">
@@ -84,7 +86,7 @@
                     }
                 }
             </div>
-            @if (open && inside.Count > 0)
+            @if (open && (inside.Count > 0 || links.Count > 0))
             {
                 string? group = null;
                 <div class="inside" role="group">
@@ -97,6 +99,16 @@
                         }
 
                         @Row(child, level + 1)
+                    }
+
+                    @foreach (var link in links)
+                    {
+                        <div @key="link.Id" class="row is-link @(Session.Selected == link.Id ? "selected" : "")" role="treeitem" aria-level="@(level + 1)"
+                             aria-selected="@(Session.Selected == link.Id ? "true" : "false")" aria-label="@Session.SpokenName(link)" @onclick="() => Session.Select(link.Id)">
+                            <span class="twist" aria-hidden="true"></span>
+                            <span class="kind">Link</span>
+                            <span class="what">@Session.SpokenName(link)</span>
+                        </div>
                     }
                 </div>
             }

@@ -162,6 +162,11 @@ public class MockTests
         var asking = Assert.Single(concept.World.Links, l => l.Kind == LinkKind.TalksTo);
         Assert.Equal(LinkState.Live, asking.State);
         Assert.Single(concept.Conversation(asking.Id)!.Messages);
+        var notes = Assert.Single(concept.World.Nodes, n => n.Kind == NodeKind.Board);
+        Assert.Equal(("demo/@board/notes", "demo"), (notes.Id, notes.Parent));
+        Assert.Equal(notes.Repository, notes.Parent);
+        Assert.Single(concept.Board(notes.Id)!.Messages);
+        Assert.False(notes.MayBeTalkedTo);
     }
 
     [Fact]

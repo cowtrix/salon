@@ -33,7 +33,7 @@
         <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />
     }
 
-    @if (!repository)
+    @if (!repository || Node.State == NodeState.Failed)
     {
         <g class="sign sign-@sign" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
             <circle r="8" />

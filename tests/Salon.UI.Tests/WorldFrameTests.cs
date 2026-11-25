@@ -235,4 +235,107 @@ public class WorldFrameTests : PlaneContext
         Assert.Empty(list.FindAll(".world-notice"));
         Assert.Single(list.FindAll(".outline"));
     }
+
+    [Fact]
+    public void A_fresh_session_is_shown_the_world_before_the_address_selects_in_it_on_the_plane()
+    {
+        Open("three-repositories", show: false);
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
+        Assert.Empty(Session.World.Nodes);
+        Navigation.NavigateTo($"/plane?at={Uri.EscapeDataString(task.Id)}");
+
+        var plane = RenderPage();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Equal(task.Label, plane.Find("aside.column h2").TextContent);
+    }
+
+    [Fact]
+    public void A_fresh_session_is_shown_the_world_before_the_address_selects_in_it_on_the_list()
+    {
+        Open("three-repositories", show: false);
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
+        Assert.Empty(Session.World.Nodes);
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(task.Id)}");
+
+        var list = RenderList();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Contains("selected", list.Find($"[id='row:{task.Id}']").ClassList);
+    }
+
+    [Fact]
+    public void A_fresh_session_is_shown_the_world_before_the_address_selects_in_it_on_a_repositorys_page()
+    {
+        Open("three-repositories", show: false);
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live && n.Repository == "atlas");
+        Navigation.NavigateTo($"/r/atlas?at={Uri.EscapeDataString(task.Id)}");
+
+        var page = RenderRepository("atlas");
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Contains("selected", page.Find($"[id='row:{task.Id}']").ClassList);
+    }
+
+    private IRenderedComponent<World.WorldFrame> Frame(string? at)
+    {
+        Open("three-repositories");
+        return Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, at));
+    }
+
+    [Fact]
+    public void A_frame_given_another_selection_by_its_address_follows_it_and_writes_at_most_one_replacing_entry_each_time()
+    {
+        var tasks = Scenes.Load("three-repositories")!.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true }).Take(2).ToList();
+        var frame = Frame(tasks[0].Id);
+        Assert.Equal(tasks[0].Id, Session.Selected);
+        var entries = Navigation.History.Count;
+
+        void Follows(string? at)
+        {
+            var before = Navigation.History.Count;
+            frame.Render(p => p.Add(x => x.At, at));
+
+            Assert.Equal(at, Session.Selected);
+            Assert.InRange(Navigation.History.Count - before, 0, 1);
+            Assert.All(Navigation.History.Take(Navigation.History.Count - before), entry => Assert.True(entry.Options.ReplaceHistoryEntry));
+            var settled = Navigation.History.Count;
+            frame.Render(p => p.Add(x => x.At, at));
+            Assert.Equal(settled, Navigation.History.Count);
+            Assert.Equal(at, Session.Selected);
+        }
+
+        Follows(tasks[1].Id);
+        Follows(null);
+        Follows(tasks[0].Id);
+        Assert.InRange(Navigation.History.Count - entries, 0, 3);
+    }
+
+    [Fact]
+    public void A_frame_given_the_address_it_already_holds_changes_nothing()
+    {
+        var frame = Frame(null);
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
+        Session.Select(task.Id);
+
+        frame.Render(p => p.Add(x => x.At, task.Id));
+
+        Assert.Equal(task.Id, Session.Selected);
+    }
+
+    [Fact]
+    public void A_list_page_followed_to_the_same_page_with_another_at_selects_it()
+    {
+        Open("three-repositories");
+        var tasks = World.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true }).Take(2).ToList();
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(tasks[0].Id)}");
+        var list = RenderList();
+        Assert.Equal(tasks[0].Id, Session.Selected);
+
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(tasks[1].Id)}");
+
+        list.WaitForAssertion(() => Assert.Equal(tasks[1].Id, Session.Selected));
+        Navigation.NavigateTo("/list");
+        list.WaitForAssertion(() => Assert.Null(Session.Selected));
+    }
 }

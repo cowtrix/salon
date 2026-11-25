@@ -128,6 +128,26 @@ public sealed class CountingFeed(IWorldFeed inner) : IWorldFeed
     }
 }
 
+/// <summary>A feed that holds a conversation for every id, so that what is shown can only be what a page chooses to show.</summary>
+public sealed class TalkativeFeed(IWorldFeed inner) : IWorldFeed
+{
+    public WorldView World => inner.World;
+
+    public string? Notice => inner.Notice;
+
+    public DeskDetail? Desk(string nodeId) => inner.Desk(nodeId);
+
+    public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
+
+    public Conversation? Conversation(string id) => new([new WorldMessage("someone", "hello", DateTimeOffset.UnixEpoch)]);
+
+    public event Action? Changed
+    {
+        add => inner.Changed += value;
+        remove => inner.Changed -= value;
+    }
+}
+
 public abstract class PlaneContext : BunitContext
 {
     protected const string ModulePath = "./_content/Salon.UI/plane.js";
@@ -145,12 +165,16 @@ public abstract class PlaneContext : BunitContext
 
     public MockWorld World { get; private set; } = default!;
 
-    protected MockWorld Open(string scene, Func<MockWorld, IWorldFeed>? feed = null)
+    protected MockWorld Open(string scene, Func<MockWorld, IWorldFeed>? feed = null, bool show = true)
     {
         World = Scenes.Load(scene)!;
         Services.AddSingleton<ITaskFeed>(World);
         Services.AddSingleton(feed?.Invoke(World) ?? World);
-        Session.Show(World.World);
+        if (show)
+        {
+            Session.Show(World.World);
+        }
+
         return World;
     }
 

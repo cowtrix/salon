@@ -17,6 +17,8 @@ public abstract class SkinContract : PlaneContext
 
     protected abstract void Click(string nodeId);
 
+    protected abstract void ClickLink(WorldLink link);
+
     protected abstract void Press(string key);
 
     protected abstract bool IsSelected(string nodeId);
@@ -226,13 +228,16 @@ public abstract class SkinContract : PlaneContext
     }
 
     [Fact]
-    public async Task A_link_selected_through_the_session_shows_in_the_column_whatever_the_skin()
+    public async Task A_link_chosen_in_the_skin_is_selected_and_shows_in_the_column()
     {
         await Start("review-loop");
         var link = World.World.Links.First(l => l.Kind == LinkKind.SendsBack);
+        await Reveal(link.From);
+        await Page.InvokeAsync(() => Session.Open(link.From));
 
-        await Page.InvokeAsync(() => Session.Select(link.Id));
+        ClickLink(link);
 
+        Assert.Equal(link.Id, Session.Selected);
         Assert.Equal("Link", Head);
         Assert.Equal(Session.SpokenName(link), Name);
     }
@@ -296,6 +301,8 @@ public class PlaneSkinContractTests : SkinContract
 
     protected override void Click(string nodeId) => Marks(_page!)[nodeId].Click();
 
+    protected override void ClickLink(WorldLink link) => _page!.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link)).Click();
+
     protected override void Press(string key) => _page!.Find(".plane").KeyDown(new KeyboardEventArgs { Key = key });
 
     protected override bool IsSelected(string nodeId) => Marks(_page!).TryGetValue(nodeId, out var mark) && mark.ClassList.Contains("selected");
@@ -327,6 +334,8 @@ public class OutlineSkinContractTests : SkinContract
 
     protected override void Click(string nodeId) => Row(nodeId)!.Click();
 
+    protected override void ClickLink(WorldLink link) => _page!.FindAll(".outline .row.is-link").Single(r => r.GetAttribute("aria-label") == Session.SpokenName(link)).Click();
+
     protected override void Press(string key) => _page!.Find(".outline").KeyDown(new KeyboardEventArgs { Key = key });
 
     protected override bool IsSelected(string nodeId) => Row(nodeId)?.ClassList.Contains("selected") ?? false;
@@ -351,16 +360,12 @@ public class SkinSeamTests
         return Path.Combine(dir.FullName, "src", "Salon.UI");
     }
 
-    private static string WithoutThePlane(string css)
-    {
-        var from = css.IndexOf("/* The plane */", StringComparison.Ordinal);
-        var next = css.IndexOf("\n/* ", from + 1, StringComparison.Ordinal);
-        return css[..from] + css[(next + 1)..];
-    }
+    /// <summary>The plane's rules are the last section of the stylesheet, so everything before its heading is what is not the plane's.</summary>
+    private static string WithoutThePlane(string css) => css[..css.IndexOf("/* The plane */", StringComparison.Ordinal)];
 
-    private static readonly Regex Plain = new(@"\b(ZoomBand|PlaneLayout|Mark)\b|\b(ring|slot)\b", RegexOptions.None);
+    private static readonly Regex Plain = new(@"\b(ZoomBand|PlaneLayout|PlaneMark|Box|Region|Mark)\b", RegexOptions.None);
 
-    private static readonly Regex Spoken = new(@"\b(ring|slot|rings|slots)\b", RegexOptions.IgnoreCase);
+    private static readonly Regex Spoken = new(@"\b(ring|rings|slot|slots|zoom|zooms|zoomed|band|bands)\b", RegexOptions.IgnoreCase);
 
     private static IEnumerable<(string File, string Text)> Outside()
     {

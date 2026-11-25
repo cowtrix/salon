@@ -199,6 +199,9 @@ public class WorldViewTests
         var world = World(In("demo", "approved"), In("demo", "mid-step"));
 
         Assert.Equal(NodeState.Passed, world.Find("demo/r")!.State);
+        Assert.Single(world.Nodes, n => n.Id == "demo/r");
+        Assert.Equal(world.Nodes.Count, world.Nodes.Select(n => n.Id).Distinct().Count());
+        Assert.Equal(NodeState.Passed, Assert.Single(world.Nodes, n => n.Id == "demo/r").State);
     }
 
     [Fact]

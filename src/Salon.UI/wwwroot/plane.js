@@ -30,6 +30,9 @@ export function start(element, page, options) {
     };
 
     const report = () => {
+        if (!sized()) {
+            return;
+        }
         const { clientWidth: w, clientHeight: h } = element;
         const view = { x: state.x, y: state.y, width: w / state.zoom, height: h / state.zoom, zoom: state.zoom };
         try {
@@ -45,7 +48,13 @@ export function start(element, page, options) {
         state.settle = setTimeout(report, 150);
     };
 
+    // An element with no size yet has no view to work out: the view is left as it is until it has one.
+    const sized = () => element.clientWidth > 0 && element.clientHeight > 0;
+
     const set = (x, y, zoom) => {
+        if (!sized() || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) {
+            return;
+        }
         state.zoom = clamp(zoom, minZoom(), state.maxZoom);
         const { clientWidth: w, clientHeight: h } = element;
         const viewW = w / state.zoom, viewH = h / state.zoom;
@@ -58,6 +67,11 @@ export function start(element, page, options) {
     state.set = set;
     state.settleSoon = settle;
     state.fit = (box) => {
+        if (!sized()) {
+            state.wanted = box;
+            return;
+        }
+        state.wanted = null;
         const { clientWidth: w, clientHeight: h } = element;
         const zoom = Math.min(w / box.width, h / box.height);
         const clamped = clamp(zoom, minZoom(), state.maxZoom);
@@ -130,6 +144,9 @@ export function start(element, page, options) {
     };
 
     state.onResize = () => {
+        if (state.wanted) {
+            state.fit(state.wanted);
+        }
         set(state.x, state.y, state.zoom);
         settle();
     };
