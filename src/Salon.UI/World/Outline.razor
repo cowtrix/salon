@@ -1,0 +1,109 @@
+@namespace Salon.UI.World
+
+@* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
+<div class="outline" role="tree" tabindex="0" aria-label="Salon as a list. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
+     aria-activedescendant="@(Session.Focus is { } focus ? RowId(focus) : null)" @onkeydown="e => Session.Press(e.Key)">
+    @foreach (var root in Roots)
+    {
+        @Row(root, 1)
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public WorldView World { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    /// <summary>A repository to show alone; without one, every repository.</summary>
+    [Parameter]
+    public string? Scope { get; set; }
+
+    internal static string RowId(string nodeId) => $"row:{nodeId}";
+
+    private IEnumerable<WorldNode> Roots => Scope is null ? Session.Children(null) : Session.Children(null).Where(n => n.Id == Scope);
+
+    /// <summary>A repository always shows what is in it; anything else does once it is opened.</summary>
+    private bool Open(WorldNode node) => node.Kind == NodeKind.Repository || Session.IsOpened(node.Id);
+
+    private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
+        : node.WaitsOnHuman ? "Waiting on you"
+        : node.Live ? "Under way"
+        : "Finished";
+
+    private RenderFragment Row(WorldNode node, int level) => __builder =>
+    {
+        var inside = Session.Children(node.Id);
+        var open = Open(node);
+        var css = Format.Css(node.State);
+        <div class="branch" @key="node.Id">
+            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id ? "focused" : "")"
+                 role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"
+                 aria-label="@WorldSession.SpokenName(node)" @onclick="() => Session.Select(node.Id)">
+                @if (inside.Count > 0 && node.Kind != NodeKind.Repository)
+                {
+                    <button type="button" class="twist" tabindex="-1" aria-label="@(open ? "Close" : "Open") @node.Label" @onclick="() => Session.Open(node.Id, !open)" @onclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
+                }
+                else
+                {
+                    <span class="twist" aria-hidden="true"></span>
+                }
+
+                @if (node.Kind == NodeKind.Repository)
+                {
+                    <span class="what">@node.Label</span>
+                    @if (node.State == NodeState.Failed)
+                    {
+                        <span class="problem">missing</span>
+                    }
+                }
+                else
+                {
+                    <span class="kind">@WorldSession.KindName(node.Kind)</span>
+                    <span class="what">@node.Label</span>
+                    @if (node.Stalled)
+                    {
+                        <span class="problem">stalled</span>
+                    }
+
+                    @if (node.Problem is { } problem)
+                    {
+                        <span class="problem" title="@problem">log unreadable</span>
+                    }
+
+                    @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)
+                    {
+                        <code class="address">@address</code>
+                    }
+
+                    <StatusBadge Kind="@css" Text="@WorldSession.StateName(node.State)" />
+                    @if (node is { Kind: NodeKind.Task, Repository: { } key, TaskId: { } taskId })
+                    {
+                        <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" title="Open at full width" @onclick:stopPropagation="true">Open</a>
+                    }
+                }
+            </div>
+            @if (open && inside.Count > 0)
+            {
+                string? group = null;
+                <div class="inside" role="group">
+                    @foreach (var child in inside)
+                    {
+                        if (Group(child) is { } name && name != group)
+                        {
+                            group = name;
+                            <p class="group-name" role="presentation">@name</p>
+                        }
+
+                        @Row(child, level + 1)
+                    }
+                </div>
+            }
+            else if (node.Kind == NodeKind.Repository)
+            {
+                <p class="muted none">Nothing here yet.</p>
+            }
+        </div>
+    };
+}

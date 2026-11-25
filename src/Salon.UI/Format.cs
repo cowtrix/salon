@@ -85,6 +85,16 @@ internal static class Format
         _ => "waiting",
     };
 
+    public static string Css(NodeState state) => state switch
+    {
+        NodeState.Running => "running",
+        NodeState.AwaitingHuman => "awaiting",
+        NodeState.Passed => "passed",
+        NodeState.Failed => "failed",
+        NodeState.Escalated => "escalated",
+        _ => "waiting",
+    };
+
     public static string Label(StepStatus status) => status switch
     {
         StepStatus.AwaitingDecision => "Awaiting decision",

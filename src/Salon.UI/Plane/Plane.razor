@@ -96,6 +96,10 @@
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
 
+    /// <summary>A repository the page is about, when it is about one: the view begins there.</summary>
+    [Parameter]
+    public string? Scope { get; set; }
+
     /// <summary>Told a node's id each time its mark is drawn.</summary>
     [Parameter]
     public Action<string>? OnMarkDrawn { get; set; }
@@ -246,31 +250,9 @@
 
     private async Task OnKeyAsync(KeyboardEventArgs e)
     {
-        switch (e.Key)
+        if (!Session.Press(e.Key))
         {
-            case "ArrowRight" or "ArrowDown":
-                Session.Move(FocusMove.Next);
-                break;
-            case "ArrowLeft" or "ArrowUp":
-                Session.Move(FocusMove.Previous);
-                break;
-            case "Enter" when Session.Focus is { } at && Session.Children(at).Count == 0:
-                Session.Select(at);
-                break;
-            case "Enter":
-                Session.Move(FocusMove.In);
-                break;
-            case " " when Session.Focus is { } at:
-                Session.Select(at);
-                break;
-            case "Escape" when Session.Selected is not null:
-                Session.Clear();
-                break;
-            case "Escape":
-                Session.Move(FocusMove.Out);
-                break;
-            default:
-                return;
+            return;
         }
 
         if (Session.Focus is { } focus && focus != _focus)

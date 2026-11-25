@@ -1,7 +1,8 @@
 @page "/r/{Repository}"
+@using Salon.UI.World
 @inherits FeedComponent
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
+@inject WorldSession Session
 
 @if (Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is not { } repository)
 {
@@ -11,58 +12,28 @@
 }
 else
 {
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
-    var own = Feed.Tasks.Where(r => r.Repository == repository.Key).ToList();
-
     <PageTitle>@repository.Key · salon</PageTitle>
 
-    <div class="page-head">
-        <h1>@repository.Key</h1>
-        <details class="more">
-            <summary aria-label="About this repository">⋯</summary>
-            <div class="more-body">
-                <p class="repository">@repository.Path</p>
-                @if (commands is not null)
-                {
-                    <button type="button" class="danger" disabled="@_busy" @onclick="() => RemoveAsync(commands)">Remove from salon</button>
-                    <p class="muted">Nothing in the repository is touched.</p>
-                }
-            </div>
-        </details>
-        @if (commands is not null && !repository.Missing)
-        {
-            <StartTask Commands="commands" Repositories="[repository]" />
-        }
-    </div>
-
-    @if (_message is not null)
-    {
-        <div class="banner failed" role="alert">@_message</div>
-    }
-
-    @if (repository.Missing)
-    {
-        <p class="banner failed" role="alert">The folder <code>@repository.Path</code> is not there, or is no longer a git repository.</p>
-    }
-    else if (own.Count == 0)
-    {
-        <div class="empty">
-            <p>No tasks in @repository.Key yet.</p>
+    <WorldFrame @key="repository.Key" Skin="outline" At="@At" Scope="@repository.Key">
+        <div class="page-head">
+            <h1>@repository.Key</h1>
         </div>
-    }
-    else
-    {
-        <WaitingTasks Tasks="@own.Where(Format.Waiting).ToList()" />
-        <TaskList Tasks="own" />
-    }
+
+        @if (repository.Missing)
+        {
+            <p class="banner failed" role="alert">The folder <code>@repository.Path</code> is not there, or is no longer a git repository.</p>
+        }
+
+        <Outline World="Session.World" Session="Session" Scope="@repository.Key" />
+    </WorldFrame>
 }
 
 @code {
-    private bool _busy;
-    private string? _message;
-
     [Parameter]
     public string Repository { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "at")]
+    public string? At { get; set; }
 
     protected override void OnInitialized()
     {
@@ -70,33 +41,6 @@ else
         if (Feed.Repositories.All(r => r.Key != Repository))
         {
             Navigation.NotFound();
-        }
-    }
-
-    private async Task RemoveAsync(ITaskCommands commands)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        _busy = true;
-        _message = null;
-        try
-        {
-            var outcome = await commands.RemoveRepositoryAsync(Repository);
-            if (outcome.Done)
-            {
-                Navigation.NavigateTo("");
-            }
-            else
-            {
-                _message = outcome.Message;
-            }
-        }
-        finally
-        {
-            _busy = false;
         }
     }
 }

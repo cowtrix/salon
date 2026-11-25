@@ -166,6 +166,13 @@ public abstract class PlaneContext : BunitContext
 
     protected IRenderedComponent<PlanePage> RenderPage() => Render<PlanePage>();
 
+    protected IRenderedComponent<TasksPage> RenderList() => Render<TasksPage>();
+
+    protected IRenderedComponent<RepositoryPage> RenderRepository(string key) => Render<RepositoryPage>(p => p.Add(x => x.Repository, key));
+
+    /// <summary>The host offers commands: the made-up world itself unless others are given.</summary>
+    protected void WithCommands(ITaskCommands? commands = null) => Services.AddSingleton<ITaskCommands>(commands ?? World);
+
     /// <summary>The module reports a view of 1000 by 1000 about a point, at a zoom.</summary>
     protected static Task Settle(IRenderedComponent<SkinPlane> cut, double zoom, double x, double y) =>
         cut.InvokeAsync(() => cut.Instance.ViewSettled(x - 500, y - 500, 1000, 1000, zoom));

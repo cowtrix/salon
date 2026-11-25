@@ -19,6 +19,7 @@ public class RepositoryTests : BunitContext
     public RepositoryTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -71,34 +72,47 @@ public class RepositoryTests : BunitContext
         var page = Render<TasksPage>();
 
         Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll("button"));
+        Assert.Empty(page.FindAll(".empty button"));
     }
 
     [Fact]
-    public void With_several_repositories_each_task_names_its_own_and_links_to_its_own_page()
+    public void With_nothing_listed_a_host_that_offers_no_commands_gets_the_command_to_type_and_nothing_to_press()
+    {
+        _feed.Repositories = [];
+
+        var page = Render<TasksPage>();
+
+        Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
+        Assert.Empty(page.FindAll("button:not(.widen)"));
+    }
+
+    [Fact]
+    public void With_several_repositories_each_task_sits_under_its_own_and_links_to_its_own_page()
     {
         Two();
         _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")), In(Other, Samples.Running()));
 
-        var rows = Render<TasksPage>().FindAll(".task-list li");
+        var page = Render<TasksPage>();
+        var sections = page.FindAll(".outline > .branch");
 
-        Assert.Equal(["demo", "other", "other"], rows.Select(r => r.QuerySelector(".where")!.TextContent));
-        Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], rows.Select(r => r.QuerySelector("a")!.GetAttribute("href")));
-        Assert.Equal(["In demo", "In other", "Fix the importer"], rows.Select(r => r.QuerySelector(".what")!.TextContent));
+        Assert.Equal(["demo", "other"], sections.Select(s => s.QuerySelector(".row.is-repository .what")!.TextContent));
+        Assert.Equal(["r/demo/tasks/same"], sections[0].QuerySelectorAll(".row.is-task a.open").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], sections[1].QuerySelectorAll(".row.is-task a.open").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["In other", "Fix the importer"], sections[1].QuerySelectorAll(".row.is-task .what").Select(w => w.TextContent));
     }
 
     [Fact]
-    public void A_task_waiting_on_you_names_its_repository_and_links_to_its_own_page()
+    public void A_task_waiting_on_you_links_to_its_own_page_and_says_where_to_decide_it_when_selected()
     {
         Two();
         _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")));
 
-        var items = Render<TasksPage>().FindAll(".inbox-item");
+        var page = Render<TasksPage>();
+        var rows = page.FindAll(".row.is-task");
 
-        Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same"], items.Select(i => i.QuerySelector("a")!.GetAttribute("href")));
-        Assert.Contains("in demo", items[0].TextContent);
-        Assert.Contains("in other", items[1].TextContent);
-        Assert.Contains($"Decide in a terminal in {OtherPath}:", items[1].TextContent);
+        Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same"], rows.Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
+        rows[1].Click();
+        Assert.Contains($"Decide in a terminal in {OtherPath}:", page.Find("aside.column").TextContent);
     }
 
     [Fact]
@@ -136,7 +150,7 @@ public class RepositoryTests : BunitContext
         Assert.Contains("The list of repositories cannot be read.", page.Find("main > .banner.failed").TextContent);
         Assert.Contains(Samples.Markup, page.Find("main > .banner.failed").TextContent);
         Assert.Empty(page.FindAll("script"));
-        Assert.Single(page.FindAll("main .task-list li"));
+        Assert.Single(page.FindAll("main .row.is-task"));
         Assert.Single(page.FindAll(".side-list li"));
 
         _feed.Problem = null;
@@ -258,7 +272,9 @@ public class RepositoryTests : BunitContext
         _feed.With(Samples.AtGate("same"), In(Other, Samples.AtGate("same")));
         var page = Render<TasksPage>();
 
-        page.FindAll(".inbox-item")[1].QuerySelectorAll("button").Single(b => b.TextContent == "Approve").Click();
+        page.Find("[id='row:other/same'] button.twist").Click();
+        page.Find("[id='row:other/same/approve']").Click();
+        page.FindAll("aside.column .banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
 
         Assert.Equal([(Other, "same", true, "")], _commands.Decided);
     }
@@ -298,6 +314,7 @@ public class RepositoryPageTests : BunitContext
     public RepositoryPageTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -310,21 +327,19 @@ public class RepositoryPageTests : BunitContext
 
     private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
 
-    private static AngleSharp.Dom.IElement Remove(IRenderedComponent<RepositoryPage> page) => page.Find("details.more button.danger");
+    private static AngleSharp.Dom.IElement Remove(IRenderedComponent<RepositoryPage> page) => page.Find("aside.column button.danger");
 
     [Fact]
-    public void It_is_headed_by_the_repositorys_name_with_its_folder_and_removal_put_away_under_more()
+    public void It_is_headed_by_the_repositorys_name_and_the_column_has_its_folder_and_removal()
     {
         WithCommands();
 
         var page = Open();
 
         Assert.Equal(Other, page.Find("h1").TextContent);
-        Assert.Equal(OtherPath, page.Find("details.more .repository").TextContent);
+        Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
         Assert.Equal("Remove from salon", Remove(page).TextContent);
-        Assert.Contains("Nothing in the repository is touched.", page.Find("details.more").TextContent);
-        Assert.False(page.Find("details.more").HasAttribute("open"));
-        Assert.Equal("About this repository", page.Find("details.more summary").GetAttribute("aria-label"));
+        Assert.Equal("Nothing in the repository is touched.", Remove(page).GetAttribute("title"));
     }
 
     [Fact]
@@ -332,8 +347,8 @@ public class RepositoryPageTests : BunitContext
     {
         var page = Open();
 
-        Assert.Equal(OtherPath, page.Find("details.more .repository").TextContent);
-        Assert.Empty(page.FindAll("button"));
+        Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
+        Assert.Empty(page.FindAll("button:not(.widen)"));
     }
 
     [Fact]
@@ -343,9 +358,9 @@ public class RepositoryPageTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal(["r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], page.FindAll(".task-list a").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["In other", "Fix the importer"], page.FindAll(".task-list .what").Select(w => w.TextContent));
-        Assert.Empty(page.FindAll(".task-list .where"));
+        Assert.Equal(["r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], page.FindAll(".row.is-task a.open").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["In other", "Fix the importer"], page.FindAll(".row.is-task .what").Select(w => w.TextContent));
+        Assert.Single(page.FindAll(".row.is-repository"));
         Assert.DoesNotContain("In demo", page.Markup);
     }
 
@@ -356,8 +371,8 @@ public class RepositoryPageTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal("Waiting on you 1", page.Find("#inbox-heading").TextContent);
-        Assert.Equal(["r/other/tasks/second"], page.FindAll(".inbox-item a").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["Waiting on you", "Under way"], page.FindAll(".group-name").Select(g => g.TextContent));
+        Assert.Equal(["r/other/tasks/second"], page.FindAll(".row.is-task.awaiting a.open").Select(a => a.GetAttribute("href")));
     }
 
     [Fact]
@@ -367,10 +382,9 @@ public class RepositoryPageTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal("No tasks in other yet.", page.Find(".empty p").TextContent);
-        Assert.Empty(page.FindAll(".task-list"));
-        Assert.Empty(page.FindAll(".inbox"));
-        Assert.Empty(Open(FakeFeed.Demo).FindAll(".empty"));
+        Assert.Equal("Nothing here yet.", page.Find(".none").TextContent);
+        Assert.Empty(page.FindAll(".row.is-task"));
+        Assert.Empty(Open(FakeFeed.Demo).FindAll(".none"));
     }
 
     [Fact]
@@ -403,7 +417,6 @@ public class RepositoryPageTests : BunitContext
 
         Assert.Equal($"The folder {OtherPath} is not there, or is no longer a git repository.", page.Find("p.banner.failed").TextContent);
         Assert.Empty(page.FindAll(".new-task"));
-        Assert.Empty(page.FindAll(".task-list"));
         Assert.NotNull(Remove(page));
     }
 
@@ -430,13 +443,13 @@ public class RepositoryPageTests : BunitContext
         _feed.Repositories = [];
         var page = Open();
         Assert.Equal("Repository not found", page.Find("h1").TextContent);
-        Assert.Equal(1, _feed.Listeners);
+        Assert.True(_feed.Listeners > 0);
 
         _feed.Repositories = [new(Other, OtherPath)];
         _feed.Publish(In(Other, Samples.Running()));
 
         page.WaitForAssertion(() => Assert.Equal(Other, page.Find("h1").TextContent));
-        Assert.Single(page.FindAll(".task-list li"));
+        Assert.Single(page.FindAll(".row.is-task"));
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);

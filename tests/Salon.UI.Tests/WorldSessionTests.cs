@@ -48,6 +48,129 @@ public class WorldSessionTests
 
     private static string[] Ids(IEnumerable<WorldNode> nodes) => [.. nodes.Select(n => n.Id)];
 
+    [Theory]
+    [InlineData("ArrowRight")]
+    [InlineData("ArrowDown")]
+    public void Right_and_down_move_focus_to_the_next_sibling(string key)
+    {
+        var session = Session();
+        session.Move(FocusMove.Next);
+        Assert.Equal("demo", session.Focus);
+
+        Assert.True(session.Press(key));
+
+        Assert.Equal("other", session.Focus);
+        Assert.Equal("other", session.Repository);
+        Assert.Null(session.Selected);
+    }
+
+    [Theory]
+    [InlineData("ArrowLeft")]
+    [InlineData("ArrowUp")]
+    public void Left_and_up_move_focus_to_the_previous_sibling(string key)
+    {
+        var session = Session();
+        session.Select("other");
+
+        Assert.True(session.Press(key));
+
+        Assert.Equal("demo", session.Focus);
+        Assert.Equal("other", session.Selected);
+    }
+
+    [Fact]
+    public void With_no_focus_an_arrow_lands_on_the_first_repository()
+    {
+        var session = Session();
+
+        Assert.True(session.Press("ArrowLeft"));
+
+        Assert.Equal("demo", session.Focus);
+    }
+
+    [Fact]
+    public void Enter_goes_into_what_a_node_holds_and_selects_a_node_that_holds_nothing()
+    {
+        var session = Session();
+        session.Move(FocusMove.Next);
+
+        Assert.True(session.Press("Enter"));
+        Assert.Equal("demo/@desk", session.Focus);
+        Assert.Null(session.Selected);
+
+        Assert.True(session.Press("Enter"));
+        Assert.Equal("demo/@desk", session.Selected);
+        Assert.Equal("demo/@desk", session.Focus);
+    }
+
+    [Fact]
+    public void Space_selects_what_has_focus_and_with_no_focus_is_not_a_key_of_the_session()
+    {
+        var session = Session();
+        var changes = 0;
+        session.Changed += () => changes++;
+
+        Assert.False(session.Press(" "));
+        Assert.Equal(0, changes);
+
+        session.Move(FocusMove.Next);
+        session.Move(FocusMove.In);
+        changes = 0;
+
+        Assert.True(session.Press(" "));
+        Assert.Equal("demo/@desk", session.Selected);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void Space_selects_a_node_that_holds_things_where_enter_would_go_into_it()
+    {
+        var session = Session();
+        session.Move(FocusMove.Next);
+
+        session.Press(" ");
+
+        Assert.Equal("demo", session.Selected);
+        Assert.Equal("demo", session.Focus);
+    }
+
+    [Fact]
+    public void Escape_clears_a_selection_and_keeps_focus_and_otherwise_comes_out_to_the_parent()
+    {
+        var session = Session();
+        session.Select("demo/t-live");
+
+        Assert.True(session.Press("Escape"));
+        Assert.Null(session.Selected);
+        Assert.Equal("demo/t-live", session.Focus);
+
+        Assert.True(session.Press("Escape"));
+        Assert.Equal("demo", session.Focus);
+        Assert.Null(session.Selected);
+
+        Assert.True(session.Press("Escape"));
+        Assert.Equal("demo", session.Focus);
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("Tab")]
+    [InlineData("Home")]
+    [InlineData("enter")]
+    [InlineData("")]
+    public void A_key_it_does_not_know_answers_false_and_changes_nothing(string key)
+    {
+        var session = Session();
+        session.Select("demo/t-live");
+        var changes = 0;
+        session.Changed += () => changes++;
+
+        Assert.False(session.Press(key));
+
+        Assert.Equal(0, changes);
+        Assert.Equal(("demo/t-live", "demo/t-live"), (session.Selected, session.Focus));
+    }
+
     [Fact]
     public void Going_to_a_node_raises_wanted_with_its_id_and_makes_its_repository_current()
     {

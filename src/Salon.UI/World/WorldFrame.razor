@@ -1,0 +1,101 @@
+@namespace Salon.UI.World
+@implements IDisposable
+@inject IWorldFeed Feed
+@inject WorldSession Session
+@inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime Script
+
+@* What every skin shares: the notice, the switch between skins, the selection in the address and the column. *@
+<div class="world @(_wide ? "wide" : "")">
+    @if (Feed.Notice is { } notice)
+    {
+        <p class="world-notice" role="note">@notice</p>
+    }
+
+    <div class="world-body">
+        <div class="world-skin">
+            <nav class="skins" aria-label="Ways to see salon">
+                @foreach (var skin in Skins.All)
+                {
+                    <a class="@(skin.Name == Skin ? "active" : "")" aria-current="@(skin.Name == Skin ? "page" : null)" href="@Address(skin)">@skin.Label</a>
+                }
+            </nav>
+            @ChildContent
+        </div>
+        <WorldColumn Session="Session" Wide="_wide" OnWiden="() => _wide = !_wide" />
+    </div>
+</div>
+
+@code {
+    private bool _disposed;
+    private bool _wide;
+    private string? _addressed;
+
+    /// <summary>The name of the skin the page shows, which becomes the one "/" leads to.</summary>
+    [Parameter, EditorRequired]
+    public string Skin { get; set; } = "";
+
+    /// <summary>The skin itself, drawn again whenever the world or the session changes.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+
+    /// <summary>The id of the node or link the address selects.</summary>
+    [Parameter]
+    public string? At { get; set; }
+
+    /// <summary>A repository the page is about, when it is about one.</summary>
+    [Parameter]
+    public string? Scope { get; set; }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Skins.RememberAsync(Script, Skin) : Task.CompletedTask;
+
+    protected override void OnInitialized()
+    {
+        Session.Show(Feed.World);
+        Session.Select(At);
+        if (Scope is not null)
+        {
+            Session.LookAt(Scope);
+        }
+
+        _addressed = Session.Selected;
+        Feed.Changed += OnFeedChanged;
+        Session.Changed += OnSessionChanged;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Feed.Changed -= OnFeedChanged;
+        Session.Changed -= OnSessionChanged;
+    }
+
+    /// <summary>Another skin's address, with what is selected carried over.</summary>
+    private string Address(Skin skin) =>
+        Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}" : skin.Address;
+
+    private void OnFeedChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            Session.Show(Feed.World);
+        }
+    });
+
+    private void OnSessionChanged() => _ = InvokeAsync(() =>
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // The selection is in the address, in place of the entry before it, so Back leaves the page.
+        if (Session.Selected != _addressed)
+        {
+            _addressed = Session.Selected;
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), replace: true);
+        }
+
+        StateHasChanged();
+    });
+}

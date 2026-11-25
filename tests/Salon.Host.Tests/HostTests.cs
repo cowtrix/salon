@@ -59,7 +59,6 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
         Assert.Contains("Waiting on you", html);
-        Assert.Contains("salon decide at-gate approve", html);
         Assert.Contains("Add a page &lt;script&gt;alert(1)&lt;/script&gt;", html);
         Assert.DoesNotContain("<script>alert(1)</script>", html);
         Assert.Contains(WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root)), html);
@@ -91,6 +90,16 @@ public sealed class HostTests : IAsyncLifetime
         Assert.DoesNotContain("class=\"region", html);
         Assert.DoesNotContain("at-gate", html);
         Assert.Contains("href=\"plane\"", html);
+    }
+
+    [Fact]
+    public async Task A_task_selected_in_the_address_is_prerendered_in_the_column_with_how_to_decide_it()
+    {
+        var html = await Page($"/list?at={Uri.EscapeDataString($"{_repo.Key()}/at-gate")}");
+
+        Assert.Contains("<aside class=\"column\"", html);
+        Assert.Contains("salon decide at-gate approve", html);
+        Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\" class=\"row is-task [^\"]*selected", html);
     }
 
     [Fact]
@@ -207,7 +216,7 @@ public sealed class HostTests : IAsyncLifetime
 
         Assert.Contains($"<title>{_repo.Key()} · salon</title>", html);
         Assert.Contains($"<h1>{_repo.Key()}</h1>", html);
-        Assert.Contains($"<p class=\"repository\">{WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root))}</p>", html);
+        Assert.Contains($"<p class=\"repository\"><code>{WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root))}</code></p>", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
         Assert.DoesNotContain("Remove from salon", html);

@@ -1,0 +1,134 @@
+@namespace Salon.UI.World
+@inject IWorldFeed World
+@inject ITaskFeed Tasks
+@inject IServiceProvider Services
+
+@{
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var node = Session.Subject;
+    var task = node is { TaskId: { } taskId, Repository: { } key } ? Tasks.Find(key, taskId) : null;
+    var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
+    var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
+}
+
+<aside class="column" aria-label="What is selected">
+    <button type="button" class="widen" title="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
+
+    @if (Session.SelectedLink is { } link)
+    {
+        <header class="column-head">
+            <p class="kind">Link</p>
+            <h2>@Session.SpokenName(link)</h2>
+        </header>
+        <dl class="facts">
+            <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>
+            <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
+            @if (link.Kind == LinkKind.SendsBack)
+            {
+                <div><dt>Sent back</dt><dd>@link.Count @(link.Limit is { } limit ? $"of {limit} times allowed" : "times")</dd></div>
+            }
+            else if (link.Kind == LinkKind.Reviews && link.Count > 0)
+            {
+                <div><dt>Reviews made</dt><dd>@link.Count</dd></div>
+            }
+        </dl>
+        <ConversationView Id="@link.Id" />
+    }
+    else if (node is null)
+    {
+        <p class="muted">Nothing is selected, and there is no repository yet.</p>
+    }
+    else
+    {
+        <header class="column-head">
+            <p class="kind">@WorldSession.KindName(node.Kind)</p>
+            <h2>@node.Label</h2>
+            @if (node.Kind != NodeKind.Repository)
+            {
+                <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node.State)" />
+            }
+
+            @if (node.Address is { } address)
+            {
+                <code class="address" title="How to refer to this">@address</code>
+            }
+        </header>
+
+        @switch (node.Kind)
+        {
+            case NodeKind.Repository:
+                <RepositoryDetail Repository="@node.Id" />
+                break;
+            case NodeKind.Desk:
+                @if (World.Desk(node.Id) is { } desk)
+                {
+                    <p class="doing">@desk.Doing</p>
+                }
+
+                <ConversationView Id="@node.Id" Node="node" Commands="commands" />
+                @if (commands is not null && folder is { Missing: false })
+                {
+                    <StartTask Commands="commands" Repositories="[folder]" />
+                }
+
+                break;
+            case NodeKind.Board:
+                <ConversationView Id="@node.Id" Board="true" />
+                break;
+            case NodeKind.Task when task is not null:
+                <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
+                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
+                @if (Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
+                {
+                    <h3>With @speaker.Label</h3>
+                    <ConversationView Id="@speaker.Id" Node="speaker" Commands="commands" />
+                }
+
+                break;
+            case NodeKind.Gate when task is not null && step is not null:
+                @if (step.Status == StepStatus.AwaitingDecision)
+                {
+                    <div class="banner awaiting">
+                        <b>Waiting on you.</b>
+                        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" />
+                    </div>
+                }
+
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" />
+                <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
+                @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
+                {
+                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" />
+                }
+
+                break;
+            case NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
+                @if (node.Kind == NodeKind.Agent && task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) is > 0 and var back)
+                {
+                    <p class="muted">Work was sent back to it @back @(back == 1 ? "time" : "times").</p>
+                }
+
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
+                @if (node.Kind == NodeKind.Agent && (node.MayBeTalkedTo || World.Conversation(node.Id) is not null))
+                {
+                    <ConversationView Id="@node.Id" Node="node" Commands="commands" />
+                }
+
+                break;
+            default:
+                <p class="muted">Salon holds nothing more about this.</p>
+                break;
+        }
+    }
+</aside>
+
+@code {
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    [Parameter]
+    public bool Wide { get; set; }
+
+    [Parameter]
+    public EventCallback OnWiden { get; set; }
+}

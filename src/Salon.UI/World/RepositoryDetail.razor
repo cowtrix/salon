@@ -1,0 +1,74 @@
+@namespace Salon.UI.World
+@inherits FeedComponent
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@if (Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } repository)
+{
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var own = Feed.Tasks.Where(t => t.Repository == repository.Key).ToList();
+
+    <p class="repository"><code>@repository.Path</code></p>
+    @if (repository.Missing)
+    {
+        <p class="banner failed" role="alert">The folder is not there, or is no longer a git repository.</p>
+    }
+
+    <dl class="facts by-state">
+        <div><dt>Waiting on you</dt><dd>@own.Count(Format.Waiting)</dd></div>
+        <div><dt>Under way</dt><dd>@own.Count(t => !t.Finished && !Format.Waiting(t))</dd></div>
+        <div><dt>Finished</dt><dd>@own.Count(t => t.Finished && !Format.Waiting(t))</dd></div>
+    </dl>
+
+    @if (commands is not null)
+    {
+        <div class="column-actions">
+            @if (!repository.Missing)
+            {
+                <StartTask Commands="commands" Repositories="[repository]" />
+            }
+
+            <button type="button" class="danger" disabled="@_busy" title="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove from salon</button>
+        </div>
+    }
+
+    @if (_message is not null)
+    {
+        <div class="banner failed" role="alert">@_message</div>
+    }
+}
+
+@code {
+    private bool _busy;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    private async Task RemoveAsync(ITaskCommands commands)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await commands.RemoveRepositoryAsync(Repository);
+            if (outcome.Done)
+            {
+                Navigation.NavigateTo("");
+            }
+            else
+            {
+                _message = outcome.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -13,17 +13,24 @@ public class TasksPageTests : BunitContext
     public TasksPageTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
+    private static IReadOnlyList<AngleSharp.Dom.IElement> TaskRows(IRenderedComponent<TasksPage> page) => page.FindAll(".row.is-task");
+
     [Fact]
-    public void A_task_whose_log_cannot_be_read_is_marked_in_the_list()
+    public void A_task_whose_log_cannot_be_read_is_marked_in_the_list_and_says_so_when_selected()
     {
         _feed.With(Samples.Running() with { Problem = "line 4 cannot be read" }, Samples.AtGate());
 
-        var marks = Render<TasksPage>().FindAll(".task-list .problem");
+        var page = Render<TasksPage>();
+        var marked = TaskRows(page).Where(r => r.GetAttribute("aria-label")!.EndsWith("has a problem", StringComparison.Ordinal)).ToList();
 
-        Assert.Equal("line 4 cannot be read", Assert.Single(marks).GetAttribute("title"));
+        Assert.Single(marked);
+        Assert.Contains("Fix the importer", marked[0].TextContent);
+        marked[0].Click();
+        Assert.Contains("line 4 cannot be read", page.Find("aside.column").TextContent);
     }
 
     [Fact]
@@ -33,64 +40,75 @@ public class TasksPageTests : BunitContext
 
         Assert.Equal("All tasks", page.Find("h1").TextContent);
         Assert.Equal("No tasks yet.", page.Find(".empty p").TextContent);
-        Assert.Empty(page.FindAll(".task-list"));
-        Assert.Empty(page.FindAll(".inbox"));
+        Assert.Empty(TaskRows(page));
+        Assert.Empty(page.FindAll(".group-name"));
     }
 
     [Fact]
-    public void Tasks_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you()
+    public void Tasks_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you_before_the_rest()
     {
         _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
 
         var page = Render<TasksPage>();
-        var items = page.FindAll(".inbox-item");
 
-        Assert.Equal("Waiting on you 3", page.Find("#inbox-heading").TextContent);
+        Assert.Equal(["Waiting on you", "Under way", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(
-            ["r/demo/tasks/20261125-0900-reviewed", "r/demo/tasks/20261125-0600-reviewed", "r/demo/tasks/20261125-0500-reviewed"],
-            items.Select(i => i.QuerySelector("a")!.GetAttribute("href")));
-        Assert.Equal(["Gate approve", "Escalated", "Over budget"], items.Select(i => i.QuerySelector(".badge")!.TextContent));
-        Assert.Equal("Add a greeting", items[0].QuerySelector("a")!.TextContent);
-        Assert.Equal(
-            ["salon decide 20261125-0900-reviewed approve", "salon decide 20261125-0900-reviewed reject --reason \"<why>\""],
-            items[0].QuerySelectorAll("code").Select(c => c.TextContent));
-        Assert.Contains("in demo", items[0].TextContent);
-        Assert.Contains("At step check: Step 'check' failed and its loop limit is used up.", items[1].TextContent);
-        Assert.Empty(items[1].QuerySelectorAll("code"));
-        Assert.Contains("Used 575 of 500 tokens.", items[2].TextContent);
+            [
+                "r/demo/tasks/20261125-0900-reviewed",
+                "r/demo/tasks/20261125-0600-reviewed",
+                "r/demo/tasks/20261125-0500-reviewed",
+                "r/demo/tasks/20261125-0930-reviewed",
+                "r/demo/tasks/20261125-0800-reviewed",
+                "r/demo/tasks/20261125-0700-reviewed",
+            ],
+            TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
+        Assert.Equal(["awaiting", "escalated", "escalated", "running", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")!.ClassList.Last()));
+        Assert.Equal(["waiting on you", "escalated", "escalated", "running", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")!.TextContent));
+        Assert.Equal("Add a greeting", TaskRows(page)[0].QuerySelector(".what")!.TextContent);
     }
 
     [Fact]
-    public void With_nothing_waiting_on_you_there_is_no_such_section()
+    public void A_task_waiting_on_you_says_how_to_decide_it_in_a_terminal_when_it_is_selected()
+    {
+        _feed.With(Samples.AtGate(), Samples.Escalated());
+
+        var page = Render<TasksPage>();
+        TaskRows(page)[0].Click();
+
+        var column = page.Find("aside.column");
+        Assert.Contains("salon decide 20261125-0900-reviewed approve", column.TextContent);
+        Assert.Contains("salon decide 20261125-0900-reviewed reject --reason \"<why>\"", column.TextContent);
+    }
+
+    [Fact]
+    public void With_nothing_waiting_on_you_there_is_no_such_group()
     {
         _feed.With(Samples.Running(), Samples.Approved(), Samples.Rejected());
 
         var page = Render<TasksPage>();
 
-        Assert.Empty(page.FindAll(".inbox"));
-        Assert.Equal(3, page.FindAll(".task-list li").Count);
+        Assert.Equal(["Under way", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
+        Assert.Equal(3, TaskRows(page).Count);
     }
 
     [Fact]
-    public void Every_task_is_listed_once_with_its_state_what_it_is_to_do_and_its_last_event()
+    public void Every_task_is_listed_once_with_its_state_what_it_is_to_do_and_its_address()
     {
         _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
 
         var page = Render<TasksPage>();
-        var rows = page.FindAll(".task-list li");
+        var rows = TaskRows(page);
 
-        Assert.Single(page.FindAll(".task-list"));
-        Assert.Equal(["Waiting on you", "Running", "Approved", "Rejected", "Escalated", "Over budget"], rows.Select(r => r.QuerySelector(".badge")!.TextContent));
-        Assert.Equal(["awaiting", "running", "passed", "failed", "escalated", "escalated"], rows.Select(r => r.QuerySelector(".badge")!.ClassList.Last()));
-        Assert.Equal(["Add a greeting", "Fix the importer"], rows.Take(2).Select(r => r.QuerySelector(".what")!.TextContent));
-        Assert.Equal(Samples.Start.AddSeconds(280).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0].QuerySelector(".when")!.TextContent);
-        Assert.Equal("r/demo/tasks/20261125-0930-reviewed", rows[1].QuerySelector("a")!.GetAttribute("href"));
-        Assert.Empty(page.FindAll(".task-list .where"));
+        Assert.Equal(6, rows.Count);
+        Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
+        Assert.Equal(["Add a greeting", "Fix the importer"], new[] { rows[0], rows[3] }.Select(r => r.QuerySelector(".what")!.TextContent));
+        Assert.Equal("20261125-0930-reviewed", rows[3].QuerySelector("code.address")!.TextContent);
+        Assert.Equal("r/demo/tasks/20261125-0930-reviewed", rows[3].QuerySelector("a.open")!.GetAttribute("href"));
         Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]
-    public void A_task_is_listed_by_the_first_line_of_its_description_cut_when_long_or_by_its_id_when_it_has_none()
+    public void A_task_is_listed_by_the_first_line_of_its_description_or_by_its_id_when_it_has_none()
     {
         _feed.With(
             Samples.AtGate("many-lines", "  First line\nSecond line"),
@@ -99,8 +117,7 @@ public class TasksPageTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal(["First line", new string('x', 120) + "…", "no-description"], page.FindAll(".task-list .what").Select(w => w.TextContent));
-        Assert.Equal(["First line", new string('x', 120) + "…", "no-description"], page.FindAll(".inbox-item a").Select(a => a.TextContent));
+        Assert.Equal(["First line", new string('x', 200), "no-description"], TaskRows(page).Select(r => r.QuerySelector(".what")!.TextContent));
     }
 
     [Fact]
@@ -108,13 +125,13 @@ public class TasksPageTests : BunitContext
     {
         _feed.With(Samples.Running());
         var page = Render<TasksPage>();
-        Assert.Empty(page.FindAll(".inbox-item"));
-        Assert.Equal(1, _feed.Listeners);
+        Assert.DoesNotContain(page.FindAll(".group-name"), g => g.TextContent == "Waiting on you");
+        Assert.True(_feed.Listeners > 0);
 
         _feed.Publish(Samples.AtGate("20261125-0930-reviewed"));
 
-        page.WaitForAssertion(() => Assert.Single(page.FindAll(".inbox-item")));
-        Assert.Equal("Waiting on you", page.Find(".task-list li .badge").TextContent);
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".group-name"), g => g.TextContent == "Waiting on you"));
+        Assert.Equal("waiting on you", TaskRows(page).Single().QuerySelector(".badge")!.TextContent);
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);
@@ -129,8 +146,7 @@ public class TasksPageTests : BunitContext
 
         Assert.Empty(page.FindAll("script"));
         Assert.Empty(page.FindAll("b"));
-        Assert.Equal($"Greet {Samples.Markup}", page.Find(".inbox-item a").TextContent);
-        Assert.Equal($"Greet {Samples.Markup}", page.Find(".task-list .what").TextContent);
+        Assert.Equal($"Greet {Samples.Markup}", page.Find(".row.is-task .what").TextContent);
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", page.Markup);
     }
 }

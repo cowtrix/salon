@@ -97,7 +97,9 @@ public class PlanePageTests : PlaneContext
     [Fact]
     public void The_real_world_gives_no_such_notice()
     {
-        Services.AddSingleton<IWorldFeed>(new TaskWorldFeed(new FakeFeed().With(Samples.AtGate())));
+        var feed = new FakeFeed().With(Samples.AtGate());
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddSingleton<IWorldFeed>(new TaskWorldFeed(feed));
 
         var cut = Render<PlanePage>();
 
@@ -251,7 +253,9 @@ public class TasksPageSkinTests : BunitContext
     {
         var script = new FakeScript();
         Services.AddSingleton<IJSRuntime>(script);
-        Services.AddSingleton<ITaskFeed>(new FakeFeed().With(Samples.AtGate()));
+        var feed = new FakeFeed().With(Samples.AtGate());
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddWorld(feed);
 
         var cut = Render<TasksPage>();
         cut.Render();
@@ -264,7 +268,9 @@ public class TasksPageSkinTests : BunitContext
     public void Storage_that_is_refused_does_not_break_the_list()
     {
         Services.AddSingleton<IJSRuntime>(new FakeScript { StorageThrows = true });
-        Services.AddSingleton<ITaskFeed>(new FakeFeed().With(Samples.AtGate()));
+        var feed = new FakeFeed().With(Samples.AtGate());
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddWorld(feed);
 
         var cut = Render<TasksPage>();
 

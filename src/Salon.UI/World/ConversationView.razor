@@ -1,0 +1,84 @@
+@namespace Salon.UI.World
+@inject IWorldFeed World
+
+@{
+    var said = Board ? World.Board(Id)?.Messages : World.Conversation(Id)?.Messages;
+    var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
+}
+
+@if (said is not null || mayWrite)
+{
+    <section class="conversation" aria-label="@(Board ? "Messages on the board" : "Conversation")">
+        @if (said is { Count: > 0 })
+        {
+            <ol class="said">
+                @foreach (var message in said)
+                {
+                    <li class="@(message.Mine ? "mine" : "")">
+                        <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
+                        <p>@message.Text</p>
+                    </li>
+                }
+            </ol>
+        }
+        else
+        {
+            <p class="muted none">Nothing has been said yet.</p>
+        }
+
+        @if (mayWrite)
+        {
+            <form class="say" @onsubmit="SendAsync">
+                <textarea rows="2" aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+            </form>
+            @if (_refusal is not null)
+            {
+                <p class="banner failed" role="alert">@_refusal</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    private string _text = "";
+    private string? _refusal;
+    private bool _busy;
+
+    /// <summary>The id of the node or link whose conversation this is, or of the board.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter]
+    public bool Board { get; set; }
+
+    /// <summary>The node a message would go to. A box to write in is drawn only when it may be talked to and there are commands.</summary>
+    [Parameter]
+    public WorldNode? Node { get; set; }
+
+    [Parameter]
+    public ITaskCommands? Commands { get; set; }
+
+    private async Task SendAsync()
+    {
+        if (_busy || Commands is null || Node is null || string.IsNullOrWhiteSpace(_text))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var outcome = await Commands.SendAsync(Node.Id, _text);
+            _refusal = outcome.Done ? null : outcome.Message;
+            if (outcome.Done)
+            {
+                _text = "";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

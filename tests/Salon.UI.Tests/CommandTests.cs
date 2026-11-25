@@ -66,6 +66,7 @@ public class StartTaskTests : BunitContext
     public StartTaskTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
         Services.AddSingleton<ITaskCommands>(_commands);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
@@ -230,13 +231,17 @@ public class WithoutCommandsTests : BunitContext
     [Fact]
     public void A_host_that_offers_no_commands_gets_no_buttons_and_the_commands_to_type()
     {
-        Services.AddSingleton<ITaskFeed>(new FakeFeed().With(Samples.AtGate()));
+        var feed = new FakeFeed().With(Samples.AtGate());
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddWorld(feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var page = Render<TasksPage>();
 
+        page.Find(".row.is-task").Click();
+
         Assert.Empty(page.FindAll(".new-task"));
-        Assert.Empty(page.FindAll("button"));
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Reject" or "New task" or "Add repository" or "Remove from salon");
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Markup);
         Assert.Contains($"Decide in a terminal in {FakeFeed.DemoPath}:", page.Find(".commands").TextContent);
     }

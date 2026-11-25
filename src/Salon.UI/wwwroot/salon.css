@@ -470,11 +470,65 @@ button.link:hover { text-decoration: underline; }
     .transcript .kind { display: none; }
 }
 
-/* The plane */
+/* The frame every skin's page shares */
 
 main:has(> .world) { max-width: none; padding: 0; }
 .world { display: flex; flex-direction: column; height: calc(100vh - 2.7rem); position: relative; }
+.world-body { display: flex; flex: 1; min-height: 0; }
+.world-skin { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: auto; position: relative; }
+.world-skin > .page-head, .world-skin > .empty, .world-skin > .banner { margin: 1.2rem 1.5rem 0; }
+.world-skin > .page-head { padding-right: 9rem; }
+.skins { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; display: flex; font-size: 0.82rem; gap: 0.15rem; padding: 0.15rem; position: absolute; right: 0.8rem; top: 0.7rem; z-index: 3; }
+.skins a { border-radius: 999px; color: var(--muted); padding: 0.15rem 0.7rem; }
+.skins a:hover { background: var(--soft); text-decoration: none; }
+.skins a.active { background: var(--accent); color: var(--panel); }
+
+/* The column that follows the selection */
+
+.column { background: var(--panel); border-left: 1px solid var(--line); flex: none; overflow-y: auto; padding: 0.9rem 1rem 3rem; position: relative; width: 24rem; }
+.world.wide .column { width: min(52rem, 62vw); }
+.column .widen { border-color: transparent; color: var(--muted); padding: 0 0.4rem; position: absolute; right: 0.5rem; top: 0.6rem; }
+.column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 2rem; }
+.column-head .kind { color: var(--muted); flex-basis: 100%; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0; text-transform: uppercase; }
+.column-head h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }
+code.address { background: var(--soft); border-radius: 5px; color: var(--muted); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
+.column .task-head h1 { display: none; }
+.column .task-head .badge { display: none; }
+.column .panel { margin-top: 1rem; }
+.column h3 { font-size: 0.95rem; margin: 1.4rem 0 0.5rem; }
+.column .doing { margin: 0 0 0.8rem; }
+.column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+.conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }
+.conversation .said li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
+.conversation .said li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+.conversation .said .who { font-size: 0.8rem; font-weight: 700; }
+.conversation .said time { font-size: 0.75rem; }
+.conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.conversation .say { display: flex; flex-direction: column; gap: 0.4rem; }
+.conversation .say textarea { resize: vertical; width: 100%; }
+.conversation .say button { align-self: flex-end; }
+
+/* The outline */
+
+.outline { margin: 1rem 1.5rem 4rem; outline: none; }
+.outline .branch > .inside { border-left: 1px solid var(--line); margin-left: 0.85rem; padding-left: 0.5rem; }
+.outline > .branch { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; padding: 0.3rem 0.5rem 0.6rem; }
+.outline > .branch > .inside { border-left: 0; margin-left: 0; padding-left: 0; }
+.outline .row { align-items: center; border-radius: 6px; cursor: pointer; display: flex; gap: 0.6rem; padding: 0.3rem 0.5rem; }
+.outline .row:hover { background: var(--soft); }
+.outline .row.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.outline:focus-visible .row.focused { box-shadow: inset 0 0 0 2px var(--accent); }
+.outline .row.is-repository .what { font-size: 1.05rem; font-weight: 700; }
+.outline .row .twist { background: none; border: 0; color: var(--muted); flex: none; padding: 0; width: 1rem; }
+.outline .row .kind { color: var(--muted); flex: none; font-size: 0.72rem; text-transform: uppercase; width: 4.2rem; }
+.outline .row .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline .row .open { flex: none; font-size: 0.85rem; }
+.outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
+.outline .none { margin: 0.3rem 0.5rem; }
 .world-notice { background: color-mix(in srgb, var(--awaiting) 14%, var(--panel)); border-bottom: 1px solid var(--line); color: var(--text); font-size: 0.85rem; margin: 0; padding: 0.3rem 0.9rem; }
+/* The plane */
+
 .plane { cursor: grab; flex: 1; min-height: 0; outline: none; overflow: hidden; position: relative; touch-action: none; user-select: none; }
 .plane.dragging { cursor: grabbing; }
 .plane:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }

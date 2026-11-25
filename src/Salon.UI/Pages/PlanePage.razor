@@ -1,70 +1,15 @@
 @page "/plane"
 @using Salon.UI.Plane
-@implements IDisposable
-@inject IWorldFeed Feed
+@using Salon.UI.World
 @inject WorldSession Session
-@inject NavigationManager Navigation
-@inject Microsoft.JSInterop.IJSRuntime Script
 
 <PageTitle>salon</PageTitle>
 
-<div class="world">
-    @if (Feed.Notice is { } notice)
-    {
-        <p class="world-notice" role="note">@notice</p>
-    }
-
+<WorldFrame Skin="plane" At="@At">
     <Plane World="Session.World" Session="Session" />
-</div>
+</WorldFrame>
 
 @code {
-    private bool _disposed;
-    private string? _addressed;
-
-    /// <summary>The id of the node or link the address selects.</summary>
     [SupplyParameterFromQuery(Name = "at")]
     public string? At { get; set; }
-
-    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Skins.RememberAsync(Script, "plane") : Task.CompletedTask;
-
-    protected override void OnInitialized()
-    {
-        Session.Show(Feed.World);
-        Session.Select(At);
-        _addressed = Session.Selected;
-        Feed.Changed += OnFeedChanged;
-        Session.Changed += OnSessionChanged;
-    }
-
-    public void Dispose()
-    {
-        _disposed = true;
-        Feed.Changed -= OnFeedChanged;
-        Session.Changed -= OnSessionChanged;
-    }
-
-    private void OnFeedChanged() => _ = InvokeAsync(() =>
-    {
-        if (!_disposed)
-        {
-            Session.Show(Feed.World);
-        }
-    });
-
-    private void OnSessionChanged() => _ = InvokeAsync(() =>
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        // The selection is in the address, in place of the entry before it, so Back leaves the plane.
-        if (Session.Selected != _addressed)
-        {
-            _addressed = Session.Selected;
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), replace: true);
-        }
-
-        StateHasChanged();
-    });
 }

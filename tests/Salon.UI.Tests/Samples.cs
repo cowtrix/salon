@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 
 namespace Salon.UI.Tests;
@@ -152,4 +153,14 @@ internal static class Samples
         new BudgetExceeded { Used = 575, Budget = 500 },
         new TaskFinished { Outcome = TaskOutcome.BudgetExceeded },
     ]);
+}
+
+internal static class WorldServices
+{
+    /// <summary>The world as tasks give it, and the session of one person, over a task feed.</summary>
+    public static void AddWorld(this IServiceCollection services, ITaskFeed feed)
+    {
+        services.AddSingleton<IWorldFeed>(new TaskWorldFeed(feed));
+        services.AddSingleton<WorldSession>();
+    }
 }

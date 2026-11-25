@@ -164,6 +164,40 @@ public sealed class WorldSession
     }
 
     /// <summary>
+    /// What a key does in any skin: arrows move between neighbours, Enter goes in or, where there is nothing
+    /// inside, selects; Space selects; Escape clears a selection and otherwise comes out. False for any other key.
+    /// </summary>
+    public bool Press(string key)
+    {
+        switch (key)
+        {
+            case "ArrowRight" or "ArrowDown":
+                Move(FocusMove.Next);
+                return true;
+            case "ArrowLeft" or "ArrowUp":
+                Move(FocusMove.Previous);
+                return true;
+            case "Enter" when Focus is { } at && Children(at).Count == 0:
+                Select(at);
+                return true;
+            case "Enter":
+                Move(FocusMove.In);
+                return true;
+            case " " when Focus is { } at:
+                Select(at);
+                return true;
+            case "Escape" when Selected is not null:
+                Clear();
+                return true;
+            case "Escape":
+                Move(FocusMove.Out);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     /// What sits directly inside a node; null gives the repositories. A repository's Desk comes first, then its
     /// boards, then tasks that wait on the human, other live tasks and finished ones. A task's parts keep the
     /// workflow's order, with its boards after them. Within each of those the world's own order is kept.

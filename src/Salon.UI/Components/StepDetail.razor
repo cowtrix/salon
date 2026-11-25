@@ -217,6 +217,10 @@
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
 
+    /// <summary>The number of the attempt to open on. The person may still pick another.</summary>
+    [Parameter]
+    public int? Attempt { get; set; }
+
     private static string CallState(ToolCallView call) => call.State switch
     {
         ToolCallView.Running => "running",
@@ -253,7 +257,7 @@
         if (_stepId != Step.Step.Id)
         {
             _stepId = Step.Step.Id;
-            _attempt = null;
+            _attempt = Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : null;
             _wholeTranscript = false;
         }
     }
