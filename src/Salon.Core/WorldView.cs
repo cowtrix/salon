@@ -92,7 +92,11 @@ public sealed record WorldNode
 }
 
 /// <summary>An interaction between two nodes. <see cref="Limit"/> is how many times it may happen, when that is bounded.</summary>
-public sealed record WorldLink(string From, string To, LinkKind Kind, LinkState State, int Count = 0, int? Limit = null, DateTimeOffset? ChangedAt = null);
+public sealed record WorldLink(string From, string To, LinkKind Kind, LinkState State, int Count = 0, int? Limit = null, DateTimeOffset? ChangedAt = null)
+{
+    /// <summary>Its two ends and its kind. No node id holds a '>'.</summary>
+    public string Id => $"{From}>{Kind}>{To}";
+}
 
 public sealed record WorldRepository(string Key, bool Missing = false);
 
@@ -122,6 +126,8 @@ public sealed class WorldView
     public IReadOnlyList<WorldLink> Links { get; }
 
     public WorldNode? Find(string id) => _byId.GetValueOrDefault(id);
+
+    public WorldLink? FindLink(string id) => id.Contains('>') ? Links.FirstOrDefault(l => l.Id == id) : null;
 
     /// <summary>The nodes that sit directly inside the one named, in the order they were given. Null gives the repositories.</summary>
     public IEnumerable<WorldNode> Children(string? id) => _byParent[id];

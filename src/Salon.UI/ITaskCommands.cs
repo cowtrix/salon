@@ -23,4 +23,7 @@ public interface ITaskCommands
 
     /// <summary>Takes a repository off the list. Nothing in the repository is touched.</summary>
     Task<CommandOutcome> RemoveRepositoryAsync(string repository);
+
+    /// <summary>Says something to the node named. Refused for a node that may not be talked to.</summary>
+    Task<CommandOutcome> SendAsync(string nodeId, string text);
 }

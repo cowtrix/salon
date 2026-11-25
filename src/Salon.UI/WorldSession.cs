@@ -1,0 +1,248 @@
+using Salon.Core;
+
+namespace Salon.UI;
+
+public enum FocusMove
+{
+    Next,
+    Previous,
+    In,
+    Out,
+}
+
+/// <summary>
+/// What one person is doing with the world, whatever draws it: what is selected, what has focus, what is opened
+/// out and which repository they are at. Movement goes by what sits inside what, never by where a thing is drawn.
+/// </summary>
+public sealed class WorldSession
+{
+    private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
+
+    public WorldView World { get; private set; } = WorldView.Empty;
+
+    /// <summary>The id of the selected node or link.</summary>
+    public string? Selected { get; private set; }
+
+    /// <summary>The id of the node the keyboard is on.</summary>
+    public string? Focus { get; private set; }
+
+    /// <summary>The key of the repository the person is at: the first, until they select or look elsewhere.</summary>
+    public string? Repository { get; private set; }
+
+    public event Action? Changed;
+
+    public WorldNode? SelectedNode => Selected is { } id ? World.Find(id) : null;
+
+    public WorldLink? SelectedLink => Selected is { } id ? World.FindLink(id) : null;
+
+    /// <summary>
+    /// What a detail view shows: the selected node; with nothing selected, the Desk of the current repository,
+    /// or the repository where there is no Desk. Null while a link is selected or there is no repository.
+    /// </summary>
+    public WorldNode? Subject => Selected is not null
+        ? SelectedNode
+        : Repository is { } key ? World.Find(WorldView.DeskNodeId(key)) ?? World.Find(key) : null;
+
+    /// <summary>
+    /// Takes a newer world. A selection whose thing has gone is cleared; focus on a thing that has gone falls
+    /// to the nearest thing it sat inside that is still there.
+    /// </summary>
+    public void Show(WorldView world)
+    {
+        var before = World;
+        World = world;
+        if (Selected is { } selected && world.Find(selected) is null && world.FindLink(selected) is null)
+        {
+            Selected = null;
+        }
+
+        var focus = Focus;
+        while (focus is not null && world.Find(focus) is null)
+        {
+            focus = before.Find(focus)?.Parent;
+        }
+
+        Focus = focus;
+        _opened.RemoveWhere(id => world.Find(id) is null);
+        if (Repository is null || world.Find(Repository) is null)
+        {
+            Repository = Children(null).FirstOrDefault()?.Id;
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Selects a node or a link by id and puts focus on a selected node. An id of nothing in the world selects nothing.</summary>
+    public void Select(string? id)
+    {
+        var node = id is null ? null : World.Find(id);
+        Selected = node is not null || (id is not null && World.FindLink(id) is not null) ? id : null;
+        if (node is not null)
+        {
+            Focus = node.Id;
+            Repository = RepositoryOf(node) ?? Repository;
+        }
+
+        Changed?.Invoke();
+    }
+
+    public void Clear() => Select(null);
+
+    /// <summary>The skin says which repository the person is looking at.</summary>
+    public void LookAt(string repository)
+    {
+        if (repository != Repository && World.Find(repository) is { Kind: NodeKind.Repository })
+        {
+            Repository = repository;
+            Changed?.Invoke();
+        }
+    }
+
+    public void Open(string id, bool open = true)
+    {
+        if (World.Find(id) is not null && (open ? _opened.Add(id) : _opened.Remove(id)))
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Whether a node's children are to be shown: it was opened, it is selected, or the selection or the focus
+    /// is somewhere inside it.
+    /// </summary>
+    public bool IsOpened(string id) =>
+        _opened.Contains(id) || Selected == id || Inside(SelectedNode, id) || Inside(Focus is { } focus ? World.Find(focus) : null, id);
+
+    /// <summary>
+    /// Moves focus one step. With no focus yet it lands on the selected node, or else on the first repository.
+    /// False when there is nowhere to go that way.
+    /// </summary>
+    public bool Move(FocusMove move)
+    {
+        var from = Focus is { } id ? World.Find(id) : null;
+        WorldNode? to;
+        if (from is null)
+        {
+            to = SelectedNode ?? Children(null).FirstOrDefault();
+        }
+        else
+        {
+            var siblings = Siblings(from.Id);
+            var at = IndexOf(siblings, from.Id);
+            to = move switch
+            {
+                FocusMove.Next => at + 1 < siblings.Count ? siblings[at + 1] : null,
+                FocusMove.Previous => at > 0 ? siblings[at - 1] : null,
+                FocusMove.In => Children(from.Id).FirstOrDefault(),
+                _ => Parent(from.Id),
+            };
+        }
+
+        if (to is null)
+        {
+            return false;
+        }
+
+        Focus = to.Id;
+        Repository = RepositoryOf(to) ?? Repository;
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// What sits directly inside a node; null gives the repositories. A repository's Desk comes first, then its
+    /// boards, then tasks that wait on the human, other live tasks and finished ones. A task's parts keep the
+    /// workflow's order, with its boards after them. Within each of those the world's own order is kept.
+    /// </summary>
+    public IReadOnlyList<WorldNode> Children(string? id) => [.. World.Children(id).OrderBy(Rank)];
+
+    /// <summary>A node and the others inside the same thing, in the order of <see cref="Children"/>.</summary>
+    public IReadOnlyList<WorldNode> Siblings(string id) => World.Find(id) is { } node ? Children(node.Parent) : [];
+
+    public WorldNode? Parent(string id) => World.Find(id)?.Parent is { } parent ? World.Find(parent) : null;
+
+    /// <summary>A node's kind, label and state as they are to be read aloud.</summary>
+    public static string SpokenName(WorldNode node)
+    {
+        var name = $"{KindName(node.Kind)} {node.Label}".TrimEnd();
+        if (node.Kind == NodeKind.Repository)
+        {
+            return node.State == NodeState.Failed ? $"{name}, folder missing" : name;
+        }
+
+        name = $"{name}, {StateName(node.State)}";
+        if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
+        {
+            name += ", waiting on you";
+        }
+
+        if (node.Stalled)
+        {
+            name += ", stalled";
+        }
+
+        return node.Problem is null ? name : $"{name}, has a problem";
+    }
+
+    /// <summary>A link as it is to be read aloud: its two ends by label, what joins them and its state.</summary>
+    public string SpokenName(WorldLink link)
+    {
+        var verb = link.Kind switch
+        {
+            LinkKind.HandsOverTo => "hands over to",
+            LinkKind.Reviews => "reviews",
+            LinkKind.SendsBack => "sends work back to",
+            LinkKind.TalksTo => "talks to",
+            _ => "spawned",
+        };
+        var count = link is { Kind: LinkKind.SendsBack, Limit: { } limit } ? $", {link.Count} of {limit}" : "";
+        return $"{End(link.From)} {verb} {End(link.To)}{count}, {link.State.ToString().ToLowerInvariant()}";
+
+        string End(string id) => World.Find(id)?.Label ?? id;
+    }
+
+    public static string KindName(NodeKind kind) => kind.ToString();
+
+    public static string StateName(NodeState state) => state switch
+    {
+        NodeState.AwaitingHuman => "waiting on you",
+        _ => state.ToString().ToLowerInvariant(),
+    };
+
+    private bool Inside(WorldNode? node, string id)
+    {
+        for (var parent = node?.Parent; parent is not null; parent = World.Find(parent)?.Parent)
+        {
+            if (parent == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? RepositoryOf(WorldNode node) => node.Kind == NodeKind.Repository ? node.Id : node.Repository;
+
+    private static int IndexOf(IReadOnlyList<WorldNode> nodes, string id)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Id == id)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int Rank(WorldNode node) => node.Kind switch
+    {
+        NodeKind.Desk => 0,
+        NodeKind.Board when node.Parent == node.Repository => 1,
+        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Live ? 3 : 4,
+        NodeKind.Board => 5,
+        _ => 0,
+    };
+}

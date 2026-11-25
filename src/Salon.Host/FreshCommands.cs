@@ -17,6 +17,8 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed) : 
 
     public async Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Refreshed(await inner.RemoveRepositoryAsync(repository));
 
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) => inner.SendAsync(nodeId, text);
+
     private CommandOutcome Refreshed(CommandOutcome outcome)
     {
         feed.Refresh();

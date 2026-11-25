@@ -1,0 +1,294 @@
+using Salon.Core;
+
+namespace Salon.UI.Tests;
+
+public class WorldSessionTests
+{
+    private static WorldNode Node(string id, NodeKind kind, string? parent = null, string repository = "demo") =>
+        new() { Id = id, Kind = kind, Label = id[(id.LastIndexOf('/') + 1)..], Parent = parent, Repository = repository };
+
+    private static WorldNode Task(string id, string repository = "demo", bool live = false, bool waits = false) =>
+        Node($"{repository}/{id}", NodeKind.Task, repository, repository) with { Live = live, WaitsOnHuman = waits, TaskId = id };
+
+    /// <summary>Two repositories. demo has a Desk, a board and four tasks given finished first; t-live has three parts, a board and an agent with two attempts.</summary>
+    private static WorldView World(params string[] without)
+    {
+        WorldNode[] nodes =
+        [
+            Node("demo", NodeKind.Repository),
+            Node("other", NodeKind.Repository, repository: "other"),
+            Task("t-done"),
+            Task("t-live", live: true),
+            Task("t-waits", live: true, waits: true),
+            Task("t-live2", live: true),
+            Node("demo/@board/notes", NodeKind.Board, "demo"),
+            Node("demo/@desk", NodeKind.Desk, "demo") with { MayBeTalkedTo = true },
+            Node("demo/t-live/@board/swarm", NodeKind.Board, "demo/t-live"),
+            Node("demo/t-live/implement", NodeKind.Agent, "demo/t-live"),
+            Node("demo/t-live/check", NodeKind.Check, "demo/t-live"),
+            Node("demo/t-live/approve", NodeKind.Gate, "demo/t-live"),
+            Node("demo/t-live/implement/1", NodeKind.Attempt, "demo/t-live/implement"),
+            Node("demo/t-live/implement/2", NodeKind.Attempt, "demo/t-live/implement"),
+            Task("o-1", "other", live: true),
+        ];
+        WorldLink[] links =
+        [
+            new("demo/t-live/implement", "demo/t-live/check", LinkKind.HandsOverTo, LinkState.Done),
+            new("demo/t-live/approve", "demo/t-live/implement", LinkKind.SendsBack, LinkState.Live, 2, 3),
+        ];
+        return new WorldView(nodes.Where(n => !without.Contains(n.Id)), links.Where(l => !without.Contains(l.From) && !without.Contains(l.To)));
+    }
+
+    private static WorldSession Session(params string[] without)
+    {
+        var session = new WorldSession();
+        session.Show(World(without));
+        return session;
+    }
+
+    private static string[] Ids(IEnumerable<WorldNode> nodes) => [.. nodes.Select(n => n.Id)];
+
+    [Fact]
+    public void A_repository_gives_its_desk_then_boards_then_tasks_waiting_live_and_finished()
+    {
+        var session = Session();
+
+        Assert.Equal(["demo", "other"], Ids(session.Children(null)));
+        Assert.Equal(
+            ["demo/@desk", "demo/@board/notes", "demo/t-waits", "demo/t-live", "demo/t-live2", "demo/t-done"],
+            Ids(session.Children("demo")));
+    }
+
+    [Fact]
+    public void A_task_gives_its_parts_in_the_order_given_and_its_boards_after()
+    {
+        var session = Session();
+
+        Assert.Equal(
+            ["demo/t-live/implement", "demo/t-live/check", "demo/t-live/approve", "demo/t-live/@board/swarm"],
+            Ids(session.Children("demo/t-live")));
+        Assert.Equal(["demo/t-live/implement/1", "demo/t-live/implement/2"], Ids(session.Children("demo/t-live/implement")));
+    }
+
+    [Fact]
+    public void Siblings_and_parent_follow_what_sits_inside_what()
+    {
+        var session = Session();
+
+        Assert.Equal(Ids(session.Children("demo/t-live")), Ids(session.Siblings("demo/t-live/check")));
+        Assert.Equal(["demo", "other"], Ids(session.Siblings("other")));
+        Assert.Equal("demo/t-live", session.Parent("demo/t-live/check")!.Id);
+        Assert.Null(session.Parent("demo"));
+        Assert.Empty(session.Siblings("no-such"));
+    }
+
+    [Fact]
+    public void The_first_repository_is_current_until_the_person_goes_elsewhere()
+    {
+        var session = Session();
+        Assert.Equal("demo", session.Repository);
+
+        session.LookAt("other");
+        Assert.Equal("other", session.Repository);
+
+        session.LookAt("no-such");
+        session.LookAt("demo/t-live");
+        Assert.Equal("other", session.Repository);
+
+        session.Select("demo/t-live/check");
+        Assert.Equal("demo", session.Repository);
+    }
+
+    [Fact]
+    public void Selecting_a_node_focuses_it_and_an_unknown_id_selects_nothing()
+    {
+        var session = Session();
+        var changes = 0;
+        session.Changed += () => changes++;
+
+        session.Select("demo/t-live/check");
+        Assert.Equal(("demo/t-live/check", "demo/t-live/check"), (session.Selected, session.Focus));
+        Assert.Equal(NodeKind.Check, session.SelectedNode!.Kind);
+        Assert.Equal(1, changes);
+
+        session.Select("demo/no-such");
+        Assert.Null(session.Selected);
+        Assert.Equal("demo/t-live/check", session.Focus);
+
+        session.Select("demo/t-live");
+        session.Clear();
+        Assert.Null(session.Selected);
+    }
+
+    [Fact]
+    public void A_link_is_selected_by_its_id_and_is_no_node()
+    {
+        var session = Session();
+        var link = session.World.Links[0];
+
+        session.Select(link.Id);
+
+        Assert.Equal(link, session.SelectedLink);
+        Assert.Null(session.SelectedNode);
+        Assert.Null(session.Subject);
+        Assert.Null(session.Focus);
+    }
+
+    [Fact]
+    public void With_nothing_selected_the_subject_is_the_desk_of_the_current_repository_or_the_repository()
+    {
+        var session = Session();
+        Assert.Equal("demo/@desk", session.Subject!.Id);
+
+        session.LookAt("other");
+        Assert.Equal("other", session.Subject!.Id);
+
+        session.Select("demo/t-live");
+        Assert.Equal("demo/t-live", session.Subject!.Id);
+
+        Assert.Null(new WorldSession().Subject);
+    }
+
+    [Fact]
+    public void Focus_starts_on_the_selection_or_the_first_repository()
+    {
+        var fresh = Session();
+        Assert.True(fresh.Move(FocusMove.Next));
+        Assert.Equal("demo", fresh.Focus);
+
+        var selected = Session();
+        selected.Select("demo/t-live");
+        Assert.True(selected.Move(FocusMove.In));
+        Assert.Equal("demo/t-live/implement", selected.Focus);
+
+        Assert.False(new WorldSession().Move(FocusMove.Next));
+    }
+
+    [Fact]
+    public void Focus_moves_by_sibling_child_and_parent_and_stops_at_the_ends()
+    {
+        var session = Session();
+        session.Move(FocusMove.Next);
+
+        Assert.False(session.Move(FocusMove.Previous));
+        Assert.False(session.Move(FocusMove.Out));
+        Assert.True(session.Move(FocusMove.In));
+        Assert.Equal("demo/@desk", session.Focus);
+        Assert.False(session.Move(FocusMove.In));
+
+        string[] expected = ["demo/@board/notes", "demo/t-waits", "demo/t-live"];
+        foreach (var id in expected)
+        {
+            Assert.True(session.Move(FocusMove.Next));
+            Assert.Equal(id, session.Focus);
+        }
+
+        Assert.True(session.Move(FocusMove.Previous));
+        Assert.Equal("demo/t-waits", session.Focus);
+        Assert.True(session.Move(FocusMove.Out));
+        Assert.Equal("demo", session.Focus);
+        Assert.True(session.Move(FocusMove.Next));
+        Assert.Equal(("other", "other"), (session.Focus, session.Repository));
+        Assert.False(session.Move(FocusMove.Next));
+        Assert.Null(session.Selected);
+    }
+
+    [Fact]
+    public void A_node_is_opened_when_asked_when_selected_and_while_selection_or_focus_is_inside_it()
+    {
+        var session = Session();
+        Assert.False(session.IsOpened("demo/t-live"));
+
+        session.Open("demo/t-live");
+        Assert.True(session.IsOpened("demo/t-live"));
+        session.Open("demo/t-live", false);
+        Assert.False(session.IsOpened("demo/t-live"));
+
+        session.Select("demo/t-live/implement");
+        Assert.True(session.IsOpened("demo/t-live/implement"));
+        Assert.True(session.IsOpened("demo/t-live"));
+        Assert.True(session.IsOpened("demo"));
+        Assert.False(session.IsOpened("demo/t-live/check"));
+        Assert.False(session.IsOpened("demo/t-waits"));
+
+        session.Clear();
+        session.Move(FocusMove.In);
+        Assert.Equal("demo/t-live/implement/1", session.Focus);
+        Assert.True(session.IsOpened("demo/t-live/implement"));
+
+        session.Open("no-such");
+        Assert.False(session.IsOpened("no-such"));
+    }
+
+    [Fact]
+    public void A_newer_world_keeps_what_is_still_there_and_lets_go_of_what_is_not()
+    {
+        var session = Session();
+        session.Open("demo/t-live2");
+        session.Open("demo/t-live");
+        session.Select("demo/t-live/implement/2");
+        session.Select("demo/t-live/implement");
+        session.Move(FocusMove.In);
+        session.Move(FocusMove.Next);
+        Assert.Equal("demo/t-live/implement/2", session.Focus);
+
+        session.Show(World());
+        Assert.Equal(("demo/t-live/implement", "demo/t-live/implement/2"), (session.Selected, session.Focus));
+
+        session.Show(World("demo/t-live/implement", "demo/t-live/implement/1", "demo/t-live/implement/2", "demo/t-live2"));
+        Assert.Null(session.Selected);
+        Assert.Equal("demo/t-live", session.Focus);
+        Assert.True(session.IsOpened("demo/t-live"));
+
+        session.Show(World());
+        Assert.False(session.IsOpened("demo/t-live2"));
+    }
+
+    [Fact]
+    public void A_selected_link_lasts_while_the_link_does_and_a_lost_repository_gives_way_to_the_first()
+    {
+        var session = Session();
+        var link = session.World.Links[0].Id;
+        session.Select(link);
+        session.LookAt("other");
+
+        session.Show(World("other", "other/o-1"));
+        Assert.Equal((link, "demo"), (session.Selected, session.Repository));
+
+        session.Show(World("demo/t-live/check"));
+        Assert.Null(session.Selected);
+    }
+
+    [Theory]
+    [InlineData(NodeKind.Task, NodeState.Running, false, false, null, "Task fix it, running")]
+    [InlineData(NodeKind.Task, NodeState.Running, false, true, null, "Task fix it, running, stalled")]
+    [InlineData(NodeKind.Gate, NodeState.AwaitingHuman, true, false, null, "Gate fix it, waiting on you")]
+    [InlineData(NodeKind.Task, NodeState.Escalated, true, false, null, "Task fix it, escalated, waiting on you")]
+    [InlineData(NodeKind.Task, NodeState.Failed, false, false, "line 1", "Task fix it, failed, has a problem")]
+    [InlineData(NodeKind.Agent, NodeState.Passed, false, false, null, "Agent fix it, passed")]
+    [InlineData(NodeKind.Attempt, NodeState.Waiting, false, false, null, "Attempt fix it, waiting")]
+    [InlineData(NodeKind.Repository, NodeState.Waiting, false, false, null, "Repository fix it")]
+    [InlineData(NodeKind.Repository, NodeState.Failed, false, false, null, "Repository fix it, folder missing")]
+    public void A_node_is_spoken_as_its_kind_label_and_state(NodeKind kind, NodeState state, bool waits, bool stalled, string? problem, string expected)
+    {
+        var node = new WorldNode { Id = "x", Kind = kind, Label = "fix it", State = state, WaitsOnHuman = waits, Stalled = stalled, Problem = problem };
+
+        Assert.Equal(expected, WorldSession.SpokenName(node));
+    }
+
+    [Fact]
+    public void Every_kind_and_state_has_a_spoken_word_of_its_own()
+    {
+        Assert.Distinct(Enum.GetValues<NodeKind>().Select(WorldSession.KindName));
+        Assert.Distinct(Enum.GetValues<NodeState>().Select(WorldSession.StateName));
+    }
+
+    [Fact]
+    public void A_link_is_spoken_by_the_labels_of_its_ends()
+    {
+        var session = Session();
+
+        Assert.Equal("implement hands over to check, done", session.SpokenName(session.World.Links[0]));
+        Assert.Equal("approve sends work back to implement, 2 of 3, live", session.SpokenName(session.World.Links[1]));
+    }
+}

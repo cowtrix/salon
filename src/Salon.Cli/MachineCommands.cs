@@ -39,6 +39,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed.")));
 
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
+        Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
+
     private CommandOutcome Change(Func<RepositoryList, CommandOutcome> change)
     {
         if (list is null)
