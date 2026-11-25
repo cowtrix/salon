@@ -1,0 +1,61 @@
+@inject IServiceProvider Services
+
+@if (_commands is not null && _folders is not null)
+{
+    <button type="button" class="@Class" @onclick="() => _open = true">@Label</button>
+
+    @if (_open)
+    {
+        <FolderPicker Folders="_folders"
+                      Title="Add a repository"
+                      ConfirmLabel="Add repository"
+                      Remember="repository"
+                      CanChoose="@(folder => folder is { Repository: true, Listed: false })"
+                      Hint="Hint"
+                      OnChoose="AddAsync"
+                      OnClose="() => _open = false">
+            <Tag Context="folder">
+                @if (folder.Listed)
+                {
+                    <span class="tag">added</span>
+                }
+                else if (folder.Repository)
+                {
+                    <span class="tag git">git</span>
+                }
+            </Tag>
+        </FolderPicker>
+    }
+}
+
+@code {
+    private ITaskCommands? _commands;
+    private IFolders? _folders;
+    private bool _open;
+
+    [Parameter]
+    public string Label { get; set; } = "Add repository";
+
+    [Parameter]
+    public string Class { get; set; } = "";
+
+    protected override void OnInitialized()
+    {
+        _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+        _folders = Services.GetService(typeof(IFolders)) as IFolders;
+    }
+
+    private static string Hint(FolderListing folder) => folder switch
+    {
+        { Listed: true } => "This repository is already added.",
+        { Repository: true } => "This folder is a git repository.",
+        { Path.Length: 0 } => "Choose a drive.",
+        _ => "Open the folder of a git repository.",
+    };
+
+    private async Task<string?> AddAsync(string path)
+    {
+        var outcome = await _commands!.AddRepositoryAsync(path);
+        return outcome.Done ? null : outcome.Message;
+    }
+}

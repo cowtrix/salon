@@ -1,4 +1,4 @@
-@inject IRunFeed Feed
+@inject ITaskFeed Feed
 
 <section class="panel" aria-labelledby="change-heading">
     <header class="panel-head">
@@ -12,11 +12,11 @@
     }
     else if (_text is null)
     {
-        <p class="muted">The change cannot be read. The run branch or its commits may have been deleted.</p>
+        <p class="muted">The change cannot be read. The task branch or its commits may have been deleted.</p>
     }
     else if (_text.Length == 0)
     {
-        <p class="muted">No change yet: the run branch is where it started.</p>
+        <p class="muted">No change yet: the task branch is where it started.</p>
     }
     else
     {
@@ -36,7 +36,7 @@
     public string Repository { get; set; } = "";
 
     [Parameter, EditorRequired]
-    public string RunId { get; set; } = "";
+    public string TaskId { get; set; } = "";
 
     [Parameter]
     public string? Base { get; set; }
@@ -46,7 +46,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        var wanted = $"{Repository} {RunId} {Base} {Head}";
+        var wanted = $"{Repository} {TaskId} {Base} {Head}";
         if (wanted == _loaded)
         {
             return;
@@ -54,7 +54,7 @@
 
         _loaded = wanted;
         _loading = _text is null;
-        var text = await Feed.ChangeAsync(Repository, RunId);
+        var text = await Feed.ChangeAsync(Repository, TaskId);
         if (_loaded == wanted)
         {
             _text = text;

@@ -2,25 +2,25 @@ using Salon.Core;
 
 namespace Salon.Core.Tests;
 
-public class RunViewTests
+public class TaskViewTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
 
     private static readonly Workflow Workflow = Workflows.WithLoops();
 
-    private static readonly RunStarted Started = new()
+    private static readonly TaskStarted Started = new()
     {
-        RunId = "r",
+        TaskId = "r",
         WorkflowId = "test",
         BaseCommit = "c0",
-        RunBranch = "salon/r",
-        Task = "do it",
+        TaskBranch = "salon/r",
+        Description = "do it",
         Budget = 1000,
         Models = new Dictionary<string, string> { ["strong"] = "model-s", ["verifier"] = "model-v" },
     };
 
     /// <summary>implement, a failed check, back to implement, a passed check, review, and the gate opened.</summary>
-    private static readonly RunEvent[] ToTheGate =
+    private static readonly TaskEvent[] ToTheGate =
     [
         Started,
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
@@ -50,7 +50,7 @@ public class RunViewTests
 
     public static TheoryData<string> LogNames() => [.. Logs.Keys];
 
-    private static Dictionary<string, RunEvent[]> Logs { get; } = new()
+    private static Dictionary<string, TaskEvent[]> Logs { get; } = new()
     {
         ["mid-step"] = ToTheGate[..5],
         ["sent back"] = ToTheGate[..13],
@@ -59,48 +59,48 @@ public class RunViewTests
         [
             .. ToTheGate,
             new GateDecided { StepId = "approve", Approved = true, By = "sean", Reason = "good" },
-            new RunFinished { Outcome = RunOutcome.Approved },
+            new TaskFinished { Outcome = TaskOutcome.Approved },
             new OutcomeRecorded { Commit = "c4" },
         ],
         ["rejected"] =
         [
             .. ToTheGate,
             new GateDecided { StepId = "approve", Approved = false, By = "sean", Reason = "not wanted" },
-            new RunFinished { Outcome = RunOutcome.Rejected },
+            new TaskFinished { Outcome = TaskOutcome.Rejected },
             new OutcomeRecorded(),
         ],
         ["escalated"] =
         [
             .. ToTheGate[..12],
             new Escalated { StepId = "check", Reason = "the loop limit is used up" },
-            new RunFinished { Outcome = RunOutcome.Escalated },
+            new TaskFinished { Outcome = TaskOutcome.Escalated },
             new SummaryRecorded(),
         ],
         ["over budget"] =
         [
             .. ToTheGate[..13],
             new BudgetExceeded { Used = 120, Budget = 100 },
-            new RunFinished { Outcome = RunOutcome.BudgetExceeded },
+            new TaskFinished { Outcome = TaskOutcome.BudgetExceeded },
         ],
     };
 
-    private static RunEvent[] Stamped(string name) =>
+    private static TaskEvent[] Stamped(string name) =>
         [.. Logs[name].Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })];
 
-    private static RunView View(string name) => RunView.Build("r", Workflow, Stamped(name));
+    private static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name));
 
-    private static StepStatus[] Statuses(RunView view) => [.. view.Steps.Select(s => s.Status)];
+    private static StepStatus[] Statuses(TaskView view) => [.. view.Steps.Select(s => s.Status)];
 
     [Fact]
-    public void A_run_stopped_mid_step_shows_that_step_running_with_what_it_has_said_and_done()
+    public void A_task_stopped_mid_step_shows_that_step_running_with_what_it_has_said_and_done()
     {
         var view = View("mid-step");
 
         Assert.Equal([StepStatus.Running, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
-        Assert.Equal(RunOutcome.Running, view.Outcome);
+        Assert.Equal(TaskOutcome.Running, view.Outcome);
         Assert.False(view.Finished);
         Assert.Equal("implement", view.CurrentStep);
-        Assert.Equal("do it", view.Task);
+        Assert.Equal("do it", view.Description);
         Assert.Equal(Start, view.StartedAt);
         Assert.Equal(Start.AddSeconds(4), view.LastEventAt);
         Assert.Equal(5, view.EventCount);
@@ -139,12 +139,12 @@ public class RunViewTests
     }
 
     [Fact]
-    public void A_run_at_its_gate_shows_the_gate_awaiting_a_decision()
+    public void A_task_at_its_gate_shows_the_gate_awaiting_a_decision()
     {
         var view = View("at the gate");
 
         Assert.Equal([StepStatus.Passed, StepStatus.Passed, StepStatus.Passed, StepStatus.AwaitingDecision], Statuses(view));
-        Assert.Equal(RunOutcome.AwaitingGate, view.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, view.Outcome);
         Assert.Equal([2, 2, 1, 1], view.Steps.Select(s => s.Attempts.Count));
         Assert.Null(Assert.Single(view.Steps[3].Attempts).Decision);
         Assert.True(view.SummaryRecorded);
@@ -155,12 +155,12 @@ public class RunViewTests
     }
 
     [Fact]
-    public void An_approved_run_shows_who_decided_and_why()
+    public void An_approved_task_shows_who_decided_and_why()
     {
         var view = View("approved");
 
         Assert.Equal(StepStatus.Passed, view.Steps[3].Status);
-        Assert.Equal(RunOutcome.Approved, view.Outcome);
+        Assert.Equal(TaskOutcome.Approved, view.Outcome);
         Assert.True(view.Finished);
         var decision = Assert.Single(view.Steps[3].Attempts).Decision!;
         Assert.Equal((true, "sean", "good"), (decision.Approved, decision.By, decision.Reason));
@@ -170,35 +170,35 @@ public class RunViewTests
     }
 
     [Fact]
-    public void A_rejected_run_shows_its_gate_failed_and_the_outcome_left_uncommitted()
+    public void A_rejected_task_shows_its_gate_failed_and_the_outcome_left_uncommitted()
     {
         var view = View("rejected");
 
         Assert.Equal(StepStatus.Failed, view.Steps[3].Status);
-        Assert.Equal(RunOutcome.Rejected, view.Outcome);
+        Assert.Equal(TaskOutcome.Rejected, view.Outcome);
         Assert.False(Assert.Single(view.Steps[3].Attempts).Decision!.Approved);
         Assert.True(view.OutcomeRecorded);
         Assert.Null(view.OutcomeCommit);
     }
 
     [Fact]
-    public void An_escalated_run_names_the_step_and_the_reason()
+    public void An_escalated_task_names_the_step_and_the_reason()
     {
         var view = View("escalated");
 
         Assert.Equal([StepStatus.Passed, StepStatus.Escalated, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
-        Assert.Equal(RunOutcome.Escalated, view.Outcome);
+        Assert.Equal(TaskOutcome.Escalated, view.Outcome);
         Assert.Equal(("check", "the loop limit is used up"), (view.EscalatedStep, view.EscalationReason));
         Assert.True(view.SummaryRecorded);
         Assert.Null(view.SummaryCommit);
     }
 
     [Fact]
-    public void A_run_stopped_for_budget_says_what_was_used()
+    public void A_task_stopped_for_budget_says_what_was_used()
     {
         var view = View("over budget");
 
-        Assert.Equal(RunOutcome.BudgetExceeded, view.Outcome);
+        Assert.Equal(TaskOutcome.BudgetExceeded, view.Outcome);
         Assert.Equal(new BudgetStop(120, 100), view.BudgetStop);
         Assert.True(view.Finished);
     }
@@ -206,7 +206,7 @@ public class RunViewTests
     [Fact]
     public void A_step_started_again_before_it_finished_marks_the_earlier_attempt_interrupted()
     {
-        RunEvent[] events =
+        TaskEvent[] events =
         [
             Started,
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
@@ -215,7 +215,7 @@ public class RunViewTests
             new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "after the resume" },
         ];
 
-        var attempts = RunView.Build("r", Workflow, events).Steps[0].Attempts;
+        var attempts = TaskView.Build("r", Workflow, events).Steps[0].Attempts;
 
         Assert.Equal([true, false], attempts.Select(a => a.Interrupted));
         Assert.Equal(["before the crash"], attempts[0].Transcript.Select(t => t.Text));
@@ -225,10 +225,10 @@ public class RunViewTests
     [Fact]
     public void An_empty_log_and_events_for_unknown_steps_give_a_view_and_no_error()
     {
-        var empty = RunView.Build("r", Workflow, []);
-        var strange = RunView.Build("r", Workflow, [Started, new StepStarted { StepId = "nowhere", Attempt = 1, BaseCommit = "c0" }, new StepFinished { StepId = "nowhere", Attempt = 1, Succeeded = true }]);
+        var empty = TaskView.Build("r", Workflow, []);
+        var strange = TaskView.Build("r", Workflow, [Started, new StepStarted { StepId = "nowhere", Attempt = 1, BaseCommit = "c0" }, new StepFinished { StepId = "nowhere", Attempt = 1, Succeeded = true }]);
 
-        Assert.Equal("r", empty.RunId);
+        Assert.Equal("r", empty.TaskId);
         Assert.Null(empty.StartedAt);
         Assert.All(empty.Steps, s => Assert.Equal(StepStatus.Waiting, s.Status));
         Assert.All(strange.Steps, s => Assert.Empty(s.Attempts));
@@ -237,7 +237,7 @@ public class RunViewTests
     [Fact]
     public void Token_counts_too_large_to_add_do_not_throw()
     {
-        RunEvent[] events =
+        TaskEvent[] events =
         [
             Started,
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
@@ -246,7 +246,7 @@ public class RunViewTests
             new UsageReported { StepId = "implement", Attempt = 2, InputTokens = long.MaxValue, OutputTokens = long.MaxValue },
         ];
 
-        var step = RunView.Build("r", Workflow, events).Steps[0];
+        var step = TaskView.Build("r", Workflow, events).Steps[0];
 
         Assert.Equal(-2, step.InputTokens);
         Assert.Equal(-2, step.OutputTokens);
@@ -257,7 +257,7 @@ public class RunViewTests
     public void Tool_calls_sit_in_the_transcript_in_order_with_how_each_ended()
     {
         var at = new DateTimeOffset(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
-        RunEvent[] events =
+        TaskEvent[] events =
         [
             Started,
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
@@ -270,7 +270,7 @@ public class RunViewTests
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 9 },
         ];
 
-        var transcript = RunView.Build("r", Workflow, events).Steps[0].Attempts[0].Transcript;
+        var transcript = TaskView.Build("r", Workflow, events).Steps[0].Attempts[0].Transcript;
 
         Assert.Equal(["text", "salonTool", "salonTool", "salonTool", "salonTool"], transcript.Select(t => t.Kind));
         Assert.Equal(["building", "build", "shell", "test A.B, C", "test"], transcript.Select(t => t.Text));
@@ -286,14 +286,14 @@ public class RunViewTests
     [Fact]
     public void A_call_with_no_end_is_interrupted_once_its_attempt_is_over_or_started_again()
     {
-        RunEvent[] finished =
+        TaskEvent[] finished =
         [
             Started,
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Seq = 3 },
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Seq = 4 },
         ];
-        RunEvent[] startedAgain =
+        TaskEvent[] startedAgain =
         [
             Started,
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s", Seq = 2 },
@@ -303,8 +303,8 @@ public class RunViewTests
             new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 0, Seq = 6 },
         ];
 
-        var over = RunView.Build("r", Workflow, finished).Steps[0].Attempts;
-        var again = RunView.Build("r", Workflow, startedAgain).Steps[0].Attempts;
+        var over = TaskView.Build("r", Workflow, finished).Steps[0].Attempts;
+        var again = TaskView.Build("r", Workflow, startedAgain).Steps[0].Attempts;
 
         Assert.Equal("interrupted", over[0].Transcript[0].Call!.State);
         Assert.Equal("interrupted", again[0].Transcript[0].Call!.State);
@@ -316,7 +316,7 @@ public class RunViewTests
     {
         var twice = Workflow with { Steps = [.. Workflow.Steps, Workflow.Steps[1], Workflow.Steps[0]] };
 
-        var view = RunView.Build("r", twice, Stamped("sent back"));
+        var view = TaskView.Build("r", twice, Stamped("sent back"));
 
         Assert.Equal(["implement", "check", "review", "approve"], view.Steps.Select(s => s.Step.Id));
         Assert.Equal([StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
@@ -325,11 +325,11 @@ public class RunViewTests
 
     [Theory]
     [MemberData(nameof(LogNames))]
-    public void Tokens_by_step_and_by_model_each_add_up_to_the_runs_total(string name)
+    public void Tokens_by_step_and_by_model_each_add_up_to_the_tasks_total(string name)
     {
         var events = Stamped(name);
-        var view = RunView.Build("r", Workflow, events);
-        var total = RunState.Fold(events).TokensUsed;
+        var view = TaskView.Build("r", Workflow, events);
+        var total = TaskState.Fold(events).TokensUsed;
 
         Assert.Equal(total, view.TokensUsed);
         Assert.Equal(total, view.Steps.Sum(s => s.Tokens));

@@ -21,7 +21,7 @@ public class ToolsTests
     private static SalonConfig WithTest(string command) =>
         DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = command } } };
 
-    private static List<string> Texts(IEnumerable<RunEvent> events) =>
+    private static List<string> Texts(IEnumerable<TaskEvent> events) =>
         events.OfType<AgentOutput>().Where(o => o.Kind == "text").Select(o => o.Text).ToList();
 
     [Fact]
@@ -30,9 +30,9 @@ public class ToolsTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Calling(Passing, Call("build"), Call("test"))));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var started = events.OfType<ToolCallStarted>().ToList();
         var finished = events.OfType<ToolCallFinished>().ToList();
         Assert.Equal(["build", "test"], started.Select(s => s.Tool));
@@ -40,7 +40,7 @@ public class ToolsTests
         Assert.All(finished, f => Assert.Equal(("implement", 1, 0, ToolCallFinished.Completed), (f.StepId, f.Attempt, f.ExitCode, f.End)));
         Assert.Contains("git version", finished[0].Output);
         Assert.Contains(Texts(events), t => t.StartsWith("fake: build said: build exited with code 0 after ", StringComparison.Ordinal) && t.Contains("git version"));
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events));
     }
 
@@ -50,9 +50,9 @@ public class ToolsTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Calling(Failing, Call("test"))));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.NotEqual(0, Assert.Single(events.OfType<ToolCallFinished>()).ExitCode);
         Assert.Contains(Texts(events), t => t.Contains("test exited with code 1"));
         Assert.True(events.OfType<StepFinished>().First(f => f.StepId == "implement").Succeeded);
@@ -64,7 +64,7 @@ public class ToolsTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Reviewed, new RunOptions());
+        await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
@@ -84,11 +84,11 @@ public class ToolsTests
         var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = ["lint"] } : s)] };
         var provider = new FakeProvider(Script(Calling(Passing, Call("build"))));
 
-        var result = await repo.Driver(provider).StartAsync(workflow, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
         Assert.Null(provider.Requests[0].Tools);
         Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
-        Assert.Contains("fake: build said: no tools were offered", Texts(repo.Events(result.RunId)));
+        Assert.Contains("fake: build said: no tools were offered", Texts(repo.Events(result.TaskId)));
     }
 
     [Fact]
@@ -97,9 +97,9 @@ public class ToolsTests
         using var repo = new TestRepo(WithTest("echo ran > ran.txt"));
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["README.md"] = "intruder" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
         Assert.Contains("outside where this step may write: README.md", refused.Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
@@ -116,15 +116,15 @@ public class ToolsTests
         var dirtyScript = Script(Passing);
         dirtyScript.Steps["review"] = [Calling(Writes("src/probe.txt", "x"), Call("test"))];
 
-        var allowed = await clean.Driver(new FakeProvider(cleanScript)).StartAsync(Reviewed, new RunOptions());
-        var refused = await dirty.Driver(new FakeProvider(dirtyScript)).StartAsync(Reviewed, new RunOptions());
+        var allowed = await clean.Driver(new FakeProvider(cleanScript)).StartAsync(Reviewed, new TaskOptions());
+        var refused = await dirty.Driver(new FakeProvider(dirtyScript)).StartAsync(Reviewed, new TaskOptions());
 
-        Assert.Equal(0, Assert.Single(clean.Events(allowed.RunId).OfType<ToolCallFinished>()).ExitCode);
-        Assert.Equal(RunOutcome.AwaitingGate, allowed.Outcome);
-        var refusal = dirty.Events(refused.RunId).OfType<ToolCallRefused>().First();
+        Assert.Equal(0, Assert.Single(clean.Events(allowed.TaskId).OfType<ToolCallFinished>()).ExitCode);
+        Assert.Equal(TaskOutcome.AwaitingGate, allowed.Outcome);
+        var refusal = dirty.Events(refused.TaskId).OfType<ToolCallRefused>().First();
         Assert.Equal("review", refusal.StepId);
         Assert.Contains("This step may not change files, and these have changed: src/probe.txt", refusal.Reason);
-        Assert.Empty(dirty.Events(refused.RunId).OfType<ToolCallStarted>());
+        Assert.Empty(dirty.Events(refused.TaskId).OfType<ToolCallStarted>());
     }
 
     [Theory]
@@ -134,9 +134,9 @@ public class ToolsTests
     {
         using var repo = new TestRepo();
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call(tool, "Some.Test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call(tool, "Some.Test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
         Assert.Equal((tool, "Some.Test"), (refused.Tool, Assert.Single(refused.Select)));
         Assert.Contains(reason, refused.Reason);
@@ -153,9 +153,9 @@ public class ToolsTests
         };
         using var repo = new TestRepo(config);
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test", "A.B", "C_d"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test", "A.B", "C_d"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Equal(["A.B", "C_d"], Assert.Single(events.OfType<ToolCallStarted>()).Select);
         Assert.Contains("selected", Assert.Single(events.OfType<ToolCallFinished>()).Output);
         Assert.Contains("N~A.B|N~C_d", Assert.Single(events.OfType<ToolCallFinished>()).Output);
@@ -166,9 +166,9 @@ public class ToolsTests
     {
         using var repo = new TestRepo(WithTest("echo left > src" + Path.DirectorySeparatorChar + "left.txt"));
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var call = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Equal(["src/left.txt"], call.ChangedPaths);
         Assert.Contains(Texts(events), t => t.Contains("It left these files changed: src/left.txt"));
@@ -176,8 +176,8 @@ public class ToolsTests
         var finished = events.OfType<StepFinished>().First();
         Assert.False(finished.Succeeded);
         Assert.Contains($"test (call {call.Call}) left src/left.txt", finished.Result);
-        Assert.False(repo.BranchHas(result.RunBranch, "src/left.txt"));
-        Assert.False(repo.BranchHas(result.RunBranch, "src/ok.txt"));
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/left.txt"));
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
     }
 
     [Fact]
@@ -187,13 +187,13 @@ public class ToolsTests
         repo.Write(".gitignore", "out/\n");
         repo.Commit("ignore build output");
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Empty(Assert.Single(events.OfType<ToolCallFinished>()).ChangedPaths);
         Assert.Empty(events.OfType<ScopeViolation>());
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
-        Assert.False(repo.BranchHas(result.RunBranch, "out/a.txt"));
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.False(repo.BranchHas(result.TaskBranch, "out/a.txt"));
     }
 
     [Fact]
@@ -203,9 +203,9 @@ public class ToolsTests
         var driver = repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test")))));
         driver.ToolTimeout = TimeSpan.FromSeconds(1);
 
-        var result = await driver.StartAsync(Direct, new RunOptions());
+        var result = await driver.StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Equal(ToolCallFinished.TimedOut, finished.End);
         Assert.InRange(finished.DurationMs, 900, 30_000);
@@ -223,17 +223,17 @@ public class ToolsTests
             await Task.Delay(TimeSpan.FromSeconds(2));
         });
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new RunOptions());
+        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
         var late = await provider.Requests[0].Tools!.CallAsync("build", [], CancellationToken.None);
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Equal(ToolCallFinished.Stopped, finished.End);
         Assert.True(finished.Seq < events.OfType<StepFinished>().First().Seq);
         Assert.InRange(finished.DurationMs, 0, 30_000);
         Assert.Equal(new ToolCallResult("Refused: this attempt has ended.", null, Refused: true), late);
         Assert.Single(events.OfType<ToolCallStarted>());
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
     [Fact]
@@ -244,9 +244,9 @@ public class ToolsTests
         var provider = new Scripted(async (request, cancellationToken) =>
             await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => request.Tools!.CallAsync("test", [], CancellationToken.None))));
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new RunOptions());
+        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
 
-        var calls = repo.Events(result.RunId).Where(e => e is ToolCallStarted or ToolCallFinished).Select(e => e.GetType().Name).ToList();
+        var calls = repo.Events(result.TaskId).Where(e => e is ToolCallStarted or ToolCallFinished).Select(e => e.GetType().Name).ToList();
         Assert.Equal(["ToolCallStarted", "ToolCallFinished", "ToolCallStarted", "ToolCallFinished", "ToolCallStarted", "ToolCallFinished"], calls);
     }
 
@@ -264,9 +264,9 @@ public class ToolsTests
             }))),
             texts: 400);
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new RunOptions());
+        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Equal(Enumerable.Range(1, events.Count).Select(i => (long)i), events.Select(e => e.Seq));
         Assert.Equal(20, events.OfType<ToolCallFinished>().Count());
         Assert.Equal(20, events.OfType<ToolCallRefused>().Count());
@@ -274,25 +274,25 @@ public class ToolsTests
     }
 
     [Fact]
-    public async Task A_run_stopped_dead_during_a_tool_call_resumes_and_makes_the_call_again()
+    public async Task A_task_stopped_dead_during_a_tool_call_resumes_and_makes_the_call_again()
     {
         using var repo = new TestRepo();
         FakeProvider Provider() => new(Script(Calling(Passing, Call("test"))));
         var first = repo.Driver(Provider());
         first.Probe = (point, _, _) => point == DriverPoint.DuringToolCall;
 
-        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new RunOptions { RunId = "run" }));
-        var stopped = repo.Events("run");
-        var result = await repo.Driver(Provider()).ResumeAsync("run");
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
+        var stopped = repo.Events("task");
+        var result = await repo.Driver(Provider()).ResumeAsync("task");
 
         Assert.Single(stopped.OfType<ToolCallStarted>());
         Assert.Empty(stopped.OfType<ToolCallFinished>());
-        var events = repo.Events("run");
+        var events = repo.Events("task");
         var started = events.OfType<ToolCallStarted>().ToList();
         Assert.Equal(2, started.Count);
         Assert.All(started, s => Assert.Equal(1, s.Attempt));
         Assert.Equal(started[1].Seq, Assert.Single(events.OfType<ToolCallFinished>()).Call);
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
     [Fact]
@@ -304,9 +304,9 @@ public class ToolsTests
         var script = Script(Passing);
         script.Steps["review"] = [Calling(Writes("out/probe.txt", "verifier-wrote-this"), Call("test"))];
 
-        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var refused = events.OfType<ToolCallRefused>().First();
         Assert.Equal("review", refused.StepId);
         Assert.Contains("out/probe.txt", refused.Reason);
@@ -323,9 +323,9 @@ public class ToolsTests
         repo.Commit("ignore build output");
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [path] = "x" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Equal(allowed ? 1 : 0, events.OfType<ToolCallStarted>().Count());
         Assert.Equal(allowed ? 0 : 1, events.OfType<ToolCallRefused>().Count());
     }
@@ -339,9 +339,9 @@ public class ToolsTests
         var script = Script(Passing);
         script.Steps["review"] = [Calling(new FakeAttempt(), Call("test"), Call("test"))];
 
-        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Equal(2, events.OfType<ToolCallFinished>().Count());
         Assert.Empty(events.OfType<ToolCallRefused>());
     }
@@ -351,12 +351,12 @@ public class ToolsTests
     {
         using var repo = new TestRepo(WithTest("echo tool-wrote > src" + Path.DirectorySeparatorChar + "ok.txt"));
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         Assert.Equal(["src/ok.txt"], Assert.Single(events.OfType<ToolCallFinished>()).ChangedPaths);
         Assert.False(events.OfType<StepFinished>().First().Succeeded);
-        Assert.False(repo.BranchHas(result.RunBranch, "src/ok.txt"));
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
     }
 
     [Fact]
@@ -372,10 +372,10 @@ public class ToolsTests
             File.WriteAllText(path, "pass, and longer than what the tool wrote");
         });
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new RunOptions());
+        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
 
-        Assert.Empty(repo.Events(result.RunId).OfType<ScopeViolation>());
-        Assert.Equal("pass, and longer than what the tool wrote", repo.Show(result.RunBranch, "src/ok.txt"));
+        Assert.Empty(repo.Events(result.TaskId).OfType<ScopeViolation>());
+        Assert.Equal("pass, and longer than what the tool wrote", repo.Show(result.TaskBranch, "src/ok.txt"));
     }
 
     [Fact]
@@ -393,9 +393,9 @@ public class ToolsTests
         Environment.SetEnvironmentVariable("SALON_CHECK_TEST", "leaked");
         try
         {
-            var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
+            var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
 
-            Assert.DoesNotContain("leaked", repo.Events(result.RunId).OfType<CheckResult>().First().Output);
+            Assert.DoesNotContain("leaked", repo.Events(result.TaskId).OfType<CheckResult>().First().Output);
         }
         finally
         {
@@ -415,9 +415,9 @@ public class ToolsTests
             return Task.CompletedTask;
         }, capabilities: ProviderCapabilities.AcceptsToolServer);
 
-        var result = await new Driver(repo.Root, provider, toolServer: server).StartAsync(Reviewed, new RunOptions());
+        var result = await new Driver(repo.Root, provider, toolServer: server).StartAsync(Reviewed, new TaskOptions());
 
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, provider.Requests.Count);
         Assert.Equal(server.Registered.Select(e => e.Token), provider.Requests.Select(r => r.ToolEndpoint!.Token));
         Assert.All(provider.Requests, r => Assert.Contains("You have no shell. Salon gives you these tools", r.Prompt));
@@ -431,7 +431,7 @@ public class ToolsTests
         using var repo = new TestRepo();
         var provider = new Scripted((_, _) => Task.CompletedTask, capabilities: ProviderCapabilities.AcceptsToolServer);
 
-        await new Driver(repo.Root, provider).StartAsync(Direct, new RunOptions());
+        await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
 
         Assert.Null(provider.Requests[0].Tools);
         Assert.Null(provider.Requests[0].ToolEndpoint);
@@ -447,17 +447,17 @@ public class ToolsTests
         var first = new FakeProvider(Script(Passing));
         var second = new FakeProvider(Script(Passing));
 
-        await plain.Driver(first).StartAsync(Direct, new RunOptions());
-        await configured.Driver(second).StartAsync(Direct, new RunOptions());
+        await plain.Driver(first).StartAsync(Direct, new TaskOptions());
+        await configured.Driver(second).StartAsync(Direct, new TaskOptions());
 
         Assert.Contains("It cannot be narrowed", first.Requests[0].Prompt);
         Assert.DoesNotContain("`select`", first.Requests[0].Prompt);
         Assert.Contains("Give `select` a list", second.Requests[0].Prompt);
     }
 
-    private static (StepTools Tools, List<RunEvent> Log) Direct_tools(TestRepo repo, SalonConfig config, Action? afterStarted = null)
+    private static (StepTools Tools, List<TaskEvent> Log) Direct_tools(TestRepo repo, SalonConfig config, Action? afterStarted = null)
     {
-        var log = new List<RunEvent>();
+        var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
         var tools = new StepTools(
             config, step, 1, new Worktree(repo.Root, Path.Combine(repo.Root, ".git")), TimeSpan.FromMinutes(1),

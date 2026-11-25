@@ -1,0 +1,17 @@
+@if (Repository.Icon is { } icon)
+{
+    <img class="repo-icon" src="@icon" alt="" />
+}
+else
+{
+    <span class="repo-icon" style="background: hsl(@Hue 42% 42%)" aria-hidden="true">@Letter</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public RepositoryView Repository { get; set; } = default!;
+
+    private string Letter => Repository.Key.FirstOrDefault(char.IsLetterOrDigit) is var c and not '\0' ? char.ToUpperInvariant(c).ToString() : "?";
+
+    private int Hue => Repository.Key.Aggregate(7, (sum, c) => (sum * 31 + c) % 360);
+}

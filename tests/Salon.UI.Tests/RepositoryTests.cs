@@ -18,96 +18,107 @@ public class RepositoryTests : BunitContext
 
     public RepositoryTests()
     {
-        Services.AddSingleton<IRunFeed>(_feed);
+        Services.AddSingleton<ITaskFeed>(_feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     private void Two() => _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath)];
 
-    private void WithCommands() => Services.AddSingleton<IRunCommands>(_commands);
+    private void WithCommands() => Services.AddSingleton<ITaskCommands>(_commands);
 
-    private static RunView In(string repository, RunView run) => run with { Repository = repository };
+    private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
+
+    private IRenderedComponent<TasksPage> StartForm()
+    {
+        var page = Render<TasksPage>();
+        page.Find("button.new-task").Click();
+        return page;
+    }
 
     [Fact]
-    public void With_nothing_listed_the_page_says_how_to_add_a_repository_and_offers_no_start()
+    public void With_nothing_listed_the_page_says_salon_needs_a_repository_and_offers_to_add_one_but_no_task()
+    {
+        _feed.Repositories = [];
+        WithCommands();
+        Services.AddSingleton<IFolders>(new FakeFolders());
+
+        var page = Render<TasksPage>();
+
+        Assert.Equal("Salon works on git repositories. Add one to begin.", page.Find(".empty p").TextContent);
+        Assert.Equal("Add repository", page.Find(".empty button.primary").TextContent);
+        Assert.Empty(page.FindAll(".empty code"));
+        Assert.Empty(page.FindAll(".new-task"));
+        Assert.Empty(page.FindAll(".task-list"));
+    }
+
+    [Fact]
+    public void With_nothing_listed_a_host_with_commands_and_no_folders_gets_the_command_to_type()
     {
         _feed.Repositories = [];
         WithCommands();
 
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
 
-        Assert.Contains("No repository is listed yet.", page.Markup);
         Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll(".start"));
-        Assert.Empty(page.FindAll(".repository-runs"));
-        Assert.NotNull(page.Find("#add-repository"));
+        Assert.Empty(page.FindAll(".empty button"));
     }
 
     [Fact]
-    public void Runs_are_grouped_under_their_repository_each_with_its_folder_and_its_own_addresses()
+    public void With_nothing_listed_a_host_that_offers_no_commands_gets_the_command_to_type()
+    {
+        _feed.Repositories = [];
+
+        var page = Render<TasksPage>();
+
+        Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
+        Assert.Empty(page.FindAll("button"));
+    }
+
+    [Fact]
+    public void With_several_repositories_each_task_names_its_own_and_links_to_its_own_page()
     {
         Two();
         _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")), In(Other, Samples.Running()));
 
-        var page = Render<RunsPage>();
-        var sections = page.FindAll(".repository-runs");
+        var rows = Render<TasksPage>().FindAll(".task-list li");
 
-        Assert.Equal(["demo 1", "other 2"], sections.Select(s => s.QuerySelector("h2")!.TextContent.Trim()));
-        Assert.Equal([FakeFeed.DemoPath, OtherPath], sections.Select(s => s.QuerySelector(".repository")!.TextContent));
-        Assert.Equal(["r/demo/runs/same"], sections[0].QuerySelectorAll("tbody a").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["r/other/runs/same", "r/other/runs/20261125-0930-reviewed"], sections[1].QuerySelectorAll("tbody a").Select(a => a.GetAttribute("href")));
-        Assert.Contains("In demo", sections[0].TextContent);
-        Assert.DoesNotContain("In other", sections[0].TextContent);
+        Assert.Equal(["demo", "other", "other"], rows.Select(r => r.QuerySelector(".where")!.TextContent));
+        Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], rows.Select(r => r.QuerySelector("a")!.GetAttribute("href")));
+        Assert.Equal(["In demo", "In other", "Fix the importer"], rows.Select(r => r.QuerySelector(".what")!.TextContent));
     }
 
     [Fact]
-    public void A_run_waiting_on_you_names_its_repository_and_links_to_its_own_page()
+    public void A_task_waiting_on_you_names_its_repository_and_links_to_its_own_page()
     {
         Two();
         _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")));
 
-        var items = Render<RunsPage>().FindAll(".inbox-item");
+        var items = Render<TasksPage>().FindAll(".inbox-item");
 
-        Assert.Equal(["r/demo/runs/same", "r/other/runs/same"], items.Select(i => i.QuerySelector("a")!.GetAttribute("href")));
+        Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same"], items.Select(i => i.QuerySelector("a")!.GetAttribute("href")));
         Assert.Contains("in demo", items[0].TextContent);
         Assert.Contains("in other", items[1].TextContent);
         Assert.Contains($"Decide in a terminal in {OtherPath}:", items[1].TextContent);
     }
 
     [Fact]
-    public void A_repository_with_no_runs_says_so_under_its_own_heading()
+    public void No_task_can_be_started_in_a_missing_repository()
     {
-        Two();
-        _feed.With(Samples.AtGate());
-
-        var sections = Render<RunsPage>().FindAll(".repository-runs");
-
-        Assert.DoesNotContain("No runs in", sections[0].TextContent);
-        Assert.Contains("No runs in other yet.", sections[1].TextContent);
-        Assert.Contains($"in a terminal in {OtherPath}, and it will appear", sections[1].TextContent);
-    }
-
-    [Fact]
-    public void A_missing_repository_is_shown_as_missing_and_no_run_can_be_started_in_it()
-    {
-        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath, Missing: true)];
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath, Missing: true), new("third", @"D:\code\third")];
         WithCommands();
 
-        var page = Render<RunsPage>();
+        var page = StartForm();
 
-        Assert.Contains("This folder is not there", page.FindAll(".repository-runs")[1].QuerySelector(".banner.failed")!.TextContent);
-        Assert.Empty(page.FindAll(".repository-runs")[0].QuerySelectorAll(".banner"));
-        Assert.Equal(["demo"], page.FindAll("#start-repository option").Select(o => o.GetAttribute("value")));
-        Assert.Contains("missing", page.FindAll(".repository-list li")[1].TextContent);
+        Assert.Equal(["demo", "third"], page.FindAll("#start-repository option").Select(o => o.GetAttribute("value")));
     }
 
     [Fact]
-    public void With_every_repository_missing_there_is_no_start_form()
+    public void With_every_repository_missing_there_is_no_new_task()
     {
         _feed.Repositories = [new(Other, OtherPath, Missing: true)];
         WithCommands();
 
-        Assert.Empty(Render<RunsPage>().FindAll(".start"));
+        Assert.Empty(Render<TasksPage>().FindAll(".new-task"));
     }
 
     [Fact]
@@ -118,14 +129,15 @@ public class RepositoryTests : BunitContext
 
         var page = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder =>
         {
-            builder.OpenComponent<RunsPage>(0);
+            builder.OpenComponent<TasksPage>(0);
             builder.CloseComponent();
         })));
 
         Assert.Contains("The list of repositories cannot be read.", page.Find("main > .banner.failed").TextContent);
         Assert.Contains(Samples.Markup, page.Find("main > .banner.failed").TextContent);
         Assert.Empty(page.FindAll("script"));
-        Assert.Single(page.FindAll(".repository-runs"));
+        Assert.Single(page.FindAll("main .task-list li"));
+        Assert.Single(page.FindAll(".side-list li"));
 
         _feed.Problem = null;
         _feed.Publish(Samples.AtGate());
@@ -134,26 +146,23 @@ public class RepositoryTests : BunitContext
     }
 
     [Fact]
-    public void The_header_counts_the_repositories_follows_the_list_and_claims_nothing_else()
-    {
-        var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "body"))));
-
-        Assert.Equal("1 repository", layout.Find("header .repository").TextContent);
-        Assert.DoesNotContain("read-only", layout.Markup);
-        Assert.DoesNotContain(FakeFeed.DemoPath, layout.Markup);
-
-        Two();
-        _feed.Publish();
-
-        layout.WaitForAssertion(() => Assert.Equal("2 repositories", layout.Find("header .repository").TextContent));
-    }
-
-    [Fact]
-    public void The_start_form_offers_the_chosen_repositorys_workflows_and_starts_the_run_there()
+    public void With_several_repositories_the_start_form_asks_which_and_names_none_in_its_heading()
     {
         Two();
         WithCommands();
-        var page = Render<RunsPage>();
+
+        var page = StartForm();
+
+        Assert.Equal("New task", page.Find("#start-heading").TextContent);
+        Assert.Equal([("demo", FakeFeed.DemoPath), ("other", OtherPath)], page.FindAll("#start-repository option").Select(o => (o.TextContent, o.GetAttribute("title")!)));
+    }
+
+    [Fact]
+    public void The_start_form_offers_the_chosen_repositorys_workflows_and_starts_the_task_there()
+    {
+        Two();
+        WithCommands();
+        var page = StartForm();
         Assert.Equal(["demo", "other"], page.FindAll("#start-repository option").Select(o => o.GetAttribute("value")));
         Assert.Equal(["direct", "light", "custom.json"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
         page.Find("#start-workflow").Change("light");
@@ -161,11 +170,11 @@ public class RepositoryTests : BunitContext
         page.Find("#start-repository").Change(Other);
 
         Assert.Equal(["direct", "only-in-other"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
-        page.Find("#start-task").Change("Do it there");
-        page.Find(".start form").Submit();
+        page.Find("#start-description").Change("Do it there");
+        page.Find("form.start").Submit();
 
         Assert.Equal([(Other, "Do it there", "direct", null)], _commands.Started);
-        Assert.EndsWith("/r/other/runs/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.EndsWith("/r/other/tasks/20261125-1000-light", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]
@@ -173,11 +182,11 @@ public class RepositoryTests : BunitContext
     {
         Two();
         WithCommands();
-        var page = Render<RunsPage>();
+        var page = StartForm();
         page.Find("#start-repository").Change(Other);
         page.Find("#start-workflow").Change("only-in-other");
 
-        page.Find(".start form").Submit();
+        page.Find("form.start").Submit();
 
         Assert.Equal((Other, "only-in-other"), (_commands.Started.Single().Repository, _commands.Started.Single().Workflow));
     }
@@ -185,27 +194,27 @@ public class RepositoryTests : BunitContext
     [Fact]
     public void When_the_chosen_repository_leaves_the_list_the_form_falls_back_to_the_first()
     {
-        Two();
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath), new("third", @"D:\code\third")];
         WithCommands();
-        var page = Render<RunsPage>();
+        var page = StartForm();
         page.Find("#start-repository").Change(Other);
 
-        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath)];
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new("third", @"D:\code\third")];
         _feed.Publish();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("#start-repository option")));
-        page.Find(".start form").Submit();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#start-repository option").Count));
+        page.Find("form.start").Submit();
 
         Assert.Equal(FakeFeed.Demo, _commands.Started.Single().Repository);
     }
 
     [Fact]
-    public void A_run_page_shows_the_run_of_its_own_repository_when_another_has_the_same_id()
+    public void A_task_page_shows_the_task_of_its_own_repository_when_another_has_the_same_id()
     {
         Two();
         _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")));
         _feed.Changes["same"] = "diff --git a/demo b/demo";
 
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.RunId, "same"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "same"));
 
         Assert.Equal("In other", page.Find("h1").TextContent);
         Assert.Contains(OtherPath, page.Find("dl.facts").TextContent);
@@ -219,22 +228,22 @@ public class RepositoryTests : BunitContext
     [InlineData("other", "same")]
     [InlineData("Demo", "same")]
     [InlineData("demo", "absent")]
-    public void A_run_page_for_an_unknown_repository_or_run_is_not_found(string repository, string runId)
+    public void A_task_page_for_an_unknown_repository_or_task_is_not_found(string repository, string taskId)
     {
         _feed.With(Samples.AtGate("same"));
 
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, repository).Add(p => p.RunId, runId));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, repository).Add(p => p.TaskId, taskId));
 
-        Assert.Equal("Run not found", page.Find("h1").TextContent);
+        Assert.Equal("Task not found", page.Find("h1").TextContent);
     }
 
     [Fact]
-    public void Deciding_on_a_run_page_reaches_the_runs_own_repository()
+    public void Deciding_on_a_task_page_reaches_the_tasks_own_repository()
     {
         Two();
         WithCommands();
         _feed.With(Samples.AtGate("same"), In(Other, Samples.AtGate("same")));
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.RunId, "same"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "same"));
 
         page.FindAll(".banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
 
@@ -242,12 +251,12 @@ public class RepositoryTests : BunitContext
     }
 
     [Fact]
-    public void Deciding_from_the_list_reaches_the_runs_own_repository()
+    public void Deciding_from_the_list_reaches_the_tasks_own_repository()
     {
         Two();
         WithCommands();
         _feed.With(Samples.AtGate("same"), In(Other, Samples.AtGate("same")));
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
 
         page.FindAll(".inbox-item")[1].QuerySelectorAll("button").Single(b => b.TextContent == "Approve").Click();
 
@@ -255,84 +264,231 @@ public class RepositoryTests : BunitContext
     }
 
     [Fact]
-    public void A_run_nothing_drives_says_which_folder_to_resume_it_in()
+    public void A_task_nothing_drives_says_which_folder_to_resume_it_in()
     {
         Two();
         _feed.With(In(Other, Samples.Running()));
 
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.RunId, "20261125-0930-reviewed"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "20261125-0930-reviewed"));
 
         Assert.Contains($"In a terminal in {OtherPath}, salon resume 20261125-0930-reviewed continues it.", page.Find(".banner.failed").TextContent);
-    }
-
-    [Fact]
-    public void Adding_a_repository_sends_its_path_once_and_clears_the_box()
-    {
-        WithCommands();
-        var page = Render<RunsPage>();
-        page.Find("#add-repository").Change(OtherPath);
-
-        page.Find(".repositories form").Submit();
-
-        Assert.Equal([OtherPath], _commands.Added);
-        Assert.Equal("", page.Find("#add-repository").GetAttribute("value") ?? "");
-        Assert.Empty(page.FindAll(".repositories .banner"));
-    }
-
-    [Fact]
-    public void A_path_that_is_refused_shows_why_as_text_and_stays_in_the_box()
-    {
-        WithCommands();
-        _commands.Answer = new CommandOutcome(false, Samples.Markup);
-        var page = Render<RunsPage>();
-        page.Find("#add-repository").Change(OtherPath);
-
-        page.Find(".repositories form").Submit();
-
-        Assert.Equal(Samples.Markup, page.Find(".repositories .banner.failed").TextContent);
-        Assert.Empty(page.FindAll("script"));
-        Assert.Equal(OtherPath, page.Find("#add-repository").GetAttribute("value"));
-    }
-
-    [Fact]
-    public void Removing_a_repository_sends_its_key()
-    {
-        Two();
-        WithCommands();
-        var page = Render<RunsPage>();
-
-        page.FindAll(".repository-list button")[1].Click();
-
-        Assert.Equal([Other], _commands.Removed);
-        Assert.Empty(_commands.Added);
-    }
-
-    [Fact]
-    public void A_second_press_while_the_list_is_being_changed_sends_nothing()
-    {
-        Two();
-        WithCommands();
-        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
-        var page = Render<RunsPage>();
-
-        page.FindAll(".repository-list button")[1].Click();
-        page.FindAll(".repository-list button")[0].Click();
-        page.Find(".repositories form").Submit();
-
-        Assert.Equal([Other], _commands.Removed);
-        Assert.Empty(_commands.Added);
-        Assert.All(page.FindAll(".repositories button"), b => Assert.True(b.HasAttribute("disabled")));
     }
 
     [Fact]
     public void The_gate_of_a_step_reaches_its_repository()
     {
         WithCommands();
-        var run = In(Other, Samples.AtGate());
-        var detail = Render<StepDetail>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.RunId, run.RunId).Add(p => p.Step, run.FindStep("approve")!));
+        var task = In(Other, Samples.AtGate());
+        var detail = Render<StepDetail>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, task.TaskId).Add(p => p.Step, task.FindStep("approve")!));
 
         detail.FindAll("button").Single(b => b.TextContent == "Approve").Click();
 
         Assert.Equal(Other, _commands.Decided.Single().Repository);
+    }
+}
+
+public class RepositoryPageTests : BunitContext
+{
+    private const string Other = "other";
+    private const string OtherPath = @"D:\code\other";
+
+    private readonly FakeFeed _feed = new() { Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath)] };
+    private readonly FakeCommands _commands = new();
+
+    public RepositoryPageTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private NavigationManager Navigation => Services.GetRequiredService<NavigationManager>();
+
+    private void WithCommands() => Services.AddSingleton<ITaskCommands>(_commands);
+
+    private IRenderedComponent<RepositoryPage> Open(string repository = Other) =>
+        Render<RepositoryPage>(parameters => parameters.Add(p => p.Repository, repository));
+
+    private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
+
+    private static AngleSharp.Dom.IElement Remove(IRenderedComponent<RepositoryPage> page) => page.Find("details.more button.danger");
+
+    [Fact]
+    public void It_is_headed_by_the_repositorys_name_with_its_folder_and_removal_put_away_under_more()
+    {
+        WithCommands();
+
+        var page = Open();
+
+        Assert.Equal(Other, page.Find("h1").TextContent);
+        Assert.Equal(OtherPath, page.Find("details.more .repository").TextContent);
+        Assert.Equal("Remove from salon", Remove(page).TextContent);
+        Assert.Contains("Nothing in the repository is touched.", page.Find("details.more").TextContent);
+        Assert.False(page.Find("details.more").HasAttribute("open"));
+        Assert.Equal("About this repository", page.Find("details.more summary").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_host_that_offers_no_commands_gets_the_folder_and_no_buttons()
+    {
+        var page = Open();
+
+        Assert.Equal(OtherPath, page.Find("details.more .repository").TextContent);
+        Assert.Empty(page.FindAll("button"));
+    }
+
+    [Fact]
+    public void It_lists_the_repositorys_own_tasks_and_no_others_without_naming_the_repository_on_each()
+    {
+        _feed.With(Samples.AtGate("same", "In demo"), In(Other, Samples.AtGate("same", "In other")), In(Other, Samples.Running()));
+
+        var page = Open();
+
+        Assert.Equal(["r/other/tasks/same", "r/other/tasks/20261125-0930-reviewed"], page.FindAll(".task-list a").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["In other", "Fix the importer"], page.FindAll(".task-list .what").Select(w => w.TextContent));
+        Assert.Empty(page.FindAll(".task-list .where"));
+        Assert.DoesNotContain("In demo", page.Markup);
+    }
+
+    [Fact]
+    public void Only_the_repositorys_own_tasks_are_waiting_on_you_there()
+    {
+        _feed.With(Samples.AtGate("first", "In demo"), Samples.Escalated(), In(Other, Samples.AtGate("second", "In other")), In(Other, Samples.Running()));
+
+        var page = Open();
+
+        Assert.Equal("Waiting on you 1", page.Find("#inbox-heading").TextContent);
+        Assert.Equal(["r/other/tasks/second"], page.FindAll(".inbox-item a").Select(a => a.GetAttribute("href")));
+    }
+
+    [Fact]
+    public void A_repository_with_no_tasks_says_so()
+    {
+        _feed.With(Samples.AtGate());
+
+        var page = Open();
+
+        Assert.Equal("No tasks in other yet.", page.Find(".empty p").TextContent);
+        Assert.Empty(page.FindAll(".task-list"));
+        Assert.Empty(page.FindAll(".inbox"));
+        Assert.Empty(Open(FakeFeed.Demo).FindAll(".empty"));
+    }
+
+    [Fact]
+    public void New_task_starts_the_task_in_this_repository_without_asking_which()
+    {
+        WithCommands();
+        var page = Open();
+
+        page.Find("button.new-task").Click();
+
+        Assert.Equal("New task in other", page.Find("#start-heading").TextContent);
+        Assert.Empty(page.FindAll("#start-repository"));
+        Assert.Equal(["direct", "only-in-other"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
+
+        page.Find("#start-description").Change("Do it here");
+        page.Find("form.start").Submit();
+
+        Assert.Equal([(Other, "Do it here", "direct", null)], _commands.Started);
+        Assert.EndsWith("/r/other/tasks/20261125-1000-light", Navigation.Uri);
+    }
+
+    [Fact]
+    public void A_missing_repository_says_its_folder_has_gone_and_can_be_removed_but_not_given_a_task()
+    {
+        _feed.Repositories = [new(Other, OtherPath, Missing: true)];
+        _feed.With(In(Other, Samples.AtGate()));
+        WithCommands();
+
+        var page = Open();
+
+        Assert.Equal($"The folder {OtherPath} is not there, or is no longer a git repository.", page.Find("p.banner.failed").TextContent);
+        Assert.Empty(page.FindAll(".new-task"));
+        Assert.Empty(page.FindAll(".task-list"));
+        Assert.NotNull(Remove(page));
+    }
+
+    [Theory]
+    [InlineData("nowhere")]
+    [InlineData("Other")]
+    [InlineData(Samples.Markup)]
+    public void An_unknown_key_says_the_repository_is_not_found_and_links_back(string key)
+    {
+        WithCommands();
+
+        var page = Open(key);
+
+        Assert.Equal("Repository not found", page.Find("h1").TextContent);
+        Assert.Equal(key, page.Find("p code").TextContent);
+        Assert.Equal("", page.Find("p a").GetAttribute("href"));
+        Assert.Empty(page.FindAll("button"));
+        Assert.Empty(page.FindAll("script"));
+    }
+
+    [Fact]
+    public async Task A_repository_added_while_its_page_is_open_shows_and_a_disposed_page_stops_listening()
+    {
+        _feed.Repositories = [];
+        var page = Open();
+        Assert.Equal("Repository not found", page.Find("h1").TextContent);
+        Assert.Equal(1, _feed.Listeners);
+
+        _feed.Repositories = [new(Other, OtherPath)];
+        _feed.Publish(In(Other, Samples.Running()));
+
+        page.WaitForAssertion(() => Assert.Equal(Other, page.Find("h1").TextContent));
+        Assert.Single(page.FindAll(".task-list li"));
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+
+    [Fact]
+    public void Removing_sends_the_repositorys_key_once_and_goes_to_all_tasks()
+    {
+        WithCommands();
+        Navigation.NavigateTo("r/other");
+        var page = Open();
+
+        Remove(page).Click();
+
+        Assert.Equal([Other], _commands.Removed);
+        Assert.Empty(_commands.Added);
+        Assert.Equal(Navigation.BaseUri, Navigation.Uri);
+    }
+
+    [Fact]
+    public void A_removal_that_is_refused_says_why_as_text_and_stays_on_the_page()
+    {
+        WithCommands();
+        _commands.Answer = new CommandOutcome(false, Samples.Markup);
+        Navigation.NavigateTo("r/other");
+        var page = Open();
+
+        Remove(page).Click();
+
+        Assert.Equal(Samples.Markup, page.Find("div.banner.failed").TextContent);
+        Assert.Empty(page.FindAll("script"));
+        Assert.EndsWith("/r/other", Navigation.Uri);
+        Assert.False(Remove(page).HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_second_press_while_a_removal_is_under_way_sends_nothing()
+    {
+        WithCommands();
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        Navigation.NavigateTo("r/other");
+        var page = Open();
+
+        Remove(page).Click();
+        Remove(page).Click();
+
+        Assert.Equal([Other], _commands.Removed);
+        Assert.True(Remove(page).HasAttribute("disabled"));
+        Assert.EndsWith("/r/other", Navigation.Uri);
+
+        _commands.Pending.SetResult(_commands.Answer);
+
+        page.WaitForAssertion(() => Assert.Equal(Navigation.BaseUri, Navigation.Uri));
     }
 }

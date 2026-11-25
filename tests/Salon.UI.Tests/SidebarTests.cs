@@ -1,0 +1,262 @@
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Components;
+using Salon.UI.Layout;
+
+namespace Salon.UI.Tests;
+
+public class SidebarTests : BunitContext
+{
+    private const string Other = "other";
+    private const string OtherPath = @"D:\code\other";
+
+    private readonly FakeFeed _feed = new() { Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath)] };
+
+    public SidebarTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
+
+    private static AngleSharp.Dom.IElement All(IRenderedComponent<Sidebar> side) => side.Find(".side-nav > a.side-link");
+
+    private static IReadOnlyList<AngleSharp.Dom.IElement> Links(IRenderedComponent<Sidebar> side) => side.FindAll(".side-list a.side-link");
+
+    /// <summary>The count beside each repository, empty where there is none.</summary>
+    private static string[] Counts(IRenderedComponent<Sidebar> side) => [.. Links(side).Select(l => l.QuerySelector(".count")?.TextContent ?? "")];
+
+    [Fact]
+    public void It_links_to_all_tasks_and_to_each_repository_in_the_order_of_the_list()
+    {
+        var side = Render<Sidebar>();
+
+        Assert.Equal("", All(side).GetAttribute("href"));
+        Assert.Equal("All tasks", All(side).QuerySelector(".name")!.TextContent);
+        Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
+        Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
+        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("title")));
+        Assert.All(Links(side), l => Assert.NotNull(l.QuerySelector(".repo-icon")));
+        Assert.Equal("Repositories", side.Find("aside.side").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_count_is_shown_only_where_tasks_wait_on_you()
+    {
+        _feed.With(Samples.AtGate(), Samples.Escalated(), Samples.OverBudget(), Samples.Running(), Samples.Approved(), Samples.Rejected(), In(Other, Samples.Running()), In(Other, Samples.Approved()));
+
+        var side = Render<Sidebar>();
+
+        Assert.Equal(["3", ""], Counts(side));
+        Assert.Equal("3", All(side).QuerySelector(".count")!.TextContent);
+        Assert.Equal("Waiting on you", All(side).QuerySelector(".count")!.GetAttribute("title"));
+    }
+
+    [Fact]
+    public void With_nothing_waiting_on_you_there_is_no_count_at_all()
+    {
+        _feed.With(Samples.Running(), In(Other, Samples.Approved()));
+
+        var side = Render<Sidebar>();
+
+        Assert.Empty(side.FindAll(".count"));
+    }
+
+    [Fact]
+    public void All_tasks_counts_what_waits_in_every_repository()
+    {
+        _feed.With(Samples.AtGate(), In(Other, Samples.AtGate()), In(Other, Samples.Escalated()));
+
+        var side = Render<Sidebar>();
+
+        Assert.Equal(["1", "2"], Counts(side));
+        Assert.Equal("3", All(side).QuerySelector(".count")!.TextContent);
+    }
+
+    [Fact]
+    public void A_missing_repository_says_so_in_place_of_a_count()
+    {
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, OtherPath, Missing: true)];
+        _feed.With(In(Other, Samples.AtGate()));
+
+        var side = Render<Sidebar>();
+
+        Assert.Equal(["", "missing"], Links(side).Select(l => l.QuerySelector(".problem")?.TextContent ?? ""));
+        Assert.Equal(["", ""], Counts(side));
+    }
+
+    [Fact]
+    public async Task It_follows_the_feed_and_a_disposed_one_stops_listening()
+    {
+        var side = Render<Sidebar>();
+        Assert.Equal(1, _feed.Listeners);
+
+        _feed.Repositories = [new(Other, OtherPath), new("third", @"D:\code\third")];
+        _feed.Publish(In("third", Samples.AtGate()));
+
+        side.WaitForAssertion(() => Assert.Equal(["r/other", "r/third"], Links(side).Select(l => l.GetAttribute("href"))));
+        Assert.Equal(["", "1"], Counts(side));
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+
+    [Fact]
+    public void It_folds_to_a_strip_of_icons_and_opens_again()
+    {
+        Services.AddSingleton<ITaskCommands>(new FakeCommands());
+        Services.AddSingleton<IFolders>(new FakeFolders());
+        _feed.With(Samples.AtGate());
+        var side = Render<Sidebar>();
+        Assert.False(side.Find("aside.side").ClassList.Contains("collapsed"));
+        Assert.Equal(("true", "Hide the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("title")));
+        Assert.Equal("+ Add repository", side.Find("button.side-add").TextContent);
+
+        side.Find(".side-toggle").Click();
+
+        Assert.True(side.Find("aside.side").ClassList.Contains("collapsed"));
+        Assert.Equal(("false", "Show the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("title")));
+        Assert.Equal("+", side.Find("button.side-add").TextContent);
+        Assert.Equal(["demo", "other"], Links(side).Select(l => l.GetAttribute("title")));
+        Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
+        Assert.Equal(2, side.FindAll(".side-list .repo-icon").Count);
+        Assert.Equal(["1", ""], Counts(side));
+
+        side.Find(".side-toggle").Click();
+
+        Assert.False(side.Find("aside.side").ClassList.Contains("collapsed"));
+        Assert.Equal("+ Add repository", side.Find("button.side-add").TextContent);
+        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("title")));
+    }
+
+    [Theory]
+    [InlineData("", new[] { true, false, false })]
+    [InlineData("r/demo", new[] { false, true, false })]
+    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, true })]
+    [InlineData("r/demonstration", new[] { false, false, false })]
+    public void The_link_to_the_place_being_shown_is_marked(string address, bool[] marked)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(address);
+
+        var side = Render<Sidebar>();
+
+        Assert.Equal(marked, side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active")));
+    }
+
+    [Fact]
+    public void The_mark_follows_the_address()
+    {
+        var side = Render<Sidebar>();
+        Assert.True(All(side).ClassList.Contains("active"));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("r/other");
+
+        side.WaitForAssertion(() => Assert.Equal([false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_host_without_both_commands_and_folders_gets_no_way_to_add_a_repository(bool commands, bool folders)
+    {
+        if (commands)
+        {
+            Services.AddSingleton<ITaskCommands>(new FakeCommands());
+        }
+
+        if (folders)
+        {
+            Services.AddSingleton<IFolders>(new FakeFolders());
+        }
+
+        Assert.Single(Render<Sidebar>().FindAll("button"));
+    }
+
+    [Fact]
+    public void Add_repository_opens_the_folder_dialog()
+    {
+        var folders = new FakeFolders();
+        Services.AddSingleton<ITaskCommands>(new FakeCommands());
+        Services.AddSingleton<IFolders>(folders);
+        var side = Render<Sidebar>();
+
+        side.Find("button.side-add").Click();
+
+        side.WaitForAssertion(() => Assert.Equal(FakeFolders.Home, side.Find("[role=dialog] input.path").GetAttribute("value")));
+        Assert.Equal([null], folders.Asked);
+    }
+}
+
+public class RepositoryBadgeTests : BunitContext
+{
+    private IRenderedComponent<RepositoryBadge> Badge(string key, string? icon = null) =>
+        Render<RepositoryBadge>(parameters => parameters.Add(p => p.Repository, new RepositoryView(key, @"C:\work\" + key, Icon: icon)));
+
+    [Theory]
+    [InlineData("demo", "D")]
+    [InlineData("Salon", "S")]
+    [InlineData("-9-lives", "9")]
+    [InlineData("_été", "É")]
+    [InlineData("--", "?")]
+    [InlineData("", "?")]
+    public void Without_a_picture_it_is_the_names_first_letter_or_digit(string key, string letter)
+    {
+        var badge = Badge(key).Find("span.repo-icon");
+
+        Assert.Equal(letter, badge.TextContent);
+        Assert.Equal("true", badge.GetAttribute("aria-hidden"));
+    }
+
+    [Fact]
+    public void Its_colour_comes_from_the_name_and_is_the_same_each_time()
+    {
+        string Style(string key) => Badge(key).Find("span.repo-icon").GetAttribute("style")!;
+
+        Assert.Equal("background: hsl(338 42% 42%)", Style("demo"));
+        Assert.Equal(Style("demo"), Style("demo"));
+        Assert.Equal("background: hsl(73 42% 42%)", Style("other"));
+        Assert.Matches(@"^background: hsl\(\d{1,3} 42% 42%\)$", Style(new string('z', 400)));
+    }
+
+    [Fact]
+    public void A_repository_with_its_own_picture_shows_that_and_no_letter()
+    {
+        const string icon = "data:image/svg+xml;base64,PHN2Zy8+";
+
+        var badge = Badge("demo", icon);
+
+        Assert.Equal(icon, badge.Find("img.repo-icon").GetAttribute("src"));
+        Assert.Equal("", badge.Find("img.repo-icon").GetAttribute("alt"));
+        Assert.Empty(badge.FindAll("span"));
+    }
+}
+
+public class LayoutTests : BunitContext
+{
+    private readonly FakeFeed _feed = new();
+
+    public LayoutTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    [Fact]
+    public async Task Every_page_has_the_name_of_the_program_the_sidebar_and_its_own_content()
+    {
+        var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "the page"))));
+
+        Assert.Equal(("salon", ""), (layout.Find("header a.brand").TextContent, layout.Find("header a.brand").GetAttribute("href")));
+        Assert.Equal(["r/demo"], layout.FindAll(".frame > aside.side .side-list a").Select(a => a.GetAttribute("href")));
+        Assert.Equal("the page", layout.Find(".frame > main").TextContent.Trim());
+        Assert.Empty(layout.FindAll(".banner"));
+        Assert.DoesNotContain("read-only", layout.Markup);
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+}

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Salon.Core;
 
-public enum RunOutcome
+public enum TaskOutcome
 {
     Running,
     AwaitingGate,
@@ -13,7 +13,7 @@ public enum RunOutcome
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-[JsonDerivedType(typeof(RunStarted), "runStarted")]
+[JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
@@ -30,38 +30,38 @@ public enum RunOutcome
 [JsonDerivedType(typeof(GateOpened), "gateOpened")]
 [JsonDerivedType(typeof(GateDecided), "gateDecided")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
-[JsonDerivedType(typeof(RunFinished), "runFinished")]
+[JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
-public abstract record RunEvent
+public abstract record TaskEvent
 {
     public long Seq { get; init; }
     public DateTimeOffset At { get; init; }
 }
 
-public sealed record RunStarted : RunEvent
+public sealed record TaskStarted : TaskEvent
 {
-    public required string RunId { get; init; }
+    public required string TaskId { get; init; }
     public required string WorkflowId { get; init; }
     public required string BaseCommit { get; init; }
-    public required string RunBranch { get; init; }
-    public string Task { get; init; } = "";
+    public required string TaskBranch { get; init; }
+    public string Description { get; init; } = "";
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
 }
 
-public sealed record StepStarted : RunEvent
+public sealed record StepStarted : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
 
-    /// <summary>The run branch head when the attempt began. A resumed attempt rewinds to it.</summary>
+    /// <summary>The task branch head when the attempt began. A resumed attempt rewinds to it.</summary>
     public required string BaseCommit { get; init; }
 
     public string? Model { get; init; }
 }
 
-public sealed record AgentOutput : RunEvent
+public sealed record AgentOutput : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -69,14 +69,14 @@ public sealed record AgentOutput : RunEvent
     public required string Text { get; init; }
 }
 
-public sealed record FileChanged : RunEvent
+public sealed record FileChanged : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required string Path { get; init; }
 }
 
-public sealed record UsageReported : RunEvent
+public sealed record UsageReported : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -88,7 +88,7 @@ public sealed record UsageReported : RunEvent
 }
 
 /// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>
-public sealed record ToolCallStarted : RunEvent
+public sealed record ToolCallStarted : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -96,7 +96,7 @@ public sealed record ToolCallStarted : RunEvent
     public IReadOnlyList<string> Select { get; init; } = [];
 }
 
-public sealed record ToolCallFinished : RunEvent
+public sealed record ToolCallFinished : TaskEvent
 {
     public const string Completed = "completed";
     public const string TimedOut = "timedOut";
@@ -120,7 +120,7 @@ public sealed record ToolCallFinished : RunEvent
 }
 
 /// <summary>A call salon would not carry out.</summary>
-public sealed record ToolCallRefused : RunEvent
+public sealed record ToolCallRefused : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -129,14 +129,14 @@ public sealed record ToolCallRefused : RunEvent
     public required string Reason { get; init; }
 }
 
-public sealed record ScopeViolation : RunEvent
+public sealed record ScopeViolation : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public IReadOnlyList<string> Paths { get; init; } = [];
 }
 
-public sealed record CheckResult : RunEvent
+public sealed record CheckResult : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -145,37 +145,37 @@ public sealed record CheckResult : RunEvent
     public string Output { get; init; } = "";
 }
 
-public sealed record StepFinished : RunEvent
+public sealed record StepFinished : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required bool Succeeded { get; init; }
 
-    /// <summary>Set when the step's changes were committed to the run branch.</summary>
+    /// <summary>Set when the step's changes were committed to the task branch.</summary>
     public string? Commit { get; init; }
 
     public string Result { get; init; } = "";
 }
 
-public sealed record LoopIteration : RunEvent
+public sealed record LoopIteration : TaskEvent
 {
     public required string From { get; init; }
     public required string BackTo { get; init; }
     public required int Count { get; init; }
 }
 
-public sealed record Escalated : RunEvent
+public sealed record Escalated : TaskEvent
 {
     public required string StepId { get; init; }
     public required string Reason { get; init; }
 }
 
-public sealed record GateOpened : RunEvent
+public sealed record GateOpened : TaskEvent
 {
     public required string StepId { get; init; }
 }
 
-public sealed record GateDecided : RunEvent
+public sealed record GateDecided : TaskEvent
 {
     public required string StepId { get; init; }
     public required bool Approved { get; init; }
@@ -183,31 +183,31 @@ public sealed record GateDecided : RunEvent
     public string Reason { get; init; } = "";
 }
 
-public sealed record BudgetExceeded : RunEvent
+public sealed record BudgetExceeded : TaskEvent
 {
     public required long Used { get; init; }
     public required long Budget { get; init; }
 }
 
-public sealed record RunFinished : RunEvent
+public sealed record TaskFinished : TaskEvent
 {
-    public required RunOutcome Outcome { get; init; }
+    public required TaskOutcome Outcome { get; init; }
 }
 
 /// <summary>The summary was written. Events from this one on are not part of it.</summary>
-public sealed record SummaryRecorded : RunEvent
+public sealed record SummaryRecorded : TaskEvent
 {
-    /// <summary>Set when the summary was committed to the run branch; null when it was left in the run folder.</summary>
+    /// <summary>Set when the summary was committed to the task branch; null when it was left in the task folder.</summary>
     public string? Commit { get; init; }
 }
 
-public sealed record OutcomeRecorded : RunEvent
+public sealed record OutcomeRecorded : TaskEvent
 {
-    /// <summary>Set when the outcome was committed to the run branch; null when it was left in the run folder.</summary>
+    /// <summary>Set when the outcome was committed to the task branch; null when it was left in the task folder.</summary>
     public string? Commit { get; init; }
 }
 
-public sealed record SessionCompressed : RunEvent
+public sealed record SessionCompressed : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }

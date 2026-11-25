@@ -29,8 +29,8 @@ public class ServeCommandTests
         }
     }
 
-    private static Task<RunResult> RunIn(TestRepo repo, string runId) =>
-        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions { RunId = runId });
+    private static Task<TaskResult> RunIn(TestRepo repo, string taskId) =>
+        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId });
 
     [Fact]
     public async Task Serve_starts_outside_any_repository_with_nothing_listed()
@@ -45,9 +45,10 @@ public class ServeCommandTests
             var html = await http.GetStringAsync(address);
 
             Assert.Equal(["repositories 0"], before);
-            Assert.Contains("No repository is listed yet.", html);
-            Assert.Contains("id=\"add-repository\"", html);
-            Assert.DoesNotContain("id=\"start-task\"", html);
+            Assert.Contains("Salon works on git repositories. Add one to begin.", html);
+            Assert.Contains("class=\"primary\">Add repository</button>", html);
+            Assert.Contains("class=\"side-add\">&#x2B; Add repository</button>", html);
+            Assert.DoesNotContain("New task", html);
         }
         finally
         {
@@ -61,7 +62,7 @@ public class ServeCommandTests
         using var home = new TestHome();
         Directory.CreateDirectory(home.Path);
 
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldRun.Cli, "serve", "--port", "0");
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldTask.Cli, "serve", "--port", "0");
 
         Assert.Equal(Program.SetupFailed, exitCode);
         Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
@@ -69,7 +70,7 @@ public class ServeCommandTests
     }
 
     [Fact]
-    public async Task Serve_shows_the_runs_of_every_listed_repository_whichever_folder_it_starts_in()
+    public async Task Serve_shows_the_tasks_of_every_listed_repository_whichever_folder_it_starts_in()
     {
         using var one = new TestRepo();
         using var two = new TestRepo();
@@ -85,9 +86,9 @@ public class ServeCommandTests
             var html = await http.GetStringAsync(address);
 
             Assert.Equal(["repositories 2"], before);
-            Assert.Contains($"href=\"r/{one.Key()}/runs/in-one\"", html);
-            Assert.Contains($"href=\"r/{two.Key()}/runs/in-two\"", html);
-            Assert.Contains("<title>in-one · salon</title>", await http.GetStringAsync($"{address}/r/{one.Key()}/runs/in-one"));
+            Assert.Contains($"href=\"r/{one.Key()}/tasks/in-one\"", html);
+            Assert.Contains($"href=\"r/{two.Key()}/tasks/in-two\"", html);
+            Assert.Contains("<title>in-one · salon</title>", await http.GetStringAsync($"{address}/r/{one.Key()}/tasks/in-one"));
             var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
             Assert.Contains("--passed:", await http.GetStringAsync($"{address}/{stylesheet}"));
         }
@@ -110,11 +111,11 @@ public class ServeCommandTests
             using var http = new HttpClient();
             Assert.DoesNotContain("added-later", await http.GetStringAsync(address));
 
-            Assert.Equal(0, Commands.Run("dotnet", repo.Root, [home.Setting], HeldRun.Cli, "repos", "add").ExitCode);
-            HeldRun.WaitFor(() => http.GetStringAsync(address).Result.Contains($"href=\"r/{repo.Key()}/runs/added-later\""), "the added repository's run to show");
+            Assert.Equal(0, Commands.Run("dotnet", repo.Root, [home.Setting], HeldTask.Cli, "repos", "add").ExitCode);
+            HeldTask.WaitFor(() => http.GetStringAsync(address).Result.Contains($"href=\"r/{repo.Key()}/tasks/added-later\""), "the added repository's task to show");
 
-            Assert.Equal(0, Commands.Run("dotnet", home.Path, [home.Setting], HeldRun.Cli, "repos", "remove", repo.Key()).ExitCode);
-            HeldRun.WaitFor(() => !http.GetStringAsync(address).Result.Contains("added-later"), "the removed repository to go");
+            Assert.Equal(0, Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "repos", "remove", repo.Key()).ExitCode);
+            HeldTask.WaitFor(() => !http.GetStringAsync(address).Result.Contains("added-later"), "the removed repository to go");
         }
         finally
         {
@@ -340,7 +341,7 @@ public class ServeCommandTests
         using var home = new TestHome();
         Directory.CreateDirectory(home.Path);
 
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], [HeldRun.Cli, .. arguments]);
+        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], [HeldTask.Cli, .. arguments]);
 
         Assert.Equal(Program.Invalid, exitCode);
         Assert.Contains("salon serve [--port <number>]", output);

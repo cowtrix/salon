@@ -35,9 +35,9 @@ public class ProviderConfigTests
     [Theory]
     [InlineData("provider")]
     [InlineData("budget")]
-    [InlineData("task")]
-    [InlineData("task-file")]
-    [InlineData("run-id")]
+    [InlineData("description")]
+    [InlineData("description-file")]
+    [InlineData("task-id")]
     public void An_option_salon_sets_itself_is_refused(string name)
     {
         var refused = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(With("fake", (name, "x"))));

@@ -8,14 +8,14 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
-/// <summary>A run driven by a real process and held in its test check until it is let go.</summary>
-internal sealed class HeldRun : IDisposable
+/// <summary>A task driven by a real process and held in its test check until it is let go.</summary>
+internal sealed class HeldTask : IDisposable
 {
     public const string Id = "held";
 
     private readonly string _gate = Path.Combine(Path.GetTempPath(), "salon-tests", "gate-" + Guid.NewGuid().ToString("N")[..12]);
 
-    public HeldRun()
+    public HeldTask()
     {
         var stub = Path.Combine(Commands.BuildOutput("tests", "StubSalon"), "stub-salon.dll");
         Repo = new TestRepo(DefaultConfig with
@@ -24,8 +24,8 @@ internal sealed class HeldRun : IDisposable
         });
         Script = Path.Combine(Repo.Root, ".git", "fake-script.json");
         File.WriteAllText(Script, Script(Passing).ToJson());
-        Driver = Start("run", "direct", "--provider", "fake", "--script", Script, "--run-id", Id);
-        WaitFor(() => File.Exists(_gate + ".waiting"), "the run to reach its test check");
+        Driver = Start("task", "direct", "--provider", "fake", "--script", Script, "--task-id", Id);
+        WaitFor(() => File.Exists(_gate + ".waiting"), "the task to reach its test check");
     }
 
     public TestRepo Repo { get; }
@@ -34,7 +34,7 @@ internal sealed class HeldRun : IDisposable
 
     public Process Driver { get; }
 
-    public string Folder => Path.Combine(Repo.RunsDirectory, Id);
+    public string Folder => Path.Combine(Repo.TasksDirectory, Id);
 
     public int WaiterId => int.Parse(File.ReadAllText(_gate + ".waiting"));
 
@@ -105,47 +105,47 @@ internal sealed class HeldRun : IDisposable
     }
 }
 
-public class RunLockTests
+public class TaskLockTests
 {
     [Fact]
-    public async Task The_monitor_shows_whether_a_run_in_progress_has_a_driver()
+    public async Task The_monitor_shows_whether_a_task_in_progress_has_a_driver()
     {
-        using var held = new HeldRun();
+        using var held = new HeldTask();
         await using var app = HostApp.Build(held.Repo.Root, port: 0);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
-        var driven = await http.GetStringAsync($"r/{held.Repo.Key()}/runs/{HeldRun.Id}");
+        var driven = await http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}");
         held.Driver.Kill();
         held.Driver.WaitForExit();
         string? abandoned = null;
-        HeldRun.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/runs/{HeldRun.Id}").Result).Contains("No process is driving this run."), "the page to notice the driver has gone");
+        HeldTask.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}").Result).Contains("Nothing is working on this task."), "the page to notice the driver has gone");
 
         Assert.Contains($"Being driven by process {held.Driver.Id}.", driven);
-        Assert.DoesNotContain("No process is driving", driven);
+        Assert.DoesNotContain("Nothing is working on", driven);
         Assert.DoesNotContain("Being driven", abandoned);
     }
 
     [Theory]
-    [InlineData("resume", HeldRun.Id)]
-    [InlineData("decide", HeldRun.Id, "approve")]
-    [InlineData("decide", HeldRun.Id, "reject", "--reason", "no")]
+    [InlineData("resume", HeldTask.Id)]
+    [InlineData("decide", HeldTask.Id, "approve")]
+    [InlineData("decide", HeldTask.Id, "reject", "--reason", "no")]
     public void A_second_driver_is_refused_with_the_holder_named_and_changes_nothing(params string[] command)
     {
-        using var held = new HeldRun();
-        var before = held.Repo.Events(HeldRun.Id).Count;
+        using var held = new HeldTask();
+        var before = held.Repo.Events(HeldTask.Id).Count;
 
         var (exitCode, output) = held.Salon(command);
 
         Assert.Equal(4, exitCode);
-        Assert.Contains($"Run 'held' is being driven by process {held.Driver.Id} since ", output);
-        Assert.Equal(before, held.Repo.Events(HeldRun.Id).Count);
-        Assert.True(HeldRun.IsRunning(held.Driver.Id));
+        Assert.Contains($"Task 'held' is being driven by process {held.Driver.Id} since ", output);
+        Assert.Equal(before, held.Repo.Events(HeldTask.Id).Count);
+        Assert.True(HeldTask.IsRunning(held.Driver.Id));
 
         held.LetGo();
         held.Driver.WaitForExit();
         Assert.Equal(0, held.Driver.ExitCode);
-        Assert.Contains("run held: AwaitingGate", held.Driver.StandardOutput.ReadToEnd());
+        Assert.Contains("task held: AwaitingGate", held.Driver.StandardOutput.ReadToEnd());
     }
 
     [Theory]
@@ -155,83 +155,83 @@ public class RunLockTests
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Templates.Load("direct"), new RunOptions { RunId = "r" });
-        var folder = Path.Combine(repo.RunsDirectory, "r");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r" });
+        var folder = Path.Combine(repo.TasksDirectory, "r");
 
         // A log that cannot be read is what a driver would complain of, had it read before being refused.
-        using (RunLock.Take(folder, "r"))
+        using (TaskLock.Take(folder, "r"))
         {
             File.WriteAllText(Path.Combine(folder, "events.jsonl"), "");
 
             var refused = await Assert.ThrowsAsync<SalonSetupException>(() => decide ? driver.DecideAsync("r", approve: true) : driver.ResumeAsync("r"));
 
-            Assert.Equal(SetupError.RunBusy, refused.Error);
+            Assert.Equal(SetupError.TaskBusy, refused.Error);
             Assert.Contains($"process {Environment.ProcessId}", refused.Message);
         }
     }
 
     [Fact]
-    public void A_second_start_of_the_same_run_is_refused_and_changes_nothing()
+    public void A_second_start_of_the_same_task_is_refused_and_changes_nothing()
     {
-        using var held = new HeldRun();
-        var before = held.Repo.Events(HeldRun.Id).Count;
+        using var held = new HeldTask();
+        var before = held.Repo.Events(HeldTask.Id).Count;
 
-        var (exitCode, output) = held.Salon("run", "direct", "--provider", "fake", "--script", held.Script, "--run-id", HeldRun.Id);
+        var (exitCode, output) = held.Salon("task", "direct", "--provider", "fake", "--script", held.Script, "--task-id", HeldTask.Id);
 
         Assert.Equal(4, exitCode);
-        Assert.Contains("Run 'held' already exists", output);
-        Assert.Equal(before, held.Repo.Events(HeldRun.Id).Count);
+        Assert.Contains("Task 'held' already exists", output);
+        Assert.Equal(before, held.Repo.Events(HeldTask.Id).Count);
         Assert.Equal(["salon/held"], held.Repo.SalonBranches());
     }
 
     [Fact]
     public void The_holder_is_written_down_while_it_drives_and_not_after()
     {
-        using var held = new HeldRun();
+        using var held = new HeldTask();
 
-        Assert.Equal(held.Driver.Id, RunLock.Driver(held.Folder)?.ProcessId);
+        Assert.Equal(held.Driver.Id, TaskLock.Driver(held.Folder)?.ProcessId);
 
         held.LetGo();
         held.Driver.WaitForExit();
 
-        Assert.Null(RunLock.Driver(held.Folder));
-        Assert.False(File.Exists(Path.Combine(held.Folder, RunLock.OwnerFile)));
-        Assert.Equal(0, held.Salon("decide", HeldRun.Id, "approve").ExitCode);
+        Assert.Null(TaskLock.Driver(held.Folder));
+        Assert.False(File.Exists(Path.Combine(held.Folder, TaskLock.OwnerFile)));
+        Assert.Equal(0, held.Salon("decide", HeldTask.Id, "approve").ExitCode);
     }
 
     [Fact]
-    public void A_run_that_fails_to_start_leaves_no_folder_and_no_lock()
+    public void A_task_that_fails_to_start_leaves_no_folder_and_no_lock()
     {
         using var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, Script(Passing).ToJson());
         repo.Git("branch", "salon/taken");
 
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldRun.Cli, "run", "direct", "--provider", "fake", "--script", script, "--run-id", "taken");
+        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "taken");
 
         Assert.Equal(4, exitCode);
-        Assert.False(Directory.Exists(Path.Combine(repo.RunsDirectory, "taken")), output);
+        Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "taken")), output);
     }
 
     [Fact]
-    public void A_folder_that_holds_someones_notes_is_not_taken_for_a_run_and_gets_no_lock()
+    public void A_folder_that_holds_someones_notes_is_not_taken_for_a_task_and_gets_no_lock()
     {
         using var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, Script(Passing).ToJson());
-        repo.Write("docs/salon/runs/notes/summary.md", "written by hand\n");
+        repo.Write("docs/salon/tasks/notes/summary.md", "written by hand\n");
 
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldRun.Cli, "run", "direct", "--provider", "fake", "--script", script, "--run-id", "notes");
+        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "notes");
 
         Assert.Equal(4, exitCode);
-        Assert.Contains("Run 'notes' already exists", output);
-        Assert.Equal(["summary.md"], Directory.GetFileSystemEntries(Path.Combine(repo.RunsDirectory, "notes")).Select(Path.GetFileName));
+        Assert.Contains("Task 'notes' already exists", output);
+        Assert.Equal(["summary.md"], Directory.GetFileSystemEntries(Path.Combine(repo.TasksDirectory, "notes")).Select(Path.GetFileName));
     }
 
     [Fact]
     public void A_killed_driver_takes_its_check_with_it_and_does_not_block_the_next()
     {
-        using var held = new HeldRun();
+        using var held = new HeldTask();
         var waiter = held.WaiterId;
 
         held.Driver.Kill();
@@ -239,16 +239,16 @@ public class RunLockTests
 
         if (OperatingSystem.IsWindows())
         {
-            HeldRun.WaitFor(() => !HeldRun.IsRunning(waiter), "the killed driver's check to end");
+            HeldTask.WaitFor(() => !HeldTask.IsRunning(waiter), "the killed driver's check to end");
         }
 
-        Assert.True(File.Exists(Path.Combine(held.Folder, RunLock.OwnerFile)));
-        Assert.Null(RunLock.Driver(held.Folder));
+        Assert.True(File.Exists(Path.Combine(held.Folder, TaskLock.OwnerFile)));
+        Assert.Null(TaskLock.Driver(held.Folder));
 
         held.LetGo();
-        var (exitCode, output) = held.Salon("resume", HeldRun.Id);
+        var (exitCode, output) = held.Salon("resume", HeldTask.Id);
 
         Assert.True(exitCode == 0, output);
-        Assert.Contains("run held: AwaitingGate", output);
+        Assert.Contains("task held: AwaitingGate", output);
     }
 }

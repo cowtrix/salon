@@ -14,7 +14,7 @@ Code only, reached through a provider adapter.
 docs/salon/design.md     the design: decisions, proposals, open points. Read before designing anything.
 docs/salon/plans/        active plans, <feature>_plan.md
 docs/salon/plans/done/   finished plans
-docs/salon/runs/         one folder per run; only summary.md is committed
+docs/salon/tasks/        one folder per task; only summary.md is committed
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
 ```
@@ -41,13 +41,13 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 ```
 
 - Salon is an orchestrator for the machine, not for a project. `salon serve` starts in any
-  folder and shows the runs of every listed repository. Runs are started and gates decided
-  on its page; each run is still its own process in its own repository.
+  folder and shows the tasks of every listed repository. Tasks are started and gates decided
+  on its page; each task is still its own process in its own repository.
 - **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
   `salon serve` is refused and told the address of the first.
-- A repository is on the list only because someone added it. A run started with `salon run`
+- A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
-- A run's page is `/r/<key>/runs/<run-id>`. The key is given when the repository is added.
+- A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
 
@@ -64,9 +64,9 @@ salon version                                               the commit an instal
 - `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
   there by the first install and not replaced after; delete `bin` and install again to replace it.
 - Uncommitted changes are never installed.
-- **Salon's own runs use the installed build.** A run on this repository is started with
+- **Salon's own tasks use the installed build.** A task on this repository is started with
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
-- A run stays on the build that started it. `decide` and `resume` hand over to that build.
+- A task stays on the build that started it. `decide` and `resume` hand over to that build.
 
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
 
@@ -86,7 +86,7 @@ its own work, that process is followed by hand:
   means not done.
 - **Run the checks.** Build and test results come from running the commands. Never report a
   result that was not observed.
-- **Write a run summary** for each unit of work at `docs/salon/runs/<yyyymmdd-hhmm>-<slug>/summary.md`,
+- **Write a task summary** for each unit of work at `docs/salon/tasks/<yyyymmdd-hhmm>-<slug>/summary.md`,
   including a Friction section on where the process helped or got in the way.
 - **The human commits and merges.** Do not commit unless asked.
 - **Commit messages** are short (under 100 words), a plain functional description of what
@@ -98,5 +98,5 @@ its own work, that process is followed by hand:
 - `Salon.Core` does no I/O: no files, processes, network or clock reads.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
   reached only through `Salon.Providers.Abstractions`.
-- Agents never write `docs/salon/salon.json`, `workflows/`, `roles/`, or anything under `runs/`.
-  Only the driver writes under `runs/`.
+- Agents never write `docs/salon/salon.json`, `workflows/`, `roles/`, or anything under `tasks/`.
+  Only the driver writes under `tasks/`.

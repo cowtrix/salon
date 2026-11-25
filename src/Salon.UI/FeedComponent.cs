@@ -8,7 +8,7 @@ public abstract class FeedComponent : ComponentBase, IDisposable
     private bool _disposed;
 
     [Inject]
-    protected IRunFeed Feed { get; set; } = default!;
+    protected ITaskFeed Feed { get; set; } = default!;
 
     protected override void OnInitialized() => Feed.Changed += OnFeedChanged;
 

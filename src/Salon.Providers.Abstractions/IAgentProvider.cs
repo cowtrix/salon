@@ -41,7 +41,7 @@ public enum AgentStepKind
 
 public sealed record StepRequest
 {
-    public required string RunId { get; init; }
+    public required string TaskId { get; init; }
     public required string StepId { get; init; }
 
     /// <summary>Starts at 1. An attempt re-run after an interruption keeps its number.</summary>

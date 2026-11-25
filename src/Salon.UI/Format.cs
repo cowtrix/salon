@@ -7,10 +7,14 @@ internal static class Format
 {
     public const string NoValue = "–";
 
-    public static string Address(RunView run) => Address(run.Repository, run.RunId);
+    public static string Address(TaskView task) => Address(task.Repository, task.TaskId);
 
-    /// <summary>The address of a run's page, relative to the site's root.</summary>
-    public static string Address(string repository, string runId) => $"r/{repository}/runs/{runId}";
+    /// <summary>The address of a task's page, relative to the site's root.</summary>
+    public static string Address(string repository, string taskId) => $"r/{repository}/tasks/{taskId}";
+
+    public static string Address(RepositoryView repository) => $"r/{repository.Key}";
+
+    public static bool Waiting(TaskView task) => task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -59,25 +63,25 @@ internal static class Format
         return $"{text[..keep]}…";
     }
 
-    public static string Label(RunView run) => run.Outcome switch
+    public static string Label(TaskView task) => task.Outcome switch
     {
-        RunOutcome.Running => "Running",
-        RunOutcome.AwaitingGate => "Waiting on you",
-        RunOutcome.Approved => "Approved",
-        RunOutcome.Rejected => "Rejected",
-        RunOutcome.Escalated => "Escalated",
-        RunOutcome.BudgetExceeded => "Over budget",
-        _ => run.Outcome.ToString(),
+        TaskOutcome.Running => "Running",
+        TaskOutcome.AwaitingGate => "Waiting on you",
+        TaskOutcome.Approved => "Approved",
+        TaskOutcome.Rejected => "Rejected",
+        TaskOutcome.Escalated => "Escalated",
+        TaskOutcome.BudgetExceeded => "Over budget",
+        _ => task.Outcome.ToString(),
     };
 
-    public static string Css(RunView run) => run.Outcome switch
+    public static string Css(TaskView task) => task.Outcome switch
     {
-        RunOutcome.Running => "running",
-        RunOutcome.AwaitingGate => "awaiting",
-        RunOutcome.Approved => "passed",
-        RunOutcome.Rejected => "failed",
-        RunOutcome.Escalated => "escalated",
-        RunOutcome.BudgetExceeded => "escalated",
+        TaskOutcome.Running => "running",
+        TaskOutcome.AwaitingGate => "awaiting",
+        TaskOutcome.Approved => "passed",
+        TaskOutcome.Rejected => "failed",
+        TaskOutcome.Escalated => "escalated",
+        TaskOutcome.BudgetExceeded => "escalated",
         _ => "waiting",
     };
 

@@ -1,0 +1,211 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Script
+
+<div class="modal-backdrop" @onclick="() => OnClose.InvokeAsync()" @onkeydown="OnKey">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation="true">
+        <h2>@Title</h2>
+
+        <form class="path-bar" @onsubmit="() => GoAsync(_path.Trim())">
+            <button type="button" class="back" disabled="@(_busy || _back.Count == 0)" title="Back" aria-label="Back" @onclick="BackAsync">←</button>
+            <button type="button" class="up" disabled="@(_busy || _listing?.Parent is null)" title="Up one folder" aria-label="Up one folder" @onclick="() => GoAsync(_listing!.Parent!)">↑</button>
+            <input type="text" class="path" @ref="_box" @bind="_path" aria-label="Folder" placeholder="This computer" />
+        </form>
+
+        <ul class="folder-list">
+            @if (_listing is { } listing)
+            {
+                @foreach (var folder in listing.Folders)
+                {
+                    <li @key="folder.Path">
+                        <button type="button" class="folder" disabled="@_busy" @onclick="() => GoAsync(folder.Path)">
+                            <span class="name">@folder.Name</span>
+                            @Tag?.Invoke(folder)
+                        </button>
+                    </li>
+                }
+                @if (listing.Folders.Count == 0)
+                {
+                    <li class="none muted">No folders here.</li>
+                }
+            }
+        </ul>
+
+        @if (_message is not null)
+        {
+            <div class="banner failed" role="alert">@_message</div>
+        }
+
+        <div class="modal-foot">
+            <span class="muted hint">@(_listing is null ? "" : Hint?.Invoke(_listing))</span>
+            <button type="button" @onclick="() => OnClose.InvokeAsync()">Cancel</button>
+            <button type="button" class="primary" disabled="@(_busy || !Allowed)" @onclick="ChooseAsync">@ConfirmLabel</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly List<string> _back = [];
+    private ElementReference _box;
+    private string _path = "";
+    private bool _busy;
+    private string? _message;
+    private FolderListing? _listing;
+
+    [Parameter, EditorRequired]
+    public IFolders Folders { get; set; } = default!;
+
+    [Parameter]
+    public string Title { get; set; } = "Choose a folder";
+
+    [Parameter]
+    public string ConfirmLabel { get; set; } = "Choose";
+
+    /// <summary>Whether the folder being shown may be chosen. Any folder may when this is not given.</summary>
+    [Parameter]
+    public Func<FolderListing, bool>? CanChoose { get; set; }
+
+    /// <summary>A line about the folder being shown, beside the buttons.</summary>
+    [Parameter]
+    public Func<FolderListing, string>? Hint { get; set; }
+
+    /// <summary>What to show beside a folder's name in the list.</summary>
+    [Parameter]
+    public RenderFragment<FolderEntry>? Tag { get; set; }
+
+    /// <summary>Given the chosen folder. Returns why it was refused, or nothing when it was taken.</summary>
+    [Parameter, EditorRequired]
+    public Func<string, Task<string?>> OnChoose { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>A name under which the browser keeps where this picker was last used, so it opens there next time.</summary>
+    [Parameter]
+    public string? Remember { get; set; }
+
+    private bool Allowed => _listing is { Path.Length: > 0 } listing && (CanChoose?.Invoke(listing) ?? true);
+
+    private string? StorageKey => Remember is null ? null : $"salon.folder.{Remember}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var last = await RecallAsync();
+        if (last is null || !await ListAsync(last))
+        {
+            _message = null;
+            await ListAsync(null);
+        }
+
+        StateHasChanged();
+        await _box.FocusAsync();
+    }
+
+    private async Task OnKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+
+    private async Task GoAsync(string path)
+    {
+        var from = _listing?.Path;
+        if (!_busy && await ListAsync(path) && from is not null && from != _listing?.Path)
+        {
+            _back.Add(from);
+        }
+    }
+
+    private async Task BackAsync()
+    {
+        if (!_busy && _back.Count > 0 && await ListAsync(_back[^1]))
+        {
+            _back.RemoveAt(_back.Count - 1);
+        }
+    }
+
+    private async Task<bool> ListAsync(string? path)
+    {
+        if (_busy)
+        {
+            return false;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var listing = await Folders.ListAsync(path);
+            if (listing.Problem is not null)
+            {
+                _message = listing.Problem;
+                return false;
+            }
+
+            _listing = listing;
+            _path = listing.Path;
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ChooseAsync()
+    {
+        if (_busy || !Allowed)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var chosen = _listing!;
+            _message = await OnChoose(chosen.Path);
+            if (_message is null)
+            {
+                await RememberAsync(chosen.Parent is { Length: > 0 } parent ? parent : chosen.Path);
+                await OnClose.InvokeAsync();
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task<string?> RecallAsync()
+    {
+        try
+        {
+            return StorageKey is null ? null : await Script.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+        }
+        catch (Exception e) when (e is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task RememberAsync(string path)
+    {
+        try
+        {
+            if (StorageKey is not null)
+            {
+                await Script.InvokeVoidAsync("localStorage.setItem", StorageKey, path);
+            }
+        }
+        catch (Exception e) when (e is JSException or InvalidOperationException or OperationCanceledException)
+        {
+        }
+    }
+}

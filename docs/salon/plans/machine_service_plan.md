@@ -4,7 +4,7 @@ Status: in progress, 2026-11-25. Read cold once (Opus, 29 findings: buildable wi
 and revised from it; the revision has not been read cold. Section A is verified by Sonnet,
 A2 at a second look by Opus. B1 to B5, B8, C1, C3 to C7, C9 to C12, D1 and D2 are verified by
 Opus. B6, B7, C2, C8 and D3 were found partial and fixed; B6, B7, C2 and D3 are verified by
-Sonnet at a second round. C8 was partial again for one sentence on the runs page; that
+Sonnet at a second round. C8 was partial again for one sentence on the tasks page; that
 is fixed and verified by Haiku from the page sources. Every step but E1 is ticked. E1 is
 the human's.
 
@@ -17,40 +17,40 @@ still refuses to start outside a git repository and shows one repository only.
 
 When this plan is done:
 
-- `salon serve` starts from any directory and shows the runs of every repository on the
+- `salon serve` starts from any directory and shows the tasks of every repository on the
   machine's list.
 - Only one server runs on a machine. A second `salon serve` is refused and names the
   address of the first.
-- A run is started from the page in a chosen repository, and a gate is decided there, as
+- A task is started from the page in a chosen repository, and a gate is decided there, as
   now.
 
 ## Not in this plan
 
 - Starting at logon, the tray icon and notifications.
 - The update flow: restart on a new version, the health check, going back. A server goes on
-  starting runs on its own build after `salon install` until it is restarted.
-- `salon run` and the like starting the server when none is running (`design.md` section 11,
+  starting tasks on its own build after `salon install` until it is restarted.
+- `salon task` and the like starting the server when none is running (`design.md` section 11,
   the projects table).
-- Stopping a running step or run from the page.
+- Stopping a running step or task from the page.
 - Removing old versions.
 - A machine with several users (`design.md` section 11: salon assumes one).
-- Changing where a run's files live. They stay in the repository, under
-  `docs/salon/runs/`, written by the run's own process.
-- Old addresses. `/runs/{id}` becomes a 404; nothing redirects.
-- Listing a repository without being told to: no scan, and `salon run` or `salon start` in
-  an unlisted repository does not list it. Such a run is not on the page until its
+- Changing where a task's files live. They stay in the repository, under
+  `docs/salon/tasks/`, written by the task's own process.
+- Old addresses. `/tasks/{id}` becomes a 404; nothing redirects.
+- Listing a repository without being told to: no scan, and `salon task` or `salon start` in
+  an unlisted repository does not list it. Such a task is not on the page until its
   repository is added.
 
 ## Current state
 
 - `salon serve` is tied to the current folder twice: `Program.Launcher()` builds a
-  `RunArchive` from it before the host is entered, and `HostApp.Build` builds another.
-  `RunArchive` finds the git root and throws where there is none.
-- `IRunFeed` has one `Repository` and addresses a run by its id alone (`Find`,
-  `ChangeAsync`, `RecordAsync`). `FolderRunFeed` follows one `RunArchive`, refreshing every
-  500 ms under one lock. Pages are `/`, `/runs/{RunId}` and `/not-found`.
-- `IRunCommands` (`Workflows`, `StartAsync`, `DecideAsync`) names no repository.
-  `RunLauncher` is built with one repository root.
+  `TaskArchive` from it before the host is entered, and `HostApp.Build` builds another.
+  `TaskArchive` finds the git root and throws where there is none.
+- `ITaskFeed` has one `Repository` and addresses a task by its id alone (`Find`,
+  `ChangeAsync`, `RecordAsync`). `FolderTaskFeed` follows one `TaskArchive`, refreshing every
+  500 ms under one lock. Pages are `/`, `/tasks/{TaskId}` and `/not-found`.
+- `ITaskCommands` (`Workflows`, `StartAsync`, `DecideAsync`) names no repository.
+  `TaskLauncher` is built with one repository root.
 - Page text assumes one repository: the header shows `Feed.Repository` and says
   "read-only"; the gate and the resume hint say "in a terminal in the repository".
 - Nothing stops two servers. A second on the same port fails on the port; on another port
@@ -66,8 +66,8 @@ When this plan is done:
   environment, and reads the address from the line `listening on <url>`.
 - Tests start servers in two ways: in process through `HostApp.Build(repositoryPath, port,
   commands)`, and as a real `serve` process, several without `SALON_HOME` set. They expect
-  the line `watching <repository>` and the repository's runs on the page.
-- `salon run`, `resume`, `decide` and `start` work on the repository they are run in, need
+  the line `watching <repository>` and the repository's tasks on the page.
+- `salon task`, `resume`, `decide` and `start` work on the repository they are run in, need
   no server, and print no page address. That stays.
 
 ## Design
@@ -98,7 +98,7 @@ When this plan is done:
 
 ### One server
 
-- `salon serve` holds `<data>/serve.lock` open for its life, as a run holds `run.lock`.
+- `salon serve` holds `<data>/serve.lock` open for its life, as a task holds `task.lock`.
   The order is: take the lock, bind the port, write `<data>/serve.owner` with the process
   id, address and version.
 - **A second server** under the same data folder is refused. Its message gives the address
@@ -119,15 +119,15 @@ When this plan is done:
 
 ### Pages and commands
 
-- `/` lists runs grouped by repository; `/r/{key}/runs/{id}` is a run. Run ids are unique
+- `/` lists tasks grouped by repository; `/r/{key}/tasks/{id}` is a task. Task ids are unique
   only within a repository. The route accepts keys of `a-z0-9-` only.
 - The header names salon and the number of repositories, not one path, and no longer says
-  "read-only". A run's page names its repository's folder, and the commands it offers for
+  "read-only". A task's page names its repository's folder, and the commands it offers for
   a terminal say which folder to run them in.
-- `IRunFeed` lists repositories (key, path, whether missing) and takes a key wherever it
-  takes a run id. `IRunCommands` takes a key for the workflows on offer, for a start and
+- `ITaskFeed` lists repositories (key, path, whether missing) and takes a key wherever it
+  takes a task id. `ITaskCommands` takes a key for the workflows on offer, for a start and
   for a decision.
-- **Starting a run** names the repository. The server starts `salon --detached run` with
+- **Starting a task** names the repository. The server starts `salon --detached task` with
   that repository as its working directory, on the server's own build, as now. Workflows
   and settings are that repository's.
 - **The host** is built from a source of repositories, `IRepositorySource` in
@@ -175,27 +175,27 @@ When this plan is done:
 
 ### C. Every repository on the page
 
-- [x] C1. `IRunFeed` and `IRunCommands` take a repository key; `FreshCommands`, the fakes
+- [x] C1. `ITaskFeed` and `ITaskCommands` take a repository key; `FreshCommands`, the fakes
   in `Salon.UI.Tests` and every component compile against them. The host is built from a
   source of repositories, and the one-repository form remains for tests.
-- [x] C2. Runs of every listed repository are shown.
+- [x] C2. Tasks of every listed repository are shown.
 - [x] C3. A repository added while the server runs appears within two seconds, and a
   removed one disappears, without a restart.
 - [x] C4. A missing repository is shown as missing while the others go on updating, and is
   not asked about more than once in 10 seconds.
 - [x] C5. A list made unreadable while the server runs leaves the last list showing with
   the problem named on the page; mending the file clears it.
-- [x] C6. Routes: `/` groups by repository; `/r/{key}/runs/{id}` shows the run; an unknown
-  key, an unknown id and the old `/runs/{id}` are 404. Every link on the pages uses the
+- [x] C6. Routes: `/` groups by repository; `/r/{key}/tasks/{id}` shows the task; an unknown
+  key, an unknown id and the old `/tasks/{id}` are 404. Every link on the pages uses the
   new form.
-- [x] C7. Two repositories with a run of the same id show each its own run, change and
+- [x] C7. Two repositories with a task of the same id show each its own task, change and
   records.
-- [x] C8. The header, the gate's terminal commands and the resume hint name the run's
+- [x] C8. The header, the gate's terminal commands and the resume hint name the task's
   repository folder; nothing says "read-only" or "the repository" without naming it.
 - [x] C9. The start form chooses a repository and offers that repository's workflows.
-- [x] C10. A run started from the form runs in the chosen repository with that
+- [x] C10. A task started from the form runs in the chosen repository with that
   repository's `salon.json`, and the page goes to its address.
-- [x] C11. Approve and Reject reach the run's own repository, tested with the same run id
+- [x] C11. Approve and Reject reach the task's own repository, tested with the same task id
   at a gate in two repositories.
 - [x] C12. A repository is added from the page by its path and removed from the page; a
   path that is refused shows why.
@@ -205,20 +205,20 @@ When this plan is done:
 - [x] D1. `CLAUDE.md`: `serve` is the machine's one server; `salon repos`; a server from
   the source tree needs `SALON_HOME`.
 - [x] D2. The help text of `salon` describes `serve` and `repos`.
-- [x] D3. `design.md` section 11: "The first UI reads the run folder" no longer says one
+- [x] D3. `design.md` section 11: "The first UI reads the task folder" no longer says one
   repository or read-only, and the one-user paragraph says a page that adds repositories
-  by path lets a program on the machine aim runs at any repository on disk.
+  by path lets a program on the machine aim tasks at any repository on disk.
 
 ### E. The human's
 
-- [ ] E1. One real run on salon's repository, started and approved from the page of a
+- [ ] E1. One real task on salon's repository, started and approved from the page of a
   server started outside the repository, on an installed build.
 
 ## Decided while building, by the author
 
-- A run view names its repository: `RunView.Repository` in `Salon.Core`, set by the reader
-  as `Problem` and `DrivenBy` are. Components take a run and need no second parameter.
-- `IRunFeed.Runs` is every repository's runs in one list; the page groups them.
+- A task view names its repository: `TaskView.Repository` in `Salon.Core`, set by the reader
+  as `Problem` and `DrivenBy` are. Components take a task and need no second parameter.
+- `ITaskFeed.Tasks` is every repository's tasks in one list; the page groups them.
 - A listed folder counts as present while it holds a `.git` folder or file. That is looked at on
   every refresh and costs no git call; the full check with git is the one made every 10
   seconds for a missing repository.
@@ -228,7 +228,7 @@ When this plan is done:
   folder the server happened to start in.
 - Removing a repository from the page does not ask first: it touches nothing in the
   repository and adding it again undoes it.
-- A run is started and decided by a `RunLauncher` for its repository, as before;
+- A task is started and decided by a `TaskLauncher` for its repository, as before;
   `MachineCommands` in `Salon.Cli` picks the repository by key from the list.
 - Every process the host tests start gets a data folder under the temp directory unless
   the test names one, set once for the test assembly.
@@ -241,8 +241,8 @@ When this plan is done:
    as a side effect.
 2. **What may a build of the source tree do with the machine's server lock?** (juncture,
    asked 2026-11-25) A dev server shares the data folder with the installed one. If it takes
-   the lock, the installed server cannot start, and runs started from its page execute the
-   working tree, which `CLAUDE.md` forbids for salon's own runs.
+   the lock, the installed server cannot start, and tasks started from its page execute the
+   working tree, which `CLAUDE.md` forbids for salon's own tasks.
    Answered 2026-11-25: the recommendation. A source-tree server refuses the machine's data
    folder and serves only with `SALON_HOME` naming another.
 
@@ -252,14 +252,14 @@ When this plan is done:
   a drive that does not answer holds up the listing.
 - A folder name with no letters or digits of `a-z0-9` in it gives a poor key.
 - An installed build older than this plan takes no lock and can run beside a new server.
-- One refresh loop reads every run of every repository twice a second; its cost grows with
+- One refresh loop reads every task of every repository twice a second; its cost grows with
   both.
 - `installed_build_plan.md` step C7 stays its own step: it needs only `salon serve` in the
   repository, on the build installed today.
 - A listed repository that loses its `.git` is marked missing at the next refresh; one
   that is turned into something else while keeping a `.git` is not noticed.
 - A reading asked for by a command waits at most five seconds for a repository being
-  looked for, then shows it without runs until it is found.
+  looked for, then shows it without tasks until it is found.
 - The handling of a data folder that cannot be written has no test.
 - B7 first also said the whole suite passes while a real server is running. That was seen
   for the tests that are not slow, by the second verifier, and never for the slow ones.
@@ -267,7 +267,7 @@ When this plan is done:
   the host tests' process that gives a temp folder to any that does not.
 - A test run that is killed can leave servers it started. Nothing ties them to the test
   process.
-- The address of a run's page takes any text as a key; one that is not listed is a 404.
+- The address of a task's page takes any text as a key; one that is not listed is a 404.
 - No test stops a server cleanly, so nothing shows the owner file is removed then. A
   killed server's file is tested: the next server replaces it.
 - "Within two seconds" for a change to the list is the design, from a refresh every half

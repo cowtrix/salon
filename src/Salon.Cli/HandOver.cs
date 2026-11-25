@@ -10,26 +10,26 @@ internal enum HandOverKind
     Refuse,
 }
 
-/// <summary>A run stays on the build that started it: an installed build passes the run's commands to that one.</summary>
+/// <summary>A task stays on the build that started it: an installed build passes the task's commands to that one.</summary>
 internal static class HandOver
 {
     public const string Dev = "dev";
 
     /// <summary>
-    /// A build of the source tree drives whatever it is asked to, and anything drives a run that names no installed
-    /// build. Otherwise the run's own build does, when it is installed.
+    /// A build of the source tree drives whatever it is asked to, and anything drives a task that names no installed
+    /// build. Otherwise the task's own build does, when it is installed.
     /// </summary>
-    public static HandOverKind Choose(string own, string? run, Func<string, bool> installed)
+    public static HandOverKind Choose(string own, string? task, Func<string, bool> installed)
     {
-        if (own == Dev || run is null or Dev || run == own)
+        if (own == Dev || task is null or Dev || task == own)
         {
             return HandOverKind.Stay;
         }
 
-        return SalonHome.IsVersionName(run) && installed(run) ? HandOverKind.Hand : HandOverKind.Refuse;
+        return SalonHome.IsVersionName(task) && installed(task) ? HandOverKind.Hand : HandOverKind.Refuse;
     }
 
-    /// <summary>Runs the same command on another installed build and returns what it returned.</summary>
+    /// <summary>Tasks the same command on another installed build and returns what it returned.</summary>
     public static int Run(string version, string[] args)
     {
         // Ctrl+C reaches the other build as well, which decides what to do with it.

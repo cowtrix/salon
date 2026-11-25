@@ -36,12 +36,12 @@ public class PromptAndScratchTests
     [Theory]
     [InlineData("direct")]
     [InlineData("reviewed")]
-    public async Task The_reviewer_is_given_the_task_and_the_check_results_but_not_the_authors_account(string template)
+    public async Task The_reviewer_is_given_the_description_and_the_check_results_but_not_the_authors_account(string template)
     {
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "implemented it" }));
 
-        await repo.Driver(provider).StartAsync(Templates.Load(template), new RunOptions { Task = "Add the greeting." });
+        await repo.Driver(provider).StartAsync(Templates.Load(template), new TaskOptions { Description = "Add the greeting." });
 
         var review = provider.Requests.Single(r => r.StepId == "review");
         Assert.Equal(AgentStepKind.Verify, review.Kind);
@@ -58,14 +58,14 @@ public class PromptAndScratchTests
     }
 
     [Fact]
-    public async Task The_task_is_recorded_when_the_run_starts()
+    public async Task The_description_is_recorded_when_the_task_starts()
     {
         using var repo = new TestRepo();
 
-        var run = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new RunOptions { Task = "Add the greeting." });
+        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { Description = "Add the greeting." });
 
-        Assert.Equal("Add the greeting.", repo.Events(run.RunId).OfType<RunStarted>().Single().Task);
-        Assert.Contains("## Task\n\n> Add the greeting.\n", repo.Show(run.RunBranch, Driver.RecordPath(run.RunId, "summary.md")).ReplaceLineEndings("\n"));
+        Assert.Equal("Add the greeting.", repo.Events(task.TaskId).OfType<TaskStarted>().Single().Description);
+        Assert.Contains("## Task\n\n> Add the greeting.\n", repo.Show(task.TaskBranch, Driver.RecordPath(task.TaskId, "summary.md")).ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -74,10 +74,10 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Failing, Passing));
 
-        var run = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new RunOptions());
+        var task = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var retry = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2);
-        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Contains("This is attempt 2. Step `check` did not pass. Its result:\n\n~~~\ncheck failed: test\n~~~\n", retry.Prompt);
         Assert.Contains("Check `test` exited with 1.", retry.Prompt);
     }
@@ -88,13 +88,13 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var seen = new List<Seen>();
 
-        var run = await new Driver(repo.Root, Watching(Script(Passing), seen)).StartAsync(Templates.Load("direct"), new RunOptions());
+        var task = await new Driver(repo.Root, Watching(Script(Passing), seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(["implement", "review"], seen.Select(s => s.Request.StepId));
         Assert.Empty(seen[0].ScratchEntries);
         Assert.Equal([PromptBuilder.DiffFileName], seen[1].ScratchEntries);
         var expected = Path.Combine(repo.Root, ".git", "expected.diff");
-        repo.Git("diff", $"--output={expected}", "main", $"{run.RunBranch}~1");
+        repo.Git("diff", $"--output={expected}", "main", $"{task.TaskBranch}~1");
         Assert.NotEmpty(seen[1].Diff!);
         Assert.Equal(File.ReadAllBytes(expected), seen[1].Diff);
         Assert.Contains($"`{Path.Combine(seen[1].Request.ScratchDirectory, PromptBuilder.DiffFileName)}`", seen[1].Request.Prompt);
@@ -124,10 +124,10 @@ public class PromptAndScratchTests
             }
         });
 
-        var run = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        var task = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var expected = Path.Combine(repo.Root, ".git", "expected.diff");
-        repo.Git("diff", $"--output={expected}", "main", $"{run.RunBranch}~1");
+        repo.Git("diff", $"--output={expected}", "main", $"{task.TaskBranch}~1");
         Assert.Contains((byte)0xE9, seen.Single().Diff!);
         Assert.Equal(File.ReadAllBytes(expected), seen.Single().Diff);
     }
@@ -161,9 +161,9 @@ public class PromptAndScratchTests
         var seen = new List<Seen>();
         var script = Script(Passing with { Succeeded = false, ScratchFiles = new() { ["notes/a.txt"] = "x" } });
 
-        var run = await new Driver(repo.Root, Watching(script, seen)).StartAsync(Templates.Load("direct"), new RunOptions());
+        var task = await new Driver(repo.Root, Watching(script, seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
-        Assert.Equal(RunOutcome.Escalated, run.Outcome);
+        Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.False(Directory.Exists(seen.Single().Request.ScratchDirectory));
     }
 
@@ -173,15 +173,15 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var script = Script(Passing with { ScratchFiles = new() { ["probe/notes.txt"] = "x" } });
 
-        var run = await repo.Driver(new FakeProvider(script)).StartAsync(Templates.Load("direct"), new RunOptions());
+        var task = await repo.Driver(new FakeProvider(script)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
-        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
-        Assert.Empty(repo.Events(run.RunId).OfType<ScopeViolation>());
-        Assert.DoesNotContain("notes.txt", repo.Git("ls-tree", "-r", "--name-only", run.RunBranch));
+        Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
+        Assert.Empty(repo.Events(task.TaskId).OfType<ScopeViolation>());
+        Assert.DoesNotContain("notes.txt", repo.Git("ls-tree", "-r", "--name-only", task.TaskBranch));
     }
 
     [Fact]
-    public async Task Context_files_are_read_from_the_run_branch_and_a_missing_one_is_skipped()
+    public async Task Context_files_are_read_from_the_task_branch_and_a_missing_one_is_skipped()
     {
         using var repo = new TestRepo(DefaultConfig with { ContextFiles = ["CLAUDE.md", "docs/missing.md"] });
         repo.Write("CLAUDE.md", "committed rules\n");
@@ -189,7 +189,7 @@ public class PromptAndScratchTests
         repo.Write("CLAUDE.md", "uncommitted rules\n");
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
@@ -216,10 +216,10 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "changed one string; nothing else reads it" }));
 
-        var run = await repo.Driver(provider).StartAsync(Templates.Load("light"), new RunOptions { Task = "Fix the typo." });
+        var task = await repo.Driver(provider).StartAsync(Templates.Load("light"), new TaskOptions { Description = "Fix the typo." });
 
         var confirm = provider.Requests.Single(r => r.StepId == "confirm");
-        Assert.Equal(RunOutcome.AwaitingGate, run.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Empty(Validator.Validate(Templates.Load("light")));
         Assert.Equal("model-a", provider.Requests.Single(r => r.StepId == "implement").Model);
         Assert.Equal("model-b", confirm.Model);
@@ -236,11 +236,11 @@ public class PromptAndScratchTests
         script.Steps["confirm"] = [new FakeAttempt { Succeeded = false, Result = "- the change also alters the log format" }];
         var provider = new FakeProvider(script);
 
-        var run = await repo.Driver(provider).StartAsync(Templates.Load("light"), new RunOptions());
+        var task = await repo.Driver(provider).StartAsync(Templates.Load("light"), new TaskOptions());
 
-        Assert.Equal(RunOutcome.Escalated, run.Outcome);
+        Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Equal(["implement", "confirm"], provider.Requests.Select(r => r.StepId));
-        Assert.Empty(repo.Events(run.RunId).OfType<LoopIteration>());
+        Assert.Empty(repo.Events(task.TaskId).OfType<LoopIteration>());
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public class PromptAndScratchTests
         repo.Git("commit", "--quiet", "--message", "a link");
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var prompt = provider.Requests[0].Prompt;
         Assert.Contains("### README.md\n\n~~~\nreadme\n~~~\n", prompt);
@@ -294,7 +294,7 @@ public class PromptAndScratchTests
 
         try
         {
-            await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new RunOptions());
+            await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
             Assert.NotEmpty(worktrees);
             Assert.All(worktrees, w => Assert.False(Directory.Exists(w)));
@@ -349,7 +349,7 @@ public class PromptAndScratchTests
         using var repo = new TestRepo(DefaultConfig with { StepTimeoutMinutes = 7, CompressAt = 120_000 });
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(2, provider.Requests.Count);
         Assert.All(provider.Requests, request =>
@@ -365,7 +365,7 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
@@ -380,13 +380,13 @@ public class PromptAndScratchTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { Compressions = 2 }));
 
-        var run = await repo.Driver(provider).StartAsync(Templates.Load("direct"), new RunOptions());
+        var task = await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
-        var recorded = repo.Events(run.RunId).OfType<SessionCompressed>().ToList();
+        var recorded = repo.Events(task.TaskId).OfType<SessionCompressed>().ToList();
         Assert.Equal(2, recorded.Count);
         Assert.All(recorded, c => Assert.Equal(("implement", 1, "auto", 150_000L), (c.StepId, c.Attempt, c.Trigger, c.TokensBefore)));
         Assert.Contains(
             "## Session compressions\n\n- implement attempt 1: 2\n",
-            repo.Show(run.RunBranch, Driver.RecordPath(run.RunId, "summary.md")).ReplaceLineEndings("\n"));
+            repo.Show(task.TaskBranch, Driver.RecordPath(task.TaskId, "summary.md")).ReplaceLineEndings("\n"));
     }
 }

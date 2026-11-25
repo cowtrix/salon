@@ -8,7 +8,7 @@ using Salon.Core;
 namespace Salon.Engine;
 
 /// <summary>What <see cref="EventStore.ReadFrom"/> found, and the offset to read from next.</summary>
-public sealed record EventRead(IReadOnlyList<RunEvent> Events, long Offset, string? Problem);
+public sealed record EventRead(IReadOnlyList<TaskEvent> Events, long Offset, string? Problem);
 
 /// <summary>An append-only log, one JSON event per line.</summary>
 public sealed class EventStore(string path)
@@ -19,7 +19,7 @@ public sealed class EventStore(string path)
     public string Path { get; } = path;
 
     /// <summary>A final line cut short by a crash is ignored. A bad line anywhere else is an error.</summary>
-    public IReadOnlyList<RunEvent> ReadAll()
+    public IReadOnlyList<TaskEvent> ReadAll()
     {
         if (!File.Exists(Path))
         {
@@ -28,7 +28,7 @@ public sealed class EventStore(string path)
 
         var text = File.ReadAllText(Path, Utf8);
         var lines = text.Split('\n');
-        var events = new List<RunEvent>();
+        var events = new List<TaskEvent>();
         for (var i = 0; i < lines.Length; i++)
         {
             if (lines[i].Length == 0)
@@ -74,7 +74,7 @@ public sealed class EventStore(string path)
             return new EventRead([], offset, null);
         }
 
-        var events = new List<RunEvent>();
+        var events = new List<TaskEvent>();
         var start = 0;
         while (Array.IndexOf(bytes, (byte)'\n', start) is var end and >= 0)
         {
@@ -108,7 +108,7 @@ public sealed class EventStore(string path)
     }
 
     /// <summary>The name of a member the event's type says is never null but which is, or holds a null. Json can say so; the types cannot stop it.</summary>
-    private static string? Missing(RunEvent e)
+    private static string? Missing(TaskEvent e)
     {
         var members = NeverNull.GetOrAdd(e.GetType(), type =>
         {
@@ -135,7 +135,7 @@ public sealed class EventStore(string path)
         return null;
     }
 
-    public void Append(RunEvent e)
+    public void Append(TaskEvent e)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         using var stream = new FileStream(Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);

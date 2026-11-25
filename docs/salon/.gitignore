@@ -1,4 +1,4 @@
-runs/*/*
-!runs/*/summary.md
-!runs/*/outcome.md
+tasks/*/*
+!tasks/*/summary.md
+!tasks/*/outcome.md
 boards/

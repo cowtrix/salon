@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Salon.Providers.ClaudeCode;
 
-/// <summary>Runs each step attempt as one headless Claude Code process in the step's working directory.</summary>
+/// <summary>Tasks each step attempt as one headless Claude Code process in the step's working directory.</summary>
 public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentProvider
 {
     public const string ProviderName = "claude-code";

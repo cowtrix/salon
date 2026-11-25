@@ -3,7 +3,7 @@ using Salon.Core;
 namespace Salon.UI.Tests;
 
 /// <summary>A feed a test fills by hand.</summary>
-internal sealed class FakeFeed : IRunFeed
+internal sealed class FakeFeed : ITaskFeed
 {
     public event Action? Changed;
 
@@ -15,32 +15,32 @@ internal sealed class FakeFeed : IRunFeed
 
     public string? Problem { get; set; }
 
-    public IReadOnlyList<RunView> Runs { get; private set; } = [];
+    public IReadOnlyList<TaskView> Tasks { get; private set; } = [];
 
-    /// <summary>By run id, for the runs of <see cref="Demo"/>.</summary>
+    /// <summary>By task id, for the tasks of <see cref="Demo"/>.</summary>
     public Dictionary<string, string?> Changes { get; } = [];
 
-    public Dictionary<(string RunId, string FileName), string> Records { get; } = [];
+    public Dictionary<(string TaskId, string FileName), string> Records { get; } = [];
 
     public int Listeners => Changed?.GetInvocationList().Length ?? 0;
 
-    public RunView? Find(string repository, string runId) => Runs.FirstOrDefault(r => r.Repository == repository && r.RunId == runId);
+    public TaskView? Find(string repository, string taskId) => Tasks.FirstOrDefault(r => r.Repository == repository && r.TaskId == taskId);
 
-    public Task<string?> ChangeAsync(string repository, string runId) =>
-        Task.FromResult(repository == Demo ? Changes.GetValueOrDefault(runId) : null);
+    public Task<string?> ChangeAsync(string repository, string taskId) =>
+        Task.FromResult(repository == Demo ? Changes.GetValueOrDefault(taskId) : null);
 
-    public Task<string?> RecordAsync(string repository, string runId, string fileName) =>
-        Task.FromResult(repository == Demo ? Records.GetValueOrDefault((runId, fileName)) : null);
+    public Task<string?> RecordAsync(string repository, string taskId, string fileName) =>
+        Task.FromResult(repository == Demo ? Records.GetValueOrDefault((taskId, fileName)) : null);
 
-    public FakeFeed With(params RunView[] runs)
+    public FakeFeed With(params TaskView[] tasks)
     {
-        Runs = runs;
+        Tasks = tasks;
         return this;
     }
 
-    public void Publish(params RunView[] runs)
+    public void Publish(params TaskView[] tasks)
     {
-        Runs = runs;
+        Tasks = tasks;
         Changed?.Invoke();
     }
 }
@@ -64,21 +64,21 @@ internal static class Samples
         Loops = [new Loop("check", "implement", 2), new Loop("review", "implement", 3)],
     };
 
-    private static RunStarted Started(string runId, string task, long budget) => new()
+    private static TaskStarted Started(string taskId, string description, long budget) => new()
     {
-        RunId = runId,
+        TaskId = taskId,
         WorkflowId = "reviewed",
         BaseCommit = "aaaaaaaa00000000",
-        RunBranch = $"salon/{runId}",
-        Task = task,
+        TaskBranch = $"salon/{taskId}",
+        Description = description,
         Budget = budget,
         Models = new Dictionary<string, string> { ["strong"] = "model-strong", ["verifier"] = "model-verifier" },
     };
 
     /// <summary>A failed check, a second attempt that wrote outside its scope and was compressed, then a clean pass to the gate.</summary>
-    private static RunEvent[] ToTheGate(string runId, string task = "Add a greeting", long budget = 1000) =>
+    private static TaskEvent[] ToTheGate(string taskId, string description = "Add a greeting", long budget = 1000) =>
     [
-        Started(runId, task, budget),
+        Started(taskId, description, budget),
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },
         new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = $"I will add it. {Markup}" },
         new AgentOutput { StepId = "implement", Attempt = 1, Kind = "toolCall", Text = "Edit {\"file_path\":\"src/a.cs\"}" },
@@ -109,47 +109,47 @@ internal static class Samples
         new SummaryRecorded { Commit = "dddddddd33333333" },
     ];
 
-    public static RunView Build(string runId, params RunEvent[] events) =>
-        RunView.Build(runId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })]) with { Repository = FakeFeed.Demo };
+    public static TaskView Build(string taskId, params TaskEvent[] events) =>
+        TaskView.Build(taskId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })]) with { Repository = FakeFeed.Demo };
 
-    public static RunView AtGate(string runId = "20261125-0900-reviewed", string task = "Add a greeting") => Build(runId, ToTheGate(runId, task));
+    public static TaskView AtGate(string taskId = "20261125-0900-reviewed", string description = "Add a greeting") => Build(taskId, ToTheGate(taskId, description));
 
-    public static RunView Running(string runId = "20261125-0930-reviewed", int said = 2) => Build(runId,
+    public static TaskView Running(string taskId = "20261125-0930-reviewed", int said = 2) => Build(taskId,
     [
-        Started(runId, "Fix the importer", 0),
+        Started(taskId, "Fix the importer", 0),
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },
         .. Enumerable.Range(1, said).Select(i => new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = $"saying {i}" }),
     ]);
 
-    public static RunView Approved(string runId = "20261125-0800-reviewed") => Build(runId,
+    public static TaskView Approved(string taskId = "20261125-0800-reviewed") => Build(taskId,
     [
-        .. ToTheGate(runId),
+        .. ToTheGate(taskId),
         new GateDecided { StepId = "approve", Approved = true, By = "Sean", Reason = "Looks right." },
-        new RunFinished { Outcome = RunOutcome.Approved },
+        new TaskFinished { Outcome = TaskOutcome.Approved },
         new OutcomeRecorded { Commit = "eeeeeeee44444444" },
     ]);
 
-    public static RunView Rejected(string runId = "20261125-0700-reviewed") => Build(runId,
+    public static TaskView Rejected(string taskId = "20261125-0700-reviewed") => Build(taskId,
     [
-        .. ToTheGate(runId),
+        .. ToTheGate(taskId),
         new GateDecided { StepId = "approve", Approved = false, By = "Sean", Reason = $"Not wanted. {Markup}" },
-        new RunFinished { Outcome = RunOutcome.Rejected },
+        new TaskFinished { Outcome = TaskOutcome.Rejected },
         new OutcomeRecorded(),
     ]);
 
-    public static RunView GateOpenedTwice(string runId = "20261125-0400-reviewed") => Build(runId, [.. ToTheGate(runId), new GateOpened { StepId = "approve" }]);
+    public static TaskView GateOpenedTwice(string taskId = "20261125-0400-reviewed") => Build(taskId, [.. ToTheGate(taskId), new GateOpened { StepId = "approve" }]);
 
-    public static RunView Escalated(string runId = "20261125-0600-reviewed") => Build(runId,
+    public static TaskView Escalated(string taskId = "20261125-0600-reviewed") => Build(taskId,
     [
-        .. ToTheGate(runId)[..17],
+        .. ToTheGate(taskId)[..17],
         new Escalated { StepId = "check", Reason = "Step 'check' failed and its loop limit is used up." },
-        new RunFinished { Outcome = RunOutcome.Escalated },
+        new TaskFinished { Outcome = TaskOutcome.Escalated },
     ]);
 
-    public static RunView OverBudget(string runId = "20261125-0500-reviewed") => Build(runId,
+    public static TaskView OverBudget(string taskId = "20261125-0500-reviewed") => Build(taskId,
     [
-        .. ToTheGate(runId, budget: 500)[..18],
+        .. ToTheGate(taskId, budget: 500)[..18],
         new BudgetExceeded { Used = 575, Budget = 500 },
-        new RunFinished { Outcome = RunOutcome.BudgetExceeded },
+        new TaskFinished { Outcome = TaskOutcome.BudgetExceeded },
     ]);
 }

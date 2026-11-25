@@ -37,7 +37,7 @@ public class ValidatorTests
     [InlineData("**")]
     [InlineData("docs/**")]
     [InlineData("docs/salon/salon.json")]
-    [InlineData("docs/salon/runs/x/summary.md")]
+    [InlineData("docs/salon/tasks/x/summary.md")]
     public void SAL003_author_scope_overlapping_a_protected_path(string scope)
     {
         var workflow = new Workflow { Id = "t", Steps = [Author(scope: scope), Check(), Verify(), Gate()] };
@@ -121,14 +121,14 @@ public class ValidatorTests
     }
 
     [Fact]
-    public void Id_length_limits_leave_room_for_a_run_id()
+    public void Id_length_limits_leave_room_for_a_task_id()
     {
         var longest = new string('a', 48);
 
         Assert.True(Validator.IsValidId(longest));
         Assert.False(Validator.IsValidId(longest + "a"));
-        Assert.True(Validator.IsValidRunId($"20261124-0900-{longest}-99"));
-        Assert.False(Validator.IsValidRunId(new string('a', 81)));
+        Assert.True(Validator.IsValidTaskId($"20261124-0900-{longest}-99"));
+        Assert.False(Validator.IsValidTaskId(new string('a', 81)));
     }
 
     [Fact]

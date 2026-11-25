@@ -14,7 +14,7 @@ calls out itself (`design.md` section 5, "Tools salon gives agents").
 
 ## Why now
 
-Two real runs on 2026-11-25 (`runs/20261125-1139-light`, `runs/20261125-1144-reviewed`)
+Two real tasks on 2026-11-25 (`tasks/20261125-1139-light`, `tasks/20261125-1144-reviewed`)
 both escalated on a small task. The first lost its only attempt to one Razor syntax error.
 The second spent four attempts guessing at a failing test, each guess costing a full check
 of about ninety seconds and a fresh session. In both, the author could have found the fault
@@ -27,21 +27,21 @@ itself had it been able to build and run one test.
 - The verifier's probe directory. A verifier gets `build` and `test` here, and can run the
   tests that exist; adding probes of its own is the next piece.
 - Boards, spawn and the Desk, which will later be reached through the same server.
-- Moving the driver into `Salon.Host`. `salon run` stays its own process and hosts the tool
-  endpoint itself for the length of a run.
+- Moving the driver into `Salon.Host`. `salon task` stays its own process and hosts the tool
+  endpoint itself for the length of a task.
 - Counting cached input differently against the budget.
 
 ## Current state
 
 - `salon.json` names checks as command lines (`build`, `test`). The driver's `Check` step
-  runs them through `Processes.RunShell` (`Git.cs`) in a worktree of the run branch.
+  runs them through `Processes.RunShell` (`Git.cs`) in a worktree of the task branch.
   `RunShell` has no timeout, no cancellation and no limit on output.
 - The Claude Code adapter starts `claude` with `--restricted`, `--tools` naming file tools
   only, and `--strict-mcp-config` with no MCP configuration, so the agent has no tool servers.
 - `claude` 2.1.331 accepts `--mcp-config` and `--allowedTools`. The official C# SDK is
   `ModelContextProtocol` 2.4.0, with `ModelContextProtocol.AspNetCore` for HTTP.
 - The provider contract has no notion of tools salon offers.
-- `Run.Append` in the driver is not safe to call from two threads, and `EventStore.Append`
+- `Task.Append` in the driver is not safe to call from two threads, and `EventStore.Append`
   opens the log so that a second writer at the same moment fails.
 
 ## Design
@@ -132,7 +132,7 @@ itself had it been able to build and run one test.
   references `Salon.Providers.Abstractions` and `Salon.Engine`. The CLI gives the driver one.
   With no `IToolServer` the tools still exist in process and no address is offered.
 - `Salon.Core` gains events and configuration records only.
-- **Appending to the log is serialised.** `Run.Append` takes a lock, since calls arrive on
+- **Appending to the log is serialised.** `Task.Append` takes a lock, since calls arrive on
   the endpoint's threads while the driver appends the agent's output.
 - The Claude Code adapter writes the MCP configuration to a directory of its own, outside
   the worktree and the scratch directory, removes it when the step ends, passes it with
@@ -154,7 +154,7 @@ itself had it been able to build and run one test.
 - Replay ignores all three for state. A started call with no end, in an attempt that is no
   longer the one running, is shown as interrupted. An attempt re-run after an interruption
   keeps its number; its calls have new sequence numbers and cannot collide with the old.
-- The run summary shows calls per step attempt as a count.
+- The task summary shows calls per step attempt as a count.
 
 ### What the agent is told
 
@@ -164,7 +164,7 @@ work afterwards. The names are salon's (`build`, `test`), not a harness's spelli
 
 ### In the monitor
 
-`RunView` carries tool calls on the attempt, placed in the transcript by sequence number.
+`TaskView` carries tool calls on the attempt, placed in the transcript by sequence number.
 Step detail shows each as a row: the tool, its parameters, running or how it ended with exit
 code and duration, the paths it changed, and the output behind a disclosure.
 
@@ -178,7 +178,7 @@ code and duration, the paths it changed, and the output behind a disclosure.
   out-of-scope files and verifiers out of it; they do not change what in-scope code can do.
   See open question 6.
 - The endpoint listens on the loopback address only, on a port the system picks, for the
-  length of the run.
+  length of the task.
 - Each step attempt has its own random token. A request without the token of a live attempt
   is refused. The token selects the worktree; nothing in the request can.
 - **The token keeps other programs and web pages out, not the agent.** The agent's harness
@@ -233,15 +233,15 @@ A step is ticked only after a fresh-context verifier on a different model has ch
       call running when the attempt ends is stopped before the scope check, and the log
       shows `ToolCallFinished` before `StepFinished`; a call after that is refused.
 - [x] B6. The three events exist in `Salon.Core`; replay ignores them for state; the summary
-      shows the count per attempt. `Run.Append` is serialised: a test appends from several
+      shows the count per attempt. `Task.Append` is serialised: a test appends from several
       threads while a provider streams and finds sequence numbers unique and in order.
 - [x] B7. `IStepTools`, `ToolEndpoint`, `StepRequest.Tools`, `StepRequest.ToolEndpoint` and
       `AcceptsToolServer` exist. The driver fills `Tools` for `Author` and `Verify` steps.
       The fake provider's `toolCalls` drive real calls in an engine test.
-- [x] B8. A run interrupted during a tool call resumes: the attempt is re-run with the same
+- [x] B8. A task interrupted during a tool call resumes: the attempt is re-run with the same
       number, the old call keeps its start without an end, and the new call has its own
       number. Showing the old call as interrupted is D1. Nothing here looks for processes a
-      killed `salon run` left behind (see Known limits).
+      killed `salon task` left behind (see Known limits).
 - [x] B9. `PromptBuilder` names the tools and the absence of a shell, and has the wording for
       a step with none.
 
@@ -256,19 +256,19 @@ A step is ticked only after a fresh-context verifier on a different model has ch
       the harness timeout, keeps the configuration file out of the worktree and the scratch
       directory and removes it, and does not report salon's tools as `AgentToolCall`. The
       stub `claude` shows the configuration and environment it was given.
-- [x] C4. `salon run` hosts the endpoint for the run; `resume` and `decide` host it again
-      when they continue a run. Nothing is left listening when the command returns. Tested
-      for `run`; `resume` and `decide` take the same path in the code and have no test of
+- [x] C4. `salon task` hosts the endpoint for the task; `resume` and `decide` host it again
+      when they continue a task. Nothing is left listening when the command returns. Tested
+      for `task`; `resume` and `decide` take the same path in the code and have no test of
       their own that reaches a tool.
 
 ### D. Showing them and using them
 
-- [x] D1. `RunView` and step detail show tool calls: running, finished, refused and
+- [x] D1. `TaskView` and step detail show tool calls: running, finished, refused and
       interrupted, in sequence order.
 - [x] D2. (Run by the author, 2026-11-25, 22 seconds, passed; no verifier ran it.) Under `SALON_LIVE`: a throwaway repository whose test fails; the author is asked to
       make it pass and to confirm with the tools; the log holds a `test` call that failed
-      and a later one that passed, and the run reaches the gate.
-- [x] D3. (Run `20261125-1352-reviewed`, rejected by the human as a test.) One real run in this repository on a task chosen by the human, reaching the gate,
+      and a later one that passed, and the task reaches the gate.
+- [x] D3. (Task `20261125-1352-reviewed`, rejected by the human as a test.) One real task in this repository on a description chosen by the human, reaching the gate,
       with its generated summary kept. This is step D4 of the adapter plan, moved here
       (open question 5).
 
@@ -277,7 +277,7 @@ A step is ticked only after a fresh-context verifier on a different model has ch
 - A limit on tool calls per attempt.
 - A `project` parameter on both tools, to build or test one project of a solution.
 - The verifier's probe directory.
-- On Windows, a job object so that tool processes die with `salon run` however it ends.
+- On Windows, a job object so that tool processes die with `salon task` however it ends.
 
 ## Known limits
 
@@ -286,7 +286,7 @@ A step is ticked only after a fresh-context verifier on a different model has ch
 - Names of nested types (`+`) and of parameterised test cases cannot be selected.
 - A process that a command starts and leaves running after it has itself exited is not
   stopped, and on Windows it can hold the worktree open against removal.
-- If `salon run` is killed outright during a call, the call's processes may outlive it on
+- If `salon task` is killed outright during a call, the call's processes may outlive it on
   Windows, and resume does not look for them.
 - A process a call leaves running that later writes an ignored file (a build server, say)
   makes the next call of a `Verify` step be refused.
@@ -305,12 +305,12 @@ A step is ticked only after a fresh-context verifier on a different model has ch
 
 Discussed one at a time. Each answer is written under its question, with the date.
 
-1. **Where the tool server runs.** Proposed: a loopback HTTP endpoint inside the `salon run`
+1. **Where the tool server runs.** Proposed: a loopback HTTP endpoint inside the `salon task`
    process, so the driver stays the only writer of the log and carries out the call itself.
    The alternative is a small child process that the harness starts and talks to over
    standard input and output; it is simpler for the harness and needs a second channel back
    to the driver for events. Blocks: C.
-   Status: **answered 2026-11-25.** Inside the `salon run` process, over loopback HTTP, as
+   Status: **answered 2026-11-25.** Inside the `salon task` process, over loopback HTTP, as
    proposed. The author's spike under A1 had shown it works.
 2. **The MCP SDK as a dependency.** Proposed: use the official `ModelContextProtocol`
    packages (2.4.0) in `Salon.Tools.Mcp` only. The alternative is to write the few messages
@@ -323,7 +323,7 @@ Discussed one at a time. Each answer is written under its question, with the dat
    created, which hides a project whose `.gitignore` is incomplete. Blocks: B4. Status: open.
 5. **D4 of the adapter plan.** Proposed: it becomes D3 here, the adapter plan is marked
    complete without it and moved to `plans/done/`. Blocks: closing the adapter plan.
-   Status: **answered 2026-11-25.** D4 is closed by the real run verified as D3 here
+   Status: **answered 2026-11-25.** D4 is closed by the real task verified as D3 here
    (`20261125-1352-reviewed`). The adapter plan is in `plans/done/`.
 6. **Who gets the tools.** Write plus build is close to a shell (see Safety). Proposed:
    every `Author` and `Verify` step gets `build` and `test`, with the worktree checks above,

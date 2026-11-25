@@ -1,12 +1,13 @@
 @inherits LayoutComponentBase
 @implements IDisposable
-@inject IRunFeed Feed
+@inject ITaskFeed Feed
 
 <header class="top">
     <a class="brand" href="">salon</a>
-    <span class="repository" title="The repositories on this machine's list">@Count(Feed.Repositories.Count)</span>
 </header>
 
+<div class="frame">
+<Sidebar />
 <main>
     @if (Feed.Problem is { } problem)
     {
@@ -15,6 +16,7 @@
 
     @Body
 </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Something went wrong on this page.
@@ -23,8 +25,6 @@
 
 @code {
     private bool _disposed;
-
-    private static string Count(int repositories) => repositories == 1 ? "1 repository" : $"{repositories} repositories";
 
     protected override void OnInitialized() => Feed.Changed += OnFeedChanged;
 

@@ -6,122 +6,146 @@ using Salon.UI.Pages;
 
 namespace Salon.UI.Tests;
 
-public class RunsPageTests : BunitContext
+public class TasksPageTests : BunitContext
 {
     private readonly FakeFeed _feed = new();
 
-    public RunsPageTests() => Services.AddSingleton<IRunFeed>(_feed);
+    public TasksPageTests() => Services.AddSingleton<ITaskFeed>(_feed);
 
     [Fact]
-    public void With_no_runs_it_says_how_to_start_one()
+    public void A_task_whose_log_cannot_be_read_is_marked_in_the_list()
     {
-        var page = Render<RunsPage>();
+        _feed.With(Samples.Running() with { Problem = "line 4 cannot be read" }, Samples.AtGate());
 
-        Assert.Contains("No runs in demo yet.", page.Markup);
-        Assert.Contains("salon run reviewed --provider claude-code --task", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll("table"));
+        var marks = Render<TasksPage>().FindAll(".task-list .problem");
+
+        Assert.Equal("line 4 cannot be read", Assert.Single(marks).GetAttribute("title"));
+    }
+
+    [Fact]
+    public void With_no_tasks_it_says_so()
+    {
+        var page = Render<TasksPage>();
+
+        Assert.Equal("All tasks", page.Find("h1").TextContent);
+        Assert.Equal("No tasks yet.", page.Find(".empty p").TextContent);
+        Assert.Empty(page.FindAll(".task-list"));
         Assert.Empty(page.FindAll(".inbox"));
     }
 
     [Fact]
-    public void Runs_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you()
+    public void Tasks_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you()
     {
         _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
 
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
         var items = page.FindAll(".inbox-item");
 
-        Assert.Equal(["20261125-0900-reviewed", "20261125-0600-reviewed", "20261125-0500-reviewed"], items.Select(i => i.QuerySelector("a")!.TextContent));
-        Assert.Equal("r/demo/runs/20261125-0900-reviewed", items[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal("Waiting on you 3", page.Find("#inbox-heading").TextContent);
+        Assert.Equal(
+            ["r/demo/tasks/20261125-0900-reviewed", "r/demo/tasks/20261125-0600-reviewed", "r/demo/tasks/20261125-0500-reviewed"],
+            items.Select(i => i.QuerySelector("a")!.GetAttribute("href")));
+        Assert.Equal(["Gate approve", "Escalated", "Over budget"], items.Select(i => i.QuerySelector(".badge")!.TextContent));
+        Assert.Equal("Add a greeting", items[0].QuerySelector("a")!.TextContent);
         Assert.Equal(
             ["salon decide 20261125-0900-reviewed approve", "salon decide 20261125-0900-reviewed reject --reason \"<why>\""],
             items[0].QuerySelectorAll("code").Select(c => c.TextContent));
-        Assert.Contains("Gate approve", items[0].TextContent);
-        Assert.Contains("Add a greeting", items[0].TextContent);
+        Assert.Contains("in demo", items[0].TextContent);
         Assert.Contains("At step check: Step 'check' failed and its loop limit is used up.", items[1].TextContent);
         Assert.Empty(items[1].QuerySelectorAll("code"));
         Assert.Contains("Used 575 of 500 tokens.", items[2].TextContent);
     }
 
     [Fact]
-    public void Every_run_is_listed_with_its_state_step_tokens_and_times()
+    public void With_nothing_waiting_on_you_there_is_no_such_section()
     {
-        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
+        _feed.With(Samples.Running(), Samples.Approved(), Samples.Rejected());
 
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
 
-        Assert.Equal(
-            ["Run", "Workflow", "Task", "State", "Step", "Tokens", "Started", "Last event"],
-            page.FindAll("table.runs th").Select(h => h.TextContent));
-        var rows = page.FindAll("table.runs tbody tr").Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray()).ToList();
-        Assert.Equal(6, rows.Count);
-        Assert.Equal(["20261125-0900-reviewed", "reviewed", "Add a greeting", "Waiting on you", "approve"], rows[0][..5]);
-        Assert.Matches(@"^800\s+of 1,000$", rows[0][5]);
-        Assert.Equal(Samples.Start.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0][6]);
-        Assert.Equal(Samples.Start.AddSeconds(280).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0][7]);
-        Assert.Equal(["Fix the importer", "Running", "implement", "0"], rows[1][2..6]);
-        Assert.Equal(["Approved", "–"], rows[2][3..5]);
-        Assert.Equal("Rejected", rows[3][3]);
-        Assert.Equal("Escalated", rows[4][3]);
-        Assert.Equal("Over budget", rows[5][3]);
-        Assert.Equal("r/demo/runs/20261125-0930-reviewed", page.FindAll("table.runs tbody a")[1].GetAttribute("href"));
+        Assert.Empty(page.FindAll(".inbox"));
+        Assert.Equal(3, page.FindAll(".task-list li").Count);
     }
 
     [Fact]
-    public void A_run_whose_log_cannot_be_read_is_marked()
+    public void Every_task_is_listed_once_with_its_state_what_it_is_to_do_and_its_last_event()
     {
-        _feed.With(Samples.Running() with { Problem = "line 4 cannot be read" });
+        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
 
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
+        var rows = page.FindAll(".task-list li");
 
-        Assert.Equal("line 4 cannot be read", page.Find(".problem").GetAttribute("title"));
+        Assert.Single(page.FindAll(".task-list"));
+        Assert.Equal(["Waiting on you", "Running", "Approved", "Rejected", "Escalated", "Over budget"], rows.Select(r => r.QuerySelector(".badge")!.TextContent));
+        Assert.Equal(["awaiting", "running", "passed", "failed", "escalated", "escalated"], rows.Select(r => r.QuerySelector(".badge")!.ClassList.Last()));
+        Assert.Equal(["Add a greeting", "Fix the importer"], rows.Take(2).Select(r => r.QuerySelector(".what")!.TextContent));
+        Assert.Equal(Samples.Start.AddSeconds(280).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), rows[0].QuerySelector(".when")!.TextContent);
+        Assert.Equal("r/demo/tasks/20261125-0930-reviewed", rows[1].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Empty(page.FindAll(".task-list .where"));
+        Assert.Empty(page.FindAll("table"));
+    }
+
+    [Fact]
+    public void A_task_is_listed_by_the_first_line_of_its_description_cut_when_long_or_by_its_id_when_it_has_none()
+    {
+        _feed.With(
+            Samples.AtGate("many-lines", "  First line\nSecond line"),
+            Samples.AtGate("long", new string('x', 200)),
+            Samples.AtGate("no-description", " \n "));
+
+        var page = Render<TasksPage>();
+
+        Assert.Equal(["First line", new string('x', 120) + "…", "no-description"], page.FindAll(".task-list .what").Select(w => w.TextContent));
+        Assert.Equal(["First line", new string('x', 120) + "…", "no-description"], page.FindAll(".inbox-item a").Select(a => a.TextContent));
     }
 
     [Fact]
     public async Task A_change_in_the_feed_shows_without_a_reload_and_a_disposed_page_stops_listening()
     {
         _feed.With(Samples.Running());
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
         Assert.Empty(page.FindAll(".inbox-item"));
         Assert.Equal(1, _feed.Listeners);
 
         _feed.Publish(Samples.AtGate("20261125-0930-reviewed"));
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll(".inbox-item")));
-        Assert.Contains("Waiting on you", page.Find("table.runs tbody tr").TextContent);
+        Assert.Equal("Waiting on you", page.Find(".task-list li .badge").TextContent);
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);
     }
 
     [Fact]
-    public void A_task_is_text_whatever_it_contains()
+    public void A_description_is_text_whatever_it_contains()
     {
-        _feed.With(Samples.AtGate(task: $"Greet {Samples.Markup}"));
+        _feed.With(Samples.AtGate(description: $"Greet {Samples.Markup}"));
 
-        var page = Render<RunsPage>();
+        var page = Render<TasksPage>();
 
         Assert.Empty(page.FindAll("script"));
         Assert.Empty(page.FindAll("b"));
-        Assert.Contains($"Greet {Samples.Markup}", page.Find(".inbox-item .task").TextContent);
+        Assert.Equal($"Greet {Samples.Markup}", page.Find(".inbox-item a").TextContent);
+        Assert.Equal($"Greet {Samples.Markup}", page.Find(".task-list .what").TextContent);
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", page.Markup);
     }
 }
 
-public class RunPageTests : BunitContext
+
+public class TaskPageTests : BunitContext
 {
     private readonly FakeFeed _feed = new();
 
-    public RunPageTests() => Services.AddSingleton<IRunFeed>(_feed);
+    public TaskPageTests() => Services.AddSingleton<ITaskFeed>(_feed);
 
-    private IRenderedComponent<RunPage> Open(RunView run)
+    private IRenderedComponent<TaskPage> Open(TaskView task)
     {
-        _feed.With(run);
-        return Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, run.RunId));
+        _feed.With(task);
+        return Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId));
     }
 
     [Fact]
-    public void A_run_in_progress_names_the_process_driving_it()
+    public void A_task_in_progress_names_the_process_driving_it()
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
@@ -130,46 +154,46 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void A_run_in_progress_that_nothing_drives_says_so_and_how_to_continue_it()
+    public void A_task_in_progress_that_nothing_drives_says_so_and_how_to_continue_it()
     {
-        var run = Samples.Running();
+        var task = Samples.Running();
 
-        var page = Open(run);
+        var page = Open(task);
 
-        Assert.Contains("No process is driving this run.", page.Find(".banner.failed").TextContent);
-        Assert.Contains($"salon resume {run.RunId}", page.Markup);
+        Assert.Contains("Nothing is working on this task.", page.Find(".banner.failed").TextContent);
+        Assert.Contains($"salon resume {task.TaskId}", page.Markup);
     }
 
     [Fact]
-    public void A_run_at_its_gate_says_nothing_about_a_driver()
+    public void A_task_at_its_gate_says_nothing_about_a_driver()
     {
         var page = Open(Samples.AtGate());
 
-        Assert.DoesNotContain("driving this run", page.Markup);
+        Assert.DoesNotContain("working on this task", page.Markup);
         Assert.DoesNotContain("Being driven", page.Markup);
     }
 
-    private static void Tab(IRenderedComponent<RunPage> page, string label) =>
+    private static void Tab(IRenderedComponent<TaskPage> page, string label) =>
         page.FindAll(".tabs:not(.small) button").Single(b => b.TextContent == label).Click();
 
     [Fact]
-    public void An_unknown_run_says_so_and_links_back()
+    public void An_unknown_task_says_so_and_links_back()
     {
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "no-such-run"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "no-such-run"));
 
-        Assert.Equal("Run not found", page.Find("h1").TextContent);
+        Assert.Equal("Task not found", page.Find("h1").TextContent);
         Assert.Contains("no-such-run", page.Find("code").TextContent);
         Assert.Equal("", page.Find("p a").GetAttribute("href"));
         Assert.Empty(page.FindAll("svg"));
     }
 
     [Fact]
-    public void The_header_shows_the_task_state_branch_commits_and_tokens()
+    public void The_header_shows_the_description_state_branch_commits_and_tokens()
     {
         var page = Open(Samples.AtGate());
 
         Assert.Equal("Add a greeting", page.Find("h1").TextContent);
-        Assert.Equal("Waiting on you", page.Find(".run-head .badge").TextContent);
+        Assert.Equal("Waiting on you", page.Find(".task-head .badge").TextContent);
         var facts = page.FindAll("dl.wide > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal("reviewed", facts["Workflow"]);
         Assert.Equal("salon/20261125-0900-reviewed", facts["Branch"]);
@@ -200,7 +224,7 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void The_step_the_run_is_at_is_shown_until_another_is_selected()
+    public void The_step_the_task_is_at_is_shown_until_another_is_selected()
     {
         var page = Open(Samples.AtGate());
         Assert.Equal("approve", page.Find("#step-heading").TextContent);
@@ -213,7 +237,7 @@ public class RunPageTests : BunitContext
 
         _feed.Publish(Samples.Approved("20261125-0900-reviewed"));
 
-        page.WaitForAssertion(() => Assert.Equal("Approved", page.Find(".run-head .badge").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Approved", page.Find(".task-head .badge").TextContent));
         Assert.Equal("check", page.Find("#step-heading").TextContent);
     }
 
@@ -227,18 +251,18 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void A_task_of_nothing_but_space_is_headed_by_the_run_id()
+    public void A_description_of_nothing_but_space_is_headed_by_the_task_id()
     {
-        var page = Open(Samples.AtGate(task: "  \n  "));
+        var page = Open(Samples.AtGate(description: "  \n  "));
 
         Assert.Equal("20261125-0900-reviewed", page.Find("h1").TextContent);
-        Assert.Empty(page.FindAll("details.whole-task"));
+        Assert.Empty(page.FindAll("details.whole-description"));
     }
 
     [Fact]
     public void Text_is_never_cut_in_the_middle_of_a_character()
     {
-        var page = Open(Samples.AtGate(task: "x" + string.Concat(Enumerable.Repeat("\U0001F600", 130))));
+        var page = Open(Samples.AtGate(description: "x" + string.Concat(Enumerable.Repeat("\U0001F600", 130))));
 
         var heading = page.Find("h1").TextContent;
         Assert.EndsWith("\U0001F600…", heading);
@@ -248,15 +272,15 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void Opening_another_run_in_the_same_page_starts_from_that_runs_own_state()
+    public void Opening_another_task_in_the_same_page_starts_from_that_tasks_own_state()
     {
         _feed.Changes["20261125-0900-reviewed"] = "+first";
         _feed.With(Samples.AtGate(), Samples.Running());
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "20261125-0900-reviewed"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "20261125-0900-reviewed"));
         Tab(page, "Change");
         page.WaitForAssertion(() => Assert.Contains("+first", page.Markup));
 
-        page.Render(parameters => parameters.Add(p => p.RunId, "20261125-0930-reviewed"));
+        page.Render(parameters => parameters.Add(p => p.TaskId, "20261125-0930-reviewed"));
 
         Assert.Equal("Fix the importer", page.Find("h1").TextContent);
         Assert.Equal("implement", page.Find("#step-heading").TextContent);
@@ -264,14 +288,14 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void Opening_another_run_at_the_same_step_does_not_keep_the_attempt_chosen_in_the_first()
+    public void Opening_another_task_at_the_same_step_does_not_keep_the_attempt_chosen_in_the_first()
     {
         _feed.With(Samples.GateOpenedTwice("first"), Samples.GateOpenedTwice("second"));
-        var page = Render<RunPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, "first"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "first"));
         page.FindAll(".tabs.small button")[0].Click();
         Assert.Contains("1 of 2 · Replaced", page.Find(".attempt").TextContent);
 
-        page.Render(parameters => parameters.Add(p => p.RunId, "second"));
+        page.Render(parameters => parameters.Add(p => p.TaskId, "second"));
 
         Assert.Contains("2 of 2 · Open", page.Find(".attempt").TextContent);
         Assert.Contains("salon decide second approve", page.Find(".result.awaiting").TextContent);
@@ -289,7 +313,7 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public async Task A_running_run_follows_the_feed()
+    public async Task A_running_task_follows_the_feed()
     {
         var page = Open(Samples.Running(said: 2));
         Assert.Equal("Running", page.Find("g.node.selected text.status").TextContent);
@@ -306,7 +330,7 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void Escalated_over_budget_and_unreadable_runs_say_why()
+    public void Escalated_over_budget_and_unreadable_tasks_say_why()
     {
         Assert.Contains("Escalated at step check. Step 'check' failed and its loop limit is used up.", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
         Assert.Contains("Stopped for budget. Used 575 of 500 tokens.", Open(Samples.OverBudget()).Find(".banner.escalated").TextContent);
@@ -314,13 +338,13 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void A_long_or_many_lined_task_is_shown_whole_on_request()
+    public void A_long_or_many_lined_description_is_shown_whole_on_request()
     {
-        var page = Open(Samples.AtGate(task: "First line\nSecond line"));
+        var page = Open(Samples.AtGate(description: "First line\nSecond line"));
 
         Assert.Equal("First line", page.Find("h1").TextContent);
-        Assert.Equal("First line\nSecond line", page.Find("details.whole-task pre").TextContent);
-        Assert.Empty(Open(Samples.AtGate()).FindAll("details.whole-task"));
+        Assert.Equal("First line\nSecond line", page.Find("details.whole-description pre").TextContent);
+        Assert.Empty(Open(Samples.AtGate()).FindAll("details.whole-description"));
     }
 
     [Fact]
@@ -341,7 +365,7 @@ public class RunPageTests : BunitContext
     }
 
     [Fact]
-    public void A_run_with_no_limit_says_so_and_shows_no_meter()
+    public void A_task_with_no_limit_says_so_and_shows_no_meter()
     {
         var page = Open(Samples.Running());
 
@@ -384,18 +408,18 @@ public class RunPageTests : BunitContext
     [Fact]
     public void The_records_tab_shows_the_summary_and_outcome_as_text_and_says_where_they_are()
     {
-        _feed.Records[("20261125-0700-reviewed", IRunFeed.Summary)] = $"# Run\n{Samples.Markup}";
-        _feed.Records[("20261125-0700-reviewed", IRunFeed.Outcome)] = "decision: rejected";
+        _feed.Records[("20261125-0700-reviewed", ITaskFeed.Summary)] = $"# Task\n{Samples.Markup}";
+        _feed.Records[("20261125-0700-reviewed", ITaskFeed.Outcome)] = "decision: rejected";
         var page = Open(Samples.Rejected());
 
         Tab(page, "Records");
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("pre.record").Count));
-        Assert.Equal($"# Run\n{Samples.Markup}", page.FindAll("pre.record")[0].TextContent);
+        Assert.Equal($"# Task\n{Samples.Markup}", page.FindAll("pre.record")[0].TextContent);
         Assert.Equal("decision: rejected", page.FindAll("pre.record")[1].TextContent);
         Assert.Empty(page.FindAll("pre.record script, pre.record b"));
-        Assert.Contains("committed on the run branch at dddddddd", page.FindAll(".panel-head")[0].TextContent);
-        Assert.Contains("in the run folder, not committed", page.FindAll(".panel-head")[1].TextContent);
+        Assert.Contains("committed on the task branch at dddddddd", page.FindAll(".panel-head")[0].TextContent);
+        Assert.Contains("in the task folder, not committed", page.FindAll(".panel-head")[1].TextContent);
     }
 
     [Fact]
@@ -413,10 +437,10 @@ public class RunPageTests : BunitContext
 
 public class StepDetailTests : BunitContext
 {
-    public StepDetailTests() => Services.AddSingleton<IRunFeed>(new FakeFeed());
+    public StepDetailTests() => Services.AddSingleton<ITaskFeed>(new FakeFeed());
 
-    private IRenderedComponent<StepDetail> Open(RunView run, string stepId) =>
-        Render<StepDetail>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.RunId, run.RunId).Add(p => p.Step, run.FindStep(stepId)!));
+    private IRenderedComponent<StepDetail> Open(TaskView task, string stepId) =>
+        Render<StepDetail>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId).Add(p => p.Step, task.FindStep(stepId)!));
 
     private static Dictionary<string, string> Facts(IRenderedComponent<StepDetail> detail, string selector) =>
         detail.FindAll($"{selector} > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
@@ -443,9 +467,9 @@ public class StepDetailTests : BunitContext
     public void Calls_to_salons_tools_show_what_was_called_how_it_ended_and_the_output_as_text()
     {
         var workflow = Samples.Reviewed;
-        RunEvent[] events =
+        TaskEvent[] events =
         [
-            new RunStarted { RunId = "r", WorkflowId = "direct", BaseCommit = "c0", RunBranch = "salon/r", Seq = 1 },
+            new TaskStarted { TaskId = "r", WorkflowId = "direct", BaseCommit = "c0", TaskBranch = "salon/r", Seq = 1 },
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "m", Seq = 2 },
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Select = ["HostTests"], Seq = 3 },
             new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 1, Output = "<b>1 failed</b>", DurationMs = 12_340, ChangedPaths = ["TestResults/a.trx"], Seq = 4 },
@@ -453,7 +477,7 @@ public class StepDetailTests : BunitContext
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "build", Seq = 6 },
         ];
 
-        var detail = Open(RunView.Build("r", workflow, events), "implement");
+        var detail = Open(TaskView.Build("r", workflow, events), "implement");
 
         var calls = detail.FindAll(".transcript li.salon-tool");
         Assert.Equal(["test HostTests", "build", "build"], calls.Select(c => c.QuerySelector("code")!.TextContent));
@@ -603,12 +627,12 @@ public class StepDetailTests : BunitContext
     [Fact]
     public void Moving_to_another_step_goes_back_to_its_latest_attempt()
     {
-        var run = Samples.AtGate();
-        var detail = Open(run, "implement");
+        var task = Samples.AtGate();
+        var detail = Open(task, "implement");
         detail.FindAll(".tabs.small button")[0].Click();
         Assert.Equal("1 of 3 · Failed", Facts(detail, ".attempt > dl.facts")["Attempt"]);
 
-        detail.Render(parameters => parameters.Add(p => p.Step, run.FindStep("check")!));
+        detail.Render(parameters => parameters.Add(p => p.Step, task.FindStep("check")!));
 
         Assert.Equal("2 of 2 · Passed", Facts(detail, ".attempt > dl.facts")["Attempt"]);
     }
@@ -630,7 +654,7 @@ public class ArchitectureTests
     [Fact]
     public void The_pages_reference_only_the_core()
     {
-        var references = typeof(IRunFeed).Assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => n.StartsWith("Salon", StringComparison.Ordinal));
+        var references = typeof(ITaskFeed).Assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => n.StartsWith("Salon", StringComparison.Ordinal));
 
         Assert.Equal(["Salon.Core"], references);
     }
@@ -638,7 +662,7 @@ public class ArchitectureTests
     [Fact]
     public void The_pages_touch_no_file_process_network_or_clock()
     {
-        Assert.Empty(Salon.Core.Tests.ForbiddenApiScanner.Scan(typeof(IRunFeed).Assembly.Location));
+        Assert.Empty(Salon.Core.Tests.ForbiddenApiScanner.Scan(typeof(ITaskFeed).Assembly.Location));
     }
 
     [Theory]

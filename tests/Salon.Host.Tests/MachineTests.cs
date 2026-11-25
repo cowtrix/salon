@@ -39,7 +39,7 @@ internal sealed class HandClock : TimeProvider
 
 public class MachineFeedTests
 {
-    private static Task<RunResult> RunIn(TestRepo repo, string runId, string task = "", params string[] extraFiles)
+    private static Task<TaskResult> RunIn(TestRepo repo, string taskId, string description = "", params string[] extraFiles)
     {
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } };
         foreach (var file in extraFiles)
@@ -47,14 +47,14 @@ public class MachineFeedTests
             attempt.Files[file] = "written\n";
         }
 
-        return repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new RunOptions { RunId = runId, Task = task });
+        return repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, Description = description });
     }
 
-    private static FolderRunFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, RunArchive?>? open = null) =>
-        new(list, NullLogger<FolderRunFeed>.Instance, clock, open);
+    private static FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
+        new(list, NullLogger<FolderTaskFeed>.Instance, clock, open);
 
     [Fact]
-    public async Task Runs_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
+    public async Task Tasks_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
     {
         using var one = new TestRepo();
         using var two = new TestRepo();
@@ -70,7 +70,7 @@ public class MachineFeedTests
         Assert.True(feed.Refresh());
 
         Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
-        Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Runs.Select(r => (r.Repository, r.RunId)));
+        Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Tasks.Select(r => (r.Repository, r.TaskId)));
         Assert.NotNull(feed.Find("first", "a-run"));
         Assert.Null(feed.Find("second", "a-run"));
         Assert.Null(feed.Find("First", "a-run"));
@@ -78,7 +78,7 @@ public class MachineFeedTests
     }
 
     [Fact]
-    public async Task Two_repositories_with_a_run_of_one_id_each_give_their_own_run_change_and_records()
+    public async Task Two_repositories_with_a_task_of_one_id_each_give_their_own_task_change_and_records()
     {
         using var one = new TestRepo();
         using var two = new TestRepo();
@@ -91,17 +91,17 @@ public class MachineFeedTests
         var feed = Feed(list);
         feed.Refresh();
 
-        Assert.Equal("Task in one", feed.Find("one", "same")!.Task);
-        Assert.Equal("Task in two", feed.Find("two", "same")!.Task);
-        Assert.Equal(RunOutcome.Approved, feed.Find("one", "same")!.Outcome);
-        Assert.Equal(RunOutcome.AwaitingGate, feed.Find("two", "same")!.Outcome);
+        Assert.Equal("Task in one", feed.Find("one", "same")!.Description);
+        Assert.Equal("Task in two", feed.Find("two", "same")!.Description);
+        Assert.Equal(TaskOutcome.Approved, feed.Find("one", "same")!.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, feed.Find("two", "same")!.Outcome);
         var (inOne, inTwo) = (await feed.ChangeAsync("one", "same"), await feed.ChangeAsync("two", "same"));
         Assert.Contains("only-in-one.txt", inOne);
         Assert.DoesNotContain("only-in-two.txt", inOne);
         Assert.Contains("only-in-two.txt", inTwo);
         Assert.DoesNotContain("only-in-one.txt", inTwo);
-        Assert.Contains("fine in one", await feed.RecordAsync("one", "same", IRunFeed.Outcome));
-        Assert.Null(await feed.RecordAsync("two", "same", IRunFeed.Outcome));
+        Assert.Contains("fine in one", await feed.RecordAsync("one", "same", ITaskFeed.Outcome));
+        Assert.Null(await feed.RecordAsync("two", "same", ITaskFeed.Outcome));
         Assert.Null(await feed.ChangeAsync("three", "same"));
     }
 
@@ -131,12 +131,12 @@ public class MachineFeedTests
 
         Assert.Equal(["one"], feed.Repositories.Select(r => r.Key));
         Assert.Null(feed.Find("two", "b-run"));
-        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
         Assert.Equal(2, told);
     }
 
     [Fact]
-    public async Task A_key_moved_to_another_folder_shows_that_folders_runs()
+    public async Task A_key_moved_to_another_folder_shows_that_folders_tasks()
     {
         using var one = new TestRepo();
         using var two = new TestRepo();
@@ -152,7 +152,7 @@ public class MachineFeedTests
         feed.Refresh();
 
         Assert.Equal(two.Root, feed.Repositories.Single().Path);
-        Assert.Equal(["b-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(["b-run"], feed.Tasks.Select(r => r.TaskId));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class MachineFeedTests
         {
             list.Add(one, "one");
 
-            HeldRun.WaitFor(() => feed.Find("one", "a-run") is not null, "the feed to follow the list");
+            HeldTask.WaitFor(() => feed.Find("one", "a-run") is not null, "the feed to follow the list");
         }
         finally
         {
@@ -192,25 +192,25 @@ public class MachineFeedTests
         {
             if (path == here.Root)
             {
-                return new RunArchive(path);
+                return new TaskArchive(path);
             }
 
             looks++;
-            return back ? new RunArchive(path) : null;
+            return back ? new TaskArchive(path) : null;
         });
 
         feed.Refresh();
 
         Assert.Equal([new("here", here.Root), new("gone", away.Root, Missing: true)], feed.Repositories);
-        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
         Assert.Equal(1, looks);
 
         await RunIn(here, "b-run");
-        clock.Advance(FolderRunFeed.MissingInterval - TimeSpan.FromSeconds(1));
+        clock.Advance(FolderTaskFeed.MissingInterval - TimeSpan.FromSeconds(1));
         Assert.True(feed.Refresh());
         feed.Refresh();
 
-        Assert.Equal(["a-run", "b-run"], feed.Runs.Select(r => r.RunId).Order(StringComparer.Ordinal));
+        Assert.Equal(["a-run", "b-run"], feed.Tasks.Select(r => r.TaskId).Order(StringComparer.Ordinal));
         Assert.Equal(1, looks);
 
         clock.Advance(TimeSpan.FromSeconds(1));
@@ -218,7 +218,7 @@ public class MachineFeedTests
         Assert.Equal(2, looks);
 
         back = true;
-        clock.Advance(FolderRunFeed.MissingInterval);
+        clock.Advance(FolderTaskFeed.MissingInterval);
         Assert.True(feed.Refresh());
 
         Assert.Equal(3, looks);
@@ -229,7 +229,7 @@ public class MachineFeedTests
     }
 
     [Fact]
-    public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_runs_go_while_others_stay()
+    public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_tasks_go_while_others_stay()
     {
         using var stays = new TestRepo();
         var goes = new TestRepo();
@@ -240,13 +240,13 @@ public class MachineFeedTests
         list.Add(goes, "goes");
         var feed = Feed(list);
         feed.Refresh();
-        Assert.Equal(2, feed.Runs.Count);
+        Assert.Equal(2, feed.Tasks.Count);
 
         goes.Dispose();
         Assert.True(feed.Refresh());
 
         Assert.Equal([false, true], feed.Repositories.Select(r => r.Missing));
-        Assert.Equal(["a-run"], feed.Runs.Select(r => r.RunId));
+        Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public class MachineFeedTests
         {
             started.Set();
             release.Wait();
-            return new RunArchive(path);
+            return new TaskArchive(path);
         });
         await feed.StartAsync(CancellationToken.None);
         try
@@ -337,7 +337,7 @@ public class MachineFeedTests
         {
             if (path == here.Root)
             {
-                return new RunArchive(path);
+                return new TaskArchive(path);
             }
 
             release.Wait();
@@ -346,13 +346,13 @@ public class MachineFeedTests
         await feed.StartAsync(CancellationToken.None);
         try
         {
-            HeldRun.WaitFor(() => feed.Find("here", "a-run") is not null, "the repository that answers to show");
+            HeldTask.WaitFor(() => feed.Find("here", "a-run") is not null, "the repository that answers to show");
             await RunIn(here, "b-run");
-            HeldRun.WaitFor(() => feed.Find("here", "b-run") is not null, "a new run to show while another repository is looked for");
+            HeldTask.WaitFor(() => feed.Find("here", "b-run") is not null, "a new task to show while another repository is looked for");
 
             Assert.False(feed.Repositories.Single(r => r.Key == "slow").Missing);
             release.Set();
-            HeldRun.WaitFor(() => feed.Repositories.Single(r => r.Key == "slow").Missing, "the slow repository to be found missing");
+            HeldTask.WaitFor(() => feed.Repositories.Single(r => r.Key == "slow").Missing, "the slow repository to be found missing");
         }
         finally
         {
@@ -386,26 +386,26 @@ public class MachineFeedTests
         Assert.True(feed.Refresh());
 
         Assert.Null(feed.Problem);
-        Assert.Equal(2, feed.Runs.Count);
+        Assert.Equal(2, feed.Tasks.Count);
     }
 }
 
 public class MachineCommandsTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", [HeldRun.Cli]);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", [HeldTask.Cli]);
 
-    private static void RunToTheGate(LaunchRepo launch, string runId)
+    private static void TaskToTheGate(LaunchRepo launch, string taskId)
     {
         var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
-        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldRun.Cli, "run", "direct", "--provider", "fake", "--script", script, "--run-id", runId);
-        Assert.True(Directory.Exists(launch.Folder(runId)), output);
-        Assert.Equal(RunOutcome.AwaitingGate, OutcomeOf(launch, runId));
+        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId);
+        Assert.True(Directory.Exists(launch.Folder(taskId)), output);
+        Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(launch, taskId));
     }
 
-    private static RunOutcome OutcomeOf(LaunchRepo launch, string runId) => RunView.Build(runId, Templates.Load("direct"), launch.LiveEvents(runId)).Outcome;
+    private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
 
     [Fact]
-    public async Task A_run_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
+    public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
         using var one = new LaunchRepo();
         using var two = new LaunchRepo();
@@ -419,9 +419,9 @@ public class MachineCommandsTests
         var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);
 
         Assert.True(started.Done, started.Message);
-        two.WaitUntilAtRest(started.RunId!);
-        Assert.Equal("Do it in two", two.LiveEvents(started.RunId!).OfType<RunStarted>().Single().Task);
-        Assert.False(Directory.Exists(one.Folder(started.RunId!)));
+        two.WaitUntilAtRest(started.TaskId!);
+        Assert.Equal("Do it in two", two.LiveEvents(started.TaskId!).OfType<TaskStarted>().Single().Description);
+        Assert.False(Directory.Exists(one.Folder(started.TaskId!)));
 
         var refused = await commands.StartAsync("one", "Do it", "mine.json", null);
         Assert.False(refused.Done);
@@ -429,20 +429,20 @@ public class MachineCommandsTests
     }
 
     [Fact]
-    public async Task A_decision_reaches_the_run_of_the_repository_named_when_another_has_a_run_of_the_same_id()
+    public async Task A_decision_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
     {
         using var one = new LaunchRepo();
         using var two = new LaunchRepo();
-        RunToTheGate(one, "same");
-        RunToTheGate(two, "same");
+        TaskToTheGate(one, "same");
+        TaskToTheGate(two, "same");
         var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
 
         var decided = await commands.DecideAsync("two", "same", approve: false, "not in two");
 
         Assert.True(decided.Done, decided.Message);
         two.WaitUntilAtRest("same");
-        Assert.Equal(RunOutcome.Rejected, OutcomeOf(two, "same"));
-        Assert.Equal(RunOutcome.AwaitingGate, OutcomeOf(one, "same"));
+        Assert.Equal(TaskOutcome.Rejected, OutcomeOf(two, "same"));
+        Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(one, "same"));
     }
 
     [Fact]
@@ -456,7 +456,7 @@ public class MachineCommandsTests
 
         Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
         Assert.False(decided.Done);
-        Assert.False(Directory.Exists(one.Repo.RunsDirectory) && Directory.EnumerateDirectories(one.Repo.RunsDirectory).Any());
+        Assert.False(Directory.Exists(one.Repo.TasksDirectory) && Directory.EnumerateDirectories(one.Repo.TasksDirectory).Any());
     }
 
     [Fact]

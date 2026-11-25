@@ -2,7 +2,7 @@ namespace Salon.Core;
 
 public abstract record DriverAction;
 
-/// <param name="RewindTo">Set when re-running an interrupted attempt: the run branch goes back to this commit first.</param>
+/// <param name="RewindTo">Set when re-running an interrupted attempt: the task branch goes back to this commit first.</param>
 public sealed record RunStep(Step Step, int Attempt, string? RewindTo) : DriverAction;
 
 public sealed record OpenGate(Step Step) : DriverAction;
@@ -13,7 +13,7 @@ public sealed record Escalate(string StepId, string Reason) : DriverAction;
 
 public sealed record StopForBudget(long Used, long Budget) : DriverAction;
 
-public sealed record Finish(RunOutcome Outcome) : DriverAction;
+public sealed record Finish(TaskOutcome Outcome) : DriverAction;
 
 public sealed record WaitForGate(string StepId) : DriverAction;
 
@@ -22,7 +22,7 @@ public sealed record Done : DriverAction;
 /// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
 public static class Planner
 {
-    public static DriverAction Next(RunState state, Workflow workflow)
+    public static DriverAction Next(TaskState state, Workflow workflow)
     {
         if (state.Finished)
         {
@@ -31,16 +31,16 @@ public static class Planner
 
         switch (state.Outcome)
         {
-            case RunOutcome.AwaitingGate:
+            case TaskOutcome.AwaitingGate:
                 return new WaitForGate(state.CurrentStep!);
-            case RunOutcome.Escalated or RunOutcome.BudgetExceeded or RunOutcome.Rejected or RunOutcome.Approved:
+            case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.Rejected or TaskOutcome.Approved:
                 return new Finish(state.Outcome);
         }
 
         switch (state.Phase)
         {
             case StepPhase.NotStarted:
-                return workflow.Steps.Count == 0 ? new Finish(RunOutcome.Approved) : Start(workflow.Steps[0], state);
+                return workflow.Steps.Count == 0 ? new Finish(TaskOutcome.Approved) : Start(workflow.Steps[0], state);
 
             case StepPhase.Ready:
                 return Start(workflow.FindStep(state.CurrentStep!)!, state);
@@ -53,7 +53,7 @@ public static class Planner
 
             case StepPhase.Succeeded:
                 var index = workflow.IndexOf(state.CurrentStep!) + 1;
-                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(RunOutcome.Approved);
+                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(TaskOutcome.Approved);
 
             default:
                 var loop = workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
@@ -69,10 +69,10 @@ public static class Planner
         }
     }
 
-    private static bool OverBudget(Step step, RunState state) =>
+    private static bool OverBudget(Step step, TaskState state) =>
         step.RunsOnProvider && state.Budget > 0 && state.TokensUsed >= state.Budget;
 
-    private static DriverAction Start(Step step, RunState state)
+    private static DriverAction Start(Step step, TaskState state)
     {
         if (step.Kind == StepKind.HumanGate)
         {

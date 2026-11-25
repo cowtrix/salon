@@ -87,7 +87,7 @@ public class ConfigTests
         Assert.Contains("docs/salon/salon.json", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/workflows/**", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/roles/**", Policy.BuiltInProtectedPaths);
-        Assert.Contains("docs/salon/runs/**", Policy.BuiltInProtectedPaths);
+        Assert.Contains("docs/salon/tasks/**", Policy.BuiltInProtectedPaths);
     }
 
     [Theory]
@@ -135,12 +135,12 @@ public class GlobTests
 {
     [Theory]
     [InlineData("src/**", "docs/salon/workflows/**", false)]
-    [InlineData("tests/**", "docs/salon/runs/**", false)]
+    [InlineData("tests/**", "docs/salon/tasks/**", false)]
     [InlineData("**", "docs/salon/workflows/**", true)]
     [InlineData("docs/**", "docs/salon/workflows/**", true)]
     [InlineData("docs/salon/salon.json", "docs/salon/salon.json", true)]
     [InlineData("DOCS/Salon/**", "docs/salon/salon.json", true)]
-    [InlineData("docs/salon/plans/**", "docs/salon/runs/**", false)]
+    [InlineData("docs/salon/plans/**", "docs/salon/tasks/**", false)]
     [InlineData("src/*.cs", "src/generated/**", true)]
     [InlineData("\u212Aeys/**", "keys/**", true)]
     public void Overlap_is_decided_on_literal_prefixes(string a, string b, bool expected)
@@ -171,7 +171,7 @@ public class GlobTests
     public void Protected_paths_match_whatever_the_case()
     {
         Assert.True(Policy.IsProtected(Policy.BuiltInProtectedPaths, "Docs/Salon/SALON.json"));
-        Assert.True(Policy.IsProtected(Policy.BuiltInProtectedPaths, "docs/salon/runs/r1/events.jsonl"));
+        Assert.True(Policy.IsProtected(Policy.BuiltInProtectedPaths, "docs/salon/tasks/r1/events.jsonl"));
         Assert.False(Policy.IsProtected(Policy.BuiltInProtectedPaths, "docs/salon/plans/a_plan.md"));
     }
 }

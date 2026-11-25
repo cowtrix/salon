@@ -33,7 +33,7 @@ public sealed record Step
     public bool RunsOnProvider => Kind is StepKind.Author or StepKind.Verify;
 }
 
-/// <summary>When <see cref="From"/> fails, return to <see cref="BackTo"/>, at most <see cref="Limit"/> times per run.</summary>
+/// <summary>When <see cref="From"/> fails, return to <see cref="BackTo"/>, at most <see cref="Limit"/> times per task.</summary>
 public sealed record Loop(string From, string BackTo, int Limit);
 
 public sealed record Workflow

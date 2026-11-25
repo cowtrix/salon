@@ -7,29 +7,29 @@ namespace Salon.Engine;
 /// <summary>Builds summary.md from the event log alone. The same log always gives the same text.</summary>
 public static class SummaryWriter
 {
-    public static string Write(IReadOnlyList<RunEvent> log)
+    public static string Write(IReadOnlyList<TaskEvent> log)
     {
         var events = Process(log);
-        var state = RunState.Fold(events);
-        var started = events.OfType<RunStarted>().FirstOrDefault();
+        var state = TaskState.Fold(events);
+        var started = events.OfType<TaskStarted>().FirstOrDefault();
         var sb = new StringBuilder();
 
         sb.Append("---\n");
-        sb.Append($"run: {state.RunId}\n");
+        sb.Append($"task: {state.TaskId}\n");
         sb.Append($"workflow: {state.WorkflowId}\n");
         sb.Append($"stopped: {Stopped(state.Outcome)}\n");
         sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
-        sb.Append($"branch: {state.RunBranch}\n");
+        sb.Append($"branch: {state.TaskBranch}\n");
         sb.Append($"base: {started?.BaseCommit}\n");
         sb.Append($"tokens: {state.TokensUsed}\n");
         sb.Append($"budget: {state.Budget}\n");
         sb.Append("---\n\n");
-        sb.Append($"# Run {state.RunId}\n\n");
-        if (state.Task.Length > 0)
+        sb.Append($"# Task {state.TaskId}\n\n");
+        if (state.Description.Length > 0)
         {
             sb.Append("## Task\n\n");
-            foreach (var line in state.Task.ReplaceLineEndings("\n").Trim('\n').Split('\n'))
+            foreach (var line in state.Description.ReplaceLineEndings("\n").Trim('\n').Split('\n'))
             {
                 sb.Append(line.Length == 0 ? ">\n" : $"> {line}\n");
             }
@@ -69,11 +69,11 @@ public static class SummaryWriter
         return sb.ToString();
     }
 
-    /// <summary>The part of the log a summary covers: up to where it was recorded, and never the decision that ended the run.</summary>
-    internal static IReadOnlyList<RunEvent> Process(IReadOnlyList<RunEvent> log)
+    /// <summary>The part of the log a summary covers: up to where it was recorded, and never the decision that ended the task.</summary>
+    internal static IReadOnlyList<TaskEvent> Process(IReadOnlyList<TaskEvent> log)
     {
         var events = log.TakeWhile(e => e is not SummaryRecorded).ToList();
-        if (RunState.Fold(events).Outcome is RunOutcome.Approved or RunOutcome.Rejected)
+        if (TaskState.Fold(events).Outcome is TaskOutcome.Approved or TaskOutcome.Rejected)
         {
             events = events[..events.FindLastIndex(e => e is GateDecided)];
         }
@@ -81,15 +81,15 @@ public static class SummaryWriter
         return events;
     }
 
-    private static string Stopped(RunOutcome outcome) => outcome switch
+    private static string Stopped(TaskOutcome outcome) => outcome switch
     {
-        RunOutcome.Escalated => "escalated",
-        RunOutcome.BudgetExceeded => "budget",
-        RunOutcome.Running => "running",
+        TaskOutcome.Escalated => "escalated",
+        TaskOutcome.BudgetExceeded => "budget",
+        TaskOutcome.Running => "running",
         _ => "gate",
     };
 
-    private static IEnumerable<string> ToolCalls(IReadOnlyList<RunEvent> events)
+    private static IEnumerable<string> ToolCalls(IReadOnlyList<TaskEvent> events)
     {
         var started = events.OfType<ToolCallStarted>().Select(c => (c.StepId, c.Attempt, c.Tool, Refused: false));
         var refused = events.OfType<ToolCallRefused>().Select(c => (c.StepId, c.Attempt, c.Tool, Refused: true));
@@ -126,15 +126,15 @@ public static class SummaryWriter
     private static string Cell(string text) => text.Replace("|", "\\|").ReplaceLineEndings(" ");
 }
 
-/// <summary>Builds outcome.md from the event log: the human's decision on a run, kept apart from the summary.</summary>
+/// <summary>Builds outcome.md from the event log: the human's decision on a task, kept apart from the summary.</summary>
 public static class OutcomeWriter
 {
-    public static string Write(IReadOnlyList<RunEvent> events)
+    public static string Write(IReadOnlyList<TaskEvent> events)
     {
-        var state = RunState.Fold(events);
+        var state = TaskState.Fold(events);
         var decision = events.OfType<GateDecided>().Last();
-        var change = RunState.Fold(SummaryWriter.Process(events)).Head;
-        if (change == events.OfType<RunStarted>().First().BaseCommit)
+        var change = TaskState.Fold(SummaryWriter.Process(events)).Head;
+        if (change == events.OfType<TaskStarted>().First().BaseCommit)
         {
             change = null;
         }
@@ -143,14 +143,14 @@ public static class OutcomeWriter
         var sb = new StringBuilder();
 
         sb.Append("---\n");
-        sb.Append($"run: {state.RunId}\n");
+        sb.Append($"task: {state.TaskId}\n");
         sb.Append($"decision: {(decision.Approved ? "accepted" : "rejected")}\n");
         sb.Append($"by: {by}\n");
         sb.Append($"at: {SummaryWriter.Stamp(decision.At)}\n");
-        sb.Append($"ran: worktree, branch {state.RunBranch}\n");
+        sb.Append($"ran: worktree, branch {state.TaskBranch}\n");
         sb.Append($"change: {change ?? "none"}\n");
         sb.Append("---\n\n");
-        sb.Append($"# Outcome of run {state.RunId}\n\n");
+        sb.Append($"# Outcome of task {state.TaskId}\n\n");
         sb.Append($"{(decision.Approved ? "Accepted" : "Rejected")} by {by} at gate `{decision.StepId}`.\n");
         if (decision.Reason.Length > 0)
         {

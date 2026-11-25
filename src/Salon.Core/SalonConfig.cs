@@ -33,16 +33,16 @@ public sealed record SalonConfig
     /// <summary>A tool call still running after this long is stopped.</summary>
     public int ToolTimeoutMinutes { get; init; } = 10;
 
-    /// <summary>The provider of a run that is started without one being named, as from the page.</summary>
+    /// <summary>The provider of a task that is started without one being named, as from the page.</summary>
     public string Provider { get; init; } = "claude-code";
 
-    /// <summary>What a run is told by salon itself, and so never by a provider option of the same name.</summary>
-    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "task", "task-file", "run-id"];
+    /// <summary>What a task is told by salon itself, and so never by a provider option of the same name.</summary>
+    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "description", "description-file", "task-id"];
 
     /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Total tokens, input plus output, per run. Zero means no limit.</summary>
+    /// <summary>Total tokens, input plus output, per task. Zero means no limit.</summary>
     public long Budget { get; init; }
 }
 
@@ -53,7 +53,7 @@ public static class Policy
         "docs/salon/salon.json",
         "docs/salon/workflows/**",
         "docs/salon/roles/**",
-        "docs/salon/runs/**",
+        "docs/salon/tasks/**",
         ".claude/**",
     ];
 

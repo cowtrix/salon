@@ -11,19 +11,19 @@ public class DriverTests
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
     [Fact]
-    public async Task Direct_run_ends_at_the_gate_with_the_work_on_the_run_branch()
+    public async Task Direct_task_ends_at_the_gate_with_the_work_on_the_task_branch()
     {
         using var repo = new TestRepo();
         var head = repo.Git("rev-parse", "HEAD");
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
 
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
-        Assert.Equal("pass", repo.Show(result.RunBranch, "src/ok.txt"));
-        Assert.NotEqual(head, repo.Git("rev-parse", result.RunBranch));
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
+        Assert.NotEqual(head, repo.Git("rev-parse", result.TaskBranch));
         Assert.Equal(head, repo.Git("rev-parse", "HEAD"));
         Assert.Equal("main", repo.Git("rev-parse", "--abbrev-ref", "HEAD"));
-        Assert.All(repo.Status(), line => Assert.StartsWith("?? docs/salon/runs/", line));
+        Assert.All(repo.Status(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
         Assert.Equal(1, repo.WorktreeCount());
     }
 
@@ -38,20 +38,20 @@ public class DriverTests
         using var repo = new TestRepo();
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [path] = "intruder" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
 
         var reported = Globs.Normalize(Path.GetRelativePath(repo.Root, Path.GetFullPath(Path.Combine(repo.Root, path))));
-        var violation = Assert.Single(repo.Events(result.RunId).OfType<ScopeViolation>());
+        var violation = Assert.Single(repo.Events(result.TaskId).OfType<ScopeViolation>());
         Assert.Equal([reported], violation.Paths);
-        Assert.Equal(RunOutcome.Escalated, result.Outcome);
-        Assert.False(repo.BranchHas(result.RunBranch, "src/ok.txt"));
-        Assert.Equal("readme", repo.Show(result.RunBranch, "README.md"));
-        Assert.Equal(repo.Git("rev-parse", "HEAD"), repo.Git("rev-parse", result.RunBranch));
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+        Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
+        Assert.Equal(repo.Git("rev-parse", "HEAD"), repo.Git("rev-parse", result.TaskBranch));
     }
 
     [Theory]
     [InlineData("docs/salon/salon.json")]
-    [InlineData("Docs/Salon/runs/r/events.jsonl")]
+    [InlineData("Docs/Salon/tasks/r/events.jsonl")]
     [InlineData("docs/salon/workflows/mine.json")]
     public void A_protected_path_is_outside_every_scope(string path)
     {
@@ -67,11 +67,11 @@ public class DriverTests
         var script = Script(Passing);
         script.Steps["review"] = [Writes("src/sneaky.txt", "x")];
 
-        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Direct, new TaskOptions());
 
-        Assert.Equal(RunOutcome.Escalated, result.Outcome);
-        Assert.Equal("review", Assert.Single(repo.Events(result.RunId).OfType<ScopeViolation>()).StepId);
-        Assert.False(repo.BranchHas(result.RunBranch, "src/sneaky.txt"));
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Equal("review", Assert.Single(repo.Events(result.TaskId).OfType<ScopeViolation>()).StepId);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/sneaky.txt"));
     }
 
     [Fact]
@@ -83,24 +83,24 @@ public class DriverTests
         };
         using var repo = new TestRepo(config);
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.RunId);
+        var events = repo.Events(result.TaskId);
         var check = Assert.Single(events.OfType<CheckResult>());
         Assert.Equal(("build", 7), (check.Name, check.ExitCode));
         Assert.Contains("boom", check.Output);
         Assert.False(events.OfType<StepFinished>().Single(f => f.StepId == "check").Succeeded);
-        Assert.Equal(RunOutcome.Escalated, result.Outcome);
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
     }
 
     [Fact]
-    public async Task Checks_run_against_the_run_branch()
+    public async Task Checks_run_against_the_task_branch()
     {
         using var repo = new TestRepo();
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
 
-        var checks = repo.Events(result.RunId).OfType<CheckResult>().ToList();
+        var checks = repo.Events(result.TaskId).OfType<CheckResult>().ToList();
         Assert.Equal(["build", "test"], checks.Select(c => c.Name));
         Assert.All(checks, c => Assert.Equal(0, c.ExitCode));
     }
@@ -111,12 +111,12 @@ public class DriverTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Failing, Failing, Passing));
 
-        var result = await repo.Driver(provider).StartAsync(Reviewed, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
 
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
-        Assert.Equal([1, 2], repo.Events(result.RunId).OfType<LoopIteration>().Where(l => l.From == "check").Select(l => l.Count));
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal([1, 2], repo.Events(result.TaskId).OfType<LoopIteration>().Where(l => l.From == "check").Select(l => l.Count));
         Assert.Equal([1, 2, 3], provider.Requests.Where(r => r.StepId == "implement").Select(r => r.Attempt));
-        Assert.Equal("pass", repo.Show(result.RunBranch, "src/ok.txt"));
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
     }
 
     [Fact]
@@ -125,12 +125,12 @@ public class DriverTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Failing));
 
-        var result = await repo.Driver(provider).StartAsync(Reviewed, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
 
-        Assert.Equal(RunOutcome.Escalated, result.Outcome);
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Equal(3, provider.Requests.Count(r => r.StepId == "implement"));
         Assert.DoesNotContain(provider.Requests, r => r.StepId == "review");
-        Assert.Single(repo.Events(result.RunId).OfType<Escalated>());
+        Assert.Single(repo.Events(result.TaskId).OfType<Escalated>());
     }
 
     [Fact]
@@ -146,10 +146,10 @@ public class DriverTests
         ];
         var provider = new FakeProvider(script);
 
-        var result = await repo.Driver(provider).StartAsync(Reviewed, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
 
-        var loops = repo.Events(result.RunId).OfType<LoopIteration>().ToList();
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        var loops = repo.Events(result.TaskId).OfType<LoopIteration>().ToList();
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, loops.Count(l => l.From == "check"));
         Assert.Equal(2, loops.Count(l => l.From == "review"));
         Assert.Equal(5, provider.Requests.Count(r => r.StepId == "implement"));
@@ -166,7 +166,7 @@ public class DriverTests
             Steps = [.. Direct.Steps.Select(s => s.Id == "review" ? s with { Inputs = ["implement"] } : s)],
         };
 
-        await repo.Driver(provider).StartAsync(workflow, new RunOptions());
+        await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
         var review = provider.Requests.Single(r => r.StepId == "review");
         Assert.Equal("implemented it", review.Inputs["implement"]);
@@ -174,16 +174,16 @@ public class DriverTests
     }
 
     [Fact]
-    public async Task A_spent_budget_stops_the_run_before_the_next_provider_call()
+    public async Task A_spent_budget_stops_the_task_before_the_next_provider_call()
     {
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { InputTokens = 60, OutputTokens = 40 }));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new RunOptions { Budget = 50 });
+        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions { Budget = 50 });
 
-        Assert.Equal(RunOutcome.BudgetExceeded, result.Outcome);
+        Assert.Equal(TaskOutcome.BudgetExceeded, result.Outcome);
         Assert.Equal(["implement"], provider.Requests.Select(r => r.StepId));
-        var stop = Assert.Single(repo.Events(result.RunId).OfType<BudgetExceeded>());
+        var stop = Assert.Single(repo.Events(result.TaskId).OfType<BudgetExceeded>());
         Assert.Equal((100, 50), (stop.Used, stop.Budget));
     }
 
@@ -193,31 +193,31 @@ public class DriverTests
         using var repo = new TestRepo();
         var provider = new FakeProvider(Script(Passing with { Throw = "connection lost" }));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions());
 
-        Assert.Equal(RunOutcome.Escalated, result.Outcome);
-        Assert.Contains("connection lost", repo.Events(result.RunId).OfType<StepFinished>().Single().Result);
-        Assert.False(repo.BranchHas(result.RunBranch, "src/ok.txt"));
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("connection lost", repo.Events(result.TaskId).OfType<StepFinished>().Single().Result);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
         Assert.Equal(1, repo.WorktreeCount());
     }
 
     [Theory]
-    [InlineData(true, RunOutcome.Approved)]
-    [InlineData(false, RunOutcome.Rejected)]
-    public async Task Deciding_the_gate_ends_the_run_and_merges_nothing(bool approve, RunOutcome expected)
+    [InlineData(true, TaskOutcome.Approved)]
+    [InlineData(false, TaskOutcome.Rejected)]
+    public async Task Deciding_the_gate_ends_the_task_and_merges_nothing(bool approve, TaskOutcome expected)
     {
         using var repo = new TestRepo();
         var head = repo.Git("rev-parse", "HEAD");
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        var run = await driver.StartAsync(Direct, new RunOptions());
+        var task = await driver.StartAsync(Direct, new TaskOptions());
 
-        var result = await driver.DecideAsync(run.RunId, approve);
+        var result = await driver.DecideAsync(task.TaskId, approve);
 
         Assert.Equal(expected, result.Outcome);
-        Assert.Equal(expected, repo.Events(run.RunId).OfType<RunFinished>().Single().Outcome);
+        Assert.Equal(expected, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
         Assert.Equal(head, repo.Git("rev-parse", "main"));
         Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
-        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(run.RunId, approve));
+        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve));
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public class DriverTests
         using var repo = new TestRepo(DefaultConfig with { Models = models });
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(
-            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions()));
+            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions()));
 
         Assert.Equal(SetupError.VerifierSharesModel, e.Error);
         AssertNothingStarted(repo);
@@ -239,9 +239,9 @@ public class DriverTests
         var models = new Dictionary<string, string> { ["cheap"] = "model-b", ["strong"] = "model-b", ["verifier"] = "model-c" };
         using var repo = new TestRepo(DefaultConfig with { Models = models });
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
+        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
 
-        Assert.Equal(RunOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public class DriverTests
         File.Delete(Path.Combine(repo.Root, SalonConfig.RelativePath));
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(
-            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions()));
+            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions()));
 
         Assert.Equal(SetupError.ConfigMissing, e.Error);
         AssertNothingStarted(repo);
@@ -264,7 +264,7 @@ public class DriverTests
         using var repo = new TestRepo(DefaultConfig with { Models = models });
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(
-            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions()));
+            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions()));
 
         Assert.Equal(SetupError.UnmappedModel, e.Error);
         AssertNothingStarted(repo);
@@ -277,7 +277,7 @@ public class DriverTests
         using var repo = new TestRepo(DefaultConfig with { Checks = checks });
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(
-            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions()));
+            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions()));
 
         Assert.Equal(SetupError.UndefinedCheck, e.Error);
         AssertNothingStarted(repo);
@@ -290,7 +290,7 @@ public class DriverTests
         var noGate = Direct with { Steps = [.. Direct.Steps.Take(3)] };
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(
-            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(noGate, new RunOptions()));
+            () => repo.Driver(new FakeProvider(Script(Passing))).StartAsync(noGate, new TaskOptions()));
 
         Assert.Equal(SetupError.WorkflowInvalid, e.Error);
         Assert.Equal(Validator.NoFinalHumanGate, Assert.Single(e.Violations).Code);
@@ -310,7 +310,7 @@ public class DriverTests
 
     private static void AssertNothingStarted(TestRepo repo)
     {
-        Assert.False(Directory.Exists(repo.RunsDirectory));
+        Assert.False(Directory.Exists(repo.TasksDirectory));
         Assert.Empty(repo.SalonBranches());
     }
 }

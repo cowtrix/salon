@@ -7,7 +7,7 @@ internal static class Requests
 {
     public static StepRequest Author(string workingDirectory = @"C:\work\repo", string scratch = @"C:\work\scratch") => new()
     {
-        RunId = "r",
+        TaskId = "r",
         StepId = "implement",
         Attempt = 1,
         Role = "",

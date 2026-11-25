@@ -1,0 +1,138 @@
+@inject NavigationManager Navigation
+
+<button type="button" class="primary new-task" @onclick="Open">New task</button>
+
+@if (_open)
+{
+    <div class="modal-backdrop" @onclick="Close" @onkeydown="OnKey">
+        <form class="modal start" role="dialog" aria-modal="true" aria-labelledby="start-heading" @onclick:stopPropagation="true" @onsubmit="StartAsync">
+            <h2 id="start-heading">New task@(Repositories.Count == 1 ? $" in {Chosen}" : "")</h2>
+            <textarea id="start-description" rows="6" @ref="_box" @bind="_description" aria-label="Description" placeholder="What should be done?"></textarea>
+            @if (Repositories.Count > 1)
+            {
+                <div class="start-row">
+                    <label for="start-repository">Repository</label>
+                    <select id="start-repository" value="@Chosen" @onchange="Choose">
+                        @foreach (var repository in Repositories)
+                        {
+                            <option value="@repository.Key" title="@repository.Path">@repository.Key</option>
+                        }
+                    </select>
+                </div>
+            }
+            <details class="options">
+                <summary>Options</summary>
+                <div class="start-row">
+                    <label for="start-workflow">Workflow</label>
+                    <select id="start-workflow" @bind="_workflow">
+                        @foreach (var name in Workflows)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                    <label for="start-budget">Budget in tokens</label>
+                    <input id="start-budget" type="number" min="0" step="1" @bind="_budget" placeholder="as configured" />
+                </div>
+            </details>
+            @if (_message is not null)
+            {
+                <div class="banner failed" role="alert">@_message</div>
+            }
+            <div class="modal-foot">
+                <span class="hint"></span>
+                <button type="button" @onclick="Close">Cancel</button>
+                <button type="submit" class="primary" disabled="@_busy">Start</button>
+            </div>
+        </form>
+    </div>
+}
+
+@code {
+    private ElementReference _box;
+    private bool _open;
+    private bool _focus;
+
+    private void Open()
+    {
+        _open = true;
+        _focus = true;
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _message = null;
+    }
+
+    private void OnKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            Close();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _box.FocusAsync();
+        }
+    }
+
+    private string _description = "";
+    private string? _repository;
+    private string? _workflow;
+    private long? _budget;
+    private bool _busy;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public ITaskCommands Commands { get; set; } = default!;
+
+    /// <summary>The repositories a task can be started in.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RepositoryView> Repositories { get; set; } = [];
+
+    /// <summary>The chosen repository, or the first when none is chosen or the chosen one has left the list.</summary>
+    private string Chosen => Repositories.Any(r => r.Key == _repository) ? _repository! : Repositories.FirstOrDefault()?.Key ?? "";
+
+    private IReadOnlyList<string> Workflows => Chosen.Length == 0 ? [] : Commands.Workflows(Chosen);
+
+    private void Choose(ChangeEventArgs chosen)
+    {
+        _repository = chosen.Value?.ToString();
+        _workflow = null;
+    }
+
+    private async Task StartAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var repository = Chosen;
+            var workflows = Workflows;
+            var workflow = workflows.Contains(_workflow) ? _workflow! : workflows.FirstOrDefault() ?? "";
+            var outcome = await Commands.StartAsync(repository, _description, workflow, _budget);
+            if (outcome is { Done: true, TaskId: { } taskId })
+            {
+                Navigation.NavigateTo(Format.Address(repository, taskId));
+            }
+            else
+            {
+                _message = outcome.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

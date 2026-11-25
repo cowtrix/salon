@@ -74,7 +74,7 @@ public sealed record StepView
     public required Step Step { get; init; }
     public StepStatus Status { get; init; }
 
-    /// <summary>The concrete model the step's role level maps to in this run, when it runs on a provider.</summary>
+    /// <summary>The concrete model the step's role level maps to in this task, when it runs on a provider.</summary>
     public string? Model { get; init; }
 
     public IReadOnlyList<AttemptView> Attempts { get; init; } = [];
@@ -91,20 +91,20 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
 public sealed record BudgetStop(long Used, long Budget);
 
-/// <summary>What a person watching a run is shown, built from its workflow and its events alone.</summary>
-public sealed record RunView
+/// <summary>What a person watching a task is shown, built from its workflow and its events alone.</summary>
+public sealed record TaskView
 {
-    public required string RunId { get; init; }
+    public required string TaskId { get; init; }
     public string WorkflowId { get; init; } = "";
-    public string Task { get; init; } = "";
-    public string? RunBranch { get; init; }
+    public string Description { get; init; } = "";
+    public string? TaskBranch { get; init; }
     public string? BaseCommit { get; init; }
     public string? Head { get; init; }
 
-    /// <summary>The run branch head before salon added its own records: the end of the work itself.</summary>
+    /// <summary>The task branch head before salon added its own records: the end of the work itself.</summary>
     public string? WorkHead { get; init; }
 
-    public RunOutcome Outcome { get; init; }
+    public TaskOutcome Outcome { get; init; }
     public bool Finished { get; init; }
     public long Budget { get; init; }
     public long TokensUsed { get; init; }
@@ -119,7 +119,7 @@ public sealed record RunView
     public BudgetStop? BudgetStop { get; init; }
     public bool SummaryRecorded { get; init; }
 
-    /// <summary>The run-branch commit holding the summary; null when it is in the run folder or not written.</summary>
+    /// <summary>The task-branch commit holding the summary; null when it is in the task folder or not written.</summary>
     public string? SummaryCommit { get; init; }
 
     public bool OutcomeRecorded { get; init; }
@@ -128,20 +128,20 @@ public sealed record RunView
     /// <summary>Tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
 
-    /// <summary>Set by the reader: the key of the repository the run is in, where there are several.</summary>
+    /// <summary>Set by the reader: the key of the repository the task is in, where there are several.</summary>
     public string Repository { get; init; } = "";
 
     /// <summary>Set by the reader when the log could not be read to its end.</summary>
     public string? Problem { get; init; }
 
-    /// <summary>Set by the reader: the id of the process driving the run at this moment, when there is one.</summary>
+    /// <summary>Set by the reader: the id of the process driving the task at this moment, when there is one.</summary>
     public int? DrivenBy { get; init; }
 
     public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
 
-    public static RunView Build(string runId, Workflow workflow, IReadOnlyList<RunEvent> events)
+    public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events)
     {
-        var state = RunState.Fold(events);
+        var state = TaskState.Fold(events);
         var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
         var byId = new Dictionary<string, StepBuilder>();
         foreach (var each in steps)
@@ -159,7 +159,7 @@ public sealed record RunView
         {
             switch (e)
             {
-                case RunStarted x:
+                case TaskStarted x:
                     workHead = x.BaseCommit;
                     break;
                 case StepStarted x when Find(x.StepId) is { } step:
@@ -260,12 +260,12 @@ public sealed record RunView
             }
         }
 
-        return new RunView
+        return new TaskView
         {
-            RunId = runId,
+            TaskId = taskId,
             WorkflowId = state.WorkflowId ?? workflow.Id,
-            Task = state.Task,
-            RunBranch = state.RunBranch,
+            Description = state.Description,
+            TaskBranch = state.TaskBranch,
             BaseCommit = state.BaseCommit,
             Head = state.Head,
             WorkHead = workHead,
@@ -370,7 +370,7 @@ public sealed record RunView
             Attempts.Add(attempt);
         }
 
-        public StepView Build(RunState state) => new()
+        public StepView Build(TaskState state) => new()
         {
             Step = Step,
             Status = Status,

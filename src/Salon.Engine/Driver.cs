@@ -6,38 +6,38 @@ using Salon.Providers;
 
 namespace Salon.Engine;
 
-public sealed record RunOptions
+public sealed record TaskOptions
 {
-    public string? RunId { get; init; }
+    public string? TaskId { get; init; }
 
-    /// <summary>What the run is asked to do. Placed in every prompt.</summary>
-    public string Task { get; init; } = "";
+    /// <summary>What the task is asked to do. Placed in every prompt.</summary>
+    public string Description { get; init; } = "";
 
-    /// <summary>Overrides the configured budget for this run.</summary>
+    /// <summary>Overrides the configured budget for this task.</summary>
     public long? Budget { get; init; }
 
-    /// <summary>Stored in run.json so a later process can rebuild the same provider.</summary>
+    /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>The build of salon that starts the run. Stored in run.json.</summary>
+    /// <summary>The build of salon that starts the task. Stored in task.json.</summary>
     public string? Version { get; init; }
 }
 
-public sealed record RunInfo
+public sealed record TaskInfo
 {
-    public required string RunId { get; init; }
+    public required string TaskId { get; init; }
     public required string WorkflowId { get; init; }
-    public required string RunBranch { get; init; }
+    public required string TaskBranch { get; init; }
     public string ProviderName { get; init; } = "";
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>The build of salon that started the run; null in runs from before this was recorded.</summary>
+    /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
     public string? Version { get; init; }
 }
 
-internal static class RunInfoJson
+internal static class TaskInfoJson
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -45,14 +45,14 @@ internal static class RunInfoJson
         WriteIndented = true,
     };
 
-    public static string Write(RunInfo info) => JsonSerializer.Serialize(info, Options);
+    public static string Write(TaskInfo info) => JsonSerializer.Serialize(info, Options);
 
-    public static RunInfo Read(string json) => JsonSerializer.Deserialize<RunInfo>(json, Options)!;
+    public static TaskInfo Read(string json) => JsonSerializer.Deserialize<TaskInfo>(json, Options)!;
 }
 
-public sealed record RunResult(string RunId, RunOutcome Outcome, string RunDirectory, string RunBranch)
+public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskDirectory, string TaskBranch)
 {
-    /// <summary>The run branch commit that holds the summary, when it was committed there.</summary>
+    /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
 
@@ -81,7 +81,7 @@ public sealed class Driver
         _toolServer = toolServer;
     }
 
-    /// <summary>Called with the run id and run folder once this driver holds the run and is about to carry it on.</summary>
+    /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
 
     /// <summary>Tests return true to stop the driver dead at a point, as a crash would.</summary>
@@ -90,54 +90,54 @@ public sealed class Driver
     /// <summary>Tests shorten the longest a tool call may run, which the configuration gives in whole minutes.</summary>
     internal TimeSpan? ToolTimeout { get; set; }
 
-    public static string RunsDirectory(string repositoryRoot) => Path.Combine(repositoryRoot, "docs", "salon", "runs");
+    public static string TasksDirectory(string repositoryRoot) => Path.Combine(repositoryRoot, "docs", "salon", "tasks");
 
-    /// <summary>Repository-relative path of a run's committed record, such as summary.md.</summary>
-    public static string RecordPath(string runId, string fileName) => $"docs/salon/runs/{runId}/{fileName}";
+    /// <summary>Repository-relative path of a task's committed record, such as summary.md.</summary>
+    public static string RecordPath(string taskId, string fileName) => $"docs/salon/tasks/{taskId}/{fileName}";
 
-    public static RunInfo ReadRunInfo(string repositoryPath, string runId)
+    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId)
     {
-        var path = Path.Combine(RunsDirectory(Git.FindRoot(repositoryPath)), runId, "run.json");
+        var path = Path.Combine(TasksDirectory(Git.FindRoot(repositoryPath)), taskId, "task.json");
         if (!File.Exists(path))
         {
-            throw new SalonSetupException(SetupError.RunNotFound, $"Run '{runId}' was not found.");
+            throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
-        return RunInfoJson.Read(File.ReadAllText(path));
+        return TaskInfoJson.Read(File.ReadAllText(path));
     }
 
-    public async Task<RunResult> StartAsync(Workflow workflow, RunOptions options, CancellationToken cancellationToken = default)
+    public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
         var config = ConfigLoader.Load(_git.Root);
         ConfigLoader.Require(workflow, config);
 
-        var runId = options.RunId ?? NewRunId(workflow.Id);
-        if (!Validator.IsValidRunId(runId))
+        var taskId = options.TaskId ?? NewTaskId(workflow.Id);
+        if (!Validator.IsValidTaskId(taskId))
         {
-            throw new SalonSetupException(SetupError.InvalidRunId, $"'{runId}' is not a usable run id.");
+            throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
 
-        var run = new Run(this, runId, workflow, config);
-        if (HoldsMore(run.Directory))
+        var task = new Work(this, taskId, workflow, config);
+        if (HoldsMore(task.Directory))
         {
-            throw new SalonSetupException(SetupError.RunExists, $"Run '{runId}' already exists. Use resume to continue it.");
+            throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
 
         var head = _git.Head();
-        Directory.CreateDirectory(run.Directory);
-        using var held = RunLock.Take(run.Directory, runId);
+        Directory.CreateDirectory(task.Directory);
+        using var held = TaskLock.Take(task.Directory, taskId);
 
         // Another start of this id may have finished between the look above and the lock.
-        if (HoldsMore(run.Directory))
+        if (HoldsMore(task.Directory))
         {
-            throw new SalonSetupException(SetupError.RunExists, $"Run '{runId}' already exists. Use resume to continue it.");
+            throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
 
-        var info = new RunInfo
+        var info = new TaskInfo
         {
-            RunId = runId,
+            TaskId = taskId,
             WorkflowId = workflow.Id,
-            RunBranch = $"salon/{runId}",
+            TaskBranch = $"salon/{taskId}",
             ProviderName = options.ProviderName,
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
@@ -145,27 +145,27 @@ public sealed class Driver
 
         try
         {
-            _git.RemoveWorktreesUnder(run.WorktreeRoot);
-            _git.CreateBranch(info.RunBranch, head);
+            _git.RemoveWorktreesUnder(task.WorktreeRoot);
+            _git.CreateBranch(info.TaskBranch, head);
         }
         catch
         {
             held.Dispose();
-            Directory.Delete(run.Directory, recursive: true);
+            Directory.Delete(task.Directory, recursive: true);
             throw;
         }
 
         try
         {
-            File.WriteAllText(Path.Combine(run.Directory, "workflow.json"), SalonJson.Serialize(workflow));
-            File.WriteAllText(Path.Combine(run.Directory, "run.json"), RunInfoJson.Write(info));
-            run.Append(new RunStarted
+            File.WriteAllText(Path.Combine(task.Directory, "workflow.json"), SalonJson.Serialize(workflow));
+            File.WriteAllText(Path.Combine(task.Directory, "task.json"), TaskInfoJson.Write(info));
+            task.Append(new TaskStarted
             {
-                RunId = runId,
+                TaskId = taskId,
                 WorkflowId = workflow.Id,
                 BaseCommit = head,
-                RunBranch = info.RunBranch,
-                Task = options.Task,
+                TaskBranch = info.TaskBranch,
+                Description = options.Description,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
             });
@@ -173,40 +173,40 @@ public sealed class Driver
         catch
         {
             held.Dispose();
-            Directory.Delete(run.Directory, recursive: true);
-            _git.DeleteBranch(info.RunBranch, head);
+            Directory.Delete(task.Directory, recursive: true);
+            _git.DeleteBranch(info.TaskBranch, head);
             throw;
         }
 
-        Driving?.Invoke(runId, run.Directory);
-        return await run.LoopAsync(cancellationToken);
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
     }
 
-    public async Task<RunResult> ResumeAsync(string runId, CancellationToken cancellationToken = default)
+    public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
     {
-        using var held = Hold(runId);
-        var run = Open(runId);
-        _git.RemoveWorktreesUnder(run.WorktreeRoot);
-        Driving?.Invoke(runId, run.Directory);
-        return await run.LoopAsync(cancellationToken);
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
     }
 
-    public async Task<RunResult> DecideAsync(string runId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
+    public async Task<TaskResult> DecideAsync(string taskId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
     {
-        using var held = Hold(runId);
-        var run = Open(runId);
-        if (run.State.Outcome != RunOutcome.AwaitingGate)
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        if (task.State.Outcome != TaskOutcome.AwaitingGate)
         {
-            throw new SalonSetupException(SetupError.NoOpenGate, $"Run '{runId}' has no open gate.");
+            throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
         }
 
-        // A decision is recorded only against the branch the run produced, so a refusal here can be retried.
-        _git.RemoveWorktreesUnder(run.WorktreeRoot);
-        run.Settle();
-        run.RequireBranchAtHead();
-        run.Append(new GateDecided { StepId = run.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
-        Driving?.Invoke(runId, run.Directory);
-        return await run.LoopAsync(cancellationToken);
+        // A decision is recorded only against the branch the task produced, so a refusal here can be retried.
+        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        task.Settle();
+        task.RequireBranchAtHead();
+        task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
     }
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
@@ -230,65 +230,65 @@ public sealed class Driver
         file.Write(Encoding.UTF8.GetBytes($"\n[{removed} more bytes removed]\n"));
     }
 
-    /// <summary>Run ids are only unique within a repository, so worktree folders are keyed by repository too.</summary>
+    /// <summary>Task ids are only unique within a repository, so worktree folders are keyed by repository too.</summary>
     private static string RepositoryKey(string repositoryRoot)
     {
         var normalized = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..12];
     }
 
-    /// <summary>True when a run folder holds anything but the lock and its owner: a run, or someone's notes.</summary>
-    private static bool HoldsMore(string runDirectory) =>
-        Directory.Exists(runDirectory)
-        && Directory.EnumerateFileSystemEntries(runDirectory).Any(e => Path.GetFileName(e) is not (RunLock.LockFile or RunLock.OwnerFile));
+    /// <summary>True when a task folder holds anything but the lock and its owner: a task, or someone's notes.</summary>
+    private static bool HoldsMore(string taskDirectory) =>
+        Directory.Exists(taskDirectory)
+        && Directory.EnumerateFileSystemEntries(taskDirectory).Any(e => Path.GetFileName(e) is not (TaskLock.LockFile or TaskLock.OwnerFile));
 
-    private RunLock Hold(string runId)
+    private TaskLock Hold(string taskId)
     {
-        var directory = Path.Combine(RunsDirectory(_git.Root), runId);
-        if (!Validator.IsValidRunId(runId) || !File.Exists(Path.Combine(directory, "workflow.json")))
+        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
+        if (!Validator.IsValidTaskId(taskId) || !File.Exists(Path.Combine(directory, "workflow.json")))
         {
-            throw new SalonSetupException(SetupError.RunNotFound, $"Run '{runId}' was not found.");
+            throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
-        return RunLock.Take(directory, runId);
+        return TaskLock.Take(directory, taskId);
     }
 
-    private Run Open(string runId)
+    private Work Open(string taskId)
     {
-        var directory = Path.Combine(RunsDirectory(_git.Root), runId);
+        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
         var workflowPath = Path.Combine(directory, "workflow.json");
-        if (!Validator.IsValidRunId(runId) || !File.Exists(workflowPath))
+        if (!Validator.IsValidTaskId(taskId) || !File.Exists(workflowPath))
         {
-            throw new SalonSetupException(SetupError.RunNotFound, $"Run '{runId}' was not found.");
+            throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
         var workflow = SalonJson.ParseWorkflow(File.ReadAllText(workflowPath));
-        var state = RunState.Fold(new EventStore(Path.Combine(directory, "events.jsonl")).ReadAll());
-        if (state.RunBranch is null)
+        var state = TaskState.Fold(new EventStore(Path.Combine(directory, "events.jsonl")).ReadAll());
+        if (state.TaskBranch is null)
         {
-            throw new SalonSetupException(SetupError.RunNotFound, $"Run '{runId}' has no readable start event and cannot be continued.");
+            throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' has no readable start event and cannot be continued.");
         }
 
-        if (_git.CheckedOutBranch() == state.RunBranch)
+        if (_git.CheckedOutBranch() == state.TaskBranch)
         {
-            throw new SalonSetupException(SetupError.RunBranchCheckedOut,
-                $"Branch '{state.RunBranch}' is checked out here. Switch to another branch before continuing the run.");
+            throw new SalonSetupException(SetupError.TaskBranchCheckedOut,
+                $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
         }
 
-        // The models a run started with are the ones it finishes with, whatever salon.json says now.
+        // The models a task started with are the ones it finishes with, whatever salon.json says now.
         var config = ConfigLoader.Load(_git.Root) with { Models = state.Models };
         ConfigLoader.Require(workflow, config);
 
-        var run = new Run(this, runId, workflow, config);
-        run.Replay();
-        return run;
+        var task = new Work(this, taskId, workflow, config);
+        task.Replay();
+        return task;
     }
 
-    private string NewRunId(string workflowId)
+    private string NewTaskId(string workflowId)
     {
         var stem = $"{_time.GetLocalNow():yyyyMMdd-HHmm}-{workflowId}";
         var id = stem;
-        for (var n = 2; Directory.Exists(Path.Combine(RunsDirectory(_git.Root), id)) || _git.BranchExists($"salon/{id}"); n++)
+        for (var n = 2; Directory.Exists(Path.Combine(TasksDirectory(_git.Root), id)) || _git.BranchExists($"salon/{id}"); n++)
         {
             id = $"{stem}-{n}";
         }
@@ -296,23 +296,23 @@ public sealed class Driver
         return id;
     }
 
-    private sealed class Run(Driver driver, string runId, Workflow workflow, SalonConfig config)
+    private sealed class Work(Driver driver, string taskId, Workflow workflow, SalonConfig config)
     {
-        private readonly EventStore _store = new(Path.Combine(RunsDirectory(driver._git.Root), runId, "events.jsonl"));
+        private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._git.Root), taskId, "events.jsonl"));
         private readonly IReadOnlyList<string> _protectedPaths = Policy.ProtectedPaths(config);
 
-        public string Directory { get; } = Path.Combine(RunsDirectory(driver._git.Root), runId);
+        public string Directory { get; } = Path.Combine(TasksDirectory(driver._git.Root), taskId);
 
-        public string WorktreeRoot { get; } = Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(driver._git.Root), runId);
+        public string WorktreeRoot { get; } = Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(driver._git.Root), taskId);
 
-        public RunState State { get; private set; } = RunState.Initial;
+        public TaskState State { get; private set; } = TaskState.Initial;
 
         private Git Git => driver._git;
 
-        public void Replay() => State = RunState.Fold(_store.ReadAll());
+        public void Replay() => State = TaskState.Fold(_store.ReadAll());
 
         /// <summary>Safe to call from any thread: tool calls arrive on their own while the driver records the agent's output.</summary>
-        public RunEvent Append(RunEvent e)
+        public TaskEvent Append(TaskEvent e)
         {
             lock (_store)
             {
@@ -323,7 +323,7 @@ public sealed class Driver
             }
         }
 
-        public async Task<RunResult> LoopAsync(CancellationToken cancellationToken)
+        public async Task<TaskResult> LoopAsync(CancellationToken cancellationToken)
         {
             while (true)
             {
@@ -346,13 +346,13 @@ public sealed class Driver
                         Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
                         break;
                     case Finish finish:
-                        Append(new RunFinished { Outcome = finish.Outcome });
+                        Append(new TaskFinished { Outcome = finish.Outcome });
                         break;
                     default:
                         Settle();
                         RemoveIfEmpty(WorktreeRoot);
                         RemoveIfEmpty(Path.GetDirectoryName(WorktreeRoot)!);
-                        return new RunResult(runId, State.Outcome, Directory, State.RunBranch!)
+                        return new TaskResult(taskId, State.Outcome, Directory, State.TaskBranch!)
                         {
                             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
                         };
@@ -367,7 +367,7 @@ public sealed class Driver
             if (action.RewindTo is not null)
             {
                 head = action.RewindTo;
-                Git.RewindBranch(State.RunBranch!, head);
+                Git.RewindBranch(State.TaskBranch!, head);
             }
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
@@ -441,7 +441,7 @@ public sealed class Driver
                 CutTo(diffPath, PromptBuilder.DiffLimit);
             }
 
-            // Read as committed on the run branch, so the agent is told what the branch says, not the main checkout.
+            // Read as committed on the task branch, so the agent is told what the branch says, not the main checkout.
             var context = config.ContextFiles
                 .Select(path => (path, text: Git.ReadFileAt(head, path.Replace('\\', '/'))))
                 .Where(file => file.text is not null)
@@ -467,7 +467,7 @@ public sealed class Driver
                 IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
                 var request = new StepRequest
                 {
-                    RunId = runId,
+                    TaskId = taskId,
                     Tools = offered.Count > 0 ? tools : null,
                     ToolEndpoint = endpoint,
                     ToolTimeout = toolTimeout,
@@ -572,10 +572,10 @@ public sealed class Driver
             string? commit = null;
             if (succeeded)
             {
-                commit = Engine.Git.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nRun {runId}");
+                commit = Engine.Git.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
                 if (commit is not null)
                 {
-                    Git.AdvanceBranch(State.RunBranch!, commit, head);
+                    Git.AdvanceBranch(State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
             }
@@ -585,26 +585,26 @@ public sealed class Driver
 
         public void RequireBranchAtHead()
         {
-            var head = Git.ResolveBranch(State.RunBranch!);
+            var head = Git.ResolveBranch(State.TaskBranch!);
             if (head != State.Head)
             {
-                throw new GitException($"Branch '{State.RunBranch}' was moved outside salon. It is at {head}; the run expects {State.Head}.");
+                throw new GitException($"Branch '{State.TaskBranch}' was moved outside salon. It is at {head}; the task expects {State.Head}.");
             }
         }
 
-        /// <summary>Writes the summary when the run reaches its final gate or ends before it, and the outcome once a human has ended it.</summary>
+        /// <summary>Writes the summary when the task reaches its final gate or ends before it, and the outcome once a human has ended it.</summary>
         public void Settle()
         {
-            var atFinalGate = State.Outcome == RunOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
+            var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
                 var text = SummaryWriter.Write(_store.ReadAll());
                 string? commit = null;
-                if (State.Outcome is RunOutcome.AwaitingGate or RunOutcome.Approved)
+                if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
                     commit = CommitRecord("summary.md", text);
                 }
-                else if (State.Outcome != RunOutcome.Rejected)
+                else if (State.Outcome != TaskOutcome.Rejected)
                 {
                     File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
                 }
@@ -613,11 +613,11 @@ public sealed class Driver
             }
 
             var events = _store.ReadAll();
-            if (State.Finished && !State.OutcomeRecorded && State.Outcome is RunOutcome.Approved or RunOutcome.Rejected)
+            if (State.Finished && !State.OutcomeRecorded && State.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected)
             {
                 var text = OutcomeWriter.Write(events);
                 string? commit = null;
-                if (State.Outcome == RunOutcome.Approved)
+                if (State.Outcome == TaskOutcome.Approved)
                 {
                     commit = CommitRecord("outcome.md", text);
                 }
@@ -634,8 +634,8 @@ public sealed class Driver
 
         private string CommitRecord(string fileName, string text)
         {
-            var relative = RecordPath(runId, fileName);
-            var branch = State.RunBranch!;
+            var relative = RecordPath(taskId, fileName);
+            var branch = State.TaskBranch!;
             var head = Git.ResolveBranch(branch);
 
             // Cut off between this commit and its event: the record is already on the branch.
@@ -652,7 +652,7 @@ public sealed class Driver
                 var full = Path.Combine(worktree.Path, relative);
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllText(full, text);
-                var commit = Engine.Git.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of run {runId}");
+                var commit = Engine.Git.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
                 Git.AdvanceBranch(branch, commit, head);
                 return commit;
             }

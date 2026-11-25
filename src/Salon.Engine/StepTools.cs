@@ -37,7 +37,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly Worktree _worktree;
     private readonly TimeSpan _timeout;
     private readonly Func<IReadOnlyList<string>, IReadOnlyList<string>> _outsideScope;
-    private readonly Func<RunEvent, RunEvent> _append;
+    private readonly Func<TaskEvent, TaskEvent> _append;
     private readonly Action? _afterStarted;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -46,7 +46,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private bool _closed;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
-    /// <param name="append">Appends an event to the run's log and returns it as stamped.</param>
+    /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -54,7 +54,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Worktree worktree,
         TimeSpan timeout,
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
-        Func<RunEvent, RunEvent> append,
+        Func<TaskEvent, TaskEvent> append,
         Action? afterStarted = null)
     {
         _config = config;
@@ -159,7 +159,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _turn.Release();
     }
 
-    private ToolCallFinished Finished(RunEvent started, int exitCode, string output, string end) =>
+    private ToolCallFinished Finished(TaskEvent started, int exitCode, string output, string end) =>
         new() { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, ExitCode = exitCode, Output = output, End = end };
 
     private Dictionary<string, FileMark?> Ignored() => FileMark.OfAll(_worktree.Path, Git.IgnoredFiles(_worktree));

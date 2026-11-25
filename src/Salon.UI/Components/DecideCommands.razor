@@ -1,12 +1,12 @@
 @inject IServiceProvider Services
-@inject IRunFeed Feed
+@inject ITaskFeed Feed
 
 @if (_commands is null)
 {
     <div class="commands">
         <span class="muted">Decide in a terminal in @(Feed.Repositories.FirstOrDefault(r => r.Key == Repository)?.Path ?? Repository):</span>
-        <code>salon decide @RunId approve</code>
-        <code>salon decide @RunId reject --reason "&lt;why&gt;"</code>
+        <code>salon decide @TaskId approve</code>
+        <code>salon decide @TaskId reject --reason "&lt;why&gt;"</code>
     </div>
 }
 else if (_sent)
@@ -15,9 +15,9 @@ else if (_sent)
 }
 else if (_rejecting)
 {
-    <div class="commands" role="alertdialog" aria-label="Confirm rejecting the run">
-        <span><b>Reject run @RunId@(Step is null ? "" : $" at gate {Step}")?</b> This ends the run.</span>
-        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject the run</button>
+    <div class="commands" role="alertdialog" aria-label="Confirm rejecting the task">
+        <span><b>Reject this task@(Step is null ? "" : $" at gate {Step}")?</b> This ends it.</span>
+        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject the task</button>
         <button type="button" disabled="@_busy" @ref="_keep" @onclick="() => _rejecting = false">Keep it open</button>
     </div>
 }
@@ -36,7 +36,7 @@ else
 }
 
 @code {
-    private IRunCommands? _commands;
+    private ITaskCommands? _commands;
     private string _reason = "";
     private bool _rejecting;
     private bool _busy;
@@ -49,13 +49,13 @@ else
     public string Repository { get; set; } = "";
 
     [Parameter, EditorRequired]
-    public string RunId { get; set; } = "";
+    public string TaskId { get; set; } = "";
 
     /// <summary>The gate, named when asking whether to reject.</summary>
     [Parameter]
     public string? Step { get; set; }
 
-    protected override void OnInitialized() => _commands = Services.GetService(typeof(IRunCommands)) as IRunCommands;
+    protected override void OnInitialized() => _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
 
     private void AskToReject()
     {
@@ -84,7 +84,7 @@ else
         _message = null;
         try
         {
-            var outcome = await _commands.DecideAsync(Repository, RunId, approve, _reason);
+            var outcome = await _commands.DecideAsync(Repository, TaskId, approve, _reason);
             _sent = outcome.Done;
             _message = outcome.Done ? null : outcome.Message;
             _rejecting = false;

@@ -90,15 +90,15 @@ public sealed class EventReadingTests : IDisposable
 
     [Theory]
     [InlineData("{}")]
-    [InlineData("{\"seq\":99,\"type\":\"runFinished\",\"outcome\":\"Approved\"}")]
+    [InlineData("{\"seq\":99,\"type\":\"taskFinished\",\"outcome\":\"Approved\"}")]
     [InlineData("[1,2]")]
     [InlineData("null")]
     [InlineData("{\"type\":\"stepStarted\",\"stepId\":null,\"attempt\":1,\"baseCommit\":\"x\"}")]
     [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":null}")]
     [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":[\"a\",null]}")]
     [InlineData("{\"type\":\"loopIteration\",\"from\":null,\"backTo\":null,\"count\":1}")]
-    [InlineData("{\"type\":\"runStarted\",\"runId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"runBranch\":\"b\",\"task\":null}")]
-    [InlineData("{\"type\":\"runStarted\",\"runId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"runBranch\":\"b\",\"models\":{\"strong\":null}}")]
+    [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"description\":null}")]
+    [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"models\":{\"strong\":null}}")]
     [InlineData("{\"type\":\"gateDecided\",\"stepId\":\"g\",\"approved\":true,\"by\":null}")]
     [InlineData("{\"type\":\"checkResult\",\"stepId\":\"c\",\"attempt\":1,\"name\":\"build\",\"exitCode\":0,\"output\":null}")]
     public void Json_that_is_not_an_event_is_an_unreadable_line_too(string line)
@@ -164,8 +164,8 @@ public sealed class EventReadingTests : IDisposable
     }
 }
 
-/// <summary>The read-only view of a repository's runs that the web page is built on.</summary>
-public class RunArchiveTests
+/// <summary>The read-only view of a repository's tasks that the web page is built on.</summary>
+public class TaskArchiveTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
@@ -175,30 +175,30 @@ public class RunArchiveTests
         repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
         repo.Git("worktree", "list", "--porcelain"),
         repo.Git("rev-parse", "HEAD"),
-        string.Join('\n', Directory.EnumerateFiles(repo.RunsDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length}")),
+        string.Join('\n', Directory.EnumerateFiles(repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length}")),
     ];
 
-    private static RunView View(RunArchive archive, string runId) =>
-        RunView.Build(runId, archive.Workflow(runId), archive.Events(runId).ReadFrom(0).Events);
+    private static TaskView View(TaskArchive archive, string taskId) =>
+        TaskView.Build(taskId, archive.Workflow(taskId), archive.Events(taskId).ReadFrom(0).Events);
 
     [Fact]
-    public async Task It_lists_the_folders_that_are_runs_and_gives_each_ones_workflow()
+    public async Task It_lists_the_folders_that_are_tasks_and_gives_each_ones_workflow()
     {
         using var repo = new TestRepo();
-        var first = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions { RunId = "b-run" });
-        var second = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new RunOptions { RunId = "a-run" });
-        repo.Write("docs/salon/runs/20261124-2150-by-hand/summary.md", "a stage 0 summary");
-        repo.Write("docs/salon/runs/half/workflow.json", SalonJson.Serialize(Direct));
-        repo.Write("docs/salon/runs/not a run id/workflow.json", SalonJson.Serialize(Direct));
-        repo.Write("docs/salon/runs/not a run id/events.jsonl", "");
+        var first = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "b-run" });
+        var second = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "a-run" });
+        repo.Write("docs/salon/tasks/20261124-2150-by-hand/summary.md", "a stage 0 summary");
+        repo.Write("docs/salon/tasks/half/workflow.json", SalonJson.Serialize(Direct));
+        repo.Write("docs/salon/tasks/not a task id/workflow.json", SalonJson.Serialize(Direct));
+        repo.Write("docs/salon/tasks/not a task id/events.jsonl", "");
 
-        var archive = new RunArchive(Path.Combine(repo.Root, "src"));
+        var archive = new TaskArchive(Path.Combine(repo.Root, "src"));
 
         Assert.Equal(Path.GetFullPath(repo.Root), archive.Root);
-        Assert.Equal([second.RunId, first.RunId], archive.RunIds());
-        Assert.Equal("direct", archive.Workflow(first.RunId).Id);
-        Assert.Equal("reviewed", archive.Workflow(second.RunId).Id);
-        Assert.Equal(repo.Events(first.RunId).Count, archive.Events(first.RunId).ReadFrom(0).Events.Count);
+        Assert.Equal([second.TaskId, first.TaskId], archive.TaskIds());
+        Assert.Equal("direct", archive.Workflow(first.TaskId).Id);
+        Assert.Equal("reviewed", archive.Workflow(second.TaskId).Id);
+        Assert.Equal(repo.Events(first.TaskId).Count, archive.Events(first.TaskId).ReadFrom(0).Events.Count);
     }
 
     [Fact]
@@ -210,33 +210,33 @@ public class RunArchiveTests
         }
 
         using var repo = new TestRepo();
-        var run = await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new RunOptions { RunId = "real" });
+        var task = await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
         var outside = Directory.CreateTempSubdirectory("salon-outside").FullName;
         try
         {
-            File.Copy(Path.Combine(run.RunDirectory, "workflow.json"), Path.Combine(outside, "workflow.json"));
-            File.Copy(Path.Combine(run.RunDirectory, "events.jsonl"), Path.Combine(outside, "events.jsonl"));
+            File.Copy(Path.Combine(task.TaskDirectory, "workflow.json"), Path.Combine(outside, "workflow.json"));
+            File.Copy(Path.Combine(task.TaskDirectory, "events.jsonl"), Path.Combine(outside, "events.jsonl"));
             File.WriteAllText(Path.Combine(outside, "summary.md"), "a secret from outside");
-            using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", Path.Combine(repo.RunsDirectory, "linked"), outside]) { RedirectStandardOutput = true, UseShellExecute = false })!)
+            using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", Path.Combine(repo.TasksDirectory, "linked"), outside]) { RedirectStandardOutput = true, UseShellExecute = false })!)
             {
                 link.WaitForExit();
                 Assert.Equal(0, link.ExitCode);
             }
 
-            var archive = new RunArchive(repo.Root);
+            var archive = new TaskArchive(repo.Root);
 
-            Assert.Equal(["real"], archive.RunIds());
+            Assert.Equal(["real"], archive.TaskIds());
             Assert.Contains("stopped: escalated", archive.Record("real", "summary.md", null));
         }
         finally
         {
-            Directory.Delete(Path.Combine(repo.RunsDirectory, "linked"));
+            Directory.Delete(Path.Combine(repo.TasksDirectory, "linked"));
             Directory.Delete(outside, recursive: true);
         }
     }
 
     [Fact]
-    public async Task No_run_is_listed_when_the_runs_folder_itself_is_a_link()
+    public async Task No_task_is_listed_when_the_tasks_folder_itself_is_a_link()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -244,24 +244,24 @@ public class RunArchiveTests
         }
 
         using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new RunOptions { RunId = "real" });
+        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
         var moved = Directory.CreateTempSubdirectory("salon-moved").FullName;
         Directory.Delete(moved);
         try
         {
-            Directory.Move(repo.RunsDirectory, moved);
-            using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", repo.RunsDirectory, moved]) { RedirectStandardOutput = true, UseShellExecute = false })!)
+            Directory.Move(repo.TasksDirectory, moved);
+            using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", repo.TasksDirectory, moved]) { RedirectStandardOutput = true, UseShellExecute = false })!)
             {
                 link.WaitForExit();
                 Assert.Equal(0, link.ExitCode);
             }
 
-            Assert.True(File.Exists(Path.Combine(repo.RunsDirectory, "real", "events.jsonl")));
-            Assert.Empty(new RunArchive(repo.Root).RunIds());
+            Assert.True(File.Exists(Path.Combine(repo.TasksDirectory, "real", "events.jsonl")));
+            Assert.Empty(new TaskArchive(repo.Root).TaskIds());
         }
         finally
         {
-            Directory.Delete(repo.RunsDirectory);
+            Directory.Delete(repo.TasksDirectory);
             Directory.Delete(moved, recursive: true);
         }
     }
@@ -271,52 +271,52 @@ public class RunArchiveTests
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Direct, new RunOptions { RunId = "run" });
-        var archive = new RunArchive(repo.Root);
-        var log = Path.Combine(repo.RunsDirectory, "run", "events.jsonl");
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "task" });
+        var archive = new TaskArchive(repo.Root);
+        var log = Path.Combine(repo.TasksDirectory, "task", "events.jsonl");
 
-        var first = archive.Identity("run");
-        await driver.DecideAsync("run", approve: true);
-        var grown = archive.Identity("run");
+        var first = archive.Identity("task");
+        await driver.DecideAsync("task", approve: true);
+        var grown = archive.Identity("task");
         var lines = File.ReadAllLines(log);
-        File.WriteAllText(log, lines[0].Replace("\"runId\":\"run\"", "\"runId\":\"other\"") + "\n" + string.Join('\n', lines.Skip(1)) + "\n");
-        var replaced = archive.Identity("run");
+        File.WriteAllText(log, lines[0].Replace("\"taskId\":\"task\"", "\"taskId\":\"other\"") + "\n" + string.Join('\n', lines.Skip(1)) + "\n");
+        var replaced = archive.Identity("task");
         File.WriteAllText(log, lines[0][..30]);
 
         Assert.NotEqual("", first);
         Assert.Equal(first, grown);
         Assert.NotEqual(first, replaced);
-        Assert.Equal("", archive.Identity("run"));
+        Assert.Equal("", archive.Identity("task"));
         Assert.Equal("", archive.Identity("no-such-run"));
     }
 
     [Fact]
-    public void A_repository_with_no_runs_folder_has_no_runs()
+    public void A_repository_with_no_tasks_folder_has_no_tasks()
     {
         using var repo = new TestRepo();
 
-        Assert.Empty(new RunArchive(repo.Root).RunIds());
+        Assert.Empty(new TaskArchive(repo.Root).TaskIds());
     }
 
     [Fact]
-    public async Task Records_are_found_on_the_run_branch_or_in_the_run_folder_wherever_the_run_left_them()
+    public async Task Records_are_found_on_the_task_branch_or_in_the_task_folder_wherever_the_task_left_them()
     {
         using var repo = new TestRepo();
-        var archive = new RunArchive(repo.Root);
+        var archive = new TaskArchive(repo.Root);
 
-        var gate = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions { RunId = "gate" });
+        var gate = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "gate" });
         var approvedDriver = repo.Driver(new FakeProvider(Script(Passing)));
-        await approvedDriver.StartAsync(Direct, new RunOptions { RunId = "approved" });
+        await approvedDriver.StartAsync(Direct, new TaskOptions { TaskId = "approved" });
         await approvedDriver.DecideAsync("approved", approve: true);
         var rejectedDriver = repo.Driver(new FakeProvider(Script(Passing)));
-        await rejectedDriver.StartAsync(Direct, new RunOptions { RunId = "rejected" });
+        await rejectedDriver.StartAsync(Direct, new TaskOptions { TaskId = "rejected" });
         await rejectedDriver.DecideAsync("rejected", approve: false, reason: "no thanks");
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new RunOptions { RunId = "escalated" });
+        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
 
         string? Summary(string id) => archive.Record(id, "summary.md", View(archive, id).SummaryCommit);
         string? Outcome(string id) => archive.Record(id, "outcome.md", View(archive, id).OutcomeCommit);
 
-        Assert.Equal(repo.Show(gate.RunBranch, Driver.RecordPath("gate", "summary.md")), Summary("gate")!.Trim());
+        Assert.Equal(repo.Show(gate.TaskBranch, Driver.RecordPath("gate", "summary.md")), Summary("gate")!.Trim());
         Assert.Null(Outcome("gate"));
         Assert.Contains("stopped: gate", Summary("approved"));
         Assert.Equal(repo.Show("salon/approved", Driver.RecordPath("approved", "outcome.md")), Outcome("approved")!.Trim());
@@ -330,9 +330,9 @@ public class RunArchiveTests
     public async Task The_change_is_gits_diff_from_the_base_to_the_end_of_the_work()
     {
         using var repo = new TestRepo();
-        var run = await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass\n<b>bold</b>\n")))).StartAsync(Direct, new RunOptions());
-        var archive = new RunArchive(repo.Root);
-        var view = View(archive, run.RunId);
+        var task = await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass\n<b>bold</b>\n")))).StartAsync(Direct, new TaskOptions());
+        var archive = new TaskArchive(repo.Root);
+        var view = View(archive, task.TaskId);
 
         var change = archive.Change(view.BaseCommit!, view.WorkHead!);
 
@@ -349,31 +349,31 @@ public class RunArchiveTests
         using var repo = new TestRepo();
         var big = string.Join('\n', Enumerable.Range(0, 30_000).Select(i => $"line {i:D6}"));
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/big.txt"] = big } };
-        var run = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new RunOptions());
-        var archive = new RunArchive(repo.Root);
-        var view = View(archive, run.RunId);
+        var task = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
+        var archive = new TaskArchive(repo.Root);
+        var view = View(archive, task.TaskId);
 
         var change = archive.Change(view.BaseCommit!, view.WorkHead!)!;
 
         Assert.StartsWith("diff --git", change);
         Assert.EndsWith(" more characters removed]\n", change);
-        Assert.InRange(change.Length, RunArchive.ChangeLimit, RunArchive.ChangeLimit + 60);
+        Assert.InRange(change.Length, TaskArchive.ChangeLimit, TaskArchive.ChangeLimit + 60);
     }
 
     [Fact]
     public async Task What_is_not_a_commit_or_a_record_never_reaches_git_or_the_disk()
     {
         using var repo = new TestRepo();
-        var run = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new RunOptions());
-        var archive = new RunArchive(repo.Root);
+        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
+        var archive = new TaskArchive(repo.Root);
         var head = repo.Git("rev-parse", "HEAD");
         var planted = Path.Combine(repo.Root, "planted.txt");
 
         Assert.Null(archive.Change($"--output={planted}", head));
         Assert.Null(archive.Change(head, "main"));
         Assert.Null(archive.Change(head, new string('0', 40)));
-        Assert.Null(archive.Record(run.RunId, "summary.md", $"--output={planted}"));
-        Assert.Throws<ArgumentException>(() => archive.Record(run.RunId, "run.json", null));
+        Assert.Null(archive.Record(task.TaskId, "summary.md", $"--output={planted}"));
+        Assert.Throws<ArgumentException>(() => archive.Record(task.TaskId, "task.json", null));
         Assert.Throws<ArgumentException>(() => archive.Record("../..", "summary.md", null));
         Assert.Throws<ArgumentException>(() => archive.Workflow(".."));
         Assert.Throws<ArgumentException>(() => archive.Events("a/b"));
@@ -385,12 +385,12 @@ public class RunArchiveTests
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        var run = await driver.StartAsync(Direct, new RunOptions());
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new RunOptions { RunId = "escalated" });
+        var task = await driver.StartAsync(Direct, new TaskOptions());
+        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
         var before = Fingerprint(repo);
 
-        var archive = new RunArchive(repo.Root);
-        foreach (var id in archive.RunIds())
+        var archive = new TaskArchive(repo.Root);
+        foreach (var id in archive.TaskIds())
         {
             var view = View(archive, id);
             archive.Record(id, "summary.md", view.SummaryCommit);
@@ -400,6 +400,6 @@ public class RunArchiveTests
         }
 
         Assert.Equal(before, Fingerprint(repo));
-        Assert.Equal(RunOutcome.Approved, (await driver.DecideAsync(run.RunId, approve: true)).Outcome);
+        Assert.Equal(TaskOutcome.Approved, (await driver.DecideAsync(task.TaskId, approve: true)).Outcome);
     }
 }

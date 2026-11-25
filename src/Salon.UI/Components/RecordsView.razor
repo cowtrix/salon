@@ -1,11 +1,11 @@
-@inject IRunFeed Feed
+@inject ITaskFeed Feed
 
 <section class="panel" aria-labelledby="summary-heading">
     <header class="panel-head">
         <h2 id="summary-heading">Summary</h2>
-        @if (Run.SummaryRecorded)
+        @if (Task.SummaryRecorded)
         {
-            <span class="muted">@Where(Run.SummaryCommit)</span>
+            <span class="muted">@Where(Task.SummaryCommit)</span>
         }
     </header>
     @if (_loading)
@@ -18,16 +18,16 @@
     }
     else
     {
-        <p class="muted">No summary yet. It is written when the run reaches its final gate, or ends before it.</p>
+        <p class="muted">No summary yet. It is written when the task reaches its final gate, or ends before it.</p>
     }
 </section>
 
 <section class="panel" aria-labelledby="outcome-heading">
     <header class="panel-head">
         <h2 id="outcome-heading">Outcome</h2>
-        @if (Run.OutcomeRecorded)
+        @if (Task.OutcomeRecorded)
         {
-            <span class="muted">@Where(Run.OutcomeCommit)</span>
+            <span class="muted">@Where(Task.OutcomeCommit)</span>
         }
     </header>
     @if (_loading)
@@ -40,7 +40,7 @@
     }
     else
     {
-        <p class="muted">No outcome yet. It is written when a person approves or rejects the run.</p>
+        <p class="muted">No outcome yet. It is written when a person approves or rejects the task.</p>
     }
 </section>
 
@@ -51,19 +51,19 @@
     private bool _loading = true;
 
     [Parameter, EditorRequired]
-    public RunView Run { get; set; } = default!;
+    public TaskView Task { get; set; } = default!;
 
     protected override async Task OnParametersSetAsync()
     {
-        var wanted = $"{Run.Repository} {Run.RunId} {Run.SummaryRecorded} {Run.OutcomeRecorded} {Run.Head}";
+        var wanted = $"{Task.Repository} {Task.TaskId} {Task.SummaryRecorded} {Task.OutcomeRecorded} {Task.Head}";
         if (wanted == _loaded)
         {
             return;
         }
 
         _loaded = wanted;
-        var summary = await Feed.RecordAsync(Run.Repository, Run.RunId, IRunFeed.Summary);
-        var outcome = await Feed.RecordAsync(Run.Repository, Run.RunId, IRunFeed.Outcome);
+        var summary = await Feed.RecordAsync(Task.Repository, Task.TaskId, ITaskFeed.Summary);
+        var outcome = await Feed.RecordAsync(Task.Repository, Task.TaskId, ITaskFeed.Outcome);
         if (_loaded == wanted)
         {
             _summary = summary;
@@ -73,5 +73,5 @@
     }
 
     private static string Where(string? commit) =>
-        commit is null ? "in the run folder, not committed" : $"committed on the run branch at {Format.Commit(commit)}";
+        commit is null ? "in the task folder, not committed" : $"committed on the task branch at {Format.Commit(commit)}";
 }

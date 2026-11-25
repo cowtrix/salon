@@ -34,7 +34,7 @@ internal sealed class TestRepo : IDisposable
 
     public string Root { get; }
 
-    public string RunsDirectory => Path.Combine(Root, "docs", "salon", "runs");
+    public string TasksDirectory => Path.Combine(Root, "docs", "salon", "tasks");
 
     public static FakeScript Script(params FakeAttempt[] implementAttempts) =>
         new() { Steps = { ["implement"] = [.. implementAttempts] } };
@@ -105,8 +105,8 @@ internal sealed class TestRepo : IDisposable
     public string[] Status() =>
         Git("status", "--porcelain", "--untracked-files=all").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    public IReadOnlyList<RunEvent> Events(string runId) =>
-        new EventStore(Path.Combine(RunsDirectory, runId, "events.jsonl")).ReadAll();
+    public IReadOnlyList<TaskEvent> Events(string taskId) =>
+        new EventStore(Path.Combine(TasksDirectory, taskId, "events.jsonl")).ReadAll();
 
     public void Dispose()
     {

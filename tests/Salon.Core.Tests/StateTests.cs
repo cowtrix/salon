@@ -4,9 +4,9 @@ namespace Salon.Core.Tests;
 
 public class EventJsonTests
 {
-    public static TheoryData<RunEvent> Samples() =>
+    public static TheoryData<TaskEvent> Samples() =>
     [
-        new RunStarted { RunId = "r", WorkflowId = "w", BaseCommit = "abc", RunBranch = "salon/r", Models = new Dictionary<string, string> { ["strong"] = "m" }, Budget = 9 },
+        new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "abc", TaskBranch = "salon/r", Models = new Dictionary<string, string> { ["strong"] = "m" }, Budget = 9 },
         new StepStarted { StepId = "s", Attempt = 2, BaseCommit = "abc", Model = "m" },
         new AgentOutput { StepId = "s", Attempt = 1, Kind = "text", Text = "line one\nline two" },
         new FileChanged { StepId = "s", Attempt = 1, Path = "src/a b.cs" },
@@ -20,12 +20,12 @@ public class EventJsonTests
         new GateOpened { StepId = "g" },
         new GateDecided { StepId = "g", Approved = true },
         new BudgetExceeded { Used = 10, Budget = 5 },
-        new RunFinished { Outcome = RunOutcome.Approved },
+        new TaskFinished { Outcome = TaskOutcome.Approved },
     ];
 
     [Theory]
     [MemberData(nameof(Samples))]
-    public void Each_event_is_one_line_and_survives_a_round_trip(RunEvent e)
+    public void Each_event_is_one_line_and_survives_a_round_trip(TaskEvent e)
     {
         var stamped = e with { Seq = 7, At = new DateTimeOffset(2026, 11, 24, 10, 0, 0, TimeSpan.Zero) };
 
@@ -39,14 +39,14 @@ public class EventJsonTests
     }
 }
 
-public class RunStateTests
+public class TaskStateTests
 {
     [Fact]
-    public void Folding_a_recorded_run_gives_its_state()
+    public void Folding_a_recorded_task_gives_its_state()
     {
-        RunEvent[] events =
+        TaskEvent[] events =
         [
-            new RunStarted { RunId = "r", WorkflowId = "w", BaseCommit = "c0", RunBranch = "salon/r", Budget = 100 },
+            new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c0", TaskBranch = "salon/r", Budget = 100 },
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
             new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 10, OutputTokens = 5 },
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "c1", Result = "first" },
@@ -57,10 +57,10 @@ public class RunStateTests
             new UsageReported { StepId = "implement", Attempt = 2, InputTokens = 7, OutputTokens = 3 },
         ];
 
-        var state = RunState.Fold(events.Select((e, i) => e with { Seq = i + 1 }));
+        var state = TaskState.Fold(events.Select((e, i) => e with { Seq = i + 1 }));
 
-        Assert.Equal("r", state.RunId);
-        Assert.Equal("salon/r", state.RunBranch);
+        Assert.Equal("r", state.TaskId);
+        Assert.Equal("salon/r", state.TaskBranch);
         Assert.Equal("implement", state.CurrentStep);
         Assert.Equal(StepPhase.InProgress, state.Phase);
         Assert.Equal(2, state.CurrentAttempt);
@@ -71,7 +71,7 @@ public class RunStateTests
         Assert.Equal(1, state.LoopCounts["check"]);
         Assert.Equal("first", state.Results["implement"]);
         Assert.Equal(25, state.TokensUsed);
-        Assert.Equal(RunOutcome.Running, state.Outcome);
+        Assert.Equal(TaskOutcome.Running, state.Outcome);
         Assert.False(state.Finished);
         Assert.Equal(9, state.LastSeq);
     }
@@ -79,16 +79,16 @@ public class RunStateTests
     [Fact]
     public void Terminal_events_set_the_outcome()
     {
-        var open = RunState.Initial.Apply(new GateOpened { StepId = "g" });
-        Assert.Equal(RunOutcome.AwaitingGate, open.Outcome);
-        Assert.Equal(RunOutcome.Rejected, open.Apply(new GateDecided { StepId = "g", Approved = false }).Outcome);
-        Assert.Equal(RunOutcome.Running, open.Apply(new GateDecided { StepId = "g", Approved = true }).Outcome);
-        Assert.Equal(RunOutcome.Escalated, RunState.Initial.Apply(new Escalated { StepId = "s", Reason = "r" }).Outcome);
-        Assert.Equal(RunOutcome.BudgetExceeded, RunState.Initial.Apply(new BudgetExceeded { Used = 2, Budget = 1 }).Outcome);
+        var open = TaskState.Initial.Apply(new GateOpened { StepId = "g" });
+        Assert.Equal(TaskOutcome.AwaitingGate, open.Outcome);
+        Assert.Equal(TaskOutcome.Rejected, open.Apply(new GateDecided { StepId = "g", Approved = false }).Outcome);
+        Assert.Equal(TaskOutcome.Running, open.Apply(new GateDecided { StepId = "g", Approved = true }).Outcome);
+        Assert.Equal(TaskOutcome.Escalated, TaskState.Initial.Apply(new Escalated { StepId = "s", Reason = "r" }).Outcome);
+        Assert.Equal(TaskOutcome.BudgetExceeded, TaskState.Initial.Apply(new BudgetExceeded { Used = 2, Budget = 1 }).Outcome);
 
-        var finished = RunState.Initial.Apply(new RunFinished { Outcome = RunOutcome.Approved });
+        var finished = TaskState.Initial.Apply(new TaskFinished { Outcome = TaskOutcome.Approved });
         Assert.True(finished.Finished);
-        Assert.Equal(RunOutcome.Approved, finished.Outcome);
+        Assert.Equal(TaskOutcome.Approved, finished.Outcome);
     }
 }
 
@@ -96,14 +96,14 @@ public class PlannerTests
 {
     private static readonly Workflow Workflow = Workflows.WithLoops();
 
-    private static RunState After(params RunEvent[] events) =>
-        RunState.Fold(events.Prepend(new RunStarted { RunId = "r", WorkflowId = "w", BaseCommit = "c0", RunBranch = "b", Budget = 100 }));
+    private static TaskState After(params TaskEvent[] events) =>
+        TaskState.Fold(events.Prepend(new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c0", TaskBranch = "b", Budget = 100 }));
 
     private static StepFinished Finished(string step, int attempt, bool ok) =>
         new() { StepId = step, Attempt = attempt, Succeeded = ok, Result = "" };
 
     [Fact]
-    public void A_new_run_starts_at_the_first_step()
+    public void A_new_task_starts_at_the_first_step()
     {
         var action = Assert.IsType<RunStep>(Planner.Next(After(), Workflow));
 
@@ -184,10 +184,10 @@ public class PlannerTests
         Assert.IsType<WaitForGate>(Planner.Next(open, Workflow));
 
         var approved = open.Apply(new GateDecided { StepId = "approve", Approved = true });
-        Assert.Equal(RunOutcome.Approved, Assert.IsType<Finish>(Planner.Next(approved, Workflow)).Outcome);
+        Assert.Equal(TaskOutcome.Approved, Assert.IsType<Finish>(Planner.Next(approved, Workflow)).Outcome);
 
         var rejected = open.Apply(new GateDecided { StepId = "approve", Approved = false });
-        Assert.Equal(RunOutcome.Rejected, Assert.IsType<Finish>(Planner.Next(rejected, Workflow)).Outcome);
+        Assert.Equal(TaskOutcome.Rejected, Assert.IsType<Finish>(Planner.Next(rejected, Workflow)).Outcome);
     }
 
     [Fact]
@@ -218,9 +218,9 @@ public class PlannerTests
     public void Terminal_states_finish_once_and_then_stop()
     {
         var escalated = After(new Escalated { StepId = "check", Reason = "r" });
-        Assert.Equal(RunOutcome.Escalated, Assert.IsType<Finish>(Planner.Next(escalated, Workflow)).Outcome);
+        Assert.Equal(TaskOutcome.Escalated, Assert.IsType<Finish>(Planner.Next(escalated, Workflow)).Outcome);
 
-        var finished = escalated.Apply(new RunFinished { Outcome = RunOutcome.Escalated });
+        var finished = escalated.Apply(new TaskFinished { Outcome = TaskOutcome.Escalated });
         Assert.IsType<Done>(Planner.Next(finished, Workflow));
     }
 }

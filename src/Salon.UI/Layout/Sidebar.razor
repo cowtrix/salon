@@ -1,0 +1,48 @@
+@inherits FeedComponent
+
+@{
+    var repositories = Feed.Repositories;
+    var tasks = Feed.Tasks;
+}
+
+<aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
+    <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" title="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
+    <nav class="side-nav">
+        <NavLink class="side-link" href="" Match="NavLinkMatch.All" title="All tasks">
+            <span class="repo-icon all" aria-hidden="true">≡</span>
+            <span class="name">All tasks</span>
+            @if (tasks.Count(Format.Waiting) is > 0 and var all)
+            {
+                <span class="count waiting-on-you" title="Waiting on you">@all</span>
+            }
+        </NavLink>
+
+        <h2 class="side-heading">Repositories</h2>
+        <ul class="side-list">
+            @foreach (var repository in repositories)
+            {
+                var waiting = tasks.Count(r => r.Repository == repository.Key && Format.Waiting(r));
+                <li @key="repository.Key">
+                    <NavLink class="side-link" href="@Format.Address(repository)" title="@(_collapsed ? repository.Key : repository.Path)">
+                        <RepositoryBadge Repository="repository" />
+                        <span class="name">@repository.Key</span>
+                        @if (repository.Missing)
+                        {
+                            <span class="problem">missing</span>
+                        }
+                        else if (waiting > 0)
+                        {
+                            <span class="count waiting-on-you" title="Waiting on you">@waiting</span>
+                        }
+                    </NavLink>
+                </li>
+            }
+        </ul>
+    </nav>
+
+    <AddRepository Class="side-add" Label="@(_collapsed ? "+" : "+ Add repository")" />
+</aside>
+
+@code {
+    private bool _collapsed;
+}

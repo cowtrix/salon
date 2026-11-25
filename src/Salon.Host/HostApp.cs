@@ -20,18 +20,19 @@ public static class HostApp
     }
 
     /// <summary>
-    /// Serves the runs of the listed repositories until told to stop. <paramref name="listening"/> is given the
+    /// Serves the tasks of the listed repositories until told to stop. <paramref name="listening"/> is given the
     /// address once the server answers on it.
     /// </summary>
     public static async Task<int> RunAsync(
         IRepositorySource repositories,
         int port,
         TextWriter output,
-        IRunCommands? commands = null,
+        ITaskCommands? commands = null,
         Action<string>? listening = null,
+        IFolders? folders = null,
         CancellationToken cancellationToken = default)
     {
-        await using var app = Build(repositories, port, commands);
+        await using var app = Build(repositories, port, commands, folders);
         await app.StartAsync(cancellationToken);
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
         {
@@ -41,17 +42,17 @@ public static class HostApp
         }
 
         listening?.Invoke(app.Urls.First());
-        output.WriteLine($"repositories {app.Services.GetRequiredService<IRunFeed>().Repositories.Count}");
+        output.WriteLine($"repositories {app.Services.GetRequiredService<ITaskFeed>().Repositories.Count}");
         output.WriteLine($"listening on {app.Urls.First()}");
         await app.WaitForShutdownAsync(cancellationToken);
         return 0;
     }
 
-    /// <summary>The app, with the runs already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
-    public static WebApplication Build(string repositoryPath, int port, IRunCommands? commands = null) =>
+    /// <summary>The app, with the tasks already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
+    public static WebApplication Build(string repositoryPath, int port, ITaskCommands? commands = null) =>
         Build(FixedRepositories.Of(repositoryPath), port, commands);
 
-    public static WebApplication Build(IRepositorySource repositories, int port, IRunCommands? commands = null)
+    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -75,12 +76,17 @@ public static class HostApp
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-        builder.Services.AddSingleton(services => new FolderRunFeed(repositories, services.GetRequiredService<ILogger<FolderRunFeed>>()));
-        builder.Services.AddSingleton<IRunFeed>(services => services.GetRequiredService<FolderRunFeed>());
-        builder.Services.AddHostedService(services => services.GetRequiredService<FolderRunFeed>());
+        builder.Services.AddSingleton(services => new FolderTaskFeed(repositories, services.GetRequiredService<ILogger<FolderTaskFeed>>()));
+        builder.Services.AddSingleton<ITaskFeed>(services => services.GetRequiredService<FolderTaskFeed>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<FolderTaskFeed>());
         if (commands is not null)
         {
-            builder.Services.AddSingleton<IRunCommands>(services => new FreshCommands(commands, services.GetRequiredService<FolderRunFeed>()));
+            builder.Services.AddSingleton<ITaskCommands>(services => new FreshCommands(commands, services.GetRequiredService<FolderTaskFeed>()));
+        }
+
+        if (folders is not null)
+        {
+            builder.Services.AddSingleton(folders);
         }
 
         var app = builder.Build();
@@ -90,9 +96,9 @@ public static class HostApp
         app.MapStaticAssets(AssetManifest());
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode()
-            .AddAdditionalAssemblies(typeof(IRunFeed).Assembly);
+            .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
 
-        app.Services.GetRequiredService<FolderRunFeed>().Refresh();
+        app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         return app;
     }
 

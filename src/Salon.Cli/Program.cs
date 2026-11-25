@@ -17,17 +17,17 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "task", "task-file", "claude-path", "run-id"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id"];
 
     private const string Usage = """
         salon validate <workflow>
-        salon run <workflow> --provider fake --script <script.json> [--budget <tokens>]
-                  [--task <text> | --task-file <path>] [--run-id <id>]
-        salon run <workflow> --provider claude-code --task <text> | --task-file <path>
-                  [--budget <tokens>] [--claude-path <executable>] [--run-id <id>]
-        salon decide <run-id> approve|reject [--reason <text>]
-        salon resume <run-id>
-        salon start <workflow> --task <text> | --task-file <path> [--budget <tokens>]
+        salon task <workflow> --provider fake --script <script.json> [--budget <tokens>]
+                  [--description <text> | --description-file <path>] [--task-id <id>]
+        salon task <workflow> --provider claude-code --description <text> | --description-file <path>
+                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>]
+        salon decide <task-id> approve|reject [--reason <text>]
+        salon resume <task-id>
+        salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
         salon serve [--port <number>]
         salon repos
         salon repos add [<path>]
@@ -36,18 +36,18 @@ public static class Program
         salon version
 
         <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
-        serve is this machine's one salon server: a local web page of the runs of every listed repository, where runs
+        serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
-        start begins a run with the provider named in salon.json and returns once it is under way; the run goes on by itself.
-        --detached before run, resume or decide is for a caller that will not wait: it prints "driving <run-id>" once
-        the run is in hand, and from then on writes to driver.out in the run folder.
+        start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
+        --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
+        the task is in hand, and from then on writes to driver.out in the task folder.
         install builds a commit of salon's own repository (HEAD unless told otherwise) and makes it the version in use.
         """;
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [RunLauncher.Detached, "run" or "resume" or "decide", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -58,12 +58,12 @@ public static class Program
             return args switch
             {
                 ["validate", var workflow] => Validate(workflow),
-                ["run", var workflow, .. var rest] => await RunAsync(workflow, rest),
-                ["decide" or "resume", var runId, ..] when Elsewhere(runId, _detachedAs ?? args) is { } exitCode => exitCode,
+                ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
+                ["decide" or "resume", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
-                ["decide", var runId, "approve" or "reject"] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve")),
-                ["decide", var runId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(runId)).DecideAsync(runId, args[2] == "approve", reason)),
-                ["resume", var runId] => Report(await (await DriverFor(runId)).ResumeAsync(runId)),
+                ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
+                ["decide", var taskId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
+                ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["install"] => await Installer.InstallAsync(Directory.GetCurrentDirectory(), "HEAD", Console.Out),
@@ -108,10 +108,10 @@ public static class Program
             : []);
     }
 
-    private static RunLauncher Launcher()
+    private static TaskLauncher Launcher()
     {
         var (fileName, leading) = Self();
-        return new RunLauncher(new RunArchive(Directory.GetCurrentDirectory()).Root, fileName, leading);
+        return new TaskLauncher(new TaskArchive(Directory.GetCurrentDirectory()).Root, fileName, leading);
     }
 
     /// <summary>The machine's one server: every listed repository, from whichever folder it is started in.</summary>
@@ -131,7 +131,12 @@ public static class Program
         try
         {
             return await HostApp.RunAsync(
-                repositories, port, Console.Out, new MachineCommands(repositories, repositories, fileName, leading), address => held.Announce(address, Version));
+                repositories,
+                port,
+                Console.Out,
+                new MachineCommands(repositories, repositories, fileName, leading),
+                address => held.Announce(address, Version),
+                new MachineFolders(repositories));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -142,7 +147,7 @@ public static class Program
     private static async Task<int> StartAsync(string workflow, string[] rest)
     {
         var flags = ParseFlags(rest);
-        if (flags is null || flags.Keys.Any(k => k is not ("task" or "task-file" or "budget")) || flags.ContainsKey("task") == flags.ContainsKey("task-file"))
+        if (flags is null || flags.Keys.Any(k => k is not ("description" or "description-file" or "budget")) || flags.ContainsKey("description") == flags.ContainsKey("description-file"))
         {
             return Fail(Invalid, Usage);
         }
@@ -158,53 +163,53 @@ public static class Program
             budget = parsed;
         }
 
-        var task = flags.TryGetValue("task-file", out var taskFile) ? File.ReadAllText(taskFile) : flags["task"];
-        var outcome = await Launcher().StartAsync(task, workflow, budget);
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags["description"];
+        var outcome = await Launcher().StartAsync(description, workflow, budget);
         if (!outcome.Done)
         {
             return Fail(SetupFailed, outcome.Message);
         }
 
-        Console.Out.WriteLine($"run {outcome.RunId}: started");
+        Console.Out.WriteLine($"task {outcome.TaskId}: started");
         return Ok;
     }
 
-    /// <summary>Tells the caller the run is in hand, then turns this process's output to a file in the run folder.</summary>
-    private static void Detach(string runId, string runDirectory)
+    /// <summary>Tells the caller the task is in hand, then turns this process's output to a file in the task folder.</summary>
+    private static void Detach(string taskId, string taskDirectory)
     {
         try
         {
-            Console.Out.WriteLine($"{RunLauncher.DrivingPrefix}{runId}");
+            Console.Out.WriteLine($"{TaskLauncher.DrivingPrefix}{taskId}");
             Console.Out.Flush();
         }
         catch (IOException)
         {
-            // The caller has gone; the run carries on.
+            // The caller has gone; the task carries on.
         }
 
-        var file = new FileStream(Path.Combine(runDirectory, "driver.out"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        var file = new FileStream(Path.Combine(taskDirectory, "driver.out"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         var output = new StreamWriter(file) { AutoFlush = true };
         output.WriteLine($"--- {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
         Console.SetOut(output);
         Console.SetError(output);
     }
 
-    /// <summary>The exit code of the run's own build when the command belongs there; null when it is to be done here.</summary>
-    private static int? Elsewhere(string runId, string[] args)
+    /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
+    private static int? Elsewhere(string taskId, string[] args)
     {
-        var known = (args is [RunLauncher.Detached, ..] ? args[1..] : args)
+        var known = (args is [TaskLauncher.Detached, ..] ? args[1..] : args)
             is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _];
-        if (!known || !Validator.IsValidRunId(runId))
+        if (!known || !Validator.IsValidTaskId(taskId))
         {
             return null;
         }
 
-        var version = Driver.ReadRunInfo(Directory.GetCurrentDirectory(), runId).Version;
+        var version = Driver.ReadTaskInfo(Directory.GetCurrentDirectory(), taskId).Version;
         return HandOver.Choose(Version, version, SalonHome.IsInstalled) switch
         {
             HandOverKind.Hand => HandOver.Run(version!, args),
-            HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Run '{runId}' names a version of salon in its run.json that is not a version name, and cannot be continued by an installed build."),
-            HandOverKind.Refuse => Fail(SetupFailed, $"Run '{runId}' was started by salon {version}, which is not installed in {SalonHome.Versions}. This is salon {Version}. Install that version to continue the run: salon install {version}"),
+            HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Task '{taskId}' names a version of salon in its task.json that is not a version name, and cannot be continued by an installed build."),
+            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {SalonHome.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
             _ => null,
         };
     }
@@ -301,18 +306,18 @@ public static class Program
             budget = parsed;
         }
 
-        if (flags.ContainsKey("task") && flags.ContainsKey("task-file"))
+        if (flags.ContainsKey("description") && flags.ContainsKey("description-file"))
         {
-            return Fail(Invalid, "Give --task or --task-file, not both.");
+            return Fail(Invalid, "Give --description or --description-file, not both.");
         }
 
-        var task = flags.TryGetValue("task-file", out var taskFile) ? File.ReadAllText(taskFile) : flags.GetValueOrDefault("task", "");
-        if (string.IsNullOrWhiteSpace(task) && providerName != "fake")
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags.GetValueOrDefault("description", "");
+        if (string.IsNullOrWhiteSpace(description) && providerName != "fake")
         {
-            return Fail(Invalid, $"Provider '{providerName}' needs a task: give --task <text> or --task-file <path>.");
+            return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "task" or "task-file" or "run-id")).ToDictionary(f => f.Key, f => f.Value);
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
@@ -324,13 +329,13 @@ public static class Program
             providerOptions["claude-path"] = Path.GetFullPath(claude);
         }
 
-        var options = new RunOptions
+        var options = new TaskOptions
         {
-            RunId = flags.GetValueOrDefault("run-id"),
+            TaskId = flags.GetValueOrDefault("task-id"),
             ProviderName = providerName,
             ProviderOptions = providerOptions,
             Budget = budget,
-            Task = task.Trim(),
+            Description = description.Trim(),
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
@@ -349,9 +354,9 @@ public static class Program
         }
     }
 
-    private static Task<Driver> DriverFor(string runId)
+    private static Task<Driver> DriverFor(string taskId)
     {
-        var info = Driver.ReadRunInfo(Directory.GetCurrentDirectory(), runId);
+        var info = Driver.ReadTaskInfo(Directory.GetCurrentDirectory(), taskId);
         return NewDriver(CreateProvider(info.ProviderName, info.ProviderOptions));
     }
 
@@ -379,23 +384,23 @@ public static class Program
         return flags;
     }
 
-    private static int Report(RunResult result)
+    private static int Report(TaskResult result)
     {
-        Console.Out.WriteLine($"run {result.RunId}: {result.Outcome}");
-        Console.Out.WriteLine($"branch {result.RunBranch}");
-        var summary = Path.Combine(result.RunDirectory, "summary.md");
+        Console.Out.WriteLine($"task {result.TaskId}: {result.Outcome}");
+        Console.Out.WriteLine($"branch {result.TaskBranch}");
+        var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {
             Console.Out.WriteLine($"summary {summary}");
         }
         else if (result.SummaryCommit is not null)
         {
-            Console.Out.WriteLine($"summary git show {result.RunBranch}:{Driver.RecordPath(result.RunId, "summary.md")}");
+            Console.Out.WriteLine($"summary git show {result.TaskBranch}:{Driver.RecordPath(result.TaskId, "summary.md")}");
         }
         return result.Outcome switch
         {
-            RunOutcome.Escalated => Escalated,
-            RunOutcome.BudgetExceeded => BudgetExceeded,
+            TaskOutcome.Escalated => Escalated,
+            TaskOutcome.BudgetExceeded => BudgetExceeded,
             _ => Ok,
         };
     }

@@ -7,7 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
-/// <summary>A repository whose salon.json names the fake provider, so that a run can be started with no provider given.</summary>
+/// <summary>A repository whose salon.json names the fake provider, so that a task can be started with no provider given.</summary>
 internal sealed class LaunchRepo : IDisposable
 {
     private readonly string _outside = Path.Combine(Path.GetTempPath(), "salon-tests", "launch-" + Guid.NewGuid().ToString("N")[..12]);
@@ -28,12 +28,12 @@ internal sealed class LaunchRepo : IDisposable
                 ["test"] = held ? $"dotnet \"{stub}\" wait-for \"{Gate}\"" : PassingTest,
             },
         });
-        Launcher = new RunLauncher(Repo.Root, "dotnet", [HeldRun.Cli]);
+        Launcher = new TaskLauncher(Repo.Root, "dotnet", [HeldTask.Cli]);
     }
 
     public TestRepo Repo { get; }
 
-    public RunLauncher Launcher { get; }
+    public TaskLauncher Launcher { get; }
 
     private string Gate => Path.Combine(_outside, "gate");
 
@@ -41,20 +41,20 @@ internal sealed class LaunchRepo : IDisposable
 
     public void LetGo() => File.WriteAllText(Gate, "");
 
-    public string Folder(string runId) => Path.Combine(Repo.RunsDirectory, runId);
+    public string Folder(string taskId) => Path.Combine(Repo.TasksDirectory, taskId);
 
-    /// <summary>Waits until no process drives the run, which is when it has stopped at its gate or ended.</summary>
-    public void WaitUntilAtRest(string runId) =>
-        HeldRun.WaitFor(() => RunLock.Driver(Folder(runId)) is null && !File.Exists(Path.Combine(Folder(runId), RunLock.OwnerFile)), $"run {runId} to come to rest");
+    /// <summary>Waits until no process drives the task, which is when it has stopped at its gate or ended.</summary>
+    public void WaitUntilAtRest(string taskId) =>
+        HeldTask.WaitFor(() => TaskLock.Driver(Folder(taskId)) is null && !File.Exists(Path.Combine(Folder(taskId), TaskLock.OwnerFile)), $"task {taskId} to come to rest");
 
-    /// <summary>The log of a run that may be written to at this moment.</summary>
-    public IReadOnlyList<RunEvent> LiveEvents(string runId)
+    /// <summary>The log of a task that may be written to at this moment.</summary>
+    public IReadOnlyList<TaskEvent> LiveEvents(string taskId)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return Repo.Events(runId);
+                return Repo.Events(taskId);
             }
             catch (IOException) when (attempt < 100)
             {
@@ -64,9 +64,9 @@ internal sealed class LaunchRepo : IDisposable
     }
 
     /// <summary>What the driving processes wrote, read while one of them may still have the file open.</summary>
-    public string DriverOutput(string runId)
+    public string DriverOutput(string taskId)
     {
-        using var stream = new FileStream(Path.Combine(Folder(runId), "driver.out"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var stream = new FileStream(Path.Combine(Folder(taskId), "driver.out"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
@@ -74,9 +74,9 @@ internal sealed class LaunchRepo : IDisposable
     public void Dispose()
     {
         LetGo();
-        foreach (var run in Directory.Exists(Repo.RunsDirectory) ? Directory.GetDirectories(Repo.RunsDirectory) : [])
+        foreach (var task in Directory.Exists(Repo.TasksDirectory) ? Directory.GetDirectories(Repo.TasksDirectory) : [])
         {
-            WaitUntilAtRest(Path.GetFileName(run));
+            WaitUntilAtRest(Path.GetFileName(task));
         }
 
         Repo.Dispose();
@@ -84,38 +84,38 @@ internal sealed class LaunchRepo : IDisposable
     }
 }
 
-public class RunLauncherTests
+public class TaskLauncherTests
 {
-    private const string AwkwardTask = "Say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; rm -rf / 'quoted' <tag>\nsecond line";
+    private const string AwkwardDescription = "Say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; rm -rf / 'quoted' <tag>\nsecond line";
 
     [Fact]
-    public async Task A_run_is_started_with_its_task_unchanged_and_goes_on_to_its_gate_by_itself()
+    public async Task A_task_is_started_with_its_description_unchanged_and_goes_on_to_its_gate_by_itself()
     {
         using var launch = new LaunchRepo();
         var before = Directory.GetDirectories(Path.GetTempPath(), "salon-start-*");
 
-        var outcome = await launch.Launcher.StartAsync(AwkwardTask, "direct", 123_456);
+        var outcome = await launch.Launcher.StartAsync(AwkwardDescription, "direct", 123_456);
 
         Assert.True(outcome.Done, outcome.Message);
-        var runId = Assert.Single(Directory.GetDirectories(launch.Repo.RunsDirectory).Select(Path.GetFileName));
-        Assert.Equal(runId, outcome.RunId);
-        launch.WaitUntilAtRest(runId!);
-        var started = Assert.IsType<RunStarted>(launch.Repo.Events(runId!)[0]);
-        Assert.Equal(AwkwardTask, started.Task);
+        var taskId = Assert.Single(Directory.GetDirectories(launch.Repo.TasksDirectory).Select(Path.GetFileName));
+        Assert.Equal(taskId, outcome.TaskId);
+        launch.WaitUntilAtRest(taskId!);
+        var started = Assert.IsType<TaskStarted>(launch.Repo.Events(taskId!)[0]);
+        Assert.Equal(AwkwardDescription, started.Description);
         Assert.Equal(123_456, started.Budget);
-        Assert.Contains(launch.Repo.Events(runId!), e => e is GateOpened);
-        HeldRun.WaitFor(() => launch.DriverOutput(runId!).Contains($"run {runId}: AwaitingGate"), "the driver to say how the run stands");
-        Assert.Matches(@"^--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: run direct --provider fake --task-file ", launch.DriverOutput(runId!));
+        Assert.Contains(launch.Repo.Events(taskId!), e => e is GateOpened);
+        HeldTask.WaitFor(() => launch.DriverOutput(taskId!).Contains($"task {taskId}: AwaitingGate"), "the driver to say how the task stands");
+        Assert.Matches(@"^--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: task direct --provider fake --description-file ", launch.DriverOutput(taskId!));
         Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "salon-start-*").Except(before));
     }
 
     [Fact]
-    public async Task A_task_folder_left_long_ago_is_cleared_by_the_next_start_and_a_fresh_one_is_not()
+    public async Task A_description_folder_left_long_ago_is_cleared_by_the_next_start_and_a_fresh_one_is_not()
     {
         using var launch = new LaunchRepo();
         var old = Directory.CreateTempSubdirectory("salon-start-").FullName;
         var fresh = Directory.CreateTempSubdirectory("salon-start-").FullName;
-        File.WriteAllText(Path.Combine(old, "task.txt"), "left behind");
+        File.WriteAllText(Path.Combine(old, "description.txt"), "left behind");
         Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddHours(-2));
         try
         {
@@ -132,28 +132,28 @@ public class RunLauncherTests
     }
 
     [Fact]
-    public async Task The_run_is_already_under_way_when_the_start_returns()
+    public async Task The_task_is_already_under_way_when_the_start_returns()
     {
         using var launch = new LaunchRepo(held: true);
 
         var outcome = await launch.Launcher.StartAsync("Hold on", "direct", null);
 
         Assert.True(outcome.Done, outcome.Message);
-        Assert.NotNull(RunLock.Driver(launch.Folder(outcome.RunId!)));
-        Assert.IsType<RunStarted>(launch.LiveEvents(outcome.RunId!)[0]);
+        Assert.NotNull(TaskLock.Driver(launch.Folder(outcome.TaskId!)));
+        Assert.IsType<TaskStarted>(launch.LiveEvents(outcome.TaskId!)[0]);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("   \n ")]
-    public async Task A_blank_task_is_refused_and_starts_nothing(string task)
+    public async Task A_blank_description_is_refused_and_starts_nothing(string description)
     {
         using var launch = new LaunchRepo();
 
-        var outcome = await launch.Launcher.StartAsync(task, "direct", null);
+        var outcome = await launch.Launcher.StartAsync(description, "direct", null);
 
-        Assert.Equal(new UI.CommandOutcome(false, "Say what the run is to do."), outcome);
-        Assert.False(Directory.Exists(launch.Repo.RunsDirectory));
+        Assert.Equal(new UI.CommandOutcome(false, "Say what the task is to do."), outcome);
+        Assert.False(Directory.Exists(launch.Repo.TasksDirectory));
     }
 
     [Theory]
@@ -171,7 +171,7 @@ public class RunLauncherTests
 
         Assert.False(outcome.Done);
         Assert.Equal($"'{workflow}' is not a workflow of this repository.", outcome.Message);
-        Assert.False(Directory.Exists(launch.Repo.RunsDirectory));
+        Assert.False(Directory.Exists(launch.Repo.TasksDirectory));
     }
 
     [Fact]
@@ -185,12 +185,12 @@ public class RunLauncherTests
 
         Assert.Equal(["direct", "light", "reviewed", "mine.json"], launch.Launcher.Workflows);
         Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(outcome.RunId!);
-        Assert.Equal("mine", Assert.IsType<RunStarted>(launch.Repo.Events(outcome.RunId!)[0]).WorkflowId);
+        launch.WaitUntilAtRest(outcome.TaskId!);
+        Assert.Equal("mine", Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]).WorkflowId);
     }
 
     [Fact]
-    public async Task A_run_that_cannot_start_gives_its_reason()
+    public async Task A_task_that_cannot_start_gives_its_reason()
     {
         using var launch = new LaunchRepo(provider: "nope");
 
@@ -198,14 +198,14 @@ public class RunLauncherTests
 
         Assert.False(outcome.Done);
         Assert.Equal("Unknown provider 'nope'.", outcome.Message);
-        Assert.Null(outcome.RunId);
+        Assert.Null(outcome.TaskId);
     }
 
     [Fact]
     public async Task A_salon_that_cannot_be_started_is_reported()
     {
         using var launch = new LaunchRepo();
-        var launcher = new RunLauncher(launch.Repo.Root, Path.Combine(launch.Repo.Root, "no-such-salon"), []);
+        var launcher = new TaskLauncher(launch.Repo.Root, Path.Combine(launch.Repo.Root, "no-such-salon"), []);
 
         var outcome = await launcher.StartAsync("Do it", "direct", null);
 
@@ -221,54 +221,54 @@ public class RunLauncherTests
     {
         using var launch = new LaunchRepo();
         var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.RunId!);
+        launch.WaitUntilAtRest(started.TaskId!);
 
-        var outcome = await launch.Launcher.DecideAsync(started.RunId!, approve, reason);
+        var outcome = await launch.Launcher.DecideAsync(started.TaskId!, approve, reason);
 
         Assert.True(outcome.Done, outcome.Message);
-        Assert.Equal(started.RunId, outcome.RunId);
-        launch.WaitUntilAtRest(started.RunId!);
-        var decided = Assert.Single(launch.Repo.Events(started.RunId!).OfType<GateDecided>());
+        Assert.Equal(started.TaskId, outcome.TaskId);
+        launch.WaitUntilAtRest(started.TaskId!);
+        var decided = Assert.Single(launch.Repo.Events(started.TaskId!).OfType<GateDecided>());
         Assert.Equal((approve, reason), (decided.Approved, decided.Reason));
-        var said = launch.DriverOutput(started.RunId!);
-        Assert.Contains($"salon dev: decide {started.RunId} {(approve ? "approve" : "reject")}", said);
+        var said = launch.DriverOutput(started.TaskId!);
+        Assert.Contains($"salon dev: decide {started.TaskId} {(approve ? "approve" : "reject")}", said);
         Assert.Equal(2, said.Split('\n').Count(line => line.StartsWith("--- ", StringComparison.Ordinal)));
     }
 
     [Fact]
-    public async Task A_decision_on_a_run_that_is_being_driven_gives_the_locks_message_and_changes_nothing()
+    public async Task A_decision_on_a_task_that_is_being_driven_gives_the_locks_message_and_changes_nothing()
     {
         using var launch = new LaunchRepo(held: true);
         var started = await launch.Launcher.StartAsync("Hold on", "direct", null);
-        HeldRun.WaitFor(() => launch.Waiting, "the run to reach its test check");
-        var before = launch.LiveEvents(started.RunId!).Count;
+        HeldTask.WaitFor(() => launch.Waiting, "the task to reach its test check");
+        var before = launch.LiveEvents(started.TaskId!).Count;
 
-        var outcome = await launch.Launcher.DecideAsync(started.RunId!, approve: true, "");
+        var outcome = await launch.Launcher.DecideAsync(started.TaskId!, approve: true, "");
 
         Assert.False(outcome.Done);
-        Assert.Matches($@"^Run '{started.RunId}' is being driven by process \d+ since ", outcome.Message);
-        Assert.Equal(before, launch.LiveEvents(started.RunId!).Count);
+        Assert.Matches($@"^Task '{started.TaskId}' is being driven by process \d+ since ", outcome.Message);
+        Assert.Equal(before, launch.LiveEvents(started.TaskId!).Count);
     }
 
     [Theory]
-    [InlineData("no-such-run", "Run 'no-such-run' was not found.")]
-    [InlineData("../elsewhere", "'../elsewhere' is not a run id.")]
-    [InlineData("--detached", "'--detached' is not a run id.")]
-    public async Task A_decision_on_a_run_that_is_not_one_gives_its_reason(string runId, string message)
+    [InlineData("no-such-run", "Task 'no-such-run' was not found.")]
+    [InlineData("../elsewhere", "'../elsewhere' is not a task id.")]
+    [InlineData("--detached", "'--detached' is not a task id.")]
+    public async Task A_decision_on_a_task_that_is_not_one_gives_its_reason(string taskId, string message)
     {
         using var launch = new LaunchRepo();
 
-        var outcome = await launch.Launcher.DecideAsync(runId, approve: true, "");
+        var outcome = await launch.Launcher.DecideAsync(taskId, approve: true, "");
 
         Assert.Equal(new UI.CommandOutcome(false, message), outcome);
     }
 
     [Fact]
-    public async Task The_served_page_offers_the_form_and_the_buttons()
+    public async Task The_served_page_offers_a_new_task_and_the_buttons()
     {
         using var launch = new LaunchRepo();
         var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.RunId!);
+        launch.WaitUntilAtRest(started.TaskId!);
         using var home = new TestHome().Listing(launch.Repo);
         using var server = home.Serve();
         try
@@ -278,8 +278,8 @@ public class RunLauncherTests
 
             var html = await http.GetStringAsync(address);
 
-            Assert.Contains("id=\"start-task\"", html);
-            Assert.Contains("<option value=\"reviewed\"", html);
+            Assert.Contains("class=\"primary new-task\">New task</button>", html);
+            Assert.Contains("Add repository</button>", html);
             Assert.Contains(">Approve</button>", html);
             Assert.DoesNotContain("Decide in a terminal", html);
         }
@@ -290,7 +290,7 @@ public class RunLauncherTests
     }
 
     [Fact]
-    public async Task A_run_outlives_the_process_that_started_it()
+    public async Task A_task_outlives_the_process_that_started_it()
     {
         using var launch = new LaunchRepo(held: true);
         var info = new ProcessStartInfo("dotnet")
@@ -300,7 +300,7 @@ public class RunLauncherTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in new[] { HeldRun.Cli, "start", "direct", "--task", "Hold on" })
+        foreach (var argument in new[] { HeldTask.Cli, "start", "direct", "--description", "Hold on" })
         {
             info.ArgumentList.Add(argument);
         }
@@ -310,16 +310,16 @@ public class RunLauncherTests
         await starter.WaitForExitAsync();
 
         Assert.True(starter.ExitCode == 0, output + await starter.StandardError.ReadToEndAsync());
-        var runId = Assert.Single(Directory.GetDirectories(launch.Repo.RunsDirectory).Select(Path.GetFileName))!;
-        Assert.Equal($"run {runId}: started", output.Trim());
-        HeldRun.WaitFor(() => launch.Waiting, "the run to reach its test check");
-        var driver = RunLock.Driver(launch.Folder(runId));
+        var taskId = Assert.Single(Directory.GetDirectories(launch.Repo.TasksDirectory).Select(Path.GetFileName))!;
+        Assert.Equal($"task {taskId}: started", output.Trim());
+        HeldTask.WaitFor(() => launch.Waiting, "the task to reach its test check");
+        var driver = TaskLock.Driver(launch.Folder(taskId));
         Assert.NotNull(driver);
         Assert.NotEqual(starter.Id, driver.ProcessId);
 
         launch.LetGo();
-        launch.WaitUntilAtRest(runId);
+        launch.WaitUntilAtRest(taskId);
 
-        Assert.Contains(launch.Repo.Events(runId), e => e is GateOpened);
+        Assert.Contains(launch.Repo.Events(taskId), e => e is GateOpened);
     }
 }

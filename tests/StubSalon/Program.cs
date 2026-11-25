@@ -1,5 +1,5 @@
 // Stands in for an installed version: says what it was given and exits as told.
-// As a check command, `wait-for <file>` holds a run in mid-step until the file appears.
+// As a check command, `wait-for <file>` holds a task in mid-step until the file appears.
 if (args is ["wait-for", var file])
 {
     File.WriteAllText(file + ".waiting", Environment.ProcessId.ToString());

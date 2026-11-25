@@ -136,21 +136,21 @@ public class ToolCommandTests
     [Fact]
     public void Tool_calls_in_a_log_change_nothing_in_the_state_replayed_from_it()
     {
-        RunEvent[] plain =
+        TaskEvent[] plain =
         [
-            new RunStarted { RunId = "r", WorkflowId = "direct", BaseCommit = "c0", RunBranch = "salon/r", Seq = 1 },
+            new TaskStarted { TaskId = "r", WorkflowId = "direct", BaseCommit = "c0", TaskBranch = "salon/r", Seq = 1 },
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "m", Seq = 2 },
             new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 5, OutputTokens = 6, Seq = 3 },
         ];
-        RunEvent[] calls =
+        TaskEvent[] calls =
         [
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "test", Select = ["A"], Seq = 4 },
             new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 4, ExitCode = 1, Output = "x", ChangedPaths = ["a"], Seq = 5 },
             new ToolCallRefused { StepId = "implement", Attempt = 1, Tool = "shell", Reason = "no", Seq = 6 },
         ];
 
-        var without = RunState.Fold(plain);
-        var with = RunState.Fold([.. plain, .. calls]);
+        var without = TaskState.Fold(plain);
+        var with = TaskState.Fold([.. plain, .. calls]);
 
         Assert.Equal(without with { LastSeq = 6 }, with);
     }

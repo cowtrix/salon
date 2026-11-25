@@ -98,8 +98,8 @@ public static class SalonJson
     public static string Serialize(SalonConfig config) => JsonSerializer.Serialize(config, Indented);
 
     /// <summary>One line, no trailing newline.</summary>
-    public static string SerializeEvent(RunEvent e) => JsonSerializer.Serialize(e, Line);
+    public static string SerializeEvent(TaskEvent e) => JsonSerializer.Serialize(e, Line);
 
-    public static RunEvent ParseEvent(string line) =>
-        JsonSerializer.Deserialize<RunEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+    public static TaskEvent ParseEvent(string line) =>
+        JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
 }

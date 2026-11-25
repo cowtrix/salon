@@ -98,8 +98,8 @@ public static partial class Validator
     /// <summary>Ids become file names and branch names, so they are limited to characters safe in both.</summary>
     public static bool IsValidId(string? id) => id is not null && id.Length <= 48 && IdPattern().IsMatch(id);
 
-    /// <summary>Longer than a workflow id, because a run id is a timestamp, a workflow id and a counter.</summary>
-    public static bool IsValidRunId(string? id) => id is not null && id.Length <= 80 && IdPattern().IsMatch(id);
+    /// <summary>Longer than a workflow id, because a task id is a timestamp, a workflow id and a counter.</summary>
+    public static bool IsValidTaskId(string? id) => id is not null && id.Length <= 80 && IdPattern().IsMatch(id);
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_-]*$")]
     private static partial Regex IdPattern();

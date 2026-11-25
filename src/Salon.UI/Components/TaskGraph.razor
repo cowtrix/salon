@@ -9,7 +9,7 @@
             </marker>
         </defs>
 
-        @for (var i = 1; i < Run.Steps.Count; i++)
+        @for (var i = 1; i < Task.Steps.Count; i++)
         {
             <line class="edge" x1="@(Left(i - 1) + NodeWidth)" y1="@Middle" x2="@(Left(i) - 2)" y2="@Middle" marker-end="url(#arrow)" />
         }
@@ -24,15 +24,15 @@
                 <path d="M @from @(Top + NodeHeight) L @from @(y - 8) Q @from @y @(from - 8) @y L @(to + 8) @y Q @to @y @to @(y - 8) L @to @(Top + NodeHeight + 3)"
                       marker-end="url(#@(loop.Count > 0 ? "arrow-used" : "arrow"))" />
                 <text x="@((from + to) / 2)" y="@(y - 5)" text-anchor="middle">
-                    <title>When @loop.From fails the run goes back to @loop.BackTo, at most @loop.Limit times</title>
+                    <title>When @loop.From fails the task goes back to @loop.BackTo, at most @loop.Limit times</title>
                     back @loop.Count of @loop.Limit
                 </text>
             </g>
         }
 
-        @for (var i = 0; i < Run.Steps.Count; i++)
+        @for (var i = 0; i < Task.Steps.Count; i++)
         {
-            var step = Run.Steps[i];
+            var step = Task.Steps[i];
             var x = Left(i);
             var selected = step.Step.Id == Selected;
             <g class="node @Format.Css(step.Status) @(selected ? "selected" : "")" tabindex="0" role="button" aria-pressed="@(selected ? "true" : "false")"
@@ -61,7 +61,7 @@
     private const int ArcStep = 26;
 
     [Parameter, EditorRequired]
-    public RunView Run { get; set; } = default!;
+    public TaskView Task { get; set; } = default!;
 
     [Parameter]
     public string? Selected { get; set; }
@@ -69,15 +69,15 @@
     [Parameter]
     public EventCallback<string> OnSelect { get; set; }
 
-    private int Width => Side * 2 + Run.Steps.Count * NodeWidth + Math.Max(0, Run.Steps.Count - 1) * Gap;
+    private int Width => Side * 2 + Task.Steps.Count * NodeWidth + Math.Max(0, Task.Steps.Count - 1) * Gap;
 
-    private int Height => Top * 2 + NodeHeight + (Run.Loops.Count == 0 ? 0 : 24 + Run.Loops.Count * ArcStep - 10);
+    private int Height => Top * 2 + NodeHeight + (Task.Loops.Count == 0 ? 0 : 24 + Task.Loops.Count * ArcStep - 10);
 
     private static int Middle => Top + NodeHeight / 2;
 
     /// <summary>Loops whose two steps exist, shortest first so that longer arcs pass under shorter ones.</summary>
-    private IEnumerable<(LoopView Loop, int Level)> Arcs => Run.Loops
-        .Where(l => Run.FindStep(l.From) is not null && Run.FindStep(l.BackTo) is not null)
+    private IEnumerable<(LoopView Loop, int Level)> Arcs => Task.Loops
+        .Where(l => Task.FindStep(l.From) is not null && Task.FindStep(l.BackTo) is not null)
         .OrderBy(l => Index(l.From) - Index(l.BackTo))
         .Select((l, level) => (l, level));
 
@@ -87,9 +87,9 @@
 
     private int Index(string stepId)
     {
-        for (var i = 0; i < Run.Steps.Count; i++)
+        for (var i = 0; i < Task.Steps.Count; i++)
         {
-            if (Run.Steps[i].Step.Id == stepId)
+            if (Task.Steps[i].Step.Id == stepId)
             {
                 return i;
             }
@@ -115,5 +115,5 @@
     };
 
     private Task OnKey(KeyboardEventArgs e, string stepId) =>
-        e.Key is "Enter" or " " ? OnSelect.InvokeAsync(stepId) : Task.CompletedTask;
+        e.Key is "Enter" or " " ? OnSelect.InvokeAsync(stepId) : System.Threading.Tasks.Task.CompletedTask;
 }

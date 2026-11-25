@@ -12,7 +12,7 @@ internal enum ToolProcessEnd
 
 internal sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End);
 
-/// <summary>Runs a command line for a tool call: bounded in time and output, and stoppable with everything it started.</summary>
+/// <summary>Tasks a command line for a tool call: bounded in time and output, and stoppable with everything it started.</summary>
 internal static class ToolProcess
 {
     public const int OutputLimit = 20_000;

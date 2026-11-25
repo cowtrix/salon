@@ -18,7 +18,7 @@ public sealed class ReposCommandTests : IDisposable
     }
 
     private (int ExitCode, string Output) Salon(string directory, params string[] arguments) =>
-        Commands.Run("dotnet", directory, [("SALON_HOME", _home)], [HeldRun.Cli, .. arguments]);
+        Commands.Run("dotnet", directory, [("SALON_HOME", _home)], [HeldTask.Cli, .. arguments]);
 
     public void Dispose()
     {

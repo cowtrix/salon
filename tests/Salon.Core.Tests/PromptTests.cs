@@ -32,10 +32,10 @@ public class PromptTests
         Verifies = ["implement"],
     };
 
-    private static RunState State(string task, params RunEvent[] events)
+    private static TaskState State(string description, params TaskEvent[] events)
     {
-        RunEvent[] all = [new RunStarted { RunId = "r", WorkflowId = "w", BaseCommit = "abc", RunBranch = "salon/r", Task = task }, .. events];
-        return RunState.Fold(all.Select((e, i) => e with { Seq = i + 1 }));
+        TaskEvent[] all = [new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "abc", TaskBranch = "salon/r", Description = description }, .. events];
+        return TaskState.Fold(all.Select((e, i) => e with { Seq = i + 1 }));
     }
 
     private static StepFinished Finished(string step, bool succeeded, string result) =>
@@ -47,7 +47,7 @@ public class PromptTests
     private static string Lf(string text) => text.ReplaceLineEndings("\n");
 
     [Fact]
-    public void An_authors_first_prompt_has_the_role_the_context_the_task_and_the_scope()
+    public void An_authors_first_prompt_has_the_role_the_context_the_description_and_the_scope()
     {
         var state = State("Fix the typo.\n\nKeep the tests.");
 
@@ -171,7 +171,7 @@ public class PromptTests
 
             ## The change
 
-            The change under review is the diff from the start of the run to now. It is in the file `S/change.diff`.
+            The change under review is the diff from the start of the task to now. It is in the file `S/change.diff`.
             The working directory holds the files as changed.
 
             ## Check results
@@ -272,7 +272,7 @@ public class PromptTests
     }
 
     [Fact]
-    public void State_holds_the_base_commit_the_task_and_the_latest_result_of_each_check()
+    public void State_holds_the_base_commit_the_description_and_the_latest_result_of_each_check()
     {
         var state = State(
             "Do it.",
@@ -282,7 +282,7 @@ public class PromptTests
             Checked("test", 0, "second"));
 
         Assert.Equal("abc", state.BaseCommit);
-        Assert.Equal("Do it.", state.Task);
+        Assert.Equal("Do it.", state.Description);
         Assert.Equal("check", state.SentBackBy);
         Assert.Equal(["build", "test"], state.Checks.Keys.Order());
         Assert.Equal((0, "second"), (state.Checks["test"].ExitCode, state.Checks["test"].Output));

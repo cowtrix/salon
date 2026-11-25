@@ -268,7 +268,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         File.WriteAllText(leftover, "partial");
 
         var first = Task.Run(() => salon.Install());
-        HeldRun.WaitFor(() => Directory.GetDirectories(Path.Combine(salon.Home, "versions"), ".staging-*").Length > 0 || first.IsCompleted, "the install to start building");
+        HeldTask.WaitFor(() => Directory.GetDirectories(Path.Combine(salon.Home, "versions"), ".staging-*").Length > 0 || first.IsCompleted, "the install to start building");
         var second = salon.Install();
         var (exitCode, output) = await first;
 
@@ -317,16 +317,16 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
 
     private const string Other = "0123456789ab";
 
-    /// <summary>A run at its gate, started by a build of the source tree, with the version in run.json replaced.</summary>
-    private static TestRepo RunAtGate(string? version)
+    /// <summary>A task at its gate, started by a build of the source tree, with the version in task.json replaced.</summary>
+    private static TestRepo TaskAtGate(string? version)
     {
         var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, TestRepo.Script(TestRepo.Passing).ToJson());
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldRun.Cli, "run", "direct", "--provider", "fake", "--script", script, "--run-id", "r");
+        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r");
         Assert.True(exitCode == 0, output);
 
-        var path = Path.Combine(repo.RunsDirectory, "r", "run.json");
+        var path = Path.Combine(repo.TasksDirectory, "r", "task.json");
         var json = File.ReadAllText(path);
         Assert.Contains("\"version\": \"dev\"", json);
         File.WriteAllText(path, json.Replace("\"version\": \"dev\"", version is null ? "\"version\": null" : $"\"version\": \"{version}\""));
@@ -337,25 +337,25 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         Commands.Run(Path.Combine(salon.VersionFolder, Commands.ExecutableName), repo.Root, [("SALON_HOME", salon.Home), ("STUB_EXIT", "7")], arguments);
 
     [Fact]
-    public void A_run_records_the_build_that_started_it()
+    public void A_task_records_the_build_that_started_it()
     {
         using var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, TestRepo.Script(TestRepo.Passing).ToJson());
 
-        var (exitCode, output) = InstalledIn(repo, "run", "direct", "--provider", "fake", "--script", script, "--run-id", "r");
+        var (exitCode, output) = InstalledIn(repo, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r");
 
         Assert.True(exitCode == 0, output);
-        Assert.Equal(salon.Version, Driver.ReadRunInfo(repo.Root, "r").Version);
+        Assert.Equal(salon.Version, Driver.ReadTaskInfo(repo.Root, "r").Version);
     }
 
     [Theory]
     [InlineData("resume", "r")]
     [InlineData("decide", "r", "approve")]
     [InlineData("decide", "r", "reject", "--reason", "not \"this\" one")]
-    public void A_command_for_a_run_of_another_installed_build_is_handed_to_that_build(params string[] command)
+    public void A_command_for_a_task_of_another_installed_build_is_handed_to_that_build(params string[] command)
     {
-        using var repo = RunAtGate(Other);
+        using var repo = TaskAtGate(Other);
         var stub = Commands.InstallStub(salon.Home, Other);
         try
         {
@@ -374,23 +374,23 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 
     [Fact]
-    public void A_command_for_a_run_of_a_build_that_is_not_installed_is_refused()
+    public void A_command_for_a_task_of_a_build_that_is_not_installed_is_refused()
     {
-        using var repo = RunAtGate("ffffffffffff");
+        using var repo = TaskAtGate("ffffffffffff");
         var before = repo.Events("r").Count;
 
         var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
 
         Assert.Equal(4, exitCode);
-        Assert.Contains("Run 'r' was started by salon ffffffffffff, which is not installed", output);
+        Assert.Contains("Task 'r' was started by salon ffffffffffff, which is not installed", output);
         Assert.Contains("salon install ffffffffffff", output);
         Assert.Equal(before, repo.Events("r").Count);
     }
 
     [Fact]
-    public void A_run_whose_version_is_not_a_version_name_is_refused_without_repeating_it()
+    public void A_task_whose_version_is_not_a_version_name_is_refused_without_repeating_it()
     {
-        using var repo = RunAtGate("../../elsewhere");
+        using var repo = TaskAtGate("../../elsewhere");
         var before = repo.Events("r").Count;
 
         var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
@@ -407,14 +407,14 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     [InlineData("resume", "r", "extra")]
     public void A_command_that_is_not_one_is_not_handed_over(params string[] command)
     {
-        using var repo = RunAtGate(Other);
+        using var repo = TaskAtGate(Other);
         var stub = Commands.InstallStub(salon.Home, Other);
         try
         {
             var (exitCode, output) = InstalledIn(repo, command);
 
             Assert.Equal(1, exitCode);
-            Assert.Contains("salon decide <run-id> approve|reject", output);
+            Assert.Contains("salon decide <task-id> approve|reject", output);
         }
         finally
         {
@@ -425,9 +425,9 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     [Theory]
     [InlineData(null)]
     [InlineData("dev")]
-    public void A_run_that_names_no_installed_build_is_driven_by_the_build_that_is_asked(string? version)
+    public void A_task_that_names_no_installed_build_is_driven_by_the_build_that_is_asked(string? version)
     {
-        using var repo = RunAtGate(version);
+        using var repo = TaskAtGate(version);
 
         var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
 
@@ -436,13 +436,13 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 
     [Fact]
-    public void A_build_of_the_source_tree_never_hands_a_run_over()
+    public void A_build_of_the_source_tree_never_hands_a_task_over()
     {
-        using var repo = RunAtGate(Other);
+        using var repo = TaskAtGate(Other);
         var stub = Commands.InstallStub(salon.Home, Other);
         try
         {
-            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [("SALON_HOME", salon.Home)], HeldRun.Cli, "decide", "r", "approve");
+            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [("SALON_HOME", salon.Home)], HeldTask.Cli, "decide", "r", "approve");
 
             Assert.True(exitCode == 0, output);
             Assert.Contains(repo.Events("r"), e => e is GateDecided { Approved: true });
@@ -489,7 +489,7 @@ public sealed class LauncherTests : IDisposable
     {
         InstallStub(Version);
         File.WriteAllText(Path.Combine(_home, "current"), Version + "\n");
-        string[] arguments = ["run", "two words", "say \"hi\"", "100%", "%PATH%", "x^y", "a&b|c", "ends\\", ""];
+        string[] arguments = ["task", "two words", "say \"hi\"", "100%", "%PATH%", "x^y", "a&b|c", "ends\\", ""];
 
         var (exitCode, output) = Launch("7", arguments);
 
@@ -591,8 +591,8 @@ public class HandOverTests
     [InlineData("dev", Other, true, HandOverKind.Stay)]
     [InlineData("dev", Other, false, HandOverKind.Stay)]
     [InlineData("dev", null, false, HandOverKind.Stay)]
-    public void Who_drives_a_run_follows_from_the_two_versions_and_what_is_installed(string own, string? run, bool installed, object expected)
+    public void Who_drives_a_task_follows_from_the_two_versions_and_what_is_installed(string own, string? task, bool installed, object expected)
     {
-        Assert.Equal((HandOverKind)expected, HandOver.Choose(own, run, _ => installed));
+        Assert.Equal((HandOverKind)expected, HandOver.Choose(own, task, _ => installed));
     }
 }

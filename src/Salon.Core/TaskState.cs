@@ -11,16 +11,16 @@ public enum StepPhase
     Failed,
 }
 
-/// <summary>The state of a run, rebuilt by folding its events in order.</summary>
-public sealed record RunState
+/// <summary>The state of a task, rebuilt by folding its events in order.</summary>
+public sealed record TaskState
 {
-    public static RunState Initial { get; } = new();
+    public static TaskState Initial { get; } = new();
 
-    public string? RunId { get; init; }
+    public string? TaskId { get; init; }
     public string? WorkflowId { get; init; }
-    public string? RunBranch { get; init; }
+    public string? TaskBranch { get; init; }
     public string? BaseCommit { get; init; }
-    public string Task { get; init; } = "";
+    public string Description { get; init; } = "";
     public long Budget { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
@@ -29,13 +29,13 @@ public sealed record RunState
     public int CurrentAttempt { get; init; }
     public string? CurrentBaseCommit { get; init; }
 
-    /// <summary>The run branch head as far as the log knows.</summary>
+    /// <summary>The task branch head as far as the log knows.</summary>
     public string? Head { get; init; }
 
     /// <summary>Per step, the number of the last attempt that finished.</summary>
     public ImmutableDictionary<string, int> FinishedAttempts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
-    /// <summary>Per loop, keyed by its From step. Never reset within a run.</summary>
+    /// <summary>Per loop, keyed by its From step. Never reset within a task.</summary>
     public ImmutableDictionary<string, int> LoopCounts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
     /// <summary>Per step, the result text of its last finished attempt.</summary>
@@ -48,25 +48,25 @@ public sealed record RunState
     public string? SentBackBy { get; init; }
 
     public long TokensUsed { get; init; }
-    public RunOutcome Outcome { get; init; } = RunOutcome.Running;
+    public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
     public bool Finished { get; init; }
     public bool SummaryRecorded { get; init; }
     public bool OutcomeRecorded { get; init; }
     public long LastSeq { get; init; }
 
-    public static RunState Fold(IEnumerable<RunEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
+    public static TaskState Fold(IEnumerable<TaskEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
-    public RunState Apply(RunEvent e)
+    public TaskState Apply(TaskEvent e)
     {
         var next = e switch
         {
-            RunStarted x => this with
+            TaskStarted x => this with
             {
-                RunId = x.RunId,
+                TaskId = x.TaskId,
                 WorkflowId = x.WorkflowId,
-                RunBranch = x.RunBranch,
+                TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
-                Task = x.Task,
+                Description = x.Description,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
@@ -97,18 +97,18 @@ public sealed record RunState
                 SentBackBy = x.From,
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
-            Escalated => this with { Outcome = RunOutcome.Escalated },
-            BudgetExceeded => this with { Outcome = RunOutcome.BudgetExceeded },
+            Escalated => this with { Outcome = TaskOutcome.Escalated },
+            BudgetExceeded => this with { Outcome = TaskOutcome.BudgetExceeded },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,
                 Phase = StepPhase.InProgress,
-                Outcome = RunOutcome.AwaitingGate,
+                Outcome = TaskOutcome.AwaitingGate,
             },
             GateDecided x => x.Approved
-                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = RunOutcome.Running }
-                : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = RunOutcome.Rejected },
-            RunFinished x => this with { Outcome = x.Outcome, Finished = true },
+                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running }
+                : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = TaskOutcome.Rejected },
+            TaskFinished x => this with { Outcome = x.Outcome, Finished = true },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             _ => this,

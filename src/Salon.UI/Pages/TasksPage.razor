@@ -1,0 +1,44 @@
+@page "/"
+@inherits FeedComponent
+@inject IServiceProvider Services
+
+<PageTitle>Tasks · salon</PageTitle>
+
+@{
+    var repositories = Feed.Repositories;
+    var tasks = Feed.Tasks;
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var present = repositories.Where(r => !r.Missing).ToList();
+}
+
+<div class="page-head">
+    <h1>All tasks</h1>
+    @if (commands is not null && present.Count > 0)
+    {
+        <StartTask Commands="commands" Repositories="present" />
+    }
+</div>
+
+@if (repositories.Count == 0)
+{
+    <div class="empty">
+        <p>Salon works on git repositories. Add one to begin.</p>
+        <AddRepository Class="primary" />
+        @if (commands is null || Services.GetService(typeof(IFolders)) is null)
+        {
+            <p>In a terminal in its folder:</p>
+            <code>salon repos add</code>
+        }
+    </div>
+}
+else if (tasks.Count == 0)
+{
+    <div class="empty">
+        <p>No tasks yet.</p>
+    </div>
+}
+else
+{
+    <WaitingTasks Tasks="@tasks.Where(Format.Waiting).ToList()" />
+    <TaskList Tasks="tasks" ShowRepository="@(repositories.Count > 1)" />
+}

@@ -24,7 +24,7 @@ public static class PromptBuilder
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
     /// <param name="tools">The tools of salon's that the step can call. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
-    public static string Build(Step step, int attempt, RunState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false)
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false)
     {
         var sb = new StringBuilder();
         sb.Append(step.Role.Trim()).Append('\n');
@@ -38,9 +38,9 @@ public static class PromptBuilder
             }
         }
 
-        if (state.Task.Length > 0)
+        if (state.Description.Length > 0)
         {
-            sb.Append("\n## Task\n\n").Append(Quote(state.Task)).Append('\n');
+            sb.Append("\n## Task\n\n").Append(Quote(state.Description)).Append('\n');
         }
 
         if (step.Kind == StepKind.Author)
@@ -60,7 +60,7 @@ public static class PromptBuilder
         if (step.Kind == StepKind.Verify)
         {
             sb.Append("\n## The change\n\n");
-            sb.Append($"The change under review is the diff from the start of the run to now. It is in the file `{diffPath}`.\n");
+            sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
 
             if (state.Checks.Count > 0)
@@ -114,7 +114,7 @@ public static class PromptBuilder
         sb.Append("\nUse them to find out whether the work is right before you finish. Salon runs its own checks afterwards, and those are the ones that count.\n");
     }
 
-    private static void SentBack(StringBuilder sb, int attempt, string from, RunState state)
+    private static void SentBack(StringBuilder sb, int attempt, string from, TaskState state)
     {
         sb.Append("\n## Why the last attempt was sent back\n\n");
         sb.Append($"This is attempt {attempt}. Step `{from}` did not pass. Its result:\n\n");
@@ -134,11 +134,11 @@ public static class PromptBuilder
     {
         var body = Body(text);
         var longest = 0;
-        var run = 0;
+        var task = 0;
         foreach (var c in body)
         {
-            run = c == '~' ? run + 1 : 0;
-            longest = Math.Max(longest, run);
+            task = c == '~' ? task + 1 : 0;
+            longest = Math.Max(longest, task);
         }
 
         var fence = new string('~', Math.Max(3, longest + 1));

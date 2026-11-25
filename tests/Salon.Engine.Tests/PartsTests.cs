@@ -121,7 +121,7 @@ public sealed class FakeProviderTests : IDisposable
 
     private StepRequest Request(string step, int attempt) => new()
     {
-        RunId = "r",
+        TaskId = "r",
         StepId = step,
         Attempt = attempt,
         Role = "",

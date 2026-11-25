@@ -165,7 +165,7 @@ internal sealed class Git(string repositoryRoot)
 
         if (!IsSalonChildOf(current, commit))
         {
-            throw new GitException($"Branch '{branch}' was moved outside salon. It is at {current}; the run expects {commit} or its direct child.");
+            throw new GitException($"Branch '{branch}' was moved outside salon. It is at {current}; the task expects {commit} or its direct child.");
         }
 
         AdvanceBranch(branch, commit, current);

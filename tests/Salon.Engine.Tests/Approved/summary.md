@@ -1,5 +1,5 @@
 ---
-run: 20261124-0900-reviewed
+task: 20261124-0900-reviewed
 workflow: reviewed
 stopped: escalated
 started: 2026-11-24T09:00:00Z
@@ -10,7 +10,7 @@ tokens: 120
 budget: 1000
 ---
 
-# Run 20261124-0900-reviewed
+# Task 20261124-0900-reviewed
 
 ## Steps
 

@@ -4,8 +4,8 @@ using Salon.UI;
 
 namespace Salon.Host;
 
-/// <summary>Follows the list of repositories and the run folders of each by reading them on a timer. It writes nothing.</summary>
-public sealed class FolderRunFeed : BackgroundService, IRunFeed
+/// <summary>Follows the list of repositories and the task folders of each by reading them on a timer. It writes nothing.</summary>
+public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(500);
 
@@ -16,23 +16,23 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
     public static readonly TimeSpan SeekPatience = TimeSpan.FromSeconds(5);
 
     private readonly IRepositorySource _source;
-    private readonly ILogger<FolderRunFeed> _logger;
+    private readonly ILogger<FolderTaskFeed> _logger;
     private readonly TimeProvider _time;
-    private readonly Func<string, RunArchive?> _open;
+    private readonly Func<string, TaskArchive?> _open;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Watched> _watched = [];
     private IReadOnlyList<string> _order = [];
     private string? _problem;
     private bool _looked;
-    private volatile Snapshot _snapshot = new([], [], new Dictionary<(string, string), RunView>(), null);
+    private volatile Snapshot _snapshot = new([], [], new Dictionary<(string, string), TaskView>(), null);
 
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
-    public FolderRunFeed(IRepositorySource source, ILogger<FolderRunFeed> logger, TimeProvider? time = null, Func<string, RunArchive?>? open = null)
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null)
     {
         _source = source;
         _logger = logger;
         _time = time ?? TimeProvider.System;
-        _open = open ?? (path => RepositoryList.IsPresent(path) ? new RunArchive(path) : null);
+        _open = open ?? (path => RepositoryList.IsPresent(path) ? new TaskArchive(path) : null);
     }
 
     public event Action? Changed;
@@ -41,34 +41,34 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
 
     public string? Problem => _snapshot.Problem;
 
-    public IReadOnlyList<RunView> Runs => _snapshot.Runs;
+    public IReadOnlyList<TaskView> Tasks => _snapshot.Tasks;
 
-    public RunView? Find(string repository, string runId) => _snapshot.ById.GetValueOrDefault((repository, runId));
+    public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
-    public Task<string?> ChangeAsync(string repository, string runId) =>
-        Find(repository, runId) is { BaseCommit: { } from, WorkHead: { } to } && Archive(repository) is { } archive
+    public Task<string?> ChangeAsync(string repository, string taskId) =>
+        Find(repository, taskId) is { BaseCommit: { } from, WorkHead: { } to } && Archive(repository) is { } archive
             ? Task.Run(() => Quietly(() => archive.Change(from, to)))
             : Task.FromResult<string?>(null);
 
-    public Task<string?> RecordAsync(string repository, string runId, string fileName)
+    public Task<string?> RecordAsync(string repository, string taskId, string fileName)
     {
-        if (Find(repository, runId) is not { } run || Archive(repository) is not { } archive)
+        if (Find(repository, taskId) is not { } task || Archive(repository) is not { } archive)
         {
             return Task.FromResult<string?>(null);
         }
 
-        var commit = fileName == IRunFeed.Summary ? run.SummaryCommit : run.OutcomeCommit;
-        return Task.Run(() => Quietly(() => archive.Record(runId, fileName, commit)));
+        var commit = fileName == ITaskFeed.Summary ? task.SummaryCommit : task.OutcomeCommit;
+        return Task.Run(() => Quietly(() => archive.Record(taskId, fileName, commit)));
     }
 
-    /// <summary>Reads the list and what is new in every run folder, waiting for repositories being looked for. Returns whether anything changed.</summary>
+    /// <summary>Reads the list and what is new in every task folder, waiting for repositories being looked for. Returns whether anything changed.</summary>
     public bool Refresh() => Refresh(wait: true);
 
-    private RunArchive? Archive(string repository)
+    private TaskArchive? Archive(string repository)
     {
         lock (_gate)
         {
-            return _watched.GetValueOrDefault(repository)?.Runs?.Archive;
+            return _watched.GetValueOrDefault(repository)?.Tasks?.Archive;
         }
     }
 
@@ -114,7 +114,7 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
                 changed |= Follow(listed);
             }
 
-            foreach (var repository in _watched.Values.Where(w => w.Runs is null && w.Seeking is null && (!w.Sought || _time.GetElapsedTime(w.SoughtAt) >= MissingInterval)))
+            foreach (var repository in _watched.Values.Where(w => w.Tasks is null && w.Seeking is null && (!w.Sought || _time.GetElapsedTime(w.SoughtAt) >= MissingInterval)))
             {
                 repository.Seeking = Task.Run(() => Seek(repository));
             }
@@ -131,33 +131,40 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
         {
             foreach (var repository in _watched.Values)
             {
-                if (repository.Runs is null)
+                if (repository.Tasks is null)
                 {
                     continue;
                 }
 
                 if (!System.IO.Path.Exists(System.IO.Path.Combine(repository.Path, ".git")))
                 {
-                    repository.Runs = null;
+                    repository.Tasks = null;
                     repository.SoughtAt = _time.GetTimestamp();
                     changed = true;
                     continue;
                 }
 
-                changed |= repository.Runs.Refresh();
+                var icon = RepositoryIcon.DataAddress(repository.Path);
+                if (icon != repository.Icon)
+                {
+                    repository.Icon = icon;
+                    changed = true;
+                }
+
+                changed |= repository.Tasks.Refresh();
             }
 
             changed |= _looked;
             _looked = false;
             if (changed)
             {
-                var runs = _watched.Values.SelectMany(w => w.Runs?.Views ?? [])
+                var tasks = _watched.Values.SelectMany(w => w.Tasks?.Views ?? [])
                     .OrderByDescending(v => v.StartedAt ?? DateTimeOffset.MinValue)
-                    .ThenByDescending(v => v.RunId, StringComparer.Ordinal)
+                    .ThenByDescending(v => v.TaskId, StringComparer.Ordinal)
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
-                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Runs is null)).ToList();
-                _snapshot = new Snapshot(repositories, runs, runs.ToDictionary(v => (v.Repository, v.RunId)), _problem);
+                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)).ToList();
+                _snapshot = new Snapshot(repositories, tasks, tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem);
             }
         }
 
@@ -171,7 +178,7 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
                 }
                 catch (Exception e)
                 {
-                    _logger.LogWarning(e, "A listener to the run feed failed.");
+                    _logger.LogWarning(e, "A listener to the task feed failed.");
                 }
             }
         }
@@ -206,7 +213,7 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
 
     private void Seek(Watched repository)
     {
-        RunArchive? archive = null;
+        TaskArchive? archive = null;
         try
         {
             archive = _open(repository.Path);
@@ -222,7 +229,7 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
             repository.Seeking = null;
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
-            repository.Runs = archive is null ? null : new RepositoryRuns(repository.Key, archive);
+            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive);
         }
     }
 
@@ -239,7 +246,7 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
                 }
                 catch (Exception e)
                 {
-                    _logger.LogWarning(e, "Reading the run folders failed; trying again.");
+                    _logger.LogWarning(e, "Reading the task folders failed; trying again.");
                 }
             }
         }
@@ -250,8 +257,8 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
 
     private sealed record Snapshot(
         IReadOnlyList<RepositoryView> Repositories,
-        IReadOnlyList<RunView> Runs,
-        IReadOnlyDictionary<(string Repository, string RunId), RunView> ById,
+        IReadOnlyList<TaskView> Tasks,
+        IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
         string? Problem);
 
     private sealed class Watched(string key, string path)
@@ -260,25 +267,26 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
         public string Path => path;
 
         /// <summary>Null until the repository has been found, and again once its folder has gone.</summary>
-        public RepositoryRuns? Runs;
+        public RepositoryTasks? Tasks;
+        public string? Icon;
         public Task? Seeking;
         public bool Sought;
         public long SoughtAt;
     }
 
-    /// <summary>The runs of one repository as last read.</summary>
-    private sealed class RepositoryRuns(string key, RunArchive archive)
+    /// <summary>The tasks of one repository as last read.</summary>
+    private sealed class RepositoryTasks(string key, TaskArchive archive)
     {
         private readonly Dictionary<string, Followed> _followed = [];
 
-        public RunArchive Archive => archive;
+        public TaskArchive Archive => archive;
 
-        public IReadOnlyList<RunView> Views { get; private set; } = [];
+        public IReadOnlyList<TaskView> Views { get; private set; } = [];
 
-        /// <summary>Reads what is new in every run folder. Returns whether anything was.</summary>
+        /// <summary>Reads what is new in every task folder. Returns whether anything was.</summary>
         public bool Refresh()
         {
-            var ids = archive.RunIds();
+            var ids = archive.TaskIds();
             var changed = false;
             foreach (var gone in _followed.Keys.Except(ids).ToList())
             {
@@ -288,13 +296,13 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
 
             foreach (var id in ids)
             {
-                if (!_followed.TryGetValue(id, out var run))
+                if (!_followed.TryGetValue(id, out var task))
                 {
-                    _followed[id] = run = new Followed();
+                    _followed[id] = task = new Followed();
                     changed = true;
                 }
 
-                changed |= Read(id, run);
+                changed |= Read(id, task);
             }
 
             if (changed)
@@ -305,56 +313,56 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
             return changed;
         }
 
-        /// <summary>Brings one run up to date. Whatever goes wrong is shown on that run and tried again next time.</summary>
-        private bool Read(string id, Followed run)
+        /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
+        private bool Read(string id, Followed task)
         {
-            var events = run.Events.Count;
-            var problem = run.ReadProblem;
-            var drivenBy = run.DrivenBy;
+            var events = task.Events.Count;
+            var problem = task.ReadProblem;
+            var drivenBy = task.DrivenBy;
             var replaced = false;
             try
             {
-                run.DrivenBy = archive.DrivenBy(id);
+                task.DrivenBy = archive.DrivenBy(id);
                 var identity = archive.Identity(id);
-                if (run.Identity.Length > 0 && identity != run.Identity)
+                if (task.Identity.Length > 0 && identity != task.Identity)
                 {
                     replaced = true;
-                    run.Workflow = null;
-                    run.Events.Clear();
-                    run.Offset = 0;
+                    task.Workflow = null;
+                    task.Events.Clear();
+                    task.Offset = 0;
                 }
 
-                run.Identity = identity;
-                run.Workflow ??= archive.Workflow(id);
-                var read = archive.Events(id).ReadFrom(run.Offset);
-                if (read.Offset < run.Offset)
+                task.Identity = identity;
+                task.Workflow ??= archive.Workflow(id);
+                var read = archive.Events(id).ReadFrom(task.Offset);
+                if (read.Offset < task.Offset)
                 {
                     replaced = true;
-                    run.Events.Clear();
+                    task.Events.Clear();
                     read = archive.Events(id).ReadFrom(0);
                 }
 
-                run.Events.AddRange(read.Events);
-                run.Offset = read.Offset;
-                run.ReadProblem = read.Problem;
+                task.Events.AddRange(read.Events);
+                task.Offset = read.Offset;
+                task.ReadProblem = read.Problem;
             }
             catch (Exception e)
             {
-                run.ReadProblem = e.Message;
+                task.ReadProblem = e.Message;
             }
 
-            if (run.View is not null && !replaced && run.Events.Count == events && run.ReadProblem == problem && run.DrivenBy == drivenBy)
+            if (task.View is not null && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
             {
                 return false;
             }
 
             try
             {
-                run.View = RunView.Build(id, run.Workflow ?? new Workflow { Id = "" }, run.Events) with { Repository = key, Problem = run.ReadProblem, DrivenBy = run.DrivenBy };
+                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy };
             }
             catch (Exception e)
             {
-                run.View = new RunView { RunId = id, Repository = key, Problem = e.Message };
+                task.View = new TaskView { TaskId = id, Repository = key, Problem = e.Message };
             }
 
             return true;
@@ -364,11 +372,11 @@ public sealed class FolderRunFeed : BackgroundService, IRunFeed
     private sealed class Followed
     {
         public Workflow? Workflow;
-        public List<RunEvent> Events { get; } = [];
+        public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";
         public string? ReadProblem;
         public int? DrivenBy;
-        public RunView? View;
+        public TaskView? View;
     }
 }

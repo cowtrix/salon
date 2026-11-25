@@ -29,9 +29,9 @@ Proposed resolution: **a model designs the workflow; code validates and runs it.
 | Driver | Code | Runs steps, counts loops, enforces scopes and budget, runs checks, commits |
 | Providers | Adapters | Run one agent step each; output treated as untrusted |
 | Event log | Append-only file | Single source of truth for state, audit and the GUI |
-| GUI | Projection of the log | Shows the run, carries human decisions back in |
+| GUI | Projection of the log | Shows the task, carries human decisions back in |
 
-Flexibility lives at design time. Once a workflow is accepted, the run is deterministic in its
+Flexibility lives at design time. Once a workflow is accepted, the task is deterministic in its
 sequencing, even though each step's content is not.
 
 ### Workflow as data
@@ -95,15 +95,15 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
 
 ### What this changes in the design
 
-1. **A plan is not a run.** Plans are long-lived and many are open at once. A run is one
-   execution against a plan: usually one step or a group of steps. Runs reference a plan and
-   step; the plan does not belong to a run. Tier 3 in section 4 is then nothing special: it is
-   several runs against one plan.
+1. **A plan is not a task.** Plans are long-lived and many are open at once. A task is one
+   execution against a plan: usually one step or a group of steps. Tasks reference a plan and
+   step; the plan does not belong to a task. Tier 3 in section 4 is then nothing special: it is
+   several tasks against one plan.
 2. **The plan is a living document, not a frozen contract.** The spec versioned the plan and
    capped revisions. Practice is to edit it as understanding improves. What needs protecting
-   during a run is narrower: the step text the run is being judged against. The driver can
-   snapshot that at run start and flag any change to it by the implementing agent.
-3. **The plan is the cross-run memory.** Ticked steps with as-built notes, plus the Decisions
+   during a task is narrower: the step text the task is being judged against. The driver can
+   snapshot that at task start and flag any change to it by the implementing agent.
+3. **The plan is the cross-task memory.** Ticked steps with as-built notes, plus the Decisions
    section, already do the job of the spec's ledger. No separate ledger or outcome appendix.
 4. **Steps are the acceptance criteria.** "Maps to verifiable code state" is the property that
    lets a blind agent check them. Larger plans already give steps IDs (A1, B1, C1); salon needs
@@ -117,23 +117,23 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
 7. **Small tasks get no plan.** The existing threshold (multi-file, multi-concept or
    multi-session) is a ready-made triage rule.
 
-Where plans and run state live is proposed in section 8.
+Where plans and task state live is proposed in section 8.
 
 ## 3. GUI
 
 The GUI should be a pure projection of the event log, with a narrow channel back. That keeps
-the engine usable headless and makes replay of any past run free.
+the engine usable headless and makes replay of any past task free.
 
 What it shows:
 
-- **Run graph.** The workflow as nodes, with live state per step (waiting, running, passed,
+- **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
 - **Step detail.** Streaming transcript, tool calls, files touched, tokens and cost.
 - **Artifacts.** Plan, diff, test results, review, rendered side by side.
 - **Inbox.** Everything waiting on the human: plan approval, clarifying questions, escalations,
   merge.
 - **Conversation.** Chat with the user-facing step only.
-- **Budget.** Spend against the run limit, by step and by model.
+- **Budget.** Spend against the task limit, by step and by model.
 
 Constraints:
 
@@ -165,7 +165,7 @@ Illustrative shapes:
 | 0 | One executor, driver runs existing checks, orchestrator confirms the change was side-effect free | Edits that cannot change behaviour: a typo in a translation string, prose in documentation |
 | 1 | One executor, then independent review by a different model | Small contained changes |
 | 2 | Plan, implement, spec-derived tests, review | Features, anything with unclear requirements |
-| 3 | Several tier-2 runs against one plan document, with a review across them | Long multi-part work |
+| 3 | Several tier-2 tasks against one plan document, with a review across them | Long multi-part work |
 
 ### Unverified work
 
@@ -177,11 +177,11 @@ change behaviour, so they start at tier 1.
 **Decided 2026-11-25: the orchestrating agent makes the call, and confirms it afterwards.**
 In keeping with flexibility of thought, this is judged per task, not fixed per path:
 
-1. Before the run, the orchestrating agent judges that the task is side-effect free and
+1. Before the task, the orchestrating agent judges that the task is side-effect free and
    chooses the light workflow.
 2. The executing agent does the work and returns a short account of what it changed.
 3. The orchestrating agent reads that account and confirms the change was in fact
-   side-effect free. If it cannot confirm, the run is promoted to a reviewed workflow.
+   side-effect free. If it cannot confirm, the task is promoted to a reviewed workflow.
 
 A list of side-effect-free paths can inform that judgement, but it is a per-project choice,
 not a rule of the engine. A project that wants one writes it down (in its `CLAUDE.md`, a role
@@ -203,7 +203,7 @@ How this sits with the rest of the design:
   conflict with "graded, not self-assessed". The executing agent's opinion that its own
   change was harmless is not what decides; the orchestrating agent's reading is.
 - **Promotion on evidence** stays as a backstop: a diff larger than a tier-0 limit promotes
-  the run whatever anyone judged.
+  the task whatever anyone judged.
 
 ### Where a task runs
 
@@ -216,7 +216,7 @@ in the main tree. The deciding factor is mostly lifetime:
 - **Main tree:** short tasks that will be finished before anything else needs those files.
 
 The engine today runs every step in a worktree, and several guarantees lean on that: a failed
-or out-of-scope step is discarded by deleting its worktree, and the run branch keeps the
+or out-of-scope step is discarded by deleting its worktree, and the task branch keeps the
 user's branch untouched. **Open:** how those hold in the main tree, where the user's own
 uncommitted changes sit beside the agent's, and whether the driver commits there or leaves
 the change for the human. Not designed yet; it needs its own plan.
@@ -229,10 +229,10 @@ Rules proposed for triage:
   a minimum tier the designer cannot go below. The model may argue up, never down
   **[research]** supports gating by rules, not judgement.
 - **Promote on evidence.** If a tier-0 diff exceeds its declared size or touches files outside
-  its declared scope, the driver promotes the run to the next tier. Starting low is then cheap.
+  its declared scope, the driver promotes the task to the next tier. Starting low is then cheap.
 - **Record the call.** Each triage decision and its outcome goes in the log, so the rules can
   be tuned from real misjudgements.
-- **Spend strong models on planning and review.** In one reported run, planning and QA were
+- **Spend strong models on planning and review.** In one reported task, planning and QA were
   under 10% of total spend **[research]**, so a strong model there costs little. Mechanical
   implementation and exploration can go to cheaper models. The model profiles
   below say which models those are.
@@ -275,7 +275,7 @@ How it is used:
   to profile tags, then takes the cheapest model with no weak area in play.
 - The verifier is chosen the same way, with one more test: its weak areas should not be the
   same as the author's.
-- **Promote on objective failure** still applies in-run: if driver-run checks fail, the next
+- **Promote on objective failure** still applies in-task: if driver-run checks fail, the next
   attempt goes to a stronger model.
 - Role levels ("cheap", "strong", "verifier") in `salon.json` remain as the project's
   override on top of the profiles.
@@ -288,7 +288,7 @@ How a profile is made:
 - Written up with citations, reviewed by the human, and committed with the adapter as a data
   file. Agents cannot change it at run time.
 - **A living document.** The landscape moves fast, so a profile is expected to be edited often:
-  when a provider releases or retires a model, when new evaluations appear, and when run
+  when a provider releases or retires a model, when new evaluations appear, and when task
   summaries show the profile was wrong. Each change is dated, and an entry not reviewed within
   a set age is marked stale.
 
@@ -302,7 +302,7 @@ Limits:
 - **Profiles age quickly.** A dated profile for a superseded model is worse than none.
 
 Not adopted: calibration suites replayed from project history, and a scorecard computed from
-run history. Both were considered and set aside as more machinery than the goal needs. Run
+task history. Both were considered and set aside as more machinery than the goal needs. Task
 summaries still record model and outcome per step, so a profile that proves wrong in practice
 can be corrected by hand.
 
@@ -336,10 +336,10 @@ passed in explicitly, not left for the harness to discover.
 - An agent starts clean: none of the machine's or the repository's harness settings,
   personal instructions, plugins, hooks or tool servers, unless salon put them there.
 - What the agent should know, salon tells it: project instructions (a `CLAUDE.md` or its
-  equivalent), the task, the scope, earlier results. These are assembled by the engine, so
-  they are the same for every provider and are visible in the run log.
-- The benefits are that a run behaves the same on any machine, a difference between two
-  runs can be put down to the model or the task and not to hidden context, and the GUI can
+  equivalent), the description, the scope, earlier results. These are assembled by the engine, so
+  they are the same for every provider and are visible in the task log.
+- The benefits are that a task behaves the same on any machine, a difference between two
+  tasks can be put down to the model or the description and not to hidden context, and the GUI can
   show exactly what an agent was given.
 - Each adapter is responsible for switching off its harness's own discovery as far as the
   harness allows, and for saying where it cannot.
@@ -352,8 +352,8 @@ treats this as a named concept in the adapter contract, not as something that ha
 invisibly inside a provider, for two reasons:
 
 - **It loses detail.** An agent that has compressed its session may no longer hold the exact
-  wording of the task or of an earlier finding. That is worth knowing when reading its
-  result, so every compression is an event in the run log and a count in the run summary.
+  wording of the description or of an earlier finding. That is worth knowing when reading its
+  result, so every compression is an event in the task log and a count in the task summary.
 - **Salon needs to control when it happens.** A step can set the size at which its session is
   compressed. Later, long-lived sessions (the user-facing agent, a swarm member) will need
   compression on demand at a boundary salon chooses, such as between plan steps.
@@ -377,7 +377,7 @@ compressed session is told to re-read it.
 - **Parameters are salon's, not the build tool's.** Test selection is a named parameter that
   salon validates and translates. A project on another build system configures a different
   translation and the agent's call does not change.
-- **Every call is an event** in the run log, with its result, so the GUI can show an agent
+- **Every call is an event** in the task log, with its result, so the GUI can show an agent
   building and testing as it works.
 - **These calls inform the agent; they do not judge it.** The driver's own Check step still
   runs afterwards and is the only result that counts (invariant 4).
@@ -388,7 +388,7 @@ compressed session is told to re-read it.
 itself. An agent repairing a broken test runner, a package restore or a build script needs to
 run things salon did not anticipate. For that there is a **shell right**: a specific right of
 a step, off by default, granted in the workflow when the task calls for it, in the same way
-as the spawn grant in section 10. A step holding it is marked as such in the run summary.
+as the spawn grant in section 10. A step holding it is marked as such in the task summary.
 
 Without an OS sandbox a shell right is the user's full rights (see the limit noted under
 "Enforcement belongs to salon" below), which is the reason it is a right and not a default.
@@ -404,7 +404,7 @@ tasks of that nature.
   unapproved code.
 - **Approved scripts are kept and reused.** The register grows into a project's own toolbox,
   and a later agent calls an existing script by name with parameters.
-- Each call is an event in the run log, like `build` and `test`.
+- Each call is an event in the task log, like `build` and `test`.
 
 Open: what language scripts are written in; what the Desk checks before approving, and
 whether a human signs off on new ones; whether an approved script is pinned by content so an
@@ -418,12 +418,12 @@ security decision, and the submitter's own model should not be the one to approv
 **Decided 2026-11-25.** A verifier may add new probe tests, and only in a defined probe
 directory that git ignores. It may not change anything else; that stays a scope violation.
 
-- Because git ignores the directory, nothing in it can be committed or reach the run branch,
+- Because git ignores the directory, nothing in it can be committed or reach the task branch,
   and the work under review cannot be altered.
 - The verifier runs its probes with the `test` tool. It judges the change as it is, plus
   tests of its own.
 - The directory's location is the project's to define, since it has to be somewhere the
-  project's test runner will find it. Before a run the driver confirms that git does ignore
+  project's test runner will find it. Before a task the driver confirms that git does ignore
   it.
 - Worktrees are still removed when a step's work is done, probes included.
 
@@ -469,10 +469,10 @@ iteration tests the contract without a second real provider.
 1. Engine core: workflow data model, validator, driver, event log, CLI. Scripted fake provider,
    then the Claude Code adapter. Tiers 0 and 1.
 2. Cross-model review working end to end, using two Claude models.
-3. Web UI over the event log: run graph, step detail, inbox.
+3. Web UI over the event log: task graph, step detail, inbox.
 4. Plan documents and tier 2 (planning, clarification, spec-derived tests).
 5. Designer and triage rules. Until then the tier is chosen by hand.
-6. Tier 3 (sliced long runs).
+6. Tier 3 (sliced long tasks).
 
 ## 7. Open decisions
 
@@ -484,14 +484,14 @@ iteration tests the contract without a second real provider.
 4. **Designer freedom.** Level A first (proposed), or go straight to B.
 5. **Isolation strength on Windows.** Accept the shell-access gap, or require WSL2 or
    containers.
-6. **Who may edit a plan mid-run.** Proposed: the implementing step may annotate and propose
+6. **Who may edit a plan mid-task.** Proposed: the implementing step may annotate and propose
    ticks but not rewrite the step it is judged against; design changes go through the
    user-facing step.
 
 ## 8. Project state: `docs/salon/`
 
 Proposal: everything salon knows about a project lives under one folder, `docs/salon/`. A
-reader, human or agent, finds the plans, the configuration and the history of runs in one
+reader, human or agent, finds the plans, the configuration and the history of tasks in one
 place, and removing salon from a project is deleting one folder.
 
 ### Layout
@@ -507,10 +507,10 @@ docs/salon/
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
   roles/                 project role prompts (optional)
-  runs/
-    <run-id>/
-      summary.md         the committed record of the run
-      run.json           live run state
+  tasks/
+    <task-id>/
+      summary.md         the committed record of the task
+      task.json          live task state
       workflow.json      the validated workflow exactly as run
       events.jsonl       the event log
       steps/
@@ -519,7 +519,7 @@ docs/salon/
   .gitignore
 ```
 
-Run IDs are `<yyyymmdd-hhmm>-<slug>`, so the folder sorts by time and reads without a lookup.
+Task IDs are `<yyyymmdd-hhmm>-<slug>`, so the folder sorts by time and reads without a lookup.
 
 ### What each part holds
 
@@ -528,50 +528,50 @@ Run IDs are `<yyyymmdd-hhmm>-<slug>`, so the folder sorts by time and reads with
 | `salon.json` | Human | Yes |
 | `plans/`, `stretch_goals.md` | Planning step, human; implementer may annotate | Yes |
 | `workflows/`, `roles/` | Human | Yes |
-| `runs/<run-id>/summary.md` | Driver only | Yes |
-| Everything else in `runs/` | Driver only | No |
+| `tasks/<task-id>/summary.md` | Driver only | Yes |
+| Everything else in `tasks/` | Driver only | No |
 
 `salon.json` carries: a schema version, the providers and which model fills each role level
 ("cheap", "strong", "verifier"), triage floors (protected paths, size limits), the commands the
 driver runs as checks (build, test, lint), budget defaults, and path overrides.
 
-### Run summary
+### Task summary
 
-Each run leaves one committed file, `runs/<run-id>/summary.md`. The `.gitignore` ignores
-`runs/*/*` and re-includes `summary.md`.
+Each task leaves one committed file, `tasks/<task-id>/summary.md`. The `.gitignore` ignores
+`tasks/*/*` and re-includes `summary.md`.
 
 **Decided 2026-11-24: the summary records the process, not the outcome.** It describes how
-the work was produced, up to the point the run stops and hands over to a human. Whether the
+the work was produced, up to the point the task stops and hands over to a human. Whether the
 change was then merged or rejected is a separate thing and is not written into the summary.
 The summary is therefore complete before the final gate and never needs rewriting after it.
 
-**Decided 2026-11-25: every run has a stored outcome, wherever it ran.** Git alone is not
-enough as the record. "The run branch was merged" only describes a run that had a branch, and
+**Decided 2026-11-25: every task has a stored outcome, wherever it ran.** Git alone is not
+enough as the record. "The task branch was merged" only describes a task that had a branch, and
 some tasks will run in the main tree with no branch at all (see "Where a task runs" in
 section 4). The outcome has to be stored the same way for both.
 
-The shape, confirmed the same day: a second committed file, `runs/<run-id>/outcome.md`,
+The shape, confirmed the same day: a second committed file, `tasks/<task-id>/outcome.md`,
 written by the driver when the human decides.
 
 - **What it holds:** the decision (accepted, rejected, abandoned), who made it and when, the
   reason if one was given, where the task ran (worktree and branch, or main tree), and the
   commit that holds the change at the moment of the decision, if there is one.
-- **It records the decision, not the merge.** Whether an accepted run branch was later merged
+- **It records the decision, not the merge.** Whether an accepted task branch was later merged
   is a fact git already holds, and the driver does not see it happen.
 - **Where it is written:** with the change when there is one to travel with. For an accepted
-  worktree run, the driver adds it to the run branch as a last commit, after the summary. For
-  a main-tree run, it is written beside the change in the main tree. For a rejected or
-  abandoned run, it is written to the main checkout for the human to commit.
-- A run that never reaches a human decision (escalated and left, budget exceeded) has a
+  worktree task, the driver adds it to the task branch as a last commit, after the summary. For
+  a main-tree task, it is written beside the change in the main tree. For a rejected or
+  abandoned task, it is written to the main checkout for the human to commit.
+- A task that never reaches a human decision (escalated and left, budget exceeded) has a
   summary and no outcome file until someone closes it.
 
 - **Generated by the driver from the event log**, not written by an agent. No model gets to
-  describe its own run. Free text appears only as quotation: the task as given, the reviewer's
+  describe its own task. Free text appears only as quotation: the description as given, the reviewer's
   verdict, the human's decisions.
 - **Front matter for machines, body for people.** The front matter is what triage tuning reads
   later; the body is what someone reads in a year.
-- **Front matter:** run ID, start and end time, task, plan and step references, tier and why
-  triage chose it, workflow template, how the run stopped (reached the final gate, escalated,
+- **Front matter:** task ID, start and end time, description, plan and step references, tier and why
+  triage chose it, workflow template, how the task stopped (reached the final gate, escalated,
   budget exceeded, abandoned), total cost and tokens, salon version.
 - **Body:**
   - steps in order, each with provider, model, duration, cost and result
@@ -581,11 +581,11 @@ written by the driver when the human decides.
   - scope violations and promotions to a higher tier
   - human decisions at gates before the final one
   - files changed
-- **Committed with the change it describes.** When the run reaches its final gate, the driver
-  adds the summary to the run branch as the last commit, so merging the branch brings the
+- **Committed with the change it describes.** When the task reaches its final gate, the driver
+  adds the summary to the task branch as the last commit, so merging the branch brings the
   record of how the code was produced with it.
-- **Written for every run, including escalated and abandoned ones.** Those are the most useful
-  for tuning. A run that stops short of the final gate has no change to travel with; its
+- **Written for every task, including escalated and abandoned ones.** Those are the most useful
+  for tuning. A task that stops short of the final gate has no change to travel with; its
   summary is written to the main checkout for the human to commit.
 - **Never edited after the fact.** If a merged change is later reverted, that is a new event in
   git history, not a rewrite of the summary.
@@ -597,30 +597,30 @@ written by the driver when the human decides.
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`
    are outside every agent step's write scope. The driver rejects a step that touches them.
    This is invariant 3 from section 1 applied to configuration.
-2. **Only the driver writes under `runs/`.** Agents return output through the adapter; the
+2. **Only the driver writes under `tasks/`.** Agents return output through the adapter; the
    driver files it. No agent reads another step's folder unless the workflow names that
    artifact as its input.
-3. **Run state is written to the main checkout, never to a step's worktree.** Because `runs/`
+3. **Task state is written to the main checkout, never to a step's worktree.** Because `tasks/`
    is ignored, a fresh worktree does not contain it. That gives read isolation between steps
    for free: a reviewer's worktree has the plan but not the implementer's transcript.
 4. **No secrets.** Credentials and personal defaults live in the user profile (`~/.salon/`),
    never in the project folder. Transcripts can still capture secrets an agent happens to
-   read, which is one reason `runs/` is ignored by default.
+   read, which is one reason `tasks/` is ignored by default.
 5. **Paths are overridable.** A project with an existing convention points `salon.json` at it
    (for example `"plans": "docs/plan"`), so adopting salon does not mean moving 100 plan files.
-6. **Nothing is deleted automatically.** Plans move to `done/`; old runs stay until a human or
+6. **Nothing is deleted automatically.** Plans move to `done/`; old tasks stay until a human or
    an explicit prune command removes them.
 
 ### Open points
 
-- **Summary volume.** Tier-0 runs are frequent and small, so one folder and file each may be
-  more history than is wanted. Options: keep them all, or roll tier-0 runs into one line each
+- **Summary volume.** Tier-0 tasks are frequent and small, so one folder and file each may be
+  more history than is wanted. Options: keep them all, or roll tier-0 tasks into one line each
   in a monthly file. Proposed: keep them all until it proves noisy.
 - **Quoted reviewer text** is the one place free model output reaches a committed file. If a
   reviewer quotes a secret it saw in the diff, it would be committed. A secret scan over the
   summary before commit would cover this.
 - **Machine state under `docs/`.** Documentation generators and repo-wide searches may pick up
-  the folder. Ignored files are skipped by most search tools, which covers `runs/`; a docs
+  the folder. Ignored files are skipped by most search tools, which covers `tasks/`; a docs
   generator may need an exclude rule.
 - **This repository** adopted the layout on 2026-11-24. This file is `docs/salon/design.md`: it
   is a standing design document, not a plan with steps, so it sits beside `plans/`.
@@ -639,8 +639,8 @@ conversation.
 
 | Board | Lifetime | Members | Use |
 |---|---|---|---|
-| Swarm | One parallel group inside a run | The steps in that group | Splitting work, agreeing interfaces, warning each other |
-| Run | One run | Steps the workflow names | Hand-over context between sequential steps, questions to the human |
+| Swarm | One parallel group inside a task | The steps in that group | Splitting work, agreeing interfaces, warning each other |
+| Task | One task | Steps the workflow names | Hand-over context between sequential steps, questions to the human |
 | Project | Long-lived | Any step granted it | Standing knowledge: flaky tests, traps, "do not touch X until Y lands" |
 
 Membership is part of the workflow data. Each step lists the boards it can read and the
@@ -655,7 +655,7 @@ what it is for.
 - **Delivery.** Agents do not poll reliably, so the driver pushes: a digest at step start, and
   unread messages at turn boundaries where the adapter can inject mid-session (a capability
   flag). `ask` blocks until someone answers or a timeout passes.
-- Every message is an event in the run log. The GUI shows each board as a channel, and the
+- Every message is an event in the task log. The GUI shows each board as a channel, and the
   human can read and post like any member.
 
 ### Free text, with a few messages that have teeth
@@ -720,11 +720,11 @@ Further rules:
 docs/salon/
   boards/
     project.jsonl              the project board
-  runs/<run-id>/
-    boards/<name>.jsonl        run and swarm boards
+  tasks/<task-id>/
+    boards/<name>.jsonl        task and swarm boards
 ```
 
-Run and swarm boards are ignored by git with the rest of the run folder. The run summary
+Task and swarm boards are ignored by git with the rest of the task folder. The task summary
 records, per board, the members, message count, claims refused, and questions put to the
 human.
 
@@ -745,7 +745,7 @@ only. A step without the grant is a leaf and cannot spawn.
 
 Spawning is one right among several. A general shell is another, decided 2026-11-25 (section
 5, "Tools salon gives agents"). The pattern is the same for each: off by default, granted per
-step in the workflow, with a stated reason, recorded in the run summary.
+step in the workflow, with a stated reason, recorded in the task summary.
 
 ### The grant
 
@@ -765,7 +765,7 @@ project-wide from `salon.json`.
 
 ### How a spawn happens
 
-- The agent calls a salon tool (`spawn`) with the role, the task and the paths it wants the
+- The agent calls a salon tool (`spawn`) with the role, the description and the paths it wants the
   child to own. It does not start agents itself.
 - The driver treats the request as a workflow fragment and runs it through the same validator
   as the original workflow, plus the grant. A refused spawn comes back to the agent as an
@@ -791,7 +791,7 @@ Further rules:
   parent cannot add outside steps to it.
 - **The parent stays responsible.** Children report to the parent, the parent's result is what
   the workflow consumes, and verification of the parent's output covers the children's work.
-- **Spawns are recorded** in the run summary: who spawned what, under which grant, and any
+- **Spawns are recorded** in the task summary: who spawned what, under which grant, and any
   refusals.
 
 ### Provider-native sub-agents
@@ -815,7 +815,7 @@ workload installed.
 
 The engine is its own long-running process, and every interface is a client of it.
 
-- Runs last minutes to hours. Closing a window must not stop one.
+- Tasks last minutes to hours. Closing a window must not stop one.
 - The engine has to be usable headless: from the CLI, from scripts, from CI.
 - The GUI was already specified as a projection of the event log (section 3), so it needs
   nothing the engine does not already publish.
@@ -828,22 +828,22 @@ The engine is its own long-running process, and every interface is a client of i
                                                  `-- git worktrees, check commands
 ```
 
-**Decided 2026-11-25: a run is its own process, and the service is a supervisor.** This
+**Decided 2026-11-25: a task is its own process, and the service is a supervisor.** This
 replaces the picture above in one respect: the driver does not live inside `Salon.Host`.
 
-- **One process per run**, which is what `salon run` already is. It holds the driver, the
-  agent's process, the tool endpoint and the run's lock, and writes the run folder.
-- **The service starts, watches and shows runs; it does not drive them.** It starts a run by
-  launching `salon run` detached, and decides a gate by launching `salon decide`. Everything
-  it shows comes from the run folders, as the first UI already does.
+- **One process per task**, which is what `salon task` already is. It holds the driver, the
+  agent's process, the tool endpoint and the task's lock, and writes the task folder.
+- **The service starts, watches and shows tasks; it does not drive them.** It starts a task by
+  launching `salon task` detached, and decides a gate by launching `salon decide`. Everything
+  it shows comes from the task folders, as the first UI already does.
 - **So the service can stop and start at any time** without touching running work, and a
-  crash of the service takes no run with it.
-- **A run folder has one driver at a time.** A lock in the folder says which process holds
+  crash of the service takes no task with it.
+- **A task folder has one driver at a time.** A lock in the folder says which process holds
   it; a second is refused. A lock whose process has gone is taken over.
 - **Live control of a running step** (stopping it, for one) needs a channel from the service
-  to the run's process. Not designed yet.
+  to the task's process. Not designed yet.
 
-Headless use is unchanged: the CLI drives a run directly, with no service present.
+Headless use is unchanged: the CLI drives a task directly, with no service present.
 
 ### Installing and updating
 
@@ -853,16 +853,16 @@ runs in the background as that user.
 - **Versions are folders**: `<data>/versions/<version>/`, with a pointer naming the current
   one. Installing never overwrites a version in use. `<data>` is the user's local application
   data folder for salon.
-- **A run is pinned to the version that started it** and finishes on it. New runs use the
-  current version. A version is removed once no run uses it and it is not among the last few
+- **A task is pinned to the version that started it** and finishes on it. New tasks use the
+  current version. A version is removed once no task uses it and it is not among the last few
   kept for going back.
-- **A run paused across an update** resumes on the newest installed version that can read
+- **A task paused across an update** resumes on the newest installed version that can read
   its log, and failing that on its own version. The log's schema version says which. Reading
   older logs is therefore a duty of every release, and of the monitor already.
 - **Updating is: install beside, check, move the pointer, restart the service.** The new
   service must start and answer before the pointer is kept; if it does not, the old one is
   started again. Running work is not involved at any point.
-- **For salon's own repository**, promotion stays with the human (section 14): after a run
+- **For salon's own repository**, promotion stays with the human (section 14): after a task
   on salon has merged, the human installs that commit. Salon does not install itself.
 - **Not a Windows service.** A system service runs outside the user's session, without the
   user's git credentials, provider login or path, and cannot show an icon. Salon is an
@@ -875,7 +875,7 @@ runs in the background as that user.
 - **The service is not started inside a repository**, so it keeps a list of the repositories
   it watches.
 
-Build order: an installed build and the run lock; runs started and decided from the page;
+Build order: an installed build and the task lock; tasks started and decided from the page;
 then several repositories, the logon start and tray, and the update flow, in any order.
 
 ### Projects
@@ -887,7 +887,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Providers.Abstractions` | Library | Adapter contract, normalised agent events, capability flags |
 | `Salon.Providers.<Name>` | Library each | One adapter per provider |
 | `Salon.Host` | ASP.NET Core | HTTP API, SignalR hub for the event stream, MCP endpoint, serves the web UI |
-| `Salon.Cli` | .NET tool | `salon run`, `salon serve`, `salon status`; starts the host if none is running |
+| `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
@@ -897,7 +897,7 @@ Notes on the engine:
   with no processes, files or network.
 - **Adapters drive provider CLIs as child processes** and turn their streamed output into
   `IAsyncEnumerable<AgentEvent>`. Raw-API adapters call the vendor's HTTP API or SDK.
-- **One loop per run**, fed by a channel. Run state is rebuilt from `events.jsonl`, so a
+- **One loop per task**, fed by a channel. Task state is rebuilt from `events.jsonl`, so a
   crashed or restarted host resumes from the log. No actor framework is needed at this size.
 - **Git through the `git` executable**, not a library, so worktree behaviour matches what the
   agents themselves see.
@@ -910,7 +910,7 @@ Three ways to use .NET for the interface:
 
 | Option | What it is | Fit |
 |---|---|---|
-| Native MAUI (XAML) | Native controls on Windows, macOS, iOS, Android | Weak. The control set is aimed at mobile forms and lists. A live, animated run graph and side-by-side diffs would be custom-drawn. No Linux, no browser. |
+| Native MAUI (XAML) | Native controls on Windows, macOS, iOS, Android | Weak. The control set is aimed at mobile forms and lists. A live, animated task graph and side-by-side diffs would be custom-drawn. No Linux, no browser. |
 | Blazor, hosted two ways | Razor components in a class library; served to a browser by the host, and later embedded in a MAUI Blazor Hybrid window | Strong. One UI codebase in C#. HTML, CSS and SVG make the graph, transcripts and diffs straightforward and easy to polish. |
 | Avalonia | Cross-platform drawn UI in XAML, including Linux | Good if a fully native desktop feel matters more than a browser view. A second UI technology to learn alongside the web host. |
 
@@ -920,7 +920,7 @@ in their own class library leaves a MAUI Blazor Hybrid shell possible later at l
 
 Consequences:
 
-- The components talk to the engine through one interface (`IRunFeed` or similar). In
+- The components talk to the engine through one interface (`ITaskFeed` or similar). In
   Interactive Server mode they run inside the host process, so the implementation is an
   injected in-process service, with no HTTP layer between UI and engine. The HTTP API and hub
   exist for the CLI.
@@ -931,22 +931,22 @@ Consequences:
 - Interactive rendering runs server-side in the host, so the UI holds no state of its own and
   reconnecting replays from the log.
 
-### The first UI reads the run folder
+### The first UI reads the task folder
 
 Decided 2026-11-25, in `plans/done/web_monitor_plan.md`: the first UI is a monitor. `salon serve`
-starts `Salon.Host` inside the CLI process, and the host follows the run folders of the
-repository (since changed to every listed repository, below) by reading them twice a second. It does not drive runs: `salon run` still does
+starts `Salon.Host` inside the CLI process, and the host follows the task folders of the
+repository (since changed to every listed repository, below) by reading them twice a second. It does not drive tasks: `salon task` still does
 that in its own process.
 
-- This is the "pure projection of the event log" of section 3 taken literally. Runs driven
+- This is the "pure projection of the event log" of section 3 taken literally. Tasks driven
   by any process, past or present, are shown, and the driver does not know it is watched.
 - The page was read-only at first. It showed the `salon decide` command for a gate and did
-  not run it. Nothing then stopped two processes driving one run, so a decide button needed
-  a run lock first. That, and starting runs from the page, came with
+  not run it. Nothing then stopped two processes driving one task, so a decide button needed
+  a task lock first. That, and starting tasks from the page, came with
   `plans/installed_build_plan.md`.
 - Deferred with it: the host as the one engine process, the HTTP API and hub for the CLI,
-  and the MCP endpoint. `IRunFeed` is the seam: an in-process feed can replace
-  `FolderRunFeed` without touching a component.
+  and the MCP endpoint. `ITaskFeed` is the seam: an in-process feed can replace
+  `FolderTaskFeed` without touching a component.
 - The host listens on the loopback address only, and refuses requests under another host
   name or from another site's page.
 - `Salon.UI` references `Salon.Core` only. A test scans it for file, process, network and
@@ -959,13 +959,13 @@ which is what "Installing and updating" above already said of the service.
 - The server starts in any folder and follows every repository on a list kept in the data
   folder, `repositories.json`. A repository is listed only when the human adds it, with
   `salon repos add` or on the page; nothing lists one as a side effect.
-- One server per data folder, and so per machine: it holds `serve.lock` there, as a run
-  holds `run.lock`, and a second is refused with the address of the first.
-- A run is addressed by its repository's key and its id, `/r/<key>/runs/<id>`, since ids
+- One server per data folder, and so per machine: it holds `serve.lock` there, as a task
+  holds `task.lock`, and a second is refused with the address of the first.
+- A task is addressed by its repository's key and its id, `/r/<key>/tasks/<id>`, since ids
   are unique only within a repository.
-- The page is no longer read-only: it starts runs, decides gates and changes the list.
+- The page is no longer read-only: it starts tasks, decides gates and changes the list.
 - A repository whose folder has gone stays listed and is shown as missing.
-- `salon run`, `decide` and `resume` in a terminal are unchanged and need no server.
+- `salon task`, `decide` and `resume` in a terminal are unchanged and need no server.
 
 Checked while scaffolding: a console program can host the Blazor server from build output
 if it calls `UseStaticWebAssets()` and names the host assembly as the application; .NET 10
@@ -975,14 +975,14 @@ serves the Blazor script as a static web asset, so without that call the script 
 Decided 2026-11-25, in `plans/installed_build_plan.md`: **salon assumes a machine with one
 user.** The origin rule stops another site's page in a browser. It does not stop a program on
 the machine that sends no `Origin` header, which can open the page's connection and do
-whatever the page can: read runs, and once the page drives runs, start them and decide gates
+whatever the page can: read tasks, and once the page drives tasks, start them and decide gates
 with the owner's git and provider credentials. That includes a program run by another user
-of the machine. Starting a run has an agent run commands in the repository as the owner, so
+of the machine. Starting a task has an agent run commands in the repository as the owner, so
 this is code execution as the owner, on the owner's tokens, with whatever budget and
 workflow of the repository the program chooses. A program already running as the owner
 could do the same without salon, so nothing is built against it. A machine shared between
 users would need a secret per server start. Since the page can add a repository by its
-path, such a program can aim a run at any repository on the disk, not only at those the
+path, such a program can aim a task at any repository on the disk, not only at those the
 owner listed.
 
 ### To check when scaffolding
@@ -1011,7 +1011,7 @@ What "foundations" means in practice:
   to concrete Claude models in `salon.json`.
 - **Invariant 2 is met within one provider**: the verifier runs on a different Claude model
   from the author (for example Opus against Fable). Whether that gives real independence is
-  the untested question from section 5, and the run summaries will hold the data to judge it.
+  the untested question from section 5, and the task summaries will hold the data to judge it.
 
 Accepted risk: a contract shaped by one real provider will need changes when a second arrives.
 Keeping the Claude Code adapter thin, and the normalised event set small, limits the cost.
@@ -1028,9 +1028,9 @@ MIT licence, from the .NET Foundation. Ten skills. It is a different marketplace
 | Skill | Use for salon |
 |---|---|
 | `create-blazor-project` | Scaffolding the host. Its decision table settles the render mode (below). |
-| `plan-ui-change` | Decomposing the run view: graph, step detail, artifacts, inbox, boards, budget. |
+| `plan-ui-change` | Decomposing the task view: graph, step detail, artifacts, inbox, boards, budget. |
 | `author-component` | Every component. Its async and disposal rules matter for components that subscribe to a live event stream. |
-| `coordinate-components` | Sharing the current run between unrelated components through a scoped service with change events. This is the `IRunFeed` pattern. |
+| `coordinate-components` | Sharing the current task between unrelated components through a scoped service with change events. This is the `ITaskFeed` pattern. |
 | `support-prerendering` | Avoiding double loads and flicker, or switching prerendering off. |
 | `use-js-interop` | Graph pan and zoom, scroll-follow on transcripts, copy to clipboard. |
 | `collect-user-input` | Inbox decisions, the chat box, the new-task form. |
@@ -1106,8 +1106,8 @@ available and each stage hands over to the next.
 | Stage | What exists | How salon's own work is done |
 |---|---|---|
 | 0 | Nothing | The process by hand, in Claude Code |
-| 1 | Engine, fake provider, Claude Code adapter, single-executor and executor-plus-review workflows | Small salon tasks run through `salon run` |
-| 2 | Web UI | Runs are watched and steered through the UI |
+| 1 | Engine, fake provider, Claude Code adapter, single-executor and executor-plus-review workflows | Small salon tasks run through `salon task` |
+| 2 | Web UI | Tasks are watched and steered through the UI |
 | 3 | Planning workflows, triage, designer | Salon plans and sizes its own features |
 
 Once a stage is reached, work it covers goes through salon. Dropping back to doing it by hand
@@ -1122,7 +1122,7 @@ Until the engine runs, the conventions are followed manually:
   a different model from the author checks it against the code and gives evidence.
 - **Checks are run, not reported.** Build and test results come from running the commands, and
   the output is what counts.
-- **A run summary is written by hand** for each unit of work, in the `summary.md` format from
+- **A task summary is written by hand** for each unit of work, in the `summary.md` format from
   section 8. This tries the format out before the driver generates it.
 - **The human commits and merges.**
 
@@ -1132,7 +1132,7 @@ engine's driver is the first thing built.
 
 ### Friction
 
-Each run summary gets a short "Friction" section: what the process got in the way of, what it
+Each task summary gets a short "Friction" section: what the process got in the way of, what it
 missed, what had to be worked around. These are reviewed when a plan closes and turned into
 changes to this document or new plan steps.
 
@@ -1182,7 +1182,7 @@ Two different exchanges had been filed under one heading:
 
 The evidence that these differ: questions 1 to 4 were each put with a recommendation, and
 every one was answered with something outside the options offered (judge by task, not path;
-store the outcome for main-tree runs too; tools served by salon, not a shell; approved
+store the outcome for main-tree tasks too; tools served by salon, not a shell; approved
 scripts and a probe directory). They were open questions dressed as junctures, and the
 options narrowed the discussion before it had started. Question 5 was a real juncture, and
 "go with your recommendation" settled it.
@@ -1219,29 +1219,29 @@ The work could be resumed, which was luck in the harness, not design.
 
 What salon takes from it:
 
-- **Stopping running work asks first.** Any control that stops a step, an agent or a run names
+- **Stopping running work asks first.** Any control that stops a step, an agent or a task names
   what will be stopped and how long it has been running, and waits for a second action. This
   holds in the GUI and in the CLI.
 - **Looking is never stopping.** Views that show running work carry no control that ends it
   on a single action.
-- **A stop is recorded** as an event with who asked, so a run that ended early says why.
+- **A stop is recorded** as an event with who asked, so a task that ended early says why.
 - **A stopped step can be taken up again** where the provider allows it, and the summary says
   whether it was.
 
-The page can start runs and decide gates (section 11). Rejecting at a gate ends a run and
+The page can start tasks and decide gates (section 11). Rejecting at a gate ends a task and
 asks first; nothing on the page can stop work that is under way yet. This applies from the
 first control that can.
 
 ### Salon changing salon
 
-A run that edits salon's validator, driver or scope enforcement is an agent changing the rules
+A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
 it is judged by, which invariant 3 forbids in general. For salon's own repository:
 
-- Runs execute on an **installed build** of salon, never on the working tree being edited. A
-  change to the engine cannot weaken the run that makes it.
+- Tasks execute on an **installed build** of salon, never on the working tree being edited. A
+  change to the engine cannot weaken the task that makes it.
 - Changes under `Salon.Core` validation and `Salon.Engine` enforcement are on the protected
   paths list, so they always get the fullest workflow and a human gate.
-- A new build is promoted to "installed" by the human, after its run has merged.
+- A new build is promoted to "installed" by the human, after its task has merged.
 
 ### What dogfooding will not show
 
@@ -1264,7 +1264,7 @@ Give things agents refer to a short, stable address of the form `XXX-FF-0000`:
 - **Fresh-context agents hand over by reference.** "Implements SAL-ST-0042 under decision
   SAL-DC-0007" is exact, short, and costs a few tokens. Describing the same thing in prose
   costs more and drifts.
-- **Traceability becomes mechanical.** A test, a verifier finding, a board message and a run
+- **Traceability becomes mechanical.** A test, a verifier finding, a board message and a task
   summary can all cite the same step. Searching for one token finds every mention.
 - **Addresses survive edits.** A plan step keeps its address when it is reworded, moved to
   another plan, or the plan moves to `done/`. Local labels like "A1" are only unique inside
@@ -1295,7 +1295,7 @@ closest prior art **[research]**, are the same idea in a narrower form.
 ### Proposed shape
 
 **Only address what lacks a good address already.** Files have paths, symbols have names,
-runs have run ids. Those stay as they are.
+tasks have task ids. Those stay as they are.
 
 | Kind | Code | What it is |
 |---|---|---|
@@ -1330,7 +1330,7 @@ Mechanics:
 
 - **Branches.** Two branches minting from the same counter collide at merge. On one machine
   the allocator can live in the main checkout, outside any worktree, which avoids it. Several
-  machines would need a different scheme (for example a per-run number block).
+  machines would need a different scheme (for example a per-task number block).
 - **Concepts.** A concept register only earns its keep if something curates it. Section 16
   proposes that something.
 - **Start small.** Proposed first use: steps, decisions and findings, since those are already
@@ -1426,7 +1426,7 @@ A confused or manipulated agent could register a "concept" that is really an ins
   messages (section 9, invariant 8): they carry no authority and are not evidence.
 - New concepts are visible to the human in the UI as they arrive.
 - Isolation still applies. A verifier's prompt is not expanded with entries registered by the
-  author during the run it is judging.
+  author during the task it is judging.
 
 ### Desks as a pattern
 
@@ -1434,7 +1434,7 @@ The Desk is one instance of a shape that recurs in this design: a piece of share
 state with a single writer that takes requests, a deterministic core, and an agent clerk only
 where judgement is needed. The same shape would fit:
 
-- plan documents: the open question of who may edit a plan during a run (section 7, point 6)
+- plan documents: the open question of who may edit a plan during a task (section 7, point 6)
   becomes "agents propose edits to the plan desk"
 - model profiles (section 4)
 - the project board's upkeep (section 9)

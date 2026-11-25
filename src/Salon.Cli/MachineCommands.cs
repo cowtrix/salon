@@ -4,22 +4,22 @@ using Salon.UI;
 namespace Salon.Cli;
 
 /// <summary>
-/// Carries out a page's commands for whichever listed repository it names. A run is started and decided by a
-/// <see cref="RunLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be changed.
+/// Carries out a page's commands for whichever listed repository it names. A task is started and decided by a
+/// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be changed.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading) : IRunCommands
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading) : ITaskCommands
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
 
-    public Task<CommandOutcome> StartAsync(string repository, string task, string workflow, long? budget) =>
+    public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.StartAsync(task, workflow, budget)
+            ? launcher.StartAsync(description, workflow, budget)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    public Task<CommandOutcome> DecideAsync(string repository, string runId, bool approve, string reason) =>
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.DecideAsync(runId, approve, reason)
+            ? launcher.DecideAsync(taskId, approve, reason)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Change(repositories =>
@@ -56,14 +56,14 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         }
     }
 
-    private RunLauncher? Launcher(string repository, out string why)
+    private TaskLauncher? Launcher(string repository, out string why)
     {
         try
         {
             if (source.Read().FirstOrDefault(r => r.Key == repository) is { } listed)
             {
                 why = "";
-                return new RunLauncher(listed.Path, fileName, leading);
+                return new TaskLauncher(listed.Path, fileName, leading);
             }
 
             why = $"No repository '{repository}' is listed.";

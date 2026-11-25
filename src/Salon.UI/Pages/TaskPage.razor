@@ -1,0 +1,166 @@
+@page "/r/{Repository}/tasks/{TaskId}"
+@inherits FeedComponent
+
+@if (Feed.Find(Repository, TaskId) is not { } task)
+{
+    <PageTitle>Task not found · salon</PageTitle>
+    <h1>Task not found</h1>
+    <p>There is no task <code>@TaskId</code> in a repository <code>@Repository</code>. <a href="">Back to all tasks</a></p>
+}
+else
+{
+    var folder = Feed.Repositories.FirstOrDefault(r => r.Key == task.Repository)?.Path ?? task.Repository;
+
+    var selected = task.FindStep(_selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
+
+    <PageTitle>@task.TaskId · salon</PageTitle>
+
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="">All tasks</a> / <a href="r/@task.Repository" title="@folder">@task.Repository</a></nav>
+
+    <div class="task-head">
+        <h1>@(string.IsNullOrWhiteSpace(task.Description) ? task.TaskId : Format.FirstLine(task.Description, 200))</h1>
+        <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+    </div>
+
+    <details class="about">
+    <summary>Details</summary>
+    <dl class="facts wide">
+        <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
+        <div><dt>Repository</dt><dd><code>@folder</code></dd></div>
+        <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
+        <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
+        <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
+        <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
+        <div><dt>Last event</dt><dd>@Format.Day(task.LastEventAt) <span class="muted">(@task.EventCount events)</span></dd></div>
+        <div>
+            <dt>Tokens</dt>
+            <dd>
+                @Format.Tokens(task.TokensUsed)
+                @if (task.Budget > 0)
+                {
+                    <span class="muted"> of @Format.Tokens(task.Budget)</span>
+                }
+            </dd>
+        </div>
+    </dl>
+    </details>
+
+    @if (task.Description.Trim() is var whole && (whole.Contains('\n') || whole.Length > 200))
+    {
+        <details class="whole-description">
+            <summary>The whole description</summary>
+            <pre class="text">@task.Description</pre>
+        </details>
+    }
+
+    @if (task.Problem is not null)
+    {
+        <div class="banner failed" role="alert"><b>The log cannot be read past a point.</b> What is shown stops there. @task.Problem</div>
+    }
+
+    @if (task.Outcome == TaskOutcome.AwaitingGate)
+    {
+        <div class="banner awaiting">
+            <b>Waiting on you at gate @task.CurrentStep.</b>
+            <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
+        </div>
+    }
+    else if (task.Outcome == TaskOutcome.Escalated)
+    {
+        <div class="banner escalated"><b>Escalated at step @task.EscalatedStep.</b> @task.EscalationReason</div>
+    }
+    else if (task.BudgetStop is { } stop)
+    {
+        <div class="banner escalated"><b>Stopped for budget.</b> Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.</div>
+    }
+    else if (!task.Finished && task.Outcome == TaskOutcome.Running)
+    {
+        @if (task.DrivenBy is { } driver)
+        {
+            <p class="muted note">Being driven by process @driver.</p>
+        }
+        else
+        {
+            <p class="banner failed" role="alert"><b>Nothing is working on this task.</b> It stopped part way through a step. In a terminal in <code>@folder</code>, <code>salon resume @task.TaskId</code> continues it.</p>
+        }
+    }
+
+    <TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
+
+    <div class="tabs" role="tablist" aria-label="Views of the task">
+        @foreach (var (id, label) in Tabs)
+        {
+            <button type="button" role="tab" aria-selected="@(_tab == id ? "true" : "false")" @onclick="() => _tab = id">@label</button>
+        }
+    </div>
+
+    @switch (_tab)
+    {
+        case "budget":
+            <BudgetPanel @key="task.TaskId" Task="task" />
+            break;
+        case "change":
+            <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
+            break;
+        case "records":
+            <RecordsView @key="task.TaskId" Task="task" />
+            break;
+        default:
+            @if (selected is not null)
+            {
+                <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" />
+            }
+
+            break;
+    }
+}
+
+@code {
+    private static readonly (string Id, string Label)[] Tabs = [("step", "Step"), ("budget", "Budget"), ("change", "Change"), ("records", "Records")];
+
+    private string? _address;
+    private string? _selectedStep;
+    private string _tab = "step";
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [Parameter]
+    public string Repository { get; set; } = "";
+
+    [Parameter]
+    public string TaskId { get; set; } = "";
+
+    /// <summary>The step to open on, from the address. Selecting on the page does not change the address.</summary>
+    [SupplyParameterFromQuery(Name = "step")]
+    public string? StepQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? TabQuery { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (Feed.Find(Repository, TaskId) is null)
+        {
+            Navigation.NotFound();
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        var address = $"{Repository}/{TaskId}?{StepQuery}&{TabQuery}";
+        if (_address != address)
+        {
+            _address = address;
+            _selectedStep = StepQuery;
+            _tab = Tabs.Any(t => t.Id == TabQuery) ? TabQuery! : "step";
+        }
+    }
+
+    private void Select(string stepId)
+    {
+        _selectedStep = stepId;
+        _tab = "step";
+    }
+}

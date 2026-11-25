@@ -12,15 +12,15 @@ public enum SetupError
     UnmappedModel,
     UndefinedCheck,
     VerifierSharesModel,
-    RunNotFound,
-    RunExists,
-    InvalidRunId,
-    RunBranchCheckedOut,
+    TaskNotFound,
+    TaskExists,
+    InvalidTaskId,
+    TaskBranchCheckedOut,
     NoOpenGate,
-    RunBusy,
+    TaskBusy,
 }
 
-/// <summary>Raised before a run starts, when something about the request or the project rules it out.</summary>
+/// <summary>Raised before a task starts, when something about the request or the project rules it out.</summary>
 public sealed class SalonSetupException(SetupError error, string message, IReadOnlyList<Violation>? violations = null)
     : Exception(message)
 {

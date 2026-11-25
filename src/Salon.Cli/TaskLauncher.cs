@@ -6,14 +6,14 @@ using Salon.UI;
 namespace Salon.Cli;
 
 /// <summary>
-/// Starts and decides runs of one repository by starting salon again as a process of its own, which drives the run and goes
+/// Starts and decides tasks of one repository by starting salon again as a process of its own, which drives the task and goes
 /// on when this one ends. The command is <paramref name="fileName"/> with <paramref name="leading"/> before the rest.
 /// </summary>
-internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadOnlyList<string> leading)
+internal sealed class TaskLauncher(string repositoryRoot, string fileName, IReadOnlyList<string> leading)
 {
     public const string Detached = "--detached";
     public const string DrivingPrefix = "driving ";
-    public const string TaskFolderPrefix = "salon-start-";
+    public const string DescriptionFolderPrefix = "salon-start-";
 
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
@@ -27,11 +27,11 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
             : Enumerable.Empty<string>(),
     ];
 
-    public async Task<CommandOutcome> StartAsync(string task, string workflow, long? budget)
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget)
     {
-        if (string.IsNullOrWhiteSpace(task))
+        if (string.IsNullOrWhiteSpace(description))
         {
-            return new CommandOutcome(false, "Say what the run is to do.");
+            return new CommandOutcome(false, "Say what the task is to do.");
         }
 
         if (!Workflows.Contains(workflow))
@@ -54,18 +54,18 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
             return new CommandOutcome(false, e.Message);
         }
 
-        // The task goes in a file, so that no command line carries its text.
-        ClearOldTasks();
-        var folder = Directory.CreateTempSubdirectory(TaskFolderPrefix).FullName;
+        // The description goes in a file, so that no command line carries its text.
+        ClearOldDescriptions();
+        var folder = Directory.CreateTempSubdirectory(DescriptionFolderPrefix).FullName;
         var settled = false;
         try
         {
-            var taskFile = Path.Combine(folder, "task.txt");
-            File.WriteAllText(taskFile, task);
+            var descriptionFile = Path.Combine(folder, "description.txt");
+            File.WriteAllText(descriptionFile, description);
             List<string> arguments =
             [
-                Detached, "run", Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
-                "--provider", config.Provider, "--task-file", taskFile,
+                Detached, "task", Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
+                "--provider", config.Provider, "--description-file", descriptionFile,
             ];
             if (budget is { } tokens)
             {
@@ -82,7 +82,7 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
         }
         finally
         {
-            // A process that has not answered may not have read the task yet; a later start clears the folder.
+            // A process that has not answered may not have read the description yet; a later start clears the folder.
             if (settled)
             {
                 Directory.Delete(folder, recursive: true);
@@ -91,9 +91,9 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
     }
 
     /// <summary>Task folders left by a starter that was killed, or that gave up waiting.</summary>
-    private static void ClearOldTasks()
+    private static void ClearOldDescriptions()
     {
-        foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), TaskFolderPrefix + "*"))
+        foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), DescriptionFolderPrefix + "*"))
         {
             try
             {
@@ -109,14 +109,14 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
         }
     }
 
-    public async Task<CommandOutcome> DecideAsync(string runId, bool approve, string reason)
+    public async Task<CommandOutcome> DecideAsync(string taskId, bool approve, string reason)
     {
-        if (!Validator.IsValidRunId(runId))
+        if (!Validator.IsValidTaskId(taskId))
         {
-            return new CommandOutcome(false, $"'{runId}' is not a run id.");
+            return new CommandOutcome(false, $"'{taskId}' is not a task id.");
         }
 
-        List<string> arguments = [Detached, "decide", runId, approve ? "approve" : "reject"];
+        List<string> arguments = [Detached, "decide", taskId, approve ? "approve" : "reject"];
         if (!string.IsNullOrWhiteSpace(reason))
         {
             arguments.AddRange(["--reason", reason.Trim()]);
@@ -126,7 +126,7 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
     }
 
     /// <summary>
-    /// Starts the command and waits until it says it is driving a run, or ends, whichever is first. Settled is
+    /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
     /// false when neither happened in time and the process may still be starting.
     /// </summary>
     private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments)
@@ -168,8 +168,8 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
                 {
                     if (line.StartsWith(DrivingPrefix, StringComparison.Ordinal))
                     {
-                        var runId = line[DrivingPrefix.Length..].Trim();
-                        return (new CommandOutcome(true, $"Run {runId} is being driven.", runId), true);
+                        var taskId = line[DrivingPrefix.Length..].Trim();
+                        return (new CommandOutcome(true, $"Task {taskId} is being driven.", taskId), true);
                     }
                 }
 
@@ -179,7 +179,7 @@ internal sealed class RunLauncher(string repositoryRoot, string fileName, IReadO
             }
             catch (OperationCanceledException)
             {
-                return (new CommandOutcome(false, "salon was started and has not said in a minute that it is driving the run. It may still be starting; look for the run in the list."), false);
+                return (new CommandOutcome(false, "salon was started and has not said in a minute that it is driving the task. It may still be starting; look for the task in the list."), false);
             }
         }
     }

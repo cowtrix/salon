@@ -4,8 +4,8 @@ using Salon.Core;
 
 namespace Salon.Engine;
 
-/// <summary>The runs of a repository, for reading only. Nothing here creates a file, a ref or a worktree.</summary>
-public sealed class RunArchive
+/// <summary>The tasks of a repository, for reading only. Nothing here creates a file, a ref or a worktree.</summary>
+public sealed class TaskArchive
 {
     public const int ChangeLimit = 200_000;
 
@@ -13,46 +13,46 @@ public sealed class RunArchive
 
     private readonly Git _git;
 
-    public RunArchive(string repositoryPath) => _git = new Git(Git.FindRoot(repositoryPath));
+    public TaskArchive(string repositoryPath) => _git = new Git(Git.FindRoot(repositoryPath));
 
     public string Root => _git.Root;
 
-    /// <summary>The folders under the runs directory that hold a workflow and an event log.</summary>
-    public IReadOnlyList<string> RunIds()
+    /// <summary>The folders under the tasks directory that hold a workflow and an event log.</summary>
+    public IReadOnlyList<string> TaskIds()
     {
-        var runs = Driver.RunsDirectory(Root);
-        if (!Directory.Exists(runs) || RunsAreLinked())
+        var tasks = Driver.TasksDirectory(Root);
+        if (!Directory.Exists(tasks) || TasksAreLinked())
         {
             return [];
         }
 
-        return Directory.GetDirectories(runs)
+        return Directory.GetDirectories(tasks)
             .Where(d => !IsLink(d) && IsPlainFile(Path.Combine(d, "workflow.json")) && IsPlainFile(Path.Combine(d, "events.jsonl")))
             .Select(d => Path.GetFileName(d)!)
-            .Where(Validator.IsValidRunId)
+            .Where(Validator.IsValidTaskId)
             .Order(StringComparer.Ordinal)
             .ToList();
     }
 
-    public Workflow Workflow(string runId) => SalonJson.ParseWorkflow(ReadShared(Path.Combine(Folder(runId), "workflow.json")));
+    public Workflow Workflow(string taskId) => SalonJson.ParseWorkflow(ReadShared(Path.Combine(Folder(taskId), "workflow.json")));
 
-    public EventStore Events(string runId) => new(Path.Combine(Folder(runId), "events.jsonl"));
+    public EventStore Events(string taskId) => new(Path.Combine(Folder(taskId), "events.jsonl"));
 
-    /// <summary>The id of the process driving the run at this moment, or null when none is.</summary>
-    public int? DrivenBy(string runId) => RunLock.Driver(Folder(runId))?.ProcessId;
+    /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
+    public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
 
     /// <summary>
-    /// A value that stays the same while a run's log only grows and changes when the log is replaced by another:
+    /// A value that stays the same while a task's log only grows and changes when the log is replaced by another:
     /// a hash of its first line. Empty until that line is complete.
     /// </summary>
-    public string Identity(string runId)
+    public string Identity(string taskId)
     {
         const int Limit = 65_536;
         var buffer = new byte[Limit];
         int length;
         try
         {
-            using var stream = new FileStream(Events(runId).Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = new FileStream(Events(taskId).Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             length = stream.ReadAtLeast(buffer, Limit, throwOnEndOfStream: false);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
@@ -70,23 +70,23 @@ public sealed class RunArchive
     }
 
     /// <summary>
-    /// The text of summary.md or outcome.md: from the run folder when it is there, otherwise as committed at
+    /// The text of summary.md or outcome.md: from the task folder when it is there, otherwise as committed at
     /// <paramref name="commit"/>. Null when neither has it.
     /// </summary>
-    public string? Record(string runId, string fileName, string? commit)
+    public string? Record(string taskId, string fileName, string? commit)
     {
         if (!Records.Contains(fileName))
         {
-            throw new ArgumentException($"'{fileName}' is not a run record.", nameof(fileName));
+            throw new ArgumentException($"'{fileName}' is not a task record.", nameof(fileName));
         }
 
-        var path = Path.Combine(Folder(runId), fileName);
+        var path = Path.Combine(Folder(taskId), fileName);
         if (File.Exists(path))
         {
             return IsPlainFile(path) ? ReadShared(path) : null;
         }
 
-        return IsCommit(commit) ? _git.ReadFileAt(commit!, Driver.RecordPath(runId, fileName)) : null;
+        return IsCommit(commit) ? _git.ReadFileAt(commit!, Driver.RecordPath(taskId, fileName)) : null;
     }
 
     /// <summary>The diff between two commits as text, cut to <see cref="ChangeLimit"/> characters. Null when git cannot produce it.</summary>
@@ -127,10 +127,10 @@ public sealed class RunArchive
 
     private static bool IsPlainFile(string path) => File.Exists(path) && !IsLink(path);
 
-    /// <summary>True when the runs folder, or a folder between it and the repository root, is a link.</summary>
-    private bool RunsAreLinked()
+    /// <summary>True when the tasks folder, or a folder between it and the repository root, is a link.</summary>
+    private bool TasksAreLinked()
     {
-        for (var folder = Driver.RunsDirectory(Root); folder.Length > Root.Length; folder = Path.GetDirectoryName(folder)!)
+        for (var folder = Driver.TasksDirectory(Root); folder.Length > Root.Length; folder = Path.GetDirectoryName(folder)!)
         {
             if (Directory.Exists(folder) && IsLink(folder))
             {
@@ -141,10 +141,10 @@ public sealed class RunArchive
         return false;
     }
 
-    private string Folder(string runId) =>
-        Validator.IsValidRunId(runId)
-            ? Path.Combine(Driver.RunsDirectory(Root), runId)
-            : throw new ArgumentException($"'{runId}' is not a run id.", nameof(runId));
+    private string Folder(string taskId) =>
+        Validator.IsValidTaskId(taskId)
+            ? Path.Combine(Driver.TasksDirectory(Root), taskId)
+            : throw new ArgumentException($"'{taskId}' is not a task id.", nameof(taskId));
 
     private static string ReadShared(string path)
     {
