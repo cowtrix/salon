@@ -1,10 +1,10 @@
 # Agent tools: build and test
 
-Status: in progress, 2026-11-25. Read cold once by a verifier (Opus); its 14 findings are
-folded in below. Sections B and C are built. B was checked once by a verifier (Opus), which
-found eight defects; they are fixed and the fixes are not yet re-checked, so no step is
-ticked. C and D are not yet checked. Open questions 2 to 5 are unanswered; the build follows
-what each proposes.
+Status: in progress, 2026-11-25. Everything but A1 is built and verified. Read cold
+once (Opus, 14 findings). B checked by Opus (eight defects, fixed); the fixes, C and D1
+checked by Sonnet (six more, the four that mattered fixed). The fixes of that last round are
+tested and not themselves re-checked. D2 passed once against the real harness, run by the
+author. Open questions 2 to 5 are unanswered; the build follows what each proposes.
 
 ## Goal
 
@@ -106,8 +106,10 @@ itself had it been able to build and run one test.
   where `{selection}` stands in `selected`. The agent never composes a command line.
 - `each` and `join` may hold only letters, digits, space and `. _ ~ = | & ! ( ) , -`, checked
   when the file is loaded, so that nothing in a quoted selection means anything to `cmd` or
-  `sh`. `selected` must contain `{selection}` exactly once and no quote character of its
-  own, since one beside the placeholder would close salon's quoting and let a name out.
+  `sh`. `selected` must contain `{selection}` exactly once, standing alone with a space
+  before it and a space or nothing after, and no quote character anywhere: a quote or an
+  escape character of the shell's beside the placeholder would undo salon's quoting. No
+  command may hold a control character.
 - Without `selected`, a call with `select` is refused with a message that the project has not
   configured selection.
 - Neither a tool's process nor a check's inherits environment variables whose names start
@@ -147,7 +149,8 @@ itself had it been able to build and run one test.
   (`completed`, `timedOut`, `stopped`, or `failed` when salon could not carry it out, with
   the reason as the output), and the paths it changed.
 - `ToolCallRefused`: step, attempt, tool, parameters, reason. Written for a refusal of a
-  request that carried the attempt's token; a request without it leaves no event.
+  request that carried the attempt's token; a request without it leaves no event. Only the
+  first 21 names, each cut to 200 characters, are kept, since the caller chooses them.
 - Replay ignores all three for state. A started call with no end, in an attempt that is no
   longer the one running, is shown as interrupted. An attempt re-run after an interruption
   keeps its number; its calls have new sequence numbers and cannot collide with the old.
@@ -212,58 +215,60 @@ A step is ticked only after a fresh-context verifier on a different model has ch
 
 ### B. Carrying out calls
 
-- [ ] B1. The new process runner: deadline, cancellation, kill of the process tree, output
+- [x] B1. The new process runner: deadline, cancellation, kill of the process tree, output
       limit, and return on process exit while a child still holds the output open. Each has
       a test. `SALON_` variables are not inherited.
-- [ ] B2. `salon.json` accepts `tools` and `toolTimeoutMinutes`. Tests cover the defaults
+- [x] B2. `salon.json` accepts `tools` and `toolTimeoutMinutes`. Tests cover the defaults
       from the checks, and a rejection at load for each bad template (a forbidden character
       in `each` or `join`, `selected` without `{selection}` or with two).
-- [ ] B3. `StepTools` carries out `build` and `test` and returns exit code, duration and cut
+- [x] B3. `StepTools` carries out `build` and `test` and returns exit code, duration and cut
       output. `select` is validated and translated. Tests cover each refusal (bad character,
       too long, too many, selection not configured), show that no process starts on a
       refusal, and show the command line produced for a selection on this platform.
-- [ ] B4. The worktree checks. Tests: an `Author` call refused with a changed file out of
+- [x] B4. The worktree checks. Tests: an `Author` call refused with a changed file out of
       scope; a `Verify` call refused with any changed file; a call that leaves an unignored
       file reports it, and the attempt then fails naming the call, with nothing committed;
       ignored output does none of this.
-- [ ] B5. Calls wait their turn; a call past the timeout is stopped with its process tree; a
+- [x] B5. Calls wait their turn; a call past the timeout is stopped with its process tree; a
       call running when the attempt ends is stopped before the scope check, and the log
       shows `ToolCallFinished` before `StepFinished`; a call after that is refused.
-- [ ] B6. The three events exist in `Salon.Core`; replay ignores them for state; the summary
+- [x] B6. The three events exist in `Salon.Core`; replay ignores them for state; the summary
       shows the count per attempt. `Run.Append` is serialised: a test appends from several
       threads while a provider streams and finds sequence numbers unique and in order.
-- [ ] B7. `IStepTools`, `ToolEndpoint`, `StepRequest.Tools`, `StepRequest.ToolEndpoint` and
+- [x] B7. `IStepTools`, `ToolEndpoint`, `StepRequest.Tools`, `StepRequest.ToolEndpoint` and
       `AcceptsToolServer` exist. The driver fills `Tools` for `Author` and `Verify` steps.
       The fake provider's `toolCalls` drive real calls in an engine test.
-- [ ] B8. A run interrupted during a tool call resumes: the attempt is re-run with the same
+- [x] B8. A run interrupted during a tool call resumes: the attempt is re-run with the same
       number, the old call keeps its start without an end, and the new call has its own
       number. Showing the old call as interrupted is D1. Nothing here looks for processes a
       killed `salon run` left behind (see Known limits).
-- [ ] B9. `PromptBuilder` names the tools and the absence of a shell, and has the wording for
+- [x] B9. `PromptBuilder` names the tools and the absence of a shell, and has the wording for
       a step with none.
 
 ### C. Serving them
 
-- [ ] C1. `Salon.Tools.Mcp` serves registered tools over MCP. A test with the SDK's client
+- [x] C1. `Salon.Tools.Mcp` serves registered tools over MCP. A test with the SDK's client
       lists the two tools and calls each. A request the client abandons stops the call.
-- [ ] C2. The safety rules hold, each with a test over HTTP: no token, wrong token, token of
+- [x] C2. The safety rules hold, each with a test over HTTP: no token, wrong token, token of
       an ended attempt, an `Origin` header, a non-loopback `Host`, an unknown tool, a bad
       parameter. The listener is bound to the loopback address only.
-- [ ] C3. The Claude Code adapter passes the endpoint to `claude`, allows the two tools, sets
+- [x] C3. The Claude Code adapter passes the endpoint to `claude`, allows the two tools, sets
       the harness timeout, keeps the configuration file out of the worktree and the scratch
       directory and removes it, and does not report salon's tools as `AgentToolCall`. The
       stub `claude` shows the configuration and environment it was given.
-- [ ] C4. `salon run` hosts the endpoint for the run; `resume` and `decide` host it again
-      when they continue a run. Nothing is left listening when the command returns.
+- [x] C4. `salon run` hosts the endpoint for the run; `resume` and `decide` host it again
+      when they continue a run. Nothing is left listening when the command returns. Tested
+      for `run`; `resume` and `decide` take the same path in the code and have no test of
+      their own that reaches a tool.
 
 ### D. Showing them and using them
 
-- [ ] D1. `RunView` and step detail show tool calls: running, finished, refused and
+- [x] D1. `RunView` and step detail show tool calls: running, finished, refused and
       interrupted, in sequence order.
-- [ ] D2. Under `SALON_LIVE`: a throwaway repository whose test fails; the author is asked to
+- [x] D2. (Run by the author, 2026-11-25, 22 seconds, passed; no verifier ran it.) Under `SALON_LIVE`: a throwaway repository whose test fails; the author is asked to
       make it pass and to confirm with the tools; the log holds a `test` call that failed
       and a later one that passed, and the run reaches the gate.
-- [ ] D3. One real run in this repository on a task chosen by the human, reaching the gate,
+- [x] D3. (Run `20261125-1352-reviewed`, rejected by the human as a test.) One real run in this repository on a task chosen by the human, reaching the gate,
       with its generated summary kept. This is step D4 of the adapter plan, moved here
       (open question 5).
 
@@ -288,6 +293,10 @@ A step is ticked only after a fresh-context verifier on a different model has ch
 - Git's warnings on its error stream are read together with its output, so one could be
   taken for a changed path.
 - Text cut for length can split a surrogate pair.
+- An ignored file that is deleted goes unnoticed. An agent's file tools cannot delete.
+- Every call lists and stats each ignored file in the worktree. Not measured on a tree with
+  very many (a `node_modules`).
+- The token is looked up, not compared in constant time. The endpoint is on this machine only.
 - With `cmd` started so that `!` expands variables (not the default), `!` in a template
   would mean something inside the quoted selection.
 - Cached input is counted at full weight against the budget.

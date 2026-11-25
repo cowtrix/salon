@@ -46,7 +46,7 @@ public static class ToolCommands
     {
         if (tool is not (Build or Test) || Command(config, tool) is not { } command)
         {
-            return Refuse($"There is no tool called '{tool}'.");
+            return Refuse($"There is no tool called '{Shown(tool)}'.");
         }
 
         if (select.Count == 0)
@@ -95,6 +95,11 @@ public static class ToolCommands
                 return $"tools.{tool}.command is empty.";
             }
 
+            if ($"{settings.Command}{settings.Selected}".Any(char.IsControl))
+            {
+                return $"tools.{tool} has a control character in a command.";
+            }
+
             if (settings.Selected is { } selected && (tool != Test || Count(selected, SelectionPlaceholder) != 1))
             {
                 return tool == Test
@@ -106,6 +111,12 @@ public static class ToolCommands
             if (settings.Selected is not null && settings.Selected.IndexOfAny(['"', '\'', '`']) >= 0)
             {
                 return "tools.test.selected may not contain a quote character. Salon quotes the selection itself.";
+            }
+
+            // An escape character of the shell's, hard against the placeholder, would undo the quote salon opens with.
+            if (settings.Selected is { } standing && !StandsAlone(standing))
+            {
+                return $"tools.test.selected must have a space before {SelectionPlaceholder}, and a space or nothing after it.";
             }
 
             if (Count(settings.Each, NamePlaceholder) != 1)
@@ -123,6 +134,13 @@ public static class ToolCommands
         }
 
         return null;
+    }
+
+    private static bool StandsAlone(string selected)
+    {
+        var at = selected.IndexOf(SelectionPlaceholder, StringComparison.Ordinal);
+        var end = at + SelectionPlaceholder.Length;
+        return at > 0 && selected[at - 1] == ' ' && (end == selected.Length || selected[end] == ' ');
     }
 
     private static ToolCommand Settings(SalonConfig config, string tool) => tool == Build ? config.Tools.Build : config.Tools.Test;

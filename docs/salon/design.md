@@ -828,6 +828,56 @@ The engine is its own long-running process, and every interface is a client of i
                                                  `-- git worktrees, check commands
 ```
 
+**Decided 2026-11-25: a run is its own process, and the service is a supervisor.** This
+replaces the picture above in one respect: the driver does not live inside `Salon.Host`.
+
+- **One process per run**, which is what `salon run` already is. It holds the driver, the
+  agent's process, the tool endpoint and the run's lock, and writes the run folder.
+- **The service starts, watches and shows runs; it does not drive them.** It starts a run by
+  launching `salon run` detached, and decides a gate by launching `salon decide`. Everything
+  it shows comes from the run folders, as the first UI already does.
+- **So the service can stop and start at any time** without touching running work, and a
+  crash of the service takes no run with it.
+- **A run folder has one driver at a time.** A lock in the folder says which process holds
+  it; a second is refused. A lock whose process has gone is taken over.
+- **Live control of a running step** (stopping it, for one) needs a channel from the service
+  to the run's process. Not designed yet.
+
+Headless use is unchanged: the CLI drives a run directly, with no service present.
+
+### Installing and updating
+
+**Decided 2026-11-25.** Salon is installed per user, in versions that sit side by side, and
+runs in the background as that user.
+
+- **Versions are folders**: `<data>/versions/<version>/`, with a pointer naming the current
+  one. Installing never overwrites a version in use. `<data>` is the user's local application
+  data folder for salon.
+- **A run is pinned to the version that started it** and finishes on it. New runs use the
+  current version. A version is removed once no run uses it and it is not among the last few
+  kept for going back.
+- **A run paused across an update** resumes on the newest installed version that can read
+  its log, and failing that on its own version. The log's schema version says which. Reading
+  older logs is therefore a duty of every release, and of the monitor already.
+- **Updating is: install beside, check, move the pointer, restart the service.** The new
+  service must start and answer before the pointer is kept; if it does not, the old one is
+  started again. Running work is not involved at any point.
+- **For salon's own repository**, promotion stays with the human (section 14): after a run
+  on salon has merged, the human installs that commit. Salon does not install itself.
+- **Not a Windows service.** A system service runs outside the user's session, without the
+  user's git credentials, provider login or path, and cannot show an icon. Salon is an
+  ordinary background process started when the user logs on.
+- **A tray icon is a small companion**, separate from the service and specific to the
+  desktop it runs on. Opening it shows the page; it says what is waiting on the human, tells
+  them when a gate opens, and offers an installed update. It is also what restarts the
+  service on an update, since a process cannot replace itself. This narrows "no desktop
+  shell is planned" below; the page itself stays in the browser.
+- **The service is not started inside a repository**, so it keeps a list of the repositories
+  it watches.
+
+Build order: an installed build and the run lock; runs started and decided from the page;
+then several repositories, the logon start and tray, and the update flow, in any order.
+
 ### Projects
 
 | Project | Kind | Holds |

@@ -48,7 +48,18 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             info.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{executable}'.");
+        Process? started;
+        try
+        {
+            started = Process.Start(info);
+        }
+        catch
+        {
+            Remove(mcpDirectory);
+            throw;
+        }
+
+        using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var stream = new ClaudeStream(request);
         var timedOut = false;
@@ -118,16 +129,27 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
                 process.Kill(entireProcessTree: true);
             }
 
-            if (mcpDirectory is not null)
+            Remove(mcpDirectory);
+        }
+    }
+
+    private static void Remove(string? directory)
+    {
+        for (var tries = 0; directory is not null && tries < 5; tries++)
+        {
+            try
             {
-                try
-                {
-                    Directory.Delete(mcpDirectory, recursive: true);
-                }
-                catch (IOException)
-                {
-                    // A harness that has not let go of the file yet. The token in it dies with the attempt.
-                }
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A harness that has not let go of the file yet. The token in it dies with the attempt.
+                Thread.Sleep(100);
             }
         }
     }

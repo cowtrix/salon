@@ -199,9 +199,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)
     {
-        _append(new ToolCallRefused { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select, Reason = reason });
+        // What was asked for is the caller's to choose, so only a bounded part of it goes in the log.
+        var shown = select
+            .Take(ToolCommands.MostNames + 1)
+            .Select(name => name is null ? "" : name.Length <= ToolCommands.LongestName ? name : name[..ToolCommands.LongestName])
+            .ToList();
+        _append(new ToolCallRefused { StepId = _step.Id, Attempt = _attempt, Tool = Short(tool), Select = shown, Reason = reason });
         return new ToolCallResult($"Refused: {reason}", null, Refused: true);
     }
+
+    private static string Short(string tool) => tool.Length <= ToolCommands.LongestName ? tool : tool[..ToolCommands.LongestName];
 
     private ToolCallResult NotCarriedOut() => new(
         _closed || _closing.IsCancellationRequested ? "Refused: this attempt has ended." : "Refused: the call was abandoned before its turn came.",

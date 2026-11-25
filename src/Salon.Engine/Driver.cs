@@ -410,34 +410,35 @@ public sealed class Driver
                 Append,
                 () => Check(DriverPoint.DuringToolCall, action));
             var capabilities = driver._provider.Capabilities;
-            var endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
-                ? driver._toolServer?.Register(tools)
-                : null;
-            IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
-            var request = new StepRequest
-            {
-                RunId = runId,
-                Tools = offered.Count > 0 ? tools : null,
-                ToolEndpoint = endpoint,
-                ToolTimeout = toolTimeout,
-                StepId = step.Id,
-                Attempt = action.Attempt,
-                Role = step.Role,
-                Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config)),
-                Model = model,
-                Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
-                WorkingDirectory = worktree.Path,
-                ScratchDirectory = scratch,
-                CompressAt = config.CompressAt,
-                Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
-                WriteScope = step.WriteScope,
-                Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
-            };
-
+            ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
             var succeeded = false;
             try
             {
+                endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
+                    ? driver._toolServer?.Register(tools)
+                    : null;
+                IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
+                var request = new StepRequest
+                {
+                    RunId = runId,
+                    Tools = offered.Count > 0 ? tools : null,
+                    ToolEndpoint = endpoint,
+                    ToolTimeout = toolTimeout,
+                    StepId = step.Id,
+                    Attempt = action.Attempt,
+                    Role = step.Role,
+                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config)),
+                    Model = model,
+                    Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
+                    WorkingDirectory = worktree.Path,
+                    ScratchDirectory = scratch,
+                    CompressAt = config.CompressAt,
+                    Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
+                    WriteScope = step.WriteScope,
+                    Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
+                };
+
                 await foreach (var e in driver._provider.RunStepAsync(request, cancellationToken))
                 {
                     switch (e)

@@ -75,6 +75,24 @@ public sealed class ProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task The_token_file_is_removed_when_the_harness_cannot_be_started()
+    {
+        var before = Directory.GetDirectories(Path.GetTempPath(), "salon-mcp-*").ToHashSet();
+        var request = Author("author") with { Tools = new NoTools(), ToolEndpoint = new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), "token-123") };
+
+        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await foreach (var _ in new ClaudeCodeProvider(Path.Combine(_root, "no-such-claude")).RunStepAsync(request, CancellationToken.None))
+            {
+            }
+        });
+
+        Assert.DoesNotContain(
+            Directory.GetDirectories(Path.GetTempPath(), "salon-mcp-*").Except(before),
+            d => File.Exists(Path.Combine(d, "mcp.json")) && File.ReadAllText(Path.Combine(d, "mcp.json")).Contains("token-123"));
+    }
+
+    [Fact]
     public async Task A_step_without_an_endpoint_gets_no_tool_server_and_no_timeout_setting()
     {
         await RunAsync(Author("author") with { Tools = new NoTools() });

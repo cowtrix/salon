@@ -2,5 +2,12 @@
   "schemaVersion": 1,
   "models": { "cheap": "claude-haiku-5-5", "strong": "claude-sonnet-5-5", "verifier": "claude-opus-5-5" },
   "checks": { "build": "dotnet build", "test": "dotnet test" },
+  "tools": {
+    "test": {
+      "selected": "dotnet test --filter {selection}",
+      "each": "FullyQualifiedName~{name}",
+      "join": "|"
+    }
+  },
   "budget": 0
 }
