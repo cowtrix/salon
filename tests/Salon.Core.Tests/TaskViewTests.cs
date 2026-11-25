@@ -20,7 +20,7 @@ public class TaskViewTests
     };
 
     /// <summary>implement, a failed check, back to implement, a passed check, review, and the gate opened.</summary>
-    private static readonly TaskEvent[] ToTheGate =
+    internal static readonly TaskEvent[] ToTheGate =
     [
         Started,
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
@@ -86,6 +86,9 @@ public class TaskViewTests
 
     private static TaskEvent[] Stamped(string name) =>
         [.. Logs[name].Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })];
+
+    internal static TaskView ViewOf(params TaskEvent[] events) =>
+        TaskView.Build("r", Workflow, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })]);
 
     internal static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name));
 

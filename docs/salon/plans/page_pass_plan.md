@@ -2,8 +2,10 @@
 
 Status: built 2026-11-25 outside the process; this plan was written afterwards so that the
 work can be checked. Checked once by Opus against commit e4c3e98: 30 steps verified and
-ticked; B3, C6, C7, F2, F4, G2, G4 and G7 partial and G1 not verified. Those nine have had
-fixes or tests since and wait for a second look.
+ticked; B3, C6, C7, F2, F4, G2, G4 and G7 partial and G1 not verified. Looked at again by
+Sonnet against commit b5b8572 after fixes: B3, F2, F4, G1, G2 and G7 verified, C6 verified by
+reading the stylesheet, since no test drives a browser. C7 and G4 were partial again and
+have had a fix and a test since; they are not ticked.
 
 What the check found, beyond missing tests: the task page's header had lost its styling
 (the stylesheet still named it for a run); the rename had turned the verb "run" into "task"
@@ -47,7 +49,7 @@ then replaced within the same day.
   upper case, on a colour that is the same for the same key every time.
 - [x] B2. A repository with `docs/salon/icon.svg`, `.png`, `.jpg` or `.webp` shows it,
   taking the first of those in that order.
-- [ ] B3. An icon larger than 256 KB or empty is passed over for the next kind, and with
+- [x] B3. An icon larger than 256 KB or empty is passed over for the next kind, and with
   none left the letter is shown.
 - [x] B4. An icon that is changed or added is picked up without a restart.
 - [x] B5. The page reaches no file for an icon: it is given a data address by the feed, and
@@ -68,7 +70,7 @@ then replaced within the same day.
   Back returns through the folders visited and is disabled when there are none; a path
   typed in the bar and entered is gone to.
 - [x] C5. A folder that cannot be listed shows why as text, and the last listing stays.
-- [ ] C6. The list of folders scrolls inside a box of fixed height.
+- [x] C6. The list of folders scrolls inside a box of fixed height.
 - [ ] C7. Cancel, Esc and a click outside close it and choose nothing.
 - [x] C8. While a listing or a choice is under way, nothing more is asked or sent.
 - [x] C9. Folder names and reasons are shown as text, never as markup.
@@ -101,18 +103,18 @@ then replaced within the same day.
 - [x] F1. The front page lists all tasks in one list: state, the first line of the
   description (the id when there is none), the repository when there is more than one, and
   the day of the last event. What waits on the human is above it.
-- [ ] F2. `/r/<key>` shows that repository's tasks the same way, with its path behind the
+- [x] F2. `/r/<key>` shows that repository's tasks the same way, with its path behind the
   menu. A missing repository says so. An unknown key is answered 404 with the page's
   not-found page; reached from inside the page, it says the repository is not found.
 - [x] F3. With no repository listed the front page says so and offers to add one; with
   repositories and no tasks it says there are none.
-- [ ] F4. The task page's facts are under Details, and it links back to its repository.
+- [x] F4. The task page's facts are under Details, and it links back to its repository.
 
 ### G. Run became task
 
-- [ ] G1. No identifier, message, address, command or file name in `src/` uses "run" for
+- [x] G1. No identifier, message, address, command or file name in `src/` uses "run" for
   the thing now called a task. "Run" as a verb is unchanged.
-- [ ] G2. The command is `salon task <workflow>`, with `--description`,
+- [x] G2. The command is `salon task <workflow>`, with `--description`,
   `--description-file` and `--task-id`. `salon run` is not a command.
 - [x] G3. A task's page is `/r/<key>/tasks/<task id>`.
 - [ ] G4. Tasks are kept under `docs/salon/tasks/<id>/`, with `task.json`, `task.lock` and
@@ -122,7 +124,7 @@ then replaced within the same day.
   `summary.md` and `outcome.md`, under the new folder name.
 - [x] G6. This repository's task folders are under `docs/salon/tasks/`, and the three with
   logs are read by this build: each is shown with its description and state.
-- [ ] G7. `CLAUDE.md`, `design.md` and the open plans use the new words and names.
+- [x] G7. `CLAUDE.md`, `design.md` and the open plans use the new words and names.
   Finished plans and earlier summaries are left as they were.
 
 ### H. Close
@@ -139,6 +141,10 @@ then replaced within the same day.
   confirmed, not the one confirmed.
 
 ## Known limits
+
+- Esc is heard only while the focus is inside a dialog. While a listing or a start is under
+  way the pressed button is disabled and a browser may drop the focus, so Esc does nothing
+  until it ends; Cancel always works. Nobody has tried this in a browser.
 
 - The sidebar's collapsed state is lost on a reload.
 - A folder with thousands of subfolders is listed whole.

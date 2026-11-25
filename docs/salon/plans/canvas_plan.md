@@ -4,7 +4,11 @@ Status: approved to proceed, 2026-11-25 (human: "Generally sounds good, we can p
 Let's be sure to commit as we go."). All nine questions are answered. Read cold once (Opus,
 16 findings: buildable with changes) and revised from it; the revision, and the skin layer
 added after it, have not been read cold.
-Section A is under way (A1 written, A3 with a helper); nothing is verified.
+Section A: the page-pass plan it points to has 37 of 39 steps verified over two rounds
+(Opus, then Sonnet); A5 is ticked on the first verifier's own run of the quick tests; the
+rest of A waits on one more look. B1 is verified by Sonnet. B2 was partial (a log that
+cannot be read shown as a stalled task; a task decided and not yet finished not live; four
+link states untested) and is fixed and tested, not yet looked at again.
 
 ## Goal
 
@@ -177,7 +181,8 @@ and nothing about where to draw it.
   and carries the sign for it; a conversation with the human is in the column, not a line
   on the plane.
 - **Id.** `<repository key>/<task id>/<step id>/<attempt>` as far down as the thing goes,
-  and `<repository key>/desk`, `<repository key>/board/<name>`. Unique on the machine and
+  and `<repository key>/@desk`, `<repository key>/@board/<name>`; no task id may begin
+  with `@`. Unique on the machine and
   stable for the life of the thing, so a selection survives every refresh.
 - **Address.** The one agreed way to refer to a thing (`design.md` section 15, as the human
   restated it on 2026-11-25). Set only for kinds that have one: a task and a Desk have a
@@ -409,7 +414,7 @@ agent reading code.
   folder picker, the two dialogs, the lists and the repository page.
 - [ ] A4. The task page's tests pass against the present page. Tests of things that are
   gone are deleted, each with its reason recorded.
-- [ ] A5. `dotnet test --filter "Speed!=slow"` passes in every project.
+- [x] A5. `dotnet test --filter "Speed!=slow"` passes in every project.
 - [ ] A6. `dotnet test tests/Salon.Host.Tests --filter "Speed=slow"` passes; it covers the
   installer, the launcher and the hand-over, which the rename touched.
 - [ ] A7. No process is left after the tests.
@@ -420,7 +425,7 @@ agent reading code.
 
 ### B. The world model and the made-up world
 
-- [ ] B1. `WorldView` in `Salon.Core`: nodes with the fields and kinds above, links with
+- [x] B1. `WorldView` in `Salon.Core`: nodes with the fields and kinds above, links with
   the kinds above, ids in the stated form; no I/O.
 - [ ] B2. The mapping from repositories and `TaskView`s to nodes and links, pure and
   tested: a node per step by kind, attempts beneath an agent, *hands over to*, *reviews*

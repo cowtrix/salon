@@ -78,6 +78,9 @@ public sealed record WorldNode
 
     public DateTimeOffset? ChangedAt { get; init; }
 
+    /// <summary>What is wrong with what salon holds about the thing, such as a log that cannot be read.</summary>
+    public string? Problem { get; init; }
+
     /// <summary>For a task and its parts: where the task feed has them.</summary>
     public string? Repository { get; init; }
 
@@ -103,7 +106,12 @@ public sealed class WorldView
     {
         Nodes = [.. nodes];
         Links = [.. links];
-        _byId = Nodes.ToDictionary(n => n.Id);
+        _byId = [];
+        foreach (var node in Nodes)
+        {
+            _byId.TryAdd(node.Id, node);
+        }
+
         _byParent = Nodes.ToLookup(n => n.Parent);
     }
 
@@ -121,6 +129,11 @@ public sealed class WorldView
     public static string TaskNodeId(string repository, string taskId) => $"{repository}/{taskId}";
 
     public static string StepNodeId(string repository, string taskId, string stepId) => $"{repository}/{taskId}/{stepId}";
+
+    /// <summary>No task id may begin with '@', so a Desk or a board cannot share an id with a task.</summary>
+    public static string DeskNodeId(string repository) => $"{repository}/@desk";
+
+    public static string BoardNodeId(string repository, string name) => $"{repository}/@board/{name}";
 
     /// <summary>
     /// The world as far as tasks give it: a node for each repository, task, step and attempt, and the links a
@@ -156,13 +169,16 @@ public sealed class WorldView
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         var waits = task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
+
+        // A log that could not be read at all leaves a view with nothing in it, which is not a task under way.
+        var unread = task.Problem is not null && task.Steps.Count == 0;
         nodes.Add(new WorldNode
         {
             Id = id,
             Kind = NodeKind.Task,
             Address = task.TaskId,
             Label = FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId,
-            State = task.Outcome switch
+            State = unread ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,
                 TaskOutcome.AwaitingGate => NodeState.AwaitingHuman,
@@ -173,8 +189,9 @@ public sealed class WorldView
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
             Parent = task.Repository,
             WaitsOnHuman = waits,
-            Stalled = task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
-            Live = waits || task is { Outcome: TaskOutcome.Running, Finished: false },
+            Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
+            Live = !unread && (waits || !task.Finished),
+            Problem = task.Problem,
             ChangedAt = task.LastEventAt,
             Repository = task.Repository,
             TaskId = task.TaskId,

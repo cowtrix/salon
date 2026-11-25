@@ -202,6 +202,11 @@
         {
             _busy = false;
         }
+
+        if (_message is not null)
+        {
+            await KeepFocusAsync();
+        }
     }
 
     private async Task<string?> RecallAsync()

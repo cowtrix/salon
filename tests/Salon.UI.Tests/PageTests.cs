@@ -179,10 +179,10 @@ public class TaskPageTests : BunitContext
     [Fact]
     public void An_unknown_task_says_so_and_links_back()
     {
-        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "no-such-run"));
+        var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "no-such-task"));
 
         Assert.Equal("Task not found", page.Find("h1").TextContent);
-        Assert.Contains("no-such-run", page.Find("code").TextContent);
+        Assert.Contains("no-such-task", page.Find("code").TextContent);
         Assert.Equal("", page.Find("p a").GetAttribute("href"));
         Assert.Empty(page.FindAll("svg"));
     }

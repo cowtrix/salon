@@ -287,7 +287,7 @@ public class TaskArchiveTests
         Assert.Equal(first, grown);
         Assert.NotEqual(first, replaced);
         Assert.Equal("", archive.Identity("task"));
-        Assert.Equal("", archive.Identity("no-such-run"));
+        Assert.Equal("", archive.Identity("no-such-task"));
     }
 
     [Fact]

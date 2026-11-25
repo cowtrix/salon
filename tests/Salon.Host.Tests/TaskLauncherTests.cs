@@ -251,7 +251,7 @@ public class TaskLauncherTests
     }
 
     [Theory]
-    [InlineData("no-such-run", "Task 'no-such-run' was not found.")]
+    [InlineData("no-such-task", "Task 'no-such-task' was not found.")]
     [InlineData("../elsewhere", "'../elsewhere' is not a task id.")]
     [InlineData("--detached", "'--detached' is not a task id.")]
     public async Task A_decision_on_a_task_that_is_not_one_gives_its_reason(string taskId, string message)

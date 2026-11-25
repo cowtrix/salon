@@ -131,6 +131,81 @@ public class WorldViewTests
     }
 
     [Fact]
+    public void While_a_step_is_under_way_the_hand_over_to_it_and_its_review_are_live()
+    {
+        var reviewing = World(TaskViewTests.ViewOf(TaskViewTests.ToTheGate[..20]) with { Repository = "demo" });
+
+        Assert.Equal(NodeState.Running, reviewing.Find("demo/r/review")!.State);
+        Assert.Equal(LinkState.Live, Link(reviewing, LinkKind.HandsOverTo, "check", "review").State);
+        Assert.Equal(LinkState.Live, Link(reviewing, LinkKind.Reviews, "review", "implement").State);
+        Assert.Equal(LinkState.Waiting, Link(reviewing, LinkKind.HandsOverTo, "review", "approve").State);
+    }
+
+    [Fact]
+    public void A_review_that_fails_is_refused_and_the_hand_over_to_it_is_done()
+    {
+        var failed = World(TaskViewTests.ViewOf(
+            [.. TaskViewTests.ToTheGate[..20], new StepFinished { StepId = "review", Attempt = 1, Succeeded = false, Result = "no" }]) with { Repository = "demo" });
+
+        Assert.Equal(NodeState.Failed, failed.Find("demo/r/review")!.State);
+        Assert.Equal(LinkState.Refused, Link(failed, LinkKind.Reviews, "review", "implement").State);
+        Assert.Equal(LinkState.Done, Link(failed, LinkKind.HandsOverTo, "check", "review").State);
+    }
+
+    [Fact]
+    public void A_task_decided_and_not_yet_finished_is_still_live()
+    {
+        var decided = World(TaskViewTests.ViewOf(
+            [.. TaskViewTests.ToTheGate, new GateDecided { StepId = "approve", Approved = false, By = "sean", Reason = "no" }]) with { Repository = "demo" });
+
+        var task = decided.Find("demo/r")!;
+        Assert.Equal((NodeState.Failed, true, false, false), (task.State, task.Live, task.WaitsOnHuman, task.Stalled));
+    }
+
+    [Fact]
+    public void A_task_whose_log_cannot_be_read_at_all_is_neither_live_nor_stalled_and_says_what_is_wrong()
+    {
+        var world = World(new TaskView { TaskId = "r", Repository = "demo", Problem = "line 1 cannot be read" });
+
+        var task = world.Find("demo/r")!;
+        Assert.Equal((NodeState.Failed, false, false, "line 1 cannot be read"), (task.State, task.Live, task.Stalled, task.Problem));
+        Assert.Empty(world.Children("demo/r"));
+    }
+
+    [Fact]
+    public void A_task_read_only_part_way_keeps_its_state_and_says_what_is_wrong()
+    {
+        var task = World(In("demo", "mid-step") with { Problem = "line 9 cannot be read" }).Find("demo/r")!;
+
+        Assert.Equal((NodeState.Running, true, true, "line 9 cannot be read"), (task.State, task.Live, task.Stalled, task.Problem));
+    }
+
+    [Fact]
+    public void A_desk_or_a_board_cannot_share_an_id_with_a_task_and_a_node_given_twice_is_kept_once()
+    {
+        Assert.Equal("demo/@desk", WorldView.DeskNodeId("demo"));
+        Assert.Equal("demo/@board/notes", WorldView.BoardNodeId("demo", "notes"));
+        Assert.False(Validator.IsValidTaskId("@desk"));
+
+        var world = World(In("demo", "approved"), In("demo", "mid-step"));
+
+        Assert.Equal(NodeState.Passed, world.Find("demo/r")!.State);
+    }
+
+    [Fact]
+    public void The_start_and_the_end_of_a_task_are_written_under_the_names_a_log_is_read_by()
+    {
+        var started = SalonJson.SerializeEvent(new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c", TaskBranch = "salon/r", Description = "do it" });
+        var finished = SalonJson.SerializeEvent(new TaskFinished { Outcome = TaskOutcome.Approved });
+
+        Assert.Contains("\"type\":\"taskStarted\"", started);
+        Assert.Contains("\"taskId\":\"r\"", started);
+        Assert.Contains("\"taskBranch\":\"salon/r\"", started);
+        Assert.Contains("\"description\":\"do it\"", started);
+        Assert.Contains("\"type\":\"taskFinished\"", finished);
+    }
+
+    [Fact]
     public void Work_sent_back_is_a_link_with_how_many_times_of_how_many_and_none_before_it_happens()
     {
         Assert.DoesNotContain(World(In("demo", "mid-step")).Links, l => l.Kind == LinkKind.SendsBack);

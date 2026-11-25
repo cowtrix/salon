@@ -199,7 +199,7 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task An_unknown_task_and_an_unknown_address_say_not_found()
     {
-        using var unknown = await _http.GetAsync($"{Tasks}/no-such-run");
+        using var unknown = await _http.GetAsync($"{Tasks}/no-such-task");
         var task = await unknown.Content.ReadAsStringAsync();
         using var address = await _http.GetAsync("/no/such/page");
         using var traversal = await _http.GetAsync($"{Tasks}/..%2F..%2Fsalon.json");
