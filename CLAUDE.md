@@ -27,6 +27,7 @@ dotnet test                  engine tests create throwaway git repositories unde
 dotnet test --filter "Speed!=slow"    leaves out the tests that publish a build, about a minute each
 dotnet run --project src/Salon.Cli -- validate direct
 dotnet run --project src/Salon.Cli -- serve    a server from the source tree; needs SALON_HOME, see "The server"
+dotnet run --project src/Salon.Cli -- serve --mock <scene>    a made-up world on the page, see "The page"
 ```
 
 A running `salon serve` from the source tree holds the build output open: stop it before building.
@@ -50,6 +51,29 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
+
+## The page
+
+```
+/                          leads to the skin last opened in this browser, the plane at first
+/plane                     salon as a plane: repositories as regions, tasks and agents as marks
+/list                      the same world as nested lists
+/r/<key>                   one repository's list
+/r/<key>/tasks/<task-id>   one task at full width
+?at=<node id>              on /plane, /list and /r/<key>: what is selected
+```
+
+- The page is in three layers. **State** is `WorldView` (`Salon.Core`), mapped from tasks.
+  **Interaction** is `WorldSession` and `Salon.UI/World/`: selection, focus, keys, the
+  address and the right-hand column, the same under every skin. A **skin** draws the world
+  and reports what the person did: `Salon.UI/Plane/` and `World/Outline.razor`. Nothing
+  outside `Plane/` may know where anything is drawn; a test scans for it.
+- A new skin is a component given the world and the session, a page of its own, and one
+  entry in `Skins.cs`.
+- **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
+  port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
+  `quiet-task`, `review-loop`, `swarm`, `three-repositories`, `concept`, `sixty-finished`,
+  `thirty-live`, `fifty-live`. Scenes with a Desk or a board show proposals, and say so.
 
 ## Installing
 

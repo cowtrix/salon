@@ -153,6 +153,29 @@ Form options:
 Proposal: local web UI first, desktop shell later if wanted. The engine exposes the event
 stream over a local socket; the UI is one client of it, the CLI another.
 
+Changed 2026-11-25 and 26, in `plans/canvas_plan.md`: **the page shows salon as a world, and
+the task graph is one part of it.** The human: "an infinite scrollable canvas with a graph
+network drawn representing the state of salon", "core to the value of the project".
+
+- The page is in three layers. *State*: `WorldView`, nodes (repository, Desk, task, agent,
+  attempt, gate, check, board) and links (hands over to, reviews, sends back, talks to,
+  spawned), mapped from tasks by one pure function. *Interaction*: one model of selection,
+  focus, keys and what is opened out, with the page's addresses and a right-hand column
+  that follows the selection. *Skin*: a way of drawing the state. Only a skin knows where
+  anything is.
+- Two skins exist. The plane: repositories as regions, a Desk at each centre, live tasks in
+  kept slots on rings, finished ones in a band, state told by colour, icon and a progress
+  ring, three zoom bands. The outline: the same world as nested lists. `/` leads to the one
+  last opened. A third, such as a building in cross-section with a floor per task, is a new
+  component and one entry in a list.
+- The inbox is no longer a list of its own: what waits on the human is a sign on a mark, a
+  count on a repository, and the first group under each repository in the outline.
+- Conversation is in the column. The constraint above holds and is how it is seen: a node
+  says whether it may be talked to, and a message box is drawn only for one that may.
+  Nothing real may be talked to yet. When a repository's Desk can be (section 16), a
+  message to it will carry the power to start work in that repository, which a message to
+  a task's agent does not.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each
@@ -889,6 +912,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Host` | ASP.NET Core | HTTP API, SignalR hub for the event stream, MCP endpoint, serves the web UI |
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
+| `Salon.Mock` | Library, no I/O | Named made-up worlds for building the page; referenced by the CLI and tests, never by the host |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
 Notes on the engine:
@@ -966,6 +990,22 @@ which is what "Installing and updating" above already said of the service.
 - The page is no longer read-only: it starts tasks, decides gates and changes the list.
 - A repository whose folder has gone stays listed and is shown as missing.
 - `salon task`, `decide` and `resume` in a terminal are unchanged and need no server.
+
+Changed 2026-11-25 and 26, in `plans/canvas_plan.md`: **two feeds, one source, and a made-up
+world.**
+
+- `ITaskFeed` stays as the seam for tasks. `IWorldFeed` is added beside it for the picture
+  of the whole: a `WorldView` and the detail of things that are no part of a task (a Desk,
+  a board, a conversation). The real `IWorldFeed` is the mapping of `WorldView.Of` over
+  what `FolderTaskFeed` already holds; it reads nothing itself.
+- `Salon.Mock` is a pure project of named scenes, whose tasks are lists of events folded by
+  `TaskView` as real ones are, and which play from a caller's clock. `salon serve --mock
+  <scene>` hands the host a scene in place of the real feeds, commands and folders. The
+  host does not reference the mock. It serves on port 5141, from a source-tree build only.
+- The mock runs ahead of the engine: Desks, boards, swarms, conversation and shortcodes are
+  shown in scenes before they exist. Those scenes say on the page that they show a proposal.
+- `Salon.UI` and `Salon.Mock` pass the scan that holds `Salon.Core` to no file, process,
+  network, clock, timer or chance.
 
 Checked while scaffolding: a console program can host the Blazor server from build output
 if it calls `UseStaticWebAssets()` and names the host assembly as the application; .NET 10
@@ -1296,8 +1336,17 @@ closest prior art **[research]**, are the same idea in a narrower form.
 
 ### Proposed shape
 
-**Only address what lacks a good address already.** Files have paths, symbols have names,
-tasks have task ids. Those stay as they are.
+**An address is the one agreed way to refer to a thing.** Restated by the human, 2026-11-25:
+"This is for general concept addressability in a recognizable and uniform shortcode. There
+might be a good name for a concept - but the issue is there might be *several* good names
+for a concept, and uniformity of definition is important for agentic collaborative
+processes." So the test is not whether a thing lacks a name, as this section first said,
+but whether agents and the human need one name for it that cannot be mistaken. A task has
+one, `TK`, beside its dated id. A part of a task is addressed beneath its task
+(`SAL-TK-0042/implement`, `SAL-TK-0042/implement/2`). Files and symbols keep their paths
+and names, which are already single. The page shows a node's address wherever it shows the
+node (`plans/canvas_plan.md`); the engine does not mint shortcodes yet, so a real task's
+address is its id.
 
 | Kind | Code | What it is |
 |---|---|---|
@@ -1442,6 +1491,28 @@ where judgement is needed. The same shape would fit:
 - the project board's upkeep (section 9)
 
 Proposed: build the concept Desk first, and only then decide whether to recast the others.
+
+### The Desk as a repository's agent
+
+Proposal, raised by the human 2026-11-25 while planning the page (`plans/canvas_plan.md`,
+question 8): "We want long-running singleton orchestration agents for each repo, and
+thinking about it, the Desk is sort of a repo-centric concept. But we don't want the
+orchestrator to be the middle-man between user and specific task QA, plan refinement, etc -
+this just pollutes that context window."
+
+- Each repository has one Desk: a long-running orchestration agent, the only one of its
+  kind there. The human talks to it about the repository: what is going on, what to do
+  next, starting work.
+- The human talks straight to a task's own user-facing agent about that task. Those
+  exchanges do not pass through the Desk and are not in its context.
+- An isolated agent still cannot be talked to (section 3).
+- The page already draws this in made-up scenes: a Desk at the centre of a repository's
+  region, with a conversation in the column.
+
+The registrar described above and its clerk are left as they are. **Open:** how the two
+relate. The registrar is code and its clerk has a fresh context outside the requester's
+lineage; a long-running agent the human talks to is neither. Either the Desk is that agent
+and uses the registrar, or "Desk" is the wrong name for one of them.
 
 ### Open points
 
