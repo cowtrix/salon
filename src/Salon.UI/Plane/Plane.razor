@@ -24,7 +24,7 @@
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
-                        <circle class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
+                        <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
                         <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@Format.Cut(region.Repository, 16)" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {

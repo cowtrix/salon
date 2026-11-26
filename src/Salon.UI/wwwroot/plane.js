@@ -206,6 +206,11 @@ export function start(element, page, options) {
         if (state.frame) {
             halt();
             report();
+        } else if (state.byWheel) {
+            // A turn of the wheel not yet reported is reported before the press, so that it is not taken
+            // for a zoom away from whatever the press selects.
+            clearTimeout(state.settle);
+            report();
         }
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };
         state.dragged = false;

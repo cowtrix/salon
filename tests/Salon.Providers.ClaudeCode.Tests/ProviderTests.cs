@@ -46,7 +46,7 @@ public sealed class ProviderTests : IDisposable
 
     private sealed class NoTools : IStepTools
     {
-        public IReadOnlyList<string> Names => ["build", "test"];
+        public IReadOnlyList<string> Names { get; init; } = ["build", "test"];
 
         public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken) =>
             Task.FromResult(new ToolCallResult("", 0));
@@ -72,6 +72,31 @@ public sealed class ProviderTests : IDisposable
         Assert.False(File.Exists(configPath));
         Assert.False(Directory.Exists(Path.GetDirectoryName(configPath)));
         Assert.False(Path.GetFullPath(configPath).StartsWith(Path.GetFullPath(_root), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("build,test,name_task", "mcp__salon__build,mcp__salon__test,mcp__salon__name_task")]
+    [InlineData("name_task", "mcp__salon__name_task")]
+    [InlineData("build,test", "mcp__salon__build,mcp__salon__test")]
+    public async Task The_naming_tool_is_allowed_exactly_when_the_step_has_it(string names, string allowed)
+    {
+        var endpoint = new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), "token-123");
+        var request = Author("author") with { Tools = new NoTools { Names = names.Split(',') }, ToolEndpoint = endpoint };
+
+        await RunAsync(request);
+
+        var arguments = File.ReadAllLines(Path.Combine(Scratch, "stub.args")).ToList();
+        Assert.Equal(allowed, arguments[arguments.IndexOf("--allowedTools") + 1]);
+    }
+
+    [Fact]
+    public void A_call_to_the_naming_tool_is_not_reported_as_a_tool_call()
+    {
+        var stream = new ClaudeStream(Author("author"));
+
+        var own = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__name_task","input":{"name":"A","icon":"x"}}]}}""");
+
+        Assert.Empty(own);
     }
 
     [Fact]

@@ -93,22 +93,22 @@ public sealed class WorldSession
         World = world;
         if (Selected is { } selected && world.Find(selected) is null && world.FindLink(selected) is null)
         {
-            var left = before.FindLink(selected)?.From ?? selected;
-            while (left is not null && world.Find(left) is null)
+            Selected = Surviving(before.FindLink(selected)?.From ?? selected);
+        }
+
+        Focus = Focus is { } focus ? Surviving(focus) : null;
+
+        // No walk outward is longer than the world it is in, whatever the world says sits inside what.
+        string? Surviving(string? id)
+        {
+            for (var steps = 0; id is not null && world.Find(id) is null; steps++)
             {
-                left = before.Find(left)?.Parent;
+                id = steps < before.Nodes.Count ? before.Find(id)?.Parent : null;
             }
 
-            Selected = left;
+            return id;
         }
 
-        var focus = Focus;
-        while (focus is not null && world.Find(focus) is null)
-        {
-            focus = before.Find(focus)?.Parent;
-        }
-
-        Focus = focus;
         _opened.RemoveWhere(id => world.Find(id) is null);
         if (Repository is null || world.Find(Repository) is null)
         {

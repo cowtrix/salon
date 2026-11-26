@@ -410,7 +410,7 @@ public class PlaneLabelTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_task_shows_its_state_glyph_inside_and_no_label_inside()
+    public async Task A_task_shows_its_icon_or_else_its_state_glyph_inside_and_no_label_inside()
     {
         var cut = await Drawn("three-repositories");
 
@@ -419,9 +419,21 @@ public class PlaneLabelTests : PlaneContext
         Assert.NotEmpty(tasks);
         Assert.All(tasks, t =>
         {
-            var glyph = t.QuerySelector(":scope > path.glyph.state")!;
-            Assert.Equal(PlaneIcons.Sign(World.World.Find(NodeId(t))!.State).Path, glyph.GetAttribute("d"));
-            Assert.All(t.QuerySelectorAll(":scope > text"), x => Assert.Equal("label", x.ClassName));
+            var node = World.World.Find(NodeId(t))!;
+            var glyph = t.QuerySelector(":scope > path.glyph.state");
+            var icon = t.QuerySelector(":scope > text.icon");
+            if (node.Icon is null)
+            {
+                Assert.Equal(PlaneIcons.Sign(node.State).Path, glyph!.GetAttribute("d"));
+                Assert.Null(icon);
+            }
+            else
+            {
+                Assert.Null(glyph);
+                Assert.Equal(node.Icon, icon!.TextContent);
+            }
+
+            Assert.All(t.QuerySelectorAll(":scope > text"), x => Assert.Contains(x.ClassName, new[] { "label", "icon" }));
         });
     }
 

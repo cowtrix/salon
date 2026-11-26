@@ -58,16 +58,23 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         return true;
     }
 
-    public void Begin() => Add(new TaskStarted
+    public void Begin()
     {
-        TaskId = taskId,
-        WorkflowId = workflow.Id,
-        BaseCommit = Commit(0),
-        TaskBranch = $"salon/{taskId}",
-        Description = description,
-        Models = Models,
-        Budget = budget,
-    });
+        Add(new TaskStarted
+        {
+            TaskId = taskId,
+            WorkflowId = workflow.Id,
+            BaseCommit = Commit(0),
+            TaskBranch = $"salon/{taskId}",
+            Description = description,
+            Models = Models,
+            Budget = budget,
+        });
+        if (Scenes.Named.TryGetValue(description, out var named))
+        {
+            Add(new TaskNamed { Name = named.Name, Icon = named.Icon });
+        }
+    }
 
     public void Start(Step step)
     {

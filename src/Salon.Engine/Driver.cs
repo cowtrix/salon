@@ -449,12 +449,16 @@ public sealed class Driver
                 .ToList();
 
             var toolTimeout = driver.ToolTimeout ?? TimeSpan.FromMinutes(config.ToolTimeoutMinutes);
+
+            // The first agent of a task names it, on its first attempt.
+            var naming = action.Attempt == 1 && State.Name is null && workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == step.Id;
             await using var tools = new StepTools(
                 config, step, action.Attempt, worktree,
                 toolTimeout,
                 paths => OutsideScope(step, _protectedPaths, paths),
                 Append,
-                () => Check(DriverPoint.DuringToolCall, action));
+                () => Check(DriverPoint.DuringToolCall, action),
+                naming);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

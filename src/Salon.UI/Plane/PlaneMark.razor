@@ -28,6 +28,10 @@
     {
         <path class="glyph" d="@glyph" transform="scale(@PlaneIcons.N(r / 20))" />
     }
+    else if (Node.Icon is { Length: > 0 } icon)
+    {
+        <PlaneText Class="icon" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@icon" />
+    }
     else
     {
         <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />

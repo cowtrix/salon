@@ -22,7 +22,7 @@ public static class PromptBuilder
     public const string DiffFileName = "change.diff";
 
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
-    /// <param name="tools">The tools of salon's that the step can call. Null says nothing about tools.</param>
+    /// <param name="tools">The tools of salon's that the step can call, the one that names the task among them when this step is to name it. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
     public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false)
     {
@@ -79,7 +79,15 @@ public static class PromptBuilder
 
         if (tools is not null)
         {
-            Tools(sb, tools, selectTests);
+            if (tools.Contains(TaskNames.Tool))
+            {
+                sb.Append("\n## Naming the task\n\n");
+                sb.Append($"Before anything else, call `{TaskNames.Tool}` once. Give `name` a few plain words that say what the task is, ");
+                sb.Append($"at most {TaskNames.Longest} characters and not a sentence, and give `icon` one emoji that stands for it. ");
+                sb.Append("People find the task among many others by this name and icon.\n");
+            }
+
+            Tools(sb, [.. tools.Where(tool => tool != TaskNames.Tool)], selectTests);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

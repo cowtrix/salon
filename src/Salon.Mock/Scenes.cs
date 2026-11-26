@@ -95,6 +95,23 @@ public static class Scenes
         "Cover the parser with tests", "Show progress while uploading", "Retry a failed webhook", "Drop the unused endpoints",
     ];
 
+    /// <summary>What the agent of a made-up task calls it, by what was asked for.</summary>
+    internal static IReadOnlyDictionary<string, (string Name, string Icon)> Named { get; } = new Dictionary<string, (string, string)>
+    {
+        [Wanted[0]] = ("Start page greeting", "👋"),
+        [Wanted[1]] = ("Importer dates", "📅"),
+        [Wanted[2]] = ("Resumable export", "📤"),
+        [Wanted[3]] = ("Settings form", "🧹"),
+        [Wanted[4]] = ("Faster nightly index", "⚡"),
+        [Wanted[5]] = ("Report totals", "🧮"),
+        [Wanted[6]] = ("Bounded cache", "📦"),
+        [Wanted[7]] = ("Billing rename", "🏷️"),
+        [Wanted[8]] = ("Parser tests", "🧪"),
+        [Wanted[9]] = ("Upload progress", "📶"),
+        [Wanted[10]] = ("Webhook retry", "🔁"),
+        [Wanted[11]] = ("Unused endpoints", "🗑️"),
+    };
+
     public static IReadOnlyList<SceneInfo> All { get; } = [.. Known.Select(k => k.Info)];
 
     /// <summary>Null when there is no scene of that name.</summary>

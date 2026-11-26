@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
+using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 
@@ -115,6 +116,15 @@ internal sealed class StepToolCalls
         [Description("Names of test classes or methods to run, made of letters, digits, '.' and '_'. Leave out to run every test.")] string[]? select = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, "test", select ?? [], cancellationToken);
+
+    [McpServerTool(Name = TaskNames.Tool)]
+    [Description("Names the task you are working on, so that people can find it among many others. Call it once, before anything else.")]
+    public static Task<string> NameTask(
+        IHttpContextAccessor accessor,
+        [Description("A few plain words that say what the task is. At most 40 characters, and not a sentence.")] string name,
+        [Description("One emoji that stands for the task.")] string icon,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);
 
     private static async Task<string> Call(IHttpContextAccessor accessor, string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
     {

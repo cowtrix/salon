@@ -13,7 +13,7 @@
     // Whose conversation is docked under the detail: the thing itself, or for a task its own agent.
     var speaker = Session.SelectedLink is not null ? null : node switch
     {
-        { Kind: NodeKind.Desk } => node,
+        { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo),
         _ => null,
@@ -86,7 +86,7 @@
     {
         <header class="column-head">
             <p class="kind">@WorldSession.KindName(node.Kind)</p>
-            <h2>@node.Label</h2>
+            <h2>@Format.Title(node)</h2>
             @if (node.Kind != NodeKind.Repository)
             {
                 <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node.State)" />
@@ -111,6 +111,11 @@
             case NodeKind.Desk:
                 var held = Session.World.Children(node.Repository).ToList();
                 var waiting = held.Where(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToList();
+                @if (node.Problem is { } wrong)
+                {
+                    <div class="banner failed" role="alert">@wrong</div>
+                }
+
                 <p class="about muted">A Desk is a repository's own agent. Tasks are started through it, it keeps the repository's boards, and it is who to talk to about the repository as a whole.@(node.MayBeTalkedTo ? "" : " Nothing stands behind this one yet, so it cannot be talked to.")</p>
                 @if (World.Desk(node.Id) is { } desk)
                 {

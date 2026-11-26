@@ -141,7 +141,7 @@ public class WorldColumnTests : PlaneContext
         var task = Find(n => n.Kind == NodeKind.Task && n.Id.EndsWith("0856-reviewed", StringComparison.Ordinal) && n.Repository == "demo");
         await Select(cut, task.Id);
 
-        Assert.Equal(("Task", task.Label), (Head(cut), Name(cut)));
+        Assert.Equal(("Task", Format.Title(task)), (Head(cut), Name(cut)));
         Assert.Equal($"r/demo/tasks/{task.TaskId}", Column(cut).QuerySelector("a.full-width")!.GetAttribute("href"));
         Assert.Single(cut.FindComponents<TaskDetail>());
         var speaker = Session.Children(task.Id).First(n => n.MayBeTalkedTo);

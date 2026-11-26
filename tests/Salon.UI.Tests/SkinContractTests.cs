@@ -79,7 +79,7 @@ public abstract class SkinContract : PlaneContext
             Assert.Equal(node.Id, Session.Selected);
             Assert.True(IsSelected(node.Id));
             Assert.All(chosen.Where(n => n.Id != node.Id), other => Assert.False(IsSelected(other.Id)));
-            Assert.Equal((WorldSession.KindName(node.Kind), node.Label), (Head, Name));
+            Assert.Equal((WorldSession.KindName(node.Kind), Format.Title(node)), (Head, Name));
         }
     }
 

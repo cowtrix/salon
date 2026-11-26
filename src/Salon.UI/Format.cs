@@ -9,6 +9,9 @@ internal static class Format
 
     public static string Address(TaskView task) => Address(task.Repository, task.TaskId);
 
+    /// <summary>A node's label with its icon before it, when it has one.</summary>
+    public static string Title(WorldNode node) => node.Icon is { Length: > 0 } icon ? $"{icon} {node.Label}" : node.Label;
+
     /// <summary>The address of a task's page, relative to the site's root.</summary>
     public static string Address(string repository, string taskId) => $"r/{repository}/tasks/{taskId}";
 

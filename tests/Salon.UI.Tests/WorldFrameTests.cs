@@ -120,21 +120,21 @@ public class WorldFrameTests : PlaneContext
         plane.WaitForState(() => plane.FindAll(".mark").Count > 0);
         Assert.Equal(task.Id, Session.Selected);
         Assert.Contains("selected", Marks(plane)[task.Id].ClassList);
-        Assert.Equal(task.Label, plane.Find("aside.column h2").TextContent);
+        Assert.Equal(Format.Title(task), plane.Find("aside.column h2").TextContent);
 
         Session.Clear();
         Navigation.NavigateTo($"/list{at}");
         var list = RenderList();
         Assert.Equal(task.Id, Session.Selected);
         Assert.Contains("selected", list.Find($"[id='row:{task.Id}']").ClassList);
-        Assert.Equal(task.Label, list.Find("aside.column h2").TextContent);
+        Assert.Equal(Format.Title(task), list.Find("aside.column h2").TextContent);
 
         Session.Clear();
         Navigation.NavigateTo($"/r/demo{at}");
         var repository = RenderRepository("demo");
         Assert.Equal(task.Id, Session.Selected);
         Assert.Contains("selected", repository.Find($"[id='row:{task.Id}']").ClassList);
-        Assert.Equal(task.Label, repository.Find("aside.column h2").TextContent);
+        Assert.Equal(Format.Title(task), repository.Find("aside.column h2").TextContent);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public class WorldFrameTests : PlaneContext
         var plane = RenderPage();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Equal(task.Label, plane.Find("aside.column h2").TextContent);
+        Assert.Equal(Format.Title(task), plane.Find("aside.column h2").TextContent);
     }
 
     [Fact]

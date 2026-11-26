@@ -56,6 +56,9 @@ public sealed record WorldNode
 
     public string Label { get; init; } = "";
 
+    /// <summary>For a task: the emoji its agent chose to stand for it. Null until one has.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>What an agent is there to do, or which checks a check runs: what its mark's icon says.</summary>
     public string Role { get; init; } = "";
 
@@ -149,7 +152,8 @@ public sealed class WorldView
     /// <summary>
     /// The world as far as tasks give it: a node for each repository and its Desk, each task, step and attempt,
     /// and the links a workflow implies. Every repository has a Desk, which may not be talked to until something
-    /// stands behind it. A task's address is its id until it has a shortcode.
+    /// stands behind it. A task is labelled by the name its agent gave it, and by the first line of what was
+    /// asked until it has one. A task's address is its id until it has a shortcode.
     /// </summary>
     public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks)
     {
@@ -172,6 +176,8 @@ public sealed class WorldView
                 Id = DeskNodeId(repository.Key),
                 Kind = NodeKind.Desk,
                 Label = "Desk",
+                State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
+                Problem = repository.Missing ? "The repository's folder is missing." : null,
                 Parent = repository.Key,
                 Repository = repository.Key,
             });
@@ -197,7 +203,8 @@ public sealed class WorldView
             Id = id,
             Kind = NodeKind.Task,
             Address = task.TaskId,
-            Label = FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId,
+            Label = task.Name ?? (FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId),
+            Icon = task.Icon,
             State = unread ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,

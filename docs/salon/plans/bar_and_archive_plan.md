@@ -3,8 +3,11 @@
 Status: built 2026-11-26 at commit 7dab2b7; code by the author (Fable), tests by a helper
 (Sonnet) with thirty mutations. Checked once by Opus at 7dab2b7: A1 to A5, B1, B2, C1 to
 C3, C5, D2, D3, D5 and E1 verified; A6, C4, D1 and D4 partial. Sections F and G were added
-after that check and the human's second round of feedback. No step is ticked yet. The plan
-was not read cold before it was built.
+after that check and the human's second round of feedback. Checked again by Opus at
+4358ab6: F1 to F7, G1 and G2 verified, and with them A6, C4, D1 and D4; G3 partial, for a
+missing repository that no longer looked missing on the plane and a column squeezed by a
+Desk that cannot be talked to. Both are mended and G3 waits on a third check, with E3,
+which is the human's. The plan was not read cold before it was built.
 
 ## Goal
 
@@ -84,58 +87,58 @@ The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
 
 ### A. The plane
 
-- [ ] A1. The furthest zoom out shows the whole picture at a third of the window.
-- [ ] A2. Each region is drawn as a circle, and every mark of the repository lies inside it.
-- [ ] A3. The plane carries a key naming each state's sign and each kind's mark, and saying
+- [x] A1. The furthest zoom out shows the whole picture at a third of the window.
+- [x] A2. Each region is drawn as a circle, and every mark of the repository lies inside it.
+- [x] A3. The plane carries a key naming each state's sign and each kind's mark, and saying
   what a small task mark is.
-- [ ] A4. Two links between the same two marks have different paths, starting and ending at
+- [x] A4. Two links between the same two marks have different paths, starting and ending at
   different points.
-- [ ] A5. A press on the plane that is on no mark leaves the selection as it was.
-- [ ] A6. When the view comes to rest zoomed out, with the selected thing fitting it at
+- [x] A5. A press on the plane that is on no mark leaves the selection as it was.
+- [x] A6. When the view comes to rest zoomed out, with the selected thing fitting it at
   least twice over, the selection steps out as the design says, and the script is not
   asked to move the view.
 
 ### B. The column
 
-- [ ] B1. The column shows the way down to the selection, each step selecting it.
-- [ ] B2. A Close control clears the selection, and is not there with nothing selected.
+- [x] B1. The column shows the way down to the selection, each step selecting it.
+- [x] B2. A Close control clears the selection, and is not there with nothing selected.
 
 ### C. The bar
 
-- [ ] C1. `Bar.Parse` tells a command from a message; `Bar.Matching` lists commands for
+- [x] C1. `Bar.Parse` tells a command from a message; `Bar.Matching` lists commands for
   what is typed; `Bar.Find` matches nodes and archived tasks by every word.
-- [ ] C2. `WorldSession.Listener` is the nearest thing that may be talked to, as designed.
-- [ ] C3. The bar is in the header of every page, names the listener, and sends a message
+- [x] C2. `WorldSession.Listener` is the nearest thing that may be talked to, as designed.
+- [x] C3. The bar is in the header of every page, names the listener, and sends a message
   to it; with no listener nothing is sent and it says so.
-- [ ] C4. Each command does what the design says, and an unknown one is refused by name.
-- [ ] C5. A found thing that is picked is gone to; an archived one opens its own page.
+- [x] C4. Each command does what the design says, and an unknown one is refused by name.
+- [x] C5. A found thing that is picked is gone to; an archived one opens its own page.
 
 ### D. Archived tasks
 
-- [ ] D1. `ArchivedTasks` keeps the list in the data folder, safely against another
+- [x] D1. `ArchivedTasks` keeps the list in the data folder, safely against another
   process changing it, and writes nothing elsewhere.
-- [ ] D2. The task feed gives archived tasks apart; the world, the lists and the counts
+- [x] D2. The task feed gives archived tasks apart; the world, the lists and the counts
   hold none of them; `Find` still finds one.
-- [ ] D3. Archiving a running task is refused; archiving and bringing back are commands of
+- [x] D3. Archiving a running task is refused; archiving and bringing back are commands of
   the page, and the page that asked sees the change at once.
-- [ ] D4. A task's detail offers Archive; an archived task's page says so and offers to
+- [x] D4. A task's detail offers Archive; an archived task's page says so and offers to
   bring it back.
-- [ ] D5. The mock world archives and brings back in the same way.
+- [x] D5. The mock world archives and brings back in the same way.
 
 ### F. What the first check found
 
-- [ ] F1. The selection steps out only when the person turned the wheel: a glide to a
+- [x] F1. The selection steps out only when the person turned the wheel: a glide to a
   repository from the sidebar, a glide that follows the focus, and a report left waiting
   from before a glide change nothing.
-- [ ] F2. Stepping out to nothing takes the focus out to the repository, so the task that
+- [x] F2. Stepping out to nothing takes the focus out to the repository, so the task that
   was selected closes.
-- [ ] F3. A list of archived tasks that cannot be written is refused as a command's
+- [x] F3. A list of archived tasks that cannot be written is refused as a command's
   outcome, never as an error that ends the page.
-- [ ] F4. `/unarchive` with no words brings nothing back when Enter is pressed, and `/`
+- [x] F4. `/unarchive` with no words brings nothing back when Enter is pressed, and `/`
   alone lists the commands.
-- [ ] F5. A message is not sent to anyone but the listener the bar last named.
-- [ ] F6. The wheel and a press on the key do not move the plane.
-- [ ] F7. A found list keeps room for archived tasks, and a long repository name is cut.
+- [x] F5. A message is not sent to anyone but the listener the bar last named.
+- [x] F6. The wheel and a press on the key do not move the plane.
+- [x] F7. A found list keeps room for archived tasks, and a long repository name is cut.
 
 ### G. The human's second round, 2026-11-26
 
@@ -144,10 +147,10 @@ The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
 > - Input bar should be centered
 > - Every repo should have a desk, always.
 
-- [ ] G1. When what is selected goes from the world, the selection falls to the nearest
+- [x] G1. When what is selected goes from the world, the selection falls to the nearest
   thing it sat inside that is still there, as the focus does; a link that goes leaves the
   node it started from.
-- [ ] G2. The bar is in the middle of the header.
+- [x] G2. The bar is in the middle of the header.
 - [ ] G3. `WorldView.Of` gives every repository a Desk, which may not be talked to; the
   made-up world's own Desks stand in place of it. No repository's own mark is drawn on the
   plane.
@@ -155,10 +158,18 @@ The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
 The same round asked that agents name tasks and choose an icon, and for ways to act on a
 task that waits. Both reach into the engine and are in `task_names_and_intervening_plan.md`.
 
+### H. The step graph
+
+The human, 2026-11-26: "Let's alter the step graph to run vertically".
+
+- [ ] H1. A task's steps are drawn one under another, each joined to the next by an arrow
+  down; the ways back from a failed step run up the right-hand side, the longer further
+  out, and none crosses another.
+
 ### E. Close
 
-- [ ] E1. `design.md` and `CLAUDE.md` say what changed.
-- [ ] E2. A task summary with Friction.
+- [x] E1. `design.md` and `CLAUDE.md` say what changed.
+- [x] E2. A task summary with Friction.
 - [ ] E3. (human) The bar, the key, the arrows and stepping out by zoom read right in a
   browser.
 
@@ -176,6 +187,18 @@ Open to being overruled:
 - No `salon` terminal command for archiving yet.
 
 ## Known limits
+
+- A turn of the wheel that interrupts a glide inward, and stops short of where the view
+  was before the glide, does not step the selection out.
+- The bar refuses a message when the listener has changed since the server last drew the
+  bar. A drawing still on its way to the browser is not known of.
+- With nothing selected the column shows the Desk, so a repository's folder and "Remove
+  from salon" are reached through the Desk's "Repository" link, the first crumb, or the
+  repository's row in the list.
+- A repository with no tasks shows a Desk and nothing else; the list no longer says
+  "Nothing here yet."
+- Changing the list of archived tasks waits up to ten seconds for another process that
+  holds it, on the page's own thread.
 
 - The bar has no key that brings focus to it, and its lists are reached by Tab, not by the
   arrow keys.

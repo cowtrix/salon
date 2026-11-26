@@ -26,7 +26,7 @@ public interface IStepTools
 {
     IReadOnlyList<string> Names { get; }
 
-    /// <param name="select">For a test tool, the names of the tests to run. Empty runs them all.</param>
+    /// <param name="select">For a test tool, the names of the tests to run; empty runs them all. For the tool that names the task, the name and then the icon.</param>
     Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken);
 }
 

@@ -21,6 +21,10 @@ public sealed record TaskState
     public string? TaskBranch { get; init; }
     public string? BaseCommit { get; init; }
     public string Description { get; init; } = "";
+
+    /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
+    public string? Name { get; init; }
+    public string? Icon { get; init; }
     public long Budget { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
@@ -71,6 +75,7 @@ public sealed record TaskState
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
             },
+            TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
             StepStarted x => this with
             {
                 CurrentStep = x.StepId,

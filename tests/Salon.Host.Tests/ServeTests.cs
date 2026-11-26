@@ -71,7 +71,7 @@ public class ServeCommandTests
             var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], before);
-            Assert.Contains("Add a greeting to the start page", html);
+            Assert.Contains("Start page greeting", html);
             Assert.Contains("New task", html);
             Assert.Contains(address, File.ReadAllText(home.OwnerFile));
 

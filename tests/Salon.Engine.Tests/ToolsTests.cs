@@ -68,7 +68,7 @@ public class ToolsTests
 
         Assert.All(provider.Requests, request =>
         {
-            Assert.Equal(["build", "test"], request.Tools!.Names);
+            Assert.Equal(request.StepId == "implement" ? ["build", "test", "name_task"] : ["build", "test"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
             Assert.Contains("You have no shell. Salon gives you these tools", request.Prompt);
             Assert.Contains("- `build` builds the project.", request.Prompt);
@@ -86,9 +86,9 @@ public class ToolsTests
 
         var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
-        Assert.Null(provider.Requests[0].Tools);
+        Assert.Equal(["name_task"], provider.Requests[0].Tools!.Names);
         Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
-        Assert.Contains("fake: build said: no tools were offered", Texts(repo.Events(result.TaskId)));
+        Assert.Contains(Texts(repo.Events(result.TaskId)), t => t.StartsWith("fake: build said:", StringComparison.Ordinal) && !t.Contains("exited with code"));
     }
 
     [Fact]

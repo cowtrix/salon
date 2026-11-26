@@ -58,7 +58,7 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_client_with_the_token_lists_the_two_tools_and_calls_each()
+    public async Task A_client_with_the_token_lists_the_three_tools_and_calls_each()
     {
         await using var client = await Connect(_endpoint);
 
@@ -67,11 +67,25 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["build", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["build", "name_task", "test"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
         Assert.Equal(["build", "test A.B,C", "test"], _tools.Calls);
+    }
+
+    [Fact]
+    public async Task The_naming_tool_passes_the_name_then_the_icon_and_says_what_each_is()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var named = await client.CallToolAsync("name_task", new Dictionary<string, object?> { ["name"] = "Fix the login", ["icon"] = "🔧" });
+
+        Assert.Equal("ran name_task Fix the login,🔧", Text(named));
+        var tool = Assert.Single(tools, t => t.Name == "name_task");
+        Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
     }
 
     [Fact]

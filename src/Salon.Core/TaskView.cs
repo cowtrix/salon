@@ -97,6 +97,10 @@ public sealed record TaskView
     public required string TaskId { get; init; }
     public string WorkflowId { get; init; } = "";
     public string Description { get; init; } = "";
+
+    /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
+    public string? Name { get; init; }
+    public string? Icon { get; init; }
     public string? TaskBranch { get; init; }
     public string? BaseCommit { get; init; }
     public string? Head { get; init; }
@@ -265,6 +269,8 @@ public sealed record TaskView
             TaskId = taskId,
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
+            Name = state.Name,
+            Icon = state.Icon,
             TaskBranch = state.TaskBranch,
             BaseCommit = state.BaseCommit,
             Head = state.Head,

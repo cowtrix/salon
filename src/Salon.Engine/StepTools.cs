@@ -39,6 +39,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly Func<IReadOnlyList<string>, IReadOnlyList<string>> _outsideScope;
     private readonly Func<TaskEvent, TaskEvent> _append;
     private readonly Action? _afterStarted;
+    private readonly bool _naming;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly List<LeftBehind> _leftBehind = [];
@@ -47,6 +48,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
+    /// <param name="naming">Whether this attempt may name the task.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -55,8 +57,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan timeout,
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
-        Action? afterStarted = null)
+        Action? afterStarted = null,
+        bool naming = false)
     {
+        _naming = naming;
         _config = config;
         _step = step;
         _attempt = attempt;
@@ -65,7 +69,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = ToolCommands.Available(config);
+        Names = naming ? [.. ToolCommands.Available(config), TaskNames.Tool] : ToolCommands.Available(config);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -100,6 +104,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (_closed || stop.IsCancellationRequested)
             {
                 return NotCarriedOut();
+            }
+
+            if (tool == TaskNames.Tool)
+            {
+                return Name(select);
             }
 
             var plan = ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows());
@@ -195,6 +204,28 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             ? ""
             : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";
         return $"{head}{left}\n\n{result.Output}";
+    }
+
+    private ToolCallResult Name(IReadOnlyList<string> given)
+    {
+        if (!_naming)
+        {
+            return Refuse(TaskNames.Tool, given, "This step does not name the task.");
+        }
+
+        if (given is not [{ } name, { } icon])
+        {
+            return Refuse(TaskNames.Tool, given, "Give a name and an icon.");
+        }
+
+        (name, icon) = (name.Trim(), icon.Trim());
+        if (TaskNames.Refusal(name, icon) is { } why)
+        {
+            return Refuse(TaskNames.Tool, given, why);
+        }
+
+        _append(new TaskNamed { Name = name, Icon = icon });
+        return new ToolCallResult($"The task is now called \"{name}\".", 0);
     }
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)

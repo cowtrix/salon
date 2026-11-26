@@ -14,6 +14,7 @@ public enum TaskOutcome
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
+[JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
@@ -48,6 +49,13 @@ public sealed record TaskStarted : TaskEvent
     public string Description { get; init; } = "";
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
+}
+
+/// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>
+public sealed record TaskNamed : TaskEvent
+{
+    public required string Name { get; init; }
+    public required string Icon { get; init; }
 }
 
 public sealed record StepStarted : TaskEvent

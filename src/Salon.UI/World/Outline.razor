@@ -53,7 +53,7 @@
 
                 @if (node.Kind == NodeKind.Repository)
                 {
-                    <span class="what">@node.Label</span>
+                    <span class="what">@Format.Title(node)</span>
                     @if (node.State == NodeState.Failed)
                     {
                         <span class="problem">missing</span>
@@ -62,7 +62,7 @@
                 else
                 {
                     <span class="kind">@WorldSession.KindName(node.Kind)</span>
-                    <span class="what">@node.Label</span>
+                    <span class="what">@Format.Title(node)</span>
                     @if (node.Stalled)
                     {
                         <span class="problem">stalled</span>
