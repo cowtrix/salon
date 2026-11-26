@@ -8,7 +8,10 @@ A3, A4, A6 verified) and at 7d58bab (A5, B1, B2, B3, B5, B6, B8 verified). Parti
 as nothing; ordinary emoji refused), B4 (after a retry the prompt gave another step's old
 failure as the reason), B7 (a finished task's escalated step still showed as waiting), B9
 (the design named the wrong section and still said every escalated task has a summary).
-A7 was run by the author on the human's word. B10 is the human's.
+Checked again at 43c91c9: B4 and B7 verified. A2 is still partial (an icon is judged by
+its Unicode category, so a few signs that are not emoji pass and a few emoji do not) and
+B9 was partial for one line about outcome files, since corrected. A7 was run by the
+author on the human's word. B10 is the human's.
 
 ## Goal
 
@@ -107,13 +110,13 @@ Steps:
   and `TaskView` fold them as the design says.
 - [x] B3. The driver carries out each move only from the state it belongs to, refuses it
   otherwise, and then drives the task on.
-- [ ] B4. A note reaches the prompt of the step that runs again and no other, and not after
+- [x] B4. A note reaches the prompt of the step that runs again and no other, and not after
   that step has finished an attempt.
 - [x] B5. The `salon` commands exist, and are handed to the build that started the task as
   `decide` and `resume` are.
 - [x] B6. The page offers each move where the task waits, and resume for a stalled task;
   a page with no commands says what to type.
-- [ ] B7. A task that finished as escalated or over budget does not wait on the human on
+- [x] B7. A task that finished as escalated or over budget does not wait on the human on
   any page; one that waits does.
 - [x] B8. The made-up world's escalated and budget-stopped tasks wait, and its commands
   make the same moves.

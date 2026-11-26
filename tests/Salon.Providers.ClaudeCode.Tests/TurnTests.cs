@@ -10,13 +10,14 @@ internal static class Turns
     public const string LostLine =
         """{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"session_id":"00000000-0000-4000-8000-000000000000","usage":{"input_tokens":0,"output_tokens":0},"errors":["No conversation found with session ID: 00000000-0000-4000-8000-000000000000"]}""";
 
-    public static TurnRequest Turn(bool first = true, string message = "hello", string workingDirectory = @"C:\work\repo") => new()
+    public static TurnRequest Turn(bool first = true, string message = "hello", string workingDirectory = @"C:\work\repo", string homeDirectory = @"C:\work\home") => new()
     {
         SessionId = Id,
         First = first,
         Message = message,
         Model = "model-a",
         WorkingDirectory = workingDirectory,
+        HomeDirectory = homeDirectory,
     };
 
     public sealed class Tools : IStepTools
@@ -37,6 +38,7 @@ public class TurnCommandTests
         "--restricted",
         "--permission-mode", "acceptEdits", "--permission-prompts", "none",
         "--tools", "Read,Glob,Grep",
+        "--add-dir", @"C:\work\repo",
         "--strict-mcp-config", "--disable-slash-commands",
     ];
 
@@ -81,7 +83,7 @@ public class TurnCommandTests
         Assert.Equal("Read,Glob,Grep", ClaudeCommand.ConversationTools);
         string[] forbidden = ["Bash", "PowerShell", "Edit", "MultiEdit", "Write", "NotebookEdit"];
         Assert.DoesNotContain(arguments.SelectMany(a => a.Split(',')), forbidden.Contains);
-        Assert.DoesNotContain("--add-dir", arguments);
+        Assert.Equal(@"C:\work\repo", arguments[arguments.ToList().IndexOf("--add-dir") + 1]);
     }
 
     [Fact]
@@ -210,9 +212,15 @@ public sealed class TurnProviderTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
 
-    public TurnProviderTests() => Directory.CreateDirectory(Work);
+    public TurnProviderTests()
+    {
+        Directory.CreateDirectory(Work);
+        Directory.CreateDirectory(Home);
+    }
 
     private string Work => Path.Combine(_root, "work");
+
+    private string Home => Path.Combine(_root, "home");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
@@ -228,7 +236,7 @@ public sealed class TurnProviderTests : IDisposable
     }
 
     private TurnRequest Turn(string mode, bool first = true, string text = "Say something.") =>
-        Turns.Turn(first, $"{text}\n[stub:{mode}]\n", Work);
+        Turns.Turn(first, $"{text}\n[stub:{mode}]\n", Work, Home);
 
     [Fact]
     public void The_adapter_holds_conversations_and_says_so()
@@ -248,11 +256,38 @@ public sealed class TurnProviderTests : IDisposable
 
         var events = await RunAsync(request);
 
-        Assert.Equal(request.Message, File.ReadAllText(Path.Combine(Work, "stub.input")));
+        Assert.Equal(request.Message, File.ReadAllText(Path.Combine(Home, "stub.input")));
         Assert.Equal(
             [new AgentText($"heard {request.Message.Length} characters"), new AgentUsage(60, 5, CachedInputTokens: 30), new AgentFinished("heard", Succeeded: true)],
             events);
-        Assert.Equal(ClaudeCommand.TurnArguments(request), File.ReadAllLines(Path.Combine(Work, "stub.args")));
+        Assert.Equal(ClaudeCommand.TurnArguments(request), File.ReadAllLines(Path.Combine(Home, "stub.args")));
+    }
+
+    [Fact]
+    public async Task A_turn_runs_in_the_conversations_own_directory_not_in_the_repository_and_is_given_the_repository_to_read()
+    {
+        await RunAsync(Turn("turn"));
+
+        Assert.True(File.Exists(Path.Combine(Home, "stub.input")));
+        Assert.False(File.Exists(Path.Combine(Work, "stub.input")));
+        var arguments = File.ReadAllLines(Path.Combine(Home, "stub.args")).ToList();
+        Assert.Equal(Work, arguments[arguments.IndexOf("--add-dir") + 1]);
+        Assert.Single(arguments, a => a == "--add-dir");
+    }
+
+    [Fact]
+    public async Task A_step_still_runs_in_its_working_directory()
+    {
+        var scratch = Path.Combine(_root, "scratch");
+        Directory.CreateDirectory(scratch);
+        var step = Requests.Author(Work, scratch) with { Prompt = "Do the work.\n[stub:author]\n" };
+
+        await foreach (var _ in new ClaudeCodeProvider(ProviderTests.StubPath()).RunStepAsync(step, CancellationToken.None))
+        {
+        }
+
+        Assert.Equal("pass v1", File.ReadAllText(Path.Combine(Work, "src", "ok.txt")));
+        Assert.False(File.Exists(Path.Combine(Home, "src", "ok.txt")));
     }
 
     [Fact]
@@ -262,7 +297,7 @@ public sealed class TurnProviderTests : IDisposable
 
         await RunAsync(request);
 
-        Assert.Equal(request.Message, File.ReadAllText(Path.Combine(Work, "stub.input")));
+        Assert.Equal(request.Message, File.ReadAllText(Path.Combine(Home, "stub.input")));
     }
 
     [Fact]
@@ -283,11 +318,11 @@ public sealed class TurnProviderTests : IDisposable
 
         await RunAsync(request);
 
-        var arguments = File.ReadAllLines(Path.Combine(Work, "stub.args")).ToList();
+        var arguments = File.ReadAllLines(Path.Combine(Home, "stub.args")).ToList();
         var config = arguments[arguments.IndexOf("--mcp-config") + 1];
         Assert.Equal("mcp__salon__build,mcp__salon__test", arguments[arguments.IndexOf("--allowedTools") + 1]);
-        Assert.Contains("token-xyz", File.ReadAllText(Path.Combine(Work, "stub.mcp")));
-        Assert.Equal("240000", File.ReadAllText(Path.Combine(Work, "stub.tooltimeout")));
+        Assert.Contains("token-xyz", File.ReadAllText(Path.Combine(Home, "stub.mcp")));
+        Assert.Equal("240000", File.ReadAllText(Path.Combine(Home, "stub.tooltimeout")));
         Assert.False(File.Exists(config));
         Assert.False(Directory.Exists(Path.GetDirectoryName(config)));
     }
@@ -297,8 +332,8 @@ public sealed class TurnProviderTests : IDisposable
     {
         await RunAsync(Turn("turn") with { ToolEndpoint = new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), "t") });
 
-        Assert.DoesNotContain("--mcp-config", File.ReadAllLines(Path.Combine(Work, "stub.args")));
-        Assert.Equal("", File.ReadAllText(Path.Combine(Work, "stub.tooltimeout")));
+        Assert.DoesNotContain("--mcp-config", File.ReadAllLines(Path.Combine(Home, "stub.args")));
+        Assert.Equal("", File.ReadAllText(Path.Combine(Home, "stub.tooltimeout")));
     }
 
     [Fact]

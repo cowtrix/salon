@@ -7,7 +7,8 @@ namespace Salon.Engine;
 /// <param name="Directory">The conversation's own folder. Its log and its locks are the only things in it.</param>
 /// <param name="WorkingDirectory">Where the agent may read.</param>
 /// <param name="Standing">What the agent is and how it is to behave, told once to each session.</param>
-public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing);
+/// <param name="CompressAt">Session size in tokens at which the provider is to compress. Null leaves it to the provider.</param>
+public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null);
 
 /// <summary>
 /// Holds a conversation that outlives the processes that run its turns. Everything said and every turn is in
@@ -47,7 +48,7 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
         }
 
         Directory.CreateDirectory(settings.Directory);
-        using var held = TaskLock.Take(settings.Directory, "this conversation");
+        using var held = HoldTurn(settings.Directory);
         var store = Store(settings.Directory);
         var state = ConversationState.Fold(All(store));
 
@@ -97,6 +98,8 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
                 Message = message,
                 Model = settings.Model,
                 WorkingDirectory = settings.WorkingDirectory,
+                HomeDirectory = settings.Directory,
+                CompressAt = settings.CompressAt,
                 Tools = tools is { Names.Count: > 0 } ? tools : null,
                 ToolEndpoint = endpoint,
             };
@@ -109,6 +112,12 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
                         break;
                     case AgentUsage usage:
                         state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens });
+                        break;
+                    case AgentToolCall call:
+                        state = Append(store, new TurnToolCall { Turn = turn, Name = call.Name, Input = call.Input });
+                        break;
+                    case AgentSessionCompressed compressed:
+                        state = Append(store, new TurnCompressed { Turn = turn, TokensBefore = compressed.TokensBefore, Requested = compressed.Trigger == CompressionTrigger.Requested });
                         break;
                     case AgentSessionLost:
                         state = Append(store, new SessionLost { SessionId = session });
@@ -156,21 +165,41 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
         return state.Apply(stamped);
     }
 
+    private static TaskLock HoldTurn(string directory)
+    {
+        try
+        {
+            return TaskLock.Take(directory, "conversation");
+        }
+        catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy)
+        {
+            throw new SalonSetupException(SetupError.TaskBusy, "This conversation's agent is already taking a turn. What was said will be answered by its next one.");
+        }
+    }
+
     private static FileStream HoldLog(string directory)
     {
         var path = Path.Combine(directory, "log.lock");
-        for (var waited = 0; ; waited += 20)
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
             try
             {
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (waited < 10_000)
+            catch (IOException) when (since.Elapsed < LogWait)
             {
                 Thread.Sleep(20);
             }
+            catch (IOException)
+            {
+                throw new SalonSetupException(SetupError.TaskBusy, $"The conversation's log in {directory} is held by another process and could not be written to.");
+            }
         }
     }
+
+    /// <summary>How long an append waits for another process that is appending.</summary>
+    internal static readonly TimeSpan LogWait = TimeSpan.FromSeconds(10);
 
     // Read so that another process may append meanwhile, which a plain read of the whole file does not allow.
     private static IReadOnlyList<TaskEvent> All(EventStore store) => store.ReadFrom(0).Events;

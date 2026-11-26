@@ -43,6 +43,7 @@ public static class ClaudeCommand
     /// <summary>
     /// The command line for one turn of a conversation. It starts as clean as a step does, and differs in that
     /// the harness keeps the session: begun under salon's id on the first turn, and continued by it after.
+    /// The process is run in the conversation's own directory and given the working directory to read.
     /// </summary>
     /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the conversation has tools to reach.</param>
     public static IReadOnlyList<string> TurnArguments(TurnRequest request, string? mcpConfigPath = null)
@@ -54,6 +55,7 @@ public static class ClaudeCommand
             "--restricted",
             "--permission-mode", "acceptEdits", "--permission-prompts", "none",
             "--tools", ConversationTools,
+            "--add-dir", request.WorkingDirectory,
             "--strict-mcp-config", "--disable-slash-commands",
             request.First ? "--session-id" : "--resume", request.SessionId,
         ];

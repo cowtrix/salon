@@ -668,8 +668,10 @@ written by the driver when the human decides.
   is a fact git already holds, and the driver does not see it happen.
 - **Where it is written:** with the change when there is one to travel with. For an accepted
   worktree task, the driver adds it to the task branch as a last commit, after the summary. For
-  a main-tree task, it is written beside the change in the main tree. For a rejected or
-  abandoned task, it is written to the main checkout for the human to commit.
+  a main-tree task, it is written beside the change in the main tree. For a rejected
+  task, it is written to the main checkout for the human to commit. A task that is given up
+  after it escalated or stopped for budget has no outcome file: its summary says what the
+  human did.
 - A task that never reaches a human decision (escalated and left, budget exceeded) has no
   outcome file. Since 2026-11-26 such a task waits on the human, and its summary is written
   when it ends: when it is given up, or when it goes on and finishes.

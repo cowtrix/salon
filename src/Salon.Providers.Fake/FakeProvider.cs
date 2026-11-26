@@ -104,6 +104,12 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
                 yield break;
             }
 
+            if (request.First && File.Exists(kept))
+            {
+                yield return new AgentFinished("the fake already holds a session of this id", Succeeded: false);
+                yield break;
+            }
+
             Directory.CreateDirectory(folder);
             turn = request.First ? 1 : File.ReadAllLines(kept).Length + 1;
             await File.AppendAllLinesAsync(kept, [request.Message.ReplaceLineEndings(" ")], cancellationToken);

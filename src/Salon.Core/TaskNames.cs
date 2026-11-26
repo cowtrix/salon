@@ -24,7 +24,7 @@ public static class TaskNames
             return $"The name is {name.Length} characters long, and the most is {Longest}. Use a few plain words, not a sentence.";
         }
 
-        if (!IsPlain(name))
+        if (!IsPlain(name) || name.Contains("  ", StringComparison.Ordinal))
         {
             return "The name must be one line of plain text.";
         }
@@ -110,7 +110,7 @@ public static class TaskNames
         {
             var category = Rune.GetUnicodeCategory(rune);
             var pictograph = rune.Value >= 0x203C && rune.Value != 0xFFFD && category == UnicodeCategory.OtherSymbol
-                && rune.Value is not ((>= 0x2500 and <= 0x259F) or (>= 0x2800 and <= 0x28FF));
+                && rune.Value is not ((>= 0x2500 and <= 0x259F) or (>= 0x2800 and <= 0x28FF) or 0xFFFC or 0x1D159);
             var after = category == UnicodeCategory.ModifierSymbol || rune.Value is 0x200D or 0xFE0F or (>= 0xE0020 and <= 0xE007F);
             if (!(pictograph || (!first && after)))
             {

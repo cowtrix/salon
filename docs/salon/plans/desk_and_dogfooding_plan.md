@@ -1,6 +1,12 @@
 # Dogfooding in earnest: sessions that last, and a Desk that orchestrates
 
-Status: written 2026-11-26. Not read cold. Nothing built.
+Status: written 2026-11-26. Not read cold. Section A was built at commit 43c91c9, code by
+the author (Fable), tests by a helper (Sonnet), and checked there by Opus: A1 to A4 and A6
+verified; A5 partial, because the checker could not confirm what a real Claude Code says
+for a lost session (the author had seen it on this machine; see "Known limits"), and it
+found that a message could be delivered twice, that salon's sessions were kept among the
+person's own, and that tool calls and compressions were not in the log. Those are mended
+and wait on another check. Sections B to D are not built.
 All three junctures are answered. Section A may be built; section B's steps are written
 below and wait on A.
 
@@ -72,23 +78,33 @@ Design:
 - Compression is asked for at a boundary salon chooses (section 5 of the design already
   says long-lived sessions will need this) and is an event in the log.
 - A conversation runs one turn at a time. A message that arrives during a turn waits.
+- **A turn that did not finish may have been heard.** The harness may hold a message that
+  salon's log says is unanswered. The next turn says the message again, telling the agent
+  that it may have heard it before and to answer once. So the harness's session can run
+  ahead of the log by one turn's worth, and never otherwise.
+- **The harness is run in the conversation's own folder**, not in the repository, which it
+  is given to read. Claude Code keeps sessions by the folder it is run in, and a session
+  kept under the person's own checkout would be among their own, where `claude -c` could
+  continue it without salon knowing.
+- What the agent did with its harness's own tools, and each compression, are events in the
+  log beside what was said.
 - The fake provider holds conversations too, scripted, so everything above is tested
   without a model.
 
 Steps:
 
-- [ ] A1. `IConversationProvider` and its request and events are in
+- [x] A1. `IConversationProvider` and its request and events are in
   `Salon.Providers.Abstractions`; nothing in `Salon.Core` or `Salon.Engine` names a
   provider.
-- [ ] A2. The fake provider holds scripted conversations across separate runs of the
+- [x] A2. The fake provider holds scripted conversations across separate runs of the
   process.
-- [ ] A3. A conversation's log is a file of events in a folder of its own; folding it gives
+- [x] A3. A conversation's log is a file of events in a folder of its own; folding it gives
   what was said, who said it, which turn is under way and what it has cost.
-- [ ] A4. The Claude Code adapter starts a conversation and continues it with the flags
+- [x] A4. The Claude Code adapter starts a conversation and continues it with the flags
   above, and keeps every flag that makes a start clean. Checked against a stub `claude`.
 - [ ] A5. A turn against a session the harness no longer has begins a new one seeded from
   the log, and the log says so.
-- [ ] A6. Two turns at once on one conversation: the second waits or is refused, never
+- [x] A6. Two turns at once on one conversation: the second waits or is refused, never
   interleaved.
 - [ ] A7. (human, spends tokens) A real conversation with Claude Code is continued after
   the server and the machine have been restarted, and remembers what was said.
@@ -316,3 +332,12 @@ Open to being overruled:
   own; the Desk's preview is where its answer would be shown.
 - **Running in the main tree**, as section 4 of the design leaves it.
 ## Known limits
+
+- A lost session is known by what Claude Code 2.1 prints for one ("No conversation found
+  with session ID", in the `errors` of its result line; seen on this machine by resuming an
+  id that did not exist, which reaches no model). A later version that says it otherwise
+  would leave a conversation failing every turn until the adapter is taught the new words.
+- An agent that is told a message twice after a cut-off turn may still answer it twice.
+- An icon is judged by its Unicode category, not against the list of emoji, so a few signs
+  that are not emoji pass and a few emoji that are letters or dashes do not.
+- A conversation's whole log is read for every line appended to it.

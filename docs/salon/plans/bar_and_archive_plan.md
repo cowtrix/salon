@@ -162,7 +162,7 @@ task that waits. Both reach into the engine and are in `task_names_and_interveni
 
 The human, 2026-11-26: "Let's alter the step graph to run vertically".
 
-- [ ] H1. A task's steps are drawn one under another, each joined to the next by an arrow
+- [x] H1. A task's steps are drawn one under another, each joined to the next by an arrow
   down; the ways back from a failed step run up the right-hand side, the longer further
   out. No two share a line, and ways back that are nested, chained or go to the same step
   do not cross. Two that overlap without one holding the other do cross, once.

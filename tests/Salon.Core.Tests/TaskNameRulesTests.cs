@@ -21,7 +21,7 @@ public class TaskNameRulesTests
         "สวัสดีที่นี่",
         "Fix #42 (login)",
         "2026 plan",
-        "  padded  ",
+        " padded ",
         "x́̂",
     };
 
@@ -160,5 +160,26 @@ public class TaskNameRulesTests
     [Theory]
     [MemberData(nameof(NotIcons))]
     public void Text_signs_letters_digits_keycaps_and_marked_symbols_are_not_icons(string icon) =>
+        Assert.Contains("one emoji", TaskNames.Refusal("name", icon));
+}
+
+public class TaskNameSpacingAndIconTests
+{
+    [Theory]
+    [InlineData("a  b")]
+    [InlineData("  padded  ")]
+    [InlineData("fix   it")]
+    [InlineData("fix  ")]
+    public void A_name_with_two_spaces_in_a_row_is_refused(string name) =>
+        Assert.Contains("one line of plain text", TaskNames.Refusal(name, "🔧"));
+
+    [Fact]
+    public void Single_spaces_are_taken() => Assert.Null(TaskNames.Refusal("a b c", "🔧"));
+
+    [Theory]
+    [InlineData("￼")]
+    [InlineData("𝅙")]
+    [InlineData("￼️")]
+    public void The_object_replacement_character_and_a_musical_null_note_are_not_icons(string icon) =>
         Assert.Contains("one emoji", TaskNames.Refusal("name", icon));
 }

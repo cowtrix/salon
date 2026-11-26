@@ -125,7 +125,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Single(provider.Turns);
         Assert.Single(Log().OfType<TurnStarted>());
         Assert.Equal(3, Log().OfType<TurnStarted>().Single().UpTo);
-        Assert.EndsWith("[The person]\nfirst\n\n[Salon]\nthe build is red\n\n[The person]\nthird\n", provider.Turns[0].Message);
+        Assert.EndsWith("[The person]\n  first\n\n[Salon]\n  the build is red\n\n[The person]\n  third\n", provider.Turns[0].Message);
         Assert.Equal(1, Log().OfType<Said>().Count(s => s.From == ConversationState.Agent));
         Assert.Empty(State().Pending);
     }
@@ -259,10 +259,11 @@ public sealed class ConversationHostRunTests : IDisposable
     }
 
     [Fact]
-    public async Task A_turn_cut_off_in_a_session_the_provider_still_holds_is_continued_and_answered()
+    public async Task A_turn_cut_off_in_a_session_the_provider_still_holds_is_continued_and_the_provider_is_told_twice_the_second_time_with_a_warning()
     {
         Directory.CreateDirectory(Sessions);
-        File.WriteAllLines(Path.Combine(Sessions, Talk.Session + ".txt"), ["earlier"]);
+        var told = $"{Standing}\n\nunanswered\n";
+        File.WriteAllLines(Path.Combine(Sessions, Talk.Session + ".txt"), [told.ReplaceLineEndings(" ")]);
         var host = new ConversationHost(Fake());
         host.Say(Settings, ConversationState.Human, "unanswered");
         Append(new TurnStarted { Turn = 1, SessionId = Talk.Session, Fresh = true, UpTo = 1 });
@@ -271,9 +272,16 @@ public sealed class ConversationHostRunTests : IDisposable
         await new ConversationHost(provider).RunTurnAsync(Settings);
 
         Assert.Equal(["said:human", "started:1:fresh", "finished:1:failed", "started:2", "said:agent", "finished:2:ok"], Kinds(Log()));
-        Assert.False(provider.Turns.Single().First);
-        Assert.Equal(Talk.Session, provider.Turns.Single().SessionId);
-        Assert.Equal("unanswered\n", provider.Turns.Single().Message);
+        var turn = provider.Turns.Single();
+        Assert.False(turn.First);
+        Assert.Equal(Talk.Session, turn.SessionId);
+        Assert.Equal("[Salon]\n  The turn before this one did not finish. You may already have been told some of what follows; answer it once.\n\n[The person]\n  unanswered\n", turn.Message);
+        var held = File.ReadAllLines(Path.Combine(Sessions, Talk.Session + ".txt"));
+        Assert.Equal(2, held.Length);
+        Assert.All(held, line => Assert.Contains("unanswered", line));
+        Assert.DoesNotContain("did not finish", held[0]);
+        Assert.Contains("did not finish", held[1]);
+        Assert.Contains("answer it once", held[1]);
         Assert.StartsWith("fake turn 2:", TextsOf("agent").Single());
     }
 
@@ -316,7 +324,7 @@ public sealed class ConversationHostRunTests : IDisposable
         var message = provider.Turns[1].Message;
         Assert.StartsWith(Standing, message);
         Assert.Contains("What was said before", message);
-        Assert.Contains("The person: first question", message);
+        Assert.Contains("The person:\n  first question", message);
         Assert.EndsWith("## Now\n\nsecond question\n", message);
         Assert.Empty(State().Pending);
         Assert.Equal(3, State().Turns);
@@ -395,7 +403,8 @@ public sealed class ConversationHostRunTests : IDisposable
 
         Assert.Empty(State().Pending);
         Assert.Null(State().LastProblem);
-        Assert.EndsWith("hello\n\nmore\n", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  The turn before this one did not finish.", provider.Turns[1].Message);
+        Assert.EndsWith("[The person]\n  hello\n\n[The person]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
     }
 

@@ -90,7 +90,16 @@ public sealed record TurnRequest
 
     public required string Message { get; init; }
     public required string Model { get; init; }
+
+    /// <summary>Where the agent may read.</summary>
     public required string WorkingDirectory { get; init; }
+
+    /// <summary>
+    /// A directory that is the conversation's alone. A harness that keeps its sessions by the directory it is
+    /// run in is run here, so that the conversation is not among the person's own sessions in
+    /// <see cref="WorkingDirectory"/>, where they could continue it without salon knowing.
+    /// </summary>
+    public required string HomeDirectory { get; init; }
 
     /// <summary>Session size in tokens at which the provider should compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }

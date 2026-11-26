@@ -17,6 +17,7 @@ internal static class Talk
         Message = message,
         Model = "model-a",
         WorkingDirectory = Path.GetTempPath(),
+        HomeDirectory = Path.GetTempPath(),
         Tools = tools,
     };
 

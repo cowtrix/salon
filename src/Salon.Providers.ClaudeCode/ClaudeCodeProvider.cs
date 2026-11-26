@@ -31,7 +31,7 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
 
     public IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken) =>
         RunAsync(
-            request.WorkingDirectory,
+            request.HomeDirectory,
             mcpConfig => ClaudeCommand.TurnArguments(request, mcpConfig),
             request.Message,
             request.Tools is null ? null : request.ToolEndpoint,
