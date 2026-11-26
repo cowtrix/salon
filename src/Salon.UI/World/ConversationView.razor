@@ -18,7 +18,7 @@
 {
     <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Board ? "Messages on the board" : Node is null ? "Conversation" : $"Conversation with {Node.Label}")">
         @* The list is anchored at its end by the stylesheet: the newest is at the bottom and stays in view. *@
-        <div class="said-scroll">
+        <div class="said-scroll" role="log">
             @if (said is { Count: > 0 })
             {
                 <ol class="said">
@@ -79,7 +79,7 @@
             </nav>
         }
 
-        @if (mayWrite)
+        @if (mayWrite && Writes)
         {
             <form class="say" @onsubmit="SendAsync">
                 <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" title="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
@@ -121,6 +121,10 @@
     /// <summary>Set where the conversation has a part of the column to itself and scrolls within it.</summary>
     [Parameter]
     public bool Docked { get; set; }
+
+    /// <summary>Cleared where what is said is written somewhere else: the widgets can still be answered.</summary>
+    [Parameter]
+    public bool Writes { get; set; } = true;
 
     [Parameter]
     public WidgetTable Table { get; set; } = WidgetTable.Default;

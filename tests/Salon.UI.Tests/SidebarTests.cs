@@ -344,7 +344,7 @@ public class LayoutTests : BunitContext
         var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "the page"))));
 
         Assert.Equal(("salon", ""), (layout.Find("header a.brand").TextContent, layout.Find("header a.brand").GetAttribute("href")));
-        Assert.Single(layout.FindAll("header > form.bar input.bar-input"));
+        Assert.Single(layout.FindAll("header > div.bar-wrap > form.bar > textarea.bar-input"));
         Assert.Empty(layout.FindAll(".frame form.bar"));
         Assert.Equal(["r/demo"], layout.FindAll(".frame > aside.side .side-list a").Select(a => a.GetAttribute("href")));
         Assert.Equal("the page", layout.Find(".frame > main").TextContent.Trim());

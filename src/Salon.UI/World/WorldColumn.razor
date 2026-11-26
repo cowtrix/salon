@@ -10,7 +10,7 @@
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
     var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
 
-    // Whose conversation is docked under the detail: the thing itself, or for a task its own agent.
+    // Who the bar would write to from here, where that is the thing itself or, for a task, its own agent.
     var speaker = Session.SelectedLink is not null ? null : node switch
     {
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
@@ -20,7 +20,7 @@
     };
 }
 
-<aside class="column @(speaker is null ? "" : "has-chat")" aria-label="What is selected">
+<aside class="column" aria-label="What is selected">
     <div class="column-detail">
     <button type="button" class="widen" title="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
     @if (Session.Selected is not null)
@@ -102,6 +102,18 @@
                 <code class="address" title="How to refer to this">@address</code>
             }
         </header>
+
+        @if (speaker is not null && commands is not null)
+        {
+            var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
+            <div class="talk">
+                <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {speaker.Label}")</button>
+                @foreach (var item in open)
+                {
+                    <button type="button" class="waits" title="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
+                }
+            </div>
+        }
 
         @switch (node.Kind)
         {
@@ -193,16 +205,6 @@
         }
     }
     </div>
-
-    @if (speaker is not null)
-    {
-        @if (speaker.Id != node!.Id)
-        {
-            <p class="chat-with">With @speaker.Label</p>
-        }
-
-        <ConversationView @key="speaker.Id" Id="@speaker.Id" Node="speaker" Commands="commands" Docked="true" />
-    }
 </aside>
 
 @code {

@@ -40,6 +40,16 @@ public static class Bar
         new(Names.Help, "/help", "List these commands"),
     ];
 
+    /// <summary>The commands that can do something now, for offering unasked. The list of commands is not one of them.</summary>
+    public static IReadOnlyList<BarCommand> Offered(bool task, bool selection) =>
+        [.. Commands.Where(c => c.Name switch
+        {
+            Names.Archive => task,
+            Names.Close => selection,
+            Names.Help => false,
+            _ => true,
+        })];
+
     /// <summary>
     /// Text that begins with a stroke is a command, known or not: its name is what follows the stroke up to the
     /// first space, and its argument the rest. Anything else is a message, given back trimmed as the argument.

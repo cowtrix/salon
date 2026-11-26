@@ -375,7 +375,7 @@ public class DoneMessageInBarTests : BunitContext
     private IRenderedComponent<CommandBar> Say(string text)
     {
         var cut = Render<CommandBar>();
-        cut.Find("input.bar-input").Input(text);
+        cut.Find("textarea.bar-input").Input(text);
         cut.Find("form.bar").Submit();
         return cut;
     }
@@ -392,18 +392,20 @@ public class DoneMessageInBarTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal("Said. The Desk has not taken its turn: no model", Said(cut)));
         Assert.DoesNotContain("Sent to", cut.Markup);
         Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
-        Assert.Equal("", cut.Find("input.bar-input").GetAttribute("value") ?? "");
+        Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
     }
 
     [Fact]
-    public void A_done_send_with_no_message_says_sent_to_the_listener()
+    public void A_done_send_with_no_message_says_nothing_and_empties_the_box()
     {
         _commands.Reply = new CommandOutcome(true, "");
 
         var cut = Say("hello");
 
-        cut.WaitForAssertion(() => Assert.Equal("Sent to Desk.", Said(cut)));
-        Assert.Equal([("r/@desk", "hello")], _commands.Sent);
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
+        Assert.Empty(cut.FindAll(".bar-said"));
+        Assert.DoesNotContain("Sent to", cut.Markup);
+        Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Salon.Core;
+using Salon.UI.Layout;
 using Salon.UI.Pages;
 using SkinPlane = Salon.UI.Plane.Plane;
 
@@ -33,7 +34,7 @@ public abstract class SkinContract : PlaneContext
 
     protected string Name => Column.QuerySelector(".column-head h2")!.TextContent;
 
-    protected bool HasBox => Column.QuerySelector("section.conversation > form.say textarea") is not null;
+    protected bool HasMessage => Column.QuerySelector(".talk button.message") is not null && Column.QuerySelector("form.say, textarea") is null;
 
     /// <summary>Opens what a node sits inside, so that a skin that folds things away shows it.</summary>
     protected async Task Reveal(string nodeId)
@@ -254,7 +255,7 @@ public abstract class SkinContract : PlaneContext
     }
 
     [Fact]
-    public async Task A_box_to_write_in_is_drawn_only_for_a_node_that_may_be_talked_to()
+    public async Task A_message_button_is_drawn_only_for_a_node_that_may_be_talked_to()
     {
         await Start("swarm");
         var plan = Find(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
@@ -262,41 +263,44 @@ public abstract class SkinContract : PlaneContext
         var task = Find(n => n.Kind == NodeKind.Task);
 
         await ClickAt(plan.Id);
-        Assert.True(HasBox);
+        Assert.True(HasMessage);
         await ClickAt(worker.Id);
-        Assert.False(HasBox);
+        Assert.False(HasMessage);
         await ClickAt("demo/@desk");
-        Assert.True(HasBox);
+        Assert.True(HasMessage);
         await ClickAt(Find(n => n.Kind == NodeKind.Board).Id);
-        Assert.False(HasBox);
+        Assert.False(HasMessage);
         await ClickAt(Find(n => n.Kind == NodeKind.Gate).Id);
-        Assert.False(HasBox);
+        Assert.False(HasMessage);
         await ClickAt(task.Id);
-        Assert.True(HasBox);
+        Assert.True(HasMessage);
     }
 
     [Fact]
-    public async Task An_open_widget_on_an_agent_that_may_be_talked_to_can_be_answered_through_the_column()
+    public async Task An_open_widget_on_an_agent_that_may_be_talked_to_is_listed_in_the_column_and_answered_in_the_bar()
     {
         await Start("questions");
         var agent = Find(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
         var task = Find(n => n.Kind == NodeKind.Task);
+        var bar = Render<CommandBar>();
         await ClickAt(agent.Id);
-        Assert.Contains("has-chat", Column.ClassList);
-        Assert.True(HasBox);
-        Assert.Equal(2, Column.QuerySelectorAll("nav.waiting-strip button").Length);
+        Assert.True(HasMessage);
+        Assert.Equal(2, Column.QuerySelectorAll(".talk button.waits").Length);
+        Assert.Equal(2, bar.FindAll("nav.waiting-strip button").Count);
+        Assert.Empty(Column.QuerySelectorAll("li[data-item], nav.waiting-strip"));
 
-        Column.QuerySelector("li[data-item=w4] button[aria-label='Take the option An event log']")!.Click();
+        bar.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
 
-        Page.WaitForAssertion(() => Assert.NotNull(Column.QuerySelector("li[data-item=w4] article.widget.choose.chosen")));
-        Assert.Equal("taken by you", Column.QuerySelector("li[data-item=w4] .tag.taken")!.TextContent);
-        Assert.Single(Column.QuerySelectorAll("nav.waiting-strip button"));
-        Assert.True(HasBox);
+        Page.WaitForAssertion(() => Assert.NotNull(bar.Find("li[data-item=w4] article.widget.choose.chosen")));
+        Assert.Equal("taken by you", bar.Find("li[data-item=w4] .tag.taken").TextContent);
+        Assert.Single(bar.FindAll("nav.waiting-strip button"));
+        Page.WaitForAssertion(() => Assert.Single(Column.QuerySelectorAll(".talk button.waits")));
+        Assert.True(HasMessage);
         Assert.True(World.World.Find(task.Id)!.WaitsOnHuman);
     }
 
     [Fact]
-    public async Task Without_commands_no_box_is_drawn_for_anything()
+    public async Task Without_commands_no_message_button_is_drawn_for_anything()
     {
         await Start("swarm", commands: false);
 
@@ -304,7 +308,7 @@ public abstract class SkinContract : PlaneContext
         {
             await ClickAt(node.Id);
 
-            Assert.False(HasBox);
+            Assert.False(HasMessage);
         }
     }
 }

@@ -224,6 +224,11 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   `/archive`, `/unarchive`, `/view`, `/close`, `/help`); any other is a message to the
   listener, the nearest thing to the selection that may be talked to, which the bar names
   before anything is sent. Plain text is never a search: the bar does not guess.
+- The bar is the one place a message is written (2026-11-27; the human: "We've ended up
+  with 2 chats, the sidebar and the top bar. We should consolidate, perhaps into the top
+  bar"). Focus in it drops a panel that holds the conversation with the listener and the
+  commands that apply, as buttons. The panel is not modal and can be pinned. The column
+  holds detail and a way to the bar, and no conversation.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.

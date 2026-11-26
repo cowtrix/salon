@@ -85,14 +85,14 @@ public class StylesheetIsolationTests
     [Fact]
     public void The_stylesheet_isolates_every_place_a_name_is_drawn_that_markup_does_not_wrap_in_a_bdi()
     {
-        string[] wanted = [".column-head h2", ".task-head h1", ".what", ".column-crumbs li", ".waiting-list li", ".bar-list button", ".mark .label", ".bar-to b", ".chat-with"];
+        string[] wanted = [".column-head h2", ".task-head h1", ".what", ".column-crumbs li", ".waiting-list li", ".bar-list button", ".mark .label", ".bar-to b", ".column .talk .message"];
 
         Assert.All(wanted, selector => Assert.Contains(selector, Isolation.Selectors));
     }
 
     [Theory]
     [InlineData(".bar-to b", "<span class='bar-to'>To <b>x</b></span>", "b")]
-    [InlineData(".chat-with", "<p class='chat-with'>With x</p>", "p")]
+    [InlineData(".column .talk .message", "<div class='column'><div class='talk'><button class='message'>Message x</button></div></div>", "button")]
     [InlineData(".what", "<span class='what'>x</span>", "span")]
     public async Task An_element_the_stylesheet_names_is_found_isolated_and_a_bare_one_is_not(string selector, string html, string tag)
     {
@@ -138,7 +138,7 @@ public class DirectionTests : PlaneContext
         Session.Select(task.Id);
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        Assert.NotNull(column.FindAll(".chat-with").FirstOrDefault());
+        Assert.NotNull(column.FindAll(".talk .message").FirstOrDefault());
         AssertEveryPlaceIsolated(column.Nodes, 3);
 
         var desk = _named.Nodes.First(n => n.Kind == NodeKind.Desk && n.Repository == task.Repository);
@@ -237,7 +237,7 @@ public class DirectionTests : PlaneContext
         Assert.Contains(Isolation.Name, bar.Find(".bar-to").TextContent);
         AssertEveryPlaceIsolated(bar.Find(".bar-to"), 1);
 
-        bar.Find("input.bar-input").Input($"/find {Isolation.Name}");
+        bar.Find("textarea.bar-input").Input($"/find {Isolation.Name}");
 
         var found = bar.FindAll("ul.found li button");
         Assert.NotEmpty(found);

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
 using Salon.UI.Components;
+using Salon.UI.Layout;
 using Salon.UI.Pages;
 using Salon.UI.World;
 using Salon.UI.World.Widgets;
@@ -100,7 +101,13 @@ public class ChatTests : PlaneContext
         return RenderList();
     }
 
-    private async Task Select(IRenderedComponent<TasksPage> cut, string id)
+    private IRenderedComponent<CommandBar> Panel(ITaskCommands? commands = null)
+    {
+        WithCommands(commands);
+        return Render<CommandBar>();
+    }
+
+    private async Task Select<T>(IRenderedComponent<T> cut, string id) where T : IComponent
     {
         await cut.InvokeAsync(() => Session.Select(id));
         cut.WaitForAssertion(() => Assert.Equal(id, Session.Selected));
@@ -131,27 +138,26 @@ public class ChatTests : PlaneContext
     // B1
 
     [Fact]
-    public async Task With_a_conversation_the_column_is_in_two_parts_and_the_conversation_is_docked_outside_the_detail()
+    public async Task With_a_conversation_it_is_docked_in_the_bars_panel_and_the_column_holds_detail_only()
     {
-        var cut = List();
+        var list = List();
+        var bar = Render<CommandBar>();
 
         foreach (var id in new[] { Agent, Desk })
         {
-            await Select(cut, id);
+            await Select(list, id);
 
-            var column = Column(cut);
-            Assert.Contains("has-chat", column.ClassList);
-            var detail = Assert.Single(column.QuerySelectorAll(".column > .column-detail"));
-            var docked = Assert.Single(column.QuerySelectorAll("section.conversation.docked"));
-            Assert.Null(docked.Closest(".column-detail"));
-            Assert.Equal(column, docked.Closest("aside.column"));
-            Assert.Empty(detail.QuerySelectorAll("section.conversation"));
-            Assert.NotNull(detail.QuerySelector(".column-head"));
+            var column = Column(list);
+            Assert.Single(column.QuerySelectorAll(".column > .column-detail"));
+            Assert.Empty(column.QuerySelectorAll("section.conversation, .docked, form.say"));
+            Assert.NotNull(column.QuerySelector(".column-head"));
+            var docked = Assert.Single(bar.FindAll(".bar-panel section.conversation.docked"));
+            Assert.Equal($"Conversation with {Session.Listener!.Label}", docked.GetAttribute("aria-label"));
         }
     }
 
     [Fact]
-    public async Task The_box_is_in_the_docked_part_however_long_the_detail_of_a_task_is()
+    public async Task The_task_column_has_a_message_button_and_no_box_however_long_the_detail_is()
     {
         var cut = List();
         await Select(cut, TaskNode);
@@ -160,11 +166,9 @@ public class ChatTests : PlaneContext
         var detail = column.QuerySelector(".column-detail")!;
         Assert.NotNull(detail.QuerySelector("a.full-width"));
         Assert.NotEmpty(detail.QuerySelectorAll("[role=tab]"));
-        var form = column.QuerySelector("section.conversation.docked > form.say")!;
-        Assert.Null(form.Closest(".column-detail"));
-        Assert.NotNull(form.QuerySelector("textarea[data-enter-sends]"));
-        Assert.Equal($"With {Session.Children(TaskNode).First(n => n.MayBeTalkedTo).Label}", column.QuerySelector("p.chat-with")!.TextContent);
-        Assert.Empty(detail.QuerySelectorAll("form.say, textarea"));
+        var speaker = Session.Children(TaskNode).First(n => n.MayBeTalkedTo).Label;
+        Assert.Equal($"Message {speaker}", column.QuerySelector(".talk button.message")!.TextContent);
+        Assert.Empty(column.QuerySelectorAll("form.say, textarea"));
     }
 
     [Fact]
@@ -178,7 +182,6 @@ public class ChatTests : PlaneContext
         {
             await Select(cut, id);
 
-            Assert.DoesNotContain("has-chat", Column(cut).ClassList);
             Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, .docked"));
             Assert.Empty(Column(cut).QuerySelectorAll("form.say"));
         }
@@ -279,20 +282,21 @@ public class ChatTests : PlaneContext
     [Fact]
     public async Task The_script_is_imported_once_for_each_conversation_and_started_with_its_section()
     {
-        var cut = List();
+        var cut = Panel();
         int Imports() => Script.Imports.Count(i => i == Chat);
+        int Starts() => Script.Of("start").Count() - 1;
 
-        Assert.Equal((1, 1), (Imports(), Script.Of("start").Count()));
-        Assert.IsType<ElementReference>(Assert.Single(Script.Of("start").First()));
+        Assert.Equal((1, 1), (Imports(), Starts()));
+        Assert.All(Script.Of("start"), a => Assert.IsType<ElementReference>(Assert.Single(a)));
 
         await Select(cut, Agent);
 
-        cut.WaitForAssertion(() => Assert.Equal((2, 2), (Imports(), Script.Of("start").Count())));
+        cut.WaitForAssertion(() => Assert.Equal((2, 2), (Imports(), Starts())));
 
         World.Advance(MockWorld.Start);
         World.Advance(MockWorld.Start.AddSeconds(10));
         cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll("li[data-item]").Count));
-        Assert.Equal((2, 2), (Imports(), Script.Of("start").Count()));
+        Assert.Equal((2, 2), (Imports(), Starts()));
     }
 
     // C1
@@ -495,7 +499,7 @@ public class ChatTests : PlaneContext
     [Fact]
     public async Task Taking_an_option_in_the_made_up_world_shows_it_taken_by_you_with_no_controls()
     {
-        var cut = List();
+        var cut = Panel();
         await Select(cut, Agent);
 
         cut.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
@@ -511,7 +515,7 @@ public class ChatTests : PlaneContext
     [Fact]
     public async Task Words_in_place_of_an_option_turn_the_choices_into_a_thread_at_the_same_place_in_the_list()
     {
-        var cut = List();
+        var cut = Panel();
         await Select(cut, Agent);
         string[] Order() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? "message")];
         var before = Order();
@@ -649,7 +653,7 @@ public class ChatTests : PlaneContext
     [Fact]
     public async Task The_strip_goes_when_nothing_is_open()
     {
-        var cut = List();
+        var cut = Panel();
         await Select(cut, Agent);
         Assert.Equal(2, cut.FindAll("nav.waiting-strip button").Count);
 
@@ -1101,7 +1105,6 @@ public class TaskDetailParityTests : BunitContext
         Assert.NotEmpty(inColumn.Markup);
         Assert.Equal(task, inColumn.Instance.Task);
         Assert.Empty(list.FindAll("aside.column section.conversation, aside.column .docked, aside.column form.say, aside.column textarea"));
-        Assert.DoesNotContain("has-chat", list.Find("aside.column").ClassList);
         Assert.Empty(page.FindAll("section.conversation, form.say"));
     }
 

@@ -340,7 +340,7 @@ public class HeaderLayoutTests : BunitContext
 
         Assert.Contains("display: grid;", top);
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(columns, @"minmax\(").Count);
-        Assert.Contains("grid-column: 2;", RuleOf(".bar"));
+        Assert.Contains("grid-column: 2;", RuleOf(".bar-wrap"));
     }
 
     [Fact]
@@ -354,8 +354,8 @@ public class HeaderLayoutTests : BunitContext
         var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
 
         var header = layout.Find("header.top");
-        Assert.Equal(["a", "form"], header.Children.Select(c => c.LocalName));
-        Assert.Equal(["brand", "bar"], header.Children.Select(c => c.ClassList.First()));
+        Assert.Equal(["a", "div"], header.Children.Select(c => c.LocalName));
+        Assert.Equal(["brand", "bar-wrap"], header.Children.Select(c => c.ClassList.First()));
     }
 }
 
@@ -495,7 +495,7 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         _session.Show(BarWorld.Of());
     }
 
-    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("input.bar-input").Input(text);
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("textarea.bar-input").Input(text);
 
     private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
 
@@ -503,7 +503,7 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
 
     private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
 
-    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("input.bar-input").GetAttribute("value") ?? "";
+    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
 
     private void StopListening(IRenderedComponent<CommandBar> cut)
     {

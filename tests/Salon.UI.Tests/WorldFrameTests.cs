@@ -182,7 +182,7 @@ public class WorldFrameTests : PlaneContext
     }
 
     [Fact]
-    public void Escape_typed_in_a_message_box_does_not_clear_the_selection()
+    public void Escape_typed_in_the_bars_box_does_not_clear_the_selection()
     {
         Open("swarm");
         WithCommands();
@@ -190,8 +190,10 @@ public class WorldFrameTests : PlaneContext
         list.Find("[id='row:demo/@desk']").Click();
         Assert.Equal("demo/@desk", Session.Selected);
 
-        var box = list.Find("aside.column textarea");
+        var bar = Render<Salon.UI.Layout.CommandBar>();
+        var box = bar.Find("textarea.bar-input");
         Assert.Null(box.Closest(".outline, .plane"));
+        Assert.Empty(list.FindAll("aside.column textarea"));
         foreach (var key in new[] { "Escape", " ", "ArrowRight" })
         {
             Record.Exception(() => box.KeyDown(new KeyboardEventArgs { Key = key }));
@@ -199,7 +201,7 @@ public class WorldFrameTests : PlaneContext
 
         Assert.Equal("demo/@desk", Session.Selected);
         Assert.Contains("selected", list.Find("[id='row:demo/@desk']").ClassList);
-        Assert.NotNull(list.Find("aside.column textarea"));
+        Assert.NotNull(bar.Find("textarea.bar-input"));
     }
 
     [Fact]

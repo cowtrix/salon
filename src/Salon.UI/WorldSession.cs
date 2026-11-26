@@ -145,6 +145,11 @@ public sealed class WorldSession
         Select(null);
     }
 
+    /// <summary>Raised when the person asks to write to the listener: the bar takes the focus.</summary>
+    public event Action? TalkAsked;
+
+    public void Talk() => TalkAsked?.Invoke();
+
     /// <summary>Raised with a node's id when the person asks to be taken to it: a skin brings it into view.</summary>
     public event Action<string>? Wanted;
 

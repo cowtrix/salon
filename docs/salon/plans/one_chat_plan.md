@@ -1,0 +1,95 @@
+# One chat, in the bar
+
+## Why
+
+The human, 2026-11-27: "We've ended up with 2 chats, the sidebar and the top bar. We should
+consolidate, perhaps into the top bar. Do some research on how other chat solutions in
+Blazor have made good UX. Consider that focusing the universal search bar could drop down a
+chat widget, where we could do things like show available commands as buttons, and
+conversation history."
+
+Today a message can be written in two places: the bar, which shows nothing of the
+conversation, and a box docked under the right-hand column, which shows it. They go to the
+same listener by the same rule.
+
+## Research
+
+Read 2026-11-27: the chat components of Telerik, Syncfusion, DevExpress and Radzen for
+Blazor; Slack's slash menu, Linear's command menu, VS Code's Quick Chat. Not reached:
+MudBlazor, Fluent UI Blazor, Raycast, Notion.
+
+Adopted:
+
+- Suggestions as buttons that fill the box and do not send (DevExpress `PromptSuggestions`),
+  in one row (Telerik `SuggestionsLayoutMode`).
+- A stroke narrows a list of commands in place, each with its arguments (Slack).
+- What is offered depends on the selection (Linear).
+- A light chat surface that drops from a bar and closes again (VS Code Quick Chat), with
+  who it goes to visible beside the box (`@participant`).
+- "Is answering" as a line of the history; a button back to the newest, never a forced
+  scroll (Telerik, Syncfusion). Both already here.
+- The list of messages is a `role="log"` (Telerik).
+- A real Send button beside Enter (Chrome's forms guidance).
+
+Avoided, each a known fault of this kind of widget on Blazor Server:
+
+- Closing on blur decided on the server: the click that follows the blur is lost. The panel
+  is open while focus is anywhere inside the bar's form, by the stylesheet, and the panel
+  itself takes focus.
+- Disabling the box while a message is sent: a disabled box loses focus and the panel
+  would close. The handler refuses a second send instead.
+- Deciding Enter on the server. The script does, and leaves a composing Enter alone.
+
+## What it is
+
+- **One box.** The bar is the only place a message is written. The column's docked
+  conversation and its box go.
+- **The panel.** Focus in the bar drops a panel under it. It is not modal: the page behind
+  stays in view and usable, and using it closes the panel. Escape closes it. A pin keeps it
+  open.
+- **What the panel holds.** The conversation with the listener, with its widgets (a
+  proposal is approved here). Under it, the commands that apply now, as buttons. While the
+  line begins with a stroke, the conversation gives way to the commands or to what was
+  found.
+- **The bar when closed** says who the listener is, that it is answering, and how many of
+  its questions wait on the person.
+- **The column** keeps detail only. Where its subject can be talked to, a "Message" button
+  opens the panel, and anything of the conversation that waits on the person is listed
+  with a button that does the same.
+- **Keys.** `/` or Ctrl+K anywhere outside a box goes to the bar. Enter sends, Shift+Enter
+  makes a new line.
+
+Left as they are: a board's messages and a link's, which are read in the column and never
+written; the conversation on a task's full-width page.
+
+## Steps
+
+### A. The panel
+
+- [ ] A1. `CommandBar` draws a panel inside its form holding the listener's conversation
+  (`ConversationView` with no box of its own) or, for a line that begins with a stroke, the
+  commands or what was found.
+- [ ] A2. The panel is shown while focus is within the form or it is pinned, and at no
+  other time; nothing on the server decides it but the pin.
+- [ ] A3. The commands that apply are drawn as buttons when the box is empty; pressing one
+  fills the box and sends nothing. `/archive` is offered only with a task selected and
+  `/close` only with a selection.
+- [ ] A4. The box is a textarea: Enter sends, Shift+Enter makes a new line, and it is never
+  disabled. A second send while one is under way is refused.
+- [ ] A5. With the panel closed the bar still says who listens, that it is answering, and
+  how many widgets wait.
+- [ ] A6. Escape in the bar closes the panel; `/` and Ctrl+K outside a box focus it.
+
+### B. The column
+
+- [ ] B1. The column docks no conversation and has no box.
+- [ ] B2. A subject with a listener of its own has a "Message" button that puts focus in
+  the bar; open widgets of that conversation are listed with it.
+
+### C. Record
+
+- [ ] C1. `CLAUDE.md` and `design.md` say there is one chat and where.
+- [ ] C2. Build with no warnings; the quick suite passes.
+- [ ] C3. (human) The look and feel of it in a browser.
+
+## Known limits

@@ -352,6 +352,22 @@ Open to being overruled:
   - Still to settle in that plan: the design's invariant 6 says "Humans merge". A merge
     step that runs only after the human approves at the last gate keeps the decision
     theirs and takes the mechanics off them; anything looser changes the invariant.
+- **Budgets that bind.** 2026-11-27, the human, of task SAL-TK-1's first step on Sonnet:
+  "used 3 million tokens... that seems high. And no token limit was enforced here."
+  What its log shows, and what the code does:
+  - The step reported 2,995,202 input tokens, of which 2,856,387 were read from the
+    provider's cache, and 34,528 output, over 27 minutes. The figure is the sum over every
+    turn of the whole context re-read; new input was about 139,000.
+  - No limit was set: `salon.json` says `"budget": 0`, which means none, and the Desk's
+    proposal showed that as "Budget: Default".
+  - A limit would not have stopped it either. The budget is looked at only before a step
+    that runs on a provider starts (`Planner.OverBudget`), and usage is reported once, when
+    the step ends.
+  - `TokensUsed` adds cached input at full weight, so it overstates cost about fivefold
+    here, and one long step and one expensive step look alike.
+  To settle: a default that is not "none"; a limit on a single step, enforced while it runs
+  (the provider's stream gives usage per turn); what cached input counts for; and the page
+  saying "no limit" where there is none.
 - **Running in the main tree**, as section 4 of the design leaves it.
 
 ## Known limits

@@ -96,7 +96,7 @@ public class CommandBarTests : BunitContext
         return Render<CommandBar>();
     }
 
-    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("input.bar-input").Input(text);
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("textarea.bar-input").Input(text);
 
     private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
 
@@ -104,7 +104,7 @@ public class CommandBarTests : BunitContext
 
     private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
 
-    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("input.bar-input").GetAttribute("value") ?? "";
+    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
 
     private static string[] Offered(IRenderedComponent<CommandBar> cut) => [.. cut.FindAll("ul.commands-offered li code").Select(c => c.TextContent)];
 
@@ -131,7 +131,7 @@ public class CommandBarTests : BunitContext
 
         Assert.Equal("No one to talk to here", To(cut));
         Assert.Contains("none", cut.Find(".bar-to").ClassList);
-        Assert.Contains("no one", cut.Find("input.bar-input").GetAttribute("aria-label"));
+        Assert.Contains("no one", cut.Find("textarea.bar-input").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -143,10 +143,9 @@ public class CommandBarTests : BunitContext
         Type(cut, "  hello there  ");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal("Sent to a.", Said(cut)));
-        Assert.Equal([("r/t1/a", "hello there")], _commands.Sent);
+        cut.WaitForAssertion(() => Assert.Equal([("r/t1/a", "hello there")], _commands.Sent));
         Assert.Equal("", Value(cut));
-        Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
+        Assert.Empty(cut.FindAll(".bar-said"));
     }
 
     [Fact]

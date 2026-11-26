@@ -92,7 +92,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
   nearest thing to the selection that may be talked to) or, beginning with `/`, a command.
   What a line means is `Bar.cs`; a new command is an entry there and a case in
-  `Layout/CommandBar.razor`.
+  `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
+  a panel with the listener's conversation and the commands that apply. `bar.js` opens
+  and closes the panel; the server knows only whether it is pinned.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.

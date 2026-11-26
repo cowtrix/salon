@@ -122,9 +122,7 @@ public class DeskOfAMissingRepositoryTests : PlaneContext
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
 
         Assert.Equal("The repository's folder is missing.", column.QuerySelector("div.banner.failed")!.TextContent);
-        Assert.DoesNotContain("has-chat", column.ClassList);
-        Assert.Empty(column.QuerySelectorAll("section.conversation"));
-        Assert.Empty(column.QuerySelectorAll("form.say"));
+        Assert.Empty(column.QuerySelectorAll("section.conversation, form.say, .talk"));
     }
 
     [Fact]
@@ -148,21 +146,21 @@ public class DeskOfAMissingRepositoryTests : PlaneContext
 
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
 
-        Assert.DoesNotContain("has-chat", column.ClassList);
-        Assert.Empty(column.QuerySelectorAll("section.conversation"));
+        Assert.Empty(column.QuerySelectorAll("section.conversation, .talk"));
     }
 
     [Fact]
-    public void A_desk_that_may_be_talked_to_is_the_speaker()
+    public void A_desk_that_may_be_talked_to_is_the_speaker_and_has_a_message_button()
     {
         Open("three-repositories");
+        WithCommands();
         Session.Select("demo/@desk");
         Assert.True(World.World.Find("demo/@desk")!.MayBeTalkedTo);
 
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
 
-        Assert.Contains("has-chat", column.ClassList);
-        Assert.NotEmpty(column.QuerySelectorAll("section.conversation"));
+        Assert.Equal("Message", column.QuerySelector(".talk button.message")!.TextContent);
+        Assert.Empty(column.QuerySelectorAll("section.conversation"));
     }
 }
 
