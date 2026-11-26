@@ -1,8 +1,11 @@
 # The Catalogue's first piece: addresses, minted for any kind, and tasks that have one
 
 Status: written 2026-11-26. Not read cold. Built the same day, code by the author
-(Fable), tests by a helper (Sonnet) with 73 mutations. Checked by Opus at 15cf3d7: A1, A2,
-A4, A5, B1, B2 and B3 verified. Partial there and mended since, waiting on another check:
+(Fable), tests by a helper (Sonnet) with 73 mutations. Checked by Opus at 15cf3d7 (A1, A2,
+A4, A5, B1, B2 and B3 verified) and at f4adfc0 (A3, B4 and C1 verified; A6's behaviour
+verified and its wording, with B5's, corrected here after that check). Every step is
+ticked but C2's summary, which is written, and C3, which is the human's. Partial at
+15cf3d7 and mended before f4adfc0:
 A3 (the lock was kept under the machine's temporary folder, so processes with different
 ones did not exclude each other: 77 distinct addresses from 200 mints), A6 (the prefix
 comes from the folder's name, not the key), B4 (`/find` did not read a padded address; the
@@ -68,7 +71,7 @@ And then: "Let's maybe drop the padded zeroes from our naming system". So an add
   in the same place.
 - **Two clones that both mint will collide.** A fresh clone has only the committed file.
   Addresses are unique where one clone does the minting and the catalogue is committed
-  before the repository is cloned on; two machines minting side by side give the same
+  and pushed before any other clone starts a task; two machines minting side by side give the same
   numbers and meet as a conflict in `catalogue.json`. Making that safe is not in this
   piece.
 - A task's address is in its summary's front matter, so what is committed says which
@@ -107,13 +110,14 @@ that each of these asks it for an address and none needs it changed.
 - [x] A2. `Catalogue.Mint(kind, atLeast)` in the engine gives the next address of a kind
   from `docs/salon/catalogue.json` in the main checkout, above both the file's next
   number and `atLeast`, and writes the file before it answers.
-- [ ] A3. A hundred mints of mixed kinds from several processes at once give a hundred
+- [x] A3. A hundred mints of mixed kinds from several processes at once give a hundred
   different addresses, with no gap or repeat within a kind.
 - [x] A4. A file that is missing, older than what is in use, unreadable or of another
   prefix: nothing is given twice, and what cannot be mended is refused with the reason.
 - [x] A5. `catalogue.json` is a protected path: a step that changes it is refused as for
   `salon.json`. Nothing but the allocator writes it.
-- [ ] A6. The prefix comes from `salon.json`, or else from the repository's key; a prefix
+- [x] A6. The prefix comes from `salon.json`, or else from the name of the repository's
+  folder, filled out with X where that gives fewer than three letters or digits; a prefix
   that is not three capital letters or digits is refused when the settings are read.
 
 ### B. Tasks
@@ -123,17 +127,18 @@ that each of these asks it for an address and none needs it changed.
 - [x] B2. The world's task node carries the address, and its parts theirs beneath it.
 - [x] B3. Every `salon` command that takes a task id takes its address too, and says so
   when the address is no task's.
-- [ ] B4. `/find`, the Desk's `list_tasks`, `task_status` and `after:`, and what a Desk
+- [x] B4. `/find`, the Desk's `list_tasks`, `task_status` and `after:`, and what a Desk
   is told of a task, use the address.
-- [ ] B5. The page shows a task's address with its name.
-- [ ] B6. (human) `docs/salon/salon.json` of this repository says `"prefix": "SAL"`. No
-  agent writes that file. Until it does, the key gives the same three letters.
+- [x] B5. The list and the column show a task's address beside its name, and the task's
+  own page shows it among its details.
+- [x] B6. (human) `docs/salon/salon.json` of this repository says `"prefix": "SAL"`. No
+  agent writes that file. Done by the human 2026-11-26.
 
 ### C. Close
 
-- [ ] C1. `design.md` sections 15 and 16 and `CLAUDE.md` say what is built, and the design's
+- [x] C1. `design.md` sections 15 and 16 and `CLAUDE.md` say what is built, and the design's
   examples lose their leading zeroes. The made-up world's shortcodes do too.
-- [ ] C2. A task summary with Friction.
+- [x] C2. A task summary with Friction.
 - [ ] C3. (human) A real task on this repository has an address and is decided by it.
 
 ## Decisions by the author
@@ -147,6 +152,14 @@ Open to being overruled:
 - A task keeps its dated id as its identity. The address is how it is referred to.
 
 ## Known limits
+
+- With a linked worktree and the main checkout both minting, each keeps its own
+  `catalogue.json` and they are held apart only by the mark in the git directory. Delete
+  `.git/salon` and the two can give the same number, with nothing else lost.
+- On the task's own page the address is under "Details", not beside the title.
+- `/find` does not read a padded address of a part, such as `SAL-TK-0007/implement`.
+- Nothing yet refuses a kind the project has not got: the allocator takes any two capital
+  letters.
 
 - The plane's marks do not show a task's address; the list, the column and the task's own
   page do.

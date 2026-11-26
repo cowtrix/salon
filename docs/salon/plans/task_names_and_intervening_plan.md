@@ -10,7 +10,10 @@ failure as the reason), B7 (a finished task's escalated step still showed as wai
 (the design named the wrong section and still said every escalated task has a summary).
 Checked again at 43c91c9: B4 and B7 verified. A2 is still partial (an icon is judged by
 its Unicode category, so a few signs that are not emoji pass and a few emoji do not) and
-B9 was partial for one line about outcome files, since corrected. A7 was run by the
+B9 was partial for one line about outcome files, since corrected. A2's last gaps (doubled
+spaces of any kind, an empty braille pattern) were closed and found right by the check of
+64a074d, with the icon rule's limit written down; B9's two stale words were corrected
+after the check of 0187c12 and have not been read again by a verifier. A7 was run by the
 author on the human's word. B10 is the human's.
 
 ## Goal
@@ -56,7 +59,7 @@ The human, 2026-11-26:
 Steps:
 
 - [x] A1. `TaskNamed` is an event; `TaskState` and `TaskView` hold the last name and icon.
-- [ ] A2. `name_task` is offered on the first attempt of the first provider step only, and
+- [x] A2. `name_task` is offered on the first attempt of the first provider step only, and
   refuses a bad name or icon with the reason.
 - [x] A3. That step's prompt says to name the task and how; no other prompt mentions it.
 - [x] A4. The world's task node carries the name as its label and the icon; without a name

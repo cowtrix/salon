@@ -348,6 +348,10 @@ Open to being overruled:
 - **Running in the main tree**, as section 4 of the design leaves it.
 ## Known limits
 
+- "Not answered yet" waits fifteen seconds after the person's newest line, so someone who
+  keeps writing does not see it, and it may show for a moment between two of a Desk's
+  turns.
+
 - A Desk whose last turn failed looks, in the list and on the plane, like one that is idle;
   the failure is told in its conversation.
 - A message over thirty thousand characters is drawn as plain text, not as Markdown.

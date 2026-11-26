@@ -1394,7 +1394,7 @@ Give things agents refer to a short, stable address of the form `XXX-FF-0`:
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing
-- `0000`: a sequential number within that project and kind
+- a sequential number within that project and kind, written with no leading zeroes
 
 ### Why it is useful
 
@@ -1448,7 +1448,8 @@ agnostic (i.e. gives a unique index for every ABC-XX-0001 pattern, not just TK)"
 "Let's maybe drop the padded zeroes from our naming system". One allocator gives the next
 address of any kind and knows nothing of what a kind is. Its whole state is the next
 number of each kind, in `docs/salon/catalogue.json` in the main checkout, which only salon
-writes. An address has no leading zeroes: `SAL-TK-7`. A task is given one when it starts,
+writes, and again as a mark inside the repository's git directory, which no checkout can
+put back. An address has no leading zeroes: `SAL-TK-7`. A task is given one when it starts,
 keeps its dated id as the name of its folder and branch, and is named by either. A task
 from before this has no address, and its id serves.
 
