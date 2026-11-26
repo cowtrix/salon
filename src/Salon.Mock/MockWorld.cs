@@ -373,7 +373,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
             id = string.Create(CultureInfo.InvariantCulture, $"{id}-{number}");
         }
 
-        var task = new MockTask(repository, id, string.Create(CultureInfo.InvariantCulture, $"{Prefix(repository)}-TK-{number:0000}"), workflow, description, script, budget);
+        var task = new MockTask(repository, id, string.Create(CultureInfo.InvariantCulture, $"{Prefix(repository)}-TK-{number}"), workflow, description, script, budget);
         for (var i = 0; i < played && task.Step(begun.AddSeconds(20 * i)); i++)
         {
         }
@@ -390,7 +390,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
         {
             Id = id,
             Kind = NodeKind.Desk,
-            Address = $"{Prefix(repository)}-DK-0001",
+            Address = $"{Prefix(repository)}-DK-1",
             Label = "Desk",
             State = state,
             Parent = repository,

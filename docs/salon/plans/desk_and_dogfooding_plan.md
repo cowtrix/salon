@@ -11,7 +11,9 @@ first slice of section B was built at 64a074d and checked there by Opus: B1 to B
 verified (B3 for its three tools only); B8 partial, because the page threw away what a
 command had to say when it was done but something had gone wrong, so a task that started
 without its record, and a Desk that could not take its turn, were never shown. That is
-mended and waits on another check. Not built: `ask`, `choose` and `archive_task` for the
+mended, and B8 was verified at f2ec02e, with the Markdown the page now draws for agents'
+messages: no markup and no address that is not the web's reached the page from some
+seventy hostile messages and twenty thousand random ones. Not built: `ask`, `choose` and `archive_task` for the
 Desk, B6, B7, and sections C and D.
 All three junctures are answered. Section A may be built; section B's steps are written
 below and wait on A.
@@ -207,7 +209,7 @@ Steps:
   human started escalates to the human as now.
 - [ ] B7. A gate's definition may name the Desk as who it goes to; the last gate of a
   workflow is still the human's. A gate that names the Desk gives it a turn.
-- [ ] B8. The server shows a Desk that can be talked to, its conversation, its previews
+- [x] B8. The server shows a Desk that can be talked to, its conversation, its previews
   and what waits in it; saying something to it starts a turn.
 - [x] B9. The fake provider's scripted Desk drives all of the above in tests.
 - [ ] B10. (human, spends tokens) A real Desk on Claude Code, talked to across a restart
@@ -345,6 +347,14 @@ Open to being overruled:
   own; the Desk's preview is where its answer would be shown.
 - **Running in the main tree**, as section 4 of the design leaves it.
 ## Known limits
+
+- A Desk whose last turn failed looks, in the list and on the plane, like one that is idle;
+  the failure is told in its conversation.
+- A message over thirty thousand characters is drawn as plain text, not as Markdown.
+- What a link in an agent's message says and where it leads may differ, and the page does
+  not show the address beside it.
+- Markdown is drawn in conversations and in a proposal's justification, and not in
+  threads, choices or a step's output.
 
 - A proposal's name is the proposal's. The task is named by its own first agent when it
   starts, which may choose another.

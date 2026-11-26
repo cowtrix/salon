@@ -104,6 +104,52 @@ public class AnsweringInConversationTests : PlaneContext
     }
 
     [Fact]
+    public void Something_said_and_not_answered_with_no_turn_open_and_none_failed_says_so_as_a_status()
+    {
+        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Unanswered = true });
+
+        var line = cut.Find("p.unanswered[role=status]");
+        Assert.Equal("Not answered yet. Say something to try again.", line.TextContent);
+        Assert.Empty(cut.FindAll(".turn-failed"));
+        Assert.DoesNotContain("is answering", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll").LastElementChild!.OuterHtml);
+    }
+
+    [Fact]
+    public void The_unanswered_line_is_not_shown_while_answering()
+    {
+        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Answering = true, Unanswered = true });
+
+        Assert.Empty(cut.FindAll("p.unanswered"));
+        Assert.Contains("is answering", cut.Find("p.answering").TextContent);
+    }
+
+    [Fact]
+    public void The_unanswered_line_is_not_shown_after_a_failure_which_has_its_own_banner()
+    {
+        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Problem = "boom", Unanswered = true });
+
+        Assert.Empty(cut.FindAll("p.unanswered"));
+        Assert.Single(cut.FindAll("p.turn-failed"));
+        Assert.DoesNotContain("Not answered yet", cut.Markup);
+    }
+
+    [Fact]
+    public void The_unanswered_line_is_not_shown_when_nothing_is_pending()
+    {
+        var cut = View(new Conversation([Said("m1", "hello", mine: true), Said("m2", "hi")]) { Unanswered = false });
+
+        Assert.Empty(cut.FindAll("p.unanswered"));
+        Assert.DoesNotContain("Not answered yet", cut.Markup);
+    }
+
+    [Fact]
+    public void The_conversation_is_not_unanswered_unless_the_feed_says_so()
+    {
+        Assert.False(new Conversation([]).Unanswered);
+    }
+
+    [Fact]
     public void The_status_names_the_node_and_falls_back_to_agent()
     {
         var named = View(new Conversation([Said("m1", "x")]) { Answering = true }, new WorldNode { Id = "r/t/a", Kind = NodeKind.Agent, Label = "implement", Repository = "r", MayBeTalkedTo = true });
@@ -436,10 +482,12 @@ public class DisclosureTests : PlaneContext
         var facts = cut.FindAll("dl.facts > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!);
         Assert.Equal(["Workflow", "Budget", "Run location"], facts.Keys);
         Assert.Equal("Default", facts["Budget"].TextContent);
-        Assert.Equal("Main tree", facts["Run location"].TextContent);
+        Assert.Equal("Main tree", facts["Run location"].FirstChild!.TextContent);
         Assert.Equal("Not available yet: it will run in a worktree of its own.", facts["Run location"].GetAttribute("title"));
-        Assert.DoesNotContain("Not available yet", cut.Find("article").TextContent);
-        Assert.DoesNotContain("worktree of its own", cut.Find("article").TextContent);
+        var note = Assert.Single(facts["Run location"].QuerySelectorAll("span.tag.unavailable"));
+        Assert.Equal("not available yet: runs now, in its own worktree", note.TextContent);
+        Assert.Empty(facts["Budget"].QuerySelectorAll("span.tag.unavailable"));
+        Assert.Empty(facts["Workflow"].QuerySelectorAll("span.tag.unavailable"));
     }
 
     [Fact]
@@ -490,9 +538,9 @@ public class DisclosureTests : PlaneContext
         var after = Proposal(Widget(where: "after:t-7")).FindAll("dl.facts dd")[2];
         var odd = Proposal(Widget(where: "<b>elsewhere</b>")).FindAll("dl.facts dd")[2];
 
-        Assert.Equal("After t-7", after.TextContent);
+        Assert.Equal("After t-7", after.FirstChild!.TextContent);
         Assert.StartsWith("Not available yet", after.GetAttribute("title"));
-        Assert.Equal("<b>elsewhere</b>", odd.TextContent);
+        Assert.Equal("<b>elsewhere</b>", odd.FirstChild!.TextContent);
         Assert.Empty(odd.QuerySelectorAll("b"));
         Assert.False(odd.HasAttribute("title"));
     }

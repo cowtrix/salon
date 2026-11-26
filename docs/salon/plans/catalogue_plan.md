@@ -1,6 +1,8 @@
 # The Catalogue's first piece: addresses, minted for any kind, and tasks that have one
 
-Status: written 2026-11-26. Not read cold. Nothing built.
+Status: written 2026-11-26. Not read cold. Built the same day, code by the author
+(Fable), tests by a helper (Sonnet) with 73 mutations; not yet checked, so no step is
+ticked. B6 was done by the human.
 
 ## Goal
 
@@ -127,3 +129,11 @@ Open to being overruled:
 - A task keeps its dated id as its identity. The address is how it is referred to.
 
 ## Known limits
+
+- A task started in a linked worktree, and not in the repository's main checkout, draws
+  from a `catalogue.json` of that worktree. Salon's server starts every task in the main
+  checkout; only `salon task` run by hand inside a worktree does otherwise.
+- Once `catalogue.json` is committed, the main checkout shows it as changed each time a
+  task starts, until it is committed again.
+- An address written without leading zeroes sorts as text with `SAL-TK-10` before
+  `SAL-TK-2`. Salon's own lists sort by number.

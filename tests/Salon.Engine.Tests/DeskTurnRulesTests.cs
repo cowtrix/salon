@@ -132,7 +132,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         await Task.WhenAll(runs);
 
         Assert.Single(desk.Log.OfType<TaskReported>());
-        Assert.Single(desk.State.Lines, l => l.Text.StartsWith("Task `t`", StringComparison.Ordinal));
+        Assert.Single(desk.State.Lines, l => l.Text.StartsWith("Task `TST-TK-1`", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
 
         var message = Assert.Single(provider.Turns).Message;
-        Assert.True(message.IndexOf("Task `t`: approved.", StringComparison.Ordinal) is >= 0 and var at && at < message.IndexOf("and now?", StringComparison.Ordinal));
+        Assert.True(message.IndexOf("Task `TST-TK-1`: approved.", StringComparison.Ordinal) is >= 0 and var at && at < message.IndexOf("and now?", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         Assert.All(reported, r => Assert.Equal("escalated", r.Standing));
         Assert.Equal(2, reported.Select(r => r.Attempts).Distinct().Count());
         Assert.Equal(2, desk.State.Reported.Count);
-        Assert.Equal(2, desk.State.Lines.Count(l => l.Text.StartsWith("Task `t`: escalated", StringComparison.Ordinal)));
+        Assert.Equal(2, desk.State.Lines.Count(l => l.Text.StartsWith("Task `TST-TK-1`: escalated", StringComparison.Ordinal)));
     }
 
     public static TheoryData<string> BadNames => new()
@@ -269,7 +269,7 @@ public class DeskArchivedTests
         var status = await desk.Result(Desk.TaskStatus, "gone");
         var kept = await desk.Result(Desk.TaskStatus, "kept");
 
-        Assert.Contains("`kept`", list);
+        Assert.Contains("`TST-TK-1`", list);
         Assert.DoesNotContain("gone", list);
         Assert.True(status.Refused);
         Assert.Equal("Refused: There is no task 'gone' in this repository.", status.Text);

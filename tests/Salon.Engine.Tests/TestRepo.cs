@@ -30,6 +30,7 @@ internal sealed class TestRepo : IDisposable
     {
         Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b", ["verifier"] = "model-c" },
         Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = PassingTest },
+        Prefix = "TST",
     };
 
     public string Root { get; }
@@ -104,6 +105,10 @@ internal sealed class TestRepo : IDisposable
 
     public string[] Status() =>
         Git("status", "--porcelain", "--untracked-files=all").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>What git shows changed, without the catalogue that a started task leaves uncommitted in the main checkout.</summary>
+    public string[] StatusBesidesCatalogue() =>
+        [.. Status().Where(l => !l.EndsWith("docs/salon/catalogue.json", StringComparison.Ordinal))];
 
     public IReadOnlyList<TaskEvent> Events(string taskId) =>
         new EventStore(Path.Combine(TasksDirectory, taskId, "events.jsonl")).ReadAll();

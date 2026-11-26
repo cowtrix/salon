@@ -32,7 +32,7 @@ public class RecordsTests
         Assert.Equal([Summary(task.TaskId)], repo.Git("show", "--name-only", "--format=", task.TaskBranch).Split('\n'));
         Assert.Equal("salon <salon@localhost>", repo.Git("log", "-1", "--format=%an <%ae>", task.TaskBranch));
         Assert.False(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
-        Assert.Empty(repo.Status());
+        Assert.Empty(repo.StatusBesidesCatalogue());
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class RecordsTests
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Contains("stopped: escalated", File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")));
         Assert.False(repo.BranchHas(task.TaskBranch, Summary(task.TaskId)));
-        Assert.Equal([$"?? {Summary(task.TaskId)}"], repo.Status());
+        Assert.Equal([$"?? {Summary(task.TaskId)}"], repo.StatusBesidesCatalogue());
         Assert.Empty(repo.Events(task.TaskId).OfType<OutcomeRecorded>());
     }
 
@@ -136,7 +136,7 @@ public class RecordsTests
             $"---\ntask: r1\ndecision: accepted\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch salon/r1\nchange: {change}\n---\n\n# Outcome of task r1\n\nAccepted by test at gate `approve`.",
             repo.Show(task.TaskBranch, Outcome("r1")).ReplaceLineEndings("\n"));
         Assert.False(File.Exists(Path.Combine(task.TaskDirectory, "outcome.md")));
-        Assert.Empty(repo.Status());
+        Assert.Empty(repo.StatusBesidesCatalogue());
 
         repo.Git("merge", "--quiet", "--no-edit", task.TaskBranch);
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
@@ -163,7 +163,7 @@ public class RecordsTests
         Assert.Equal(
             repo.Show(task.TaskBranch, Summary("r1")),
             File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")).Trim());
-        Assert.Equal([$"?? {Outcome("r1")}", $"?? {Summary("r1")}"], repo.Status());
+        Assert.Equal([$"?? {Outcome("r1")}", $"?? {Summary("r1")}"], repo.StatusBesidesCatalogue());
     }
 
     private static Workflow TwoGates(string lateCheck = "build") => Direct with
@@ -186,7 +186,7 @@ public class RecordsTests
         repo.Git("merge", "--quiet", "--no-edit", task.TaskBranch);
 
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
-        Assert.Empty(repo.Status());
+        Assert.Empty(repo.StatusBesidesCatalogue());
     }
 
     [Fact]

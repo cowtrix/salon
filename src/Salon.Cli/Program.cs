@@ -26,6 +26,7 @@ public static class Program
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
                   [--budget <tokens>] [--claude-path <executable>] [--task-id <id>]
+        A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
@@ -64,6 +65,21 @@ public static class Program
 
         try
         {
+            // A task may be named by its address wherever it is named by its id.
+            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon", var named, ..] && Addresses.Parse(named) is { } address)
+            {
+                if (new TaskArchive(Directory.GetCurrentDirectory()).TaskIdOf(address) is not { } id)
+                {
+                    return Fail(SetupFailed, $"No task of this repository has the address {address}.");
+                }
+
+                args = [args[0], id, .. args[2..]];
+                if (_detachedAs is not null)
+                {
+                    _detachedAs = [_detachedAs[0], .. args];
+                }
+            }
+
             return args switch
             {
                 ["validate", var workflow] => Validate(workflow),

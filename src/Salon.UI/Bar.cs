@@ -82,12 +82,12 @@ public static class Bar
         return [.. nodes.Take(limit - Math.Min(shelved.Count, limit / 4)).Concat(shelved).Take(limit)];
     }
 
-    /// <summary>The archived tasks whose name, description or id holds every word. No words give them all.</summary>
+    /// <summary>The archived tasks whose name, description, id or address holds every word. No words give them all.</summary>
     public static IEnumerable<Found> Archived(IEnumerable<TaskView> archived, string words)
     {
         var wanted = words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return archived
-            .Where(t => Holds(wanted, t.Name, t.Description, t.TaskId))
+            .Where(t => Holds(wanted, t.Name, t.Description, t.TaskId, t.Address))
             .Select(t => new Found(Format.Cut(Format.Title(t), 80), "Archived task", t.Repository, null, t.Repository, t.TaskId));
     }
 

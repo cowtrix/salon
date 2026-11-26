@@ -38,6 +38,9 @@ public sealed record TaskInfo
 
     /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
     public string? Version { get; init; }
+
+    /// <summary>The task's address; null in tasks from before addresses were given.</summary>
+    public string? Address { get; init; }
 }
 
 internal static class TaskInfoJson
@@ -115,7 +118,7 @@ public sealed class Driver
         ConfigLoader.Require(workflow, config);
 
         var taskId = options.TaskId ?? NewTaskId(workflow.Id);
-        if (!Validator.IsValidTaskId(taskId))
+        if (!Validator.IsValidTaskId(taskId) || Addresses.Parse(taskId) is not null)
         {
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
@@ -136,6 +139,20 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
 
+        // A number that was given and then not used, because the start failed after this, is not given again.
+        string address;
+        try
+        {
+            var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_git.Root));
+            address = new Catalogue(_git.Root, prefix).Mint(Addresses.Task, new TaskArchive(_git.Root).HighestAddress(prefix, Addresses.Task)).ToString();
+        }
+        catch (CatalogueException e)
+        {
+            held.Dispose();
+            Directory.Delete(task.Directory, recursive: true);
+            throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
+        }
+
         var info = new TaskInfo
         {
             TaskId = taskId,
@@ -144,6 +161,7 @@ public sealed class Driver
             ProviderName = options.ProviderName,
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
+            Address = address,
         };
 
         try
@@ -170,6 +188,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
+                Address = address,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
             });

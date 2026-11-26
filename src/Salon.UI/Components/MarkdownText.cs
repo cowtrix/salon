@@ -21,8 +21,8 @@ public sealed class MarkdownText : ComponentBase
         .UseSoftlineBreakAsHardlineBreak()
         .Build();
 
-    /// <summary>A message longer than this is drawn as plain text: nobody reads that much as a chat message, and it is not worth the reading of it as Markdown.</summary>
-    internal const int Longest = 200_000;
+    /// <summary>A message longer than this is drawn as plain text. Reading Markdown can take time that grows with the square of its length, and this keeps the worst message to a fraction of a second.</summary>
+    internal const int Longest = 30_000;
 
     /// <summary>How deep things may sit inside one another and still be drawn as what they are. Deeper is drawn as its text.</summary>
     internal const int Deepest = 48;

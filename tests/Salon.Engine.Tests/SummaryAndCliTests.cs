@@ -376,7 +376,7 @@ public class CliTests
         Assert.True(File.Exists(Path.Combine(directory, "workflow.json")));
         Assert.True(File.Exists(Path.Combine(directory, "events.jsonl")));
         Assert.False(File.Exists(Path.Combine(directory, "summary.md")));
-        Assert.Empty(repo.Status());
+        Assert.Empty(repo.StatusBesidesCatalogue());
         Assert.Contains($"summary git show salon/{taskId}:docs/salon/tasks/{taskId}/summary.md", task.Output);
     }
 

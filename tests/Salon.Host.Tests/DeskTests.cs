@@ -546,6 +546,84 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
+    public async Task When_the_decision_is_recorded_but_the_desk_cannot_be_told_the_message_says_so_and_not_that_the_proposal_still_waits()
+    {
+        var (world, id) = await WithOpenProposal();
+        using var _ = world;
+        var log = Path.Combine(world.Folder, ConversationHost.LogFile);
+        using var stop = new CancellationTokenSource();
+        var closed = Task.Factory.StartNew(() =>
+        {
+            // Spins for the decision to reach the log and makes the log read-only before the line that follows it is written.
+            while (!stop.IsCancellationRequested)
+            {
+                try
+                {
+                    using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (new StreamReader(stream).ReadToEnd().Contains("proposalDecided", StringComparison.Ordinal))
+                    {
+                        File.SetAttributes(log, FileAttributes.ReadOnly);
+                        return true;
+                    }
+                }
+                catch (IOException)
+                {
+                }
+            }
+
+            return false;
+        }, TaskCreationOptions.LongRunning);
+        CommandOutcome outcome;
+        try
+        {
+            outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+        }
+        finally
+        {
+            stop.Cancel();
+            await closed;
+            File.SetAttributes(log, FileAttributes.Normal);
+        }
+
+        Assert.True(await closed, "the log was not made read-only in time to arrange the failure");
+        Assert.True(outcome.Done);
+        Assert.NotNull(outcome.TaskId);
+        world.Launch.WaitUntilAtRest(outcome.TaskId);
+        Assert.Contains($"Task {outcome.TaskId} was started.", outcome.Message);
+        Assert.Contains("The Desk could not be told so", outcome.Message);
+        Assert.DoesNotContain("still shows as waiting", outcome.Message);
+        Assert.DoesNotContain("Do not approve it again", outcome.Message);
+        var decided = Assert.Single(world.State.Proposals).Decided!;
+        Assert.Equal((id, true, outcome.TaskId), (decided.Id, decided.Approved, decided.TaskId));
+        Assert.DoesNotContain(world.State.Lines, l => l.Text.Contains("The person approved proposal"));
+    }
+
+    [Fact]
+    public async Task When_the_decision_itself_cannot_be_recorded_the_message_says_the_proposal_still_waits_and_not_to_approve_it_again()
+    {
+        var (world, id) = await WithOpenProposal();
+        using var _ = world;
+        var log = Path.Combine(world.Folder, ConversationHost.LogFile);
+        File.SetAttributes(log, FileAttributes.ReadOnly);
+        CommandOutcome outcome;
+        try
+        {
+            outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+        }
+        finally
+        {
+            File.SetAttributes(log, FileAttributes.Normal);
+        }
+
+        Assert.True(outcome.Done);
+        world.Launch.WaitUntilAtRest(outcome.TaskId!);
+        Assert.Contains("still shows as waiting. Do not approve it again.", outcome.Message);
+        Assert.Contains($"Task {outcome.TaskId} was started", outcome.Message);
+        Assert.DoesNotContain("could not be told", outcome.Message);
+        Assert.True(Assert.Single(world.State.Proposals).Open);
+    }
+
+    [Fact]
     public async Task Approving_with_changed_text_asks_the_task_the_changed_text_and_the_decision_holds_it()
     {
         var (world, id) = await WithOpenProposal();
@@ -706,9 +784,10 @@ public class DeskWholeRunTests
         Assert.Equal([(taskId, "approved")], world.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var report = world.State.Lines.Single(l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         Assert.Equal(ConversationState.Salon, report.From);
-        Assert.StartsWith($"Task `{taskId}`: approved.", report.Text);
+        var address = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(taskId)[0]).Address;
+        Assert.StartsWith($"Task `{address}`: approved.", report.Text);
         var message = world.Sessioned.Last();
-        Assert.Contains($"[Salon] Task `{taskId}`: approved.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
+        Assert.Contains($"[Salon] Task `{address}`: approved.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.Contains("[The person] and now?", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.StartsWith("[Salon]", message);
 
@@ -902,6 +981,62 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_conversation_is_unanswered_only_when_the_person_has_said_something_and_no_turn_is_open_and_the_last_did_not_fail()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost();
+        var id = WorldView.DeskNodeId(key);
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+
+        host.Say(Settings(key), ConversationState.Salon, "salon alone says something");
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+
+        host.Say(Settings(key), ConversationState.Human, "hello");
+        desks.Refresh();
+        var waiting = desks.Conversation(id)!;
+        Assert.Equal((true, false, null), (waiting.Unanswered, waiting.Answering, waiting.Problem));
+
+        var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
+        var last = ConversationHost.Read(Path.Combine(_data, "desks", key)).LastSeq;
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = last, Seq = last + 1, At = DateTimeOffset.UnixEpoch });
+        desks.Refresh();
+        var open = desks.Conversation(id)!;
+        Assert.Equal((false, true), (open.Unanswered, open.Answering));
+
+        store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = last + 2, At = DateTimeOffset.UnixEpoch });
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+    }
+
+    [Fact]
+    public void A_conversation_whose_last_turn_failed_is_not_unanswered_and_is_again_once_a_turn_has_gone_well_and_the_person_speaks()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost();
+        var id = WorldView.DeskNodeId(key);
+        host.Say(Settings(key), ConversationState.Human, "hello");
+        Turn(key, succeeded: false, "boom");
+        desks.Refresh();
+
+        var failed = desks.Conversation(id)!;
+        Assert.Equal((false, "boom"), (failed.Unanswered, failed.Problem));
+
+        host.Say(Settings(key), ConversationState.Human, "again");
+        desks.Refresh();
+        Assert.Equal((false, "boom"), (desks.Conversation(id)!.Unanswered, desks.Conversation(id)!.Problem));
+
+        Turn(key, succeeded: true);
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+
+        host.Say(Settings(key), ConversationState.Human, "and once more");
+        desks.Refresh();
+        Assert.True(desks.Conversation(id)!.Unanswered);
+    }
+
+    [Fact]
     public void A_missing_repositorys_desk_is_untouched_failed_and_not_talkable_and_has_no_conversation()
     {
         var (tasks, desks, key) = Feed();
@@ -1086,7 +1221,7 @@ public sealed class DeskPageTests : IDisposable
         Assert.Contains(">Decline</button>", html);
         Assert.Contains("Proposed task: Tidy", html);
         Assert.Contains("aria-label=\"Message to Desk\"", html);
-        Assert.DoesNotContain("not available yet", html);
+        Assert.Contains("<span class=\"tag unavailable\">not available yet: runs now, in its own worktree</span>", html);
     }
 
     [Fact]

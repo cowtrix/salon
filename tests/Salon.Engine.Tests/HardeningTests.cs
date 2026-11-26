@@ -36,7 +36,7 @@ public class HardeningTests
         var result = await driver.StartAsync(Direct, new TaskOptions());
 
         Assert.Equal(head, repo.Git("rev-parse", "main"));
-        Assert.All(repo.Status(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
+        Assert.All(repo.StatusBesidesCatalogue(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
     }

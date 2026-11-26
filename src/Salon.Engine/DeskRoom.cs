@@ -144,7 +144,7 @@ public sealed class DeskRoom
         }
 
         private ToolCallResult Status(string id) =>
-            room.Listed().FirstOrDefault(t => t.TaskId == id.Trim()) is { } task
+            room.Listed().FirstOrDefault(t => t.Is(id.Trim())) is { } task
                 ? new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId)), 0)
                 : Refused($"There is no task '{id.Trim()}' in this repository.");
 
@@ -173,7 +173,7 @@ public sealed class DeskRoom
 
             var tasks = room.Tasks();
             if (!(where is Desk.Alongside or Desk.MainTree
-                || (where.StartsWith(Desk.After, StringComparison.Ordinal) && tasks.Any(t => t.TaskId == where[Desk.After.Length..]))))
+                || (where.StartsWith(Desk.After, StringComparison.Ordinal) && tasks.Any(t => t.Is(where[Desk.After.Length..])))))
             {
                 return Refused($"Say where it should run: '{Desk.Alongside}', '{Desk.MainTree}', or '{Desk.After}' and the id of a task of this repository.");
             }

@@ -1390,7 +1390,7 @@ project. The second real user of salon should be an existing project for that re
 
 Proposal, not decided. Raised 2026-11-24.
 
-Give things agents refer to a short, stable address of the form `XXX-FF-0000`:
+Give things agents refer to a short, stable address of the form `XXX-FF-0`:
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing
@@ -1398,8 +1398,8 @@ Give things agents refer to a short, stable address of the form `XXX-FF-0000`:
 
 ### Why it is useful
 
-- **Fresh-context agents hand over by reference.** "Implements SAL-ST-0042 under decision
-  SAL-DC-0007" is exact, short, and costs a few tokens. Describing the same thing in prose
+- **Fresh-context agents hand over by reference.** "Implements SAL-ST-42 under decision
+  SAL-DC-7" is exact, short, and costs a few tokens. Describing the same thing in prose
   costs more and drifts.
 - **Traceability becomes mechanical.** A test, a verifier finding, a board message and a task
   summary can all cite the same step. Searching for one token finds every mention.
@@ -1438,10 +1438,19 @@ for a concept, and uniformity of definition is important for agentic collaborati
 processes." So the test is not whether a thing lacks a name, as this section first said,
 but whether agents and the human need one name for it that cannot be mistaken. A task has
 one, `TK`, beside its dated id. A part of a task is addressed beneath its task
-(`SAL-TK-0042/implement`, `SAL-TK-0042/implement/2`). Files and symbols keep their paths
+(`SAL-TK-42/implement`, `SAL-TK-42/implement/2`). Files and symbols keep their paths
 and names, which are already single. The page shows a node's address wherever it shows the
-node (`plans/canvas_plan.md`); the engine does not mint shortcodes yet, so a real task's
-address is its id.
+node (`plans/canvas_plan.md`).
+
+**Built 2026-11-26** (`plans/catalogue_plan.md`): the Catalogue's allocator, and tasks as
+the first kind to use it. The human: "we'd prefer a solution which is catalogue-type
+agnostic (i.e. gives a unique index for every ABC-XX-0001 pattern, not just TK)", and
+"Let's maybe drop the padded zeroes from our naming system". One allocator gives the next
+address of any kind and knows nothing of what a kind is. Its whole state is the next
+number of each kind, in `docs/salon/catalogue.json` in the main checkout, which only salon
+writes. An address has no leading zeroes: `SAL-TK-7`. A task is given one when it starts,
+keeps its dated id as the name of its folder and branch, and is named by either. A task
+from before this has no address, and its id serves.
 
 | Kind | Code | What it is |
 |---|---|---|
@@ -1459,7 +1468,7 @@ The list of kinds is fixed by salon, and a project may add to it in `salon.json`
 Mechanics:
 
 - **Defined in place.** An address is written where the thing lives, for example
-  `- [ ] SAL-ST-0042 The validator returns...` in a plan, so a plain text search finds the
+  `- [ ] SAL-ST-42 The validator returns...` in a plan, so a plain text search finds the
   definition with no tooling.
 - **The index is derived.** `docs/salon/index.json` maps each address to its kind, title,
   file and status. The driver rebuilds it by scanning; the only real state is the next number

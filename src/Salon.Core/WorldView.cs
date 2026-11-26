@@ -206,7 +206,7 @@ public sealed class WorldView
         {
             Id = id,
             Kind = NodeKind.Task,
-            Address = task.TaskId,
+            Address = task.Reference,
             Label = task.Name ?? (FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId),
             Icon = task.Icon,
             Asked = task.Description,
@@ -242,7 +242,7 @@ public sealed class WorldView
                     StepKind.Check => NodeKind.Check,
                     _ => NodeKind.Agent,
                 },
-                Address = $"{task.TaskId}/{step.Step.Id}",
+                Address = $"{task.Reference}/{step.Step.Id}",
                 Label = step.Step.Id,
                 Role = step.Step.Kind switch
                 {
@@ -268,7 +268,7 @@ public sealed class WorldView
                     {
                         Id = $"{stepId}/{attempt.Number}",
                         Kind = NodeKind.Attempt,
-                        Address = $"{task.TaskId}/{step.Step.Id}/{attempt.Number}",
+                        Address = $"{task.Reference}/{step.Step.Id}/{attempt.Number}",
                         Label = attempt.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                         Role = attempt.Model ?? "",
                         State = attempt switch

@@ -66,6 +66,9 @@ public sealed record TaskStarted : TaskEvent
 
     /// <summary>Who dispatched the task: empty for the human themselves, or <see cref="Desk.Dispatcher"/>.</summary>
     public string DispatchedBy { get; init; } = "";
+
+    /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
+    public string? Address { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

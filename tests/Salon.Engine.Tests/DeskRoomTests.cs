@@ -165,8 +165,8 @@ public class DeskRoomReadingTests
         var lines = (await desk.Call(Desk.ListTasks)).Split('\n');
 
         Assert.Equal(2, lines.Length);
-        Assert.Contains("- `by-desk` first | waiting on the person at a gate | proposed by you", lines);
-        Assert.Contains("- `by-human` second | waiting on the person at a gate", lines);
+        Assert.Contains("- `TST-TK-1` first | waiting on the person at a gate | proposed by you", lines);
+        Assert.Contains("- `TST-TK-2` second | waiting on the person at a gate", lines);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class DeskRoomReadingTests
         var listed = await desk.Result(Desk.ListTasks, "extra");
 
         Assert.False(known.Refused);
-        Assert.StartsWith("Task `t`: finished", known.Text.Replace("waiting on the person at a gate", "finished"));
+        Assert.StartsWith("Task `TST-TK-1`: finished", known.Text.Replace("waiting on the person at a gate", "finished"));
         Assert.Contains("Asked:\n  write it", known.Text);
         Assert.Contains("may write", known.Text);
         Assert.Contains("Files changed so far: src/ok.txt", known.Text);
@@ -422,7 +422,7 @@ public class DeskReportingTests
         var told = Assert.Single(state.Lines);
         Assert.Equal(ConversationState.Salon, told.From);
         Assert.Equal(Desk.Report(desk.Room.Tasks().Single()), told.Text);
-        Assert.StartsWith("Task `t`: approved. It changed src/ok.txt. It used 0 tokens.", told.Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved. It changed src/ok.txt. It used 0 tokens.", told.Text);
         Assert.Equal([("t", "approved")], state.Reported.Select(r => (r.TaskId, r.Standing)));
         Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
     }
@@ -437,7 +437,7 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
 
         Assert.Equal([("t", "rejected")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
-        Assert.StartsWith("Task `t`: rejected.", Assert.Single(desk.State.Lines).Text);
+        Assert.StartsWith("Task `TST-TK-1`: rejected.", Assert.Single(desk.State.Lines).Text);
     }
 
     [Fact]
@@ -450,14 +450,14 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
         Assert.Equal([("t", "escalated")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var line = Assert.Single(desk.State.Lines).Text;
-        Assert.StartsWith("Task `t`: escalated. It stopped at step `implement`, which gave as its reason: \"", line);
+        Assert.StartsWith("Task `TST-TK-1`: escalated. It stopped at step `implement`, which gave as its reason: \"", line);
 
         await desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks))).GiveUpAsync("t");
         desk.Room.ReportTasks(desk.Host);
         desk.Room.ReportTasks(desk.Host);
 
         Assert.Equal(2, desk.State.Lines.Count);
-        Assert.StartsWith("Task `t`: given up after escalating.", desk.State.Lines[1].Text);
+        Assert.StartsWith("Task `TST-TK-1`: given up after escalating.", desk.State.Lines[1].Text);
         Assert.Equal(2, desk.State.Reported.Count);
     }
 
@@ -471,7 +471,7 @@ public class DeskReportingTests
 
         Assert.Equal([("t", "stopped for budget")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var line = Assert.Single(desk.State.Lines).Text;
-        Assert.StartsWith("Task `t`: stopped for budget.", line);
+        Assert.StartsWith("Task `TST-TK-1`: stopped for budget.", line);
         Assert.EndsWith("It used 100 tokens.", line);
     }
 
@@ -494,7 +494,7 @@ public class DeskReportingTests
 
         Assert.Equal(["approved", "escalated"], desk.State.Reported.Select(r => r.Standing).Order());
         Assert.Equal(2, desk.State.Lines.Count);
-        Assert.StartsWith("Task `t`: approved.", desk.State.Lines[1].Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved.", desk.State.Lines[1].Text);
     }
 
     [Fact]
@@ -524,7 +524,7 @@ public class DeskReportingTests
         desk.Room.ReportTasks(host);
 
         Assert.Equal(2, desk.State.Reported.Count);
-        Assert.Equal(["Task `one`", "Task `two`"], desk.State.Lines.Select(l => l.Text[..10]).Order());
+        Assert.Equal(["Task `TST-TK-1`", "Task `TST-TK-2`"], desk.State.Lines.Select(l => l.Text[..15]).Order());
         Assert.Empty(provider.Turns);
         Assert.Null(desk.State.OpenTurn);
         Assert.Equal(2, desk.State.Pending.Count());

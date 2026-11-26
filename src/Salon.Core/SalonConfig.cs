@@ -44,6 +44,9 @@ public sealed record SalonConfig
 
     /// <summary>Total tokens, input plus output, per task. Zero means no limit.</summary>
     public long Budget { get; init; }
+
+    /// <summary>The start of every address of the project: three capital letters or digits. Null takes it from the repository's name.</summary>
+    public string? Prefix { get; init; }
 }
 
 public static class Policy
@@ -51,6 +54,7 @@ public static class Policy
     public static IReadOnlyList<string> BuiltInProtectedPaths { get; } =
     [
         "docs/salon/salon.json",
+        "docs/salon/catalogue.json",
         "docs/salon/workflows/**",
         "docs/salon/roles/**",
         "docs/salon/tasks/**",

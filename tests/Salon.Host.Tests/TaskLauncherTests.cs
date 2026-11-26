@@ -92,8 +92,6 @@ public class TaskLauncherTests
     public async Task A_task_is_started_with_its_description_unchanged_and_goes_on_to_its_gate_by_itself()
     {
         using var launch = new LaunchRepo();
-        var before = Directory.GetDirectories(Path.GetTempPath(), "salon-start-*");
-
         var outcome = await launch.Launcher.StartAsync(AwkwardDescription, "direct", 123_456);
 
         Assert.True(outcome.Done, outcome.Message);
@@ -106,7 +104,10 @@ public class TaskLauncherTests
         Assert.Contains(launch.Repo.Events(taskId!), e => e is GateOpened);
         HeldTask.WaitFor(() => launch.DriverOutput(taskId!).Contains($"task {taskId}: AwaitingGate"), "the driver to say how the task stands");
         Assert.Matches(@"^--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: task direct --provider fake --description-file ", launch.DriverOutput(taskId!));
-        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "salon-start-*").Except(before));
+        var given = System.Text.RegularExpressions.Regex.Match(launch.DriverOutput(taskId!), @"--description-file (?<path>.+?description.txt)").Groups["path"].Value.Trim();
+        var folder = Path.GetDirectoryName(given)!;
+        Assert.StartsWith("salon-start-", Path.GetFileName(folder));
+        Assert.False(Directory.Exists(folder), $"the start's own description folder {folder} was left behind");
     }
 
     [Fact]

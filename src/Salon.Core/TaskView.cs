@@ -102,6 +102,16 @@ public sealed record TaskView
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>How the task is referred to: its address, or its id where it has none.</summary>
+    public string Reference => Address ?? TaskId;
+
+    /// <summary>Whether the task is the one meant by what someone wrote: its id, or its address however its number was written.</summary>
+    public bool Is(string given) =>
+        TaskId == given || (Address is not null && Addresses.Parse(given) is { } address && Addresses.Parse(Address) == address);
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -301,6 +311,7 @@ public sealed record TaskView
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
             DispatchedBy = state.DispatchedBy,
+            Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,
             TaskBranch = state.TaskBranch,

@@ -101,7 +101,8 @@ public class DeskReportsAtTurnTests
         Assert.Contains(runs, r => r.ExitCode == Program.Ok);
         var reports = world.Log.OfType<TaskReported>().Where(r => r.TaskId == taskId).ToList();
         Assert.Single(reports);
-        Assert.Single(world.State.Lines, l => l.Text.StartsWith($"Task `{taskId}`", StringComparison.Ordinal));
+        var address = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(taskId)[0]).Address;
+        Assert.Single(world.State.Lines, l => l.Text.StartsWith($"Task `{address}`", StringComparison.Ordinal));
     }
 }
 

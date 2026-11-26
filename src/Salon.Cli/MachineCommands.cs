@@ -109,11 +109,19 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     try
                     {
                         host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = true, TaskId = started.TaskId, Description = changed ? description : null });
-                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.TaskId}`.");
                     }
                     catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
                         return new CommandOutcome(true, $"Task {started.TaskId} was started, but the Desk's conversation could not be written to, so the proposal still shows as waiting. Do not approve it again. {e.Message}", started.TaskId);
+                    }
+
+                    try
+                    {
+                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.TaskId}`.");
+                    }
+                    catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    {
+                        return new CommandOutcome(true, $"Task {started.TaskId} was started. The Desk could not be told so: {e.Message}", started.TaskId);
                     }
 
                     return new CommandOutcome(true, "", started.TaskId);

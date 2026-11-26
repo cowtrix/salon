@@ -115,7 +115,7 @@ public class MockTests
         var world = Load(name).World;
 
         Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Desk && n.Address is not null), node =>
-            Assert.Matches("^[A-Z0-9]{3}-(TK|DK)-[0-9]{4}$", node.Address));
+            Assert.Matches("^[A-Z0-9]{3}-(TK|DK)-[1-9][0-9]*$", node.Address));
         Assert.All(world.Nodes.Where(n => n is { Kind: NodeKind.Desk, Address: null }), desk => Assert.False(desk.MayBeTalkedTo));
         Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task), task => Assert.NotNull(task.Address));
         Assert.Distinct(world.Nodes.Where(n => n.Address is not null).Select(n => n.Address));
@@ -340,7 +340,7 @@ public class MockTests
         Assert.Equal(("light", "Count the widgets\nand say how many", 500L, TaskOutcome.Running), (started.WorkflowId, started.Description, started.Budget, started.Outcome));
         Assert.Equal(MockWorld.Start.AddSeconds(1), started.StartedAt);
         Assert.Equal(2, world.Tasks.Count);
-        Assert.Equal("DEM-TK-0002", world.World.Find($"demo/{outcome.TaskId}")!.Address);
+        Assert.Equal("DEM-TK-2", world.World.Find($"demo/{outcome.TaskId}")!.Address);
 
         world.Advance(Clock.AddMinutes(2));
         Assert.Equal(TaskOutcome.AwaitingGate, world.Find("demo", outcome.TaskId!)!.Outcome);

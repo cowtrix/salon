@@ -76,8 +76,41 @@ public class ProposalViewTests : BunitContext
     {
         var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
 
-        Assert.Equal(shown, dd.TextContent);
+        Assert.Equal(shown, dd.FirstChild!.TextContent);
         Assert.Equal(caveat, dd.GetAttribute("title"));
+    }
+
+    [Theory]
+    [InlineData("main", true)]
+    [InlineData("after:t-1", true)]
+    [InlineData("somewhere else", false)]
+    [InlineData("Alongside", false)]
+    [InlineData("alongside", false)]
+    public void A_run_location_of_main_or_after_says_in_plain_sight_that_it_is_not_available_and_runs_now_in_its_own_worktree(string where, bool noted)
+    {
+        var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
+
+        var tags = dd.QuerySelectorAll("span.tag.unavailable");
+        if (!noted)
+        {
+            Assert.Empty(tags);
+            Assert.Equal(where == Desk.Alongside ? "Own worktree" : where, dd.TextContent);
+            return;
+        }
+
+        var tag = Assert.Single(tags);
+        Assert.Equal("not available yet: runs now, in its own worktree", tag.TextContent);
+        Assert.Same(dd, tag.ParentElement);
+        Assert.Same(tag, dd.LastChild);
+    }
+
+    [Fact]
+    public void Only_the_run_location_carries_the_note()
+    {
+        var cut = Render(Open(where: "main"));
+
+        Assert.Single(cut.FindAll("span.tag.unavailable"));
+        Assert.Empty(cut.FindAll("dl.facts > div:nth-child(1) .unavailable, dl.facts > div:nth-child(2) .unavailable"));
     }
 
     [Fact]

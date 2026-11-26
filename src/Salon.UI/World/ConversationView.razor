@@ -61,6 +61,10 @@
             {
                 <p class="banner failed turn-failed" role="alert"><b>No answer.</b> @problem</p>
             }
+            else if (conversation is { Unanswered: true })
+            {
+                <p class="unanswered" role="status">Not answered yet. Say something to try again.</p>
+            }
         </div>
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↓</button>
 

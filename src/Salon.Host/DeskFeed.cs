@@ -71,6 +71,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
             Answering = state.OpenTurn is not null,
             Problem = state.OpenTurn is null ? state.LastProblem : null,
+            Unanswered = state is { OpenTurn: null, LastProblem: null, Asked: true },
         };
     }
 

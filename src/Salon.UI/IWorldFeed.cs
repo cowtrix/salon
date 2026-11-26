@@ -127,6 +127,9 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
     /// <summary>Why the agent's last turn failed, while what was said to it is still unanswered.</summary>
     public string? Problem { get; init; }
 
+    /// <summary>Something said to the agent is unanswered, and no turn is under way or has failed.</summary>
+    public bool Unanswered { get; init; }
+
     /// <summary>The messages of the main run, in order.</summary>
     public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];
 

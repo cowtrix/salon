@@ -43,6 +43,11 @@ salon abandon <task-id> [--reason <text>]                     after either: end 
 salon resume <task-id>                                        a task nothing is driving
 ```
 
+A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
+the repository's catalogue gives it when it starts. `docs/salon/catalogue.json` holds the
+next number of each kind of address; only salon writes it, and it is committed like a
+summary.
+
 A task that escalates or stops for budget is not finished: it waits until one of these is
 done to it. The page offers the same moves beside what waits.
 

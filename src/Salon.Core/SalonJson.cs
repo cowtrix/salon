@@ -73,6 +73,11 @@ public static class SalonJson
             throw new JsonException("provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
         }
 
+        if (config.Prefix is not null && !Addresses.IsPrefix(config.Prefix))
+        {
+            throw new JsonException($"prefix must be three capital letters or digits, and is '{config.Prefix}'.");
+        }
+
         if (config.ProviderOptions.Keys.FirstOrDefault(SalonConfig.ReservedOptions.Contains) is { } reserved)
         {
             throw new JsonException($"providerOptions names '{reserved}', which salon sets itself.");

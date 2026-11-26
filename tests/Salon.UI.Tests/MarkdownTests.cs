@@ -770,7 +770,7 @@ public class MarkdownTests : BunitContext
             var cut = Draw(text);
 
             Assert.NotNull(cut.Find("div.markdown"));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"'{unit}' x {times} took {watch.Elapsed}");
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"'{unit}' x {times} took {watch.Elapsed}");
         }
     }
 
@@ -826,13 +826,67 @@ public class MarkdownTests : BunitContext
         DrawsWithin(string.Concat(Enumerable.Repeat("**_", depth)) + "x" + string.Concat(Enumerable.Repeat("_**", depth)));
     }
 
+    [Fact]
+    public void A_message_of_the_longest_length_is_drawn_as_markdown_and_one_character_more_as_plain_text()
+    {
+        Assert.Equal(30_000, MarkdownText.Longest);
+        var body = "**x** ";
+        var at = string.Concat(Enumerable.Repeat(body, 5_000));
+        var over = at + "y";
+        Assert.Equal(30_000, at.Length);
+
+        var drawn = Draw(at);
+        var plain = Draw(over);
+
+        Assert.NotEmpty(drawn.FindAll("div.markdown strong"));
+        Assert.Empty(drawn.FindAll("p.plain"));
+        var p = plain.Find("div.markdown > p.plain");
+        Assert.Equal(over, p.TextContent);
+        Assert.Empty(plain.FindAll("strong"));
+    }
+
+    [Theory]
+    [InlineData("[a](b")]
+    [InlineData("[](")]
+    [InlineData("www.a.b ")]
+    public void The_worst_known_inputs_at_the_limit_are_drawn_in_well_under_a_second(string unit)
+    {
+        var text = string.Concat(Enumerable.Repeat(unit, 30_000 / unit.Length + 1))[..30_000];
+        Draw("[a](b");
+
+        var watch = Stopwatch.StartNew();
+        var cut = Draw(text);
+        watch.Stop();
+
+        Assert.NotNull(cut.Find("div.markdown"));
+        Assert.Empty(cut.FindAll("p.plain"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1.5), $"'{unit}' to the limit took {watch.Elapsed}");
+    }
+
+    [Theory]
+    [InlineData("[a](b")]
+    [InlineData("[](")]
+    [InlineData("www.a.b ")]
+    public void The_worst_known_inputs_over_the_limit_are_drawn_plain_at_once(string unit)
+    {
+        var text = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length + 1))[..199_000];
+        Draw("[a](b");
+
+        var watch = Stopwatch.StartNew();
+        var cut = Draw(text);
+        watch.Stop();
+
+        Assert.Equal(text, cut.Find("p.plain").TextContent);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1.5), $"'{unit}' over the limit took {watch.Elapsed}");
+    }
+
     private void DrawsWithin(string text)
     {
         var watch = Stopwatch.StartNew();
         var cut = Draw(text);
 
         Assert.NotNull(cut);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"took {watch.Elapsed}");
     }
 
     [Fact]

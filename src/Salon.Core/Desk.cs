@@ -118,7 +118,7 @@ public static class Desk
     public static string Report(TaskView task)
     {
         var sb = new StringBuilder();
-        sb.Append($"Task `{task.TaskId}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? "under way"}.");
+        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? "under way"}.");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
             // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
@@ -138,13 +138,13 @@ public static class Desk
 
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task) =>
-        $"- `{task.TaskId}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
     public static string Status(TaskView task, Workflow? workflow)
     {
         var sb = new StringBuilder();
-        sb.Append($"Task `{task.TaskId}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task)}.\n");
+        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task)}.\n");
         sb.Append($"Workflow `{task.WorkflowId}`. Used {task.TokensUsed} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}.\n\nAsked:\n");
         sb.Append(string.Join('\n', task.Description.ReplaceLineEndings("\n").Split('\n').Select(l => "  " + l))).Append("\n\nSteps:\n");
         foreach (var step in task.Steps)
