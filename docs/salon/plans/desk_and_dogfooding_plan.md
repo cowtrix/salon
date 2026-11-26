@@ -80,8 +80,9 @@ Design:
 - A conversation runs one turn at a time. A message that arrives during a turn waits.
 - **A turn that did not finish may have been heard.** The harness may hold a message that
   salon's log says is unanswered. The next turn says the message again, telling the agent
-  that it may have heard it before and to answer once. So the harness's session can run
-  ahead of the log by one turn's worth, and never otherwise.
+  that it may have heard it before and to answer once. So the harness's session may hold
+  what the log calls unanswered, once for each turn that was cut off, and holds nothing
+  the log does not.
 - **The harness is run in the conversation's own folder**, not in the repository, which it
   is given to read. Claude Code keeps sessions by the folder it is run in, and a session
   kept under the person's own checkout would be among their own, where `claude -c` could
@@ -102,7 +103,7 @@ Steps:
   what was said, who said it, which turn is under way and what it has cost.
 - [x] A4. The Claude Code adapter starts a conversation and continues it with the flags
   above, and keeps every flag that makes a start clean. Checked against a stub `claude`.
-- [ ] A5. A turn against a session the harness no longer has begins a new one seeded from
+- [x] A5. A turn against a session the harness no longer has begins a new one seeded from
   the log, and the log says so.
 - [x] A6. Two turns at once on one conversation: the second waits or is refused, never
   interleaved.
@@ -163,7 +164,13 @@ Design, as a proposal:
   into the Desk's conversation as an entry: the
   task's name, how it stands, what it changed in a line or two, and what it cost. The
   entry is written by code from the task's log, costs no model call, and does not by
-  itself give the Desk a turn; the Desk reads what has arrived at its next one.
+  itself give the Desk a turn; the Desk reads what has arrived at its next one. It is
+  written when that next turn begins, by the process that holds the turn, and is put
+  before what the person said.
+- **Only the person gives the Desk a turn**, in this first slice. What salon alone has to
+  tell, a report or the fate of a proposal, waits until the person next speaks.
+- **A turn that fails is not tried again by itself.** What was said stays unanswered, the
+  page says the last turn failed and why, and the next thing said gives one more try.
 - **Escalation is a chain.** What a step cannot settle goes to its task's loop; what the
   loop cannot settle goes to whoever dispatched the task, which for a task the Desk
   proposed is the Desk; what the Desk cannot or may not settle goes to the human. A task
@@ -332,6 +339,17 @@ Open to being overruled:
   own; the Desk's preview is where its answer would be shown.
 - **Running in the main tree**, as section 4 of the design leaves it.
 ## Known limits
+
+- Two tasks approved in the same minute for the same workflow are given the same id by
+  the engine, and the second start is refused. This is older than the Desk and is the
+  engine's to mend.
+- The recap a new session is given may be a few characters over its limit, and its cut
+  may fall inside a character that is written as a pair.
+
+- Compression at a boundary salon chooses is not built: a conversation is compressed when
+  it reaches the size set for it, and the log records that as not asked for.
+- The agent's file tools start in the conversation's own folder, where it could read its
+  own log; it is told where the repository is.
 
 - A lost session is known by what Claude Code 2.1 prints for one ("No conversation found
   with session ID", in the `errors` of its result line; seen on this machine by resuming an

@@ -125,7 +125,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Single(provider.Turns);
         Assert.Single(Log().OfType<TurnStarted>());
         Assert.Equal(3, Log().OfType<TurnStarted>().Single().UpTo);
-        Assert.EndsWith("[The person]\n  first\n\n[Salon]\n  the build is red\n\n[The person]\n  third\n", provider.Turns[0].Message);
+        Assert.EndsWith("[Salon]\n  the build is red\n\n[The person]\n  first\n\n[The person]\n  third\n", provider.Turns[0].Message);
         Assert.Equal(1, Log().OfType<Said>().Count(s => s.From == ConversationState.Agent));
         Assert.Empty(State().Pending);
     }
@@ -275,12 +275,12 @@ public sealed class ConversationHostRunTests : IDisposable
         var turn = provider.Turns.Single();
         Assert.False(turn.First);
         Assert.Equal(Talk.Session, turn.SessionId);
-        Assert.Equal("[Salon]\n  The turn before this one did not finish. You may already have been told some of what follows; answer it once.\n\n[The person]\n  unanswered\n", turn.Message);
+        Assert.Equal("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n[The person]\n  unanswered\n", turn.Message);
         var held = File.ReadAllLines(Path.Combine(Sessions, Talk.Session + ".txt"));
         Assert.Equal(2, held.Length);
         Assert.All(held, line => Assert.Contains("unanswered", line));
         Assert.DoesNotContain("did not finish", held[0]);
-        Assert.Contains("did not finish", held[1]);
+        Assert.Contains("failed or did not finish", held[1]);
         Assert.Contains("answer it once", held[1]);
         Assert.StartsWith("fake turn 2:", TextsOf("agent").Single());
     }
@@ -403,7 +403,7 @@ public sealed class ConversationHostRunTests : IDisposable
 
         Assert.Empty(State().Pending);
         Assert.Null(State().LastProblem);
-        Assert.StartsWith("[Salon]\n  The turn before this one did not finish.", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
         Assert.EndsWith("[The person]\n  hello\n\n[The person]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
     }

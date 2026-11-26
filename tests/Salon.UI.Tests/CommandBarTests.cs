@@ -109,7 +109,7 @@ public class CommandBarTests : BunitContext
     private static string[] Offered(IRenderedComponent<CommandBar> cut) => [.. cut.FindAll("ul.commands-offered li code").Select(c => c.TextContent)];
 
     private static string[] Found(IRenderedComponent<CommandBar> cut) =>
-        [.. cut.FindAll("ul.found li button").Select(b => $"{b.QuerySelector(".kind")!.TextContent}|{string.Concat(b.ChildNodes.OfType<AngleSharp.Dom.IText>().Select(t => t.Data)).Trim()}|{b.QuerySelector(".muted")!.TextContent}")];
+        [.. cut.FindAll("ul.found li button").Select(b => $"{b.QuerySelector(".kind")!.TextContent}|{b.QuerySelector("bdi")!.TextContent}|{b.QuerySelector(".muted")!.TextContent}")];
 
     [Fact]
     public void It_names_the_listener_before_anything_is_sent()

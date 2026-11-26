@@ -18,7 +18,7 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -32,6 +32,8 @@ public static class Program
         salon budget <task-id> <tokens>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
+        salon desk say <repository> <text>
+        salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
         salon serve [--port <number>]
         salon serve --mock <scene> [--port <number>]
@@ -54,7 +56,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "desk", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -78,6 +80,8 @@ public static class Program
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
+                ["desk", "turn", var repository] => await DeskAsync(repository, null),
+                ["desk", "say", var repository, var text] => await DeskAsync(repository, text),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
@@ -150,10 +154,11 @@ public static class Program
                 repositories,
                 port,
                 Console.Out,
-                new MachineCommands(repositories, repositories, fileName, leading, archive),
+                new MachineCommands(repositories, repositories, fileName, leading, archive, SalonHome.Root),
                 address => held.Announce(address, Version),
                 new MachineFolders(repositories),
-                archive: archive);
+                archive: archive,
+                desks: SalonHome.Root);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -386,7 +391,7 @@ public static class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id")).ToDictionary(f => f.Key, f => f.Value);
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
@@ -405,10 +410,92 @@ public static class Program
             ProviderOptions = providerOptions,
             Budget = budget,
             Description = description.Trim(),
+            DispatchedBy = flags.GetValueOrDefault("dispatched-by", ""),
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
+    }
+
+    /// <summary>How long a Desk's turn waits for one already under way before it leaves what was said to that one.</summary>
+    private static readonly TimeSpan DeskPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
+    /// <paramref name="say"/>, that is said to it first and what it answers is printed.
+    /// </summary>
+    private static async Task<int> DeskAsync(string repository, string? say)
+    {
+        if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
+        {
+            return Fail(SetupFailed, $"No repository '{repository}' is listed. salon repos lists them.");
+        }
+
+        var config = ConfigLoader.Load(listed.Path);
+        var (fileName, leading) = Self();
+        if ((config.Models.GetValueOrDefault("desk") ?? config.Models.GetValueOrDefault("strong") ?? config.Models.Values.FirstOrDefault()) is not { } model)
+        {
+            return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
+        }
+
+        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model);
+        var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
+        ChildProcesses.EndWithThisProcess();
+        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        {
+            _toolServer = await McpToolServer.StartAsync();
+        }
+
+        var host = new ConversationHost(provider, toolServer: _toolServer);
+        var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
+        if (say is not null)
+        {
+            if (string.IsNullOrWhiteSpace(say))
+            {
+                return Fail(Invalid, "Say something.");
+            }
+
+            host.Say(room.Settings, ConversationState.Human, say.Trim());
+        }
+
+        Directory.CreateDirectory(room.Settings.Directory);
+        if (_detachedAs is not null)
+        {
+            Detach($"desk:{repository}", room.Settings.Directory);
+        }
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        for (var turns = 0; turns < 8;)
+        {
+            try
+            {
+                // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host))
+                    || ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
+                {
+                    break;
+                }
+
+                turns++;
+            }
+            catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy && turns == 0 && waited.Elapsed < DeskPatience)
+            {
+                await Task.Delay(250);
+            }
+        }
+
+        var state = ConversationHost.Read(room.Settings.Directory);
+        foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
+        {
+            Console.Out.WriteLine(line.Text);
+        }
+
+        foreach (var proposal in state.Proposals.Where(p => p.Asked.Seq > from))
+        {
+            Console.Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
+        }
+
+        return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
 
     private static Workflow LoadWorkflow(string nameOrPath)

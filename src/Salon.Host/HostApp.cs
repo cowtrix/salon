@@ -31,9 +31,10 @@ public static class HostApp
         Action<string>? listening = null,
         IFolders? folders = null,
         CancellationToken cancellationToken = default,
-        ArchivedTasks? archive = null)
+        ArchivedTasks? archive = null,
+        string? desks = null)
     {
-        await using var app = Build(repositories, port, commands, folders, archive);
+        await using var app = Build(repositories, port, commands, folders, archive, desks);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -59,13 +60,24 @@ public static class HostApp
     public static WebApplication Build(string repositoryPath, int port, ITaskCommands? commands = null) =>
         Build(FixedRepositories.Of(repositoryPath), port, commands);
 
-    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null)
+    /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
+    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null)
     {
         var app = Build(port, services =>
         {
             services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
-            services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
+            if (desks is null)
+            {
+                services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
+            }
+            else
+            {
+                services.AddSingleton(provider => new DeskFeed(provider.GetRequiredService<FolderTaskFeed>(), desks, provider.GetRequiredService<ILogger<DeskFeed>>()));
+                services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
+                services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
+            }
+
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (commands is not null)
             {

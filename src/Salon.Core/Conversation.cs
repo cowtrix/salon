@@ -103,12 +103,21 @@ public sealed record ConversationState
 
     public int Compressions { get; init; }
 
+    /// <summary>What the agent has put to the human to approve, oldest first.</summary>
+    public ImmutableList<Proposal> Proposals { get; init; } = [];
+
+    /// <summary>The tasks the agent has been told of, each with how it then stood and how many attempts it had made.</summary>
+    public ImmutableHashSet<(string TaskId, string Standing, int Attempts)> Reported { get; init; } = [];
+
     public string? LastProblem { get; init; }
     public long TokensUsed { get; init; }
     public long LastSeq { get; init; }
 
     /// <summary>What was said to the agent that no turn has yet answered, oldest first.</summary>
     public IEnumerable<Line> Pending => Lines.Where(l => l.From != Agent && l.Seq > AnsweredUpTo);
+
+    /// <summary>Whether the person has said something no turn has answered. What salon alone has said waits for that.</summary>
+    public bool Asked => Pending.Any(l => l.From == Human);
 
     public static ConversationState Fold(IEnumerable<TaskEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
@@ -133,6 +142,10 @@ public sealed record ConversationState
             },
             TurnUsage x => this with { TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens },
             TurnCompressed => this with { Compressions = Compressions + 1 },
+            TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
+            ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
+            TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
             SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0 },
             _ => this,
         };
@@ -161,7 +174,7 @@ public sealed record ConversationState
             {
                 var recap = string.Join('\n', before.Select(l => $"{Who(l.From)}:\n{SetIn(l.Text)}"));
                 sb.Append("\n## What was said before\n\nThis conversation is older than your memory of it. It ended like this:\n\n");
-                sb.Append(Fenced(Clip.Tail(recap, RecapLimit))).Append('\n');
+                sb.Append(Fenced(Ending(recap, RecapLimit))).Append('\n');
                 sb.Append("\n## Now\n");
             }
 
@@ -171,16 +184,46 @@ public sealed record ConversationState
         var retold = !first && pending.Any(l => l.Seq <= ToldUpTo);
         if (retold)
         {
-            sb.Append("[Salon]\n  The turn before this one did not finish. You may already have been told some of what follows; answer it once.\n\n");
+            sb.Append("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n");
         }
 
+        // What salon has to tell comes first, so that the person's words are read knowing it.
         var marked = retold || pending.Any(l => l.From == Salon);
-        foreach (var line in pending)
+        foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");
         }
 
         return sb.ToString().TrimEnd('\n') + "\n";
+    }
+
+    /// <summary>
+    /// The last whole lines of a recap that fit, so that a cut never leaves the middle of a set-in line standing
+    /// at the margin, where it could pass for a mark of who spoke.
+    /// </summary>
+    private static string Ending(string recap, int limit)
+    {
+        if (recap.Length <= limit)
+        {
+            return recap;
+        }
+
+        var lines = recap.Split('\n');
+        var kept = new List<string>();
+        var room = limit;
+        for (var i = lines.Length - 1; i >= 0 && lines[i].Length + 1 <= room; i--)
+        {
+            kept.Insert(0, lines[i]);
+            room -= lines[i].Length + 1;
+        }
+
+        // One line longer than everything allowed is cut, and stays set in.
+        if (kept.Count == 0)
+        {
+            kept.Add("  …" + lines[^1][^Math.Min(lines[^1].Length, limit)..].TrimStart());
+        }
+
+        return "[earlier lines removed]\n" + string.Join('\n', kept);
     }
 
     private static string SetIn(string text) =>

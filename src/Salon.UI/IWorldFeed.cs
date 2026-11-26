@@ -10,6 +10,11 @@ public static class Widgets
 {
     public const string Ask = "ask";
     public const string Choose = "choose";
+    public const string Propose = Desk.ProposeTask;
+
+    /// <summary>The options a proposal is answered with.</summary>
+    public const string Approve = "approve";
+    public const string Decline = "decline";
 }
 
 /// <summary>
@@ -76,6 +81,32 @@ public sealed record ChooseWidget(
     public override string Label => "Choice";
 
     public override string Summary => Fork;
+}
+
+public enum ProposalState { Open, Approved, Declined }
+
+/// <summary>
+/// A preview of a task an agent would have started. It starts only when the human approves it, as it is or with
+/// what it asks for changed. <see cref="TaskId"/> is the task that was started.
+/// </summary>
+public sealed record ProposalWidget(
+    string From,
+    DateTimeOffset At,
+    string Name,
+    string Description,
+    string Workflow,
+    long Budget,
+    string Where,
+    string Why,
+    ProposalState State,
+    string? TaskId,
+    string Note) : Widget(Widgets.Propose, From, At)
+{
+    public override bool Open => State == ProposalState.Open;
+
+    public override string Label => "Proposed task";
+
+    public override string Summary => Name;
 }
 
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>

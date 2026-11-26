@@ -661,7 +661,7 @@ section 4). The outcome has to be stored the same way for both.
 The shape, confirmed the same day: a second committed file, `tasks/<task-id>/outcome.md`,
 written by the driver when the human decides.
 
-- **What it holds:** the decision (accepted, rejected, abandoned), who made it and when, the
+- **What it holds:** the decision (accepted or rejected), who made it and when, the
   reason if one was given, where the task ran (worktree and branch, or main tree), and the
   commit that holds the change at the moment of the decision, if there is one.
 - **It records the decision, not the merge.** Whether an accepted task branch was later merged
@@ -683,7 +683,7 @@ written by the driver when the human decides.
   later; the body is what someone reads in a year.
 - **Front matter:** task ID, start and end time, description, plan and step references, tier and why
   triage chose it, workflow template, how the task stopped (reached the final gate, escalated,
-  budget exceeded, abandoned), total cost and tokens, salon version.
+  budget exceeded; a task the human gave up keeps the one it was given up from), total cost and tokens, salon version.
 - **Body:**
   - steps in order, each with provider, model, duration, cost and result
   - loop counts against their limits

@@ -15,7 +15,8 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 /// the conversation's log, which is the record; the provider's kept session is a copy of it, and one that has
 /// been lost is begun again from the log.
 /// </summary>
-public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null)
+/// <param name="provider">Who the agent is run by. Null for a host that only records what is said and never gives a turn.</param>
+public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvider? time = null, IToolServer? toolServer = null)
 {
     public const string LogFile = "conversation.jsonl";
 
@@ -35,16 +36,33 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
         Append(Store(settings.Directory), new Said { From = from, Text = text });
     }
 
+    /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
+    public void Record(ConversationSettings settings, TaskEvent e)
+    {
+        if (e is Said or TurnStarted or TurnFinished or TurnUsage or TurnCompressed or SessionLost)
+        {
+            throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
+        }
+
+        Directory.CreateDirectory(settings.Directory);
+        Append(Store(settings.Directory), e);
+    }
+
     /// <summary>
-    /// Gives the agent one turn on whatever has been said to it and not yet answered. False when nothing has.
+    /// Gives the agent one turn on whatever has been said to it and not yet answered. False, with no turn given,
+    /// unless the person has said something: what salon alone has to tell waits until they do.
     /// Throws <see cref="SalonSetupException"/> with <see cref="SetupError.TaskBusy"/> when a turn is already
     /// under way in another process.
     /// </summary>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default)
+    /// <param name="first">
+    /// Done once the turn is this process's alone and is certain to be given, before the agent is told
+    /// anything: where salon says what it has to tell.
+    /// </param>
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null)
     {
         if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
         {
-            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider.Name}' cannot hold a conversation.");
+            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider?.Name ?? "none"}' cannot hold a conversation.");
         }
 
         Directory.CreateDirectory(settings.Directory);
@@ -58,10 +76,12 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
             state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
         }
 
-        if (!state.Pending.Any())
+        if (!state.Asked)
         {
             return false;
         }
+
+        first?.Invoke();
 
         var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
 
@@ -88,7 +108,7 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
         var succeeded = false;
         try
         {
-            endpoint = tools is { Names.Count: > 0 } && provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
+            endpoint = tools is { Names.Count: > 0 } && provider!.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
                 ? toolServer?.Register(tools)
                 : null;
             var request = new TurnRequest
@@ -98,7 +118,7 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
                 Message = message,
                 Model = settings.Model,
                 WorkingDirectory = settings.WorkingDirectory,
-                HomeDirectory = settings.Directory,
+                HomeDirectory = Path.GetFullPath(settings.Directory),
                 CompressAt = settings.CompressAt,
                 Tools = tools is { Names.Count: > 0 } ? tools : null,
                 ToolEndpoint = endpoint,
@@ -123,7 +143,7 @@ public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time
                         state = Append(store, new SessionLost { SessionId = session });
                         break;
                     case AgentFinished finished:
-                        (succeeded, problem) = (finished.Succeeded, finished.Succeeded ? "" : finished.Result);
+                        (succeeded, problem) = (finished.Succeeded, finished.Succeeded ? "" : finished.Result.Trim() is { Length: > 0 } why ? why : "The turn failed, and the provider did not say why.");
                         break;
                 }
             }

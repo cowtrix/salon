@@ -126,6 +126,32 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);
 
+    [McpServerTool(Name = Desk.ListTasks)]
+    [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
+    public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.ListTasks, [], cancellationToken);
+
+    [McpServerTool(Name = Desk.TaskStatus)]
+    [Description("For a repository's Desk: what one task was asked, its steps, where it may write and what it has changed. Refused from anything else.")]
+    public static Task<string> TaskStatus(
+        IHttpContextAccessor accessor,
+        [Description("The task's id, as list_tasks gives it.")] string task,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.TaskStatus, [task], cancellationToken);
+
+    [McpServerTool(Name = Desk.ProposeTask)]
+    [Description("For a repository's Desk: puts a task to the person as a preview. It starts nothing; the person approves it, changes it or turns it down. Refused from anything else.")]
+    public static Task<string> ProposeTask(
+        IHttpContextAccessor accessor,
+        [Description("A few plain words that say what the task is.")] string name,
+        [Description("What the task is to do, written for an agent that knows nothing of this conversation: what is wanted, where, and how to tell it is done.")] string description,
+        [Description("The workflow to run it with.")] string workflow,
+        [Description("The most tokens it may use, or 0 for the repository's own budget.")] long budget,
+        [Description("Where it should run: 'alongside' (a worktree of its own), 'after:<task id>' (it builds on that task), or 'main' (short, with nothing else near those files).")] string where,
+        [Description("Why there: the tasks under way that were weighed, and the files they share with this one.")] string why,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.ProposeTask, [name, description, workflow, budget.ToString(System.Globalization.CultureInfo.InvariantCulture), where, why], cancellationToken);
+
     private static async Task<string> Call(IHttpContextAccessor accessor, string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
     {
         var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;

@@ -99,6 +99,9 @@ public sealed record TaskView
     public string WorkflowId { get; init; } = "";
     public string Description { get; init; } = "";
 
+    /// <summary>Who dispatched the task: empty for the human themselves.</summary>
+    public string DispatchedBy { get; init; } = "";
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -297,6 +300,7 @@ public sealed record TaskView
             TaskId = taskId,
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
+            DispatchedBy = state.DispatchedBy,
             Name = state.Name,
             Icon = state.Icon,
             TaskBranch = state.TaskBranch,

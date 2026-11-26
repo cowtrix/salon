@@ -1,3 +1,4 @@
+using Salon.Core;
 using Salon.Engine;
 using Salon.UI;
 
@@ -6,9 +7,10 @@ namespace Salon.Cli;
 /// <summary>
 /// Carries out a page's commands for whichever listed repository it names. A task is started and decided by a
 /// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be
-/// changed, and without an <paramref name="archive"/> no task can be archived.
+/// changed, and without an <paramref name="archive"/> no task can be archived. Without a
+/// <paramref name="dataFolder"/>, where Desks keep their conversations, no Desk can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null) : ITaskCommands
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -45,11 +47,111 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed.")));
 
-    public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
-        Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
+    /// <summary>Says something to a repository's Desk and has it take a turn. Nothing else can be talked to yet.</summary>
+    public async Task<CommandOutcome> SendAsync(string nodeId, string text)
+    {
+        if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
 
-    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) =>
-        Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new CommandOutcome(false, "Say something first.");
+        }
+
+        try
+        {
+            new ConversationHost().Say(desk, ConversationState.Human, text.Trim());
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be written to: {e.Message}");
+        }
+
+        // What was said is kept whatever becomes of the turn: a Desk that is busy answers it with its next one.
+        var turn = await launcher.DeskTurnAsync(Key(nodeId));
+        return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
+    /// <summary>Approves a Desk's proposal, which starts the task as previewed or as the text given, or turns it down.</summary>
+    public async Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+    {
+        if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "That cannot be answered here.");
+        }
+
+        // One answer at a time to a Desk's proposals, so that two approvals of one cannot both start it.
+        var turn = Answering.GetOrAdd(desk.Directory, _ => new SemaphoreSlim(1, 1));
+        await turn.WaitAsync();
+        try
+        {
+            if (ConversationHost.Read(desk.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == itemId && p.Open) is not { Asked: var asked })
+            {
+                return new CommandOutcome(false, "That is not a proposal that waits on you.");
+            }
+
+            var host = new ConversationHost();
+            var note = (text ?? "").Trim();
+            switch (option)
+            {
+                case Widgets.Approve:
+                    var description = note.Length > 0 ? note : asked.Description;
+                    var changed = description != asked.Description;
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher);
+                    if (!started.Done)
+                    {
+                        return started;
+                    }
+
+                    // The task is under way whatever becomes of the record of it, and the person must not be told it was refused.
+                    try
+                    {
+                        host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = true, TaskId = started.TaskId, Description = changed ? description : null });
+                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.TaskId}`.");
+                    }
+                    catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    {
+                        return new CommandOutcome(true, $"Task {started.TaskId} was started, but the Desk's conversation could not be written to, so the proposal still shows as waiting. Do not approve it again. {e.Message}", started.TaskId);
+                    }
+
+                    return new CommandOutcome(true, "", started.TaskId);
+                case Widgets.Decline:
+                    host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
+                    host.Say(desk, ConversationState.Salon, $"The person turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+                    return new CommandOutcome(true, "");
+                default:
+                    return new CommandOutcome(false, "A proposal is approved or turned down.");
+            }
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be read or written to: {e.Message}");
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string Key(string deskNodeId) => deskNodeId[..deskNodeId.IndexOf('/', StringComparison.Ordinal)];
+
+    /// <summary>Where the conversation of the Desk a node names is kept, and what starts that repository's work. Null for anything that is not a listed repository's Desk.</summary>
+    private ConversationSettings? DeskOf(string nodeId, out TaskLauncher? launcher)
+    {
+        launcher = null;
+        if (dataFolder is null || !nodeId.Contains('/', StringComparison.Ordinal) || WorldView.DeskNodeId(Key(nodeId)) != nodeId
+            || Launcher(Key(nodeId), out _) is not { } found)
+        {
+            return null;
+        }
+
+        launcher = found;
+        return new ConversationSettings(DeskRoom.Folder(dataFolder, Key(nodeId)), found.Root, "", "");
+    }
 
     public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archived)
     {

@@ -1,0 +1,196 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.UI;
+
+namespace Salon.Host;
+
+/// <summary>
+/// The world as tasks give it, with each repository's Desk as its conversation gives it: what was said, what
+/// it has proposed, and whether it is taking a turn. It reads the conversations on a timer and writes nothing.
+/// </summary>
+public sealed class DeskFeed : BackgroundService, IWorldFeed
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(500);
+
+    private readonly FolderTaskFeed _tasks;
+    private readonly TaskWorldFeed _inner;
+    private readonly string _dataFolder;
+    private readonly ILogger<DeskFeed> _logger;
+    private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
+    private (WorldView Inner, IReadOnlyDictionary<string, ConversationState> Desks, WorldView World)? _mapped;
+
+    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger)
+    {
+        _tasks = tasks;
+        _inner = new TaskWorldFeed(tasks);
+        _dataFolder = dataFolder;
+        _logger = logger;
+        _tasks.Changed += Raise;
+        Refresh();
+    }
+
+    public event Action? Changed;
+
+    public string? Notice => null;
+
+    public WorldView World
+    {
+        get
+        {
+            var (inner, desks) = (_inner.World, _desks);
+            if (_mapped is { } mapped && ReferenceEquals(mapped.Inner, inner) && ReferenceEquals(mapped.Desks, desks))
+            {
+                return mapped.World;
+            }
+
+            var world = new WorldView(inner.Nodes.Select(node => Shown(node, desks)), inner.Links);
+            _mapped = (inner, desks, world);
+            return world;
+        }
+    }
+
+    public DeskDetail? Desk(string nodeId) =>
+        Of(nodeId) is { } state
+            ? new DeskDetail(state.OpenTurn is not null ? "Taking a turn."
+                : state.LastProblem is { } problem ? $"Its last turn failed, and what you said is not answered: {problem}"
+                : state.Asked ? "Has not yet answered."
+                : "Idle.")
+            : null;
+
+    public BoardDetail? Board(string nodeId) => null;
+
+    public Conversation? Conversation(string id)
+    {
+        if (Of(id) is not { } state)
+        {
+            return null;
+        }
+
+        var items = state.Lines
+            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From), line.Text, line.At, line.From == ConversationState.Human))))
+            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p)))))
+            .OrderBy(x => x.Seq)
+            .Select(x => x.Item)
+            .ToList();
+        return new Conversation(items);
+    }
+
+    /// <summary>Reads every listed repository's conversation again. Returns whether any had more in it.</summary>
+    public bool Refresh()
+    {
+        var before = _desks;
+        var desks = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var repository in _tasks.Repositories)
+        {
+            ConversationState state;
+            try
+            {
+                state = ConversationHost.Read(DeskRoom.Folder(_dataFolder, repository.Key));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(e, "The conversation of the Desk of {Repository} could not be read.", repository.Key);
+                state = before.GetValueOrDefault(repository.Key, ConversationState.Initial);
+            }
+
+            desks[repository.Key] = state;
+            changed |= !before.TryGetValue(repository.Key, out var was) || was.LastSeq != state.LastSeq;
+        }
+
+        changed |= before.Count != desks.Count;
+        if (changed)
+        {
+            _desks = desks;
+            Raise();
+        }
+
+        return changed;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    Refresh();
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Reading the Desks' conversations failed; trying again.");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private ConversationState? Of(string nodeId) =>
+        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { Missing: false } repository
+            ? _desks.GetValueOrDefault(repository.Key, ConversationState.Initial)
+            : null;
+
+    /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn and waits on the human while a proposal is open.</summary>
+    private static WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
+    {
+        if (node is not { Kind: NodeKind.Desk, Repository: { } key, State: not NodeState.Failed })
+        {
+            return node;
+        }
+
+        var state = desks.GetValueOrDefault(key, ConversationState.Initial);
+        var proposes = state.Proposals.Any(p => p.Open);
+        return node with
+        {
+            MayBeTalkedTo = true,
+            Problem = state.OpenTurn is null && state.LastProblem is { } problem ? $"The Desk's last turn failed: {problem}" : node.Problem,
+            WaitsOnHuman = proposes,
+            State = proposes ? NodeState.AwaitingHuman : state.OpenTurn is not null ? NodeState.Running : NodeState.Waiting,
+        };
+    }
+
+    private static ProposalWidget Widget(Proposal proposal) => new(
+        "Desk",
+        proposal.Asked.At,
+        proposal.Asked.Name,
+        proposal.Decided?.Description ?? proposal.Asked.Description,
+        proposal.Asked.Workflow,
+        proposal.Asked.Budget,
+        proposal.Asked.Where,
+        proposal.Asked.Why,
+        proposal.Decided switch
+        {
+            null => ProposalState.Open,
+            { Approved: true } => ProposalState.Approved,
+            _ => ProposalState.Declined,
+        },
+        proposal.Decided?.TaskId,
+        proposal.Decided?.Note ?? "");
+
+    private static string Who(string from) => from switch
+    {
+        ConversationState.Human => "you",
+        ConversationState.Agent => "Desk",
+        _ => "salon",
+    };
+
+    private void Raise()
+    {
+        foreach (var listener in Changed?.GetInvocationList() ?? [])
+        {
+            try
+            {
+                ((Action)listener)();
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "A listener to the Desks failed.");
+            }
+        }
+    }
+}

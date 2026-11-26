@@ -44,6 +44,9 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TurnUsage), "turnUsage")]
 [JsonDerivedType(typeof(SessionLost), "sessionLost")]
 [JsonDerivedType(typeof(TurnToolCall), "turnToolCall")]
+[JsonDerivedType(typeof(TaskProposed), "taskProposed")]
+[JsonDerivedType(typeof(ProposalDecided), "proposalDecided")]
+[JsonDerivedType(typeof(TaskReported), "taskReported")]
 [JsonDerivedType(typeof(TurnCompressed), "turnCompressed")]
 public abstract record TaskEvent
 {
@@ -60,6 +63,9 @@ public sealed record TaskStarted : TaskEvent
     public string Description { get; init; } = "";
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
+
+    /// <summary>Who dispatched the task: empty for the human themselves, or <see cref="Desk.Dispatcher"/>.</summary>
+    public string DispatchedBy { get; init; } = "";
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

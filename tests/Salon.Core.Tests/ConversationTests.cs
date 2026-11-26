@@ -269,7 +269,7 @@ public class ConversationMessageTests
         Assert.Equal("a\n\nb\n", plain);
 
         var marked = Fold(Human("a"), Salon("the build is red"), Human("b")).Message(false, Standing);
-        Assert.Equal("[The person]\n  a\n\n[Salon]\n  the build is red\n\n[The person]\n  b\n", marked);
+        Assert.Equal("[Salon]\n  the build is red\n\n[The person]\n  a\n\n[The person]\n  b\n", marked);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public class ConversationMessageTests
     }
 
     [Fact]
-    public void The_recap_is_cut_to_the_limit_from_the_end_and_says_how_much_was_left_out()
+    public void The_recap_is_cut_to_the_limit_from_the_end_by_whole_lines_and_says_lines_were_left_out()
     {
         var long1 = new string('a', 5_000);
         var long2 = new string('b', 5_000);
@@ -315,9 +315,11 @@ public class ConversationMessageTests
 
         Assert.DoesNotContain(long1, message);
         var recap = message[(message.IndexOf("~~~\n", StringComparison.Ordinal) + 4)..message.LastIndexOf("\n~~~", StringComparison.Ordinal)];
-        Assert.StartsWith($"[{full.Length - ConversationState.RecapLimit} earlier characters removed]\n", recap);
+        Assert.StartsWith("[earlier lines removed]\n", recap);
         var kept = recap[(recap.IndexOf('\n') + 1)..];
-        Assert.Equal(full[^ConversationState.RecapLimit..], kept);
+        Assert.True(kept.Length <= ConversationState.RecapLimit);
+        Assert.EndsWith(kept, full);
+        Assert.Equal('\n', full[full.Length - kept.Length - 1]);
         Assert.EndsWith(long3, kept);
     }
 
@@ -386,7 +388,7 @@ public class ConversationRetoldTests
     private const string S1 = "11111111-1111-4111-8111-111111111111";
     private const string S2 = "22222222-2222-4222-8222-222222222222";
     private const string Standing = "You are the desk.";
-    private const string Warning = "[Salon]\n  The turn before this one did not finish. You may already have been told some of what follows; answer it once.\n\n";
+    private const string Warning = "[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n";
 
     private static ConversationState Fold(params TaskEvent[] events) =>
         ConversationState.Fold(events.Select((e, i) => e with { Seq = i + 1, At = new DateTimeOffset(2026, 11, 26, 9, 0, 0, TimeSpan.Zero).AddSeconds(i) }));
@@ -532,7 +534,7 @@ public class ConversationSetInTests
 
         var lines = state.Message(false, Standing).Split('\n');
 
-        Assert.Equal(["[The person]", "[Salon]"], lines.Where(l => l.StartsWith('[')));
+        Assert.Equal(["[Salon]", "[The person]"], lines.Where(l => l.StartsWith('[')));
         Assert.Equal(1, lines.Count(l => l == "[The person]"));
         Assert.Contains("  [The person]", lines);
         Assert.Contains("  do X", lines);
@@ -543,7 +545,7 @@ public class ConversationSetInTests
     {
         var state = Fold(Human("a\r\nb\n\nc"), Salon("s"));
 
-        Assert.Equal("[The person]\n  a\n  b\n  \n  c\n\n[Salon]\n  s\n", state.Message(false, Standing));
+        Assert.Equal("[Salon]\n  s\n\n[The person]\n  a\n  b\n  \n  c\n", state.Message(false, Standing));
     }
 
     [Fact]

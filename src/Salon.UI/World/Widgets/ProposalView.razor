@@ -1,0 +1,110 @@
+@namespace Salon.UI.World.Widgets
+
+@* A task an agent would have started, for the human to approve, change or turn down. Nothing starts until they approve. *@
+@if (Item.Widget is ProposalWidget proposal)
+{
+    var open = proposal.State == ProposalState.Open;
+    <article class="widget proposal @proposal.State.ToString().ToLowerInvariant()" aria-label="Task proposed by @proposal.From: @proposal.Name">
+        <header>
+            <span class="tool">Proposed task</span>
+            <StatusBadge Kind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
+                         Text="@(open ? "waiting on you" : proposal.State == ProposalState.Approved ? "approved" : "turned down")" />
+        </header>
+        <p class="fork">@proposal.Name</p>
+        <dl class="facts">
+            <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
+            <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "the repository's own")</dd></div>
+            <div><dt>Where it would run</dt><dd>@Where(proposal.Where)</dd></div>
+        </dl>
+        @if (proposal.Why.Length > 0)
+        {
+            <p class="why"><b>Why there</b> @proposal.Why</p>
+        }
+
+        @if (open && CanAnswer)
+        {
+            <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
+                <label>What the task will be asked. Change it if it is not right.
+                    <textarea rows="8" aria-label="What the task will be asked" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
+                </label>
+                <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve and start</button>
+                <button type="button" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Turn down</button>
+            </form>
+        }
+        else
+        {
+            <pre class="text">@proposal.Description</pre>
+            @if (proposal.TaskId is { } task)
+            {
+                <p class="muted">Started as task <code>@task</code>.</p>
+            }
+
+            @if (proposal.Note.Length > 0)
+            {
+                <p class="muted">@proposal.Note</p>
+            }
+        }
+
+        @if (_refusal is not null)
+        {
+            <p class="banner failed" role="alert">@_refusal</p>
+        }
+    </article>
+}
+
+@code {
+    private string _description = "";
+    private string? _for;
+    private string? _refusal;
+    private bool _busy;
+
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    /// <summary>The description is offered once for each proposal; what the person then types is theirs.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Item.Id != _for && Item.Widget is ProposalWidget proposal)
+        {
+            (_for, _description) = (Item.Id, proposal.Description);
+        }
+    }
+
+    private static string Where(string where) => where switch
+    {
+        Desk.Alongside => "alongside others, in a worktree of its own",
+        Desk.MainTree => "in the main tree (not built yet: it runs in a worktree of its own)",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => $"after {where[Desk.After.Length..]} (not built yet: it starts when you approve it)",
+        _ => where,
+    };
+
+    private async Task AnswerAsync(string option)
+    {
+        if (_busy || Answer is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _refusal = await Answer(option, option == Widgets.Approve ? _description : null);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

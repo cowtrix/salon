@@ -22,6 +22,9 @@ public sealed record TaskState
     public string? BaseCommit { get; init; }
     public string Description { get; init; } = "";
 
+    /// <summary>Who dispatched the task: empty for the human themselves.</summary>
+    public string DispatchedBy { get; init; } = "";
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -80,6 +83,7 @@ public sealed record TaskState
                 TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
                 Description = x.Description,
+                DispatchedBy = x.DispatchedBy,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,

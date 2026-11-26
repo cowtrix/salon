@@ -1,0 +1,173 @@
+using System.Text;
+
+namespace Salon.Core;
+
+/// <summary>
+/// The Desk put a task to the human as a preview. Nothing starts until they approve it.
+/// <see cref="Where"/> is where the Desk would have it run, and <see cref="Why"/> why that, naming the tasks
+/// it weighed and the files they share.
+/// </summary>
+public sealed record TaskProposed : TaskEvent
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required string Description { get; init; }
+    public required string Workflow { get; init; }
+    public long Budget { get; init; }
+    public string Where { get; init; } = Desk.Alongside;
+    public string Why { get; init; } = "";
+}
+
+/// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
+public sealed record ProposalDecided : TaskEvent
+{
+    public required string Id { get; init; }
+    public required bool Approved { get; init; }
+
+    /// <summary>The task that was started. Null for a proposal turned down.</summary>
+    public string? TaskId { get; init; }
+
+    /// <summary>What the task was asked in the end, where the human changed it.</summary>
+    public string? Description { get; init; }
+    public string Note { get; init; } = "";
+}
+
+/// <summary>The Desk has been told how one of the tasks it dispatched stands, so that it is told once.</summary>
+public sealed record TaskReported : TaskEvent
+{
+    public required string TaskId { get; init; }
+    public required string Standing { get; init; }
+
+    /// <summary>How many attempts its steps had made by then, which tells one escalation of a task from its next.</summary>
+    public int Attempts { get; init; }
+}
+
+/// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
+public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
+{
+    public bool Open => Decided is null;
+}
+
+/// <summary>What a Desk is told, and the words salon uses with it. Nothing here reads or starts anything.</summary>
+public static class Desk
+{
+    /// <summary>Who dispatched a task that a Desk proposed and the human approved.</summary>
+    public const string Dispatcher = "desk";
+
+    public const string ListTasks = "list_tasks";
+    public const string TaskStatus = "task_status";
+    public const string ProposeTask = "propose_task";
+
+    public const string Alongside = "alongside";
+    public const string MainTree = "main";
+
+    /// <summary>The start of where a task is to run when it is to wait for another: "after:" and that task's id.</summary>
+    public const string After = "after:";
+
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, ProposeTask];
+
+    /// <summary>What a Desk is and how it is to behave, told once to each of its sessions.</summary>
+    public static string Standing(string repository, string folder, IEnumerable<string> workflows) => $"""
+        You are the Desk of the repository `{repository}`, in salon, an orchestrator that runs coding tasks. You are a
+        long-standing agent: the person talks to you about this repository, what is going on in it and what to do next.
+
+        The repository is at `{folder}`. You may read it with your file tools. You write nothing: no file, anywhere.
+
+        Work is done by tasks, not by you. A task is a piece of work run by other agents through a workflow, in a
+        worktree of its own, with checks, a review and a gate the person decides. These workflows exist: {string.Join(", ", workflows.Select(w => $"`{w}`"))}.
+
+        Your tools:
+        - `{ListTasks}` lists the repository's tasks and how each stands.
+        - `{TaskStatus}` tells you about one task: what was asked, its steps, where it may write and what it has changed.
+        - `{ProposeTask}` puts a task to the person as a preview. It starts nothing. The person approves it, changes
+          it or turns it down, and you are told which at your next turn. You have no other way to start work.
+
+        Before you propose a task, ask whether it would get in the way of tasks under way: look at them with
+        `{ListTasks}` and `{TaskStatus}`, and compare where they write and what they have changed with what the new
+        task would touch. Then say in the proposal where it should run: `{Alongside}` (a worktree of its own, merged
+        back when approved), `{After}<task id>` (it builds on that task's work), or `{MainTree}` (short, and nothing
+        else is near those files); and why, naming the tasks you weighed and the files they share. Today every task
+        runs in a worktree of its own whatever you say, so say what you would choose and why.
+
+        Write a task's description for the agent that will do it, who knows nothing of this conversation: what is
+        wanted, where, and how to tell that it is done. Give it a name of a few plain words.
+
+        Talking costs little and needs no one's leave. Starting work is the person's call. Be brief and plain. Lines
+        marked [Salon] are from salon itself, telling you what happened; they are not the person speaking.
+        """;
+
+    /// <summary>
+    /// How a task stands when its Desk is to be told of it: null while it is under way or waits at a gate, and
+    /// otherwise a word for how it completed or broke.
+    /// </summary>
+    public static string? StandingOf(TaskView task) => task switch
+    {
+        { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
+        { Finished: true, Outcome: TaskOutcome.Rejected } => "rejected",
+        { Finished: true, Outcome: TaskOutcome.Escalated } => "given up after escalating",
+        { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "given up after stopping for budget",
+        { Outcome: TaskOutcome.Escalated } => "escalated",
+        { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",
+        _ => null,
+    };
+
+    /// <summary>A few lines on how a task its Desk dispatched completed or broke.</summary>
+    public static string Report(TaskView task)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"Task `{task.TaskId}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? "under way"}.");
+        if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
+        {
+            sb.Append($" It stopped at step `{step}`: {Format(task.EscalationReason ?? "", 300)}");
+        }
+
+        var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
+        sb.Append(files.Count switch
+        {
+            0 => " It changed no files.",
+            <= 6 => $" It changed {string.Join(", ", files)}.",
+            _ => $" It changed {files.Count} files, among them {string.Join(", ", files.Take(6))}.",
+        });
+        sb.Append($" It used {task.TokensUsed} tokens.");
+        return sb.ToString();
+    }
+
+    /// <summary>One task in a line, for a list.</summary>
+    public static string Line(TaskView task) =>
+        $"- `{task.TaskId}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
+
+    /// <summary>What a Desk is told about one task.</summary>
+    public static string Status(TaskView task, Workflow? workflow)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"Task `{task.TaskId}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task)}.\n");
+        sb.Append($"Workflow `{task.WorkflowId}`. Used {task.TokensUsed} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}.\n\nAsked:\n");
+        sb.Append(string.Join('\n', task.Description.ReplaceLineEndings("\n").Split('\n').Select(l => "  " + l))).Append("\n\nSteps:\n");
+        foreach (var step in task.Steps)
+        {
+            var scope = workflow?.FindStep(step.Step.Id)?.WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
+            sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {step.Status}, {step.Attempts.Count} attempt(s){scope}\n");
+        }
+
+        var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
+        sb.Append(files.Count == 0 ? "\nIt has changed no files yet.\n" : $"\nFiles changed so far: {string.Join(", ", files)}\n");
+        return sb.ToString();
+    }
+
+    private static string State(TaskView task) => task switch
+    {
+        { Finished: true } => $"finished, {StandingOf(task)}",
+        { Outcome: TaskOutcome.AwaitingGate } => "waiting on the person at a gate",
+        { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the person",
+        { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the person",
+        _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
+    };
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
+
+    private static string Format(string text, int limit)
+    {
+        var line = OneLine(text);
+        return line.Length <= limit ? line : line[..(limit - 1)] + "…";
+    }
+}

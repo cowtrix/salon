@@ -58,7 +58,7 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_client_with_the_token_lists_the_three_tools_and_calls_each()
+    public async Task A_client_with_the_token_lists_the_tools_and_calls_each()
     {
         await using var client = await Connect(_endpoint);
 
@@ -67,7 +67,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["build", "name_task", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["build", "list_tasks", "name_task", "propose_task", "task_status", "test"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -86,6 +86,48 @@ public sealed class ServerTests : IAsyncLifetime
         var tool = Assert.Single(tools, t => t.Name == "name_task");
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
+    }
+
+    [Fact]
+    public async Task The_desks_three_tools_are_listed_with_their_parameters_and_say_they_are_refused_from_anything_but_a_desk()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = (await client.ListToolsAsync()).ToDictionary(t => t.Name);
+
+        string[] Parameters(string tool) => [.. tools[tool].JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name)];
+        string[] Required(string tool) => [.. tools[tool].JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!)];
+
+        Assert.Empty(Parameters("list_tasks"));
+        Assert.Equal(["task"], Parameters("task_status"));
+        Assert.Equal(["task"], Required("task_status"));
+        Assert.Equal(["budget", "description", "name", "where", "why", "workflow"], Parameters("propose_task").Order());
+        Assert.Equal(["budget", "description", "name", "where", "why", "workflow"], Required("propose_task").Order());
+        Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
+        Assert.All(new[] { "list_tasks", "task_status", "propose_task" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
+        Assert.Contains("starts nothing", tools["propose_task"].Description);
+    }
+
+    [Fact]
+    public async Task The_desks_tools_pass_their_arguments_in_order_and_the_budget_as_invariant_text()
+    {
+        await using var client = await Connect(_endpoint);
+        var listed = await client.CallToolAsync("list_tasks");
+        var status = await client.CallToolAsync("task_status", new Dictionary<string, object?> { ["task"] = "t-1" });
+        var proposed = await client.CallToolAsync("propose_task", new Dictionary<string, object?>
+        {
+            ["why"] = "because",
+            ["where"] = "after:t-1",
+            ["budget"] = 1234567,
+            ["workflow"] = "direct",
+            ["description"] = "do it\nall",
+            ["name"] = "Fix it",
+        });
+
+        Assert.Equal("ran list_tasks", Text(listed));
+        Assert.Equal("ran task_status t-1", Text(status));
+        Assert.Equal("ran propose_task Fix it,do it\nall,direct,1234567,after:t-1,because", Text(proposed));
+        Assert.Equal(["list_tasks", "task_status t-1", "propose_task Fix it,do it\nall,direct,1234567,after:t-1,because"], _tools.Calls);
     }
 
     [Fact]

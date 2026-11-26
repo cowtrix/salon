@@ -17,6 +17,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
 
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
+    public string Root => repositoryRoot;
+
     private string WorkflowFolder => Path.Combine(repositoryRoot, "docs", "salon", "workflows");
 
     public IReadOnlyList<string> Workflows =>
@@ -27,7 +29,12 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             : Enumerable.Empty<string>(),
     ];
 
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget)
+    /// <summary>Has the repository's Desk take its turns on whatever has been said to it, in a process of its own.</summary>
+    public async Task<CommandOutcome> DeskTurnAsync(string repository) =>
+        (await LaunchAsync([Detached, "desk", "turn", repository])).Outcome;
+
+    /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "")
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -70,6 +77,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             if (budget is { } tokens)
             {
                 arguments.AddRange(["--budget", tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+            }
+
+            if (dispatchedBy.Length > 0)
+            {
+                arguments.AddRange(["--dispatched-by", dispatchedBy]);
             }
 
             foreach (var (name, value) in config.ProviderOptions)

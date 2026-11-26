@@ -238,34 +238,3 @@ public sealed class ConversationHostChecksTests : IDisposable
         Assert.True(Log().OfType<TurnFinished>().Last().Succeeded);
     }
 }
-
-public class StylesheetTests
-{
-    private static string Css()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "Salon.UI", "wwwroot", "salon.css")))
-        {
-            dir = dir.Parent;
-        }
-
-        return System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(dir!.FullName, "src", "Salon.UI", "wwwroot", "salon.css")), @"/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline);
-    }
-
-    [Theory]
-    [InlineData(".column-head h2")]
-    [InlineData(".task-head h1")]
-    [InlineData(".what")]
-    [InlineData(".column-crumbs li")]
-    [InlineData(".waiting-list li")]
-    [InlineData(".bar-list button")]
-    [InlineData(".mark .label")]
-    public void Every_place_a_name_is_drawn_isolates_it_for_direction(string selector)
-    {
-        var rule = System.Text.RegularExpressions.Regex.Matches(Css(), @"([^{}]+)\{([^}]*)\}")
-            .Select(m => (Selectors: m.Groups[1].Value.Split(',').Select(s => s.Trim()), Body: m.Groups[2].Value))
-            .Where(r => r.Selectors.Contains(selector) && r.Body.Contains("unicode-bidi: isolate"));
-
-        Assert.NotEmpty(rule);
-    }
-}

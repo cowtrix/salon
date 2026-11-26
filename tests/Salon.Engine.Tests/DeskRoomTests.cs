@@ -1,0 +1,624 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>A repository, a data folder and a Desk for it, with tasks made by the engine and the fake provider.</summary>
+internal sealed class DeskFixture : IDisposable
+{
+    public const string Key = "atlas";
+
+    private static readonly Workflow Direct = Templates.Load("direct");
+
+    public DeskFixture()
+    {
+        Repo = new TestRepo();
+        Data = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
+        Room = new DeskRoom(Data, Key, Repo.Root, ["direct", "reviewed"], "model-a");
+        Host = new ConversationHost();
+    }
+
+    public TestRepo Repo { get; }
+
+    public string Data { get; }
+
+    public DeskRoom Room { get; }
+
+    public ConversationHost Host { get; }
+
+    public string ConversationFolder => Room.Settings.Directory;
+
+    public ConversationState State => ConversationHost.Read(ConversationFolder);
+
+    public IReadOnlyList<TaskEvent> Log => File.Exists(Path.Combine(ConversationFolder, ConversationHost.LogFile)) ? new EventStore(Path.Combine(ConversationFolder, ConversationHost.LogFile)).ReadAll() : [];
+
+    public IStepTools Tools => Room.Tools(Host);
+
+    public Task<TaskResult> Start(string id, FakeAttempt attempt, string dispatchedBy = Desk.Dispatcher, long budget = 0, string description = "do it", FakeAttempt? then = null) =>
+        Repo.Driver(new FakeProvider(then is null ? Script(attempt) : Script(attempt, then))).StartAsync(Direct, new TaskOptions
+        {
+            TaskId = id,
+            Description = description,
+            DispatchedBy = dispatchedBy,
+            Budget = budget == 0 ? null : budget,
+        });
+
+    public static FakeAttempt Breaks => Passing with { Throw = "boom" };
+
+    public async Task<string> Call(string tool, params string[] select)
+    {
+        var result = await Tools.CallAsync(tool, select, CancellationToken.None);
+        return result.Text;
+    }
+
+    public async Task<ToolCallResult> Result(string tool, params string[] select) => await Tools.CallAsync(tool, select, CancellationToken.None);
+
+    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string where = "alongside", string why = "") =>
+        [name, description, workflow, budget, where, why];
+
+    public void Dispose()
+    {
+        Repo.Dispose();
+        if (Directory.Exists(Data))
+        {
+            Directory.Delete(Data, recursive: true);
+        }
+    }
+}
+
+public class DeskRoomReadingTests
+{
+    [Fact]
+    public void The_conversation_is_kept_in_the_data_folder_by_the_repositorys_key_and_the_standing_names_the_repository()
+    {
+        using var desk = new DeskFixture();
+
+        Assert.Equal(Path.Combine(desk.Data, "desks", "atlas"), desk.Room.Settings.Directory);
+        Assert.Equal(Path.Combine(desk.Data, "desks", "atlas"), DeskRoom.Folder(desk.Data, "atlas"));
+        Assert.Equal(Path.GetFullPath(desk.Repo.Root), Path.GetFullPath(desk.Room.Settings.WorkingDirectory));
+        Assert.Equal("model-a", desk.Room.Settings.Model);
+        Assert.Contains("`atlas`", desk.Room.Settings.Standing);
+        Assert.Contains("`direct`, `reviewed`", desk.Room.Settings.Standing);
+        Assert.False(Directory.Exists(desk.Data));
+    }
+
+    [Fact]
+    public async Task Tasks_are_the_repositorys_own_newest_first_with_the_key_set()
+    {
+        using var desk = new DeskFixture();
+        Assert.Empty(desk.Room.Tasks());
+
+        await desk.Start("a-first", Passing);
+        await Task.Delay(30);
+        await desk.Start("b-second", Passing, dispatchedBy: "");
+
+        var tasks = desk.Room.Tasks();
+
+        Assert.Equal(["b-second", "a-first"], tasks.Select(t => t.TaskId));
+        Assert.All(tasks, t => Assert.Equal("atlas", t.Repository));
+        Assert.Equal(["", Desk.Dispatcher], tasks.Select(t => t.DispatchedBy));
+    }
+
+    [Fact]
+    public async Task A_task_whose_log_is_held_so_that_it_cannot_be_read_is_left_out_and_the_rest_are_given()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("good", Passing);
+        await desk.Start("held", Passing);
+        using var hold = new FileStream(Path.Combine(desk.Repo.TasksDirectory, "held", "events.jsonl"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(["good"], desk.Room.Tasks().Select(t => t.TaskId));
+    }
+
+    [Fact]
+    public async Task The_workflow_of_a_task_is_read_and_of_one_that_is_not_there_is_null()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+
+        Assert.Equal("direct", desk.Room.Workflow("t")!.Id);
+        Assert.Null(desk.Room.Workflow("none"));
+    }
+
+    [Fact]
+    public async Task The_tools_are_exactly_the_three_and_a_tool_that_builds_tests_or_names_is_not_carried_out_for_the_desk()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+        var before = desk.Repo.Status();
+
+        Assert.Equal(["list_tasks", "task_status", "propose_task"], desk.Tools.Names);
+        foreach (var tool in new[] { "build", "test", TaskNames.Tool, "start_task", "archive_task", "ask", "choose", "Write" })
+        {
+            var result = await desk.Result(tool, "x");
+            Assert.True(result.Refused, tool);
+            Assert.Equal($"Refused: There is no tool called '{tool}'.", result.Text);
+        }
+
+        Assert.Empty(desk.Log.OfType<TaskProposed>());
+        Assert.Equal(before, desk.Repo.Status());
+        Assert.Equal(["t"], Directory.GetDirectories(desk.Repo.TasksDirectory).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_tool_with_a_very_long_name_is_refused_with_the_name_cut()
+    {
+        using var desk = new DeskFixture();
+
+        var result = await desk.Result(new string('t', 300));
+
+        Assert.True(result.Refused);
+        Assert.Equal($"Refused: There is no tool called '{new string('t', 40)}'.", result.Text);
+    }
+
+    [Fact]
+    public async Task List_tasks_says_there_are_none_and_then_gives_a_line_for_each()
+    {
+        using var desk = new DeskFixture();
+        Assert.Equal("This repository has no tasks.", await desk.Call(Desk.ListTasks));
+
+        await desk.Start("by-desk", Passing, description: "first");
+        await desk.Start("by-human", Passing, dispatchedBy: "", description: "second");
+        var lines = (await desk.Call(Desk.ListTasks)).Split('\n');
+
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("- `by-desk` first | waiting on the person at a gate | proposed by you", lines);
+        Assert.Contains("- `by-human` second | waiting on the person at a gate", lines);
+    }
+
+    [Fact]
+    public async Task Task_status_gives_one_task_trimmed_of_spaces_and_refuses_an_unknown_one_and_the_wrong_number_of_arguments()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing, description: "write it");
+
+        var known = await desk.Result(Desk.TaskStatus, " t ");
+        var unknown = await desk.Result(Desk.TaskStatus, "nope");
+        var none = await desk.Result(Desk.TaskStatus);
+        var two = await desk.Result(Desk.TaskStatus, "t", "x");
+        var listed = await desk.Result(Desk.ListTasks, "extra");
+
+        Assert.False(known.Refused);
+        Assert.StartsWith("Task `t`: finished", known.Text.Replace("waiting on the person at a gate", "finished"));
+        Assert.Contains("Asked:\n  write it", known.Text);
+        Assert.Contains("may write", known.Text);
+        Assert.Contains("Files changed so far: src/ok.txt", known.Text);
+        Assert.True(unknown.Refused);
+        Assert.Equal("Refused: There is no task 'nope' in this repository.", unknown.Text);
+        Assert.Equal("Refused: That is not how this tool is called.", none.Text);
+        Assert.Equal("Refused: That is not how this tool is called.", two.Text);
+        Assert.False(listed.Refused);
+    }
+}
+
+public class DeskProposalTests
+{
+    [Fact]
+    public async Task A_proposal_is_put_in_the_conversation_with_the_next_id_and_starts_nothing()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("existing", Passing);
+        var tasksBefore = Directory.GetDirectories(desk.Repo.TasksDirectory).Select(Path.GetFileName).ToArray();
+        var branches = desk.Repo.SalonBranches();
+        var worktrees = desk.Repo.WorktreeCount();
+        var status = desk.Repo.Status();
+
+        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " after:existing ", " it builds on it ");
+        var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second", where: "main"));
+
+        Assert.False(first.Refused);
+        Assert.Equal("Put to the person as proposal P1. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", first.Text);
+        Assert.Contains("proposal P2", second.Text);
+        var proposals = desk.State.Proposals;
+        Assert.Equal(["P1", "P2"], proposals.Select(p => p.Asked.Id));
+        Assert.Equal(("Fix it", "Do the thing\nin full", "direct", 5000L, "after:existing", "it builds on it"),
+            (proposals[0].Asked.Name, proposals[0].Asked.Description, proposals[0].Asked.Workflow, proposals[0].Asked.Budget, proposals[0].Asked.Where, proposals[0].Asked.Why));
+        Assert.All(proposals, p => Assert.True(p.Open));
+        Assert.Equal(tasksBefore, Directory.GetDirectories(desk.Repo.TasksDirectory).Select(Path.GetFileName));
+        Assert.Equal(branches, desk.Repo.SalonBranches());
+        Assert.Equal(worktrees, desk.Repo.WorktreeCount());
+        Assert.Equal(status, desk.Repo.Status());
+    }
+
+    public static TheoryData<string[], string> Refusals() => new()
+    {
+        { DeskFixture.Propose(description: ""), "Say what the task is to do." },
+        { DeskFixture.Propose(description: " \n\t "), "Say what the task is to do." },
+        { DeskFixture.Propose(name: ""), "Give the task a name" },
+        { DeskFixture.Propose(name: "   "), "Give the task a name" },
+        { DeskFixture.Propose(name: new string('n', 41)), "Give the task a name" },
+        { DeskFixture.Propose(name: "two\nlines"), "Give the task a name" },
+        { DeskFixture.Propose(name: "tab\there"), "Give the task a name" },
+        { DeskFixture.Propose(name: "nul\0"), "Give the task a name" },
+        { DeskFixture.Propose(workflow: "nope"), "'nope' is not a workflow of this repository. There are: direct, reviewed." },
+        { DeskFixture.Propose(workflow: ""), "is not a workflow" },
+        { DeskFixture.Propose(workflow: "Direct"), "is not a workflow" },
+        { DeskFixture.Propose(budget: "abc"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "-1"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "+5"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "1.5"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "1,000"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "1e3"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: ""), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "99999999999999999999"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(where: ""), "Say where it should run" },
+        { DeskFixture.Propose(where: "Main"), "Say where it should run" },
+        { DeskFixture.Propose(where: "elsewhere"), "Say where it should run" },
+        { DeskFixture.Propose(where: "after:"), "Say where it should run" },
+        { DeskFixture.Propose(where: "after:no-such-task"), "Say where it should run" },
+        { DeskFixture.Propose(where: "after: existing"), "Say where it should run" },
+        { ["only", "three", "args"], "That is not how this tool is called." },
+        { [], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven"], "That is not how this tool is called." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public async Task A_proposal_that_is_not_in_order_is_refused_and_nothing_is_appended_but_the_call(string[] arguments, string why)
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("existing", Passing);
+
+        var result = await desk.Result(Desk.ProposeTask, arguments);
+
+        Assert.True(result.Refused);
+        Assert.StartsWith("Refused: ", result.Text);
+        Assert.Contains(why, result.Text);
+        Assert.Empty(desk.State.Proposals);
+        Assert.Equal(["TurnToolCall"], desk.Log.Select(e => e.GetType().Name));
+    }
+
+    [Theory]
+    [InlineData("alongside")]
+    [InlineData("main")]
+    [InlineData("after:existing")]
+    public async Task Each_of_the_three_places_a_task_may_run_is_taken(string where)
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("existing", Passing);
+
+        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(where: where));
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal(where, Assert.Single(desk.State.Proposals).Asked.Where);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData(" 12 ", 12)]
+    [InlineData("9223372036854775807", long.MaxValue)]
+    public async Task A_budget_is_a_whole_number_of_tokens_with_nothing_but_digits(string budget, long tokens)
+    {
+        using var desk = new DeskFixture();
+
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose(budget: budget));
+
+        Assert.Equal(tokens, Assert.Single(desk.State.Proposals).Asked.Budget);
+    }
+
+    [Fact]
+    public async Task A_name_of_forty_characters_is_taken_and_the_next_id_follows_the_ones_made_even_after_a_refusal()
+    {
+        using var desk = new DeskFixture();
+
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose(name: new string('n', 40)));
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose(name: ""));
+        var third = await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+
+        Assert.Contains("proposal P2", third);
+        Assert.Equal(["P1", "P2"], desk.State.Proposals.Select(p => p.Asked.Id));
+    }
+
+    [Fact]
+    public async Task Every_call_even_a_refused_one_is_recorded_as_a_tool_call_with_the_open_turns_number_cut_to_size()
+    {
+        using var desk = new DeskFixture();
+
+        await desk.Call(Desk.ListTasks);
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose(workflow: "nope", description: new string('d', 600)));
+        await desk.Call("build");
+
+        var calls = desk.Log.OfType<TurnToolCall>().ToList();
+        Assert.Equal([Desk.ListTasks, Desk.ProposeTask, "build"], calls.Select(c => c.Name));
+        Assert.All(calls, c => Assert.Equal(0, c.Turn));
+        Assert.Equal("", calls[0].Input);
+        Assert.Equal(500, calls[1].Input.Length);
+        Assert.StartsWith("Fix it | " + new string('d', 20), calls[1].Input);
+        Assert.Equal([1, 2, 3], desk.Log.Select(e => (int)e.Seq));
+    }
+
+    [Fact]
+    public async Task A_call_made_in_a_turn_carries_that_turns_number_and_a_new_line_in_a_value_is_flattened()
+    {
+        using var desk = new DeskFixture();
+        using var sessions = new TempFolder();
+        var provider = new FakeProvider(new FakeScript
+        {
+            Sessions = sessions.Path,
+            Replies =
+            [
+                new FakeReply { When = "one", ToolCalls = [new FakeToolCall { Tool = Desk.ListTasks }, new FakeToolCall { Tool = Desk.TaskStatus, Select = ["x\ny"] }] },
+                new FakeReply { When = "two", ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [.. DeskFixture.Propose(name: "Turn two")] }] },
+            ],
+        });
+        var host = new ConversationHost(provider);
+
+        host.Say(desk.Room.Settings, ConversationState.Human, "one");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+        host.Say(desk.Room.Settings, ConversationState.Human, "two");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+
+        var calls = desk.Log.OfType<TurnToolCall>().ToList();
+        Assert.Equal([(Desk.ListTasks, 1), (Desk.TaskStatus, 1), (Desk.ProposeTask, 2)], calls.Select(c => (c.Name, c.Turn)));
+        Assert.Equal("x y", calls[1].Input);
+        Assert.Equal("Turn two", Assert.Single(desk.State.Proposals).Asked.Name);
+        Assert.Contains(desk.State.Lines, l => l.From == ConversationState.Agent && l.Text.Contains("There is no task 'x\ny'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_step_agent_cannot_use_the_desks_tools_they_are_refused_as_unknown_and_propose_nothing()
+    {
+        using var repo = new TestRepo();
+        var attempt = Passing with
+        {
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [.. DeskFixture.Propose()] }, new FakeToolCall { Tool = Desk.ListTasks }],
+        };
+
+        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+
+        var said = repo.Events(result.TaskId).OfType<AgentOutput>().Select(o => o.Text).ToList();
+        Assert.Contains(said, t => t.Contains("propose_task said:") && t.Contains("There is no tool called 'propose_task'"));
+        Assert.Contains(said, t => t.Contains("list_tasks said:") && t.Contains("There is no tool called 'list_tasks'"));
+    }
+}
+
+internal sealed class TempFolder : IDisposable
+{
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "tmp-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public TempFolder() => Directory.CreateDirectory(Path);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Path, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}
+
+public class DeskReportingTests
+{
+    [Fact]
+    public async Task Nothing_is_told_while_a_task_runs_or_waits_at_its_gate()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("at-gate", Passing);
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Empty(desk.Log);
+        Assert.False(Directory.Exists(desk.ConversationFolder));
+    }
+
+    [Fact]
+    public async Task An_approved_task_is_told_once_as_one_salon_line_and_one_report_however_often_it_is_called()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing, description: "write it");
+        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
+
+        desk.Room.ReportTasks(desk.Host);
+        desk.Room.ReportTasks(desk.Host);
+        desk.Room.ReportTasks(new ConversationHost());
+
+        var state = desk.State;
+        var told = Assert.Single(state.Lines);
+        Assert.Equal(ConversationState.Salon, told.From);
+        Assert.Equal(Desk.Report(desk.Room.Tasks().Single()), told.Text);
+        Assert.StartsWith("Task `t`: approved. It changed src/ok.txt. It used 0 tokens.", told.Text);
+        Assert.Equal([("t", "approved")], state.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
+    }
+
+    [Fact]
+    public async Task A_rejected_task_is_told_as_rejected()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("t", approve: false, "no");
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Equal([("t", "rejected")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.StartsWith("Task `t`: rejected.", Assert.Single(desk.State.Lines).Text);
+    }
+
+    [Fact]
+    public async Task A_task_that_escalates_is_told_and_when_it_is_given_up_it_is_told_again_as_given_up()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", DeskFixture.Breaks);
+
+        desk.Room.ReportTasks(desk.Host);
+        desk.Room.ReportTasks(desk.Host);
+        Assert.Equal([("t", "escalated")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        var line = Assert.Single(desk.State.Lines).Text;
+        Assert.StartsWith("Task `t`: escalated. It stopped at step `implement`: ", line);
+
+        await desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks))).GiveUpAsync("t");
+        desk.Room.ReportTasks(desk.Host);
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Equal(2, desk.State.Lines.Count);
+        Assert.StartsWith("Task `t`: given up after escalating.", desk.State.Lines[1].Text);
+        Assert.Equal(2, desk.State.Reported.Count);
+    }
+
+    [Fact]
+    public async Task A_task_that_stops_for_budget_is_told_with_what_it_used()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing with { InputTokens = 60, OutputTokens = 40 }, budget: 50);
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Equal([("t", "stopped for budget")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        var line = Assert.Single(desk.State.Lines).Text;
+        Assert.StartsWith("Task `t`: stopped for budget.", line);
+        Assert.EndsWith("It used 100 tokens.", line);
+    }
+
+    [Fact]
+    public async Task A_task_that_escalates_is_retried_and_is_then_approved_is_told_for_each_of_the_two()
+    {
+        using var desk = new DeskFixture();
+        var driver = desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks, Passing)));
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", DispatchedBy = Desk.Dispatcher });
+        desk.Room.ReportTasks(desk.Host);
+        Assert.Equal([("t", "escalated")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+
+        await driver.RetryAsync("t");
+        desk.Room.ReportTasks(desk.Host);
+        Assert.Single(desk.State.Reported);
+
+        await driver.DecideAsync("t", approve: true);
+        desk.Room.ReportTasks(desk.Host);
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Equal(["approved", "escalated"], desk.State.Reported.Select(r => r.Standing).Order());
+        Assert.Equal(2, desk.State.Lines.Count);
+        Assert.StartsWith("Task `t`: approved.", desk.State.Lines[1].Text);
+    }
+
+    [Fact]
+    public async Task A_task_the_human_started_is_never_told_whatever_became_of_it()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("mine", Passing, dispatchedBy: "");
+        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("mine", approve: true);
+        await desk.Start("also-mine", DeskFixture.Breaks, dispatchedBy: "");
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Empty(desk.Log);
+    }
+
+    [Fact]
+    public async Task Every_task_that_broke_is_told_each_in_its_own_line_and_no_turn_is_given()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("one", DeskFixture.Breaks);
+        await desk.Start("two", Passing);
+        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("two", approve: true);
+        using var sessions = new TempFolder();
+        var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
+        var host = new ConversationHost(provider);
+
+        desk.Room.ReportTasks(host);
+
+        Assert.Equal(2, desk.State.Reported.Count);
+        Assert.Equal(["Task `one`", "Task `two`"], desk.State.Lines.Select(l => l.Text[..10]).Order());
+        Assert.Empty(provider.Turns);
+        Assert.Null(desk.State.OpenTurn);
+        Assert.Equal(2, desk.State.Pending.Count());
+    }
+}
+
+public class DispatchedByEngineTests
+{
+    [Fact]
+    public async Task A_task_started_with_a_dispatcher_records_it_and_one_without_records_none()
+    {
+        using var repo = new TestRepo();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+
+        var byDesk = await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "a", DispatchedBy = Desk.Dispatcher });
+        var byHuman = await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "b" });
+
+        Assert.Equal("desk", Assert.IsType<TaskStarted>(repo.Events(byDesk.TaskId)[0]).DispatchedBy);
+        Assert.Equal("", Assert.IsType<TaskStarted>(repo.Events(byHuman.TaskId)[0]).DispatchedBy);
+        Assert.Equal("desk", TaskView.Build("a", Templates.Load("direct"), repo.Events("a")).DispatchedBy);
+    }
+}
+
+public sealed class ConversationHostSmallFixTests : IDisposable
+{
+    private readonly string _relative = "salon-rel-" + Guid.NewGuid().ToString("N")[..10];
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_relative))
+        {
+            Directory.Delete(_relative, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_provider_is_given_a_full_path_as_home_even_when_the_settings_folder_is_relative()
+    {
+        var provider = new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)));
+        var host = new ConversationHost(provider);
+        var settings = new ConversationSettings(_relative, Path.GetTempPath(), "m", "standing");
+        host.Say(settings, ConversationState.Human, "hi");
+
+        await host.RunTurnAsync(settings);
+
+        var home = provider.Turns.Single().HomeDirectory;
+        Assert.True(Path.IsPathFullyQualified(home), home);
+        Assert.Equal(Path.GetFullPath(_relative), home);
+    }
+
+    [Fact]
+    public void A_tool_call_proposal_decision_and_report_may_be_recorded_and_what_the_conversation_writes_itself_may_not()
+    {
+        var host = new ConversationHost();
+        var settings = new ConversationSettings(Path.Combine(Path.GetTempPath(), "salon-tests", "rec-" + Guid.NewGuid().ToString("N")[..10]), Path.GetTempPath(), "m", "s");
+        try
+        {
+            host.Record(settings, new TurnToolCall { Turn = 1, Name = "list_tasks" });
+            host.Record(settings, new TaskReported { TaskId = "t", Standing = "approved" });
+
+            Assert.Single(ConversationHost.Read(settings.Directory).Reported);
+            Assert.Equal(2, new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).ReadAll().Count);
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new Said { From = ConversationState.Human, Text = "x" }));
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new TurnStarted { Turn = 1, SessionId = "s" }));
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new TurnFinished { Turn = 1, Succeeded = true }));
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new TurnUsage { Turn = 1 }));
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new TurnCompressed { Turn = 1 }));
+            Assert.Throws<ArgumentException>(() => host.Record(settings, new SessionLost { SessionId = "s" }));
+            Assert.Equal(2, new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).ReadAll().Count);
+        }
+        finally
+        {
+            Directory.Delete(settings.Directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_host_with_no_provider_records_and_says_but_will_not_give_a_turn()
+    {
+        var host = new ConversationHost();
+        var settings = new ConversationSettings(Path.Combine(Path.GetTempPath(), "salon-tests", "np-" + Guid.NewGuid().ToString("N")[..10]), Path.GetTempPath(), "m", "s");
+        try
+        {
+            host.Say(settings, ConversationState.Human, "hi");
+
+            var thrown = await Assert.ThrowsAsync<SalonSetupException>(() => host.RunTurnAsync(settings));
+
+            Assert.Equal(SetupError.ConfigInvalid, thrown.Error);
+            Assert.Contains("cannot hold a conversation", thrown.Message);
+            Assert.Single(ConversationHost.Read(settings.Directory).Lines);
+        }
+        finally
+        {
+            Directory.Delete(settings.Directory, recursive: true);
+        }
+    }
+}

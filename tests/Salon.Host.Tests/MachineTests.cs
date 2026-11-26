@@ -405,22 +405,22 @@ public class MachineCommandsTests
     private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
 
     [Fact]
-    public async Task A_message_is_refused_since_nothing_real_can_be_talked_to_yet()
+    public async Task A_message_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
     {
         var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
 
-        Assert.Equal((false, "Nothing here can be talked to yet."), (outcome.Done, outcome.Message));
+        Assert.Equal((false, "That cannot be talked to."), (outcome.Done, outcome.Message));
     }
 
     [Fact]
-    public async Task An_answer_is_refused_since_nothing_real_can_be_talked_to_yet()
+    public async Task An_answer_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
     {
         var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
 
         var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
         var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
 
-        Assert.Equal([(false, "Nothing here can be talked to yet."), (false, "Nothing here can be talked to yet.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
+        Assert.Equal([(false, "That cannot be answered here."), (false, "That cannot be answered here.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
     }
 
     [Fact]

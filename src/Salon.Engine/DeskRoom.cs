@@ -1,0 +1,188 @@
+using System.Globalization;
+using Salon.Core;
+using Salon.Providers;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// One repository's Desk as the engine sees it: where its conversation is kept, how its tasks are read, and what
+/// it may do. It starts no task and writes nothing in the repository.
+/// </summary>
+public sealed class DeskRoom
+{
+    public const string FolderName = "desks";
+
+    private readonly TaskArchive _archive;
+    private readonly ArchivedTasks _archived;
+
+    /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
+    /// <param name="repository">The repository's key on the machine's list.</param>
+    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model)
+    {
+        Repository = repository;
+        Workflows = workflows;
+        _archive = new TaskArchive(repositoryRoot);
+        _archived = new ArchivedTasks(dataFolder);
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows));
+    }
+
+    public string Repository { get; }
+
+    public IReadOnlyList<string> Workflows { get; }
+
+    public ConversationSettings Settings { get; }
+
+    /// <summary>Where the conversation of a repository's Desk is kept.</summary>
+    public static string Folder(string dataFolder, string repository) => Path.Combine(dataFolder, FolderName, repository);
+
+    /// <summary>
+    /// The repository's tasks as their logs give them, newest first. A task whose log cannot be read to its
+    /// end is left out: half a log would show it at a place it has since left.
+    /// </summary>
+    public IReadOnlyList<TaskView> Tasks()
+    {
+        var views = new List<TaskView>();
+        foreach (var id in _archive.TaskIds())
+        {
+            try
+            {
+                var read = _archive.Events(id).ReadFrom(0);
+                if (read.Problem is null)
+                {
+                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events) with { Repository = Repository });
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+            }
+        }
+
+        return [.. views.OrderByDescending(v => v.StartedAt ?? DateTimeOffset.MinValue).ThenByDescending(v => v.TaskId, StringComparer.Ordinal)];
+    }
+
+    public Workflow? Workflow(string taskId)
+    {
+        try
+        {
+            return _archive.Workflow(taskId);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The tasks the Desk is shown when it asks: those that are not archived, as on the page.</summary>
+    public IReadOnlyList<TaskView> Listed()
+    {
+        IReadOnlyList<ArchivedTask> archived;
+        try
+        {
+            archived = _archived.Read();
+        }
+        catch (ArchivedTasksException)
+        {
+            archived = [];
+        }
+
+        return [.. Tasks().Where(t => !ArchivedTasks.Holds(archived, _archive.Root, t.TaskId))];
+    }
+
+    /// <summary>
+    /// Tells the Desk, as salon, how each task it dispatched completed or broke, once for each time a task
+    /// came to stand so. Nothing is told of a task that is under way or waits at a gate. It is to be called by
+    /// whoever holds the conversation's turn, so that no two tell the same thing.
+    /// </summary>
+    public void ReportTasks(ConversationHost host)
+    {
+        var told = ConversationHost.Read(Settings.Directory).Reported;
+        foreach (var task in Tasks().Where(t => t.DispatchedBy == Desk.Dispatcher).Reverse())
+        {
+            var attempts = task.Steps.Sum(s => s.Attempts.Count);
+            if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)))
+            {
+                host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = attempts });
+                host.Say(Settings, ConversationState.Salon, Desk.Report(task));
+            }
+        }
+    }
+
+    /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
+    public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);
+
+    private sealed class DeskTools(DeskRoom room, ConversationHost host) : IStepTools
+    {
+        public IReadOnlyList<string> Names => Desk.Tools;
+
+        public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+        {
+            // The harness's own tool calls reach the log through the provider; salon's are written here.
+            var given = string.Join(" | ", select.Select(s => s.ReplaceLineEndings(" ")));
+            host.Record(room.Settings, new TurnToolCall
+            {
+                Turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0,
+                Name = tool.Length <= 40 ? tool : tool[..40],
+                Input = given.Length <= 500 ? given : given[..500],
+            });
+            return Task.FromResult(Carry(tool, select));
+        }
+
+        private ToolCallResult Carry(string tool, IReadOnlyList<string> select) =>
+            tool switch
+            {
+                Desk.ListTasks => List(),
+                Desk.TaskStatus when select is [{ } id] => Status(id),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why] => Propose(name, description, workflow, budget, where, why),
+                Desk.TaskStatus or Desk.ProposeTask => Refused("That is not how this tool is called."),
+                _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
+            };
+
+        private ToolCallResult List()
+        {
+            var tasks = room.Listed();
+            return new ToolCallResult(tasks.Count == 0 ? "This repository has no tasks." : string.Join('\n', tasks.Select(Desk.Line)), 0);
+        }
+
+        private ToolCallResult Status(string id) =>
+            room.Listed().FirstOrDefault(t => t.TaskId == id.Trim()) is { } task
+                ? new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId)), 0)
+                : Refused($"There is no task '{id.Trim()}' in this repository.");
+
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string where, string why)
+        {
+            (name, description, workflow, where, why) = (name.Trim(), description.Trim(), workflow.Trim(), where.Trim(), why.Trim());
+            if (description.Length == 0)
+            {
+                return Refused("Say what the task is to do.");
+            }
+
+            if (TaskNames.NameRefusal(name) is { } unnamed)
+            {
+                return Refused($"{unnamed} Give the task a name of a few plain words, at most {TaskNames.Longest} characters.");
+            }
+
+            if (!room.Workflows.Contains(workflow))
+            {
+                return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
+            }
+
+            if (!long.TryParse(budget.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens))
+            {
+                return Refused("A budget is a whole number of tokens, or 0 for the repository's own.");
+            }
+
+            var tasks = room.Tasks();
+            if (!(where is Desk.Alongside or Desk.MainTree
+                || (where.StartsWith(Desk.After, StringComparison.Ordinal) && tasks.Any(t => t.TaskId == where[Desk.After.Length..]))))
+            {
+                return Refused($"Say where it should run: '{Desk.Alongside}', '{Desk.MainTree}', or '{Desk.After}' and the id of a task of this repository.");
+            }
+
+            var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Budget = tokens, Where = where, Why = why });
+            return new ToolCallResult($"Put to the person as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+        }
+
+        private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+    }
+}

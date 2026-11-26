@@ -16,6 +16,9 @@ public sealed record TaskOptions
     /// <summary>Overrides the configured budget for this task.</summary>
     public long? Budget { get; init; }
 
+    /// <summary>Who dispatched the task: empty for the human themselves.</summary>
+    public string DispatchedBy { get; init; } = "";
+
     /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
@@ -166,6 +169,7 @@ public sealed class Driver
                 BaseCommit = head,
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
+                DispatchedBy = options.DispatchedBy,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
             });

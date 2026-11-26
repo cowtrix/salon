@@ -47,7 +47,7 @@
             @foreach (var one in found)
             {
                 <li @key="@((one.NodeId, one.Repository, one.TaskId))">
-                    <button type="button" @onclick="() => PickAsync(line, one)"><span class="kind">@one.Kind</span> @one.Label <span class="muted">@one.Where</span></button>
+                    <button type="button" @onclick="() => PickAsync(line, one)"><span class="kind">@one.Kind</span> <bdi>@one.Label</bdi> <span class="muted">@one.Where</span></button>
                 </li>
             }
         </ul>

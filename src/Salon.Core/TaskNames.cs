@@ -12,7 +12,11 @@ public static class TaskNames
     public const int Longest = 40;
 
     /// <summary>Why a name and an icon are not taken, or null when they are. Both are judged as given, untrimmed.</summary>
-    public static string? Refusal(string name, string icon)
+    public static string? Refusal(string name, string icon) =>
+        NameRefusal(name) ?? (IsOneEmoji(icon) ? null : "The icon must be exactly one emoji.");
+
+    /// <summary>Why a name is not taken, or null when it is. Judged as given, untrimmed.</summary>
+    public static string? NameRefusal(string name)
     {
         if (!name.EnumerateRunes().Any(r => Rune.IsLetterOrDigit(r) && !Blank(r)))
         {
@@ -24,12 +28,12 @@ public static class TaskNames
             return $"The name is {name.Length} characters long, and the most is {Longest}. Use a few plain words, not a sentence.";
         }
 
-        if (!IsPlain(name) || name.Contains("  ", StringComparison.Ordinal))
+        if (!IsPlain(name) || name.Zip(name.Skip(1)).Any(pair => char.IsWhiteSpace(pair.First) && char.IsWhiteSpace(pair.Second)))
         {
             return "The name must be one line of plain text.";
         }
 
-        return IsOneEmoji(icon) ? null : "The icon must be exactly one emoji.";
+        return null;
     }
 
     // Nothing that is not seen yet changes how the text about it is drawn: no control or formatting characters,
@@ -81,8 +85,8 @@ public static class TaskNames
         return true;
     }
 
-    // Letters that are drawn as nothing: the Hangul fillers.
-    private static bool Blank(Rune rune) => rune.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0;
+    // What is drawn as nothing and is not a space: the Hangul fillers and the empty braille pattern.
+    private static bool Blank(Rune rune) => rune.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0 or 0x2800;
 
     // One thing as a person sees it: a pictograph, with at most what joins or colours pictographs after it; or
     // a keycap; or an arrow or mark of punctuation shown as an emoji. A letter, a digit, a word, a sign of

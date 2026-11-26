@@ -1,0 +1,393 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Components;
+using Salon.UI.World;
+using Salon.UI.World.Widgets;
+
+namespace Salon.UI.Tests;
+
+internal sealed class OneConversationFeed(Conversation conversation) : IWorldFeed
+{
+    public event Action? Changed;
+
+    public WorldView World { get; } = new([], []);
+
+    public string? Notice => null;
+
+    public DeskDetail? Desk(string nodeId) => null;
+
+    public BoardDetail? Board(string nodeId) => null;
+
+    public Conversation? Conversation(string id) => conversation;
+
+    public void Raise() => Changed?.Invoke();
+}
+
+public class ProposalViewTests : BunitContext
+{
+    private static readonly DateTimeOffset At = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
+
+    private static ProposalWidget Open(string where = "alongside", string why = "nothing else is near", long budget = 50_000, string description = "Do the thing\nin full") =>
+        new("Desk", At, "Fix the login", description, "direct", budget, where, why, ProposalState.Open, null, "");
+
+    private IRenderedComponent<ProposalView> Render(ProposalWidget widget, bool canAnswer = true, AnswerWidget? answer = null, string id = "P1") =>
+        Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem(id, Widget: widget))
+            .Add(x => x.CanAnswer, canAnswer)
+            .Add(x => x.Answer, answer ?? ((_, _) => Task.FromResult<string?>(null))));
+
+    [Fact]
+    public void An_open_proposal_shows_its_name_workflow_budget_and_where_and_why_and_offers_both_answers()
+    {
+        var cut = Render(Open());
+
+        var article = cut.Find("article.widget.proposal.open");
+        Assert.Contains("Fix the login", article.GetAttribute("aria-label"));
+        Assert.Equal("Fix the login", cut.Find("p.fork").TextContent);
+        var facts = cut.FindAll("dl.facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+        Assert.Equal("direct", facts["Workflow"]);
+        Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
+        Assert.Equal("alongside others, in a worktree of its own", facts["Where it would run"]);
+        Assert.Equal("Why there nothing else is near", cut.Find("p.why").TextContent.Replace(" ", " "));
+        Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
+        Assert.Equal(["Approve and start", "Turn down"], cut.FindAll("form button").Select(b => b.TextContent));
+        Assert.Contains("waiting on you", cut.Find("header").TextContent);
+        Assert.Empty(cut.FindAll("pre.text"));
+    }
+
+    [Fact]
+    public void A_budget_of_nothing_is_the_repositorys_own_and_with_no_why_there_is_no_why()
+    {
+        var cut = Render(Open(budget: 0, why: ""));
+
+        Assert.Contains("the repository's own", cut.Find("dl.facts").TextContent);
+        Assert.Empty(cut.FindAll("p.why"));
+    }
+
+    [Theory]
+    [InlineData("main", "in the main tree (not built yet: it runs in a worktree of its own)")]
+    [InlineData("after:t-1", "after t-1 (not built yet: it starts when you approve it)")]
+    [InlineData("alongside", "alongside others, in a worktree of its own")]
+    [InlineData("somewhere else", "somewhere else")]
+    public void Where_it_would_run_says_which_of_them_are_not_built_yet(string where, string shown) =>
+        Assert.Contains(shown, Render(Open(where: where)).FindAll("dl.facts dd")[2].TextContent);
+
+    [Fact]
+    public void Approve_answers_approve_with_the_description_as_edited()
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Open(), answer: (option, text) =>
+        {
+            answers.Add((option, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.Find("textarea").Input("A smaller thing");
+        cut.Find("form").Submit();
+
+        Assert.Equal([("approve", "A smaller thing")], answers);
+    }
+
+    [Fact]
+    public void Approve_with_the_text_untouched_sends_the_text_as_proposed()
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Open(), answer: (option, text) =>
+        {
+            answers.Add((option, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.Find("form").Submit();
+
+        Assert.Equal([("approve", "Do the thing\nin full")], answers);
+    }
+
+    [Fact]
+    public void Turn_down_answers_decline_with_no_text()
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Open(), answer: (option, text) =>
+        {
+            answers.Add((option, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.Find("textarea").Input("edited but not wanted");
+        cut.FindAll("form button")[1].Click();
+
+        Assert.Equal([("decline", (string?)null)], answers);
+    }
+
+    [Fact]
+    public void Approve_is_disabled_while_the_text_is_empty()
+    {
+        var cut = Render(Open());
+
+        cut.Find("textarea").Input("   ");
+
+        Assert.True(cut.FindAll("form button")[0].HasAttribute("disabled"));
+        Assert.False(cut.FindAll("form button")[1].HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void While_an_answer_is_awaited_both_buttons_are_off_and_a_second_submit_is_not_sent()
+    {
+        var gate = new TaskCompletionSource<string?>();
+        var sent = 0;
+        var cut = Render(Open(), answer: (_, _) =>
+        {
+            sent++;
+            return gate.Task;
+        });
+
+        cut.Find("form").Submit();
+        cut.Find("form").Submit();
+        cut.FindAll("form button")[1].Click();
+
+        Assert.Equal(1, sent);
+        Assert.All(cut.FindAll("form button"), b => Assert.True(b.HasAttribute("disabled")));
+        Assert.True(cut.Find("textarea").HasAttribute("disabled"));
+
+        gate.SetResult(null);
+        cut.WaitForAssertion(() => Assert.All(cut.FindAll("form button"), b => Assert.False(b.HasAttribute("disabled"))));
+    }
+
+    [Fact]
+    public void A_refusal_is_shown_as_an_alert_and_as_text_and_the_form_stays()
+    {
+        var cut = Render(Open(), answer: (_, _) => Task.FromResult<string?>(Samples.Markup));
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(Samples.Markup, cut.Find("p.banner.failed").TextContent));
+        Assert.Equal("alert", cut.Find("p.banner.failed").GetAttribute("role"));
+        Assert.Empty(cut.FindAll("script"));
+        Assert.NotNull(cut.Find("form textarea"));
+    }
+
+    [Fact]
+    public void An_approved_proposal_has_no_form_and_shows_the_task_it_started_and_what_it_was_asked()
+    {
+        var cut = Render(Open() with { State = ProposalState.Approved, TaskId = "20261126-0900-direct", Description = "Changed text" });
+
+        Assert.NotNull(cut.Find("article.widget.proposal.approved"));
+        Assert.Empty(cut.FindAll("form"));
+        Assert.Empty(cut.FindAll("textarea"));
+        Assert.Equal("Changed text", cut.Find("pre.text").TextContent);
+        Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
+        Assert.Contains("Started as task", cut.Find("p.muted").TextContent);
+        Assert.Contains("approved", cut.Find("header").TextContent);
+    }
+
+    [Fact]
+    public void A_proposal_turned_down_shows_its_note_and_no_form()
+    {
+        var cut = Render(Open() with { State = ProposalState.Declined, Note = "not now" });
+
+        Assert.NotNull(cut.Find("article.widget.proposal.declined"));
+        Assert.Empty(cut.FindAll("form"));
+        Assert.Contains("not now", cut.Find("p.muted").TextContent);
+        Assert.Empty(cut.FindAll("p.muted code"));
+        Assert.Contains("turned down", cut.Find("header").TextContent);
+    }
+
+    [Fact]
+    public void A_proposal_turned_down_with_no_note_shows_no_note()
+    {
+        var cut = Render(Open() with { State = ProposalState.Declined, Note = "" });
+
+        Assert.Empty(cut.FindAll("p.muted"));
+    }
+
+    [Fact]
+    public void An_open_proposal_that_may_not_be_answered_shows_its_text_and_no_form()
+    {
+        var cut = Render(Open(), canAnswer: false);
+
+        Assert.Empty(cut.FindAll("form"));
+        Assert.Equal("Do the thing\nin full", cut.Find("pre.text").TextContent);
+        Assert.Contains("waiting on you", cut.Find("header").TextContent);
+    }
+
+    [Fact]
+    public void Nothing_is_rendered_as_markup()
+    {
+        var widget = new ProposalWidget(Samples.Markup, At, Samples.Markup, Samples.Markup, Samples.Markup, 1, Samples.Markup, Samples.Markup, ProposalState.Open, null, "");
+        var open = Render(widget);
+        var approved = Render(widget with { State = ProposalState.Approved, TaskId = Samples.Markup, Note = Samples.Markup });
+        var declined = Render(widget with { State = ProposalState.Declined, Note = Samples.Markup });
+
+        foreach (var cut in new[] { open, approved, declined })
+        {
+            Assert.Empty(cut.FindAll("script"));
+            Assert.DoesNotContain(cut.FindAll("article b"), b => b.TextContent.Contains("bold", StringComparison.Ordinal));
+            Assert.Contains("&lt;script&gt;", cut.Markup);
+        }
+
+        Assert.Equal(Samples.Markup, open.Find("p.fork").TextContent);
+        Assert.Equal(Samples.Markup, open.Find("textarea").GetAttribute("value"));
+        Assert.Equal(Samples.Markup, approved.Find("p.muted code").TextContent);
+    }
+
+    [Fact]
+    public void The_description_offered_is_the_proposals_once_and_what_the_person_typed_is_kept_when_the_same_proposal_is_drawn_again()
+    {
+        var cut = Render(Open());
+        cut.Find("textarea").Input("mine");
+
+        cut.Render(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: Open(why: "changed why"))).Add(x => x.CanAnswer, true));
+
+        Assert.Equal("mine", cut.Find("textarea").GetAttribute("value"));
+        Assert.Contains("changed why", cut.Find("p.why").TextContent);
+
+        cut.Render(p => p.Add(x => x.Item, new ConversationItem("P2", Widget: Open(description: "second"))).Add(x => x.CanAnswer, true));
+
+        Assert.Equal("second", cut.Find("textarea").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Without_an_answer_to_call_nothing_happens_on_approve()
+    {
+        var cut = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: Open())).Add(x => x.CanAnswer, true));
+
+        cut.Find("form").Submit();
+        cut.FindAll("form button")[1].Click();
+
+        Assert.Empty(cut.FindAll("p.banner"));
+    }
+
+    [Fact]
+    public void The_default_table_draws_propose_task_with_the_proposal_view()
+    {
+        Assert.Equal(typeof(ProposalView), WidgetTable.Default.For(Desk.ProposeTask));
+        Assert.Equal(typeof(ProposalView), WidgetTable.Default.For("propose_task"));
+        Assert.Equal("propose_task", Widgets.Propose);
+        Assert.Equal(typeof(AskView), WidgetTable.Default.For("ask"));
+    }
+
+    [Fact]
+    public void A_proposal_widget_is_open_only_while_open_and_labels_and_sums_itself_for_a_list()
+    {
+        var open = Open();
+
+        Assert.True(open.Open);
+        Assert.False((open with { State = ProposalState.Approved }).Open);
+        Assert.False((open with { State = ProposalState.Declined }).Open);
+        Assert.Equal(("Proposed task", "Fix the login", "propose_task"), (open.Label, open.Summary, open.Tool));
+    }
+}
+
+public class ProposalInConversationTests : PlaneContext
+{
+    private static readonly DateTimeOffset Stamp = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
+
+    private IRenderedComponent<ConversationView> View(Conversation conversation, ITaskCommands? commands = null)
+    {
+        Services.AddSingleton<IWorldFeed>(new OneConversationFeed(conversation));
+        var node = new WorldNode { Id = "r/@desk", Kind = NodeKind.Desk, Label = "Desk", Repository = "r", MayBeTalkedTo = true };
+        return Render<ConversationView>(p =>
+        {
+            p.Add(x => x.Id, node.Id).Add(x => x.Node, node);
+            if (commands is not null)
+            {
+                p.Add(x => x.Commands, commands);
+            }
+        });
+    }
+
+    private static ProposalWidget Proposal(string name, ProposalState state = ProposalState.Open) =>
+        new("Desk", Stamp, name, "d", "direct", 0, "alongside", "", state, null, "");
+
+    [Fact]
+    public void The_waiting_strip_lists_an_open_proposal_as_proposed_task_and_its_name_and_not_a_decided_one()
+    {
+        var cut = View(new Conversation([
+            new ConversationItem("m1", new WorldMessage("you", "hello", Stamp, true)),
+            new ConversationItem("P1", Widget: Proposal("Fix the login")),
+            new ConversationItem("P2", Widget: Proposal("Already done", ProposalState.Approved)),
+        ]));
+
+        Assert.Equal(["Proposed task: Fix the login"], cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Equal(2, cut.FindAll("li.holds-widget").Count);
+        Assert.NotNull(cut.Find("li[data-item=P1] article.widget.proposal.open"));
+        Assert.NotNull(cut.Find("li[data-item=P2] article.widget.proposal.approved"));
+    }
+
+    [Fact]
+    public void A_long_name_is_cut_in_the_strip()
+    {
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal(new string('n', 80)))]));
+
+        var text = cut.Find("nav.waiting-strip button").TextContent;
+
+        Assert.StartsWith("Proposed task: ", text);
+        Assert.True(text.Length < "Proposed task: ".Length + 80);
+    }
+
+    [Fact]
+    public void A_proposal_in_a_conversation_with_no_commands_cannot_be_answered()
+    {
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]));
+
+        Assert.Empty(cut.FindAll("article.proposal form"));
+        Assert.NotNull(cut.Find("article.proposal pre.text"));
+    }
+
+    [Fact]
+    public void A_proposal_in_a_conversation_with_commands_has_its_form()
+    {
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]), new AnswerRecorder());
+
+        Assert.NotNull(cut.Find("article.proposal form"));
+    }
+
+    [Fact]
+    public void Approving_in_the_conversation_asks_the_commands_to_answer_that_item_with_approve_and_the_text()
+    {
+        var commands = new AnswerRecorder();
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]), commands);
+
+        cut.Find("article.proposal textarea").Input("new words");
+        cut.Find("article.proposal form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "P1", "approve", "new words")], commands.Answers));
+    }
+
+    [Fact]
+    public void A_refusal_from_the_commands_is_shown_on_the_proposal()
+    {
+        var commands = new AnswerRecorder { Reply = new CommandOutcome(false, "nope, no") };
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]), commands);
+
+        cut.Find("article.proposal form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal("nope, no", cut.Find("article.proposal p.banner.failed").TextContent));
+    }
+
+    private sealed class AnswerRecorder : ITaskCommands
+    {
+        public List<(string Node, string Item, string? Option, string? Text)> Answers { get; } = [];
+
+        public CommandOutcome Reply { get; set; } = new(true, "");
+
+        public IReadOnlyList<string> Workflows(string repository) => [];
+
+        public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Task.FromResult(Reply);
+
+        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Task.FromResult(Reply);
+
+        public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Reply);
+
+        public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Task.FromResult(Reply);
+
+        public Task<CommandOutcome> SendAsync(string nodeId, string text) => Task.FromResult(Reply);
+
+        public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+        {
+            Answers.Add((nodeId, itemId, option, text));
+            return Task.FromResult(Reply);
+        }
+    }
+}
