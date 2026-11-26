@@ -63,34 +63,42 @@ Left as they are: a board's messages and a link's, which are read in the column 
 written. A widget's own boxes (a reply in a thread, a proposal's description) stay in the
 widget.
 
+## Status
+
+Built 2026-11-27 by the author (Fable); tests by a helper (Sonnet) in four rounds with 55
+mutations, none surviving; checked by Opus three times, at 97b3b4d, 2b96f32 and 14d2822.
+Every step is ticked but B3 and C3. B3 was verified at 14d2822 except that a task brought
+back from the archive while its page was open did not take the selection; that is mended
+and tested since, and has not been read by a checker. C3 is the human's.
+
 ## Steps
 
 ### A. The panel
 
-- [ ] A1. `CommandBar` draws a panel beside its form, never inside it, holding the listener's conversation
+- [x] A1. `CommandBar` draws a panel beside its form, never inside it, holding the listener's conversation
   (`ConversationView` with no box of its own) or, for a line that begins with a stroke, the
   commands or what was found.
-- [ ] A2. The panel opens when focus comes into the bar or its panel and closes on Escape,
+- [x] A2. The panel opens when focus comes into the bar or its panel and closes on Escape,
   on its Close, or when a press or the focus goes elsewhere on the page. Focus lost to
   nothing leaves it open. Pinned, it is always shown. Nothing on the server decides it but
   the pin.
-- [ ] A3. The commands that apply are drawn as buttons when the box is empty; pressing one
+- [x] A3. The commands that apply are drawn as buttons when the box is empty; pressing one
   fills the box and sends nothing. `/archive` is offered only with a task selected and
   `/close` only with a selection.
-- [ ] A4. The box is a textarea: Enter sends, Shift+Enter makes a new line, and it is never
+- [x] A4. The box is a textarea: Enter sends, Shift+Enter makes a new line, and it is never
   disabled. A second send while one is under way is refused.
-- [ ] A5. With the panel closed the bar still says who listens, that it is answering, and
+- [x] A5. With the panel closed the bar still says who listens, that it is answering, and
   how many widgets wait.
-- [ ] A6. Escape in the bar or its panel closes the panel and leaves the focus in the box,
+- [x] A6. Escape in the bar or its panel closes the panel and leaves the focus in the box,
   and the panel stays shut while focus moves about the bar until something is typed or
   pressed there; `/` outside a
   box, and Ctrl+K anywhere, focus the box. Neither reaches past a modal.
-- [ ] A7. What is typed while a send is under way is kept when the send is done.
+- [x] A7. What is typed while a send is under way is kept when the send is done.
 
 ### B. The column
 
-- [ ] B1. The column docks no conversation and has no box.
-- [ ] B2. A subject with a listener of its own has a "Message" button that puts focus in
+- [x] B1. The column docks no conversation and has no box.
+- [x] B2. A subject with a listener of its own has a "Message" button that puts focus in
   the bar; open widgets of that conversation are listed with it.
 - [ ] B3. A task's full-width page selects the task, so the bar writes to its agent, and
   follows the world as it changes; a task the world does not hold leaves its repository
@@ -98,8 +106,8 @@ widget.
 
 ### C. Record
 
-- [ ] C1. `CLAUDE.md` and `design.md` say there is one chat and where.
-- [ ] C2. Build with no warnings; the quick suite passes.
+- [x] C1. `CLAUDE.md` and `design.md` say there is one chat and where.
+- [x] C2. Build with no warnings; the quick suite passes.
 - [ ] C3. (human) The look and feel of it in a browser.
 
 ## Known limits

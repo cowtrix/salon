@@ -1102,6 +1102,45 @@ public class OneChatTaskPageFollowTests : BunitContext
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("button.message")));
     }
 
+    private static WorldView WithoutTheTask()
+    {
+        var of = BarWorld.Of();
+        return new WorldView([.. of.Nodes.Where(n => n.Id != "r/t1" && !n.Id.StartsWith("r/t1/", StringComparison.Ordinal))], []);
+    }
+
+    [Fact]
+    public void A_world_that_comes_to_hold_the_task_takes_the_selection_from_the_repository_and_the_listener_follows()
+    {
+        _feed.World = WithoutTheTask();
+        var page = Page();
+        Assert.Equal("r", _session.Selected);
+        Assert.Equal("r/@desk", _session.Listener!.Id);
+        Assert.Empty(page.FindAll("button.message"));
+
+        _feed.World = BarWorld.Of();
+        _feed.Raise();
+
+        page.WaitForAssertion(() => Assert.Equal("Message a", page.Find("button.message").TextContent));
+        Assert.Equal("r/t1", _session.Selected);
+        Assert.Equal("r/t1/a", _session.Listener!.Id);
+    }
+
+    [Theory]
+    [InlineData("q/t")]
+    [InlineData(null)]
+    public void A_world_that_comes_to_hold_the_task_leaves_a_selection_the_person_made(string? chosen)
+    {
+        _feed.World = WithoutTheTask();
+        var page = Page();
+        _session.Select(chosen);
+
+        _feed.World = BarWorld.Of();
+        _feed.Raise();
+
+        page.WaitForAssertion(() => Assert.Same(_feed.World, _session.World));
+        Assert.Equal(chosen, _session.Selected);
+    }
+
     [Fact]
     public async Task After_disposal_both_events_fire_without_throwing_and_the_handlers_are_gone()
     {

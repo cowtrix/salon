@@ -1,5 +1,5 @@
-// What the bar needs that markup cannot do: its panel opens on focus and closes on leaving, Enter sends,
-// and a key from anywhere leads to it.
+// What the bar needs that markup cannot do: its panel opens on focus, closes on leaving or on being dismissed,
+// Enter sends, and a key from anywhere leads to it.
 
 const started = new WeakMap();
 
@@ -34,7 +34,7 @@ export function start(wrap) {
     };
 
     wrap.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.isComposing) {
             e.stopPropagation();
             dismiss();
         } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target === box()) {

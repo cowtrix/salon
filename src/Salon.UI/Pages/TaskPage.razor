@@ -87,6 +87,12 @@ else
         if (!_gone)
         {
             TakeWorld();
+            // A task the world has come to hold, as one brought back from the archive, takes the selection its repository stood in for.
+            if (Session.Selected == Repository && Session.World.Find(WorldView.TaskNodeId(Repository, TaskId)) is { } task)
+            {
+                Session.Select(task.Id);
+            }
+
             StateHasChanged();
         }
     });

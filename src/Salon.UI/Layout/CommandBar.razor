@@ -19,7 +19,7 @@
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
 }
 
-@* The panel is opened and closed by the script, on focus; the server only knows whether it is pinned. *@
+@* The panel is opened and closed by the script; the server only knows whether it is pinned. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
 <form class="bar" role="search" @onsubmit="SubmitAsync">
     <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" title="Where what you type goes">
