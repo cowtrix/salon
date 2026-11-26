@@ -947,19 +947,6 @@ public class OneChatTaskPageTests : PlaneContext
     }
 
     [Fact]
-    public void A_task_that_is_not_in_the_world_selects_nothing_and_does_not_throw()
-    {
-        WithCommands();
-        Session.Show(World.World);
-        Session.Select(Plan.Id);
-
-        var thrown = Record.Exception(() => Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "no-such-task")));
-
-        Assert.Null(thrown);
-        Assert.Null(Session.Selected);
-    }
-
-    [Fact]
     public void The_conversation_has_no_box_of_its_own_and_a_message_button_asks_the_session_to_talk()
     {
         WithCommands();
@@ -1014,6 +1001,191 @@ public class OneChatTaskPageTests : PlaneContext
         bar.Find("form.bar").Submit();
 
         bar.WaitForAssertion(() => Assert.Equal([(Plan.Id, "hello agent")], commands.Sent));
+    }
+}
+
+/// <summary>A task page for a task the world does not hold.</summary>
+public class OneChatTaskPageEdgeTests : PlaneContext
+{
+    public OneChatTaskPageEdgeTests() => Open("three-repositories", show: false);
+
+    [Fact]
+    public void A_task_the_world_does_not_hold_selects_its_repository_and_the_listener_is_that_repositorys_desk()
+    {
+        WithCommands();
+        Session.Show(World.World);
+        Session.Select("atlas/@desk");
+        Assert.Equal("atlas/@desk", Session.Listener!.Id);
+
+        var thrown = Record.Exception(() => Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "no-such-task")));
+
+        Assert.Null(thrown);
+        Assert.Equal("demo", Session.Selected);
+        Assert.Equal("demo/@desk", Session.Listener!.Id);
+    }
+
+    [Fact]
+    public void A_repository_the_world_does_not_hold_either_selects_nothing_and_does_not_throw()
+    {
+        WithCommands();
+        Session.Show(World.World);
+        Session.Select("atlas/@desk");
+
+        var thrown = Record.Exception(() => Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, "nowhere").Add(x => x.TaskId, "no-such-task")));
+
+        Assert.Null(thrown);
+        Assert.Null(Session.Selected);
+    }
+}
+
+/// <summary>A task page open while the world or the session changes under it.</summary>
+public class OneChatTaskPageFollowTests : BunitContext
+{
+    private readonly ArchiveFeed _tasks = new();
+    private readonly ChattyFeed _feed = new();
+    private readonly WorldSession _session = new();
+
+    public OneChatTaskPageFollowTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _tasks.Tasks = [new TaskView { TaskId = "t1", Description = "first", Repository = "r" }];
+        _feed.Conversations["r/t1/a"] = OneChat.Said("a words");
+        _feed.Conversations["r/t1/b"] = OneChat.Said("b words");
+        Services.AddSingleton<ITaskFeed>(_tasks);
+        Services.AddSingleton<IWorldFeed>(_feed);
+        Services.AddSingleton<ITaskCommands>(new FakeCommands());
+        Services.AddSingleton(_session);
+    }
+
+    private IRenderedComponent<Salon.UI.Pages.TaskPage> Page() =>
+        Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, "r").Add(x => x.TaskId, "t1"));
+
+    private static WorldView AgentBTalks()
+    {
+        var of = BarWorld.Of();
+        return new WorldView([.. of.Nodes.Select(n => n.Id switch
+        {
+            "r/t1/a" => n with { MayBeTalkedTo = false },
+            "r/t1/b" => n with { MayBeTalkedTo = true },
+            _ => n,
+        })], of.Links);
+    }
+
+    [Fact]
+    public void When_the_worlds_talkable_agent_changes_the_listener_and_the_button_follow()
+    {
+        var page = Page();
+        Assert.Equal("r/t1/a", _session.Listener!.Id);
+        Assert.Equal("Message a", page.Find("button.message").TextContent);
+
+        _feed.World = AgentBTalks();
+        _feed.Raise();
+
+        page.WaitForAssertion(() => Assert.Equal("Message b", page.Find("button.message").TextContent));
+        Assert.Equal("r/t1/b", _session.Listener!.Id);
+        Assert.Same(_feed.World, _session.World);
+    }
+
+    [Fact]
+    public void A_session_change_alone_removes_and_restores_the_message_button()
+    {
+        var page = Page();
+        Assert.NotEmpty(page.FindAll("button.message"));
+
+        _session.Clear();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("button.message")));
+
+        _session.Select("r/t1");
+        page.WaitForAssertion(() => Assert.Equal("Message a", page.Find("button.message").TextContent));
+
+        _session.Select("r/@desk");
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("button.message")));
+    }
+
+    [Fact]
+    public async Task After_disposal_both_events_fire_without_throwing_and_the_handlers_are_gone()
+    {
+        var feedBefore = _feed.Listeners;
+        var sessionBefore = OneChat.Handlers(_session, "Changed");
+        var tasksBefore = _tasks.Listeners;
+        Page();
+        Assert.True(_feed.Listeners > feedBefore);
+        Assert.True(OneChat.Handlers(_session, "Changed") > sessionBefore);
+
+        await DisposeComponentsAsync();
+
+        Assert.Equal((feedBefore, sessionBefore, tasksBefore), (_feed.Listeners, OneChat.Handlers(_session, "Changed"), _tasks.Listeners));
+        var thrown = Record.Exception(() =>
+        {
+            _feed.World = AgentBTalks();
+            _feed.Raise();
+            _session.Clear();
+            _session.Select("r/t1");
+            _tasks.Publish();
+        });
+        Assert.Null(thrown);
+    }
+}
+
+/// <summary>A pick under way does not swallow what was typed meanwhile.</summary>
+public class OneChatPickTests : BunitContext
+{
+    private readonly ArchiveFeed _feed = new();
+    private readonly RecordingCommands _commands = new();
+    private readonly WorldSession _session = new();
+
+    public OneChatPickTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _feed.Archived = [new TaskView { TaskId = "old-2", Description = "another old thing", Repository = "r" }];
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton<ITaskCommands>(_commands);
+        Services.AddSingleton(_session);
+        _session.Show(BarWorld.Of());
+    }
+
+    private static string Box(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
+
+    private static void Pick(IRenderedComponent<CommandBar> cut, bool byEnter)
+    {
+        cut.Find("textarea.bar-input").Input("/unarchive another");
+        if (byEnter)
+        {
+            cut.Find("form.bar").Submit();
+        }
+        else
+        {
+            cut.Find("ul.found li button").Click();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Text_typed_while_an_unarchive_is_under_way_survives_it(bool byEnter)
+    {
+        _commands.Gate = new TaskCompletionSource<CommandOutcome>();
+        var cut = Render<CommandBar>();
+        Pick(cut, byEnter);
+
+        cut.Find("textarea.bar-input").Input("newer");
+        _commands.Gate.SetResult(new CommandOutcome(true, ""));
+
+        cut.WaitForAssertion(() => Assert.Contains("Brought back old-2", cut.Find(".bar-said").TextContent));
+        Assert.Equal([("r", "old-2", false)], _commands.Archives);
+        Assert.Equal("newer", Box(cut));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_unchanged_box_is_cleared_when_the_unarchive_is_done(bool byEnter)
+    {
+        var cut = Render<CommandBar>();
+        Pick(cut, byEnter);
+
+        cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
+        Assert.Single(_commands.Archives);
     }
 }
 

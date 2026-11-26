@@ -34,8 +34,8 @@ Adopted:
 Avoided, each a known fault of this kind of widget on Blazor Server:
 
 - Closing on blur decided on the server: the click that follows the blur is lost. The panel
-  is open while focus is anywhere inside the bar's form, by the stylesheet, and the panel
-  itself takes focus.
+  is opened and closed in the browser, by a script, and only a press or the focus going
+  elsewhere on the page closes it.
 - Disabling the box while a message is sent: a disabled box loses focus and the panel
   would close. The handler refuses a second send instead.
 - Deciding Enter on the server. The script does, and leaves a composing Enter alone.
@@ -81,7 +81,9 @@ widget.
   disabled. A second send while one is under way is refused.
 - [ ] A5. With the panel closed the bar still says who listens, that it is answering, and
   how many widgets wait.
-- [ ] A6. Escape in the bar closes the panel and leaves the focus in place; `/` outside a
+- [ ] A6. Escape in the bar or its panel closes the panel and leaves the focus in the box,
+  and the panel stays shut while focus moves about the bar until something is typed or
+  pressed there; `/` outside a
   box, and Ctrl+K anywhere, focus the box. Neither reaches past a modal.
 - [ ] A7. What is typed while a send is under way is kept when the send is done.
 
@@ -90,8 +92,9 @@ widget.
 - [ ] B1. The column docks no conversation and has no box.
 - [ ] B2. A subject with a listener of its own has a "Message" button that puts focus in
   the bar; open widgets of that conversation are listed with it.
-- [ ] B3. A task's full-width page selects the task, so the bar writes to its agent; the
-  conversation drawn there has no box, and a "Message" button leads to the bar.
+- [ ] B3. A task's full-width page selects the task, so the bar writes to its agent, and
+  follows the world as it changes; a task the world does not hold leaves its repository
+  selected. The conversation drawn there has no box, and a "Message" button leads to the bar.
 
 ### C. Record
 
@@ -102,8 +105,11 @@ widget.
 ## Known limits
 
 - `bar.js` is checked by reading and by hand: no test runs it.
-- On a task's full-width page the "Message" button follows the listener only when the page
-  is next redrawn; `/close` there leaves it showing until then.
+- Until `bar.js` has started, or if it cannot be loaded, the panel opens only when pinned.
+- Nothing tells a screen reader that the panel has opened: `aria-expanded` is not allowed on
+  a text box, and the panel is not a live region.
+- Opening a task's full-width page makes its repository the current one, which a bare
+  `/plane` opened afterwards then shows.
 - Escape does not close a pinned panel; the pin's own button does.
 - The panel is drawn, hidden, on every page, with the listener's whole conversation in it.
 - The bar's form is a `search` landmark though it also sends messages.

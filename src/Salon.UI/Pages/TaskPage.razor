@@ -43,19 +43,59 @@ else
     [SupplyParameterFromQuery(Name = "tab")]
     public string? TabQuery { get; set; }
 
+    private bool _gone;
+
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        Worlds.Changed += OnWorldChanged;
+        Session.Changed += OnSessionChanged;
         if (Feed.Find(Repository, TaskId) is null)
         {
             Navigation.NotFound();
         }
     }
 
-    /// <summary>The task is what is selected here, so that the bar writes to its agent.</summary>
+    protected override void OnDisposed()
+    {
+        _gone = true;
+        Worlds.Changed -= OnWorldChanged;
+        Session.Changed -= OnSessionChanged;
+    }
+
+    /// <summary>
+    /// The task is what is selected here, so that the bar writes to its agent. A task the world does not hold,
+    /// as an archived one, leaves its repository selected, and the bar writes to that repository's Desk.
+    /// </summary>
     protected override void OnParametersSet()
     {
-        Session.Show(Worlds.World);
-        Session.Select(WorldView.TaskNodeId(Repository, TaskId));
+        TakeWorld();
+        var task = WorldView.TaskNodeId(Repository, TaskId);
+        Session.Select(Session.World.Find(task) is null ? Repository : task);
     }
+
+    private void TakeWorld()
+    {
+        if (!ReferenceEquals(Session.World, Worlds.World))
+        {
+            Session.Show(Worlds.World);
+        }
+    }
+
+    private void OnWorldChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_gone)
+        {
+            TakeWorld();
+            StateHasChanged();
+        }
+    });
+
+    private void OnSessionChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_gone)
+        {
+            StateHasChanged();
+        }
+    });
 }

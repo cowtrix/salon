@@ -9,20 +9,34 @@ export function start(wrap) {
     }
 
     const box = () => wrap.querySelector('textarea.bar-input');
-    const set = (open) => {
-        wrap.toggleAttribute('data-open', open);
-        box()?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const set = (open) => wrap.toggleAttribute('data-open', open);
+
+    // Once dismissed, the panel stays shut while focus moves about the bar: typing or a press opens it again.
+    let dismissed = false;
+    const reopen = () => {
+        dismissed = false;
+        set(true);
     };
 
-    // Closing leaves the focus where it is: typing or a press in the bar opens the panel again.
-    wrap.addEventListener('focusin', () => set(true));
-    wrap.addEventListener('input', () => set(true));
-    wrap.addEventListener('pointerdown', () => set(true));
+    wrap.addEventListener('focusin', () => {
+        if (!dismissed) {
+            set(true);
+        }
+    });
+    wrap.addEventListener('input', reopen);
+    wrap.addEventListener('pointerdown', reopen);
+
+    // The focus goes to the box first: hidden, the panel would drop a focus inside it to the page.
+    const dismiss = () => {
+        dismissed = true;
+        box()?.focus();
+        set(false);
+    };
 
     wrap.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
-            set(false);
+            dismiss();
         } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target === box()) {
             e.preventDefault();
             if (e.target.value.trim().length > 0) {
@@ -33,14 +47,14 @@ export function start(wrap) {
 
     wrap.addEventListener('click', (e) => {
         if (e.target instanceof Element && e.target.closest('[data-bar-close]')) {
-            box()?.focus();
-            set(false);
+            dismiss();
         }
     });
 
     // Focus lost to nothing, as when a control inside is disabled, leaves the panel open: only going elsewhere closes it.
     const outside = (e) => {
         if (e.target instanceof Node && !wrap.contains(e.target)) {
+            dismissed = false;
             set(false);
         }
     };

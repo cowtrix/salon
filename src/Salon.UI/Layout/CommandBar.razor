@@ -240,7 +240,6 @@
         {
             var outcome = line.IsCommand ? await RunAsync(line) : await SayAsync(line.Argument);
             (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
-            // What was typed while this was under way is kept.
             if (outcome.Done && _text == sent)
             {
                 _text = "";
@@ -323,6 +322,7 @@
     /// <summary>Goes to a found thing; under /unarchive, brings the archived task back instead.</summary>
     private async Task<CommandOutcome> PickAsync(BarLine line, Found one)
     {
+        var sent = _text;
         CommandOutcome outcome;
         if (one is { Archived: true, Repository: { } repository, TaskId: { } taskId })
         {
@@ -348,7 +348,7 @@
         }
 
         (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
-        if (outcome.Done)
+        if (outcome.Done && _text == sent)
         {
             _text = "";
         }

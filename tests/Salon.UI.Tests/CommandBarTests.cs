@@ -41,6 +41,8 @@ internal sealed class RecordingCommands : ITaskCommands
 
     public CommandOutcome Reply { get; set; } = new(true, "");
 
+    public TaskCompletionSource<CommandOutcome>? Gate { get; set; }
+
     public IReadOnlyList<string> Workflows(string repository) => [];
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Task.FromResult(Reply);
@@ -62,7 +64,7 @@ internal sealed class RecordingCommands : ITaskCommands
     public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive)
     {
         Archives.Add((repository, taskId, archive));
-        return Task.FromResult(Reply);
+        return Gate?.Task ?? Task.FromResult(Reply);
     }
 }
 
