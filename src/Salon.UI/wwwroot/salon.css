@@ -549,6 +549,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation .said time { font-size: 0.75rem; }
 .conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .conversation .said .markdown p { white-space: normal; }
+.conversation .said .markdown p.plain, .markdown p.plain { white-space: pre-wrap; }
 .markdown > :first-child { margin-top: 0.15rem; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre { margin: 0.45rem 0 0; overflow-wrap: anywhere; }
 .markdown ul, .markdown ol { padding-left: 1.3rem; }
@@ -558,6 +559,12 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .markdown code { background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: 4px; font-family: var(--mono); font-size: 0.86em; padding: 0.05rem 0.3rem; }
 .markdown pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; padding: 0.5rem 0.7rem; }
 .markdown pre code { background: none; padding: 0; }
+.markdown table { border-collapse: collapse; display: block; margin: 0.45rem 0 0; overflow-x: auto; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+.markdown th { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.markdown blockquote { border-left: 3px solid var(--line); color: var(--muted); margin: 0.45rem 0 0; padding-left: 0.7rem; }
+.markdown hr { border: 0; border-top: 1px solid var(--line); margin: 0.6rem 0; }
+.markdown li > ul, .markdown li > ol { margin-top: 0.15rem; }
 .conversation .answering { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
 .conversation .answering .who { color: var(--text); font-weight: 700; }
 .conversation .answering .dots i { animation: answering 1.2s infinite; font-style: normal; opacity: 0.2; }

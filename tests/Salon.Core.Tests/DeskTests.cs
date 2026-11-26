@@ -205,6 +205,31 @@ public class DeskReportTests
         Assert.DoesNotContain('\n', report);
     }
 
+    [Theory]
+    [InlineData("it said \"stop\" and then \"go\"")]
+    [InlineData("\"")]
+    [InlineData("\"\"\" x \"")]
+    [InlineData("ends with a quote\"")]
+    public void A_quotation_mark_in_a_reason_cannot_end_the_quotation_of_it(string reason)
+    {
+        var report = Desk.Report(Named("escalated, waiting") with { EscalationReason = reason });
+
+        var opened = report.IndexOf("as its reason: \"", StringComparison.Ordinal) + "as its reason: \"".Length;
+        Assert.True(opened > "as its reason: \"".Length);
+        var sentence = report[opened..];
+        Assert.Equal(1, sentence.Count(c => c == '"'));
+        Assert.Equal(reason.Replace('"', '\''),sentence[..sentence.IndexOf('"')]);
+    }
+
+    [Fact]
+    public void A_long_reason_of_quotation_marks_is_still_quoted_once()
+    {
+        var report = Desk.Report(Named("escalated, waiting") with { EscalationReason = new string('"', 400) });
+
+        var opened = report.IndexOf("as its reason: \"", StringComparison.Ordinal) + "as its reason: \"".Length;
+        Assert.Equal(1, report[opened..].Count(c => c == '"'));
+    }
+
     [Fact]
     public void A_long_reason_is_cut_and_marked()
     {

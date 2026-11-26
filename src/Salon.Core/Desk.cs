@@ -121,7 +121,8 @@ public static class Desk
         sb.Append($"Task `{task.TaskId}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? "under way"}.");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
-            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", 300)}\"");
+            // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
+            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", 300).Replace('"', '\'')}\"");
         }
 
         var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();

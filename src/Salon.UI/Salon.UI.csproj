@@ -2,6 +2,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Salon.Core\Salon.Core.csproj" />
+    <PackageReference Include="Markdig" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Salon.UI.Tests" />

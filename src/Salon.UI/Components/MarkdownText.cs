@@ -1,14 +1,32 @@
+using Markdig;
+using Markdig.Extensions.Tables;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Salon.UI.Components;
 
 /// <summary>
-/// Draws an agent's message as the Markdown it was written in. Every element is built here and every piece of
-/// the message is added as text, so nothing an agent writes is ever taken as markup.
+/// Draws an agent's message as the Markdown it was written in. The text is read into a tree by a Markdown
+/// parser and every element is built here from that tree, with each piece of the message added as text, so
+/// nothing an agent writes is ever taken as markup: HTML in a message is shown as the characters it is.
 /// </summary>
 public sealed class MarkdownText : ComponentBase
 {
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+        .UsePipeTables()
+        .UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough)
+        .UseAutoLinks()
+        .UseSoftlineBreakAsHardlineBreak()
+        .Build();
+
+    /// <summary>A message longer than this is drawn as plain text: nobody reads that much as a chat message, and it is not worth the reading of it as Markdown.</summary>
+    internal const int Longest = 200_000;
+
+    /// <summary>How deep things may sit inside one another and still be drawn as what they are. Deeper is drawn as its text.</summary>
+    internal const int Deepest = 48;
+
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
 
@@ -16,89 +34,245 @@ public sealed class MarkdownText : ComponentBase
     {
         builder.OpenElement(0, "div");
         builder.AddAttribute(1, "class", "markdown");
-        foreach (var block in Markdown.Parse(Text))
+        if (Read(Text ?? "") is { } document)
+        {
+            Blocks(builder, document, tight: false, depth: 0);
+        }
+        else
+        {
+            builder.OpenElement(2, "p");
+            builder.AddAttribute(3, "class", "plain");
+            builder.AddContent(4, Text);
+            builder.CloseElement();
+        }
+
+        builder.CloseElement();
+    }
+
+    /// <summary>The message as a tree, or null when it is too long or too deeply nested to be read as one: it is then drawn as it was written.</summary>
+    private static MarkdownDocument? Read(string text)
+    {
+        if (text.Length > Longest)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Markdig.Markdown.Parse(text, Pipeline);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <param name="tight">Inside a list whose items are not set apart, a paragraph is drawn as its text alone.</param>
+    private static void Blocks(RenderTreeBuilder builder, ContainerBlock blocks, bool tight, int depth)
+    {
+        if (depth > Deepest)
+        {
+            builder.AddContent(19, string.Concat(blocks.Descendants<LeafBlock>().Select(leaf => leaf.Inline is { } inline ? Flat(inline) : leaf.Lines.ToString())));
+            return;
+        }
+
+        foreach (var block in blocks)
         {
             builder.OpenRegion(2);
             switch (block)
             {
-                case Heading heading:
+                case HeadingBlock heading:
                     builder.OpenElement(0, heading.Level <= 2 ? "h4" : heading.Level == 3 ? "h5" : "h6");
-                    Draw(builder, heading.Inside);
+                    Inlines(builder, heading.Inline, 0);
                     builder.CloseElement();
                     break;
-                case CodeBlock code:
-                    builder.OpenElement(0, "pre");
-                    builder.OpenElement(1, "code");
-                    builder.AddContent(2, code.Text);
-                    builder.CloseElement();
+                case ParagraphBlock paragraph when tight:
+                    Inlines(builder, paragraph.Inline, 0);
+                    break;
+                case ParagraphBlock paragraph:
+                    builder.OpenElement(1, "p");
+                    Inlines(builder, paragraph.Inline, 0);
                     builder.CloseElement();
                     break;
                 case ListBlock list:
-                    builder.OpenElement(0, list.Numbered ? "ol" : "ul");
-                    foreach (var inside in list.Items)
+                    builder.OpenElement(2, list.IsOrdered ? "ol" : "ul");
+                    if (list.IsOrdered && int.TryParse(list.OrderedStart, out var start) && start != 1)
                     {
-                        builder.OpenRegion(1);
+                        builder.AddAttribute(3, "start", start);
+                    }
+
+                    foreach (var item in list.OfType<ListItemBlock>())
+                    {
+                        builder.OpenRegion(4);
                         builder.OpenElement(0, "li");
-                        Draw(builder, inside);
+                        Blocks(builder, item, tight: !list.IsLoose, depth + 1);
                         builder.CloseElement();
                         builder.CloseRegion();
                     }
 
                     builder.CloseElement();
                     break;
-                case Paragraph paragraph:
-                    builder.OpenElement(0, "p");
-                    Draw(builder, paragraph.Inside);
+                case Table table:
+                    Table(builder, table, depth + 1);
+                    break;
+                case QuoteBlock quote:
+                    builder.OpenElement(5, "blockquote");
+                    Blocks(builder, quote, tight: false, depth + 1);
                     builder.CloseElement();
+                    break;
+                case ThematicBreakBlock:
+                    builder.OpenElement(6, "hr");
+                    builder.CloseElement();
+                    break;
+                case LeafBlock leaf when leaf is CodeBlock or HtmlBlock:
+                    builder.OpenElement(7, "pre");
+                    builder.OpenElement(8, "code");
+                    builder.AddContent(9, leaf.Lines.ToString());
+                    builder.CloseElement();
+                    builder.CloseElement();
+                    break;
+                case ContainerBlock container:
+                    Blocks(builder, container, tight, depth + 1);
+                    break;
+                case LeafBlock { Inline: not null } other:
+                    Inlines(builder, other.Inline, 0);
                     break;
             }
 
+            builder.CloseRegion();
+        }
+    }
+
+    private static void Table(RenderTreeBuilder builder, Table table, int depth)
+    {
+        builder.OpenElement(10, "table");
+        foreach (var row in table.OfType<TableRow>())
+        {
+            builder.OpenRegion(11);
+            builder.OpenElement(0, "tr");
+            foreach (var cell in row.OfType<TableCell>())
+            {
+                builder.OpenRegion(1);
+                builder.OpenElement(0, row.IsHeader ? "th" : "td");
+                Blocks(builder, cell, tight: true, depth);
+                builder.CloseElement();
+                builder.CloseRegion();
+            }
+
+            builder.CloseElement();
             builder.CloseRegion();
         }
 
         builder.CloseElement();
     }
 
-    private static void Draw(RenderTreeBuilder builder, IReadOnlyList<Inline> runs)
+    /// <summary>The words of a run and everything in it, with none of its marks. It walks without calling itself, so no depth is too much for it.</summary>
+    private static string Flat(ContainerInline runs) =>
+        string.Concat(runs.Descendants().Select(run => run switch
+        {
+            LiteralInline literal => literal.Content.ToString(),
+            CodeInline code => code.Content,
+            LineBreakInline => "\n",
+            HtmlInline html => html.Tag,
+            HtmlEntityInline entity => entity.Transcoded.ToString(),
+            AutolinkInline auto => auto.Url,
+            DelimiterInline delimiter => delimiter.ToLiteral(),
+            _ => "",
+        }));
+
+    private static void Inlines(RenderTreeBuilder builder, ContainerInline? runs, int depth)
     {
+        if (runs is null)
+        {
+            return;
+        }
+
+        if (depth > Deepest)
+        {
+            builder.AddContent(19, Flat(runs));
+            return;
+        }
+
         foreach (var run in runs)
         {
-            builder.OpenRegion(10);
+            builder.OpenRegion(20);
             switch (run)
             {
-                case Plain plain:
-                    builder.AddContent(0, plain.Text);
+                case LiteralInline literal:
+                    builder.AddContent(0, literal.Content.ToString());
                     break;
-                case LineBreak:
-                    builder.OpenElement(0, "br");
+                case LineBreakInline:
+                    builder.OpenElement(1, "br");
                     builder.CloseElement();
                     break;
-                case CodeSpan code:
-                    builder.OpenElement(0, "code");
-                    builder.AddContent(1, code.Text);
+                case CodeInline code:
+                    builder.OpenElement(2, "code");
+                    builder.AddContent(3, code.Content);
                     builder.CloseElement();
                     break;
-                case Strong strong:
-                    builder.OpenElement(0, "strong");
-                    Draw(builder, strong.Inside);
+                // Two underscores each side are how a file such as __init__.py is written far more often than bold is.
+                case EmphasisInline { DelimiterChar: '_', DelimiterCount: >= 2 } dunder:
+                    builder.AddContent(21, new string('_', dunder.DelimiterCount));
+                    Inlines(builder, dunder, depth + 1);
+                    builder.AddContent(22, new string('_', dunder.DelimiterCount));
+                    break;
+                case EmphasisInline emphasis:
+                    builder.OpenElement(4, emphasis.DelimiterChar == '~' ? "del" : emphasis.DelimiterCount >= 2 ? "strong" : "em");
+                    Inlines(builder, emphasis, depth + 1);
                     builder.CloseElement();
                     break;
-                case Emphasis emphasis:
-                    builder.OpenElement(0, "em");
-                    Draw(builder, emphasis.Inside);
+                case LinkInline { IsImage: false, Url: { } address } link when Web(address):
+                    builder.OpenElement(5, "a");
+                    builder.AddAttribute(6, "href", address);
+                    builder.AddAttribute(7, "target", "_blank");
+                    builder.AddAttribute(8, "rel", "noopener noreferrer");
+                    Inlines(builder, link, depth + 1);
                     builder.CloseElement();
                     break;
-                case Link link:
-                    builder.OpenElement(0, "a");
-                    builder.AddAttribute(1, "href", link.Address);
-                    builder.AddAttribute(2, "target", "_blank");
-                    builder.AddAttribute(3, "rel", "noopener noreferrer");
-                    Draw(builder, link.Inside);
+
+                // A picture, or a link to anything but a web address, is drawn as its words and where it pointed.
+                case LinkInline link:
+                    Inlines(builder, link, depth + 1);
+                    if (link.Url is { Length: > 0 } pointed)
+                    {
+                        builder.AddContent(9, $" ({pointed})");
+                    }
+
+                    break;
+                case AutolinkInline { IsEmail: false } auto when Web(auto.Url):
+                    builder.OpenElement(10, "a");
+                    builder.AddAttribute(11, "href", auto.Url);
+                    builder.AddAttribute(12, "target", "_blank");
+                    builder.AddAttribute(13, "rel", "noopener noreferrer");
+                    builder.AddContent(14, auto.Url);
                     builder.CloseElement();
+                    break;
+                case AutolinkInline auto:
+                    builder.AddContent(15, auto.Url);
+                    break;
+                case HtmlInline html:
+                    builder.AddContent(16, html.Tag);
+                    break;
+                case HtmlEntityInline entity:
+                    builder.AddContent(17, entity.Transcoded.ToString());
+                    break;
+                // A bracket or a mark that found no partner is the character it was.
+                case DelimiterInline delimiter:
+                    builder.AddContent(23, delimiter.ToLiteral());
+                    Inlines(builder, delimiter, depth + 1);
+                    break;
+                case ContainerInline container:
+                    Inlines(builder, container, depth + 1);
+                    break;
+                default:
+                    builder.AddContent(18, run.ToString());
                     break;
             }
 
             builder.CloseRegion();
         }
     }
+
+    private static bool Web(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 }
