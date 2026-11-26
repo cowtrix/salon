@@ -212,7 +212,7 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task A_repositorys_page_lists_its_tasks_under_its_name_with_its_folder()
     {
-        var html = await Page($"/r/{_repo.Key()}");
+        var html = await Page($"/r/{_repo.Key()}?at={_repo.Key()}");
 
         Assert.Contains($"<title>{_repo.Key()} · salon</title>", html);
         Assert.Contains($"<h1>{_repo.Key()}</h1>", html);

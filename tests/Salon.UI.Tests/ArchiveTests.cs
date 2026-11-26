@@ -299,7 +299,8 @@ public class ColumnArchiveTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Null(World.World.Find(node)));
         Assert.DoesNotContain(World.Tasks, t => t.TaskId == task.TaskId);
         Assert.Contains(World.Archived, t => t.TaskId == task.TaskId);
-        Assert.Null(Session.SelectedNode);
+        Assert.Equal(task.Repository, Session.Selected);
+        Assert.Equal(task.Repository, Session.Focus);
     }
 
     [Fact]

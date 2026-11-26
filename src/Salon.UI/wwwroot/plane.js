@@ -23,7 +23,7 @@ export function start(element, page, options) {
         grid: options.grid > 0 ? options.grid : 100,
         key: options.key,
         x: 0, y: 0, zoom: 1,
-        drag: null, dragged: false, settle: 0, frame: 0, wheel: null,
+        drag: null, dragged: false, settle: 0, frame: 0, wheel: null, byWheel: false,
     };
     planes.set(element, state);
 
@@ -58,7 +58,10 @@ export function start(element, page, options) {
         } catch {
             // Storage may be refused; the view is then simply not kept.
         }
-        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom);
+        // The page is told whether the person turned the wheel to get here, which a glide or a drag is not.
+        const byWheel = state.byWheel;
+        state.byWheel = false;
+        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel);
     };
 
     const settle = () => {
@@ -91,6 +94,9 @@ export function start(element, page, options) {
     // Moves the middle of the view and the zoom together, frame by frame, easing in and out.
     const glide = (cx, cy, zoom) => {
         halt();
+        // A report still waiting from before the glide would tell the page of a view that is being left.
+        clearTimeout(state.settle);
+        state.byWheel = false;
         const { clientWidth: w, clientHeight: h } = element;
         const to = { cx, cy, zoom: clamp(zoom, minZoom(), state.maxZoom) };
         if (still.matches) {
@@ -133,7 +139,11 @@ export function start(element, page, options) {
     };
 
     state.onWheel = (e) => {
+        if (e.target.closest('.plane-key')) {
+            return;
+        }
         e.preventDefault();
+        state.byWheel = true;
         const rect = element.getBoundingClientRect();
         const px = e.clientX - rect.left, py = e.clientY - rect.top;
         // Zoom about the pointer: the point of the plane under it stays under it. A wheel that counts in lines
@@ -189,7 +199,7 @@ export function start(element, page, options) {
     };
 
     state.onDown = (e) => {
-        if (e.button !== 0) {
+        if (e.button !== 0 || e.target.closest('.plane-key')) {
             return;
         }
         // A press that stops the view mid-move leaves it somewhere the page has not been told of.

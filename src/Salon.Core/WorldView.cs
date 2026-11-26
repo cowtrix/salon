@@ -147,8 +147,9 @@ public sealed class WorldView
     public static string BoardNodeId(string repository, string name) => $"{repository}/@board/{name}";
 
     /// <summary>
-    /// The world as far as tasks give it: a node for each repository, task, step and attempt, and the links a
-    /// workflow implies. A task's address is its id until it has a shortcode.
+    /// The world as far as tasks give it: a node for each repository and its Desk, each task, step and attempt,
+    /// and the links a workflow implies. Every repository has a Desk, which may not be talked to until something
+    /// stands behind it. A task's address is its id until it has a shortcode.
     /// </summary>
     public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks)
     {
@@ -164,6 +165,14 @@ public sealed class WorldView
                 Kind = NodeKind.Repository,
                 Label = repository.Key,
                 State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
+                Repository = repository.Key,
+            });
+            nodes.Add(new WorldNode
+            {
+                Id = DeskNodeId(repository.Key),
+                Kind = NodeKind.Desk,
+                Label = "Desk",
+                Parent = repository.Key,
                 Repository = repository.Key,
             });
         }

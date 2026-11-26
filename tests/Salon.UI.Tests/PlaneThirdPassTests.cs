@@ -61,10 +61,16 @@ public class PlaneRegionCircleTests
                 Math.Sqrt(Math.Pow(m.X - cx, 2) + Math.Pow(m.Y - cy, 2)) + m.R <= radius + Rounding,
                 $"{what}: {m.Id} leaves the circle of {region.Repository}"));
 
+            // The name is set at 64px, about 0.6em a character, centred on the anchor, with its baseline at the anchor.
             var (nx, ny) = (cx, region.Box.Y + PlaneLayout.RegionNameDepth);
-            Assert.All(marks, m => Assert.True(
-                Math.Sqrt(Math.Pow(m.X - nx, 2) + Math.Pow(m.Y - ny, 2)) > m.R,
-                $"{what}: the name of {region.Repository} is on {m.Id}"));
+            var half = 0.6 * 64 * Math.Min(region.Repository.Length, 16) / 2;
+            Box text = new(nx - half, ny - 64, 2 * half, 64 * 1.2);
+            Assert.All(marks, m =>
+            {
+                var dx = Math.Max(Math.Max(text.X - m.X, m.X - (text.X + text.Width)), 0);
+                var dy = Math.Max(Math.Max(text.Y - m.Y, m.Y - (text.Y + text.Height)), 0);
+                Assert.True(Math.Sqrt((dx * dx) + (dy * dy)) > m.R, $"{what}: the name of {region.Repository} is on {m.Id}");
+            });
         }
     }
 
@@ -83,7 +89,7 @@ public class PlaneRegionCircleTests
     [MemberData(nameof(Shapes))]
     public void Every_mark_of_a_made_up_repository_lies_in_its_circle_and_the_name_is_clear_of_marks(int live, int finished, int parts, string opened)
     {
-        var world = Made.World(new Shape("r", live, finished, parts, Attempts: parts > 0 ? 2 : 0), new Shape("s", 3, 2, parts), new Shape("t", 1, 0, parts, Desk: false));
+        var world = Made.World(new Shape("r", live, finished, parts, Attempts: parts > 0 ? 2 : 0), new Shape("s", 3, 2, parts), new Shape("t", 1, 0, parts, Desk: false), new Shape("a-repository-with-a-long-name", 2, 1, parts));
         Func<string, bool>? open = opened switch
         {
             "first" => id => id == Made.TaskId("r", live > 0 ? "L00" : "F00"),
@@ -185,7 +191,7 @@ public class PlaneKeyTests : PlaneContext
         var cut = Key();
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
-        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k != NodeKind.Task))
+        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository)))
         {
             var glyph = PlaneIcons.Kind(new WorldNode { Id = "", Kind = kind });
             Assert.Contains(glyph, drawn);
@@ -195,6 +201,8 @@ public class PlaneKeyTests : PlaneContext
         Assert.Contains(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Agent, Role = "author" }), drawn);
         Assert.Equal(drawn.Distinct().Count(), drawn.Count);
         Assert.Contains("Task", cut.Find(".plane-key").TextContent);
+        Assert.DoesNotContain("no Desk", cut.Find(".plane-key").TextContent);
+        Assert.DoesNotContain(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Repository }), drawn);
     }
 
     [Fact]
@@ -218,14 +226,17 @@ public class PlaneKeyTests : PlaneContext
     }
 
     [Fact]
-    public void The_plane_carries_the_key_and_a_key_pressed_inside_it_does_not_move_the_session()
+    public void The_plane_carries_the_key_with_no_handler_of_its_own_and_with_the_attributes_that_stop_events_at_it()
     {
         Open("three-repositories");
         var cut = RenderPlane();
-        Assert.Single(cut.FindAll(".plane > details.plane-key"));
+        var key = Assert.Single(cut.FindAll(".plane > details.plane-key"));
         Session.Move(FocusMove.Next);
         var before = Session.Focus;
 
+        // bUnit does not bubble events, so what is checked is the markup that tells the browser to stop them at the key.
+        Assert.True(key.HasAttribute("blazor:onkeydown:stoppropagation"));
+        Assert.True(key.HasAttribute("blazor:onclick:stoppropagation"));
         Assert.Throws<MissingEventHandlerException>(() => cut.Find(".plane-key > summary").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" }));
         Assert.Equal(before, Session.Focus);
 
@@ -452,8 +463,8 @@ public class PlaneStepOutTests : PlaneContext
         return Render<SkinPlane>(p => p.Add(x => x.World, _world).Add(x => x.Session, Session));
     }
 
-    private static Task Rest(IRenderedComponent<SkinPlane> cut, Box view, double zoom) =>
-        cut.InvokeAsync(() => cut.Instance.ViewSettled(view.X, view.Y, view.Width, view.Height, zoom));
+    private static Task Rest(IRenderedComponent<SkinPlane> cut, Box view, double zoom, bool byWheel = true) =>
+        cut.InvokeAsync(() => cut.Instance.ViewSettled(view.X, view.Y, view.Width, view.Height, zoom, byWheel));
 
     private static Box Times(Box box, double factor) =>
         new(box.CentreX - (box.Width * factor / 2), box.CentreY - (box.Height * factor / 2), box.Width * factor, box.Height * factor);
@@ -633,7 +644,7 @@ public class PlaneStepOutTests : PlaneContext
         await page.InvokeAsync(() => plane.ViewSettled(around.X, around.Y, around.Width, around.Height, 1));
 
         var out_ = Times(around, 2.5);
-        await page.InvokeAsync(() => plane.ViewSettled(out_.X, out_.Y, out_.Width, out_.Height, 0.4));
+        await page.InvokeAsync(() => plane.ViewSettled(out_.X, out_.Y, out_.Width, out_.Height, 0.4, true));
         await page.InvokeAsync(() => { });
 
         page.WaitForAssertion(() => Assert.Equal("demo", Session.Selected));

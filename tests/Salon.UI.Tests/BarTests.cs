@@ -254,7 +254,7 @@ public class BarFindTests
         TaskView[] archived = [Task("a1", "hit"), Task("a2", "hit")];
 
         Assert.Equal(["n0", "n1", "n2"], Bar.Find(world, archived, "hit", 3).Select(f => f.NodeId));
-        Assert.Equal(5, Bar.Find(world, archived, "hit", 5).Count(f => f.NodeId is not null));
+        Assert.Equal([4, 5], [Bar.Find(world, archived, "hit", 5).Count(f => f.NodeId is not null), Bar.Find(world, archived, "hit", 5).Count]);
         Assert.Equal(["n0", "n1", "n2", "n3", "n4", null, null], Bar.Find(world, archived, "hit", 7).Select(f => f.NodeId));
         Assert.Equal(7, Bar.Find(world, archived, "hit").Count);
         Assert.Equal(12, Bar.Find(World(Enumerable.Range(0, 30).Select(i => Node($"n{i}", "hit")).ToArray()), [], "hit").Count);

@@ -104,20 +104,25 @@ public abstract class SkinContract : PlaneContext
         await Start("review-loop");
         var repository = Find(n => n.Kind == NodeKind.Repository);
         var siblings = Session.Children(repository.Id);
-        var task = siblings[0];
-        var other = siblings[1];
+        var desk = siblings[0];
+        var task = siblings[1];
+        var other = siblings[2];
         var part = Session.Children(task.Id)[0];
-        Assert.Equal(NodeKind.Task, task.Kind);
+        Assert.Equal((NodeKind.Desk, NodeKind.Task, NodeKind.Task), (desk.Kind, task.Kind, other.Kind));
 
         Press("ArrowRight");
         Assert.Equal(repository.Id, Session.Focus);
         Assert.True(IsFocused(repository.Id));
 
         Press("Enter");
-        Assert.Equal(task.Id, Session.Focus);
-        Assert.True(IsFocused(task.Id));
+        Assert.Equal(desk.Id, Session.Focus);
+        Assert.True(IsFocused(desk.Id));
         Assert.False(IsFocused(repository.Id));
         Assert.Null(Session.Selected);
+
+        Press("ArrowDown");
+        Assert.Equal(task.Id, Session.Focus);
+        Assert.True(IsFocused(task.Id));
 
         Press("ArrowDown");
         Assert.Equal(other.Id, Session.Focus);
@@ -127,6 +132,12 @@ public abstract class SkinContract : PlaneContext
         Assert.Equal(task.Id, Session.Focus);
 
         Press("ArrowLeft");
+        Assert.Equal(desk.Id, Session.Focus);
+
+        Press("ArrowLeft");
+        Assert.Equal(desk.Id, Session.Focus);
+
+        Press("ArrowRight");
         Assert.Equal(task.Id, Session.Focus);
 
         Press("Enter");
@@ -327,7 +338,10 @@ public class PlaneSkinContractTests : SkinContract
 
     protected override bool IsSelected(string nodeId) => Marks(_page!).TryGetValue(nodeId, out var mark) && mark.ClassList.Contains("selected");
 
-    protected override bool IsFocused(string nodeId) => Marks(_page!).TryGetValue(nodeId, out var mark) && mark.ClassList.Contains("focused");
+    protected override bool IsFocused(string nodeId) =>
+        Marks(_page!).TryGetValue(nodeId, out var mark)
+            ? mark.ClassList.Contains("focused")
+            : _page!.FindAll($"g.region[data-repository='{nodeId}'] circle.region-box.focused").Count > 0;
 
     protected override bool OnPage(string nodeId) => Marks(_page!).ContainsKey(nodeId);
 }

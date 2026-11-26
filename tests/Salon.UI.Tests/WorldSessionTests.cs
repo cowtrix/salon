@@ -409,7 +409,7 @@ public class WorldSessionTests
     }
 
     [Fact]
-    public void A_newer_world_keeps_what_is_still_there_and_lets_go_of_what_is_not()
+    public void A_newer_world_keeps_what_is_still_there_and_lets_what_is_not_fall_to_what_it_sat_inside()
     {
         var session = Session();
         session.Open("demo/t-live2");
@@ -424,7 +424,7 @@ public class WorldSessionTests
         Assert.Equal(("demo/t-live/implement", "demo/t-live/implement/2"), (session.Selected, session.Focus));
 
         session.Show(World("demo/t-live/implement", "demo/t-live/implement/1", "demo/t-live/implement/2", "demo/t-live2"));
-        Assert.Null(session.Selected);
+        Assert.Equal("demo/t-live", session.Selected);
         Assert.Equal("demo/t-live", session.Focus);
         Assert.True(session.IsOpened("demo/t-live"));
 
@@ -444,7 +444,7 @@ public class WorldSessionTests
         Assert.Equal((link, "demo"), (session.Selected, session.Repository));
 
         session.Show(World("demo/t-live/check"));
-        Assert.Null(session.Selected);
+        Assert.Equal("demo/t-live/implement", session.Selected);
     }
 
     [Theory]

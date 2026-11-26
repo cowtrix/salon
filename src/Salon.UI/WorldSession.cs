@@ -84,8 +84,8 @@ public sealed class WorldSession
     }
 
     /// <summary>
-    /// Takes a newer world. A selection whose thing has gone is cleared; focus on a thing that has gone falls
-    /// to the nearest thing it sat inside that is still there.
+    /// Takes a newer world. A selection or a focus on a thing that has gone falls to the nearest thing it sat
+    /// inside that is still there; a link that has gone leaves the node it started from selected.
     /// </summary>
     public void Show(WorldView world)
     {
@@ -93,7 +93,13 @@ public sealed class WorldSession
         World = world;
         if (Selected is { } selected && world.Find(selected) is null && world.FindLink(selected) is null)
         {
-            Selected = null;
+            var left = before.FindLink(selected)?.From ?? selected;
+            while (left is not null && world.Find(left) is null)
+            {
+                left = before.Find(left)?.Parent;
+            }
+
+            Selected = left;
         }
 
         var focus = Focus;
@@ -127,6 +133,17 @@ public sealed class WorldSession
     }
 
     public void Clear() => Select(null);
+
+    /// <summary>Selects nothing and puts focus on a node, so that nothing stays opened for the focus being in it.</summary>
+    public void ClearTo(string? focus)
+    {
+        if (focus is not null && World.Find(focus) is not null)
+        {
+            Focus = focus;
+        }
+
+        Select(null);
+    }
 
     /// <summary>Raised with a node's id when the person asks to be taken to it: a skin brings it into view.</summary>
     public event Action<string>? Wanted;

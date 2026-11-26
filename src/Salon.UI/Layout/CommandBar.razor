@@ -8,6 +8,7 @@
 @{
     var line = Bar.Parse(_text);
     var listener = Session.Listener;
+    _named = listener?.Id;
     var found = Found(line);
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
 }
@@ -60,6 +61,7 @@
 
 @code {
     private string _text = "";
+    private string? _named;
     private string? _said;
     private bool _failed;
     private bool _busy;
@@ -130,6 +132,11 @@
 
     private async Task<CommandOutcome> SayAsync(string text)
     {
+        if (Session.Listener?.Id != _named)
+        {
+            return new CommandOutcome(false, "Who this goes to has just changed. Look at the name beside the box, then send again.");
+        }
+
         if (Session.Listener is not { } listener)
         {
             return new CommandOutcome(false, "There is no one to talk to here. Select an agent or a Desk first, or begin with / for a command.");
@@ -148,8 +155,11 @@
     {
         switch (line.Command?.Name)
         {
+            case null when line.Name.Length == 0:
             case Bar.Names.Help:
                 return new CommandOutcome(false, "");
+            case Bar.Names.Unarchive when line.Argument.Length == 0:
+                return new CommandOutcome(false, "Say which task to bring back, or pick one from the list.");
             case Bar.Names.Close:
                 Session.Clear();
                 return new CommandOutcome(true, "");

@@ -103,19 +103,21 @@ public class MockTests
             var shown = world.World.Find(node.Id);
             Assert.NotNull(shown);
             Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman }, shown);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
 
     [Theory]
     [MemberData(nameof(SceneNames))]
-    public void Every_task_and_desk_has_a_shortcode_and_every_part_of_a_task_an_address_beneath_its_tasks(string name)
+    public void Every_task_and_desk_of_the_scenes_making_has_a_shortcode_and_every_part_of_a_task_an_address_beneath_its_tasks(string name)
     {
         var world = Load(name).World;
 
-        Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Desk), node =>
+        Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Desk && n.Address is not null), node =>
             Assert.Matches("^[A-Z0-9]{3}-(TK|DK)-[0-9]{4}$", node.Address));
+        Assert.All(world.Nodes.Where(n => n is { Kind: NodeKind.Desk, Address: null }), desk => Assert.False(desk.MayBeTalkedTo));
+        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task), task => Assert.NotNull(task.Address));
         Assert.Distinct(world.Nodes.Where(n => n.Address is not null).Select(n => n.Address));
         Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Attempt), node =>
         {
@@ -188,7 +190,7 @@ public class MockTests
         Assert.All(Scenes.All, scene =>
         {
             var world = Load(scene.Name);
-            Assert.Equal(world.World.Nodes.Any(n => n.Kind is NodeKind.Desk or NodeKind.Board), scene.Proposal);
+            Assert.Equal(world.World.Nodes.Any(n => n.Kind == NodeKind.Board || n is { Kind: NodeKind.Desk, Address: not null }), scene.Proposal);
             Assert.Contains("made-up world", world.Notice);
             Assert.Contains(scene.About, world.Notice);
             Assert.Equal(scene.Proposal, world.Notice.Contains("proposal"));

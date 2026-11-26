@@ -83,7 +83,7 @@ public class RepositoryTests : BunitContext
         var page = Render<TasksPage>();
 
         Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll("button:not(.widen)"));
+        Assert.Empty(page.FindAll("button.danger, button.new-task"));
     }
 
     [Fact]
@@ -325,6 +325,14 @@ public class RepositoryPageTests : BunitContext
     private IRenderedComponent<RepositoryPage> Open(string repository = Other) =>
         Render<RepositoryPage>(parameters => parameters.Add(p => p.Repository, repository));
 
+    // With nothing selected the column shows the repository's Desk; its folder and removal show once the repository is selected.
+    private IRenderedComponent<RepositoryPage> OpenSelected(string repository = Other)
+    {
+        var page = Open(repository);
+        page.InvokeAsync(() => Services.GetRequiredService<WorldSession>().Select(repository)).GetAwaiter().GetResult();
+        return page;
+    }
+
     private static TaskView In(string repository, TaskView task) => task with { Repository = repository };
 
     private static AngleSharp.Dom.IElement Remove(IRenderedComponent<RepositoryPage> page) => page.Find("aside.column button.danger");
@@ -334,7 +342,7 @@ public class RepositoryPageTests : BunitContext
     {
         WithCommands();
 
-        var page = Open();
+        var page = OpenSelected();
 
         Assert.Equal(Other, page.Find("h1").TextContent);
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
@@ -345,10 +353,10 @@ public class RepositoryPageTests : BunitContext
     [Fact]
     public void A_host_that_offers_no_commands_gets_the_folder_and_no_buttons()
     {
-        var page = Open();
+        var page = OpenSelected();
 
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
-        Assert.Empty(page.FindAll("button:not(.widen)"));
+        Assert.Empty(page.FindAll("button.danger, button.new-task"));
     }
 
     [Fact]
@@ -376,14 +384,14 @@ public class RepositoryPageTests : BunitContext
     }
 
     [Fact]
-    public void A_repository_with_no_tasks_says_so()
+    public void A_repository_with_no_tasks_holds_only_its_desk()
     {
         _feed.With(Samples.AtGate());
 
         var page = Open();
 
-        Assert.Equal("Nothing here yet.", page.Find(".none").TextContent);
         Assert.Empty(page.FindAll(".row.is-task"));
+        Assert.Equal([WorldView.DeskNodeId(Other)], page.FindAll(".row:not(.is-repository)").Select(r => r.GetAttribute("id")!["row:".Length..]));
         Assert.Empty(Open(FakeFeed.Demo).FindAll(".none"));
     }
 
@@ -413,7 +421,7 @@ public class RepositoryPageTests : BunitContext
         _feed.With(In(Other, Samples.AtGate()));
         WithCommands();
 
-        var page = Open();
+        var page = OpenSelected();
 
         Assert.Equal($"The folder {OtherPath} is not there, or is no longer a git repository.", page.Find("p.banner.failed").TextContent);
         Assert.Empty(page.FindAll(".new-task"));
@@ -461,7 +469,7 @@ public class RepositoryPageTests : BunitContext
     {
         WithCommands();
         Navigation.NavigateTo("r/other");
-        var page = Open();
+        var page = OpenSelected();
 
         Remove(page).Click();
 
@@ -476,13 +484,13 @@ public class RepositoryPageTests : BunitContext
         WithCommands();
         _commands.Answer = new CommandOutcome(false, Samples.Markup);
         Navigation.NavigateTo("r/other");
-        var page = Open();
+        var page = OpenSelected();
 
         Remove(page).Click();
 
         Assert.Equal(Samples.Markup, page.Find("div.banner.failed").TextContent);
         Assert.Empty(page.FindAll("script"));
-        Assert.EndsWith("/r/other", Navigation.Uri);
+        Assert.Equal("r/other", new Uri(Navigation.Uri).AbsolutePath.TrimStart('/'));
         Assert.False(Remove(page).HasAttribute("disabled"));
     }
 
@@ -492,14 +500,14 @@ public class RepositoryPageTests : BunitContext
         WithCommands();
         _commands.Pending = new TaskCompletionSource<CommandOutcome>();
         Navigation.NavigateTo("r/other");
-        var page = Open();
+        var page = OpenSelected();
 
         Remove(page).Click();
         Remove(page).Click();
 
         Assert.Equal([Other], _commands.Removed);
         Assert.True(Remove(page).HasAttribute("disabled"));
-        Assert.EndsWith("/r/other", Navigation.Uri);
+        Assert.Equal("r/other", new Uri(Navigation.Uri).AbsolutePath.TrimStart('/'));
 
         _commands.Pending.SetResult(_commands.Answer);
 

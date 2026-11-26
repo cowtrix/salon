@@ -1,6 +1,10 @@
 # A bar for everything, a clearer plane, and archived tasks
 
-Status: written 2026-11-26. Not read cold. Nothing built.
+Status: built 2026-11-26 at commit 7dab2b7; code by the author (Fable), tests by a helper
+(Sonnet) with thirty mutations. Checked once by Opus at 7dab2b7: A1 to A5, B1, B2, C1 to
+C3, C5, D2, D3, D5 and E1 verified; A6, C4, D1 and D4 partial. Sections F and G were added
+after that check and the human's second round of feedback. No step is ticked yet. The plan
+was not read cold before it was built.
 
 ## Goal
 
@@ -117,6 +121,39 @@ The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
 - [ ] D4. A task's detail offers Archive; an archived task's page says so and offers to
   bring it back.
 - [ ] D5. The mock world archives and brings back in the same way.
+
+### F. What the first check found
+
+- [ ] F1. The selection steps out only when the person turned the wheel: a glide to a
+  repository from the sidebar, a glide that follows the focus, and a report left waiting
+  from before a glide change nothing.
+- [ ] F2. Stepping out to nothing takes the focus out to the repository, so the task that
+  was selected closes.
+- [ ] F3. A list of archived tasks that cannot be written is refused as a command's
+  outcome, never as an error that ends the page.
+- [ ] F4. `/unarchive` with no words brings nothing back when Enter is pressed, and `/`
+  alone lists the commands.
+- [ ] F5. A message is not sent to anyone but the listener the bar last named.
+- [ ] F6. The wheel and a press on the key do not move the plane.
+- [ ] F7. A found list keeps room for archived tasks, and a long repository name is cut.
+
+### G. The human's second round, 2026-11-26
+
+> - Archiving a task should return focus to the parent node (and in general the node
+>   losing focus)
+> - Input bar should be centered
+> - Every repo should have a desk, always.
+
+- [ ] G1. When what is selected goes from the world, the selection falls to the nearest
+  thing it sat inside that is still there, as the focus does; a link that goes leaves the
+  node it started from.
+- [ ] G2. The bar is in the middle of the header.
+- [ ] G3. `WorldView.Of` gives every repository a Desk, which may not be talked to; the
+  made-up world's own Desks stand in place of it. No repository's own mark is drawn on the
+  plane.
+
+The same round asked that agents name tasks and choose an icon, and for ways to act on a
+task that waits. Both reach into the engine and are in `task_names_and_intervening_plan.md`.
 
 ### E. Close
 

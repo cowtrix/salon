@@ -90,8 +90,9 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     align-items: center;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
-    display: flex;
+    display: grid;
     gap: 1rem;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 60rem) minmax(0, 1fr);
     padding: 0.6rem 1.5rem;
 }
 
@@ -99,7 +100,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 
 /* The bar: one input for messages and commands */
 
-.bar { align-items: center; display: flex; flex: 1; gap: 0.6rem; max-width: 60rem; min-width: 0; position: relative; }
+.bar { align-items: center; display: flex; gap: 0.6rem; grid-column: 2; min-width: 0; position: relative; }
 .bar-to { color: var(--muted); flex: none; font-size: 0.85rem; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-to b { color: var(--text); }
 .bar-to.none { font-style: italic; }

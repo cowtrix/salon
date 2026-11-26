@@ -213,7 +213,7 @@ public class PlaneByStateNotZoomTests : PlaneContext
         Assert.Single(Regex.Matches(code, @"zoom <"));
         Assert.Contains("var zoomedOut = zoom < _zoom - 0.0001;", code);
         Assert.Equal(3, Regex.Matches(code, @"\bzoom\b").Count);
-        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom)", plane);
+        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false)", plane);
     }
 
     [Fact]
@@ -371,14 +371,14 @@ public class PlaneLabelTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_repository_with_no_desk_has_its_own_mark_labelled_with_its_key()
+    public async Task A_repository_with_no_desk_of_the_scenes_making_has_the_plain_desk_and_no_mark_of_its_own()
     {
         var cut = await Drawn("quiet-task");
 
-        var mark = Assert.Single(cut.FindAll(".mark.repository"));
+        var mark = Assert.Single(cut.FindAll(".mark.desk"));
 
-        Assert.Equal("demo", LabelOf(mark));
-        Assert.Empty(cut.FindAll(".mark.desk"));
+        Assert.Equal("Desk", LabelOf(mark));
+        Assert.Empty(cut.FindAll(".mark.repository"));
     }
 
     [Fact]

@@ -25,7 +25,7 @@
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
                         <circle class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
-                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@region.Repository" />
+                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@Format.Cut(region.Repository, 16)" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
                             <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
@@ -171,9 +171,12 @@
     /// <summary>The distance between the grid's finest lines, in the plane's units.</summary>
     internal const double GridStep = 100;
 
-    /// <summary>Called by the module when the view has come to rest: the rectangle of the plane in view, and the zoom.</summary>
+    /// <summary>
+    /// Called by the module when the view has come to rest: the rectangle of the plane in view, the zoom, and
+    /// whether the person turned the wheel to get there.
+    /// </summary>
     [JSInvokable]
-    public void ViewSettled(double x, double y, double width, double height, double zoom)
+    public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false)
     {
         if (_disposed)
         {
@@ -183,7 +186,7 @@
         _view = new Box(x, y, width, height);
         var zoomedOut = zoom < _zoom - 0.0001;
         _zoom = zoom;
-        if (zoomedOut)
+        if (zoomedOut && byWheel)
         {
             StepOut();
         }
@@ -211,10 +214,21 @@
             id = World.Find(id)?.Parent;
         }
 
-        if (id != selected)
+        if (id == selected)
         {
-            (_selected, _focus) = (id, id ?? Session.Focus);
+            return;
+        }
+
+        // Focus goes out with the selection, or the task it was in would stay opened.
+        var focus = id ?? World.Find(selected!)?.Repository ?? Session.Focus;
+        (_selected, _focus) = (id, focus);
+        if (id is not null)
+        {
             Session.Select(id);
+        }
+        else
+        {
+            Session.ClearTo(focus);
         }
 
         // A thing the view was already zoomed in on as far as it goes is not small for that.

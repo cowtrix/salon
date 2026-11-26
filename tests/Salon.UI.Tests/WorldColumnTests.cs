@@ -73,15 +73,25 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public void With_nothing_selected_and_no_desk_the_column_shows_the_repository()
+    public void With_nothing_selected_and_no_desk_made_the_column_shows_the_plain_desk_which_cannot_be_talked_to()
     {
         var cut = List("quiet-task");
 
-        Assert.Equal(("Repository", "demo"), (Head(cut), Name(cut)));
-        Assert.Equal(World.Repositories[0].Path, Column(cut).QuerySelector(".repository code")!.TextContent);
+        Assert.Equal(("Desk", "Desk"), (Head(cut), Name(cut)));
+        Assert.Contains("cannot be talked to", Column(cut).QuerySelector("p.about")!.TextContent);
+        Assert.Empty(Column(cut).QuerySelectorAll("form.say"));
+        Assert.Null(Column(cut).QuerySelector("code.address"));
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
-        Assert.Equal("Remove from salon", Column(cut).QuerySelector("button.danger")!.TextContent);
-        Assert.Empty(Column(cut).QuerySelectorAll("section.conversation"));
+    }
+
+    [Fact]
+    public void A_desk_that_can_be_talked_to_does_not_say_it_cannot()
+    {
+        var cut = List("three-repositories");
+
+        Assert.Equal("Desk", Head(cut));
+        Assert.DoesNotContain("cannot be talked to", Column(cut).QuerySelector("p.about")!.TextContent);
+        Assert.NotNull(Column(cut).QuerySelector("form.say"));
     }
 
     [Fact]

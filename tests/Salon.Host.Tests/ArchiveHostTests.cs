@@ -416,6 +416,46 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
     }
 
     [Fact]
+    public async Task A_data_folder_path_held_by_a_file_is_a_refused_outcome_not_an_exception()
+    {
+        await Run(Repo(), "a-run");
+        Directory.CreateDirectory(Path.GetDirectoryName(Home)!);
+        File.WriteAllText(Home, "in the way");
+        try
+        {
+            var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+
+            Assert.False(outcome.Done);
+            Assert.NotEmpty(outcome.Message);
+        }
+        finally
+        {
+            File.Delete(Home);
+        }
+    }
+
+    [Fact]
+    public async Task A_read_only_list_is_a_refused_outcome_not_an_exception()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        await Run(repo, "b-run");
+        Assert.True((await Commands().ArchiveAsync("one", "a-run", true)).Done);
+        File.SetAttributes(Archive.FilePath, FileAttributes.ReadOnly);
+        try
+        {
+            var outcome = await Commands().ArchiveAsync("one", "b-run", true);
+
+            Assert.False(outcome.Done);
+            Assert.Contains(Archive.FilePath, outcome.Message);
+        }
+        finally
+        {
+            File.SetAttributes(Archive.FilePath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public async Task Without_an_archive_it_says_there_is_none()
     {
         await Run(Repo(), "a-run");

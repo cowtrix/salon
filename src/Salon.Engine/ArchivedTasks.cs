@@ -70,26 +70,33 @@ public sealed class ArchivedTasks(string dataFolder)
     /// <summary>Archives a task or brings it back. Returns whether the list changed.</summary>
     public bool Set(string repository, string taskId, bool archived)
     {
-        Directory.CreateDirectory(dataFolder);
-        using var held = Hold();
-        var list = Read().ToList();
-        var had = Holds(list, repository, taskId);
-        if (had == archived)
+        try
         {
-            return false;
-        }
+            Directory.CreateDirectory(dataFolder);
+            using var held = Hold();
+            var list = Read().ToList();
+            var had = Holds(list, repository, taskId);
+            if (had == archived)
+            {
+                return false;
+            }
 
-        if (archived)
-        {
-            list.Add(new ArchivedTask(repository, taskId));
-        }
-        else
-        {
-            list.RemoveAll(a => Holds([a], repository, taskId));
-        }
+            if (archived)
+            {
+                list.Add(new ArchivedTask(repository, taskId));
+            }
+            else
+            {
+                list.RemoveAll(a => Holds([a], repository, taskId));
+            }
 
-        Write(list);
-        return true;
+            Write(list);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ArchivedTasksException($"The list of archived tasks at {FilePath} could not be changed: {e.Message}");
+        }
     }
 
     private FileStream Hold()

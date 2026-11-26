@@ -15,15 +15,40 @@ public class WorldViewTests
         Assert.Single(world.Links, l => l.Kind == kind && l.From == $"demo/r/{from}" && l.To == $"demo/r/{to}");
 
     [Fact]
-    public void With_no_tasks_there_is_a_node_for_each_repository_and_nothing_else()
+    public void With_no_tasks_there_is_a_node_for_each_repository_and_its_desk_and_nothing_else()
     {
         var world = World();
 
-        Assert.Equal(["demo", "gone"], world.Nodes.Select(n => n.Id));
-        Assert.All(world.Nodes, n => Assert.Equal(NodeKind.Repository, n.Kind));
-        Assert.Equal([NodeState.Waiting, NodeState.Failed], world.Nodes.Select(n => n.State));
+        Assert.Equal(["demo", "demo/@desk", "gone", "gone/@desk"], world.Nodes.Select(n => n.Id));
+        Assert.Equal([NodeKind.Repository, NodeKind.Repository], world.Children(null).Select(n => n.Kind));
+        Assert.Equal([NodeState.Waiting, NodeState.Failed], world.Children(null).Select(n => n.State));
         Assert.Empty(world.Links);
         Assert.Equal(["demo", "gone"], world.Children(null).Select(n => n.Id));
+    }
+
+    [Fact]
+    public void Every_repository_has_one_desk_beneath_it_that_cannot_be_talked_to()
+    {
+        var world = World(In("demo", "at the gate"));
+
+        foreach (var key in new[] { "demo", "gone" })
+        {
+            var desk = Assert.Single(world.Nodes, n => n.Kind == NodeKind.Desk && n.Repository == key);
+            Assert.Equal((WorldView.DeskNodeId(key), "Desk", key, false), (desk.Id, desk.Label, desk.Parent, desk.MayBeTalkedTo));
+            Assert.Contains(desk, world.Children(key));
+        }
+
+        Assert.Equal(world.Nodes.Count, world.Nodes.Select(n => n.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_desk_is_made_for_a_repository_whose_folder_has_gone_and_none_for_one_not_listed()
+    {
+        var world = WorldView.Of([new("gone", Missing: true)], [In("elsewhere", "at the gate")]);
+
+        Assert.Equal(["gone", "gone/@desk"], world.Nodes.Select(n => n.Id));
+        Assert.Equal(NodeKind.Desk, world.Find("gone/@desk")!.Kind);
+        Assert.Null(world.Find("elsewhere/@desk"));
     }
 
     [Fact]
@@ -31,7 +56,7 @@ public class WorldViewTests
     {
         var world = World(In("demo", "at the gate"));
 
-        var task = Assert.Single(world.Children("demo"));
+        var task = Assert.Single(world.Children("demo"), n => n.Kind == NodeKind.Task);
         Assert.Equal(("demo/r", NodeKind.Task, "r", "do it"), (task.Id, task.Kind, task.Address, task.Label));
         Assert.Equal(("demo", "r", null), (task.Repository, task.TaskId, task.StepId));
         Assert.Equal(
@@ -40,7 +65,7 @@ public class WorldViewTests
         Assert.Equal(["author", "build", "verify", ""], world.Children("demo/r").Select(n => n.Role));
         Assert.Equal(["r/implement", "r/check", "r/review", "r/approve"], world.Children("demo/r").Select(n => n.Address));
         Assert.All(world.Children("demo/r"), n => Assert.Equal(("demo", "r", n.Label), (n.Repository, n.TaskId, n.StepId)));
-        Assert.Empty(world.Children("gone"));
+        Assert.DoesNotContain(world.Children("gone"), n => n.Kind != NodeKind.Desk);
     }
 
     [Fact]
@@ -48,7 +73,8 @@ public class WorldViewTests
     {
         var world = World(In("elsewhere", "at the gate"));
 
-        Assert.Equal(2, world.Nodes.Count);
+        Assert.Equal(4, world.Nodes.Count);
+        Assert.DoesNotContain(world.Nodes, n => n.Repository == "elsewhere");
     }
 
     [Fact]

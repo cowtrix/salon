@@ -166,4 +166,42 @@ public sealed class ArchivedTasksTests : IDisposable
 
         Assert.Equal(count, Archive.Read().Select(a => a.TaskId).Distinct().Count());
     }
+
+    [Fact]
+    public void A_data_folder_path_held_by_a_file_is_refused_as_the_lists_own_exception()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_home)!);
+        File.WriteAllText(_home, "in the way");
+        try
+        {
+            var error = Assert.Throws<ArchivedTasksException>(() => Archive.Set(Repo, "t1", true));
+
+            Assert.Contains(Archive.FilePath, error.Message);
+        }
+        finally
+        {
+            File.Delete(_home);
+        }
+    }
+
+    [Fact]
+    public void A_list_file_that_cannot_be_written_is_refused_as_the_lists_own_exception_and_left_as_it_was()
+    {
+        var archive = Archive;
+        archive.Set(Repo, "t1", true);
+        var written = File.ReadAllText(archive.FilePath);
+        File.SetAttributes(archive.FilePath, FileAttributes.ReadOnly);
+        try
+        {
+            var error = Assert.Throws<ArchivedTasksException>(() => archive.Set(Repo, "t2", true));
+
+            Assert.Contains(archive.FilePath, error.Message);
+            Assert.Equal(written, File.ReadAllText(archive.FilePath));
+            Assert.All(Directory.GetFiles(_home), f => Assert.True(f.EndsWith(".json", StringComparison.Ordinal) || f.EndsWith(".lock", StringComparison.Ordinal), f));
+        }
+        finally
+        {
+            File.SetAttributes(archive.FilePath, FileAttributes.Normal);
+        }
+    }
 }

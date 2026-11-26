@@ -516,9 +516,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
         TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
         var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks);
+        // A Desk the scene made stands in place of the plain one every repository has.
+        var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =
         [
-            .. mapped.Nodes.Select(n => n.TaskId is { } id && n.Address is { } address
+            .. mapped.Nodes.Where(n => !made.Contains(n.Id)).Select(n => n.TaskId is { } id && n.Address is { } address
                 ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
                 : n),
             .. _extras.Where(n => listed.Contains(n.Repository!)),

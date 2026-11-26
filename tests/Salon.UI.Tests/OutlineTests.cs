@@ -116,7 +116,7 @@ public class OutlineTests : PlaneContext
     }
 
     [Fact]
-    public void A_repository_with_nothing_in_it_says_so()
+    public void A_repository_with_no_tasks_holds_only_its_desk()
     {
         var feed = new FakeFeed { Repositories = [new("demo", FakeFeed.DemoPath), new("empty", @"C:\work\empty")] }.With(Samples.AtGate());
         Services.AddSingleton<ITaskFeed>(feed);
@@ -126,8 +126,9 @@ public class OutlineTests : PlaneContext
         var cut = Render<TasksPage>();
 
         var empty = cut.Find(RowOf("empty")).ParentElement!;
-        Assert.Equal("Nothing here yet.", empty.QuerySelector(".none")!.TextContent);
-        Assert.Single(cut.FindAll(".none"));
+        Assert.Equal([WorldView.DeskNodeId("empty")], empty.QuerySelectorAll(".inside .row").Select(r => r.GetAttribute("id")!["row:".Length..]));
+        Assert.Contains("is-desk", empty.QuerySelector(".inside .row")!.ClassList);
+        Assert.Empty(empty.QuerySelectorAll(".row.is-task"));
     }
 
     [Fact]

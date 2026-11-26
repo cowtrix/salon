@@ -111,7 +111,7 @@
             case NodeKind.Desk:
                 var held = Session.World.Children(node.Repository).ToList();
                 var waiting = held.Where(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToList();
-                <p class="about muted">A Desk is a repository's own agent. Tasks are started through it, it keeps the repository's boards, and it is who to talk to about the repository as a whole.</p>
+                <p class="about muted">A Desk is a repository's own agent. Tasks are started through it, it keeps the repository's boards, and it is who to talk to about the repository as a whole.@(node.MayBeTalkedTo ? "" : " Nothing stands behind this one yet, so it cannot be talked to.")</p>
                 @if (World.Desk(node.Id) is { } desk)
                 {
                     <p class="doing">@desk.Doing</p>
