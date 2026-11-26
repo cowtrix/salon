@@ -3,6 +3,25 @@ namespace Salon.UI;
 /// <summary>What became of a command: whether it was taken up, what to tell the person, and the task it concerns.</summary>
 public sealed record CommandOutcome(bool Done, string Message, string? TaskId = null);
 
+/// <summary>What the human may do to a task that waits on them, or has stalled.</summary>
+public enum Intervention
+{
+    /// <summary>Go on with a task that nothing is driving.</summary>
+    Resume,
+
+    /// <summary>Run an escalated task's failed work again, with a note for the agent.</summary>
+    Retry,
+
+    /// <summary>Send the work at a gate back to be changed, with a note saying how.</summary>
+    SendBack,
+
+    /// <summary>Add tokens to the budget of a task that stopped for it.</summary>
+    RaiseBudget,
+
+    /// <summary>End a task that escalated or stopped for budget.</summary>
+    GiveUp,
+}
+
 /// <summary>
 /// The things a page may ask to have done. The pages do none of it themselves, and a host that offers no
 /// commands leaves them showing what to type in a terminal. A repository is named by its key.
@@ -17,6 +36,13 @@ public interface ITaskCommands
 
     /// <summary>Done once the decision is in the task's log.</summary>
     Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason);
+
+    /// <summary>
+    /// Makes one of the human's moves on a task. Done once the move is in the task's log and the task is being
+    /// driven on. Refused for a task that is not in the state the move belongs to.
+    /// </summary>
+    Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
     /// <summary>Lists the repository that holds the folder at <paramref name="path"/>.</summary>
     Task<CommandOutcome> AddRepositoryAsync(string path);

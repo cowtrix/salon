@@ -9,6 +9,11 @@ internal static class Format
 
     public static string Address(TaskView task) => Address(task.Repository, task.TaskId);
 
+    /// <summary>What a task is called: the name and icon its agent gave it, or the first line of what was asked, or its id.</summary>
+    public static string Title(TaskView task) =>
+        task.Name is { } name ? (task.Icon is { Length: > 0 } icon ? $"{icon} {name}" : name)
+        : string.IsNullOrWhiteSpace(task.Description) ? task.TaskId : FirstLine(task.Description, 200);
+
     /// <summary>A node's label with its icon before it, when it has one.</summary>
     public static string Title(WorldNode node) => node.Icon is { Length: > 0 } icon ? $"{icon} {node.Label}" : node.Label;
 
@@ -17,7 +22,8 @@ internal static class Format
 
     public static string Address(RepositoryView repository) => $"r/{repository.Key}";
 
-    public static bool Waiting(TaskView task) => task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
+    public static bool Waiting(TaskView task) =>
+        task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished);
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 

@@ -17,6 +17,7 @@ public enum SetupError
     InvalidTaskId,
     TaskBranchCheckedOut,
     NoOpenGate,
+    NothingToActOn,
     TaskBusy,
 }
 

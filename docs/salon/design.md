@@ -194,6 +194,26 @@ detailed view should be gated on selection, not on zoom distance."
 - The Desk's mark is labelled, and selecting it says what a Desk is and what its repository
   holds.
 
+Changed 2026-11-26, in `plans/task_names_and_intervening_plan.md`: **a task has a name, and
+a task that waits can be acted on.** The human: "Agents should be instructed to name tasks
+succinctly, and to choose a representative icon", and "Currently "waiting on you" provides
+no actual way to retry, iterate or intervene that I can see".
+
+- The first agent of a task is given a tool, `name_task`, and told to call it before
+  anything else: a few plain words and one emoji. The call is an event in the log,
+  `TaskNamed`. The page shows the name and the icon wherever it showed the first line of
+  what was asked, and the task is still found by what was asked.
+- **Escalation and a budget stop are places a task waits, not ways it ends.** This changes
+  invariant 5 of section 2 in one respect: hitting a loop's limit still escalates to the
+  human, and the task then stays open until the human acts on it.
+- The human's moves, each an event written by the driver: at a gate, send the work back to
+  an earlier step with a note (`GateSentBack`); after an escalation, try again, which gives
+  the loop its limit once more (`Retried`), or give up (`GivenUp`); after a budget stop,
+  raise the budget (`BudgetRaised`) or give up. A note goes into the prompt of the step
+  that runs again, fenced as text from outside.
+- A log written before this, where a task was finished the moment it escalated, reads as
+  it did, and such a task no longer shows as waiting.
+
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't
@@ -487,14 +507,14 @@ Without an OS sandbox a shell right is the user's full rights (see the limit not
 which runs a named, registered script: a mass rename, a clean-up of temporary files, and
 tasks of that nature.
 
-- **A script must be submitted to the Desk and approved before anything can run it**
+- **A script must be submitted to the Catalogue and approved before anything can run it**
   (section 16). An agent that needs one writes it and submits it; it does not run its own
   unapproved code.
 - **Approved scripts are kept and reused.** The register grows into a project's own toolbox,
   and a later agent calls an existing script by name with parameters.
 - Each call is an event in the task log, like `build` and `test`.
 
-Open: what language scripts are written in; what the Desk checks before approving, and
+Open: what language scripts are written in; what the Catalogue checks before approving, and
 whether a human signs off on new ones; whether an approved script is pinned by content so an
 edit needs fresh approval (proposed: yes); and where the register lives (proposed:
 `docs/salon/scripts/`, committed, and outside every agent's write scope like the rest of
@@ -1258,7 +1278,7 @@ What it suggests for salon:
 
 - **A question is a thing, not a paragraph.** Each one an agent needs answered is raised
   separately, with its own state: open, answered, withdrawn. This is the `QN` type in
-  section 15, and raising one goes through the Desk (section 16).
+  section 15, and raising one goes through the Catalogue (section 16).
 - **Each question has its own thread.** Background, the agent's recommendation, the human's
   reply and any follow-up stay together. The GUI shows open questions as a list of threads,
   not as the tail of an agent's last message.
@@ -1457,11 +1477,19 @@ Mechanics:
 - **Start small.** Proposed first use: steps, decisions and findings, since those are already
   being cited by hand in plans and reviews.
 
-## 16. The Desk
+## 16. The Catalogue, and the Desk
 
 Proposal, not decided. Raised 2026-11-24.
 
-The Desk is a named function of the orchestrator: the one place where addressable things are
+**Decided 2026-11-26** (`plans/desk_and_dogfooding_plan.md`), the human: "Yes, the Desk is
+the agent; rename the registrar.", and of the new name, after "Library" and "Archive" were
+weighed and found to mean other things here, "Catalogue is perhaps the best choice". The
+function described first in this section was called the Desk until then and is now **the
+Catalogue**: its code is still the registrar and its agent still the clerk. **The Desk** is
+a repository's long-running agent, described at the end of the section. The Catalogue
+keeps its design, and is reached as a tool that the Desk and other agents call.
+
+The Catalogue is a named function of the orchestrator: the one place where addressable things are
 registered and updated. Agents and the human bring requests to it; nothing else writes the
 register.
 
@@ -1478,7 +1506,7 @@ numbers. One gatekeeper means the concept register is curated instead of accumul
 | `withdraw` | Mark an entry withdrawn; the address is kept, never reused |
 | `resolve`, `search` | Read-only lookups, open to every step |
 
-Any step may propose. The Desk decides.
+Any step may propose. The Catalogue decides.
 
 ### Two layers
 
@@ -1510,7 +1538,7 @@ An agent usually needs the address straight away so it can cite it. So:
 
 ### Changing what something means
 
-A concept or interface that other work cites is a dependency. The Desk separates two kinds of
+A concept or interface that other work cites is a dependency. The Catalogue separates two kinds of
 update:
 
 - **Clarification:** wording improves, meaning does not change. The clerk may accept it.
@@ -1521,12 +1549,12 @@ Each entry keeps a dated change line, and git holds the full history.
 
 ### Where the register lives
 
-- Steps, decisions, findings and the like are defined in place, as in section 15. The Desk
+- Steps, decisions, findings and the like are defined in place, as in section 15. The Catalogue
   writes the address into the document.
-- Concepts have no natural home, so the Desk owns one: `docs/salon/concepts.md`. One short
+- Concepts have no natural home, so the Catalogue owns one: `docs/salon/concepts.md`. One short
   entry each: address, term, definition of a few lines, related entries, status, last changed.
   It is a register, not a wiki.
-- `concepts.md` and `index.json` are protected paths. Only the Desk writes them.
+- `concepts.md` and `index.json` are protected paths. Only the Catalogue writes them.
 
 ### How entries reach agents
 
@@ -1549,18 +1577,18 @@ A confused or manipulated agent could register a "concept" that is really an ins
 - Isolation still applies. A verifier's prompt is not expanded with entries registered by the
   author during the task it is judging.
 
-### Desks as a pattern
+### Catalogues as a pattern
 
-The Desk is one instance of a shape that recurs in this design: a piece of shared project
+The Catalogue is one instance of a shape that recurs in this design: a piece of shared project
 state with a single writer that takes requests, a deterministic core, and an agent clerk only
 where judgement is needed. The same shape would fit:
 
 - plan documents: the open question of who may edit a plan during a task (section 7, point 6)
-  becomes "agents propose edits to the plan desk"
+  becomes "agents propose edits to the plan catalogue"
 - model profiles (section 4)
 - the project board's upkeep (section 9)
 
-Proposed: build the concept Desk first, and only then decide whether to recast the others.
+Proposed: build the concept Catalogue first, and only then decide whether to recast the others.
 
 ### The Desk as a repository's agent
 
@@ -1579,10 +1607,26 @@ this just pollutes that context window."
 - The page already draws this in made-up scenes: a Desk at the centre of a repository's
   region, with a conversation in the column.
 
-The registrar described above and its clerk are left as they are. **Open:** how the two
-relate. The registrar is code and its clerk has a fresh context outside the requester's
-lineage; a long-running agent the human talks to is neither. Either the Desk is that agent
-and uses the registrar, or "Desk" is the wrong name for one of them.
+**Decided 2026-11-26** (`plans/desk_and_dogfooding_plan.md`): **large work is previewed and
+approved; small spends are not.** The human: "when an agent is about to create some large
+chunk of work (like the Desk creating and starting a new Task), a preview of said proposal
+should need approval from the user. Small spends are totally fine". Talking with an agent
+needs no approval. Dispatching a task, and later a swarm or other spawned work, is put to
+the human as a preview of what would be started, and starts when they approve it.
+
+The Catalogue above and its clerk are left as they are. The Catalogue is code and its
+clerk has a fresh context outside the requester's lineage; the Desk is a long-running agent
+the human talks to, and uses the Catalogue as any agent does.
+
+**Decided 2026-11-26**, in the same plan:
+
+- The Desk is told what the tasks it dispatched did, briefly: a short summary reaches it
+  when one completes or breaks. The human: "the Desk should receive short and succinct
+  summaries from child tasks", "When they complete, or break, that is".
+- There is no rule of its own for when the Desk is given a turn beyond the human speaking
+  to it. The human: "this question is best left to the gate definition itself, and to the
+  natural escalation chain that arises." A gate's definition says who it goes to, and an
+  escalation goes up to whoever dispatched the work.
 
 ### Open points
 
@@ -1591,6 +1635,6 @@ and uses the registrar, or "Desk" is the wrong name for one of them.
 - **Cost.** Each clerk batch is a model call. Batching per step keeps it bounded, and
   mechanical kinds never use the clerk.
 - **Who may propose.** Any step, or a right granted per step like spawning. Proposed: any
-  step may propose, since the Desk can refuse; revisit if steps over-propose.
-- **Where the Desk sits in the build order.** It needs the engine and the tool endpoint, so it
+  step may propose, since the Catalogue can refuse; revisit if steps over-propose.
+- **Where the Catalogue sits in the build order.** It needs the engine and the tool endpoint, so it
   follows the Claude Code adapter and boards.

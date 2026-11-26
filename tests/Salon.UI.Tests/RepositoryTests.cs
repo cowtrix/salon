@@ -287,7 +287,9 @@ public class RepositoryTests : BunitContext
 
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "20261125-0930-reviewed"));
 
-        Assert.Contains($"In a terminal in {OtherPath}, salon resume 20261125-0930-reviewed continues it.", page.Find(".banner.failed").TextContent);
+        var banner = page.Find(".banner.failed");
+        Assert.Contains($"In a terminal in {OtherPath}:", banner.TextContent);
+        Assert.Equal(["salon resume 20261125-0930-reviewed"], banner.QuerySelectorAll("code").Select(c => c.TextContent));
     }
 
     [Fact]

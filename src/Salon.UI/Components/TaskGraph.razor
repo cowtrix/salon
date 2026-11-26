@@ -15,10 +15,13 @@
             <line class="edge" x1="@Centre" y1="@(Top(i - 1) + NodeHeight)" x2="@Centre" y2="@(Top(i) - 2)" marker-end="url(#arrow)" />
         }
 
+        @* A way back leaves the upper half of its step and arrives in the lower half of the one it goes to, so
+           that one arriving at a step and one leaving it never share a line. Of those arriving at one step, the
+           longer arrive higher, clear of the shorter ones' upward run. *@
         @foreach (var (loop, level) in Arcs)
         {
-            var from = Middle(Index(loop.From));
-            var to = Middle(Index(loop.BackTo)) + 12 - (12 * level);
+            var from = Middle(Index(loop.From)) - 14;
+            var to = Middle(Index(loop.BackTo)) + 22 - (10 * Math.Min(3, Arcs.Count(a => a.Loop.BackTo == loop.BackTo && a.Level < level)));
             var x = Right + 24 + (level * ArcStep);
             var used = loop.Count > 0 ? "used" : "";
             <g class="loop @used">

@@ -136,7 +136,7 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@one.Label</button>
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
                                 <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one.State)" />
                             </li>
                         }

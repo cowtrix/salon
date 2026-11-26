@@ -63,8 +63,8 @@ public static class Bar
         Parse(text) is { IsCommand: true, Name: var name } ? [.. Commands.Where(c => c.Name.StartsWith(name, StringComparison.Ordinal))] : [];
 
     /// <summary>
-    /// The nodes of the world, then the archived tasks, whose label, address or id holds every word, whatever
-    /// its case. No words find nothing.
+    /// The nodes of the world, then the archived tasks, whose label, address, id or, for a task, what was asked
+    /// for holds every word, whatever its case. No words find nothing.
     /// </summary>
     public static IReadOnlyList<Found> Find(WorldView world, IEnumerable<TaskView> archived, string words, int limit = 12)
     {
@@ -75,20 +75,20 @@ public static class Bar
         }
 
         var nodes = world.Nodes
-            .Where(n => Holds(wanted, n.Label, n.Address, n.Id))
+            .Where(n => Holds(wanted, n.Label, n.Address, n.Id, n.Asked))
             .Select(n => new Found(n.Label.Length > 0 ? n.Label : n.Id, WorldSession.KindName(n.Kind), n.Repository ?? "", n.Id));
         // A common word must not fill the list with nodes and hide every archived task that matches.
         var shelved = Archived(archived, words).Take(limit).ToList();
         return [.. nodes.Take(limit - Math.Min(shelved.Count, limit / 4)).Concat(shelved).Take(limit)];
     }
 
-    /// <summary>The archived tasks whose description or id holds every word. No words give them all.</summary>
+    /// <summary>The archived tasks whose name, description or id holds every word. No words give them all.</summary>
     public static IEnumerable<Found> Archived(IEnumerable<TaskView> archived, string words)
     {
         var wanted = words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return archived
-            .Where(t => Holds(wanted, t.Description, t.TaskId))
-            .Select(t => new Found(Format.Cut(t.Description.Trim().Split('\n')[0].Trim() is { Length: > 0 } line ? line : t.TaskId, 80), "Archived task", t.Repository, null, t.Repository, t.TaskId));
+            .Where(t => Holds(wanted, t.Name, t.Description, t.TaskId))
+            .Select(t => new Found(Format.Cut(Format.Title(t), 80), "Archived task", t.Repository, null, t.Repository, t.TaskId));
     }
 
     private static bool Holds(string[] words, params string?[] texts) =>

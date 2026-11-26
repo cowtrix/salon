@@ -7,6 +7,7 @@
         <span class="muted">Decide in a terminal in @(Feed.Repositories.FirstOrDefault(r => r.Key == Repository)?.Path ?? Repository):</span>
         <code>salon decide @TaskId approve</code>
         <code>salon decide @TaskId reject --reason "&lt;why&gt;"</code>
+        <code>salon decide @TaskId revise --reason "&lt;what to change&gt;"</code>
     </div>
 }
 else if (_sent)
@@ -26,6 +27,7 @@ else
     <div class="commands">
         <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
         <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
+        <button type="button" disabled="@_busy" title="Have the work changed: the reason is given to the agent as a note" @onclick="SendBackAsync">Send back</button>
         <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
 }
@@ -70,6 +72,33 @@ else
         {
             _focusKeep = false;
             await _keep.FocusAsync();
+        }
+    }
+
+    private async Task SendBackAsync()
+    {
+        if (_busy || _commands is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            _message = "Say what is to change first: it is given to the agent as a note.";
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await _commands.InterveneAsync(Repository, TaskId, Intervention.SendBack, _reason);
+            _sent = outcome.Done;
+            _message = outcome.Done ? null : outcome.Message;
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 

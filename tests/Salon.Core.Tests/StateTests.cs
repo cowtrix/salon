@@ -218,9 +218,12 @@ public class PlannerTests
     public void Terminal_states_finish_once_and_then_stop()
     {
         var escalated = After(new Escalated { StepId = "check", Reason = "r" });
-        Assert.Equal(TaskOutcome.Escalated, Assert.IsType<Finish>(Planner.Next(escalated, Workflow)).Outcome);
+        Assert.IsType<WaitForHuman>(Planner.Next(escalated, Workflow));
 
-        var finished = escalated.Apply(new TaskFinished { Outcome = TaskOutcome.Escalated });
+        var givenUp = escalated.Apply(new GivenUp());
+        Assert.Equal(TaskOutcome.Escalated, Assert.IsType<Finish>(Planner.Next(givenUp, Workflow)).Outcome);
+
+        var finished = givenUp.Apply(new TaskFinished { Outcome = TaskOutcome.Escalated });
         Assert.IsType<Done>(Planner.Next(finished, Workflow));
     }
 }

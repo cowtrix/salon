@@ -118,10 +118,10 @@ internal sealed class StepToolCalls
         Call(accessor, "test", select ?? [], cancellationToken);
 
     [McpServerTool(Name = TaskNames.Tool)]
-    [Description("Names the task you are working on, so that people can find it among many others. Call it once, before anything else.")]
+    [Description("Names the task you are working on, so that people can find it among many others. Only the step whose instructions say to name the task may call it; from any other it is refused.")]
     public static Task<string> NameTask(
         IHttpContextAccessor accessor,
-        [Description("A few plain words that say what the task is. At most 40 characters, and not a sentence.")] string name,
+        [Description("A few plain words that say what the task is, not a sentence.")] string name,
         [Description("One emoji that stands for the task.")] string icon,
         CancellationToken cancellationToken = default) =>
         Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);

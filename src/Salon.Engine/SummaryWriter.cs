@@ -69,10 +69,24 @@ public static class SummaryWriter
         return sb.ToString();
     }
 
-    /// <summary>The part of the log a summary covers: up to where it was recorded, and never the decision that ended the task.</summary>
+    /// <summary>
+    /// The part of the log a summary covers: up to where it was last recorded, and never the decision that ended
+    /// the task. Work sent back from a gate since then is not yet covered by any summary, so the whole log is.
+    /// </summary>
     internal static IReadOnlyList<TaskEvent> Process(IReadOnlyList<TaskEvent> log)
     {
-        var events = log.TakeWhile(e => e is not SummaryRecorded).ToList();
+        var recorded = -1;
+        for (var i = 0; i < log.Count; i++)
+        {
+            recorded = log[i] switch
+            {
+                SummaryRecorded => i,
+                GateSentBack => -1,
+                _ => recorded,
+            };
+        }
+
+        var events = (recorded < 0 ? log : log.Take(recorded)).ToList();
         if (TaskState.Fold(events).Outcome is TaskOutcome.Approved or TaskOutcome.Rejected)
         {
             events = events[..events.FindLastIndex(e => e is GateDecided)];

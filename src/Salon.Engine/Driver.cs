@@ -209,6 +209,100 @@ public sealed class Driver
         return await task.LoopAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Sends the work at an open gate back to <paramref name="to"/>, or else to the last authoring step before
+    /// the gate, with a note for that step's agent.
+    /// </summary>
+    public Task<TaskResult> SendBackAsync(string taskId, string note, string? to = null, CancellationToken cancellationToken = default) =>
+        ActAsync(taskId, atGate: true, cancellationToken, task =>
+        {
+            if (task.State is not { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate })
+            {
+                throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
+            }
+
+            if (string.IsNullOrWhiteSpace(note))
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, "Say what is to change: work is sent back with a note.");
+            }
+
+            var before = task.Workflow.Steps.Take(task.Workflow.IndexOf(gate)).ToList();
+            var back = to is null
+                ? before.LastOrDefault(s => s.Kind == StepKind.Author)
+                : before.FirstOrDefault(s => s.Id == to && s.Kind != StepKind.HumanGate);
+            if (back is null)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, to is null
+                    ? $"No step before gate '{gate}' writes, so there is nowhere to send the work back to."
+                    : $"'{to}' is not a step before gate '{gate}' that work can be sent back to.");
+            }
+
+            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = note.Trim(), By = _git.UserName() };
+        });
+
+    /// <summary>
+    /// Has an escalated task go on: the step the failed one's loop goes back to runs again, or the failed step
+    /// itself where it has no loop, and every loop has its limit once more.
+    /// </summary>
+    public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default) =>
+        ActAsync(taskId, atGate: false, cancellationToken, task =>
+        {
+            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, CurrentStep: { } failed })
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
+            }
+
+            var back = task.Workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+            return new Retried { StepId = back, From = failed, Note = (note ?? "").Trim(), By = _git.UserName() };
+        });
+
+    /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
+    public Task<TaskResult> RaiseBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default) =>
+        ActAsync(taskId, atGate: false, cancellationToken, task =>
+        {
+            if (task.State is not { Outcome: TaskOutcome.BudgetExceeded, Finished: false })
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after stopping for its budget.");
+            }
+
+            if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"Task '{taskId}' has used {task.State.TokensUsed} tokens of a budget of {task.State.Budget}. Raise it by more than {task.State.TokensUsed - task.State.Budget}.");
+            }
+
+            return new BudgetRaised { Tokens = tokens, By = _git.UserName() };
+        });
+
+    /// <summary>Ends a task that waits after escalating or stopping for budget, with the outcome it waited with.</summary>
+    public Task<TaskResult> GiveUpAsync(string taskId, string? reason = null, CancellationToken cancellationToken = default) =>
+        ActAsync(taskId, atGate: false, cancellationToken, task =>
+            task.State is { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }
+                ? new GivenUp { By = _git.UserName(), Reason = (reason ?? "").Trim() }
+                : throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating or stopping for its budget."));
+
+    /// <summary>Records one move of the human's on a task that waits, then drives the task on from there.</summary>
+    /// <param name="atGate">
+    /// Whether the move is made at a gate, as a decision is: what the gate was owed is settled first, and the
+    /// move is refused when the task's branch was moved outside salon.
+    /// </param>
+    private async Task<TaskResult> ActAsync(string taskId, bool atGate, CancellationToken cancellationToken, Func<Work, TaskEvent> move)
+    {
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        var made = move(task);
+        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        if (atGate)
+        {
+            task.Settle();
+            task.RequireBranchAtHead();
+        }
+
+        task.Append(made);
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
+    }
+
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
     internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths) =>
         changedPaths
@@ -306,6 +400,8 @@ public sealed class Driver
         public string WorktreeRoot { get; } = Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(driver._git.Root), taskId);
 
         public TaskState State { get; private set; } = TaskState.Initial;
+
+        public Workflow Workflow => workflow;
 
         private Git Git => driver._git;
 

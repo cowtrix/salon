@@ -89,6 +89,21 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_naming_tool_does_not_tell_every_agent_to_call_it()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tool = Assert.Single(await client.ListToolsAsync(), t => t.Name == "name_task");
+
+        Assert.DoesNotContain("Call it once", tool.Description);
+        Assert.DoesNotContain("before anything else", tool.Description);
+        Assert.Contains("Only the step whose instructions say to name the task may call it", tool.Description);
+        Assert.Contains("refused", tool.Description);
+        Assert.DoesNotContain("40", tool.JsonSchema.GetProperty("properties").GetProperty("name").GetProperty("description").GetString());
+        Assert.DoesNotContain("Only the step", Assert.Single(await client.ListToolsAsync(), t => t.Name == "build").Description);
+    }
+
+    [Fact]
     public async Task A_token_reaches_only_the_tools_registered_with_it()
     {
         var other = new Recording();

@@ -43,6 +43,12 @@ public static class PromptBuilder
             sb.Append("\n## Task\n\n").Append(Quote(state.Description)).Append('\n');
         }
 
+        if (state.Notes.TryGetValue(step.Id, out var note))
+        {
+            sb.Append("\n## A note from the person who looks after this task\n\n");
+            sb.Append("They had this step run again, and said:\n\n").Append(Fenced(note)).Append('\n');
+        }
+
         if (step.Kind == StepKind.Author)
         {
             sb.Append("\n## Where you may write\n\n");
@@ -125,8 +131,15 @@ public static class PromptBuilder
     private static void SentBack(StringBuilder sb, int attempt, string from, TaskState state)
     {
         sb.Append("\n## Why the last attempt was sent back\n\n");
+        if (!state.Results.TryGetValue(from, out var result))
+        {
+            // A gate has no result: the person at it sent the work back, and what they said is their note.
+            sb.Append($"This is attempt {attempt}. The person deciding at `{from}` sent the work back.\n");
+            return;
+        }
+
         sb.Append($"This is attempt {attempt}. Step `{from}` did not pass. Its result:\n\n");
-        sb.Append(Fenced(state.Results.GetValueOrDefault(from, "no result was recorded"))).Append('\n');
+        sb.Append(Fenced(result)).Append('\n');
 
         // A check step stops at its first failure, so an older attempt's failures may still be the latest for their names.
         var last = state.FinishedAttempts.GetValueOrDefault(from);

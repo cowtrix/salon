@@ -30,6 +30,10 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(Escalated), "escalated")]
 [JsonDerivedType(typeof(GateOpened), "gateOpened")]
 [JsonDerivedType(typeof(GateDecided), "gateDecided")]
+[JsonDerivedType(typeof(GateSentBack), "gateSentBack")]
+[JsonDerivedType(typeof(Retried), "retried")]
+[JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
+[JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
@@ -187,6 +191,41 @@ public sealed record GateDecided : TaskEvent
 {
     public required string StepId { get; init; }
     public required bool Approved { get; init; }
+    public string By { get; init; } = "";
+    public string Reason { get; init; } = "";
+}
+
+/// <summary>The human at a gate sent the work back to an earlier step, with a note for its agent.</summary>
+public sealed record GateSentBack : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required string BackTo { get; init; }
+    public string Note { get; init; } = "";
+    public string By { get; init; } = "";
+}
+
+/// <summary>
+/// The human had an escalated task go on: <see cref="StepId"/> runs again after <see cref="From"/>, the step
+/// that failed, and every loop of the task has its limit once more.
+/// </summary>
+public sealed record Retried : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required string From { get; init; }
+    public string Note { get; init; } = "";
+    public string By { get; init; } = "";
+}
+
+/// <summary>The human added to the budget of a task that had stopped for it.</summary>
+public sealed record BudgetRaised : TaskEvent
+{
+    public required long Tokens { get; init; }
+    public string By { get; init; } = "";
+}
+
+/// <summary>The human ended a task that was waiting on them after it escalated or stopped for budget.</summary>
+public sealed record GivenUp : TaskEvent
+{
     public string By { get; init; } = "";
     public string Reason { get; init; } = "";
 }

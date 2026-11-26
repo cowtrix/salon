@@ -13,6 +13,8 @@ internal sealed class FakeCommands : ITaskCommands
 
     public List<(string Repository, string TaskId, bool Approve, string Reason)> Decided { get; } = [];
 
+    public List<(string Repository, string TaskId, Intervention What, string Note, long Tokens)> Intervened { get; } = [];
+
     public List<string> Added { get; } = [];
 
     public List<string> Removed { get; } = [];
@@ -38,6 +40,12 @@ internal sealed class FakeCommands : ITaskCommands
     public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason)
     {
         Decided.Add((repository, taskId, approve, reason));
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
+
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0)
+    {
+        Intervened.Add((repository, taskId, what, note, tokens));
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 

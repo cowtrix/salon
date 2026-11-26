@@ -125,6 +125,28 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         return (await LaunchAsync(arguments)).Outcome;
     }
 
+    /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
+    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens)
+    {
+        if (!Validator.IsValidTaskId(taskId))
+        {
+            return new CommandOutcome(false, $"'{taskId}' is not a task id.");
+        }
+
+        note = note.Trim();
+        List<string> arguments = what switch
+        {
+            Intervention.Resume => [Detached, "resume", taskId],
+            Intervention.SendBack => [Detached, "decide", taskId, "revise", "--reason", note],
+            Intervention.RaiseBudget => [Detached, "budget", taskId, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            Intervention.GiveUp when note.Length > 0 => [Detached, "abandon", taskId, "--reason", note],
+            Intervention.GiveUp => [Detached, "abandon", taskId],
+            _ when note.Length > 0 => [Detached, "retry", taskId, "--note", note],
+            _ => [Detached, "retry", taskId],
+        };
+        return (await LaunchAsync(arguments)).Outcome;
+    }
+
     /// <summary>
     /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
     /// false when neither happened in time and the process may still be starting.

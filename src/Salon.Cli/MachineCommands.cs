@@ -23,6 +23,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.DecideAsync(taskId, approve, reason)
             : Task.FromResult(new CommandOutcome(false, why));
 
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.InterveneAsync(taskId, what, note, tokens)
+            : Task.FromResult(new CommandOutcome(false, why));
+
     public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Change(repositories =>
     {
         path = path.Trim();

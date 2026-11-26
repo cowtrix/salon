@@ -178,6 +178,111 @@ public class CliTests
     }
 
     [Fact]
+    public void The_usage_lists_every_move_of_the_human()
+    {
+        using var repo = new TestRepo();
+
+        var shown = Salon(repo, "decide", "r", "maybe");
+
+        Assert.Equal(1, shown.ExitCode);
+        Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
+        Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
+        Assert.Contains("salon budget <task-id> <tokens>", shown.Output);
+        Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
+    }
+
+    [Fact]
+    public void An_escalated_task_is_tried_again_with_a_note_and_then_given_up()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Failing));
+        var taskId = TaskIdFrom(Salon(repo, "task", "reviewed", "--provider", "fake", "--script", script).Output);
+
+        var retried = Salon(repo, "retry", taskId, "--note", "use the other way");
+        var plain = Salon(repo, "retry", taskId);
+        var gaveUp = Salon(repo, "abandon", taskId, "--reason", "not worth it");
+        var again = Salon(repo, "abandon", taskId);
+
+        Assert.Equal(2, retried.ExitCode);
+        Assert.Contains("Escalated", retried.Output);
+        Assert.Equal(2, plain.ExitCode);
+        Assert.Equal(2, gaveUp.ExitCode);
+        Assert.Contains("summary ", gaveUp.Output);
+        var events = repo.Events(taskId);
+        Assert.Equal(["use the other way", ""], events.OfType<Retried>().Select(r => r.Note));
+        Assert.Equal("not worth it", Assert.Single(events.OfType<GivenUp>()).Reason);
+        Assert.Single(events.OfType<TaskFinished>());
+        Assert.Equal(4, again.ExitCode);
+        Assert.Contains("is not waiting after escalating", again.Output);
+        Assert.Single(repo.Events(taskId).OfType<GivenUp>());
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("1.5")]
+    [InlineData("")]
+    [InlineData("99999999999999999999")]
+    public void Tokens_that_are_not_a_number_are_a_usage_error_and_change_nothing(string tokens)
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Passing with { InputTokens = 500 }));
+        var taskId = TaskIdFrom(Salon(repo, "task", "direct", "--provider", "fake", "--script", script, "--budget", "100").Output);
+        var before = repo.Events(taskId).Count;
+
+        var raised = Salon(repo, "budget", taskId, tokens);
+
+        Assert.Equal(1, raised.ExitCode);
+        Assert.Contains("salon budget <task-id> <tokens>", raised.Output);
+        Assert.Equal(before, repo.Events(taskId).Count);
+    }
+
+    [Fact]
+    public void A_budget_is_raised_only_by_enough_and_then_the_task_goes_on()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Passing with { InputTokens = 500 }));
+        var task = Salon(repo, "task", "direct", "--provider", "fake", "--script", script, "--budget", "100");
+        var taskId = TaskIdFrom(task.Output);
+
+        var zero = Salon(repo, "budget", taskId, "0");
+        var negative = Salon(repo, "budget", taskId, "-5");
+        var small = Salon(repo, "budget", taskId, "100");
+        var enough = Salon(repo, "budget", taskId, "1000");
+
+        Assert.Equal(3, task.ExitCode);
+        Assert.Equal([4, 4, 4], [zero.ExitCode, negative.ExitCode, small.ExitCode]);
+        Assert.Contains("Raise it by more than 400", small.Output);
+        Assert.Equal(0, enough.ExitCode);
+        Assert.Contains("AwaitingGate", enough.Output);
+        Assert.Equal(1000, Assert.Single(repo.Events(taskId).OfType<BudgetRaised>()).Tokens);
+    }
+
+    [Fact]
+    public void A_gate_sends_the_work_back_with_a_reason_and_may_be_told_where_to()
+    {
+        using var repo = new TestRepo();
+        var direct = Templates.Load("direct");
+        var path = Path.Combine(repo.Root, "late.json");
+        File.WriteAllText(path, SalonJson.Serialize(direct with { Id = "late", Steps = [.. direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, direct.Steps[3]] }));
+        var script = WriteScript(repo, Script(Passing));
+        var taskId = TaskIdFrom(Salon(repo, "task", path, "--provider", "fake", "--script", script).Output);
+
+        var noReason = Salon(repo, "decide", taskId, "revise");
+        var emptyReason = Salon(repo, "decide", taskId, "revise", "--reason", "  ");
+        var nowhere = Salon(repo, "decide", taskId, "revise", "--reason", "x", "--to", "nowhere");
+        var sent = Salon(repo, "decide", taskId, "revise", "--reason", "smaller please", "--to", "implement");
+
+        Assert.Equal(1, noReason.ExitCode);
+        Assert.Equal(4, emptyReason.ExitCode);
+        Assert.Equal(4, nowhere.ExitCode);
+        Assert.Contains("'nowhere'", nowhere.Output);
+        Assert.Equal(0, sent.ExitCode);
+        Assert.Contains("AwaitingGate", sent.Output);
+        var back = Assert.Single(repo.Events(taskId).OfType<GateSentBack>());
+        Assert.Equal(("mid", "implement", "smaller please"), (back.StepId, back.BackTo, back.Note));
+    }
+
+    [Fact]
     public void An_escalated_task_exits_2()
     {
         using var repo = new TestRepo();

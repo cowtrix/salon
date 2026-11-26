@@ -151,7 +151,7 @@ The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
   thing it sat inside that is still there, as the focus does; a link that goes leaves the
   node it started from.
 - [x] G2. The bar is in the middle of the header.
-- [ ] G3. `WorldView.Of` gives every repository a Desk, which may not be talked to; the
+- [x] G3. `WorldView.Of` gives every repository a Desk, which may not be talked to; the
   made-up world's own Desks stand in place of it. No repository's own mark is drawn on the
   plane.
 
@@ -164,7 +164,8 @@ The human, 2026-11-26: "Let's alter the step graph to run vertically".
 
 - [ ] H1. A task's steps are drawn one under another, each joined to the next by an arrow
   down; the ways back from a failed step run up the right-hand side, the longer further
-  out, and none crosses another.
+  out. No two share a line, and ways back that are nested, chained or go to the same step
+  do not cross. Two that overlap without one holding the other do cross, once.
 
 ### E. Close
 

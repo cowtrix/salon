@@ -13,6 +13,9 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed) : 
     public async Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
         Refreshed(await inner.DecideAsync(repository, taskId, approve, reason));
 
+    public async Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
+        Refreshed(await inner.InterveneAsync(repository, taskId, what, note, tokens));
+
     public async Task<CommandOutcome> AddRepositoryAsync(string path) => Refreshed(await inner.AddRepositoryAsync(path));
 
     public async Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Refreshed(await inner.RemoveRepositoryAsync(repository));

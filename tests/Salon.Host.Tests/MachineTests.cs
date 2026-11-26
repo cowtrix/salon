@@ -465,6 +465,55 @@ public class MachineCommandsTests
     }
 
     [Fact]
+    public async Task A_move_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
+    {
+        using var one = new LaunchRepo();
+        using var two = new LaunchRepo();
+        TaskToTheGate(one, "same");
+        TaskToTheGate(two, "same");
+        var log = Path.Combine(two.Folder("same"), "events.jsonl");
+        File.WriteAllLines(log, File.ReadAllLines(log)[..^2]);
+        var before = one.LiveEvents("same").Count;
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+
+        var moved = await commands.InterveneAsync("two", "same", Salon.UI.Intervention.Resume);
+
+        Assert.True(moved.Done, moved.Message);
+        two.WaitUntilAtRest("same");
+        HeldTask.WaitFor(() => two.LiveEvents("same").Any(e => e is GateOpened), "the task of two to reach its gate");
+        Assert.Equal(before, one.LiveEvents("same").Count);
+    }
+
+    [Fact]
+    public async Task A_send_back_reaches_the_task_of_the_repository_named_with_its_note()
+    {
+        using var one = new LaunchRepo();
+        var direct = Templates.Load("direct");
+        one.Repo.Write("docs/salon/workflows/late.json", SalonJson.Serialize(direct with { Id = "late", Steps = [.. direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, direct.Steps[3]] }));
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+        var started = await commands.StartAsync("one", "Do it", "late.json", null);
+        Assert.True(started.Done, started.Message);
+        one.WaitUntilAtRest(started.TaskId!);
+
+        var moved = await commands.InterveneAsync("one", started.TaskId!, Salon.UI.Intervention.SendBack, "make it smaller");
+
+        Assert.True(moved.Done, moved.Message);
+        one.WaitUntilAtRest(started.TaskId!);
+        Assert.Equal("make it smaller", Assert.Single(one.LiveEvents(started.TaskId!).OfType<GateSentBack>()).Note);
+    }
+
+    [Fact]
+    public async Task A_move_for_a_repository_that_is_not_listed_is_refused()
+    {
+        using var one = new LaunchRepo();
+        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+
+        var moved = await commands.InterveneAsync("One", "same", Salon.UI.Intervention.GiveUp, "x");
+
+        Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
+    }
+
+    [Fact]
     public async Task A_repository_that_is_not_listed_gets_no_command()
     {
         using var one = new LaunchRepo();

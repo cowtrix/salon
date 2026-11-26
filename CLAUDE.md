@@ -32,6 +32,20 @@ dotnet run --project src/Salon.Cli -- serve --mock <scene>    a made-up world on
 
 A running `salon serve` from the source tree holds the build output open: stop it before building.
 
+## A task that waits
+
+```
+salon decide <task-id> approve|reject [--reason <text>]       at a gate
+salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
+salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
+salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
+salon abandon <task-id> [--reason <text>]                     after either: end the task
+salon resume <task-id>                                        a task nothing is driving
+```
+
+A task that escalates or stops for budget is not finished: it waits until one of these is
+done to it. The page offers the same moves beside what waits.
+
 ## The server
 
 ```

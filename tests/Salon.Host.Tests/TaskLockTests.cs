@@ -140,6 +140,11 @@ public class TaskLockTests
     [InlineData("resume", HeldTask.Id)]
     [InlineData("decide", HeldTask.Id, "approve")]
     [InlineData("decide", HeldTask.Id, "reject", "--reason", "no")]
+    [InlineData("decide", HeldTask.Id, "revise", "--reason", "no")]
+    [InlineData("retry", HeldTask.Id)]
+    [InlineData("retry", HeldTask.Id, "--note", "again")]
+    [InlineData("budget", HeldTask.Id, "1000")]
+    [InlineData("abandon", HeldTask.Id)]
     public void A_second_driver_is_refused_with_the_holder_named_and_changes_nothing(params string[] command)
     {
         using var held = new HeldTask();

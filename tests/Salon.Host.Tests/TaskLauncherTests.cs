@@ -12,11 +12,11 @@ internal sealed class LaunchRepo : IDisposable
 {
     private readonly string _outside = Path.Combine(Path.GetTempPath(), "salon-tests", "launch-" + Guid.NewGuid().ToString("N")[..12]);
 
-    public LaunchRepo(bool held = false, string provider = "fake")
+    public LaunchRepo(bool held = false, string provider = "fake", Salon.Providers.Fake.FakeScript? fake = null)
     {
         Directory.CreateDirectory(_outside);
         var script = Path.Combine(_outside, "fake-script.json");
-        File.WriteAllText(script, Script(Passing).ToJson());
+        File.WriteAllText(script, (fake ?? Script(Passing)).ToJson());
         var stub = Path.Combine(Commands.BuildOutput("tests", "StubSalon"), "stub-salon.dll");
         Repo = new TestRepo(DefaultConfig with
         {

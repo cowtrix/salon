@@ -27,6 +27,10 @@ public static class Program
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
                   [--budget <tokens>] [--claude-path <executable>] [--task-id <id>]
         salon decide <task-id> approve|reject [--reason <text>]
+        salon decide <task-id> revise --reason <text> [--to <step>]
+        salon retry <task-id> [--note <text>]
+        salon budget <task-id> <tokens>
+        salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
         salon serve [--port <number>]
@@ -50,7 +54,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -62,10 +66,17 @@ public static class Program
             {
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
-                ["decide" or "resume", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
+                ["decide" or "resume" or "retry" or "budget" or "abandon", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
                 ["decide", var taskId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
+                ["decide", var taskId, "revise", "--reason", var note] => Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note)),
+                ["decide", var taskId, "revise", "--reason", var note, "--to", var step] => Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, step)),
+                ["retry", var taskId] => Report(await (await DriverFor(taskId)).RetryAsync(taskId)),
+                ["retry", var taskId, "--note", var note] => Report(await (await DriverFor(taskId)).RetryAsync(taskId, note)),
+                ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
+                ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
+                ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
@@ -251,8 +262,12 @@ public static class Program
     /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
     private static int? Elsewhere(string taskId, string[] args)
     {
-        var known = (args is [TaskLauncher.Detached, ..] ? args[1..] : args)
-            is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _];
+        var asked = args is [TaskLauncher.Detached, ..] ? args[1..] : args;
+        var known = asked
+            is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
+            or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
+            or ["retry", _] or ["retry", _, "--note", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _));
         if (!known || !Validator.IsValidTaskId(taskId))
         {
             return null;

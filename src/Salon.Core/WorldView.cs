@@ -59,6 +59,9 @@ public sealed record WorldNode
     /// <summary>For a task: the emoji its agent chose to stand for it. Null until one has.</summary>
     public string? Icon { get; init; }
 
+    /// <summary>For a task: what was asked for, in full, by which it can still be found once it has a name.</summary>
+    public string? Asked { get; init; }
+
     /// <summary>What an agent is there to do, or which checks a check runs: what its mark's icon says.</summary>
     public string Role { get; init; } = "";
 
@@ -194,7 +197,8 @@ public sealed class WorldView
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
-        var waits = task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded;
+        // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
+        var waits = task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
         var unread = task.Problem is not null && task.EventCount == 0;
@@ -205,6 +209,7 @@ public sealed class WorldView
             Address = task.TaskId,
             Label = task.Name ?? (FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId),
             Icon = task.Icon,
+            Asked = task.Description,
             State = unread ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,

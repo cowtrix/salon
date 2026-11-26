@@ -12,7 +12,7 @@ else
 {
     var folder = Feed.Repositories.FirstOrDefault(r => r.Key == task.Repository)?.Path ?? task.Repository;
 
-    <PageTitle>@task.TaskId · salon</PageTitle>
+    <PageTitle>@(task.Name ?? task.TaskId) · salon</PageTitle>
 
     <nav class="crumbs" aria-label="Breadcrumb"><a href="">All tasks</a> / <a href="r/@task.Repository" title="@folder">@task.Repository</a></nav>
 

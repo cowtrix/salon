@@ -97,8 +97,10 @@ public class WorldViewTests
     [InlineData("at the gate", NodeState.AwaitingHuman, true, true, 3)]
     [InlineData("approved", NodeState.Passed, false, false, 4)]
     [InlineData("rejected", NodeState.Failed, false, false, 3)]
-    [InlineData("escalated", NodeState.Escalated, true, true, 1)]
-    [InlineData("over budget", NodeState.Escalated, true, true, 0)]
+    [InlineData("escalated", NodeState.Escalated, false, false, 1)]
+    [InlineData("over budget", NodeState.Escalated, false, false, 0)]
+    [InlineData("escalated, waiting", NodeState.Escalated, true, true, 1)]
+    [InlineData("over budget, waiting", NodeState.Escalated, true, true, 0)]
     public void A_task_says_its_state_whether_it_is_live_whether_it_waits_on_the_human_and_how_far_it_is(
         string log, NodeState state, bool live, bool waits, int done)
     {

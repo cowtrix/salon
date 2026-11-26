@@ -1,5 +1,6 @@
 using System.Globalization;
 using Salon.Core;
+using Salon.UI;
 
 namespace Salon.Mock;
 
@@ -117,9 +118,64 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         Add(new SummaryRecorded { Commit = Commit(_events.Count) });
     }
 
-    public void Escalate(Step step, string reason) => End(new Escalated { StepId = step.Id, Reason = reason }, TaskOutcome.Escalated);
+    public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
-    public void GoOverBudget() => End(new BudgetExceeded { Used = View.TokensUsed, Budget = budget }, TaskOutcome.BudgetExceeded);
+    public void GoOverBudget() => Add(new BudgetExceeded { Used = View.TokensUsed, Budget = View.Budget });
+
+    /// <summary>
+    /// Makes one of the human's moves in the log and starts the step it leads to, which nothing then plays out.
+    /// Null when it was made, or else why not.
+    /// </summary>
+    public string? Intervene(Intervention what, string by, string note, long tokens, DateTimeOffset at)
+    {
+        if (at > _now)
+        {
+            _now = at;
+        }
+
+        var view = View;
+        var waits = view is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded };
+        switch (what)
+        {
+            case Intervention.Resume when view is { Finished: false, Outcome: TaskOutcome.Running } && !Driven:
+                Driven = true;
+                _view = null;
+                return null;
+            case Intervention.Retry when view is { Finished: false, Outcome: TaskOutcome.Escalated, EscalatedStep: { } failed }:
+                var back = workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+                Add(new Retried { StepId = back, From = failed, Note = note, By = by });
+                Start(workflow.FindStep(back)!);
+                return null;
+            case Intervention.SendBack when view.Outcome == TaskOutcome.AwaitingGate && view.Steps.FirstOrDefault(s => s.Status == StepStatus.AwaitingDecision)?.Step.Id is { } gate:
+                if (note.Length == 0)
+                {
+                    return "Say what is to change: work is sent back with a note.";
+                }
+
+                if (workflow.Steps.Take(workflow.IndexOf(gate)).LastOrDefault(s => s.Kind == StepKind.Author) is not { } author)
+                {
+                    return $"No step before gate '{gate}' writes.";
+                }
+
+                Add(new GateSentBack { StepId = gate, BackTo = author.Id, Note = note, By = by });
+                Start(author);
+                return null;
+            case Intervention.RaiseBudget when waits && view.Outcome == TaskOutcome.BudgetExceeded:
+                if (tokens <= 0 || view.Budget + tokens <= view.TokensUsed)
+                {
+                    return $"Raise it by more than {view.TokensUsed - view.Budget}.";
+                }
+
+                Add(new BudgetRaised { Tokens = tokens, By = by });
+                return null;
+            case Intervention.GiveUp when waits:
+                Add(new GivenUp { By = by, Reason = note });
+                End(view.Outcome);
+                return null;
+            default:
+                return $"Task '{taskId}' is not waiting for that.";
+        }
+    }
 
     /// <summary>False when the task is not waiting at a gate.</summary>
     public bool Decide(bool approve, string by, string reason, DateTimeOffset at)
@@ -140,9 +196,8 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         return true;
     }
 
-    private void End(TaskEvent why, TaskOutcome outcome)
+    private void End(TaskOutcome outcome)
     {
-        Add(why);
         Add(new TaskFinished { Outcome = outcome });
         Add(new SummaryRecorded());
     }

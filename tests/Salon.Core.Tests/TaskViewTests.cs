@@ -82,6 +82,16 @@ public class TaskViewTests
             new BudgetExceeded { Used = 120, Budget = 100 },
             new TaskFinished { Outcome = TaskOutcome.BudgetExceeded },
         ],
+        ["escalated, waiting"] =
+        [
+            .. ToTheGate[..12],
+            new Escalated { StepId = "check", Reason = "the loop limit is used up" },
+        ],
+        ["over budget, waiting"] =
+        [
+            .. ToTheGate[..13],
+            new BudgetExceeded { Used = 120, Budget = 100 },
+        ],
     };
 
     private static TaskEvent[] Stamped(string name) =>

@@ -1,0 +1,265 @@
+# Dogfooding in earnest: sessions that last, and a Desk that orchestrates
+
+Status: written 2026-11-26. Not read cold. Nothing built.
+All three junctures are answered. Section A may be built; section B's steps are written
+below and wait on A.
+
+## Goal
+
+The human, 2026-11-26:
+
+> Let's clean up the active salon tasks (likely just archive) and consider working towards
+> dogfooding more strongly. This also requires the long-standing Desk agent for
+> orchestration. We should consider a `resume` type adapter for the inference engine, in
+> this case claude, so that these long-standing conversations can persist across sessions.
+
+## Where dogfooding stands
+
+Section 14 of `design.md` gives a ladder. Salon is at the top of stage 1 and part way into
+stage 2: the engine, the Claude Code adapter and the page exist, and nearly all of salon's
+own work is still done by hand at stage 0.
+
+Three real tasks have been run on this repository, all on 2026-11-25 and all the same
+small fix:
+
+| Task | How it ended | Why |
+|---|---|---|
+| `1139-light` | escalated | the build check failed and `light` has no loop |
+| `1144-reviewed` | escalated | four tries; the check failed again once the loop's two were used up |
+| `1352-reviewed` | rejected by the human | it passed; it was a trial on a scratch base |
+
+All three are now archived (2026-11-26, at the human's word; the list is the machine's).
+
+What stands between here and running salon's work through salon:
+
+1. **A task that got stuck stayed stuck.** Two of three escalated and could only be left.
+   `task_names_and_intervening_plan.md` section B answers this; it is built and not yet
+   checked.
+2. **Nobody to talk to.** Starting a task means writing its whole description up front, and
+   there is no one to ask what is going on. That is the Desk, below.
+3. **Checks cost minutes and fail for reasons that are not the change.** Each `dotnet test`
+   in a fresh worktree is a cold build. Not in this plan; noted so it is not lost.
+4. **Nothing plans.** Stage 3. Not in this plan.
+
+## A. Sessions that last
+
+What is there: an adapter runs one step and forgets it. Claude Code is started with
+`--no-session-persistence`, and `ProviderCapabilities.Resume` is a flag nothing uses.
+
+What Claude Code offers, read from `claude --help` on this machine: `--session-id <uuid>`
+starts a session under an id of the caller's choosing; `--resume <id>` continues one with
+a new message; `--fork-session` continues into a copy; sessions are kept on disk by the
+harness unless `--no-session-persistence` is given.
+
+Design:
+
+- A second thing a provider may be able to do, beside running a step: hold a
+  **conversation**. `IConversationProvider`, implemented by a provider with the `Resume`
+  capability:
+  - a **turn** takes the conversation's id, whether it is the first turn, one message, the
+    model, the working directory, what the agent is told it is (first turn only), and the
+    tools it may call; it gives back the same stream of events a step does;
+  - the id is salon's, a UUID minted when the conversation begins, so salon never has to
+    learn it from the harness.
+- Claude Code: the first turn is `-p --session-id <id>` without
+  `--no-session-persistence`; each later turn is `-p --resume <id>`. Every other flag that
+  makes a step start clean stays: no settings, no plugins, no hooks, no slash commands,
+  only salon's tool server.
+- **Salon keeps its own log of every turn**, as events, as it does for a task. The
+  harness's stored session is a cache of that, not the record. If the harness has lost the
+  session, or it was made by another machine, the next turn begins a new session and is
+  given the tail of salon's log as what was said so far, and the log says that happened.
+- Compression is asked for at a boundary salon chooses (section 5 of the design already
+  says long-lived sessions will need this) and is an event in the log.
+- A conversation runs one turn at a time. A message that arrives during a turn waits.
+- The fake provider holds conversations too, scripted, so everything above is tested
+  without a model.
+
+Steps:
+
+- [ ] A1. `IConversationProvider` and its request and events are in
+  `Salon.Providers.Abstractions`; nothing in `Salon.Core` or `Salon.Engine` names a
+  provider.
+- [ ] A2. The fake provider holds scripted conversations across separate runs of the
+  process.
+- [ ] A3. A conversation's log is a file of events in a folder of its own; folding it gives
+  what was said, who said it, which turn is under way and what it has cost.
+- [ ] A4. The Claude Code adapter starts a conversation and continues it with the flags
+  above, and keeps every flag that makes a start clean. Checked against a stub `claude`.
+- [ ] A5. A turn against a session the harness no longer has begins a new one seeded from
+  the log, and the log says so.
+- [ ] A6. Two turns at once on one conversation: the second waits or is refused, never
+  interleaved.
+- [ ] A7. (human, spends tokens) A real conversation with Claude Code is continued after
+  the server and the machine have been restarted, and remembers what was said.
+
+## B. The Desk as an agent
+
+What is there: every repository has a Desk on the page, and it cannot be talked to. The
+made-up world has Desks that talk, with threads and choices (`chat_plan.md`). Section 16
+of the design proposes the Desk as a repository's long-running agent and leaves open how
+that relates to the registrar it also calls a Desk.
+
+Design, as a proposal:
+
+- **One Desk per repository, one conversation each, long-standing.** It is who the human
+  talks to about the repository: what is going on, what to do next, starting work. A
+  task's own agents are still talked to directly and are not in the Desk's context.
+- **It runs as a process of its own for each turn**, as a task does: `salon desk turn
+  <repository>` takes the next message, runs one turn through the provider, and writes the
+  conversation's log. The server starts it and reads the log; it never runs an agent
+  itself.
+- **It may read the repository and write nothing in it.** What it can do, it does through
+  salon's own tools:
+  - `list_tasks`, `task_status`: what the repository's tasks are doing;
+  - `propose_task`: put a task to the human as a preview: what it would be called, what
+    it asks for in full, the workflow and why that one, and the budget. It starts only
+    when the human approves the preview, and they may change it first or turn it down.
+    The Desk has no tool that starts a task without that;
+  - `ask`, `choose`: raise a thread or choices to the human (the widgets of
+    `chat_plan.md`, whose engine side this would build);
+  - `archive_task`.
+  It decides no gate and makes none of the human's moves on a task that waits.
+- **It asks, of every task it proposes, whether the task would get in the way of others.**
+  The human, 2026-11-26: "we should also embed in the desk a kind of parallelism process,
+  in that when we request a task, we ask "would this conflict with other tasks", i.e. does
+  it need its own worktree and mergeback process."
+  - Before proposing, the Desk looks at the tasks under way in the repository: what each
+    was asked, where it may write, and which files it has changed so far. `task_status`
+    gives it those.
+  - The preview then says where the task would run and why: **alongside**, in a worktree
+    of its own, to be merged back when it is approved, because it touches what another
+    task is touching or will take long; **after** a named task, because it builds on that
+    task's work; or **in the main tree**, because it is short and nothing else is near
+    those files. It names the tasks it weighed and the files they share.
+  - This is the "where a task runs" call of `design.md` section 4, made by the Desk and
+    shown to the human before anything starts.
+  - What the engine can do today is one of the three: every task runs in a worktree of its
+    own on a branch of its own, and merging that branch back is done by the human. Running
+    in the main tree is not designed (section 4 leaves it open), and neither is salon
+    merging work back or holding a task until another is merged. Until they are, the
+    preview says which it would choose and the task runs in a worktree all the same.
+- **When it gets a turn:** when the human says something to it, and when something comes
+  to it by the rules that already say where things go: a gate whose definition names it,
+  and an escalation from a task it dispatched. There is no separate rule for waking it.
+- **It is told what its tasks did, briefly.** When a task it dispatched completes or
+  breaks (escalates, stops for budget, or is given up or rejected), a short summary goes
+  into the Desk's conversation as an entry: the
+  task's name, how it stands, what it changed in a line or two, and what it cost. The
+  entry is written by code from the task's log, costs no model call, and does not by
+  itself give the Desk a turn; the Desk reads what has arrived at its next one.
+- **Escalation is a chain.** What a step cannot settle goes to its task's loop; what the
+  loop cannot settle goes to whoever dispatched the task, which for a task the Desk
+  proposed is the Desk; what the Desk cannot or may not settle goes to the human. A task
+  the human started themselves escalates straight to them, as now.
+- **Where its conversation is kept:** in the machine's data folder, beside the list of
+  repositories and the archive, by the repository's folder. It is this person's
+  conversation on this machine, not part of the repository.
+- **The Catalogue of section 16** (the registrar and its clerk) keeps its design, and when it is built it is a tool the
+  Desk and other agents call.
+
+Steps:
+
+- [ ] B1. A task's start records who dispatched it: the human, or a Desk.
+- [ ] B2. `salon desk turn <repository>` runs one turn of the repository's Desk through a
+  provider that holds conversations and writes the conversation's log in the machine's
+  data folder; a second turn at once is refused.
+- [ ] B3. The Desk reads the repository and can write nothing in it; its only tools are
+  `list_tasks`, `task_status`, `propose_task`, `ask`, `choose` and `archive_task`.
+- [ ] B4. `propose_task` starts nothing. It leaves a preview in the conversation that
+  waits on the human; approving it starts the task as previewed or as the human changed
+  it, and turning it down starts nothing. Either way the Desk is told at its next turn.
+- [ ] B4a. A preview says where the task would run (alongside, after a named task, or in
+  the main tree), which tasks under way were weighed and which files they share with it.
+  `task_status` gives the Desk each task's description, write scope and changed files.
+- [ ] B5. When a task a Desk dispatched completes or breaks, a short summary written by
+  code is appended to that Desk's conversation, and no turn is run for it.
+- [ ] B6. An escalation of a task a Desk dispatched gives that Desk a turn. A task the
+  human started escalates to the human as now.
+- [ ] B7. A gate's definition may name the Desk as who it goes to; the last gate of a
+  workflow is still the human's. A gate that names the Desk gives it a turn.
+- [ ] B8. The server shows a Desk that can be talked to, its conversation, its previews
+  and what waits in it; saying something to it starts a turn.
+- [ ] B9. The fake provider's scripted Desk drives all of the above in tests.
+- [ ] B10. (human, spends tokens) A real Desk on Claude Code, talked to across a restart
+  of the server.
+
+## C. Using it
+
+- [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and
+  steered on the page, and merged, with the friction written down.
+- [ ] C2. `CLAUDE.md`'s "Process" says which work goes through salon from then on.
+
+## Decisions by the author
+
+Open to being overruled:
+
+- A conversation is a second ability of a provider, not a kind of step: a step has a
+  worktree, a write scope and a result that is judged, and a conversation has none of them.
+- Salon mints the session's id and keeps its own log; the harness's stored session is
+  treated as a cache.
+- A Desk's turn is a process of its own, so that the server still runs no agent.
+- The Desk's conversation is kept on the machine, not in the repository.
+
+## Junctures
+
+1. **May the Desk start tasks by itself?** A task spends tokens. Either every `start_task`
+   is put to the human as choices and starts only when they pick it, or the Desk may start
+   within a budget the human sets for it. The author's proposal: confirm each one at
+   first.
+
+   Answered 2026-11-26, the human: "I think in general, where possible, when an agent is
+   about to create some large chunk of work (like the Desk creating and starting a new
+   Task), a preview of said proposal should need approval from the user. Small spends are
+   totally fine, it's just these larger pieces that should be approved. So casual
+   conversation with the Desk shouldn't require approval - it's more the dispatching of
+   the large groups of work."
+
+   So: talking with the Desk, and what the Desk reads and looks up to answer, needs no
+   approval. Dispatching a task does, by a preview the human approves. The author reads
+   every task as a large piece of work for now, since the smallest real one so far cost
+   some 86,000 tokens; a size under which a task may start unasked is a setting to add
+   when there is a task small enough to want it. The rule is general and is written into
+   `design.md` section 16: it will hold for swarms and spawned work too.
+2. **Should the Desk be woken by its tasks?** Waking it when a task reaches a gate,
+   escalates or finishes lets it report and propose the next thing unasked, and costs a
+   model call each time. The author's proposal: not at first; a digest at its next turn.
+
+   Answered 2026-11-26, the human: "I think this question is best left to the gate
+   definition itself, and to the natural escalation chain that arises."
+
+   The author's reading, to be corrected if wrong: there is no rule of its own for waking
+   the Desk. A gate says in its definition who it goes to, and that may be the Desk; an
+   escalation goes up to whoever dispatched the work, and that is the Desk for work it
+   proposed. The Desk gets a turn exactly when one of those reaches it. This asks two
+   things of the engine that it does not have: a gate that can name who decides it, where
+   today every gate is the human's, and a task that knows who dispatched it. What the Desk
+   may do with an escalation without asking is bounded by the first answer: a small spend
+   it may make, a large one it puts to the human.
+
+   Added by the human, 2026-11-26: "But yes, the Desk should receive short and succinct
+   summaries from child tasks". Taken as: the summaries always arrive, whatever does or
+   does not wake the Desk.
+
+   And: "When they complete, or break, that is". So a summary is sent at those two
+   moments and not at a gate along the way.
+3. **Is "the Desk" the agent, with the registrar renamed?** Section 16 left this open.
+   The author's proposal: yes.
+
+   Answered 2026-11-26, the human: "Yes, the Desk is the agent; rename the registrar."
+   And of its name: "We might consider "Library" for this". `design.md` section 16 now
+   calls that function the Library throughout.
+
+   Then, the human: "Perhaps "Archive" is a less ambigious name for this." The author
+   pointed out that "archive" already means a task archived out of view and the engine's
+   `TaskArchive`, and offered Registry or Catalogue. The human: "Yeah Catalogue is perhaps
+   the best choice then." It is the Catalogue.
+
+## Open points
+
+- **Merging back.** A task that ran alongside others ends as a branch. Today the human
+  merges it. Whether salon merges approved work itself, and what happens when a second
+  task's branch no longer merges cleanly because the first went in, wants a plan of its
+  own; the Desk's preview is where its answer would be shown.
+- **Running in the main tree**, as section 4 of the design leaves it.
+## Known limits

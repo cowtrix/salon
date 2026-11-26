@@ -91,7 +91,11 @@ public class RecordsTests
     {
         using var repo = RepoWithIgnoreRules();
 
-        var task = await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions());
+        var driver = repo.Driver(new FakeProvider(Script(Failing)));
+        var waiting = await driver.StartAsync(Direct, new TaskOptions());
+        Assert.False(File.Exists(Path.Combine(waiting.TaskDirectory, "summary.md")));
+
+        var task = await driver.GiveUpAsync(waiting.TaskId);
 
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Contains("stopped: escalated", File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")));
@@ -105,7 +109,11 @@ public class RecordsTests
     {
         using var repo = new TestRepo(DefaultConfig with { Budget = 10 });
 
-        var task = await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass", tokens: 50)))).StartAsync(Direct, new TaskOptions());
+        var driver = repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass", tokens: 50))));
+        var waiting = await driver.StartAsync(Direct, new TaskOptions());
+        Assert.False(File.Exists(Path.Combine(waiting.TaskDirectory, "summary.md")));
+
+        var task = await driver.GiveUpAsync(waiting.TaskId);
 
         Assert.Equal(TaskOutcome.BudgetExceeded, task.Outcome);
         Assert.Contains("stopped: budget", File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")));
@@ -221,6 +229,9 @@ public class RecordsTests
         var task = await driver.StartAsync(TwoGates("boom"), new TaskOptions());
 
         var decided = await driver.DecideAsync(task.TaskId, approve: true, reason: "mid ok");
+
+        Assert.False(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
+        decided = await driver.GiveUpAsync(task.TaskId);
 
         var summary = File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md"));
         Assert.Equal(TaskOutcome.Escalated, decided.Outcome);

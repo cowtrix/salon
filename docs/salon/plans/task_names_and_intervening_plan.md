@@ -1,7 +1,12 @@
 # Tasks with a name and an icon, and a way to act on one that waits
 
-Status: written 2026-11-26. Not read cold. Nothing built. One juncture is open, and
-section B waits on it.
+Status: written 2026-11-26. Not read cold. Section A was built at commit 0a7ae7e and
+checked by Opus there: A1, A3, A4 and A6 verified; A2 partial, for names that pass though
+they are blank to the eye or turn the text about them, and a tool description that invited
+every agent to call it; A5 partial, for a named task no longer found by what was asked for
+and a task's own page that did not show its name. Those are mended and wait on a second
+check. A7 was run by the author on the human's word. The juncture was answered the same
+day and section B is written and being tested; none of it is checked.
 
 ## Goal
 
@@ -45,33 +50,73 @@ The human, 2026-11-26:
 
 Steps:
 
-- [ ] A1. `TaskNamed` is an event; `TaskState` and `TaskView` hold the last name and icon.
+- [x] A1. `TaskNamed` is an event; `TaskState` and `TaskView` hold the last name and icon.
 - [ ] A2. `name_task` is offered on the first attempt of the first provider step only, and
   refuses a bad name or icon with the reason.
-- [ ] A3. That step's prompt says to name the task and how; no other prompt mentions it.
-- [ ] A4. The world's task node carries the name as its label and the icon; without a name
+- [x] A3. That step's prompt says to name the task and how; no other prompt mentions it.
+- [x] A4. The world's task node carries the name as its label and the icon; without a name
   it is as before.
 - [ ] A5. The plane, the list and the column show the icon and the name.
-- [ ] A6. The made-up world's tasks have names and icons.
-- [ ] A7. (human) A real task on Claude Code names itself sensibly. Spends tokens.
+- [x] A6. The made-up world's tasks have names and icons.
+- [x] A7. (human) A real task on Claude Code names itself sensibly. Spends tokens.
+  Run by the author 2026-11-26 on the human's "Let's pursue these next steps", in a
+  throwaway repository with its own data folder: asked to "Add a line saying cherries to
+  src/fruit.txt, after bananas.", the first agent (Haiku) called `name_task` as its first
+  act and the log holds `taskNamed` "Add cherries to fruit list" with a cherries emoji. The
+  reviewer was not offered the tool and did not call it. 86,524 tokens were reported used,
+  66,476 of them read from cache. Whether the name is a good one is the human's to say.
 
 ## B. Acting on a task that waits
 
-Waits on the juncture below. The proposal:
+The juncture below was answered yes. What is built:
 
-- **Escalated and stopped-for-budget stop being the end of a task.** `Planner` waits on
-  them as it waits on a gate, and the task finishes only when the human says so.
-- The human's moves, each one event in the log, a `salon` command and a control on the
-  page beside what is waiting:
-  - at a gate: **approve**, **reject**, or **send back** to a step before it with a note,
-    which that step's agent is given as the reason;
-  - escalated: **try again**, with a note the failed step's agent is given, which allows
-    the loop its limit once more; or **give up**, which finishes the task as escalated;
-  - stopped for budget: **raise the budget** by a number of tokens and go on; or
-    **give up**;
-  - stalled: **resume**, from the page as well as the terminal.
-- Tasks that already finished as escalated or over budget under the old rule stay
-  finished, and the page stops showing them as waiting.
+- **Escalation and a budget stop are places a task waits.** `Planner` no longer finishes a
+  task on either; it waits, as at a gate, until the human acts. A log written under the old
+  rule, where the task was finished on the spot, still reads as finished, and the page no
+  longer shows it as waiting.
+- The human's moves. Each is one event in the task's log, written by the driver, a `salon`
+  command, and a control on the page beside what waits:
+
+  | When | Move | Event | In a terminal |
+  |---|---|---|---|
+  | at a gate | send back, with a note | `GateSentBack` | `salon decide <id> revise --reason <text> [--to <step>]` |
+  | escalated | try again, with or without a note | `Retried` | `salon retry <id> [--note <text>]` |
+  | escalated, or stopped for budget | give up | `GivenUp` | `salon abandon <id> [--reason <text>]` |
+  | stopped for budget | raise the budget | `BudgetRaised` | `salon budget <id> <tokens>` |
+  | stalled | resume | none | `salon resume <id>`, as before |
+
+- **Try again** runs the step the failed one's loop goes back to, or the failed step itself
+  where it has no loop, and gives every loop of the task its limit once more.
+- **Send back** goes to the step named, or else the last authoring step before the gate.
+  The gate opens again when the work comes back round to it, and the summary is written
+  again then.
+- A note is given to the agent of the step that runs again, in its prompt, fenced as text
+  from outside, and is dropped once that step has finished an attempt.
+- **Give up** finishes the task with the outcome it was waiting with, and its summary is
+  written then.
+- A raise that would still leave the budget at or under what is used is refused.
+
+Steps:
+
+- [ ] B1. `Planner` waits on an escalated or budget-stopped task that is not finished and
+  not given up, and finishes one that is given up. A log that ends `Escalated`,
+  `TaskFinished` folds as before.
+- [ ] B2. `Retried`, `GateSentBack`, `BudgetRaised` and `GivenUp` are events; `TaskState`
+  and `TaskView` fold them as the design says.
+- [ ] B3. The driver carries out each move only from the state it belongs to, refuses it
+  otherwise, and then drives the task on.
+- [ ] B4. A note reaches the prompt of the step that runs again and no other, and not after
+  that step has finished an attempt.
+- [ ] B5. The `salon` commands exist, and are handed to the build that started the task as
+  `decide` and `resume` are.
+- [ ] B6. The page offers each move where the task waits, and resume for a stalled task;
+  a page with no commands says what to type.
+- [ ] B7. A task that finished as escalated or over budget does not wait on the human on
+  any page; one that waits does.
+- [ ] B8. The made-up world's escalated and budget-stopped tasks wait, and its commands
+  make the same moves.
+- [ ] B9. `design.md` and `CLAUDE.md` say what changed.
+- [ ] B10. (human) Each move on a real task. Spends tokens.
 
 ## Decisions by the author
 
@@ -83,11 +128,33 @@ Open to being overruled:
   draw and an agent can stand for anything with it. It will not match the plane's line
   drawings.
 - Only the first agent names the task. A human cannot rename one yet.
+- One command of the page, `InterveneAsync`, carries every move, where each having its own
+  would be five more for every host to write.
+- A gate that sends work back records it on the gate's attempt as a decision that did not
+  approve, with a reason that begins "Sent back".
+- Trying again is not limited: the human may give a loop its limit as often as they like.
 
-## Open juncture
+## Juncture
 
 **Whether escalation and a budget stop become places a task waits, as section B proposes.**
 It changes what the log of a task means and when a task is finished, which later work will
-build on, so it is the human's to decide. Asked 2026-11-26; no answer yet.
+build on, so it is the human's to decide. Asked 2026-11-26 together with whether to run a
+real task on Claude Code to see it name itself.
+
+Answered 2026-11-26, the human: "Let's pursue these next steps". Read by the author as yes
+to both.
 
 ## Known limits
+
+- A salon server that is older than the build that started a task cannot read past the
+  first event it does not know, such as `taskNamed`, and shows the task as cut off there.
+  The machine's server has to be installed again and restarted after these changes.
+- A name may still be very wide: characters that take the room of many are not refused.
+
+- A task started by an older build of salon is handed to that build, which does not know
+  `retry`, `budget`, `abandon` or `decide revise`, and says how it is used instead.
+- A task left waiting after it escalated has no summary until it is given up or finishes.
+- Work sent back from the last gate is done on top of the commit that holds the summary
+  written at that gate, so the change shown for the task includes that file's history.
+- The made-up world makes each move in its log and starts the step, and then nothing plays
+  the step out.

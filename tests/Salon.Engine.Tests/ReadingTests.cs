@@ -210,7 +210,9 @@ public class TaskArchiveTests
         }
 
         using var repo = new TestRepo();
-        var task = await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
+        var escalating = repo.Driver(new FakeProvider(Script(Failing)));
+        await escalating.StartAsync(Direct, new TaskOptions { TaskId = "real" });
+        var task = await escalating.GiveUpAsync("real");
         var outside = Directory.CreateTempSubdirectory("salon-outside").FullName;
         try
         {
@@ -311,7 +313,9 @@ public class TaskArchiveTests
         var rejectedDriver = repo.Driver(new FakeProvider(Script(Passing)));
         await rejectedDriver.StartAsync(Direct, new TaskOptions { TaskId = "rejected" });
         await rejectedDriver.DecideAsync("rejected", approve: false, reason: "no thanks");
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
+        var escalatedDriver = repo.Driver(new FakeProvider(Script(Failing)));
+        await escalatedDriver.StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
+        await escalatedDriver.GiveUpAsync("escalated");
 
         string? Summary(string id) => archive.Record(id, "summary.md", View(archive, id).SummaryCommit);
         string? Outcome(string id) => archive.Record(id, "outcome.md", View(archive, id).OutcomeCommit);

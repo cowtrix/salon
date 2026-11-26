@@ -200,6 +200,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
                 ? new CommandOutcome(true, "", taskId)
                 : new CommandOutcome(false, $"Task '{taskId}' is not waiting at a gate."));
 
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Do(() =>
+        _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
+            ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
+            : task.Intervene(what, "you", note.Trim(), tokens, Now) is { } why
+                ? new CommandOutcome(false, why)
+                : new CommandOutcome(true, "", taskId));
+
     public Task<CommandOutcome> AddRepositoryAsync(string path) => Do(() =>
     {
         var folder = Clean(path);

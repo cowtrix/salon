@@ -5,7 +5,7 @@
 }
 
 <div class="task-head">
-    <h1>@(string.IsNullOrWhiteSpace(task.Description) ? task.TaskId : Format.FirstLine(task.Description, 200))</h1>
+    <h1>@Format.Title(task)</h1>
     <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
 </div>
 
@@ -54,11 +54,23 @@
 }
 else if (task.Outcome == TaskOutcome.Escalated)
 {
-    <div class="banner escalated"><b>Escalated at step @task.EscalatedStep.</b> @task.EscalationReason</div>
+    <div class="banner escalated">
+        <b>Escalated at step @task.EscalatedStep.</b> @task.EscalationReason
+        @if (!task.Finished)
+        {
+            <InterveneCommands @key="@($"escalated {task.TaskId}")" Task="task" Folder="@folder" />
+        }
+    </div>
 }
 else if (task.BudgetStop is { } stop)
 {
-    <div class="banner escalated"><b>Stopped for budget.</b> Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.</div>
+    <div class="banner escalated">
+        <b>Stopped for budget.</b> Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
+        @if (!task.Finished)
+        {
+            <InterveneCommands @key="@($"budget {task.TaskId}")" Task="task" Folder="@folder" />
+        }
+    </div>
 }
 else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0)
 {
@@ -68,7 +80,10 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     }
     else
     {
-        <p class="banner failed" role="alert"><b>Nothing is working on this task.</b> It stopped part way through a step. In a terminal in <code>@folder</code>, <code>salon resume @task.TaskId</code> continues it.</p>
+        <div class="banner failed" role="alert">
+            <b>Nothing is working on this task.</b> It stopped part way through a step.
+            <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
+        </div>
     }
 }
 

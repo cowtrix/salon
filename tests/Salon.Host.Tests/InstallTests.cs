@@ -362,6 +362,13 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     [InlineData("resume", "r")]
     [InlineData("decide", "r", "approve")]
     [InlineData("decide", "r", "reject", "--reason", "not \"this\" one")]
+    [InlineData("decide", "r", "revise", "--reason", "make \"it\" smaller")]
+    [InlineData("decide", "r", "revise", "--reason", "smaller", "--to", "implement")]
+    [InlineData("retry", "r")]
+    [InlineData("retry", "r", "--note", "use the other way")]
+    [InlineData("budget", "r", "5000")]
+    [InlineData("abandon", "r")]
+    [InlineData("abandon", "r", "--reason", "not worth it")]
     public void A_command_for_a_task_of_another_installed_build_is_handed_to_that_build(params string[] command)
     {
         using var repo = TaskAtGate(Other);
@@ -414,6 +421,15 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     [InlineData("decide", "r", "maybe")]
     [InlineData("decide", "r", "approve", "extra")]
     [InlineData("resume", "r", "extra")]
+    [InlineData("decide", "r", "revise")]
+    [InlineData("decide", "r", "revise", "--reason")]
+    [InlineData("decide", "r", "revise", "--to", "implement")]
+    [InlineData("retry", "r", "--note")]
+    [InlineData("retry", "r", "extra")]
+    [InlineData("budget", "r")]
+    [InlineData("budget", "r", "5000", "extra")]
+    [InlineData("abandon", "r", "extra")]
+    [InlineData("abandon", "r", "--reason")]
     public void A_command_that_is_not_one_is_not_handed_over(params string[] command)
     {
         using var repo = TaskAtGate(Other);

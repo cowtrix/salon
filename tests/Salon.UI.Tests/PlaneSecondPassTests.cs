@@ -681,7 +681,8 @@ public class DeskColumnTests : PlaneContext
         var buttons = Column(cut).QuerySelectorAll("ul.waiting-list > li > button").ToList();
 
         Assert.NotEmpty(waiting);
-        Assert.Equal(waiting.Select(w => w.Label), buttons.Select(b => b.TextContent));
+        Assert.All(waiting, w => Assert.False(string.IsNullOrEmpty(w.Icon)));
+        Assert.Equal(waiting.Select(w => $"{w.Icon} {w.Label}"), buttons.Select(b => b.TextContent));
         buttons[0].Click();
         Assert.Equal(waiting[0].Id, Session.Selected);
     }
@@ -742,7 +743,8 @@ public class DeskColumnCountsTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal("1", Facts(cut)["Boards"]));
         Assert.True(task.WaitsOnHuman);
         Assert.Equal("1", Facts(cut)["Waiting on you"]);
-        Assert.Equal([task.Label], cut.FindAll("ul.waiting-list > li > button").Select(b => b.TextContent));
+        Assert.False(string.IsNullOrEmpty(task.Icon));
+        Assert.Equal([$"{task.Icon} {task.Label}"], cut.FindAll("ul.waiting-list > li > button").Select(b => b.TextContent));
     }
 }
 

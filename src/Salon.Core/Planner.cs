@@ -17,6 +17,9 @@ public sealed record Finish(TaskOutcome Outcome) : DriverAction;
 
 public sealed record WaitForGate(string StepId) : DriverAction;
 
+/// <summary>The task escalated or stopped for budget, and goes no further until the human acts.</summary>
+public sealed record WaitForHuman : DriverAction;
+
 public sealed record Done : DriverAction;
 
 /// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
@@ -33,6 +36,8 @@ public static class Planner
         {
             case TaskOutcome.AwaitingGate:
                 return new WaitForGate(state.CurrentStep!);
+            case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded when !state.GivenUp:
+                return new WaitForHuman();
             case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.Rejected or TaskOutcome.Approved:
                 return new Finish(state.Outcome);
         }

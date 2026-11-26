@@ -39,7 +39,7 @@ public sealed record TaskState
     /// <summary>Per step, the number of the last attempt that finished.</summary>
     public ImmutableDictionary<string, int> FinishedAttempts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
-    /// <summary>Per loop, keyed by its From step. Never reset within a task.</summary>
+    /// <summary>Per loop, keyed by its From step. Reset only when the human has an escalated task try again.</summary>
     public ImmutableDictionary<string, int> LoopCounts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
     /// <summary>Per step, the result text of its last finished attempt.</summary>
@@ -48,8 +48,14 @@ public sealed record TaskState
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
-    /// <summary>The step whose failure caused the latest loop back.</summary>
+    /// <summary>The step whose failure caused the latest loop back, or the gate the human sent the work back from.</summary>
     public string? SentBackBy { get; init; }
+
+    /// <summary>Per step, what the human said when they had it run again. Dropped once the step finishes an attempt.</summary>
+    public ImmutableDictionary<string, string> Notes { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
+    public bool GivenUp { get; init; }
 
     public long TokensUsed { get; init; }
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
@@ -93,6 +99,7 @@ public sealed record TaskState
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),
                 Results = Results.SetItem(x.StepId, x.Result),
+                Notes = Notes.Remove(x.StepId),
             },
             LoopIteration x => this with
             {
@@ -113,6 +120,27 @@ public sealed record TaskState
             GateDecided x => x.Approved
                 ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running }
                 : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = TaskOutcome.Rejected },
+            GateSentBack x => this with
+            {
+                CurrentStep = x.BackTo,
+                Phase = StepPhase.Ready,
+                Outcome = TaskOutcome.Running,
+                SentBackBy = x.StepId,
+                Notes = Noted(x.BackTo, x.Note),
+                SummaryRecorded = false,
+            },
+            Retried x => this with
+            {
+                CurrentStep = x.StepId,
+                Phase = StepPhase.Ready,
+                Outcome = TaskOutcome.Running,
+                LoopCounts = ImmutableDictionary<string, int>.Empty,
+                SentBackBy = x.From == x.StepId ? SentBackBy : x.From,
+                Notes = Noted(x.StepId, x.Note),
+                GivenUp = false,
+            },
+            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false },
+            Salon.Core.GivenUp => this with { GivenUp = true },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
@@ -121,4 +149,7 @@ public sealed record TaskState
 
         return next with { LastSeq = e.Seq };
     }
+
+    private ImmutableDictionary<string, string> Noted(string stepId, string note) =>
+        note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, note);
 }

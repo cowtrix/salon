@@ -144,6 +144,13 @@ internal static class Samples
     [
         .. ToTheGate(taskId)[..17],
         new Escalated { StepId = "check", Reason = "Step 'check' failed and its loop limit is used up." },
+    ]);
+
+    public static TaskView EscalatedAndEnded(string taskId = "20261125-0610-reviewed") => Build(taskId,
+    [
+        .. ToTheGate(taskId)[..17],
+        new Escalated { StepId = "check", Reason = "Step 'check' failed and its loop limit is used up." },
+        new GivenUp { By = "Sean" },
         new TaskFinished { Outcome = TaskOutcome.Escalated },
     ]);
 
@@ -151,6 +158,13 @@ internal static class Samples
     [
         .. ToTheGate(taskId, budget: 500)[..18],
         new BudgetExceeded { Used = 575, Budget = 500 },
+    ]);
+
+    public static TaskView OverBudgetAndEnded(string taskId = "20261125-0510-reviewed") => Build(taskId,
+    [
+        .. ToTheGate(taskId, budget: 500)[..18],
+        new BudgetExceeded { Used = 575, Budget = 500 },
+        new GivenUp { By = "Sean" },
         new TaskFinished { Outcome = TaskOutcome.BudgetExceeded },
     ]);
 }

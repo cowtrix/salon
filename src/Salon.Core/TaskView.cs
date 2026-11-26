@@ -159,6 +159,16 @@ public sealed record TaskView
 
         StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
 
+        // The steps from one that is to run again up to the one the task had reached wait once more.
+        void Again(string first, string last)
+        {
+            var to = steps.FindIndex(s => s.Step.Id == last);
+            for (var i = Math.Max(0, steps.FindIndex(s => s.Step.Id == first)); i <= to; i++)
+            {
+                steps[i].Status = StepStatus.Waiting;
+            }
+        }
+
         foreach (var e in events)
         {
             switch (e)
@@ -254,6 +264,23 @@ public sealed record TaskView
                     break;
                 case BudgetExceeded x:
                     budgetStop = new BudgetStop(x.Used, x.Budget);
+                    break;
+                case BudgetRaised:
+                    budgetStop = null;
+                    break;
+                case Retried x:
+                    (escalatedStep, escalationReason) = (null, null);
+                    Again(x.StepId, x.From);
+                    break;
+                case GateSentBack x:
+                    if (Find(x.StepId) is { Latest: { } sent })
+                    {
+                        sent.FinishedAt = x.At;
+                        sent.Succeeded = false;
+                        sent.Decision = new GateDecision(false, x.By, x.Note.Length > 0 ? $"Sent back to {x.BackTo}: {x.Note}" : $"Sent back to {x.BackTo}.", x.At);
+                    }
+
+                    Again(x.BackTo, x.StepId);
                     break;
                 case SummaryRecorded x:
                     summaryCommit = x.Commit;

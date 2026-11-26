@@ -1,0 +1,105 @@
+@inject IServiceProvider Services
+
+@* What the human may do to a task that escalated, stopped for budget or stalled. With no commands it says what to type. *@
+@{
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var escalated = Task.Outcome == TaskOutcome.Escalated;
+    var overBudget = Task.Outcome == TaskOutcome.BudgetExceeded;
+}
+
+@if (_sent is not null)
+{
+    <p class="muted">@_sent</p>
+}
+else if (commands is null)
+{
+    <div class="commands">
+        <span class="muted">In a terminal in @Folder:</span>
+        @if (escalated)
+        {
+            <code>salon retry @Task.TaskId --note "&lt;what to do differently&gt;"</code>
+            <code>salon abandon @Task.TaskId</code>
+        }
+        else if (overBudget)
+        {
+            <code>salon budget @Task.TaskId &lt;tokens to add&gt;</code>
+            <code>salon abandon @Task.TaskId</code>
+        }
+        else
+        {
+            <code>salon resume @Task.TaskId</code>
+        }
+    </div>
+}
+else if (escalated)
+{
+    <div class="commands">
+        <input type="text" aria-label="A note for the agent" placeholder="What to do differently, if anything" @bind="_note" />
+        <button type="button" disabled="@_busy" title="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Try again</button>
+        <button type="button" class="danger" disabled="@_busy" title="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+    </div>
+}
+else if (overBudget)
+{
+    <div class="commands">
+        <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @bind="_tokens" />
+        <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add to the budget and go on</button>
+        <button type="button" class="danger" disabled="@_busy" title="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+    </div>
+}
+else
+{
+    <div class="commands">
+        <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+    </div>
+}
+
+@if (_message is not null)
+{
+    <div class="banner failed" role="alert">@_message</div>
+}
+
+@code {
+    private string _note = "";
+    private long _tokens;
+    private bool _busy;
+    private string? _sent;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    /// <summary>The repository's folder, named when saying what to type.</summary>
+    [Parameter]
+    public string Folder { get; set; } = "";
+
+    /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used.</summary>
+    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, Task.TokensUsed - Task.Budget + 1);
+
+    private async System.Threading.Tasks.Task DoAsync(ITaskCommands commands, Intervention what)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await commands.InterveneAsync(Task.Repository, Task.TaskId, what, _note, what == Intervention.RaiseBudget ? _tokens : 0);
+            _message = outcome.Done ? null : outcome.Message;
+            _sent = !outcome.Done ? null : what switch
+            {
+                Intervention.GiveUp => "Given up.",
+                Intervention.RaiseBudget => "Budget raised.",
+                Intervention.Resume => "Resumed.",
+                _ => "Trying again.",
+            };
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
