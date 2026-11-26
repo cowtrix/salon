@@ -345,7 +345,15 @@ Open to being overruled:
   merges it. Whether salon merges approved work itself, and what happens when a second
   task's branch no longer merges cleanly because the first went in, wants a plan of its
   own; the Desk's preview is where its answer would be shown.
+  - 2026-11-27, the human, on asking for the first Desk-dispatched branch
+    (`salon/20261126-1946-reviewed`) to be merged by hand: "consider in future that merging
+    back should be part of the workflow." So it is to be planned, not left to the human
+    after the fact. That branch merged cleanly a day and twelve commits later, as 40591a7.
+  - Still to settle in that plan: the design's invariant 6 says "Humans merge". A merge
+    step that runs only after the human approves at the last gate keeps the decision
+    theirs and takes the mechanics off them; anything looser changes the invariant.
 - **Running in the main tree**, as section 4 of the design leaves it.
+
 ## Known limits
 
 - "Not answered yet" waits fifteen seconds after the person's newest line, so someone who
