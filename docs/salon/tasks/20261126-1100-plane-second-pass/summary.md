@@ -4,7 +4,7 @@ date: 2026-11-26
 stage: 0, the process by hand
 description: The plane as a tree about each Desk, opened by selection, with a grid, a wider column, a menu of skins and a Desk that says what it is
 plan: docs/salon/plans/plane_second_pass_plan.md
-shape: one author (Fable) for the code; one helper (Sonnet) for the tests, with mutations, two runs; one verifier (Opus), two rounds
+shape: one author (Fable) for the code; one helper (Sonnet) for the tests, with mutations, three runs; one verifier (Opus), three rounds
 stopped: built and tested; B6 is the human's
 ---
 
@@ -38,8 +38,8 @@ when selected."
 ## Checks, as observed
 
 - `dotnet build`: no warnings.
-- `dotnet test --filter "Speed!=slow"` at commit 63f0936: Core 232, UI 743, MCP 14, adapter
-  56, engine 246, host 180, all passing.
+- `dotnet test --filter "Speed!=slow"` at the last commit of this work: Core 232, UI 760,
+  MCP 14, adapter 56, engine 246, host 180, all passing.
 - Slow tests: not run on this change.
 - The author looked at four headless screenshots: three repositories at rest, a task
   selected, thirty live tasks at rest, and one of the thirty opened. Nobody drove a browser
@@ -50,6 +50,10 @@ when selected."
 - An opened task jumped far round the circle once a region had more than one ring: with
   thirty tasks, one moved 149 degrees. The author's first fix did not fix it; the helper's
   test showed 166 degrees. The share now stands where the task stood closed.
+- With that fixed, the second check found the neighbours changing rings and swinging up to
+  177 degrees. Each task's ring and place are now settled as if nothing were opened. The
+  third check measured no ring changed, order kept, and no neighbour turned further than
+  the opened share is wide.
 - A key that opened or closed a task asked the script to fit a box from the layout before
   the change.
 - The wheel's loop could run for ever with the zoom held at a limit, and a press that
@@ -84,6 +88,9 @@ links of the world; zoom bands go entirely; "Everything" replaces both sidebar e
 - **A fix written without a test was wrong.** The author's fix for the jumping task passed
   every existing test and was no better than the bug. Only the helper's measurement, asked
   for after the fix, showed it. The test should have come first.
+- **Three rounds for one step.** A4 said "moves its neighbours and keeps their order" and
+  gave no number. Each round measured something the last had not. A step about motion needs
+  its bound written down before it is built.
 - **The verifier's sweep was worth more than the helper's.** Both found no overlaps, but
   the verifier measured where things went, not only whether they touched, and that is where
   the defect was. "No overlap" was the wrong thing to have made the centre of step A2.

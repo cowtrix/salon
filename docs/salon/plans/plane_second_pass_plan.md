@@ -1,6 +1,10 @@
 # The plane, second pass: connected, elastic, and opened by selection
 
-Status: written 2026-11-26. Not read cold. Nothing built.
+Status: built 2026-11-26. Code by the author (Fable), tests by a helper (Sonnet) in three
+runs with some fifty mutations. Checked by Opus three times: commit 3b08c05 (A1 to A3, B1,
+B2, B4, C1 to C4 and D1 verified; A4, B3 and B5 partial), commit 63f0936 (B3 and B5
+verified; A4 still partial), commit b615fd3 (A4 verified). Every step is ticked but B6,
+which is the human's. The plan was not read cold before it was built.
 
 ## Goal
 
@@ -65,45 +69,45 @@ The human, 2026-11-26, after looking at the plane of `canvas_plan.md`:
 
 ### A. Layout
 
-- [ ] A1. `PlaneLayout.Of(world, opened)` places the centre, boards, every live task, the
+- [x] A1. `PlaneLayout.Of(world, opened)` places the centre, boards, every live task, the
   twenty newest finished tasks and an "earlier" mark; no task is left without a mark for
   want of room, whatever the number.
-- [ ] A2. No two marks of one region overlap, for 1, 9, 30 and 50 live tasks, with and
+- [x] A2. No two marks of one region overlap, for 1, 9, 30 and 50 live tasks, with and
   without a task opened, and no mark of one region lies in another's box.
-- [ ] A3. Parts have marks only when their task is opened, attempts only when their agent
+- [x] A3. Parts have marks only when their task is opened, attempts only when their agent
   is; an opened task's parts lie further from the centre than the task, and no other task
   stands in its share.
-- [ ] A4. The same world and the same opened things give the same layout; opening a task
+- [x] A4. The same world and the same opened things give the same layout; opening a task
   moves its neighbours and keeps their order.
 
 ### B. The plane
 
-- [ ] B1. Every mark but the centre has a line to what it sits inside; the lines are not
+- [x] B1. Every mark but the centre has a line to what it sits inside; the lines are not
   selectable and carry no spoken name.
-- [ ] B2. What is drawn does not depend on zoom: nothing in `Plane/` reads a zoom band.
-- [ ] B3. Selecting a repository, Desk or task asks the script to fit it, a task with its
+- [x] B2. What is drawn does not depend on zoom: nothing in `Plane/` reads a zoom band.
+- [x] B3. Selecting a repository, Desk or task asks the script to fit it, a task with its
   parts; selecting a part in view asks for nothing.
-- [ ] B4. The Desk's mark and a repository's own mark carry a label; a task's label is
+- [x] B4. The Desk's mark and a repository's own mark carry a label; a task's label is
   under its mark.
-- [ ] B5. The script draws the grid from the view, glides frame by frame and smooths the
+- [x] B5. The script draws the grid from the view, glides frame by frame and smooths the
   wheel; reduced motion is honoured.
 - [ ] B6. (human) Grid, glide and wheel feel right in a browser; opening a task among
   thirty reads as the others moving aside.
 
 ### C. Around the plane
 
-- [ ] C1. The column is about twice as wide, and wider still when widened.
-- [ ] C2. The skins switch is a menu that names the current skin and lists every skin, each
+- [x] C1. The column is about twice as wide, and wider still when widened.
+- [x] C2. The skins switch is a menu that names the current skin and lists every skin, each
   a link carrying the selection.
-- [ ] C3. The sidebar has one entry, "Everything", for both skins, with the waiting count,
+- [x] C3. The sidebar has one entry, "Everything", for both skins, with the waiting count,
   marked current on either.
-- [ ] C4. A selected Desk shows what a Desk is, what it is doing, its counts, and a way to
+- [x] C4. A selected Desk shows what a Desk is, what it is doing, its counts, and a way to
   each thing that waits on the human.
 
 ### D. Close
 
-- [ ] D1. `design.md` section 3 and `CLAUDE.md` say what the plane now is.
-- [ ] D2. A task summary with Friction.
+- [x] D1. `design.md` section 3 and `CLAUDE.md` say what the plane now is.
+- [x] D2. A task summary with Friction.
 
 ## Decisions by the author
 
@@ -120,6 +124,11 @@ Open to being overruled:
 
 ## Known limits
 
+- With several tasks opened at once, which takes opening one with Enter and selecting
+  another, a task may turn by more than one share's width and the region grows large. With
+  some hundred and fifty tasks of forty parts all opened, marks overlap.
+- Opening a task with twelve parts turns it up to 61 degrees from where it stood, and a
+  neighbour up to the width of its share.
 - A repository's boards stand on one fixed ring: more than twenty-two of them overlap.
 - A Desk that itself waits on the human is counted on its mark and in the sidebar, and
   shown by its own badge in the column, but is not in the column's count or list.
