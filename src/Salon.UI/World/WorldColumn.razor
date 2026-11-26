@@ -42,7 +42,7 @@
                         }
                         else
                         {
-                            <button type="button" class="as-link" title="@WorldSession.SpokenName(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                            <button type="button" class="as-link" title="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
                         }
                     </li>
                 }

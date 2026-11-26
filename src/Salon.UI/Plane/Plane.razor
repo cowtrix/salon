@@ -23,7 +23,7 @@
                 @foreach (var region in layout.Regions)
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
-                       id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
+                       id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? Session.SpokenNameOf(named) : region.Repository)">
                         <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
                         <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@Format.Cut(region.Repository, 16)" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
@@ -66,7 +66,7 @@
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)).OrderBy(n => layout.Find(n.Id)!.Over))
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@Label(node, layout)" Count="@(Centre(node) ? Waiting(world, node) : 0)"
+                               Label="@Label(node, layout)" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
             }

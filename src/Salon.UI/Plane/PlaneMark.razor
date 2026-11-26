@@ -11,9 +11,9 @@
 
 <g id="@ElementId(Node.Id)" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Place.Over ? "over" : "") @(Node.Stalled ? "stalled" : "")"
    style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
-   role="button" aria-label="@WorldSession.SpokenName(Node)" aria-pressed="@(Selected ? "true" : "false")"
+   role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
-    <title>@WorldSession.SpokenName(Node)</title>
+    <title>@SpokenText</title>
     <circle class="body" r="@PlaneIcons.N(r)" />
     @if (Node is { Kind: NodeKind.Task, Progress: { Total: > 0 } progress })
     {
@@ -94,6 +94,12 @@
     [Parameter]
     public string? Label { get; set; }
 
+    /// <summary>The node as it is read aloud, when the caller knows the world it is in.</summary>
+    [Parameter]
+    public string? Spoken { get; set; }
+
+    private string SpokenText => Spoken ?? WorldSession.SpokenName(Node);
+
     /// <summary>For the mark at a repository's centre: how many of its things wait on the human.</summary>
     [Parameter]
     public int Count { get; set; }
@@ -107,7 +113,7 @@
 
     internal static string ElementId(string nodeId) => $"mark:{nodeId}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, Count);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken);
 
     private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
 
