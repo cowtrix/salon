@@ -48,12 +48,12 @@
 
     <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
               placeholder="@(listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
-              title="Enter sends. Shift+Enter makes a new line." @ref="_box"
+              title="Enter sends. Shift+Enter makes a new line." aria-controls="bar-panel" @ref="_box"
               @bind="_text" @bind:event="oninput" @bind:after="() => _said = null"></textarea>
     <button type="submit" class="bar-send" aria-label="Send" title="Send">↵</button>
 </form>
 
-<div class="bar-panel" tabindex="-1" aria-label="Conversation and commands">
+<div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <header class="bar-panel-head">
         <span class="muted">@(line.IsCommand ? "Commands" : listener is null ? "No one to talk to here" : listener.Label)</span>
         <button type="button" class="pin" aria-pressed="@(_pinned ? "true" : "false")" title="Keep this open" @onclick="() => _pinned = !_pinned">Pin</button>
@@ -65,7 +65,7 @@
         <ul class="bar-list commands-offered" aria-label="Commands">
             @foreach (var command in offered)
             {
-                <li @key="command.Name"><button type="button" @onclick="() => Take(command)"><code>@command.Usage</code> <span class="muted">@command.About</span></button></li>
+                <li @key="command.Name"><button type="button" @onclick="() => TakeAsync(command)"><code>@command.Usage</code> <span class="muted">@command.About</span></button></li>
             }
         </ul>
     }
@@ -100,7 +100,7 @@
 
     @if (_text.Length == 0)
     {
-        <div class="bar-chips" role="group" aria-label="Commands">
+        <div class="bar-chips" role="group" aria-label="Commands that apply">
             @foreach (var command in Bar.Offered(task, Session.Selected is not null))
             {
                 <button type="button" @key="command.Name" title="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
@@ -235,11 +235,13 @@
         }
 
         _busy = true;
+        var sent = _text;
         try
         {
             var outcome = line.IsCommand ? await RunAsync(line) : await SayAsync(line.Argument);
             (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
-            if (outcome.Done)
+            // What was typed while this was under way is kept.
+            if (outcome.Done && _text == sent)
             {
                 _text = "";
             }

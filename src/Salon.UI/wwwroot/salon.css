@@ -112,7 +112,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-state.answering::after { content: "\2026"; }
 .bar-state.awaiting { color: var(--awaiting); font-weight: 700; }
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.4rem; left: 0; margin-top: 0.4rem; max-height: min(70vh, 44rem); outline: none; padding: 0.5rem 0.7rem 0.6rem; position: absolute; right: 0; top: 100%; z-index: 20; }
-.bar-wrap[data-open] .bar-panel, .bar-wrap:focus-within .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
+.bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
 .bar-panel-head { align-items: center; display: flex; flex: none; font-size: 0.8rem; gap: 0.4rem; }
 .bar-panel-head .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 .bar-panel-head button { border-color: transparent; color: var(--muted); font-size: 0.8rem; padding: 0 0.4rem; }

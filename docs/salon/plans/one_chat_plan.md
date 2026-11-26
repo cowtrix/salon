@@ -60,17 +60,20 @@ Avoided, each a known fault of this kind of widget on Blazor Server:
   makes a new line.
 
 Left as they are: a board's messages and a link's, which are read in the column and never
-written; the conversation on a task's full-width page.
+written. A widget's own boxes (a reply in a thread, a proposal's description) stay in the
+widget.
 
 ## Steps
 
 ### A. The panel
 
-- [ ] A1. `CommandBar` draws a panel inside its form holding the listener's conversation
+- [ ] A1. `CommandBar` draws a panel beside its form, never inside it, holding the listener's conversation
   (`ConversationView` with no box of its own) or, for a line that begins with a stroke, the
   commands or what was found.
-- [ ] A2. The panel is shown while focus is within the form or it is pinned, and at no
-  other time; nothing on the server decides it but the pin.
+- [ ] A2. The panel opens when focus comes into the bar or its panel and closes on Escape,
+  on its Close, or when a press or the focus goes elsewhere on the page. Focus lost to
+  nothing leaves it open. Pinned, it is always shown. Nothing on the server decides it but
+  the pin.
 - [ ] A3. The commands that apply are drawn as buttons when the box is empty; pressing one
   fills the box and sends nothing. `/archive` is offered only with a task selected and
   `/close` only with a selection.
@@ -78,13 +81,17 @@ written; the conversation on a task's full-width page.
   disabled. A second send while one is under way is refused.
 - [ ] A5. With the panel closed the bar still says who listens, that it is answering, and
   how many widgets wait.
-- [ ] A6. Escape in the bar closes the panel; `/` and Ctrl+K outside a box focus it.
+- [ ] A6. Escape in the bar closes the panel and leaves the focus in place; `/` outside a
+  box, and Ctrl+K anywhere, focus the box. Neither reaches past a modal.
+- [ ] A7. What is typed while a send is under way is kept when the send is done.
 
 ### B. The column
 
 - [ ] B1. The column docks no conversation and has no box.
 - [ ] B2. A subject with a listener of its own has a "Message" button that puts focus in
   the bar; open widgets of that conversation are listed with it.
+- [ ] B3. A task's full-width page selects the task, so the bar writes to its agent; the
+  conversation drawn there has no box, and a "Message" button leads to the bar.
 
 ### C. Record
 
@@ -93,3 +100,10 @@ written; the conversation on a task's full-width page.
 - [ ] C3. (human) The look and feel of it in a browser.
 
 ## Known limits
+
+- `bar.js` is checked by reading and by hand: no test runs it.
+- On a task's full-width page the "Message" button follows the listener only when the page
+  is next redrawn; `/close` there leaves it showing until then.
+- Escape does not close a pinned panel; the pin's own button does.
+- The panel is drawn, hidden, on every page, with the listener's whole conversation in it.
+- The bar's form is a `search` landmark though it also sends messages.

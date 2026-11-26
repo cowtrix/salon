@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
+using Salon.Mock;
 using Salon.UI.Layout;
 using Salon.UI.World;
 using SkinPlane = Salon.UI.Plane.Plane;
@@ -293,7 +294,7 @@ public class OneChatBarTests : BunitContext
     }
 
     [Fact]
-    public void The_stylesheet_shows_the_panel_while_open_focused_within_or_pinned_and_at_no_other_time()
+    public void The_stylesheet_shows_the_panel_only_while_open_or_pinned_and_never_by_focus_within()
     {
         var css = Sources.Wwwroot("salon.css");
 
@@ -304,7 +305,9 @@ public class OneChatBarTests : BunitContext
         var shown = Regex.Matches(css, @"(?m)^([^{}\n]*\.bar-panel[^{}\n]*)\{([^}]*display:\s*flex[^}]*)\}").Where(m => m.Groups[1].Value.Contains("data-open", StringComparison.Ordinal)).ToList();
         var rule = Assert.Single(shown);
         var selectors = rule.Groups[1].Value.Split(',').Select(s => s.Trim()).ToList();
-        Assert.Equal([".bar-wrap[data-open] .bar-panel", ".bar-wrap:focus-within .bar-panel", ".bar-wrap.pinned .bar-panel"], selectors);
+        Assert.Equal([".bar-wrap[data-open] .bar-panel", ".bar-wrap.pinned .bar-panel"], selectors);
+        Assert.DoesNotContain(".bar-wrap:focus-within .bar-panel", css);
+        Assert.DoesNotContain(css.Split((char)10), l => l.Contains(":focus-within", StringComparison.Ordinal) && l.Contains(".bar-panel", StringComparison.Ordinal));
         Assert.DoesNotContain("hover", css[css.IndexOf(".bar-wrap[data-open]", StringComparison.Ordinal)..].Split('\n')[0]);
     }
 
@@ -436,13 +439,63 @@ public class OneChatBarTests : BunitContext
 
         _commands.Pending.SetResult(new CommandOutcome(true, ""));
 
-        cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
+        cut.WaitForAssertion(() => Assert.Equal("hello again", Box(cut)));
         Assert.Single(_commands.Sent);
         _commands.Pending = null;
-        Type(cut, "next");
         Submit(cut);
         cut.WaitForAssertion(() => Assert.Equal(2, _commands.Sent.Count));
-        Assert.Equal(("r/@desk", "next"), _commands.Sent[1]);
+        Assert.Equal(("r/@desk", "hello again"), _commands.Sent[1]);
+        cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
+    }
+
+    [Fact]
+    public void Text_typed_while_a_send_is_under_way_survives_it_and_an_unchanged_box_is_cleared()
+    {
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        var cut = Open();
+        Type(cut, "first");
+        Submit(cut);
+        Type(cut, "newer");
+        _commands.Pending.SetResult(new CommandOutcome(true, ""));
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "first")], _commands.Sent));
+        Assert.Equal("newer", Box(cut));
+        Assert.Empty(cut.FindAll(".bar-chips"));
+
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        Type(cut, "second");
+        Submit(cut);
+        _commands.Pending.SetResult(new CommandOutcome(true, ""));
+
+        cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
+        Assert.NotEmpty(cut.FindAll(".bar-chips"));
+    }
+
+    [Fact]
+    public void Choosing_from_the_typed_command_list_puts_the_focus_in_the_box()
+    {
+        var cut = Open();
+        Type(cut, "/");
+
+        cut.FindAll("ul.commands-offered li button").First(b => b.TextContent.Contains("/view")).Click();
+
+        Assert.Equal("/view ", Box(cut));
+        cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
+    }
+
+    [Fact]
+    public void The_panel_is_a_region_the_box_controls_and_the_two_lists_of_commands_are_told_apart()
+    {
+        var cut = Open();
+
+        var panel = cut.Find("div.bar-wrap > div.bar-panel");
+        Assert.Equal("bar-panel", panel.Id);
+        Assert.Equal("region", panel.GetAttribute("role"));
+        Assert.Equal("bar-panel", cut.Find("textarea.bar-input").GetAttribute("aria-controls"));
+        Assert.Equal("Commands that apply", cut.Find(".bar-chips").GetAttribute("aria-label"));
+
+        Type(cut, "/");
+        Assert.Equal("Commands", cut.Find("ul.commands-offered").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -868,6 +921,99 @@ public class OneChatColumnTests : PlaneContext
 
         Assert.Equal(before, Script.Direct.Count(c => c.Name == "Blazor._internal.domWrapper.focus"));
         Assert.NotNull(bar);
+    }
+}
+
+/// <summary>The full-width task page: the bar's listener is the task's agent.</summary>
+public class OneChatTaskPageTests : PlaneContext
+{
+    private WorldNode TaskNode => World.World.Nodes.First(n => n.Kind == NodeKind.Task);
+
+    private WorldNode Plan => World.World.Nodes.First(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo);
+
+    public OneChatTaskPageTests() => Open("swarm", show: false);
+
+    private IRenderedComponent<Salon.UI.Pages.TaskPage> Page() =>
+        Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, TaskNode.Repository!).Add(x => x.TaskId, TaskNode.TaskId!));
+
+    [Fact]
+    public void Rendering_the_page_selects_the_task_and_makes_its_agent_the_listener()
+    {
+        WithCommands();
+        Page();
+
+        Assert.Equal(TaskNode.Id, Session.Selected);
+        Assert.Equal(Plan.Id, Session.Listener!.Id);
+    }
+
+    [Fact]
+    public void A_task_that_is_not_in_the_world_selects_nothing_and_does_not_throw()
+    {
+        WithCommands();
+        Session.Show(World.World);
+        Session.Select(Plan.Id);
+
+        var thrown = Record.Exception(() => Render<Salon.UI.Pages.TaskPage>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "no-such-task")));
+
+        Assert.Null(thrown);
+        Assert.Null(Session.Selected);
+    }
+
+    [Fact]
+    public void The_conversation_has_no_box_of_its_own_and_a_message_button_asks_the_session_to_talk()
+    {
+        WithCommands();
+        var page = Page();
+        var asked = 0;
+        Session.TalkAsked += () => asked++;
+
+        Assert.Empty(page.FindAll("section.conversation > form.say"));
+        var button = page.Find("button.message");
+        Assert.Equal($"Message {Plan.Label}", button.TextContent);
+        button.Click();
+
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public void Without_commands_there_is_no_message_button_but_the_conversation_is_read()
+    {
+        var page = Page();
+
+        Assert.Empty(page.FindAll("button.message"));
+        Assert.NotEmpty(page.FindAll("section.conversation ol.said li"));
+    }
+
+    [Fact]
+    public async Task The_message_button_is_gone_when_the_listener_is_someone_else()
+    {
+        WithCommands();
+        var page = Page();
+        Assert.NotEmpty(page.FindAll("button.message"));
+
+        Session.Select(WorldView.DeskNodeId(TaskNode.Repository!));
+        await World.SendAsync(Plan.Id, "change");
+
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("button.message")));
+    }
+
+    [Fact]
+    public void The_bar_and_the_page_show_the_same_conversation_and_a_message_from_the_bar_goes_to_the_agent()
+    {
+        var commands = new FakeCommands();
+        WithCommands(commands);
+        var page = Page();
+        var bar = Render<CommandBar>();
+
+        Assert.Equal(
+            page.FindAll("section.conversation ol.said li").Select(li => li.TextContent),
+            bar.FindAll(".bar-panel ol.said li").Select(li => li.TextContent));
+        Assert.NotEmpty(bar.FindAll(".bar-panel ol.said li"));
+
+        bar.Find("textarea.bar-input").Input("hello agent");
+        bar.Find("form.bar").Submit();
+
+        bar.WaitForAssertion(() => Assert.Equal([(Plan.Id, "hello agent")], commands.Sent));
     }
 }
 

@@ -1,13 +1,19 @@
 @namespace Salon.UI.World
 @inject IWorldFeed World
 @inject IServiceProvider Services
+@inject WorldSession Session
 
-@* A task at full width: its detail, and beneath it the conversation with its own agent, which the column docks instead. *@
+@* A task at full width: its detail, and beneath it the conversation with its own agent, written to from the bar. *@
 <TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" />
 @if (World.World.Children(WorldView.TaskNodeId(Task.Repository, Task.TaskId)).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
 {
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
     <h3>With @speaker.Label</h3>
-    <ConversationView Id="@speaker.Id" Node="speaker" Commands="@(Services.GetService(typeof(ITaskCommands)) as ITaskCommands)" />
+    <ConversationView Id="@speaker.Id" Node="speaker" Commands="commands" Writes="false" />
+    @if (commands is not null && Session.Listener?.Id == speaker.Id)
+    {
+        <p><button type="button" class="message" @onclick="Session.Talk">Message @speaker.Label</button></p>
+    }
 }
 
 @code {

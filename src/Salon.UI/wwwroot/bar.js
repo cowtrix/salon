@@ -9,20 +9,21 @@ export function start(wrap) {
     }
 
     const box = () => wrap.querySelector('textarea.bar-input');
-    const close = () => {
-        wrap.removeAttribute('data-open');
-        if (wrap.contains(document.activeElement)) {
-            document.activeElement.blur();
-        }
+    const set = (open) => {
+        wrap.toggleAttribute('data-open', open);
+        box()?.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
 
-    wrap.addEventListener('focusin', () => wrap.setAttribute('data-open', ''));
+    // Closing leaves the focus where it is: typing or a press in the bar opens the panel again.
+    wrap.addEventListener('focusin', () => set(true));
+    wrap.addEventListener('input', () => set(true));
+    wrap.addEventListener('pointerdown', () => set(true));
 
     wrap.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
-            close();
-        } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target === box()) {
+            set(false);
+        } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target === box()) {
             e.preventDefault();
             if (e.target.value.trim().length > 0) {
                 e.target.form?.requestSubmit();
@@ -32,14 +33,15 @@ export function start(wrap) {
 
     wrap.addEventListener('click', (e) => {
         if (e.target instanceof Element && e.target.closest('[data-bar-close]')) {
-            close();
+            box()?.focus();
+            set(false);
         }
     });
 
     // Focus lost to nothing, as when a control inside is disabled, leaves the panel open: only going elsewhere closes it.
     const outside = (e) => {
         if (e.target instanceof Node && !wrap.contains(e.target)) {
-            wrap.removeAttribute('data-open');
+            set(false);
         }
     };
 
@@ -49,7 +51,7 @@ export function start(wrap) {
         const stroke = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !writing;
         const chord = (e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
         const input = box();
-        if (!input || !(stroke || chord)) {
+        if (!input || e.defaultPrevented || !(stroke || chord) || document.querySelector('[aria-modal="true"]')) {
             return;
         }
 

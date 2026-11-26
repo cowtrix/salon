@@ -24,6 +24,12 @@ else
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
+    [Inject]
+    private IWorldFeed Worlds { get; set; } = default!;
+
+    [Inject]
+    private WorldSession Session { get; set; } = default!;
+
     [Parameter]
     public string Repository { get; set; } = "";
 
@@ -44,5 +50,12 @@ else
         {
             Navigation.NotFound();
         }
+    }
+
+    /// <summary>The task is what is selected here, so that the bar writes to its agent.</summary>
+    protected override void OnParametersSet()
+    {
+        Session.Show(Worlds.World);
+        Session.Select(WorldView.TaskNodeId(Repository, TaskId));
     }
 }

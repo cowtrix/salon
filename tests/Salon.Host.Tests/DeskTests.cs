@@ -1293,7 +1293,7 @@ public sealed class DeskPageTests : IDisposable
         var html = await http.GetStringAsync($"/list?at={Uri.EscapeDataString(WorldView.DeskNodeId(key))}");
 
         Assert.Contains("This one is not available yet.", html);
-        Assert.DoesNotContain("aria-label=\"Message to Desk\"", html);
+        Assert.DoesNotContain("aria-label=\"A message to Desk", html);
     }
 
     private sealed class NoCommands : ITaskCommands

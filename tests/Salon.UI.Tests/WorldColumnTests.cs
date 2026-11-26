@@ -596,7 +596,7 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_full_width_page_shows_the_conversation_with_the_tasks_agent_and_a_box_when_there_are_commands()
+    public async Task The_full_width_page_shows_the_conversation_with_the_tasks_agent_and_writes_to_it_from_the_bar_when_there_are_commands()
     {
         Open("swarm");
         WithCommands();
@@ -607,8 +607,12 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal($"With {plan.Label}", page.FindAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
         Assert.Equal(World.Conversation(plan.Id)!.Messages.Count, page.FindAll("section.conversation ol.said li").Count);
-        Assert.NotNull(page.Find("section.conversation form.say textarea"));
-        await Task.CompletedTask;
+        Assert.Empty(page.FindAll("section.conversation > form.say"));
+        var bar = Render<Salon.UI.Layout.CommandBar>();
+        Assert.Equal(plan.Id, Session.Listener!.Id);
+        bar.Find("textarea.bar-input").Input("from the bar");
+        bar.Find("form.bar").Submit();
+        await bar.WaitForAssertionAsync(() => Assert.Contains(World.Conversation(plan.Id)!.Messages, m => m.Mine && m.Text == "from the bar"));
     }
 
     [Fact]
