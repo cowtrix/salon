@@ -559,7 +559,7 @@ public class PlaneNavigationTests : PlaneContext
         Assert.NotEmpty(marks);
         Assert.All(marks, pair =>
         {
-            var name = WorldSession.SpokenName(mock.World.Find(pair.Key)!);
+            var name = WorldSession.SpokenName(mock.World.Find(pair.Key)!, mock.World);
             Assert.Equal(name, pair.Value.GetAttribute("aria-label"));
             Assert.Equal(name, pair.Value.QuerySelector("title")!.TextContent);
         });

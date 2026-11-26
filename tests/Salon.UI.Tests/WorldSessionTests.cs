@@ -464,6 +464,43 @@ public class WorldSessionTests
         Assert.Equal(expected, WorldSession.SpokenName(node));
     }
 
+    private static WorldView DeskWorld(bool withRepository, NodeState state = NodeState.Waiting, bool waits = false, bool stalled = false, string? problem = null)
+    {
+        var desk = new WorldNode { Id = "salon/@desk", Kind = NodeKind.Desk, Label = "Desk", State = state, Repository = "salon", Parent = "salon", WaitsOnHuman = waits, Stalled = stalled, Problem = problem };
+        var nodes = new List<WorldNode> { desk };
+        if (withRepository)
+        {
+            nodes.Add(new WorldNode { Id = "salon", Kind = NodeKind.Repository, Label = "The Salon", State = NodeState.Waiting, Repository = "salon" });
+        }
+
+        return new WorldView(nodes, []);
+    }
+
+    [Fact]
+    public void A_desk_is_spoken_as_the_desk_of_its_repository()
+    {
+        var world = DeskWorld(true);
+        Assert.Equal("Desk of The Salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
+    }
+
+    [Fact]
+    public void A_desk_awaiting_the_human_and_one_stalled_or_troubled_keep_their_suffixes()
+    {
+        var awaiting = DeskWorld(true, NodeState.AwaitingHuman);
+        Assert.Equal("Desk of The Salon, waiting on you", WorldSession.SpokenName(awaiting.Find("salon/@desk")!, awaiting));
+
+        var waits = DeskWorld(true, waits: true, stalled: true, problem: "x");
+        Assert.Equal("Desk of The Salon, waiting, waiting on you, stalled, has a problem", WorldSession.SpokenName(waits.Find("salon/@desk")!, waits));
+    }
+
+    [Fact]
+    public void A_desk_whose_repository_is_not_known_is_spoken_with_the_repository_key()
+    {
+        var world = DeskWorld(false);
+        Assert.Equal("Desk of salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
+        Assert.Equal("Desk of salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!));
+    }
+
     [Fact]
     public void Every_kind_and_state_has_a_spoken_word_of_its_own()
     {

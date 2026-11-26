@@ -268,9 +268,17 @@ public sealed class WorldSession
     public WorldNode? Parent(string id) => World.Find(id)?.Parent is { } parent ? World.Find(parent) : null;
 
     /// <summary>A node's kind, label and state as they are to be read aloud.</summary>
-    public static string SpokenName(WorldNode node)
+    public static string SpokenName(WorldNode node) => SpokenName(node, null);
+
+    /// <summary>
+    /// As <see cref="SpokenName(WorldNode)"/>, but a Desk is read as "Desk of" the repository's label in the world,
+    /// or its key when the world does not know the repository.
+    /// </summary>
+    public static string SpokenName(WorldNode node, WorldView? world)
     {
-        var name = $"{KindName(node.Kind)} {node.Label}".TrimEnd();
+        var name = node.Kind == NodeKind.Desk
+            ? $"{KindName(node.Kind)} of {DeskRepositoryName(node, world)}".TrimEnd()
+            : $"{KindName(node.Kind)} {node.Label}".TrimEnd();
         if (node.Kind == NodeKind.Repository)
         {
             return node.State == NodeState.Failed ? $"{name}, folder missing" : name;
@@ -289,6 +297,15 @@ public sealed class WorldSession
 
         return node.Problem is null ? name : $"{name}, has a problem";
     }
+
+    private static string DeskRepositoryName(WorldNode desk, WorldView? world)
+    {
+        var key = desk.Repository ?? "";
+        return world?.Find(key) is { Kind: NodeKind.Repository } found && found.Label.Length > 0 ? found.Label : key;
+    }
+
+    /// <summary>A node as it is to be read aloud, in this session's world.</summary>
+    public string SpokenNameOf(WorldNode node) => SpokenName(node, World);
 
     /// <summary>A link as it is to be read aloud: its two ends by label, what joins them and its state.</summary>
     public string SpokenName(WorldLink link)
