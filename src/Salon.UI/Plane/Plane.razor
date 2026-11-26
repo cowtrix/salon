@@ -7,7 +7,7 @@
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
      aria-activedescendant="@Standing()"
-     @onkeydown="OnKey" @onclick="() => Session.Clear()">
+     @onkeydown="OnKey">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
             <marker id="plane-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
@@ -24,8 +24,8 @@
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? WorldSession.SpokenName(named) : region.Repository)">
-                        <rect class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" x="@PlaneIcons.N(region.Box.X)" y="@PlaneIcons.N(region.Box.Y)" width="@PlaneIcons.N(region.Box.Width)" height="@PlaneIcons.N(region.Box.Height)" rx="100" />
-                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.X + 70)" Y="@PlaneIcons.N(region.Box.Y + 120)" Text="@region.Repository" />
+                        <circle class="region-box @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
+                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@region.Repository" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
                             <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
@@ -49,11 +49,14 @@
                     }
                 }
 
+                var between = new Dictionary<(string, string), int>();
                 @foreach (var link in world.Links)
                 {
                     if (shown.Contains(link.From) && shown.Contains(link.To) && layout.Find(link.From) is { } from && layout.Find(link.To) is { } to)
                     {
-                        var curve = Curve(from, to);
+                        var nth = between.GetValueOrDefault((link.From, link.To));
+                        between[(link.From, link.To)] = nth + 1;
+                        var curve = Curve(from, to, nth);
                         <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                               d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                               @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
@@ -69,6 +72,7 @@
             }
         </g>
     </svg>
+    <PlaneKey />
 </div>
 
 @code {
@@ -79,6 +83,7 @@
     private WorldView? _laidOut;
     private string _opened = "";
     private Box _view;
+    private double _zoom;
     private string? _focus;
     private string? _selected;
     private bool _live;
@@ -176,10 +181,45 @@
         }
 
         _view = new Box(x, y, width, height);
+        var zoomedOut = zoom < _zoom - 0.0001;
+        _zoom = zoom;
+        if (zoomedOut)
+        {
+            StepOut();
+        }
+
         if (_layout.RegionAt(_view.CentreX, _view.CentreY) is { } region)
         {
             Session.LookAt(region.Repository);
         }
+    }
+
+    /// <summary>How many times over the selected thing must fit the view before zooming out lets go of it.</summary>
+    internal const double StepOutAt = 2;
+
+    /// <summary>
+    /// Zooming out lets go of what is selected: the selection steps out to the nearest thing holding it that
+    /// does not also fit the view <see cref="StepOutAt"/> times over, and to nothing from a repository. The
+    /// view stays where the person put it.
+    /// </summary>
+    private void StepOut()
+    {
+        var selected = Session.SelectedLink is { } link ? link.From : Session.Selected;
+        var id = selected;
+        while (id is not null && Around(id) is { } box && Small(box))
+        {
+            id = World.Find(id)?.Parent;
+        }
+
+        if (id != selected)
+        {
+            (_selected, _focus) = (id, id ?? Session.Focus);
+            Session.Select(id);
+        }
+
+        // A thing the view was already zoomed in on as far as it goes is not small for that.
+        bool Small(Box box) =>
+            Math.Min(Math.Min(_view.Width / box.Width, _view.Height / box.Height), MaxZoom / _zoom) >= StepOutAt;
     }
 
     public async ValueTask DisposeAsync()
@@ -241,17 +281,27 @@
         return $"M{PlaneIcons.N(from.X + (ux * from.R))} {PlaneIcons.N(from.Y + (uy * from.R))} L{PlaneIcons.N(to.X - (ux * to.R))} {PlaneIcons.N(to.Y - (uy * to.R))}";
     }
 
-    /// <summary>A line from the edge of one mark to the edge of the other, bent a little so that a link back does not lie on a link there.</summary>
-    private static string Curve(Mark from, Mark to)
+    /// <summary>
+    /// A bent line between two marks, leaving and arriving on the side it bends to. A link back bends the other
+    /// way from a link there, and the <paramref name="nth"/> link the same way between the same two bends
+    /// further, so no two lie on one another.
+    /// </summary>
+    internal static string Curve(Mark from, Mark to, int nth = 0)
     {
         var (dx, dy) = (to.X - from.X, to.Y - from.Y);
         var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
-        var (ux, uy) = (dx / length, dy / length);
-        var (x1, y1) = (from.X + (ux * from.R), from.Y + (uy * from.R));
-        var (x2, y2) = (to.X - (ux * (to.R + 3)), to.Y - (uy * (to.R + 3)));
-        var bend = length * 0.18;
-        var (mx, my) = (((x1 + x2) / 2) - (uy * bend), ((y1 + y2) / 2) + (ux * bend));
+        var bend = length * (0.22 + (0.3 * nth));
+        var (mx, my) = (((from.X + to.X) / 2) - (dy / length * bend), ((from.Y + to.Y) / 2) + (dx / length * bend));
+        var (x1, y1) = Toward(from, from.R);
+        var (x2, y2) = Toward(to, to.R + 3);
         return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} Q{PlaneIcons.N(mx)} {PlaneIcons.N(my)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
+
+        (double X, double Y) Toward(Mark mark, double by)
+        {
+            var (tx, ty) = (mx - mark.X, my - mark.Y);
+            var far = Math.Max(1, Math.Sqrt((tx * tx) + (ty * ty)));
+            return (mark.X + (tx / far * by), mark.Y + (ty / far * by));
+        }
     }
 
     private void OnKey(KeyboardEventArgs e) => Session.Press(e.Key);

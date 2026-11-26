@@ -334,15 +334,18 @@ public class LayoutTests : BunitContext
     public LayoutTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton(new WorldSession());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [Fact]
-    public async Task Every_page_has_the_name_of_the_program_the_sidebar_and_its_own_content()
+    public async Task Every_page_has_the_name_of_the_program_the_bar_the_sidebar_and_its_own_content()
     {
         var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "the page"))));
 
         Assert.Equal(("salon", ""), (layout.Find("header a.brand").TextContent, layout.Find("header a.brand").GetAttribute("href")));
+        Assert.Single(layout.FindAll("header > form.bar input.bar-input"));
+        Assert.Empty(layout.FindAll(".frame form.bar"));
         Assert.Equal(["r/demo"], layout.FindAll(".frame > aside.side .side-list a").Select(a => a.GetAttribute("href")));
         Assert.Equal("the page", layout.Find(".frame > main").TextContent.Trim());
         Assert.Empty(layout.FindAll(".banner"));

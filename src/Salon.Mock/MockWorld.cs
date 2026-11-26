@@ -27,13 +27,14 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     private readonly Dictionary<string, string> _doing = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Repository, string TaskId)> _archived = [];
     private readonly Dictionary<string, List<ConversationItem>> _said = [];
     private readonly List<Timed> _timeline = [];
     private readonly SortedSet<string> _folders = new(StringComparer.Ordinal) { "/", "/home", Home, Projects, $"{Home}/documents", $"{Home}/documents/notes", $"{Projects}/orchard", $"{Projects}/scratch" };
     private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
     private DateTimeOffset? _origin;
     private TimeSpan _elapsed;
-    private volatile Shown _shown = new([], [], WorldView.Empty);
+    private volatile Shown _shown = new([], [], [], WorldView.Empty);
 
     internal MockWorld(string scene, string about, bool proposal)
     {
@@ -56,6 +57,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     public string? Problem => null;
 
     public IReadOnlyList<TaskView> Tasks => _shown.Tasks;
+
+    public IReadOnlyList<TaskView> Archived => _shown.Archived;
 
     public WorldView World => _shown.World;
 
@@ -110,7 +113,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
         }
     }
 
-    public TaskView? Find(string repository, string taskId) => Tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
+    public TaskView? Find(string repository, string taskId) =>
+        Tasks.Concat(Archived).FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
 
     public Task<string?> ChangeAsync(string repository, string taskId)
     {
@@ -281,6 +285,22 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
                 Settle(nodeId, itemId);
             }
         });
+        return new CommandOutcome(true, "");
+    });
+
+    public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive) => Do(() =>
+    {
+        if (Find(repository, taskId) is not { } task)
+        {
+            return new CommandOutcome(false, $"There is no task '{taskId}' in a repository '{repository}'.");
+        }
+
+        if (archive && !ITaskCommands.MayArchive(task))
+        {
+            return new CommandOutcome(false, "A task that is running cannot be archived.");
+        }
+
+        _ = archive ? _archived.Add((repository, taskId)) : _archived.Remove((repository, taskId));
         return new CommandOutcome(true, "");
     });
 
@@ -493,7 +513,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
     {
         var codes = _tasks.ToDictionary(t => WorldView.TaskNodeId(t.Repository, t.TaskId), t => t.Shortcode);
         var listed = _repositories.Select(r => r.Key).ToHashSet();
-        TaskView[] tasks = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
+        TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
+        TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
         var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks);
         WorldNode[] nodes =
         [
@@ -510,7 +531,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
             nodes = [.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? n with { WaitsOnHuman = true } : n)];
         }
 
-        _shown = new Shown([.. _repositories], tasks, new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
     }
 
     private Task<CommandOutcome> Do(Func<CommandOutcome> command)
@@ -546,7 +567,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
 
     private static string Name(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
 
-    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, WorldView World);
+    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, WorldView World);
 
     private sealed class Timed
     {

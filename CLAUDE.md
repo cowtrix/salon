@@ -70,6 +70,13 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   outside `Plane/` may know where anything is drawn; a test scans for it.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
+- **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
+  nearest thing to the selection that may be talked to) or, beginning with `/`, a command.
+  What a line means is `Bar.cs`; a new command is an entry there and a case in
+  `Layout/CommandBar.razor`.
+- **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
+  skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
+  in its data folder (`ArchivedTasks`); nothing in a repository is written.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`, `sixty-finished`,

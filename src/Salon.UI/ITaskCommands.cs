@@ -32,4 +32,14 @@ public interface ITaskCommands
     /// that may not be talked to, an item that is not an open widget, an option it does not have, or neither an option nor text.
     /// </summary>
     Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text);
+
+    /// <summary>
+    /// Archives a task, or brings it back. Done once the task feed shows it so. Refused for a task that is
+    /// running, and by a host that keeps no archive.
+    /// </summary>
+    Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive) =>
+        Task.FromResult(new CommandOutcome(false, "This server keeps no archive."));
+
+    /// <summary>A task may be archived unless it is running with something driving it.</summary>
+    static bool MayArchive(Salon.Core.TaskView task) => task.Finished || task.Outcome != Salon.Core.TaskOutcome.Running || task.DrivenBy is null;
 }

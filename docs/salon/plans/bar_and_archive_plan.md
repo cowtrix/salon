@@ -1,0 +1,153 @@
+# A bar for everything, a clearer plane, and archived tasks
+
+Status: written 2026-11-26. Not read cold. Nothing built.
+
+## Goal
+
+The human, 2026-11-26, after using the plane of `plane_second_pass_plan.md`:
+
+> UI, Generally:
+> - A universal search/command/chat input bar at the top of the screen. Similar to claude
+>   code, commands can be dispatched by starting a message with `/`. Messages that don't
+>   start as that should be consider an input to the "closest" agent to the active selection
+>   (also shown explicitly)
+>
+> Canvas:
+> - Increase max zoom out distance
+> - Repository container should be circular
+> - Unclear what individual icons represent. We can see 2 purple triangles and a smaller red
+>   cross - why is the red cross smaller?
+> - Zoom in detailed view: Not bad ion terms of placement, but state arrows are overlapping.
+>   Let's offset arc start by index perhaps?
+> - Clicking on the canvas shouldn't deselect the current node - that should be done by
+>   zooming out, or by a "Close" control in the right panel (can just be an X)
+>
+> Task inspector panel (on right):
+> - At top, show breadcrumbs as we select down hierarchy
+>
+> Tasks, generally:
+> - Allow archiving, which removes from view unless explicitly searched for
+
+## Design
+
+### The bar
+
+- One input in the page's header, on every page. Text that starts with `/` is a command;
+  anything else is a message to the **listener**: the nearest thing to the selection that
+  may be talked to. That is the selected thing itself; for a task its own agent; otherwise
+  the nearest thing it sits inside that may be talked to, and last the repository's Desk.
+  The bar names the listener beside the input before anything is sent, and says so when
+  there is none.
+- Typing `/` lists the commands, narrowed as more is typed:
+  `/find <words>` lists what matches, archived tasks among them, and goes to the one picked;
+  `/archive` archives the task the selection is in; `/unarchive <words>` lists archived
+  tasks that match and brings back the one picked; `/view <name>` changes skin; `/close`
+  selects nothing; `/help` lists the commands.
+- What a line of text means is worked out by code that touches no page (`Bar`), and who
+  listens by the session (`WorldSession.Listener`), so both are the same under every skin.
+
+### The plane
+
+- The view may zoom out until the whole picture is a third of the window.
+- A repository's region is drawn as a circle that holds everything of the repository.
+- A key in a corner of the plane names every sign and every kind of mark, and says that a
+  small mark at the bottom of a region is a finished task. That is why the red cross was
+  smaller: it was a finished task that had failed.
+- Links between the same two marks no longer lie on one another: each one of a pair bends
+  further than the last, and leaves and arrives at its own point on the mark's edge.
+- A press on the empty plane no longer clears the selection. The selection is cleared by
+  the column's Close, by Escape, or by zooming out: when the person zooms out until the
+  selected thing would fit the view twice over, the selection steps out to what holds it
+  that is not also that small, and to nothing from a repository. The view is not moved.
+
+### The column
+
+- At its top, the way down to what is selected: repository, task, agent, attempt, each a
+  button that selects it. Beside it a Close, shown while something is selected.
+
+### Archived tasks
+
+- A task that is not running may be archived, and brought back. An archived task is in no
+  list, no count and no skin; it is found by `/find` and by its own address, where it says
+  that it is archived.
+- Which tasks are archived is this machine's fact about its view, not the repository's: it
+  is kept in `archived.json` in salon's data folder, by repository folder and task id.
+  Nothing in a repository is written.
+- The task feed gives archived tasks apart from the rest, so everything that reads the rest
+  leaves them out without knowing of them.
+
+## Steps
+
+### A. The plane
+
+- [ ] A1. The furthest zoom out shows the whole picture at a third of the window.
+- [ ] A2. Each region is drawn as a circle, and every mark of the repository lies inside it.
+- [ ] A3. The plane carries a key naming each state's sign and each kind's mark, and saying
+  what a small task mark is.
+- [ ] A4. Two links between the same two marks have different paths, starting and ending at
+  different points.
+- [ ] A5. A press on the plane that is on no mark leaves the selection as it was.
+- [ ] A6. When the view comes to rest zoomed out, with the selected thing fitting it at
+  least twice over, the selection steps out as the design says, and the script is not
+  asked to move the view.
+
+### B. The column
+
+- [ ] B1. The column shows the way down to the selection, each step selecting it.
+- [ ] B2. A Close control clears the selection, and is not there with nothing selected.
+
+### C. The bar
+
+- [ ] C1. `Bar.Parse` tells a command from a message; `Bar.Matching` lists commands for
+  what is typed; `Bar.Find` matches nodes and archived tasks by every word.
+- [ ] C2. `WorldSession.Listener` is the nearest thing that may be talked to, as designed.
+- [ ] C3. The bar is in the header of every page, names the listener, and sends a message
+  to it; with no listener nothing is sent and it says so.
+- [ ] C4. Each command does what the design says, and an unknown one is refused by name.
+- [ ] C5. A found thing that is picked is gone to; an archived one opens its own page.
+
+### D. Archived tasks
+
+- [ ] D1. `ArchivedTasks` keeps the list in the data folder, safely against another
+  process changing it, and writes nothing elsewhere.
+- [ ] D2. The task feed gives archived tasks apart; the world, the lists and the counts
+  hold none of them; `Find` still finds one.
+- [ ] D3. Archiving a running task is refused; archiving and bringing back are commands of
+  the page, and the page that asked sees the change at once.
+- [ ] D4. A task's detail offers Archive; an archived task's page says so and offers to
+  bring it back.
+- [ ] D5. The mock world archives and brings back in the same way.
+
+### E. Close
+
+- [ ] E1. `design.md` and `CLAUDE.md` say what changed.
+- [ ] E2. A task summary with Friction.
+- [ ] E3. (human) The bar, the key, the arrows and stepping out by zoom read right in a
+  browser.
+
+## Decisions by the author
+
+Open to being overruled:
+
+- Plain text is always a message; searching is the `/find` command. The bar does not guess.
+- Zooming out steps the selection out when the selected thing would fit the view twice
+  over. Escape still clears, for the keyboard.
+- Archived tasks are kept per machine in the data folder, not in the repository and not in
+  the task's log.
+- A running task cannot be archived; one that waits on the human, or is stalled, can.
+- The key is closed until asked for: open, it covered a third of a narrow plane.
+- No `salon` terminal command for archiving yet.
+
+## Known limits
+
+- The bar has no key that brings focus to it, and its lists are reached by Tab, not by the
+  arrow keys.
+- The selection outlives a change of page, so on a page that is no skin the listener is
+  whoever was nearest the last selection. The bar names it all the same.
+- `/archive` acts on the selection, not on a task whose own page is open; that page has its
+  own control.
+- Archived tasks are kept by the folder of their repository. A repository that is moved
+  loses which of its tasks were archived.
+- Zooming out from a part of a task steps past the task to the repository, since a task
+  and its parts are fitted by the same rectangle.
+- The script is still checked only as text.

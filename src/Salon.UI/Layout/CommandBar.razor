@@ -1,0 +1,227 @@
+@implements IDisposable
+@inject ITaskFeed Tasks
+@inject WorldSession Session
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+@* One input for the whole page: a line that begins with a stroke is a command, any other a message to the listener. *@
+@{
+    var line = Bar.Parse(_text);
+    var listener = Session.Listener;
+    var found = Found(line);
+    var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
+}
+
+<form class="bar" role="search" @onsubmit="SubmitAsync">
+    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" title="Where what you type goes">
+        @if (line.IsCommand)
+        {
+            <text>Command</text>
+        }
+        else if (listener is null)
+        {
+            <text>No one to talk to here</text>
+        }
+        else
+        {
+            <text>To <b>@listener.Label</b>@(listener.Repository is { } repository && listener.Label != repository ? $" in {repository}" : "")</text>
+        }
+    </span>
+    <input type="text" class="bar-input" aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
+           placeholder="@(listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
+           disabled="@_busy" @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" />
+
+    @if (offered.Count > 0)
+    {
+        <ul class="bar-list commands-offered" aria-label="Commands">
+            @foreach (var command in offered)
+            {
+                <li @key="command.Name"><button type="button" @onclick="() => Take(command)"><code>@command.Usage</code> <span class="muted">@command.About</span></button></li>
+            }
+        </ul>
+    }
+    else if (found.Count > 0)
+    {
+        <ul class="bar-list found" aria-label="Found">
+            @foreach (var one in found)
+            {
+                <li @key="@((one.NodeId, one.Repository, one.TaskId))">
+                    <button type="button" @onclick="() => PickAsync(line, one)"><span class="kind">@one.Kind</span> @one.Label <span class="muted">@one.Where</span></button>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (_said is not null)
+    {
+        <p class="bar-said @(_failed ? "failed" : "")" role="status">@_said</p>
+    }
+</form>
+
+@code {
+    private string _text = "";
+    private string? _said;
+    private bool _failed;
+    private bool _busy;
+    private bool _disposed;
+
+    private ITaskCommands? Commands => Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+
+    private WorldView World => (Services.GetService(typeof(IWorldFeed)) as IWorldFeed)?.World ?? Session.World;
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnChanged;
+        Tasks.Changed += OnChanged;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Session.Changed -= OnChanged;
+        Tasks.Changed -= OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
+
+    /// <summary>What a command that looks for something has found so far.</summary>
+    private IReadOnlyList<Found> Found(BarLine line) => line.Command?.Name switch
+    {
+        Bar.Names.Find => Bar.Find(World, Tasks.Archived, line.Argument),
+        Bar.Names.Unarchive => [.. Bar.Archived(Tasks.Archived, line.Argument).Take(12)],
+        _ => [],
+    };
+
+    private void Take(BarCommand command)
+    {
+        _text = $"/{command.Name} ";
+        _said = null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        var line = Bar.Parse(_text);
+        if (_busy || (line is { IsCommand: false, Argument.Length: 0 }))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var outcome = line.IsCommand ? await RunAsync(line) : await SayAsync(line.Argument);
+            (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
+            if (outcome.Done)
+            {
+                _text = "";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task<CommandOutcome> SayAsync(string text)
+    {
+        if (Session.Listener is not { } listener)
+        {
+            return new CommandOutcome(false, "There is no one to talk to here. Select an agent or a Desk first, or begin with / for a command.");
+        }
+
+        if (Commands is not { } commands)
+        {
+            return new CommandOutcome(false, "This server only shows; it sends nothing.");
+        }
+
+        var outcome = await commands.SendAsync(listener.Id, text);
+        return outcome.Done ? outcome with { Message = $"Sent to {listener.Label}." } : outcome;
+    }
+
+    private async Task<CommandOutcome> RunAsync(BarLine line)
+    {
+        switch (line.Command?.Name)
+        {
+            case Bar.Names.Help:
+                return new CommandOutcome(false, "");
+            case Bar.Names.Close:
+                Session.Clear();
+                return new CommandOutcome(true, "");
+            case Bar.Names.View:
+                if (Skins.All.FirstOrDefault(s => string.Equals(s.Name, line.Argument, StringComparison.OrdinalIgnoreCase) || string.Equals(s.Label, line.Argument, StringComparison.OrdinalIgnoreCase)) is not { } skin)
+                {
+                    return new CommandOutcome(false, $"There is no view '{line.Argument}'. There are: {string.Join(", ", Skins.All.Select(s => s.Label.ToLowerInvariant()))}.");
+                }
+
+                Navigation.NavigateTo(Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}" : skin.Address);
+                return new CommandOutcome(true, "");
+            case Bar.Names.Archive:
+                return await ArchiveSelectedAsync();
+            case Bar.Names.Find or Bar.Names.Unarchive:
+                return Found(line) is [var first, ..]
+                    ? await PickAsync(line, first)
+                    : new CommandOutcome(false, line.Argument.Length == 0 ? "Say what to look for." : $"Nothing matches '{line.Argument}'.");
+            default:
+                return new CommandOutcome(false, $"There is no command /{line.Name}. /help lists them.");
+        }
+    }
+
+    private async Task<CommandOutcome> ArchiveSelectedAsync()
+    {
+        var node = Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode;
+        if (node is not { Repository: { } repository, TaskId: { } taskId } || Tasks.Find(repository, taskId) is not { } task)
+        {
+            return new CommandOutcome(false, "Select a task, or something in one, to archive it.");
+        }
+
+        if (Commands is not { } commands)
+        {
+            return new CommandOutcome(false, "This server only shows; it archives nothing.");
+        }
+
+        var outcome = await commands.ArchiveAsync(repository, taskId, true);
+        return outcome.Done ? outcome with { Message = $"Archived {task.TaskId}. /unarchive brings it back." } : outcome;
+    }
+
+    /// <summary>Goes to a found thing; under /unarchive, brings the archived task back instead.</summary>
+    private async Task<CommandOutcome> PickAsync(BarLine line, Found one)
+    {
+        CommandOutcome outcome;
+        if (one is { Archived: true, Repository: { } repository, TaskId: { } taskId })
+        {
+            if (line.Command?.Name == Bar.Names.Unarchive)
+            {
+                outcome = Commands is { } commands
+                    ? await commands.ArchiveAsync(repository, taskId, false)
+                    : new CommandOutcome(false, "This server only shows; it archives nothing.");
+                outcome = outcome.Done ? outcome with { Message = $"Brought back {taskId}." } : outcome;
+            }
+            else
+            {
+                Navigation.NavigateTo(Format.Address(repository, taskId));
+                outcome = new CommandOutcome(true, "");
+            }
+        }
+        else
+        {
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
+            var skin = Skins.All.FirstOrDefault(s => s.Address == path) ?? Skins.Default;
+            Navigation.NavigateTo($"{skin.Address}?at={Uri.EscapeDataString(one.NodeId!)}");
+            outcome = new CommandOutcome(true, "");
+        }
+
+        (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
+        if (outcome.Done)
+        {
+            _text = "";
+        }
+
+        return outcome;
+    }
+}

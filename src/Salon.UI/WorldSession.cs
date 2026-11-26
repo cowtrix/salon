@@ -44,6 +44,46 @@ public sealed class WorldSession
         : Repository is { } key ? World.Find(WorldView.DeskNodeId(key)) ?? World.Find(key) : null;
 
     /// <summary>
+    /// Who a message goes to when the person does not say: the nearest thing to the selection that may be
+    /// talked to. That is the subject itself; for a task its own agent; then the same of each thing the subject
+    /// sits inside, and for a repository its Desk. A selected link counts as the node it starts from.
+    /// </summary>
+    public WorldNode? Listener
+    {
+        get
+        {
+            for (var at = SelectedLink is { } link ? World.Find(link.From) : Subject; at is not null; at = Parent(at.Id))
+            {
+                var near = at switch
+                {
+                    { MayBeTalkedTo: true } => at,
+                    { Kind: NodeKind.Task } => Children(at.Id).FirstOrDefault(n => n.MayBeTalkedTo),
+                    { Kind: NodeKind.Repository } => World.Find(WorldView.DeskNodeId(at.Id)) is { MayBeTalkedTo: true } desk ? desk : null,
+                    _ => null,
+                };
+                if (near is not null)
+                {
+                    return near;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>The way down to a node: its repository first and the node itself last. Empty for an id of nothing.</summary>
+    public IReadOnlyList<WorldNode> PathTo(string id)
+    {
+        var path = new List<WorldNode>();
+        for (var at = World.Find(id); at is not null; at = Parent(at.Id))
+        {
+            path.Insert(0, at);
+        }
+
+        return path;
+    }
+
+    /// <summary>
     /// Takes a newer world. A selection whose thing has gone is cleared; focus on a thing that has gone falls
     /// to the nearest thing it sat inside that is still there.
     /// </summary>

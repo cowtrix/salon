@@ -194,6 +194,26 @@ detailed view should be gated on selection, not on zoom distance."
 - The Desk's mark is labelled, and selecting it says what a Desk is and what its repository
   holds.
 
+Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
+selection let go by zooming out, and archived tasks.** The human: "A universal
+search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't
+deselect the current node - that should be done by zooming out, or by a "Close" control",
+and "Allow archiving, which removes from view unless explicitly searched for".
+
+- The page's header holds one input. A line that begins with `/` is a command (`/find`,
+  `/archive`, `/unarchive`, `/view`, `/close`, `/help`); any other is a message to the
+  listener, the nearest thing to the selection that may be talked to, which the bar names
+  before anything is sent. Plain text is never a search: the bar does not guess.
+- A press on the empty plane selects nothing and clears nothing. Zooming out until the
+  selected thing would fit the view twice over steps the selection out to what holds it.
+  The column carries the way down to the selection and a Close.
+- A repository's region is a circle. The plane has a key to its marks and signs. Links
+  between the same two marks each take their own path.
+- An archived task is in no list, count or skin, and is found by `/find` or its own
+  address. Which tasks are archived is this machine's fact about what it shows, kept in
+  `archived.json` in the data folder; nothing in a repository is written, and a task's log
+  does not know of it. A running task cannot be archived.
+
 Changed 2026-11-26, in `plans/chat_plan.md`: **a conversation holds widgets as well as
 messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to
 be capable of rendering mcp-driven widgets like threads and choices."

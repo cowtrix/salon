@@ -21,6 +21,18 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed) : 
 
     public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => inner.AnswerAsync(nodeId, itemId, option, text);
 
+    public async Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive)
+    {
+        if (feed.Find(repository, taskId) is not { } task)
+        {
+            return new CommandOutcome(false, $"There is no task '{taskId}' in a repository '{repository}'.");
+        }
+
+        return archive && !ITaskCommands.MayArchive(task)
+            ? new CommandOutcome(false, "A task that is running cannot be archived.")
+            : Refreshed(await inner.ArchiveAsync(repository, taskId, archive));
+    }
+
     private CommandOutcome Refreshed(CommandOutcome outcome)
     {
         feed.Refresh();

@@ -30,9 +30,10 @@ public static class HostApp
         ITaskCommands? commands = null,
         Action<string>? listening = null,
         IFolders? folders = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ArchivedTasks? archive = null)
     {
-        await using var app = Build(repositories, port, commands, folders);
+        await using var app = Build(repositories, port, commands, folders, archive);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -58,11 +59,11 @@ public static class HostApp
     public static WebApplication Build(string repositoryPath, int port, ITaskCommands? commands = null) =>
         Build(FixedRepositories.Of(repositoryPath), port, commands);
 
-    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null)
+    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null)
     {
         var app = Build(port, services =>
         {
-            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>()));
+            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
             services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());

@@ -1,0 +1,57 @@
+@inherits FeedComponent
+@inject IServiceProvider Services
+
+@* Archives a task or brings it back. With no commands it only says that a task is archived. *@
+@{
+    var archived = Feed.Archived.Any(t => t.Repository == Task.Repository && t.TaskId == Task.TaskId);
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+}
+
+@if (archived)
+{
+    <div class="@(Banner ? "banner archived" : "archive-control")">
+        <span><b>Archived.</b> This task is left out of every view and is found only by looking for it.</span>
+        @if (commands is not null)
+        {
+            <button type="button" disabled="@_busy" @onclick="() => SetAsync(commands, false)">Bring back</button>
+        }
+    </div>
+}
+else if (commands is not null && ITaskCommands.MayArchive(Task))
+{
+    <p class="archive-control">
+        <button type="button" disabled="@_busy" title="Leave this task out of every view. It can be found again with /find." @onclick="() => SetAsync(commands, true)">Archive</button>
+    </p>
+}
+
+@if (_message is not null)
+{
+    <div class="banner failed" role="alert">@_message</div>
+}
+
+@code {
+    private bool _busy;
+    private string? _message;
+
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    /// <summary>Whether an archived task says so across the page, as on its own page.</summary>
+    [Parameter]
+    public bool Banner { get; set; }
+
+    private async System.Threading.Tasks.Task SetAsync(ITaskCommands commands, bool archive)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            var outcome = await commands.ArchiveAsync(Task.Repository, Task.TaskId, archive);
+            _message = outcome.Done ? null : outcome.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

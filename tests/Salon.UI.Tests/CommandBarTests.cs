@@ -1,0 +1,550 @@
+using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Layout;
+
+namespace Salon.UI.Tests;
+
+/// <summary>A feed with archived tasks of its own, and a count of who listens.</summary>
+internal sealed class ArchiveFeed : ITaskFeed
+{
+    public event Action? Changed;
+
+    public IReadOnlyList<RepositoryView> Repositories { get; set; } = [new("r", @"C:\work\r")];
+
+    public string? Problem => null;
+
+    public IReadOnlyList<TaskView> Tasks { get; set; } = [];
+
+    public IReadOnlyList<TaskView> Archived { get; set; } = [];
+
+    public int Listeners => Changed?.GetInvocationList().Length ?? 0;
+
+    public TaskView? Find(string repository, string taskId) =>
+        Tasks.Concat(Archived).FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
+
+    public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
+
+    public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult<string?>(null);
+
+    public void Publish() => Changed?.Invoke();
+}
+
+/// <summary>Commands that only write down what was asked of them.</summary>
+internal sealed class RecordingCommands : ITaskCommands
+{
+    public List<(string Node, string Text)> Sent { get; } = [];
+
+    public List<(string Repository, string TaskId, bool Archive)> Archives { get; } = [];
+
+    public CommandOutcome Reply { get; set; } = new(true, "");
+
+    public IReadOnlyList<string> Workflows(string repository) => [];
+
+    public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Task.FromResult(Reply);
+
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Task.FromResult(Reply);
+
+    public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Reply);
+
+    public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Task.FromResult(Reply);
+
+    public Task<CommandOutcome> SendAsync(string nodeId, string text)
+    {
+        Sent.Add((nodeId, text));
+        return Task.FromResult(Reply);
+    }
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Task.FromResult(Reply);
+
+    public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive)
+    {
+        Archives.Add((repository, taskId, archive));
+        return Task.FromResult(Reply);
+    }
+}
+
+public class CommandBarTests : BunitContext
+{
+    private readonly ArchiveFeed _feed = new();
+    private readonly RecordingCommands _commands = new();
+    private readonly WorldSession _session = new();
+
+    public CommandBarTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _feed.Tasks = [Task("t1", "first task"), Task("t2", "second task")];
+        _feed.Archived = [Task("old-1", "an old thing\nmore"), Task("old-2", "another old thing")];
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton(_session);
+        _session.Show(BarWorld.Of());
+    }
+
+    private static TaskView Task(string id, string description) => new() { TaskId = id, Description = description, Repository = "r" };
+
+    private BunitNavigationManager Navigation => (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+
+    private IRenderedComponent<CommandBar> Bar(bool commands = true)
+    {
+        if (commands)
+        {
+            Services.AddSingleton<ITaskCommands>(_commands);
+        }
+
+        return Render<CommandBar>();
+    }
+
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("input.bar-input").Input(text);
+
+    private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
+
+    private static string To(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-to").TextContent.Trim();
+
+    private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
+
+    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("input.bar-input").GetAttribute("value") ?? "";
+
+    private static string[] Offered(IRenderedComponent<CommandBar> cut) => [.. cut.FindAll("ul.commands-offered li code").Select(c => c.TextContent)];
+
+    private static string[] Found(IRenderedComponent<CommandBar> cut) =>
+        [.. cut.FindAll("ul.found li button").Select(b => $"{b.QuerySelector(".kind")!.TextContent}|{string.Concat(b.ChildNodes.OfType<AngleSharp.Dom.IText>().Select(t => t.Data)).Trim()}|{b.QuerySelector(".muted")!.TextContent}")];
+
+    [Fact]
+    public void It_names_the_listener_before_anything_is_sent()
+    {
+        var cut = Bar();
+
+        Assert.Equal("To Desk in r", To(cut));
+        Assert.DoesNotContain("none", cut.Find(".bar-to").ClassList);
+
+        _session.Select("r/t1");
+        cut.WaitForAssertion(() => Assert.Equal("To a in r", To(cut)));
+    }
+
+    [Fact]
+    public void It_says_so_when_there_is_no_listener()
+    {
+        _session.Select("q/t");
+        var cut = Bar();
+
+        Assert.Equal("No one to talk to here", To(cut));
+        Assert.Contains("none", cut.Find(".bar-to").ClassList);
+        Assert.Contains("no one", cut.Find("input.bar-input").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_message_goes_to_the_listener_by_its_id_and_the_bar_is_emptied()
+    {
+        _session.Select("r/t1/c");
+        var cut = Bar();
+
+        Type(cut, "  hello there  ");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("Sent to a.", Said(cut)));
+        Assert.Equal([("r/t1/a", "hello there")], _commands.Sent);
+        Assert.Equal("", Value(cut));
+        Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
+    }
+
+    [Fact]
+    public void With_nothing_selected_a_message_goes_to_the_desk_of_the_current_repository()
+    {
+        var cut = Bar();
+
+        Type(cut, "to the desk");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "to the desk")], _commands.Sent));
+    }
+
+    [Fact]
+    public void With_no_listener_nothing_is_sent_it_says_so_and_the_text_is_kept()
+    {
+        _session.Select("q/t");
+        var cut = Bar();
+
+        Type(cut, "anyone?");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("no one to talk to", Said(cut), StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(_commands.Sent);
+        Assert.Equal("anyone?", Value(cut));
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+    }
+
+    [Fact]
+    public void A_message_the_commands_refuse_is_shown_as_failed_and_kept()
+    {
+        _commands.Reply = new CommandOutcome(false, "That agent is not listening.");
+        var cut = Bar();
+
+        Type(cut, "hi");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("That agent is not listening.", Said(cut)));
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("hi", Value(cut));
+    }
+
+    [Fact]
+    public void With_no_commands_on_the_host_it_says_it_only_shows()
+    {
+        var cut = Bar(commands: false);
+
+        Type(cut, "hi");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("only shows", Said(cut)));
+        Assert.Empty(_commands.Sent);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    public void An_empty_line_sends_nothing_and_says_nothing(string text)
+    {
+        var cut = Bar();
+
+        Type(cut, text);
+        Enter(cut);
+
+        Assert.Empty(_commands.Sent);
+        Assert.Empty(cut.FindAll(".bar-said"));
+    }
+
+    [Fact]
+    public async Task The_bar_listens_for_changes_and_stops_when_it_goes()
+    {
+        var cut = Bar();
+        Assert.Equal(1, _feed.Listeners);
+
+        _session.Select("q/t");
+        cut.WaitForAssertion(() => Assert.Equal("No one to talk to here", To(cut)));
+
+        await DisposeComponentsAsync();
+        Assert.Equal(0, _feed.Listeners);
+    }
+
+    [Fact]
+    public void A_stroke_lists_every_command_and_more_typed_narrows_them()
+    {
+        var cut = Bar();
+
+        Type(cut, "/");
+        Assert.Equal(["/find <words>", "/archive", "/unarchive <words>", "/view <name>", "/close", "/help"], Offered(cut));
+        Assert.Equal("Command", To(cut));
+
+        Type(cut, "/u");
+        Assert.Equal(["/unarchive <words>"], Offered(cut));
+
+        Type(cut, "/zz");
+        Assert.Empty(Offered(cut));
+
+        Type(cut, "plain");
+        Assert.Empty(cut.FindAll("ul.bar-list"));
+    }
+
+    [Fact]
+    public void Choosing_an_offered_command_writes_it_into_the_bar()
+    {
+        var cut = Bar();
+        Type(cut, "/f");
+
+        cut.Find("ul.commands-offered button").Click();
+
+        Assert.Equal("/find ", Value(cut));
+    }
+
+    [Fact]
+    public void Help_lists_every_command_and_keeps_the_line()
+    {
+        var cut = Bar();
+        Type(cut, "/help");
+
+        Assert.Equal(6, Offered(cut).Length);
+        Enter(cut);
+
+        Assert.Equal(6, Offered(cut).Length);
+        Assert.Empty(_commands.Sent);
+    }
+
+    [Fact]
+    public void Close_selects_nothing_and_empties_the_bar()
+    {
+        _session.Select("r/t1");
+        var cut = Bar();
+
+        Type(cut, "/close");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Null(_session.Selected));
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
+    public void An_unknown_command_is_refused_by_name_and_nothing_is_run()
+    {
+        var cut = Bar();
+
+        Type(cut, "/bogus with words");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("/bogus", Said(cut)));
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Empty(_commands.Sent);
+        Assert.Empty(_commands.Archives);
+        Assert.Equal("/bogus with words", Value(cut));
+    }
+
+    [Theory]
+    [InlineData("/view list", "http://localhost/list")]
+    [InlineData("/view LIST", "http://localhost/list")]
+    [InlineData("/view plane", "http://localhost/plane")]
+    public void View_changes_skin_by_its_name_or_its_label(string line, string uri)
+    {
+        var cut = Bar();
+
+        Type(cut, line);
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(uri, Navigation.Uri));
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
+    public void View_keeps_the_selection_in_the_address()
+    {
+        _session.Select("r/t1");
+        var cut = Bar();
+
+        Type(cut, "/view list");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("http://localhost/list?at=r%2Ft1", Navigation.Uri));
+    }
+
+    [Fact]
+    public void View_with_a_name_that_is_not_a_skin_is_refused_and_lists_those_there_are()
+    {
+        var cut = Bar();
+        var before = Navigation.Uri;
+
+        Type(cut, "/view nothing");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("There is no view 'nothing'", Said(cut)));
+        Assert.Contains("plane", Said(cut));
+        Assert.Contains("list", Said(cut));
+        Assert.Equal(before, Navigation.Uri);
+    }
+
+    [Theory]
+    [InlineData("r/t1")]
+    [InlineData("r/t1/c")]
+    [InlineData("r/t1/b/1")]
+    public void Archive_archives_the_task_the_selection_is_in(string selected)
+    {
+        _session.Select(selected);
+        _feed.Tasks = [Task("t1", "first task")];
+        var cut = Bar();
+
+        Type(cut, "/archive");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r", "t1", true)], _commands.Archives));
+        Assert.Contains("Archived t1", Said(cut));
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
+    public void Archive_with_a_link_selected_archives_the_task_of_the_link_start()
+    {
+        _session.Select(BarWorld.Of().Links[0].Id);
+        var cut = Bar();
+
+        Type(cut, "/archive");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r", "t1", true)], _commands.Archives));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("r")]
+    [InlineData("r/@desk")]
+    public void Archive_without_a_task_in_the_selection_asks_for_one_and_archives_nothing(string? selected)
+    {
+        if (selected is not null)
+        {
+            _session.Select(selected);
+        }
+
+        var cut = Bar();
+
+        Type(cut, "/archive");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("Select a task", Said(cut)));
+        Assert.Empty(_commands.Archives);
+    }
+
+    [Fact]
+    public void Archive_of_a_task_the_feed_does_not_know_archives_nothing()
+    {
+        _session.Select("r/t2");
+        _feed.Tasks = [];
+        var cut = Bar();
+
+        Type(cut, "/archive");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("Select a task", Said(cut)));
+        Assert.Empty(_commands.Archives);
+    }
+
+    [Fact]
+    public void A_refused_archive_is_shown_as_failed_and_the_line_kept()
+    {
+        _session.Select("r/t1");
+        _commands.Reply = new CommandOutcome(false, "A task that is running cannot be archived.");
+        var cut = Bar();
+
+        Type(cut, "/archive");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("A task that is running cannot be archived.", Said(cut)));
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("/archive", Value(cut));
+    }
+
+    [Fact]
+    public void Find_lists_what_matches_with_archived_tasks_after_the_nodes()
+    {
+        var cut = Bar();
+
+        Type(cut, "/find t1");
+        Assert.Equal(["Task|t1|r", "Agent|a|r", "Agent|b|r", "Attempt|1|r", "Check|c|r"], Found(cut));
+
+        Type(cut, "/find old");
+        Assert.Equal(["Archived task|an old thing|r", "Archived task|another old thing|r"], Found(cut));
+
+        Type(cut, "/find OLD ANOTHER");
+        Assert.Equal(["Archived task|another old thing|r"], Found(cut));
+
+        Type(cut, "/find zzz");
+        Assert.Empty(cut.FindAll("ul.found"));
+    }
+
+    [Fact]
+    public void Picking_a_found_node_goes_to_it_on_the_skin_in_use()
+    {
+        var cut = Bar();
+        Type(cut, "/find a");
+
+        cut.FindAll("ul.found li button").First(b => b.QuerySelector(".kind")!.TextContent == "Agent").Click();
+
+        Assert.Equal("http://localhost/plane?at=r%2Ft1%2Fa", Navigation.Uri);
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
+    public void Picking_on_the_list_skin_goes_to_the_list_with_the_node_selected()
+    {
+        var cut = Bar();
+        Navigation.NavigateTo("/list");
+        Type(cut, "/find t2");
+
+        cut.Find("ul.found li button").Click();
+
+        Assert.Equal("http://localhost/list?at=r%2Ft2", Navigation.Uri);
+    }
+
+    [Fact]
+    public void Entering_a_find_goes_to_the_first_thing_found_and_with_nothing_found_says_so()
+    {
+        var cut = Bar();
+
+        Type(cut, "/find t2");
+        Enter(cut);
+        Assert.Equal("http://localhost/plane?at=r%2Ft2", Navigation.Uri);
+
+        Type(cut, "/find nothing like it");
+        Enter(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nothing matches 'nothing like it'.", Said(cut)));
+
+        Type(cut, "/find");
+        Enter(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Say what to look for.", Said(cut)));
+    }
+
+    [Fact]
+    public void Picking_an_archived_task_opens_its_own_page_and_does_not_unarchive_it()
+    {
+        var cut = Bar();
+        Type(cut, "/find old-2");
+
+        cut.Find("ul.found li button").Click();
+
+        Assert.Equal("http://localhost/r/r/tasks/old-2", Navigation.Uri);
+        Assert.Empty(_commands.Archives);
+    }
+
+    [Fact]
+    public void Unarchive_lists_only_archived_tasks_and_every_one_with_no_words()
+    {
+        var cut = Bar();
+
+        Type(cut, "/unarchive");
+        Assert.Equal(["Archived task|an old thing|r", "Archived task|another old thing|r"], Found(cut));
+
+        Type(cut, "/unarchive t1");
+        Assert.Empty(cut.FindAll("ul.found"));
+
+        Type(cut, "/unarchive another");
+        Assert.Equal(["Archived task|another old thing|r"], Found(cut));
+    }
+
+    [Fact]
+    public void Picking_under_unarchive_brings_the_task_back_and_goes_nowhere()
+    {
+        var cut = Bar();
+        Type(cut, "/unarchive another");
+        var before = Navigation.Uri;
+
+        cut.Find("ul.found li button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([("r", "old-2", false)], _commands.Archives));
+        Assert.Contains("Brought back old-2", Said(cut));
+        Assert.Equal(before, Navigation.Uri);
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
+    public void Entering_an_unarchive_brings_back_the_first_match_and_with_none_says_so()
+    {
+        var cut = Bar();
+
+        Type(cut, "/unarchive old");
+        Enter(cut);
+        cut.WaitForAssertion(() => Assert.Equal([("r", "old-1", false)], _commands.Archives));
+
+        Type(cut, "/unarchive nothing");
+        Enter(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nothing matches 'nothing'.", Said(cut)));
+        Assert.Single(_commands.Archives);
+    }
+
+    [Fact]
+    public void An_unarchive_with_no_commands_on_the_host_says_it_archives_nothing()
+    {
+        var cut = Bar(commands: false);
+
+        Type(cut, "/unarchive another");
+        cut.Find("ul.found li button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("archives nothing", Said(cut)));
+    }
+}

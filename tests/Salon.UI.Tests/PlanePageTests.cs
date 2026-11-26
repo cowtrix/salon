@@ -50,7 +50,7 @@ public class PlanePageTests : PlaneContext
     }
 
     [Fact]
-    public void Selecting_a_mark_writes_it_into_the_address_in_place_of_the_entry_and_a_click_on_the_background_takes_it_out()
+    public void Selecting_a_mark_writes_it_into_the_address_in_place_of_the_entry_and_a_press_on_the_background_leaves_it_and_close_takes_it_out()
     {
         Open("three-repositories");
         var cut = Page();
@@ -63,7 +63,13 @@ public class PlanePageTests : PlaneContext
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
         Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
 
-        cut.Find(".plane").Click();
+        Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find(".plane").Click());
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Equal(task.Id, At(Navigation.Uri));
+        Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
+
+        cut.Find("button.close").Click();
 
         cut.WaitForAssertion(() => Assert.Null(At(Navigation.Uri)));
         Assert.Null(Session.Selected);

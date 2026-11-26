@@ -5,9 +5,10 @@ namespace Salon.Cli;
 
 /// <summary>
 /// Carries out a page's commands for whichever listed repository it names. A task is started and decided by a
-/// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be changed.
+/// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be
+/// changed, and without an <paramref name="archive"/> no task can be archived.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading) : ITaskCommands
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null) : ITaskCommands
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -44,6 +45,29 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) =>
         Task.FromResult(new CommandOutcome(false, "Nothing here can be talked to yet."));
+
+    public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archived)
+    {
+        if (archive is null)
+        {
+            return Task.FromResult(new CommandOutcome(false, "This server keeps no archive."));
+        }
+
+        try
+        {
+            if (source.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
+            {
+                return Task.FromResult(new CommandOutcome(false, $"No repository '{repository}' is listed."));
+            }
+
+            archive.Set(listed.Path, taskId, archived);
+            return Task.FromResult(new CommandOutcome(true, ""));
+        }
+        catch (Exception e) when (e is RepositoryListException or ArchivedTasksException)
+        {
+            return Task.FromResult(new CommandOutcome(false, e.Message));
+        }
+    }
 
     private CommandOutcome Change(Func<RepositoryList, CommandOutcome> change)
     {

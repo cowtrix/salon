@@ -7,6 +7,9 @@ const planes = new WeakMap();
 const GLIDE = 450;
 const FAR = 0.3;
 
+// How many times smaller than the window the whole picture may be made.
+const OUT = 3;
+
 function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
 }
@@ -38,10 +41,10 @@ export function start(element, page, options) {
         element.classList.toggle('far', state.zoom < FAR);
     };
 
-    // Out until everything fits, with a margin; in until one task fills the view.
+    // Out until the whole picture is a small part of the view; in until one task fills it.
     const minZoom = () => {
         const { clientWidth: w, clientHeight: h } = element;
-        return Math.min(w / (state.bounds.width * 1.1), h / (state.bounds.height * 1.1), state.maxZoom);
+        return Math.min(w / (state.bounds.width * OUT), h / (state.bounds.height * OUT), state.maxZoom);
     };
 
     const report = () => {

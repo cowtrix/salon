@@ -23,6 +23,37 @@
 <aside class="column @(speaker is null ? "" : "has-chat")" aria-label="What is selected">
     <div class="column-detail">
     <button type="button" class="widen" title="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
+    @if (Session.Selected is not null)
+    {
+        <button type="button" class="close" title="Close: select nothing" aria-label="Close" @onclick="Session.Clear">×</button>
+    }
+
+    @if ((Session.SelectedLink is { } linked ? Session.PathTo(linked.From) : node is null ? [] : Session.PathTo(node.Id)) is { Count: > 0 } path)
+    {
+        <nav class="crumbs column-crumbs" aria-label="Where this is">
+            <ol>
+                @foreach (var above in path)
+                {
+                    var last = above.Id == path[^1].Id && Session.SelectedLink is null;
+                    <li @key="above.Id">
+                        @if (last)
+                        {
+                            <span aria-current="location">@Format.Cut(Crumb(above), 28)</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="as-link" title="@WorldSession.SpokenName(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        }
+                    </li>
+                }
+
+                @if (Session.SelectedLink is not null)
+                {
+                    <li><span aria-current="location">link</span></li>
+                }
+            </ol>
+        </nav>
+    }
 
     @if (Session.SelectedLink is { } link)
     {
@@ -118,6 +149,7 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
+                <ArchiveControl @key="@($"archive {node.Id}")" Task="task" />
                 <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
 
                 break;
@@ -174,4 +206,6 @@
 
     [Parameter]
     public EventCallback OnWiden { get; set; }
+
+    private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 }

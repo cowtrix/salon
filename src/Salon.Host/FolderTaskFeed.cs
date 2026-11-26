@@ -4,7 +4,10 @@ using Salon.UI;
 
 namespace Salon.Host;
 
-/// <summary>Follows the list of repositories and the task folders of each by reading them on a timer. It writes nothing.</summary>
+/// <summary>
+/// Follows the list of repositories, the task folders of each and the list of archived tasks by reading them on
+/// a timer. It writes nothing.
+/// </summary>
 public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(500);
@@ -19,16 +22,20 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly ILogger<FolderTaskFeed> _logger;
     private readonly TimeProvider _time;
     private readonly Func<string, TaskArchive?> _open;
+    private readonly ArchivedTasks? _archive;
+    private IReadOnlyList<ArchivedTask> _archived = [];
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Watched> _watched = [];
     private IReadOnlyList<string> _order = [];
     private string? _problem;
     private bool _looked;
-    private volatile Snapshot _snapshot = new([], [], new Dictionary<(string, string), TaskView>(), null);
+    private volatile Snapshot _snapshot = new([], [], [], new Dictionary<(string, string), TaskView>(), null);
 
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
-    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null)
+    /// <param name="archive">Which tasks are archived. Without it none are.</param>
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null)
     {
+        _archive = archive;
         _source = source;
         _logger = logger;
         _time = time ?? TimeProvider.System;
@@ -42,6 +49,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     public string? Problem => _snapshot.Problem;
 
     public IReadOnlyList<TaskView> Tasks => _snapshot.Tasks;
+
+    public IReadOnlyList<TaskView> Archived => _snapshot.Archived;
 
     public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
@@ -99,6 +108,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             problem = e.Message;
         }
 
+        // A list of archived tasks that cannot be read leaves the last reading of it standing.
+        IReadOnlyList<ArchivedTask>? archived = null;
+        try
+        {
+            archived = _archive?.Read();
+        }
+        catch (ArchivedTasksException e)
+        {
+            _logger.LogWarning("{Message}", e.Message);
+        }
+
         var changed = false;
         Task[] seeking;
         lock (_gate)
@@ -106,6 +126,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             if (problem != _problem)
             {
                 _problem = problem;
+                changed = true;
+            }
+
+            if (archived is not null && !archived.SequenceEqual(_archived))
+            {
+                _archived = archived;
                 changed = true;
             }
 
@@ -164,7 +190,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
                 var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)).ToList();
-                _snapshot = new Snapshot(repositories, tasks, tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem);
+                var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
+                _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem);
             }
         }
 
@@ -258,6 +285,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private sealed record Snapshot(
         IReadOnlyList<RepositoryView> Repositories,
         IReadOnlyList<TaskView> Tasks,
+        IReadOnlyList<TaskView> Archived,
         IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
         string? Problem);
 

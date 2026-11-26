@@ -1,0 +1,454 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using Salon.UI;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Host.Tests;
+
+/// <summary>Commands that write down what reached them.</summary>
+internal sealed class InnerCommands : ITaskCommands
+{
+    public List<(string Repository, string TaskId, bool Archive)> Archives { get; } = [];
+
+    public IReadOnlyList<string> Workflows(string repository) => [];
+
+    public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> AddRepositoryAsync(string path) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => throw new NotSupportedException();
+
+    public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive)
+    {
+        Archives.Add((repository, taskId, archive));
+        return Task.FromResult(new CommandOutcome(true, ""));
+    }
+}
+
+public abstract class ArchiveHostContext : IDisposable
+{
+    private readonly List<TestRepo> _repos = [];
+    private readonly List<Microsoft.AspNetCore.Builder.WebApplication> _apps = [];
+
+    protected ArchiveHostContext() => Home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
+
+    protected string Home { get; }
+
+    internal ArchivedTasks Archive => new(Home);
+
+    internal ChangingList List { get; } = new();
+
+    internal TestRepo Repo(string key = "one")
+    {
+        var repo = new TestRepo();
+        _repos.Add(repo);
+        List.Add(repo, key);
+        return repo;
+    }
+
+    internal static async Task Run(TestRepo repo, string taskId, string description = "")
+    {
+        var workflow = Templates.Load("direct");
+        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = taskId, Description = description });
+    }
+
+    internal FolderTaskFeed Feed(bool archive = true) =>
+        new(List, NullLogger<FolderTaskFeed>.Instance, null, null, archive ? Archive : null);
+
+    /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
+    internal (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
+    {
+        var app = HostApp.Build(List, port: 0, inner, archive: Archive);
+        _apps.Add(app);
+        return (app.Services.GetRequiredService<FolderTaskFeed>(), app.Services.GetRequiredService<ITaskCommands>());
+    }
+
+    internal string PathOf(string key) => List.Items.Single(i => i.Key == key).Path;
+
+    public void Dispose()
+    {
+        foreach (var app in _apps)
+        {
+            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        foreach (var repo in _repos)
+        {
+            repo.Dispose();
+        }
+
+        if (Directory.Exists(Home))
+        {
+            Directory.Delete(Home, true);
+        }
+
+        GC.SuppressFinalize(this);
+    }
+}
+
+public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
+{
+    [Fact]
+    public async Task An_archived_task_is_not_among_the_tasks_but_is_among_the_archived_and_is_still_found()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run", "keep");
+        await Run(repo, "b-run", "put away");
+        Archive.Set(PathOf("one"), "b-run", true);
+        var feed = Feed();
+
+        Assert.True(feed.Refresh());
+
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Equal(["b-run"], feed.Archived.Select(t => t.TaskId));
+        Assert.Equal("put away", feed.Archived[0].Description);
+        Assert.Equal("one", feed.Archived[0].Repository);
+        Assert.Equal("put away", feed.Find("one", "b-run")!.Description);
+        Assert.NotNull(feed.Find("one", "a-run"));
+        Assert.Null(feed.Find("one", "nothing"));
+    }
+
+    [Fact]
+    public async Task The_world_holds_no_node_of_an_archived_task_and_the_task_count_goes_down()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        await Run(repo, "b-run");
+        var feed = Feed();
+        feed.Refresh();
+        var world = new TaskWorldFeed(feed);
+        Assert.Equal(2, world.World.Nodes.Count(n => n.Kind == NodeKind.Task));
+
+        Archive.Set(PathOf("one"), "b-run", true);
+        feed.Refresh();
+
+        Assert.Equal(["a-run"], world.World.Nodes.Where(n => n.Kind == NodeKind.Task).Select(n => n.TaskId));
+        Assert.DoesNotContain(world.World.Nodes, n => n.TaskId == "b-run");
+    }
+
+    [Fact]
+    public async Task Bringing_a_task_back_returns_it_to_the_tasks_and_listeners_are_told_of_each_change_once()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        var feed = Feed();
+        feed.Refresh();
+        var told = 0;
+        feed.Changed += () => told++;
+
+        Archive.Set(PathOf("one"), "a-run", true);
+        Assert.True(feed.Refresh());
+        Assert.False(feed.Refresh());
+        Assert.Equal(1, told);
+        Assert.Empty(feed.Tasks);
+
+        Archive.Set(PathOf("one"), "a-run", false);
+        Assert.True(feed.Refresh());
+
+        Assert.Equal(2, told);
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Empty(feed.Archived);
+    }
+
+    [Fact]
+    public async Task A_feed_with_no_archive_archives_nothing()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        Archive.Set(PathOf("one"), "a-run", true);
+        var feed = Feed(archive: false);
+
+        feed.Refresh();
+
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Empty(feed.Archived);
+    }
+
+    [Fact]
+    public async Task A_task_is_archived_in_its_own_repository_only_and_by_its_own_id()
+    {
+        var one = Repo("one");
+        var two = Repo("two");
+        await Run(one, "same");
+        await Run(two, "same");
+        await Run(two, "other");
+        Archive.Set(PathOf("one"), "same", true);
+        Archive.Set(PathOf("two"), "missing", true);
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.Equal([("one", "same")], feed.Archived.Select(t => (t.Repository, t.TaskId)));
+        Assert.Equal(["other", "same"], feed.Tasks.Where(t => t.Repository == "two").Select(t => t.TaskId).Order());
+        Assert.NotNull(feed.Find("two", "same"));
+    }
+
+    [Fact]
+    public async Task The_case_of_the_repository_path_in_the_list_of_archived_tasks_counts_for_nothing_on_windows()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        Archive.Set(PathOf("one").ToUpperInvariant(), "a-run", true);
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.Equal(OperatingSystem.IsWindows() ? 1 : 0, feed.Archived.Count);
+    }
+
+    [Fact]
+    public async Task A_list_of_archived_tasks_that_cannot_be_read_leaves_the_last_reading_standing()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        await Run(repo, "b-run");
+        Archive.Set(PathOf("one"), "b-run", true);
+        var feed = Feed();
+        feed.Refresh();
+
+        File.WriteAllText(Archive.FilePath, "{ not json");
+        feed.Refresh();
+
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Equal(["b-run"], feed.Archived.Select(t => t.TaskId));
+
+        File.Delete(Archive.FilePath);
+        Assert.True(feed.Refresh());
+        Assert.Equal(["a-run", "b-run"], feed.Tasks.Select(t => t.TaskId).Order());
+        Assert.Empty(feed.Archived);
+    }
+
+    [Fact]
+    public async Task A_list_of_archived_tasks_that_cannot_be_read_at_the_first_look_archives_nothing_and_does_not_stop_the_feed()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(Archive.FilePath, "garbage");
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Empty(feed.Archived);
+        Assert.Null(feed.Problem);
+    }
+
+    [Fact]
+    public async Task The_feed_writes_nothing_while_it_reads_the_list()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        var feed = Feed();
+
+        feed.Refresh();
+        feed.Refresh();
+
+        Assert.False(Directory.Exists(Home));
+    }
+}
+
+public sealed class FreshArchiveCommandTests : ArchiveHostContext
+{
+    private readonly InnerCommands _inner = new();
+
+    private MachineCommands Real() => new(List, null, "dotnet", [HeldTask.Cli], Archive);
+
+    private async Task<(FolderTaskFeed Feed, ITaskCommands Commands)> Fresh(ITaskCommands? inner = null, params string[] tasks)
+    {
+        var repo = Repo();
+        foreach (var task in tasks)
+        {
+            await Run(repo, task);
+        }
+
+        return Host(inner ?? _inner);
+    }
+
+    [Fact]
+    public async Task A_task_that_is_not_running_is_archived_and_the_feed_has_it_apart_at_once()
+    {
+        var (feed, commands) = await Fresh(Real(), "a-run", "b-run");
+
+        var outcome = await commands.ArchiveAsync("one", "a-run", true);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal(["b-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Equal(["a-run"], feed.Archived.Select(t => t.TaskId));
+    }
+
+    [Fact]
+    public async Task A_task_brought_back_is_in_the_tasks_at_once()
+    {
+        var (feed, commands) = await Fresh(Real(), "a-run");
+        await commands.ArchiveAsync("one", "a-run", true);
+        Assert.Empty(feed.Tasks);
+
+        var outcome = await commands.ArchiveAsync("one", "a-run", false);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
+        Assert.Empty(feed.Archived);
+    }
+
+    [Fact]
+    public async Task A_task_the_feed_does_not_know_is_refused_by_name_and_the_inner_commands_are_not_asked()
+    {
+        var (_, commands) = await Fresh(null, "a-run");
+
+        var outcome = await commands.ArchiveAsync("one", "no-such", true);
+        var elsewhere = await commands.ArchiveAsync("nowhere", "a-run", true);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("no-such", outcome.Message);
+        Assert.False(elsewhere.Done);
+        Assert.Contains("nowhere", elsewhere.Message);
+        Assert.Empty(_inner.Archives);
+    }
+
+    [Fact]
+    public async Task A_task_that_is_running_with_a_process_driving_it_is_refused_and_one_nothing_drives_is_not()
+    {
+        using var held = new HeldTask();
+        List.Add(held.Repo, "held");
+        var (feed, commands) = Host(_inner);
+        feed.Refresh();
+        Assert.NotNull(feed.Find("held", HeldTask.Id)!.DrivenBy);
+
+        var refused = await commands.ArchiveAsync("held", HeldTask.Id, true);
+
+        Assert.False(refused.Done);
+        Assert.Contains("running", refused.Message);
+        Assert.Empty(_inner.Archives);
+        Assert.False(File.Exists(Archive.FilePath));
+
+        held.Driver.Kill();
+        held.Driver.WaitForExit();
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Find("held", HeldTask.Id)!.DrivenBy is null; }, "the feed to notice the driver has gone");
+
+        var allowed = await commands.ArchiveAsync("held", HeldTask.Id, true);
+
+        Assert.True(allowed.Done);
+        Assert.Equal([("held", HeldTask.Id, true)], _inner.Archives);
+    }
+
+    [Fact]
+    public async Task Bringing_a_task_back_is_never_refused_for_what_it_was_doing()
+    {
+        var (feed, commands) = await Fresh(null, "a-run");
+
+        var outcome = await commands.ArchiveAsync("one", "a-run", false);
+
+        Assert.True(outcome.Done);
+        Assert.Equal([("one", "a-run", false)], _inner.Archives);
+        Assert.NotNull(feed.Find("one", "a-run"));
+    }
+}
+
+public sealed class MachineArchiveCommandTests : ArchiveHostContext
+{
+    private MachineCommands Commands(bool archive = true) => new(List, null, "dotnet", [HeldTask.Cli], archive ? Archive : null);
+
+    private static string[] Everything(string folder) => [.. Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order()];
+
+    [Fact]
+    public async Task Archiving_by_a_key_records_the_task_under_the_folder_that_key_names_and_changes_nothing_in_the_repository()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        var before = Everything(repo.Root);
+
+        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal([new ArchivedTask(repo.Root, "a-run")], Archive.Read());
+        Assert.Equal(before, Everything(repo.Root));
+    }
+
+    [Fact]
+    public async Task Only_the_data_folder_is_written()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+
+        await Commands().ArchiveAsync("one", "a-run", true);
+
+        Assert.Equal(["archived.json", "archived.lock"], Directory.GetFiles(Home).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public async Task Bringing_back_removes_the_entry_and_doing_either_twice_is_done_each_time()
+    {
+        var repo = Repo();
+        await Run(repo, "a-run");
+        var commands = Commands();
+
+        Assert.True((await commands.ArchiveAsync("one", "a-run", true)).Done);
+        Assert.True((await commands.ArchiveAsync("one", "a-run", true)).Done);
+        Assert.Single(Archive.Read());
+
+        Assert.True((await commands.ArchiveAsync("one", "a-run", false)).Done);
+        Assert.True((await commands.ArchiveAsync("one", "a-run", false)).Done);
+        Assert.Empty(Archive.Read());
+    }
+
+    [Fact]
+    public async Task A_key_that_is_not_listed_is_refused_by_name_and_nothing_is_written()
+    {
+        await Run(Repo(), "a-run");
+
+        var outcome = await Commands().ArchiveAsync("nowhere", "a-run", true);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("nowhere", outcome.Message);
+        Assert.False(Directory.Exists(Home));
+    }
+
+    [Fact]
+    public async Task Without_an_archive_it_says_there_is_none()
+    {
+        await Run(Repo(), "a-run");
+
+        var outcome = await Commands(archive: false).ArchiveAsync("one", "a-run", true);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("no archive", outcome.Message);
+    }
+
+    [Fact]
+    public async Task A_list_of_repositories_that_cannot_be_read_is_told_not_thrown()
+    {
+        await Run(Repo(), "a-run");
+        List.Unreadable = "the list is broken";
+
+        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("the list is broken", outcome.Message);
+    }
+
+    [Fact]
+    public async Task A_list_of_archived_tasks_that_cannot_be_understood_is_told_not_thrown_and_left_as_it_is()
+    {
+        await Run(Repo(), "a-run");
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(Archive.FilePath, "{ nope");
+
+        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("archived", outcome.Message);
+        Assert.Equal("{ nope", File.ReadAllText(Archive.FilePath));
+    }
+}

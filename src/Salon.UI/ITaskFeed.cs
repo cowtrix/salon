@@ -20,9 +20,13 @@ public interface ITaskFeed
     /// <summary>Why the list of repositories cannot be read, while what is shown is the last reading of it.</summary>
     string? Problem { get; }
 
-    /// <summary>The tasks of every repository, newest first, each naming its repository. A snapshot.</summary>
+    /// <summary>The tasks of every repository that are not archived, newest first, each naming its repository. A snapshot.</summary>
     IReadOnlyList<TaskView> Tasks { get; }
 
+    /// <summary>The archived tasks, newest first: in no list and no count, and found only by looking for them. A snapshot.</summary>
+    IReadOnlyList<TaskView> Archived => [];
+
+    /// <summary>A task by its id, archived or not.</summary>
     TaskView? Find(string repository, string taskId);
 
     /// <summary>The diff from the task's base commit to the end of its work, or null when it cannot be produced.</summary>

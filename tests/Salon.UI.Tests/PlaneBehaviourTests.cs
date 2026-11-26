@@ -181,7 +181,10 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         Assert.Contains("clamp(aim * Math.exp(", script);
         Assert.Contains("set(wx - px / z, wy - py / z, z)", script);
         Assert.Contains("state.zoom = clamp(zoom, minZoom(), state.maxZoom)", script);
-        Assert.Contains("state.bounds.width * 1.1", script);
+        Assert.Contains("const OUT = 3;", script);
+        Assert.Contains("state.bounds.width * OUT", script);
+        Assert.Contains("state.bounds.height * OUT", script);
+        Assert.DoesNotContain("* 1.1", script);
     }
 
     [Fact]

@@ -1,0 +1,50 @@
+@namespace Salon.UI.Plane
+
+@* What the plane's marks and signs mean. Its keys and presses are its own and never reach the plane. *@
+<details class="plane-key" @onkeydown:stopPropagation="true" @onclick:stopPropagation="true">
+    <summary>Key</summary>
+    <h3>Marks</h3>
+    <ul>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: the sign in it is its state, the ring round it how far it has got</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="5" /></svg> Small task at the foot of a repository: one that has finished</li>
+        @foreach (var (node, means) in Kinds)
+        {
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="glyph" d="@PlaneIcons.Kind(node)" /></svg> @means</li>
+        }
+    </ul>
+    <h3>States</h3>
+    <ul>
+        @foreach (var state in Enum.GetValues<NodeState>())
+        {
+            var (name, path) = PlaneIcons.Sign(state);
+            <li class="@name"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@path" /></svg> @States[state]</li>
+        }
+        <li class="stalled"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@PlaneIcons.Stalled" /></svg> Stalled: under way with nothing driving it</li>
+    </ul>
+</details>
+
+@code {
+    private static readonly (WorldNode Node, string Means)[] Kinds =
+    [
+        (Of(NodeKind.Desk), "Desk: the repository's own agent"),
+        (Of(NodeKind.Repository), "Repository that has no Desk"),
+        (Of(NodeKind.Agent, "author"), "Agent that writes"),
+        (Of(NodeKind.Agent, "verify"), "Agent that reviews"),
+        (Of(NodeKind.Check), "Check: commands that are run"),
+        (Of(NodeKind.Gate), "Gate: a decision of yours"),
+        (Of(NodeKind.Attempt), "Attempt: one run of an agent"),
+        (Of(NodeKind.Board), "Board: where agents leave notes"),
+    ];
+
+    private static readonly Dictionary<NodeState, string> States = new()
+    {
+        [NodeState.Waiting] = "Waiting: not begun",
+        [NodeState.Running] = "Running",
+        [NodeState.AwaitingHuman] = "Waiting on you",
+        [NodeState.Passed] = "Passed",
+        [NodeState.Failed] = "Failed",
+        [NodeState.Escalated] = "Escalated: stopped, and needs you",
+    };
+
+    private static WorldNode Of(NodeKind kind, string role = "") => new() { Id = "", Kind = kind, Role = role };
+}

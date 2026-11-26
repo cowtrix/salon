@@ -18,7 +18,10 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
 /// </summary>
 public sealed record Mark(string Id, double X, double Y, double R, bool Over = false);
 
-/// <summary>A repository's cell, and its mark for the finished tasks that have none of their own.</summary>
+/// <summary>
+/// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its mark
+/// for the finished tasks that have none of their own.
+/// </summary>
 public sealed record Region(string Repository, Box Box, Mark? Earlier, int EarlierCount);
 
 /// <summary>
@@ -38,8 +41,11 @@ public sealed class PlaneLayout
     public const double FirstRing = 380;
     public const double RingStep = 240;
 
+    /// <summary>How far below the top of its region a repository's name is written.</summary>
+    public const double RegionNameDepth = 110;
+
     private const double SmallestRegion = 1200;
-    private const double RegionMargin = 110;
+    private const double RegionMargin = 200;
     private const double BoardRing = 190;
     private const double BoardRadius = 26;
     private const double RestRadius = 34;

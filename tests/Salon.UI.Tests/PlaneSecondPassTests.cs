@@ -162,13 +162,16 @@ public class PlaneSpokeTests : PlaneContext
     }
 
     [Fact]
-    public async Task Pressing_on_a_line_selects_nothing()
+    public async Task Pressing_on_a_line_changes_no_selection()
     {
         var cut = await Drawn("three-repositories", true);
 
-        cut.Find("path.spoke").Click();
+        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task);
+        await cut.InvokeAsync(() => Session.Select(task.Id));
 
-        Assert.Null(Session.Selected);
+        Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find("path.spoke").Click());
+
+        Assert.Equal(task.Id, Session.Selected);
     }
 
     [Fact]
@@ -197,12 +200,19 @@ public class PlaneByStateNotZoomTests : PlaneContext
         Assert.All(files, f =>
         {
             Assert.DoesNotMatch(@"ZoomBand|\bBand\b|NearFrom|MiddleFrom|\bFar\b", f.Text);
-            Assert.DoesNotContain("zoom <", f.Text);
             Assert.DoesNotContain("zoom >", f.Text);
+            if (f.Name != "Plane.razor")
+            {
+                Assert.DoesNotContain("zoom <", f.Text);
+            }
         });
         var plane = files.Single(f => f.Name == "Plane.razor").Text;
+        var drawn = plane[..plane.IndexOf("@code", StringComparison.Ordinal)];
+        Assert.DoesNotContain("zoom", drawn, StringComparison.OrdinalIgnoreCase);
         var code = string.Join('\n', plane.Split('\n').Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
-        Assert.Single(Regex.Matches(code, @"\bzoom\b"));
+        Assert.Single(Regex.Matches(code, @"zoom <"));
+        Assert.Contains("var zoomedOut = zoom < _zoom - 0.0001;", code);
+        Assert.Equal(3, Regex.Matches(code, @"\bzoom\b").Count);
         Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom)", plane);
     }
 

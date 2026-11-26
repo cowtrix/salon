@@ -132,15 +132,17 @@ public static class Program
         repositories.Read();
         using var held = ServerLock.Take(SalonHome.Root);
         var (fileName, leading) = Self();
+        var archive = new ArchivedTasks(SalonHome.Root);
         try
         {
             return await HostApp.RunAsync(
                 repositories,
                 port,
                 Console.Out,
-                new MachineCommands(repositories, repositories, fileName, leading),
+                new MachineCommands(repositories, repositories, fileName, leading, archive),
                 address => held.Announce(address, Version),
-                new MachineFolders(repositories));
+                new MachineFolders(repositories),
+                archive: archive);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
