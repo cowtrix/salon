@@ -10,10 +10,10 @@
 @if (archived)
 {
     <div class="@(Banner ? "banner archived" : "archive-control")">
-        <span><b>Archived.</b> This task is left out of every view and is found only by looking for it.</span>
+        <span title="Left out of every list and view. /find still finds it."><b>Archived</b></span>
         @if (commands is not null)
         {
-            <button type="button" disabled="@_busy" @onclick="() => SetAsync(commands, false)">Bring back</button>
+            <button type="button" disabled="@_busy" @onclick="() => SetAsync(commands, false)">Unarchive</button>
         }
     </div>
 }

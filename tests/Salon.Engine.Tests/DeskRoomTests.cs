@@ -450,7 +450,7 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
         Assert.Equal([("t", "escalated")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var line = Assert.Single(desk.State.Lines).Text;
-        Assert.StartsWith("Task `t`: escalated. It stopped at step `implement`: ", line);
+        Assert.StartsWith("Task `t`: escalated. It stopped at step `implement`, which gave as its reason: \"", line);
 
         await desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks))).GiveUpAsync("t");
         desk.Room.ReportTasks(desk.Host);

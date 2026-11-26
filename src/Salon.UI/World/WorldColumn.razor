@@ -116,7 +116,10 @@
                     <div class="banner failed" role="alert">@wrong</div>
                 }
 
-                <p class="about muted">A Desk is a repository's own agent. Tasks are started through it, it keeps the repository's boards, and it is who to talk to about the repository as a whole.@(node.MayBeTalkedTo ? "" : " Nothing stands behind this one yet, so it cannot be talked to.")</p>
+                <details class="about muted">
+                    <summary>About the Desk</summary>
+                    <p>The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.@(node.MayBeTalkedTo ? "" : " This one is not available yet.")</p>
+                </details>
                 @if (World.Desk(node.Id) is { } desk)
                 {
                     <p class="doing">@desk.Doing</p>

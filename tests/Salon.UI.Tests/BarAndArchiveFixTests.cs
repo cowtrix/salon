@@ -447,7 +447,7 @@ public class DeskOfEveryRepositoryTests : PlaneContext
         var cut = RenderList();
 
         var column = cut.Find("aside.column");
-        Assert.Contains("cannot be talked to", column.QuerySelector("p.about")!.TextContent);
+        Assert.Contains("not available yet", column.QuerySelector("details.about p")!.TextContent);
         Assert.Empty(column.QuerySelectorAll("form.say"));
     }
 }

@@ -278,6 +278,72 @@ public class DeskCliTests
         Assert.Single(world.State.Pending);
     }
 
+    [Fact]
+    public void A_turn_that_finds_the_conversation_taken_after_its_own_turn_ends_quietly_with_its_answer_printed()
+    {
+        using var world = new DeskWorld(new FakeReply { When = "first", Say = "answered" });
+        world.Say("first");
+        Directory.CreateDirectory(world.Folder);
+        var path = Path.Combine(world.Folder, TaskLock.LockFile);
+        var patience = Stopwatch.StartNew();
+        FileStream? Grab()
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        var turn = StartTurn(world);
+        FileStream? taken = null;
+        string output;
+        try
+        {
+            // Wait for the other process to hold the conversation, then for its turn to open, and say something more.
+            while (patience.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                if (Grab() is { } free)
+                {
+                    free.Dispose();
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            while (world.State.OpenTurn is null && !turn.HasExited && patience.Elapsed < TimeSpan.FromSeconds(30))
+            {
+            }
+
+            world.Say("second");
+            while (taken is null && !turn.HasExited && patience.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                taken = Grab();
+            }
+
+            output = turn.StandardOutput.ReadToEnd();
+            Assert.True(turn.WaitForExit(60_000));
+        }
+        finally
+        {
+            taken?.Dispose();
+        }
+
+        Assert.Equal(Program.Ok, turn.ExitCode);
+        Assert.Contains("fake turn 1: answered", output);
+        if (taken is not null)
+        {
+            Assert.Equal("second", Assert.Single(world.State.Pending).Text);
+        }
+
+        turn.Dispose();
+    }
+
     private static Process StartTurn(DeskWorld world)
     {
         var info = new ProcessStartInfo("dotnet")
@@ -718,8 +784,11 @@ public class DeskFeedTests : IDisposable
         Assert.True(node.MayBeTalkedTo);
         Assert.Equal(NodeState.Waiting, node.State);
         Assert.False(node.WaitsOnHuman);
-        Assert.Equal("Idle.", desks.Desk(node.Id)!.Doing);
-        Assert.Empty(desks.Conversation(node.Id)!.Items);
+        Assert.Null(desks.Desk(node.Id));
+        var conversation = desks.Conversation(node.Id)!;
+        Assert.Empty(conversation.Items);
+        Assert.False(conversation.Answering);
+        Assert.Null(conversation.Problem);
     }
 
     [Fact]
@@ -729,19 +798,22 @@ public class DeskFeedTests : IDisposable
         var host = new ConversationHost();
         host.Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
-        Assert.Equal("Has not yet answered.", desks.Desk(WorldView.DeskNodeId(key))!.Doing);
+        Assert.Null(desks.Desk(WorldView.DeskNodeId(key)));
+        Assert.Equal((false, null), (desks.Conversation(WorldView.DeskNodeId(key))!.Answering, desks.Conversation(WorldView.DeskNodeId(key))!.Problem));
 
         var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
         store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 1, Seq = 2, At = DateTimeOffset.UnixEpoch });
         desks.Refresh();
 
         Assert.Equal(NodeState.Running, DeskNode(desks, key).State);
-        Assert.Equal("Taking a turn.", desks.Desk(WorldView.DeskNodeId(key))!.Doing);
+        Assert.Null(desks.Desk(WorldView.DeskNodeId(key)));
+        Assert.True(desks.Conversation(WorldView.DeskNodeId(key))!.Answering);
 
         store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = 3, At = DateTimeOffset.UnixEpoch });
         desks.Refresh();
 
         Assert.Equal(NodeState.Waiting, DeskNode(desks, key).State);
+        Assert.False(desks.Conversation(WorldView.DeskNodeId(key))!.Answering);
     }
 
     [Fact]
@@ -777,7 +849,7 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
-    public void A_desk_says_its_last_turn_failed_and_why_and_its_node_carries_the_problem_until_a_turn_succeeds()
+    public void A_conversation_carries_the_last_turns_problem_until_a_turn_succeeds_and_the_node_carries_none()
     {
         var (_, desks, key) = Feed();
         var host = new ConversationHost();
@@ -786,21 +858,22 @@ public class DeskFeedTests : IDisposable
         Turn(key, succeeded: false, "the provider fell over");
         desks.Refresh();
 
-        var doing = desks.Desk(id)!.Doing;
-        Assert.Contains("failed", doing);
-        Assert.Contains("the provider fell over", doing);
-        Assert.Contains("the provider fell over", DeskNode(desks, key).Problem);
+        Assert.Null(desks.Desk(id));
+        var failed = desks.Conversation(id)!;
+        Assert.Equal("the provider fell over", failed.Problem);
+        Assert.False(failed.Answering);
+        Assert.Null(DeskNode(desks, key).Problem);
         Assert.Equal(NodeState.Waiting, DeskNode(desks, key).State);
 
         Turn(key, succeeded: true);
         desks.Refresh();
 
-        Assert.DoesNotContain("failed", desks.Desk(id)!.Doing);
+        Assert.Null(desks.Conversation(id)!.Problem);
         Assert.Null(DeskNode(desks, key).Problem);
     }
 
     [Fact]
-    public void A_desk_taking_a_turn_after_a_failed_one_carries_no_problem_and_says_it_is_taking_it()
+    public void A_conversation_taking_a_turn_after_a_failed_one_is_answering_and_carries_no_problem()
     {
         var (_, desks, key) = Feed();
         var host = new ConversationHost();
@@ -811,20 +884,21 @@ public class DeskFeedTests : IDisposable
         store.Append(new TurnStarted { Turn = 2, SessionId = "s", Fresh = false, UpTo = 1, Seq = last.LastSeq + 1, At = DateTimeOffset.UnixEpoch });
         desks.Refresh();
 
-        Assert.Equal("Taking a turn.", desks.Desk(WorldView.DeskNodeId(key))!.Doing);
+        var open = desks.Conversation(WorldView.DeskNodeId(key))!;
+        Assert.Equal((true, null), (open.Answering, open.Problem));
         Assert.Null(DeskNode(desks, key).Problem);
         Assert.Equal(NodeState.Running, DeskNode(desks, key).State);
     }
 
     [Fact]
-    public void A_desk_with_no_failed_turn_carries_no_problem()
+    public void A_conversation_with_no_failed_turn_carries_no_problem()
     {
         var (_, desks, key) = Feed();
         new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
 
         Assert.Null(DeskNode(desks, key).Problem);
-        Assert.DoesNotContain("failed", desks.Desk(WorldView.DeskNodeId(key))!.Doing);
+        Assert.Null(desks.Conversation(WorldView.DeskNodeId(key))!.Problem);
     }
 
     [Fact]
@@ -1008,11 +1082,11 @@ public sealed class DeskPageTests : IDisposable
         Assert.DoesNotContain("<b>here</b>", html);
         Assert.Contains("Nothing much.", html);
         Assert.Contains("Tidy &lt;i&gt;up&lt;/i&gt;", html);
-        Assert.Contains("Approve and start", html);
-        Assert.Contains("Turn down", html);
+        Assert.Contains(">Approve</button>", html);
+        Assert.Contains(">Decline</button>", html);
         Assert.Contains("Proposed task: Tidy", html);
         Assert.Contains("aria-label=\"Message to Desk\"", html);
-        Assert.DoesNotContain("cannot be talked to", html);
+        Assert.DoesNotContain("not available yet", html);
     }
 
     [Fact]
@@ -1026,7 +1100,7 @@ public sealed class DeskPageTests : IDisposable
 
         var html = await http.GetStringAsync($"/list?at={Uri.EscapeDataString(WorldView.DeskNodeId(key))}");
 
-        Assert.Contains("cannot be talked to", html);
+        Assert.Contains("This one is not available yet.", html);
         Assert.DoesNotContain("aria-label=\"Message to Desk\"", html);
     }
 

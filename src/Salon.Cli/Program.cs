@@ -482,6 +482,11 @@ public static class Program
             {
                 await Task.Delay(250);
             }
+            catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy && turns > 0)
+            {
+                // Another has taken up the conversation since this one's turn; what is left is its to answer.
+                break;
+            }
         }
 
         var state = ConversationHost.Read(room.Settings.Directory);

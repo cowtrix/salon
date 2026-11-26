@@ -148,7 +148,7 @@
         }
 
         var outcome = await commands.SendAsync(listener.Id, text);
-        return outcome.Done ? outcome with { Message = $"Sent to {listener.Label}." } : outcome;
+        return outcome is { Done: true, Message.Length: 0 } ? outcome with { Message = $"Sent to {listener.Label}." } : outcome;
     }
 
     private async Task<CommandOutcome> RunAsync(BarLine line)

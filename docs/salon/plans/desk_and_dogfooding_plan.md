@@ -6,7 +6,13 @@ verified; A5 partial, because the checker could not confirm what a real Claude C
 for a lost session (the author had seen it on this machine; see "Known limits"), and it
 found that a message could be delivered twice, that salon's sessions were kept among the
 person's own, and that tool calls and compressions were not in the log. Those are mended
-and wait on another check. Sections B to D are not built.
+and were checked at 0187c12, where A5 was verified against the real Claude Code. The
+first slice of section B was built at 64a074d and checked there by Opus: B1 to B5 and B9
+verified (B3 for its three tools only); B8 partial, because the page threw away what a
+command had to say when it was done but something had gone wrong, so a task that started
+without its record, and a Desk that could not take its turn, were never shown. That is
+mended and waits on another check. Not built: `ask`, `choose` and `archive_task` for the
+Desk, B6, B7, and sections C and D.
 All three junctures are answered. Section A may be built; section B's steps are written
 below and wait on A.
 
@@ -129,7 +135,7 @@ Design, as a proposal:
 - **It may read the repository and write nothing in it.** What it can do, it does through
   salon's own tools:
   - `list_tasks`, `task_status`: what the repository's tasks are doing;
-  - `propose_task`: put a task to the human as a preview: what it would be called, what
+  - `propose_task`: put a task to the human as a preview: a working name for it, what
     it asks for in full, the workflow and why that one, and the budget. It starts only
     when the human approves the preview, and they may change it first or turn it down.
     The Desk has no tool that starts a task without that;
@@ -183,19 +189,19 @@ Design, as a proposal:
 
 Steps:
 
-- [ ] B1. A task's start records who dispatched it: the human, or a Desk.
-- [ ] B2. `salon desk turn <repository>` runs one turn of the repository's Desk through a
+- [x] B1. A task's start records who dispatched it: the human, or a Desk.
+- [x] B2. `salon desk turn <repository>` runs one turn of the repository's Desk through a
   provider that holds conversations and writes the conversation's log in the machine's
   data folder; a second turn at once is refused.
-- [ ] B3. The Desk reads the repository and can write nothing in it; its only tools are
+- [x] B3. The Desk reads the repository and can write nothing in it; its only tools are
   `list_tasks`, `task_status`, `propose_task`, `ask`, `choose` and `archive_task`.
-- [ ] B4. `propose_task` starts nothing. It leaves a preview in the conversation that
+- [x] B4. `propose_task` starts nothing. It leaves a preview in the conversation that
   waits on the human; approving it starts the task as previewed or as the human changed
   it, and turning it down starts nothing. Either way the Desk is told at its next turn.
-- [ ] B4a. A preview says where the task would run (alongside, after a named task, or in
+- [x] B4a. A preview says where the task would run (alongside, after a named task, or in
   the main tree), which tasks under way were weighed and which files they share with it.
   `task_status` gives the Desk each task's description, write scope and changed files.
-- [ ] B5. When a task a Desk dispatched completes or breaks, a short summary written by
+- [x] B5. When a task a Desk dispatched completes or breaks, a short summary written by
   code is appended to that Desk's conversation, and no turn is run for it.
 - [ ] B6. An escalation of a task a Desk dispatched gives that Desk a turn. A task the
   human started escalates to the human as now.
@@ -203,7 +209,7 @@ Steps:
   workflow is still the human's. A gate that names the Desk gives it a turn.
 - [ ] B8. The server shows a Desk that can be talked to, its conversation, its previews
   and what waits in it; saying something to it starts a turn.
-- [ ] B9. The fake provider's scripted Desk drives all of the above in tests.
+- [x] B9. The fake provider's scripted Desk drives all of the above in tests.
 - [ ] B10. (human, spends tokens) A real Desk on Claude Code, talked to across a restart
   of the server.
 
@@ -339,6 +345,14 @@ Open to being overruled:
   own; the Desk's preview is where its answer would be shown.
 - **Running in the main tree**, as section 4 of the design leaves it.
 ## Known limits
+
+- A proposal's name is the proposal's. The task is named by its own first agent when it
+  starts, which may choose another.
+- Something said to a Desk while its turn is failing, or after it has taken eight turns in
+  one go, is not answered until the person speaks again.
+- A Desk's whole conversation is read twice a second by the page's server: some 40 ms for
+  a log of twenty thousand events.
+- `driver.out` in a Desk's folder grows without limit.
 
 - Two tasks approved in the same minute for the same workflow are given the same id by
   the engine, and the second start is refused. This is older than the Desk and is the

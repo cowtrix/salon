@@ -6,9 +6,10 @@
 @inject IJSRuntime Script
 
 @{
+    var conversation = Board ? null : World.Conversation(Id);
     IReadOnlyList<ConversationItem>? said = Board
         ? World.Board(Id)?.Messages.Select((m, n) => new ConversationItem($"m{n + 1}", m)).ToList()
-        : World.Conversation(Id)?.Items;
+        : conversation?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var waiting = said?.Where(i => i.Widget is { Open: true }).ToList() ?? [];
 }
@@ -27,7 +28,14 @@
                         {
                             <li @key="item.Id" class="@(message.Mine ? "mine" : "")">
                                 <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
-                                <p>@message.Text</p>
+                                @if (message.Mine)
+                                {
+                                    <p>@message.Text</p>
+                                }
+                                else
+                                {
+                                    <MarkdownText Text="@message.Text" />
+                                }
                             </li>
                         }
                         else if (item.Widget is { } widget)
@@ -40,9 +48,18 @@
                     }
                 </ol>
             }
-            else
+            else if (conversation is not { Answering: true })
             {
                 <p class="muted none">Nothing has been said yet.</p>
+            }
+
+            @if (conversation is { Answering: true })
+            {
+                <p class="answering" role="status"><span class="who">@(Node?.Label ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+            }
+            else if (conversation?.Problem is { } problem)
+            {
+                <p class="banner failed turn-failed" role="alert"><b>No answer.</b> @problem</p>
             }
         </div>
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↓</button>
@@ -155,7 +172,7 @@
         }
 
         var outcome = await Commands.AnswerAsync(Node.Id, itemId, option, text);
-        return outcome.Done ? null : outcome.Message;
+        return outcome.Message.Length > 0 ? outcome.Message : null;
     }
 
     /// <summary>Opens a widget that waits and puts it in view, by giving it the focus.</summary>
@@ -184,8 +201,9 @@
         _busy = true;
         try
         {
+            // A command that was done may still have something to say, such as that no turn could be taken.
             var outcome = await Commands.SendAsync(Node.Id, _text);
-            _refusal = outcome.Done ? null : outcome.Message;
+            _refusal = outcome.Message.Length > 0 ? outcome.Message : null;
             if (outcome.Done)
             {
                 _text = "";

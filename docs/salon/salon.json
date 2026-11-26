@@ -9,5 +9,6 @@
       "join": "|"
     }
   },
-  "budget": 0
+  "budget": 0,
+  "prefix": "SAL"
 }

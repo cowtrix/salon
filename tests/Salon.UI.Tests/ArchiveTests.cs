@@ -138,12 +138,14 @@ public class ArchiveControlTests : BunitContext
         _feed.Archived = [task];
         var cut = Control(task);
 
-        Assert.Contains("Archived.", cut.Find(".archive-control").TextContent);
+        Assert.Equal("Archived", cut.Find(".archive-control span").TextContent);
+        Assert.Contains("/find", cut.Find(".archive-control span").GetAttribute("title"));
+        Assert.DoesNotContain("left out of every", cut.Find(".archive-control").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("banner", cut.Find("div").ClassList);
 
         cut.Find("button").Click();
 
-        Assert.Equal("Bring back", cut.Find("button").TextContent);
+        Assert.Equal("Unarchive", cut.Find("button").TextContent);
         Assert.Equal([("r", "done", false)], _commands.Archives);
     }
 
@@ -168,8 +170,8 @@ public class ArchiveControlTests : BunitContext
         var cut = Control(task, banner: true);
 
         Assert.Contains("archived", cut.Find("div.banner.archived").ClassList);
-        Assert.Contains("Archived.", cut.Find("div.banner").TextContent);
-        Assert.Equal("Bring back", cut.Find("button").TextContent);
+        Assert.Equal("Archived", cut.Find("div.banner span").TextContent);
+        Assert.Equal("Unarchive", cut.Find("button").TextContent);
     }
 
     [Fact]
@@ -180,7 +182,7 @@ public class ArchiveControlTests : BunitContext
 
         var cut = Control(task, commands: false, banner: true);
 
-        Assert.Contains("Archived.", cut.Markup);
+        Assert.Equal("Archived", cut.Find("span").TextContent);
         Assert.Empty(cut.FindAll("button"));
     }
 
@@ -214,7 +216,7 @@ public class ArchiveControlTests : BunitContext
         _feed.Archived = [task];
         _feed.Publish();
 
-        cut.WaitForAssertion(() => Assert.Equal("Bring back", cut.Find("button").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("Unarchive", cut.Find("button").TextContent));
     }
 }
 
@@ -243,7 +245,7 @@ public class TaskPageArchiveTests : BunitContext
 
         var page = Page(task);
 
-        Assert.Contains("Archived.", page.Find("div.banner.archived").TextContent);
+        Assert.Equal("Archived", page.Find("div.banner.archived span").TextContent);
         page.Find("div.banner.archived button").Click();
         Assert.Equal([(FakeFeed.Demo, task.TaskId, false)], _commands.Archives);
         Assert.NotEmpty(page.FindAll("h1, h2"));

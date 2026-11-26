@@ -8,27 +8,30 @@
         <header>
             <span class="tool">Proposed task</span>
             <StatusBadge Kind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                         Text="@(open ? "waiting on you" : proposal.State == ProposalState.Approved ? "approved" : "turned down")" />
+                         Text="@(open ? "waiting on you" : proposal.State == ProposalState.Approved ? "approved" : "declined")" />
         </header>
         <p class="fork">@proposal.Name</p>
         <dl class="facts">
             <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
-            <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "the repository's own")</dd></div>
-            <div><dt>Where it would run</dt><dd>@Where(proposal.Where)</dd></div>
+            <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
+            <div><dt>Run location</dt><dd title="@WhereNote(proposal.Where)">@Where(proposal.Where)</dd></div>
         </dl>
         @if (proposal.Why.Length > 0)
         {
-            <p class="why"><b>Why there</b> @proposal.Why</p>
+            <details class="why">
+                <summary>Location justification</summary>
+                <MarkdownText Text="@proposal.Why" />
+            </details>
         }
 
         @if (open && CanAnswer)
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
-                <label>What the task will be asked. Change it if it is not right.
-                    <textarea rows="8" aria-label="What the task will be asked" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
+                <label>Description
+                    <textarea rows="8" aria-label="Task description" title="What the task's agent will be asked. Editable before you approve." @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
                 </label>
-                <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve and start</button>
-                <button type="button" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Turn down</button>
+                <button type="submit" class="primary" title="Start the task" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve</button>
+                <button type="button" title="Start nothing" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
             </form>
         }
         else
@@ -36,7 +39,7 @@
             <pre class="text">@proposal.Description</pre>
             @if (proposal.TaskId is { } task)
             {
-                <p class="muted">Started as task <code>@task</code>.</p>
+                <p class="muted">Task <code>@task</code></p>
             }
 
             @if (proposal.Note.Length > 0)
@@ -84,10 +87,19 @@
 
     private static string Where(string where) => where switch
     {
-        Desk.Alongside => "alongside others, in a worktree of its own",
-        Desk.MainTree => "in the main tree (not built yet: it runs in a worktree of its own)",
-        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => $"after {where[Desk.After.Length..]} (not built yet: it starts when you approve it)",
+        Desk.Alongside => "Own worktree",
+        Desk.MainTree => "Main tree",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => $"After {where[Desk.After.Length..]}",
         _ => where,
+    };
+
+    /// <summary>What the page cannot yet do with the place chosen, for whoever asks.</summary>
+    private static string? WhereNote(string where) => where switch
+    {
+        Desk.Alongside => "Runs beside other tasks in a worktree of its own, merged back when approved.",
+        Desk.MainTree => "Not available yet: it will run in a worktree of its own.",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Not available yet: it will start as soon as you approve it.",
+        _ => null,
     };
 
     private async Task AnswerAsync(string option)

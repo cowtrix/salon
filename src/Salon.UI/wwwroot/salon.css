@@ -548,6 +548,26 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation .said .who { font-size: 0.8rem; font-weight: 700; }
 .conversation .said time { font-size: 0.75rem; }
 .conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.conversation .said .markdown p { white-space: normal; }
+.markdown > :first-child { margin-top: 0.15rem; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre { margin: 0.45rem 0 0; overflow-wrap: anywhere; }
+.markdown ul, .markdown ol { padding-left: 1.3rem; }
+.markdown li + li { margin-top: 0.15rem; }
+.markdown h4, .markdown h5, .markdown h6 { font-size: 0.95rem; margin: 0.7rem 0 0; }
+.markdown h4 { font-size: 1.02rem; }
+.markdown code { background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: 4px; font-family: var(--mono); font-size: 0.86em; padding: 0.05rem 0.3rem; }
+.markdown pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; padding: 0.5rem 0.7rem; }
+.markdown pre code { background: none; padding: 0; }
+.conversation .answering { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
+.conversation .answering .who { color: var(--text); font-weight: 700; }
+.conversation .answering .dots i { animation: answering 1.2s infinite; font-style: normal; opacity: 0.2; }
+.conversation .answering .dots i:nth-child(2) { animation-delay: 0.2s; }
+.conversation .answering .dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes answering { 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .conversation .answering .dots i { animation: none; opacity: 0.6; } }
+.column details.about { font-size: 0.85rem; margin: 0 0 0.8rem; }
+.column details.about summary, .widget details.why summary { cursor: pointer; }
+.column details.about p { margin: 0.3rem 0 0; }
 .conversation .say { display: flex; flex-direction: column; gap: 0.4rem; }
 .conversation .say textarea { resize: vertical; width: 100%; }
 .conversation .say button { align-self: flex-end; }

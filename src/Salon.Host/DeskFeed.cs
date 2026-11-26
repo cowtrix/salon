@@ -49,13 +49,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
     }
 
-    public DeskDetail? Desk(string nodeId) =>
-        Of(nodeId) is { } state
-            ? new DeskDetail(state.OpenTurn is not null ? "Taking a turn."
-                : state.LastProblem is { } problem ? $"Its last turn failed, and what you said is not answered: {problem}"
-                : state.Asked ? "Has not yet answered."
-                : "Idle.")
-            : null;
+    /// <summary>What a Desk is doing is told in its conversation, where the person is looking.</summary>
+    public DeskDetail? Desk(string nodeId) => null;
 
     public BoardDetail? Board(string nodeId) => null;
 
@@ -72,7 +67,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
             .ToList();
-        return new Conversation(items);
+        return new Conversation(items)
+        {
+            Answering = state.OpenTurn is not null,
+            Problem = state.OpenTurn is null ? state.LastProblem : null,
+        };
     }
 
     /// <summary>Reads every listed repository's conversation again. Returns whether any had more in it.</summary>
@@ -148,7 +147,6 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return node with
         {
             MayBeTalkedTo = true,
-            Problem = state.OpenTurn is null && state.LastProblem is { } problem ? $"The Desk's last turn failed: {problem}" : node.Problem,
             WaitsOnHuman = proposes,
             State = proposes ? NodeState.AwaitingHuman : state.OpenTurn is not null ? NodeState.Running : NodeState.Waiting,
         };

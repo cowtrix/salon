@@ -78,7 +78,7 @@ public class WorldColumnTests : PlaneContext
         var cut = List("quiet-task");
 
         Assert.Equal(("Desk", "Desk"), (Head(cut), Name(cut)));
-        Assert.Contains("cannot be talked to", Column(cut).QuerySelector("p.about")!.TextContent);
+        Assert.Contains("not available yet", Column(cut).QuerySelector("details.about p")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("form.say"));
         Assert.Null(Column(cut).QuerySelector("code.address"));
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
@@ -90,7 +90,7 @@ public class WorldColumnTests : PlaneContext
         var cut = List("three-repositories");
 
         Assert.Equal("Desk", Head(cut));
-        Assert.DoesNotContain("cannot be talked to", Column(cut).QuerySelector("p.about")!.TextContent);
+        Assert.DoesNotContain("not available yet", Column(cut).QuerySelector("details.about p")!.TextContent);
         Assert.NotNull(Column(cut).QuerySelector("form.say"));
     }
 

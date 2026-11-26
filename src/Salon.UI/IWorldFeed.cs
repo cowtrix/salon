@@ -121,6 +121,12 @@ public sealed record ConversationItem(string Id, WorldMessage? Message = null, W
 /// <summary>Everything said or raised between the person and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 {
+    /// <summary>The agent is taking its turn now.</summary>
+    public bool Answering { get; init; }
+
+    /// <summary>Why the agent's last turn failed, while what was said to it is still unanswered.</summary>
+    public string? Problem { get; init; }
+
     /// <summary>The messages of the main run, in order.</summary>
     public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];
 

@@ -48,10 +48,12 @@ public class ProposalViewTests : BunitContext
         var facts = cut.FindAll("dl.facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
         Assert.Equal("direct", facts["Workflow"]);
         Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
-        Assert.Equal("alongside others, in a worktree of its own", facts["Where it would run"]);
-        Assert.Equal("Why there nothing else is near", cut.Find("p.why").TextContent.Replace(" ", " "));
+        Assert.Equal("Own worktree", facts["Run location"]);
+        Assert.Equal("Location justification", cut.Find("details.why summary").TextContent);
+        Assert.False(cut.Find("details.why").HasAttribute("open"));
+        Assert.Equal("nothing else is near", cut.Find("details.why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
-        Assert.Equal(["Approve and start", "Turn down"], cut.FindAll("form button").Select(b => b.TextContent));
+        Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Contains("waiting on you", cut.Find("header").TextContent);
         Assert.Empty(cut.FindAll("pre.text"));
     }
@@ -61,17 +63,22 @@ public class ProposalViewTests : BunitContext
     {
         var cut = Render(Open(budget: 0, why: ""));
 
-        Assert.Contains("the repository's own", cut.Find("dl.facts").TextContent);
-        Assert.Empty(cut.FindAll("p.why"));
+        Assert.Equal("Default", cut.FindAll("dl.facts dd")[1].TextContent);
+        Assert.Empty(cut.FindAll("details.why"));
     }
 
     [Theory]
-    [InlineData("main", "in the main tree (not built yet: it runs in a worktree of its own)")]
-    [InlineData("after:t-1", "after t-1 (not built yet: it starts when you approve it)")]
-    [InlineData("alongside", "alongside others, in a worktree of its own")]
-    [InlineData("somewhere else", "somewhere else")]
-    public void Where_it_would_run_says_which_of_them_are_not_built_yet(string where, string shown) =>
-        Assert.Contains(shown, Render(Open(where: where)).FindAll("dl.facts dd")[2].TextContent);
+    [InlineData("main", "Main tree", "Not available yet: it will run in a worktree of its own.")]
+    [InlineData("after:t-1", "After t-1", "Not available yet: it will start as soon as you approve it.")]
+    [InlineData("alongside", "Own worktree", "Runs beside other tasks in a worktree of its own, merged back when approved.")]
+    [InlineData("somewhere else", "somewhere else", null)]
+    public void Where_it_would_run_is_short_and_its_caveat_is_the_title(string where, string shown, string? caveat)
+    {
+        var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
+
+        Assert.Equal(shown, dd.TextContent);
+        Assert.Equal(caveat, dd.GetAttribute("title"));
+    }
 
     [Fact]
     public void Approve_answers_approve_with_the_description_as_edited()
@@ -105,7 +112,7 @@ public class ProposalViewTests : BunitContext
     }
 
     [Fact]
-    public void Turn_down_answers_decline_with_no_text()
+    public void Decline_answers_decline_with_no_text()
     {
         var answers = new List<(string? Option, string? Text)>();
         var cut = Render(Open(), answer: (option, text) =>
@@ -177,7 +184,7 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("textarea"));
         Assert.Equal("Changed text", cut.Find("pre.text").TextContent);
         Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
-        Assert.Contains("Started as task", cut.Find("p.muted").TextContent);
+        Assert.Equal("Task 20261126-0900-direct", cut.Find("p.muted").TextContent);
         Assert.Contains("approved", cut.Find("header").TextContent);
     }
 
@@ -190,7 +197,7 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("form"));
         Assert.Contains("not now", cut.Find("p.muted").TextContent);
         Assert.Empty(cut.FindAll("p.muted code"));
-        Assert.Contains("turned down", cut.Find("header").TextContent);
+        Assert.Contains("declined", cut.Find("header").TextContent);
     }
 
     [Fact]
@@ -240,7 +247,7 @@ public class ProposalViewTests : BunitContext
         cut.Render(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: Open(why: "changed why"))).Add(x => x.CanAnswer, true));
 
         Assert.Equal("mine", cut.Find("textarea").GetAttribute("value"));
-        Assert.Contains("changed why", cut.Find("p.why").TextContent);
+        Assert.Contains("changed why", cut.Find("details.why").TextContent);
 
         cut.Render(p => p.Add(x => x.Item, new ConversationItem("P2", Widget: Open(description: "second"))).Add(x => x.CanAnswer, true));
 
