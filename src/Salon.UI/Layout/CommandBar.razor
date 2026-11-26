@@ -14,7 +14,7 @@
     _named = listener?.Id;
     var found = Found(line);
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
-    var conversation = listener is null ? null : Feed?.Conversation(listener.Id);
+    var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
 }
@@ -88,7 +88,7 @@
     {
         <p class="muted none">Select an agent or a Desk to talk to it.</p>
     }
-    else if (Feed is not null)
+    else if (_feed is not null)
     {
         <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Docked="true" Writes="false" />
     }
@@ -124,18 +124,20 @@
 
     private ITaskCommands? Commands => Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
 
-    private IWorldFeed? Feed => Services.GetService(typeof(IWorldFeed)) as IWorldFeed;
+    // Held from the start: the services are already disposed when a prerendered bar is.
+    private IWorldFeed? _feed;
 
-    private WorldView World => Feed?.World ?? Session.World;
+    private WorldView World => _feed?.World ?? Session.World;
 
     protected override void OnInitialized()
     {
         Session.Changed += OnChanged;
         Session.TalkAsked += OnTalkAsked;
         Tasks.Changed += OnChanged;
-        if (Feed is { } feed)
+        _feed = Services.GetService(typeof(IWorldFeed)) as IWorldFeed;
+        if (_feed is not null)
         {
-            feed.Changed += OnChanged;
+            _feed.Changed += OnChanged;
         }
     }
 
@@ -162,9 +164,9 @@
         Session.Changed -= OnChanged;
         Session.TalkAsked -= OnTalkAsked;
         Tasks.Changed -= OnChanged;
-        if (Feed is { } feed)
+        if (_feed is not null)
         {
-            feed.Changed -= OnChanged;
+            _feed.Changed -= OnChanged;
         }
 
         if (_module is not null)
