@@ -169,11 +169,20 @@ public sealed class PlaneLayout
             .ToList();
         var shown = finished.Take(FinishedShown).ToList();
         var earlierCount = finished.Count - shown.Count;
-        var closed = live.Where(t => !opened(t.Id)).ToList();
         var small = shown.Where(t => !opened(t.Id)).ToList();
         var smallCount = small.Count + (earlierCount > 0 ? 1 : 0);
 
-        // When the opened tasks and the finished ones leave too little of the circle, everything stands further out.
+        // Which ring a live task stands on, and how far round it, is settled as if none were opened, so that
+        // opening one changes no other's ring.
+        var whole = Rings(live.Count, (2 * Math.PI) - Wedge(smallCount, FirstRing), FirstRing);
+        var stands = new List<(int Ring, double Along)>();
+        for (var ring = 0; ring < whole.Count; ring++)
+        {
+            stands.AddRange(Enumerable.Range(0, whole[ring]).Select(place => (ring, (place + 0.5) / whole[ring])));
+        }
+
+        // An opened task has a share of the circle to itself, and the rest close up. When that leaves a ring
+        // too tight for the tasks on it, every ring stands further out.
         var first = FirstRing;
         List<Cone> cones;
         double wedge, free;
@@ -189,24 +198,25 @@ public sealed class PlaneLayout
             }
 
             cones.AddRange(shown.Where(t => opened(t.Id)).Select(task => Fan(world, task, -1, first, opened)));
-            wedge = smallCount == 0 ? 0 : WedgeInner(smallCount, first) + (2 * WedgeMargin);
+            wedge = Wedge(smallCount, first);
             free = (2 * Math.PI) - wedge - cones.Sum(c => c.Width);
-            if (free >= (closed.Count > 0 ? 1 : 0) || tries == 12)
+            var radius = first;
+            var fits = free >= 0 && Enumerable.Range(0, live.Count)
+                .Where(i => !opened(live[i].Id))
+                .All(i => free * (radius + (stands[i].Ring * RingStep)) / whole[stands[i].Ring] >= TaskPitch - 0.001);
+            if (fits || cones.Count == 0 || tries == 40)
             {
                 free = Math.Max(free, 0.01);
                 break;
             }
 
-            first *= 1.3;
+            first *= 1.15;
         }
 
         // The finished tasks' share is at the bottom; the rest of the circle is gone round from its far edge.
+        // An opened task's share is where the task stood closed; a finished one's is beside the finished tasks.
         var start = (Math.PI / 2) + (wedge / 2);
-
-        // An opened task's share is where the task would stand closed, so that opening it moves it out or in
-        // and not round; a finished one's is beside the finished tasks.
-        var whole = Rings(live.Count, (2 * Math.PI) - wedge, first);
-        var blocks = cones.Select(c => (At: free * Along(whole, c.Index), Cone: c)).OrderBy(b => b.At).ToList();
+        var blocks = cones.Select(c => (At: free * (c.Index < 0 ? 1 : stands[c.Index].Along), Cone: c)).OrderBy(b => b.At).ToList();
 
         double Angle(double along) => start + along + blocks.Where(b => b.At <= along).Sum(b => b.Cone.Width);
 
@@ -218,14 +228,12 @@ public sealed class PlaneLayout
             marks.AddRange(cone.Marks.Select(m => Turned(m, angle)));
         }
 
-        var rings = Rings(closed.Count, free, first);
-        var next = 0;
-        for (var ring = 0; ring < rings.Count; ring++)
+        for (var i = 0; i < live.Count; i++)
         {
-            for (var place = 0; place < rings[ring]; place++)
+            if (!opened(live[i].Id))
             {
-                var (x, y) = Polar(first + (ring * RingStep), Angle(free * (place + 0.5) / rings[ring]));
-                marks.Add(new Mark(closed[next++].Id, x, y, TaskRadius));
+                var (x, y) = Polar(first + (stands[i].Ring * RingStep), Angle(free * stands[i].Along));
+                marks.Add(new Mark(live[i].Id, x, y, TaskRadius));
             }
         }
 
@@ -259,7 +267,7 @@ public sealed class PlaneLayout
         return new Local(marks, earlier, earlierCount, Math.Max(SmallestRegion / 2, Math.Ceiling(extent + RegionMargin)));
     }
 
-    /// <summary>How many closed live tasks stand on each ring, the oldest innermost: as few rings as hold them, filled evenly.</summary>
+    /// <summary>How many live tasks stand on each ring, the oldest innermost: as few rings as hold them, filled evenly.</summary>
     private static List<int> Rings(int count, double free, double first)
     {
         var holds = new List<int>();
@@ -282,21 +290,8 @@ public sealed class PlaneLayout
         return holds;
     }
 
-    /// <summary>How far round its ring the task at an index stands, from 0 to 1; 1 for an index of none.</summary>
-    private static double Along(List<int> rings, int index)
-    {
-        foreach (var holds in rings)
-        {
-            if (index >= 0 && index < holds)
-            {
-                return (index + 0.5) / holds;
-            }
-
-            index -= holds;
-        }
-
-        return 1;
-    }
+    /// <summary>The whole angle of the finished tasks' share, with the clear angle at each side; nothing when there are none.</summary>
+    private static double Wedge(int count, double first) => count == 0 ? 0 : WedgeInner(count, first) + (2 * WedgeMargin);
 
     private static int WedgeArcs(int count) => count <= 4 ? 1 : count <= 10 ? 2 : 3;
 

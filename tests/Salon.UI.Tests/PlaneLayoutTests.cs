@@ -421,12 +421,15 @@ public class PlaneLayoutTests
     private const double MaxDrift = Math.PI / 3;
 
     [Theory]
-    [InlineData(9)]
-    [InlineData(30)]
-    [InlineData(50)]
-    public void Opening_a_live_task_keeps_it_near_its_own_bearing_from_the_centre(int live)
+    [InlineData(9, 4)]
+    [InlineData(30, 4)]
+    [InlineData(50, 4)]
+    [InlineData(9, 12)]
+    [InlineData(30, 12)]
+    [InlineData(50, 12)]
+    public void Opening_a_live_task_keeps_it_near_its_own_bearing_from_the_centre(int live, int parts)
     {
-        var world = Made.World(new Shape("r", live, 8, Parts: 4));
+        var world = Made.World(new Shape("r", live, 8, Parts: parts));
         var shut = PlaneLayout.Of(world);
         var worst = (Id: "", Turn: 0d);
         foreach (var i in Enumerable.Range(0, live))
@@ -437,7 +440,98 @@ public class PlaneLayoutTests
             worst = turn > worst.Turn ? (id, turn) : worst;
         }
 
-        Assert.True(worst.Turn <= MaxDrift, $"{worst.Id} turned {worst.Turn * 180 / Math.PI:0.0} degrees, the bound is 60");
+        Assert.True(worst.Turn <= MaxDrift, $"{worst.Id} turned {worst.Turn * 180 / Math.PI:0.0} degrees, the bound is 60 ({live} live, {parts} parts)");
+    }
+
+    private sealed record Shift(int Moved, double WorstNeighbour, double Share, bool SameRings, bool SameOrder, double WorstOpened);
+
+    /// <summary>
+    /// What opening these tasks does to the other live tasks: whether each keeps its ring (by rank of its distance
+    /// from the centre among the others) and its order within the ring, and how far each turns about the centre.
+    /// </summary>
+    private static Shift Opening(WorldView world, int live, params string[] ids)
+    {
+        var shut = PlaneLayout.Of(world);
+        var open = PlaneLayout.Of(world, Open(ids));
+        var centre = open.Find("r")!;
+        var others = Enumerable.Range(0, live).Select(i => Made.TaskId("r", $"L{i:00}")).Where(id => !ids.Contains(id)).ToList();
+
+        Dictionary<string, int> Rings(PlaneLayout layout)
+        {
+            var middle = layout.Find("r")!;
+            var radii = others.Select(id => Math.Round(Apart(middle, layout.Find(id)!))).Distinct().Order().ToList();
+            return others.ToDictionary(id => id, id => radii.IndexOf(Math.Round(Apart(middle, layout.Find(id)!))));
+        }
+
+        List<string> InOrder(PlaneLayout layout)
+        {
+            var rings = Rings(layout);
+            var middle = layout.Find("r")!;
+            return [.. others.OrderBy(id => rings[id]).ThenBy(id =>
+            {
+                var m = layout.Find(id)!;
+                return (Math.Atan2(m.Y - middle.Y, m.X - middle.X) - (Math.PI / 2) + (4 * Math.PI)) % (2 * Math.PI);
+            })];
+        }
+
+        double Turn(string id) => Math.Abs(Math.IEEERemainder(Bearing(open, id) - Bearing(shut, id), 2 * Math.PI));
+
+        var before = Rings(shut);
+        var after = Rings(open);
+        var share = ids.Sum(id =>
+        {
+            var mark = open.Find(id)!;
+            var marks = new[] { mark }.Concat(world.Children(id).Select(c => open.Find(c.Id)!)).ToList();
+            return 2 * marks.Max(m => Math.Abs(Math.IEEERemainder(Math.Atan2(m.Y - centre.Y, m.X - centre.X) - Math.Atan2(mark.Y - centre.Y, mark.X - centre.X), 2 * Math.PI)) + Math.Asin(Math.Min(1, m.R / Apart(centre, m))));
+        });
+        return new Shift(
+            others.Count(id => before[id] != after[id]),
+            others.Max(Turn),
+            share,
+            others.All(id => before[id] == after[id]),
+            InOrder(shut).SequenceEqual(InOrder(open)),
+            ids.Max(Turn));
+    }
+
+    public static TheoryData<int, int> Worlds() => new() { { 9, 3 }, { 9, 6 }, { 30, 3 }, { 30, 6 }, { 50, 3 }, { 50, 6 } };
+
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Opening_any_one_live_task_leaves_every_other_on_its_ring_and_in_its_order_and_turns_none_by_more_than_its_share(int live, int parts)
+    {
+        var world = Made.World(new Shape("r", live, 8, Parts: parts));
+        foreach (var i in Enumerable.Range(0, live))
+        {
+            var id = Made.TaskId("r", $"L{i:00}");
+            var shift = Opening(world, live, id);
+
+            Assert.True(shift.SameRings, $"{id} moved {shift.Moved} other tasks to another ring");
+            Assert.True(shift.SameOrder, $"{id} changed the order of the others");
+            Assert.True(shift.WorstNeighbour <= 2 * shift.Share, $"{id}: a neighbour turned {shift.WorstNeighbour * 180 / Math.PI:0.0} degrees, its share is {shift.Share * 180 / Math.PI:0.0}");
+        }
+    }
+
+    [Theory]
+    [InlineData(9, 6, "L10,L11")]
+    [InlineData(30, 6, "L10,L11")]
+    [InlineData(30, 3, "L00,L29")]
+    [InlineData(30, 6, "L04,L20")]
+    [InlineData(50, 6, "L25,L26")]
+    [InlineData(50, 3, "L03,L20,L41")]
+    public void Opening_several_at_once_leaves_every_closed_task_on_its_ring(int live, int parts, string set)
+    {
+        if (live == 9)
+        {
+            set = "L03,L04";
+        }
+
+        var world = Made.World(new Shape("r", live, 8, Parts: parts));
+        var ids = set.Split(',').Select(n => Made.TaskId("r", n)).ToArray();
+
+        var shift = Opening(world, live, ids);
+
+        Assert.True(shift.SameRings, $"{shift.Moved} closed tasks changed ring");
+        Assert.True(shift.SameOrder, "the order of the closed tasks changed");
     }
 
     private static double Bearing(PlaneLayout layout, string id)

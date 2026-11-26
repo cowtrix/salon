@@ -191,9 +191,9 @@ export function start(element, page, options) {
         }
         // A press that stops the view mid-move leaves it somewhere the page has not been told of.
         if (state.frame) {
-            settle();
+            halt();
+            report();
         }
-        halt();
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };
         state.dragged = false;
     };

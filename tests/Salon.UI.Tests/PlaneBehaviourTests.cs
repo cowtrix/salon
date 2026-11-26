@@ -343,7 +343,9 @@ public class PlaneNavigationTests : PlaneContext
         Assert.Contains(At(Skin(cut).Layout.Find(waiting.Id)!), mark.GetAttribute("style"));
         Assert.False(Session.World.Find(waiting.Id)!.Live);
         Assert.Equal(kept.Id, Session.Selected);
-        Assert.Equal(calls, Script.Calls.Count);
+        var since = Script.Calls.Skip(calls).ToList();
+        Assert.Equal(["resize"], since.Select(c => c.Name));
+        Assert.Equal(Skin(cut).Layout.Bounds, since.Single().Arguments[1]);
     }
 
     [Fact]

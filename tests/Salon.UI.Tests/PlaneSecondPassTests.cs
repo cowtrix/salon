@@ -501,6 +501,24 @@ public class PlaneScriptSecondPassTests
     }
 
     [Fact]
+    public void A_wheel_turn_whose_zoom_does_not_change_ends_the_turn()
+    {
+        var wheel = Regex.Replace(Sources.Block(Script, "state.onWheel = (e) =>"), @"\s+", " ");
+
+        Assert.Contains("const before = state.zoom; wheel.about(state.zoom * Math.exp(left * 0.3)); if (state.zoom === before) { state.wheel = null; state.frame = 0; settle(); return; } state.frame = requestAnimationFrame(step);", wheel);
+    }
+
+    [Fact]
+    public void A_press_that_stops_a_running_frame_reports_where_the_view_is_at_once()
+    {
+        var down = Regex.Replace(Sources.Block(Script, "state.onDown = (e) =>"), @"\s+", " ");
+
+        Assert.Contains("if (state.frame) { halt(); report(); }", down);
+        Assert.DoesNotContain("settle()", down);
+        Assert.True(down.IndexOf("report();", StringComparison.Ordinal) < down.IndexOf("state.drag = {", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Stopping_cancels_a_glide_in_flight()
     {
         var stop = Sources.Block(Script, "export function stop");
