@@ -4,8 +4,11 @@ using System.Text;
 
 namespace Salon.Providers.ClaudeCode;
 
-/// <summary>Runs each step attempt as one headless Claude Code process in the step's working directory.</summary>
-public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentProvider
+/// <summary>
+/// Runs each step attempt, and each turn of a conversation, as one headless Claude Code process in its working
+/// directory. A conversation's session is kept by the harness between turns, under the id salon gave it.
+/// </summary>
+public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentProvider, IConversationProvider
 {
     public const string ProviderName = "claude-code";
 
@@ -13,15 +16,45 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
 
     public ProviderCapabilities Capabilities =>
         ProviderCapabilities.RestrictsTools | ProviderCapabilities.StructuredOutput | ProviderCapabilities.CompressesSessions
-        | ProviderCapabilities.AcceptsToolServer;
+        | ProviderCapabilities.AcceptsToolServer | ProviderCapabilities.Resume;
 
-    public async IAsyncEnumerable<AgentEvent> RunStepAsync(
-        StepRequest request,
+    public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) =>
+        RunAsync(
+            request.WorkingDirectory,
+            mcpConfig => ClaudeCommand.Arguments(request, mcpConfig),
+            request.Prompt,
+            request.Tools is null ? null : request.ToolEndpoint,
+            request.ToolTimeout,
+            request.Timeout,
+            new ClaudeStream(request),
+            cancellationToken);
+
+    public IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken) =>
+        RunAsync(
+            request.WorkingDirectory,
+            mcpConfig => ClaudeCommand.TurnArguments(request, mcpConfig),
+            request.Message,
+            request.Tools is null ? null : request.ToolEndpoint,
+            request.ToolTimeout,
+            request.Timeout,
+            new ClaudeStream(request.WorkingDirectory),
+            cancellationToken);
+
+    /// <param name="arguments">The command line, given the file that points the harness at salon's tools when there is one.</param>
+    /// <param name="input">What the agent is told, written to the process's standard input.</param>
+    private async IAsyncEnumerable<AgentEvent> RunAsync(
+        string workingDirectory,
+        Func<string?, IReadOnlyList<string>> arguments,
+        string input,
+        ToolEndpoint? endpoint,
+        TimeSpan toolTimeout,
+        TimeSpan timeout,
+        ClaudeStream stream,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var info = new ProcessStartInfo(executable)
         {
-            WorkingDirectory = request.WorkingDirectory,
+            WorkingDirectory = workingDirectory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -34,16 +67,16 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
         // Kept out of the worktree and the scratch directory: it holds the token, and neither is the adapter's to write in.
         string? mcpDirectory = null;
         string? mcpConfig = null;
-        if (request.ToolEndpoint is { } endpoint && request.Tools is not null)
+        if (endpoint is not null)
         {
             mcpDirectory = Directory.CreateTempSubdirectory("salon-mcp-").FullName;
             mcpConfig = Path.Combine(mcpDirectory, "mcp.json");
             await File.WriteAllTextAsync(mcpConfig, ClaudeCommand.McpConfig(endpoint), cancellationToken);
-            var wait = request.ToolTimeout + ClaudeCommand.ToolTimeoutMargin;
+            var wait = toolTimeout + ClaudeCommand.ToolTimeoutMargin;
             info.Environment["MCP_TOOL_TIMEOUT"] = ((long)wait.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        foreach (var argument in ClaudeCommand.Arguments(request, mcpConfig))
+        foreach (var argument in arguments(mcpConfig))
         {
             info.ArgumentList.Add(argument);
         }
@@ -61,17 +94,16 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
 
         using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var stream = new ClaudeStream(request);
         var timedOut = false;
         try
         {
-            if (request.Timeout > TimeSpan.Zero)
+            if (timeout > TimeSpan.Zero)
             {
-                deadline.CancelAfter(request.Timeout);
+                deadline.CancelAfter(timeout);
             }
 
             var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
-            var prompt = WritePromptAsync(process, request.Prompt);
+            var written = WriteInputAsync(process, input);
 
             while (true)
             {
@@ -115,8 +147,8 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
                 await process.WaitForExitAsync(CancellationToken.None);
             }
 
-            await prompt;
-            var end = new ProcessEnd(process.ExitCode, await errors, timedOut ? request.Timeout : null);
+            await written;
+            var end = new ProcessEnd(process.ExitCode, await errors, timedOut ? timeout : null);
             foreach (var e in stream.Finish(end))
             {
                 yield return e;
@@ -155,11 +187,11 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
     }
 
     /// <summary>A process that exits without reading its input is reported by its exit, not by a broken pipe here.</summary>
-    private static async Task WritePromptAsync(Process process, string prompt)
+    private static async Task WriteInputAsync(Process process, string input)
     {
         try
         {
-            await process.StandardInput.WriteAsync(prompt);
+            await process.StandardInput.WriteAsync(input);
             process.StandardInput.Close();
         }
         catch (IOException)

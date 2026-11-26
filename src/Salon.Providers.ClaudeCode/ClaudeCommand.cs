@@ -14,6 +14,9 @@ public static class ClaudeCommand
     /// <summary>Write is here only so a verifier can use its scratch directory.</summary>
     public const string VerifyTools = "Read,Glob,Grep,Write";
 
+    /// <summary>A conversation reads and writes nothing.</summary>
+    public const string ConversationTools = "Read,Glob,Grep";
+
     public const string VerdictSchema =
         """{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"findings":{"type":"array","items":{"type":"string"}}},"required":["verdict","findings"],"additionalProperties":false}""";
 
@@ -36,6 +39,37 @@ public static class ClaudeCommand
             },
         },
     });
+
+    /// <summary>
+    /// The command line for one turn of a conversation. It starts as clean as a step does, and differs in that
+    /// the harness keeps the session: begun under salon's id on the first turn, and continued by it after.
+    /// </summary>
+    /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the conversation has tools to reach.</param>
+    public static IReadOnlyList<string> TurnArguments(TurnRequest request, string? mcpConfigPath = null)
+    {
+        List<string> arguments =
+        [
+            "-p", "--output-format", "stream-json", "--verbose",
+            "--model", request.Model,
+            "--restricted",
+            "--permission-mode", "acceptEdits", "--permission-prompts", "none",
+            "--tools", ConversationTools,
+            "--strict-mcp-config", "--disable-slash-commands",
+            request.First ? "--session-id" : "--resume", request.SessionId,
+        ];
+
+        if (mcpConfigPath is not null && request.Tools is { } tools)
+        {
+            arguments.AddRange(["--mcp-config", mcpConfigPath, "--allowedTools", string.Join(',', tools.Names.Select(name => SalonToolPrefix + name))]);
+        }
+
+        if (request.CompressAt is { } compressAt)
+        {
+            arguments.AddRange(["--autocompact", Math.Max(compressAt, CompressFloor).ToString(CultureInfo.InvariantCulture)]);
+        }
+
+        return arguments;
+    }
 
     /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the step has tools to reach.</param>
     public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null)

@@ -77,7 +77,7 @@ internal static class Samples
     };
 
     /// <summary>A failed check, a second attempt that wrote outside its scope and was compressed, then a clean pass to the gate.</summary>
-    private static TaskEvent[] ToTheGate(string taskId, string description = "Add a greeting", long budget = 1000) =>
+    internal static TaskEvent[] ToTheGate(string taskId, string description = "Add a greeting", long budget = 1000) =>
     [
         Started(taskId, description, budget),
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },

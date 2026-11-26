@@ -32,10 +32,30 @@ public sealed record FakeToolCall
     public List<string> Select { get; init; } = [];
 }
 
+/// <summary>What the fake says in a conversation when the message it is given holds <see cref="When"/>.</summary>
+public sealed record FakeReply
+{
+    public string When { get; init; } = "";
+    public string Say { get; init; } = "";
+    public List<FakeToolCall> ToolCalls { get; init; } = [];
+    public long InputTokens { get; init; }
+    public long OutputTokens { get; init; }
+    public bool Succeeded { get; init; } = true;
+}
+
 public sealed record FakeScript
 {
     /// <summary>Per step id, one entry per attempt. Attempts past the end reuse the last entry.</summary>
     public Dictionary<string, List<FakeAttempt>> Steps { get; init; } = [];
+
+    /// <summary>
+    /// The folder the fake keeps its sessions in, one file each, so that a conversation is continued by another
+    /// process and a session whose file has gone is lost. Without it every session is held for ever.
+    /// </summary>
+    public string? Sessions { get; init; }
+
+    /// <summary>The first whose <see cref="FakeReply.When"/> the message holds is said. With none, the fake says what it heard.</summary>
+    public List<FakeReply> Replies { get; init; } = [];
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -51,15 +71,61 @@ public sealed record FakeScript
 }
 
 /// <summary>A provider that replays a script. No model is involved.</summary>
-public sealed class FakeProvider(FakeScript script) : IAgentProvider
+public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversationProvider
 {
     private readonly List<StepRequest> _requests = [];
+    private readonly List<TurnRequest> _turns = [];
 
     public string Name => "fake";
 
-    public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools;
+    public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.Resume;
 
     public IReadOnlyList<StepRequest> Requests => _requests;
+
+    public IReadOnlyList<TurnRequest> Turns => _turns;
+
+    /// <summary>
+    /// Says the scripted reply for the message, after the number of the turn within its session, which it knows
+    /// only from the session it kept: "fake turn 2: ...".
+    /// </summary>
+    public async IAsyncEnumerable<AgentEvent> RunTurnAsync(
+        TurnRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        _turns.Add(request);
+        var turn = 1;
+        if (script.Sessions is { } folder)
+        {
+            var kept = Path.Combine(folder, request.SessionId + ".txt");
+            if (!request.First && !File.Exists(kept))
+            {
+                yield return new AgentSessionLost();
+                yield return new AgentFinished("the fake does not hold this session", Succeeded: false);
+                yield break;
+            }
+
+            Directory.CreateDirectory(folder);
+            turn = request.First ? 1 : File.ReadAllLines(kept).Length + 1;
+            await File.AppendAllLinesAsync(kept, [request.Message.ReplaceLineEndings(" ")], cancellationToken);
+        }
+
+        var reply = script.Replies.FirstOrDefault(r => request.Message.Contains(r.When, StringComparison.Ordinal));
+        foreach (var call in reply?.ToolCalls ?? [])
+        {
+            var called = request.Tools is null
+                ? "no tools were offered"
+                : (await request.Tools.CallAsync(call.Tool, call.Select, cancellationToken)).Text;
+            yield return new AgentText($"fake: {call.Tool} said: {called}");
+        }
+
+        yield return new AgentText($"fake turn {turn}: {reply?.Say ?? "heard " + request.Message}");
+        if (reply is { InputTokens: > 0 } or { OutputTokens: > 0 })
+        {
+            yield return new AgentUsage(reply.InputTokens, reply.OutputTokens);
+        }
+
+        yield return new AgentFinished("", reply?.Succeeded ?? true);
+    }
 
     public async IAsyncEnumerable<AgentEvent> RunStepAsync(
         StepRequest request,

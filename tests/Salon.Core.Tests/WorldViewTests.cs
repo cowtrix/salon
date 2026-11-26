@@ -111,6 +111,34 @@ public class WorldViewTests
         Assert.False(task.Stalled);
     }
 
+    public static TheoryData<string, bool> EscalatedEnds() => new()
+    {
+        { "waiting", true },
+        { "given up", false },
+        { "an old log with no give-up", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(EscalatedEnds))]
+    public void An_escalated_step_and_its_task_wait_on_the_human_only_until_the_task_is_finished(string how, bool waits)
+    {
+        TaskEvent[] end = how switch
+        {
+            "waiting" => [],
+            "given up" => [new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }],
+            _ => [new TaskFinished { Outcome = TaskOutcome.Escalated }],
+        };
+        var view = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..12], new Escalated { StepId = "check", Reason = "limit" }, .. end]) with { Repository = "demo" };
+        var world = World(view);
+
+        var check = world.Find("demo/r/check")!;
+        var task = world.Find("demo/r")!;
+        Assert.Equal(NodeState.Escalated, check.State);
+        Assert.Equal((waits, waits), (check.WaitsOnHuman, task.WaitsOnHuman));
+        Assert.Equal(waits, task.Live);
+        Assert.DoesNotContain(world.Nodes.Where(n => n.Repository == "demo" && n.TaskId == "r"), n => !waits && n.WaitsOnHuman);
+    }
+
     [Fact]
     public void A_running_task_that_nothing_drives_has_stalled_and_one_at_its_gate_has_not()
     {

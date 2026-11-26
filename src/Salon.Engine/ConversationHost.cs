@@ -1,0 +1,179 @@
+using Salon.Core;
+using Salon.Providers;
+
+namespace Salon.Engine;
+
+/// <summary>What one conversation is: where its log is kept, where its agent reads, and what the agent is told it is.</summary>
+/// <param name="Directory">The conversation's own folder. Its log and its locks are the only things in it.</param>
+/// <param name="WorkingDirectory">Where the agent may read.</param>
+/// <param name="Standing">What the agent is and how it is to behave, told once to each session.</param>
+public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing);
+
+/// <summary>
+/// Holds a conversation that outlives the processes that run its turns. Everything said and every turn is in
+/// the conversation's log, which is the record; the provider's kept session is a copy of it, and one that has
+/// been lost is begun again from the log.
+/// </summary>
+public sealed class ConversationHost(IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null)
+{
+    public const string LogFile = "conversation.jsonl";
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
+
+    /// <summary>Records something said to the agent. It is answered by the next turn.</summary>
+    public void Say(ConversationSettings settings, string from, string text)
+    {
+        if (from is not (ConversationState.Human or ConversationState.Salon))
+        {
+            throw new ArgumentException("Only the person and salon say things to a conversation's agent.", nameof(from));
+        }
+
+        Directory.CreateDirectory(settings.Directory);
+        Append(Store(settings.Directory), new Said { From = from, Text = text });
+    }
+
+    /// <summary>
+    /// Gives the agent one turn on whatever has been said to it and not yet answered. False when nothing has.
+    /// Throws <see cref="SalonSetupException"/> with <see cref="SetupError.TaskBusy"/> when a turn is already
+    /// under way in another process.
+    /// </summary>
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default)
+    {
+        if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider.Name}' cannot hold a conversation.");
+        }
+
+        Directory.CreateDirectory(settings.Directory);
+        using var held = TaskLock.Take(settings.Directory, "this conversation");
+        var store = Store(settings.Directory);
+        var state = ConversationState.Fold(All(store));
+
+        // A turn that was cut off never finished: it is closed as failed, and what it was told of is still to be answered.
+        if (state.OpenTurn is { } cutOff)
+        {
+            state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
+        }
+
+        if (!state.Pending.Any())
+        {
+            return false;
+        }
+
+        var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
+
+        // A session the provider had lost says nothing; the turn is given again to a new one, once.
+        if (!succeeded && ConversationState.Fold(All(store)).SessionId is null)
+        {
+            await TurnAsync(conversations, settings, store, tools, cancellationToken);
+        }
+
+        return true;
+    }
+
+    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, CancellationToken cancellationToken)
+    {
+        var state = ConversationState.Fold(All(store));
+        var first = state.SessionId is null;
+        var session = state.SessionId ?? Guid.NewGuid().ToString();
+        var turn = state.Turns + 1;
+        var message = state.Message(first, settings.Standing);
+        state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq });
+
+        ToolEndpoint? endpoint = null;
+        var problem = "The provider ended the turn without saying how it went.";
+        var succeeded = false;
+        try
+        {
+            endpoint = tools is { Names.Count: > 0 } && provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
+                ? toolServer?.Register(tools)
+                : null;
+            var request = new TurnRequest
+            {
+                SessionId = session,
+                First = first,
+                Message = message,
+                Model = settings.Model,
+                WorkingDirectory = settings.WorkingDirectory,
+                Tools = tools is { Names.Count: > 0 } ? tools : null,
+                ToolEndpoint = endpoint,
+            };
+            await foreach (var e in conversations.RunTurnAsync(request, cancellationToken))
+            {
+                switch (e)
+                {
+                    case AgentText text:
+                        state = Append(store, new Said { From = ConversationState.Agent, Text = text.Text });
+                        break;
+                    case AgentUsage usage:
+                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens });
+                        break;
+                    case AgentSessionLost:
+                        state = Append(store, new SessionLost { SessionId = session });
+                        break;
+                    case AgentFinished finished:
+                        (succeeded, problem) = (finished.Succeeded, finished.Succeeded ? "" : finished.Result);
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Append(store, new TurnFinished { Turn = turn, Succeeded = false, Problem = "The turn was stopped before it finished." });
+            throw;
+        }
+        catch (Exception e)
+        {
+            (succeeded, problem) = (false, e.Message);
+        }
+        finally
+        {
+            if (endpoint is not null)
+            {
+                toolServer?.Unregister(endpoint);
+            }
+        }
+
+        Append(store, new TurnFinished { Turn = turn, Succeeded = succeeded, Problem = problem });
+        return succeeded;
+    }
+
+    /// <summary>
+    /// Appends one event with the next number. Another process may be appending to the same log, as when the
+    /// person says something while a turn runs, so the number is taken from the log itself, under a lock held
+    /// only for the append.
+    /// </summary>
+    private ConversationState Append(EventStore store, TaskEvent e)
+    {
+        using var held = HoldLog(Path.GetDirectoryName(store.Path)!);
+
+        // Read as the store itself does when it appends, so that a last line with no newline yet is counted.
+        var state = ConversationState.Fold(store.ReadAll());
+        var stamped = e with { Seq = state.LastSeq + 1, At = _time.GetUtcNow() };
+        store.Append(stamped);
+        return state.Apply(stamped);
+    }
+
+    private static FileStream HoldLog(string directory)
+    {
+        var path = Path.Combine(directory, "log.lock");
+        for (var waited = 0; ; waited += 20)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (waited < 10_000)
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
+
+    // Read so that another process may append meanwhile, which a plain read of the whole file does not allow.
+    private static IReadOnlyList<TaskEvent> All(EventStore store) => store.ReadFrom(0).Events;
+
+    private static EventStore Store(string directory) => new(Path.Combine(directory, LogFile));
+}

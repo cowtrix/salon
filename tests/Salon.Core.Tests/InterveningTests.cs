@@ -167,14 +167,26 @@ public class InterveningStateTests
     }
 
     [Fact]
-    public void Retried_of_a_step_with_no_loop_runs_that_step_and_does_not_say_who_sent_it_back()
+    public void Retried_of_a_step_with_no_loop_runs_that_step_and_names_it_as_the_one_that_failed()
     {
         var state = After(Done("implement", 1, false), new Escalated { StepId = "implement", Reason = "no loop" })
             .Apply(new Retried { StepId = "implement", From = "implement" });
 
         Assert.Equal(("implement", StepPhase.Ready, TaskOutcome.Running), (state.CurrentStep, state.Phase, state.Outcome));
-        Assert.Null(state.SentBackBy);
+        Assert.Equal("implement", state.SentBackBy);
         Assert.Empty(state.Notes);
+    }
+
+    [Fact]
+    public void Retried_replaces_who_sent_the_work_back_with_the_step_that_failed_last()
+    {
+        var looped = After(Done("implement", 1, true), Done("check", 1, false), new LoopIteration { From = "check", BackTo = "implement", Count = 1 });
+        Assert.Equal("check", looped.SentBackBy);
+
+        var state = looped.Apply(Done("docs", 1, false)).Apply(new Escalated { StepId = "docs", Reason = "docs broke" })
+            .Apply(new Retried { StepId = "docs", From = "docs" });
+
+        Assert.Equal("docs", state.SentBackBy);
     }
 
     [Fact]
@@ -311,12 +323,20 @@ public class InterveningViewTests
         Assert.False(attempt.Succeeded);
         Assert.NotNull(attempt.FinishedAt);
         Assert.False(attempt.Decision!.Approved);
+        Assert.True(attempt.Decision.SentBack);
         Assert.Equal("sean", attempt.Decision.By);
         Assert.StartsWith("Sent back to", attempt.Decision.Reason);
         Assert.Contains("implement", attempt.Decision.Reason);
         Assert.Contains("make it smaller", attempt.Decision.Reason);
         Assert.Equal([StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting, StepStatus.Waiting], Statuses(view));
         Assert.Equal(TaskOutcome.Running, view.Outcome);
+    }
+
+    [Fact]
+    public void A_rejection_is_not_marked_as_sent_back_and_an_approval_is_not_either()
+    {
+        Assert.False(TaskViewTests.View("rejected").FindStep("approve")!.Attempts.Single().Decision!.SentBack);
+        Assert.False(TaskViewTests.View("approved").FindStep("approve")!.Attempts.Single().Decision!.SentBack);
     }
 
     [Fact]

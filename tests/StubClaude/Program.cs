@@ -33,6 +33,23 @@ Line(new { type = "something_new", detail = 1 });
 
 switch (mode)
 {
+    case "turn":
+        File.WriteAllLines("stub.args", args);
+        File.WriteAllText("stub.input", prompt);
+        File.WriteAllText("stub.tooltimeout", Environment.GetEnvironmentVariable("MCP_TOOL_TIMEOUT") ?? "");
+        if (Array.IndexOf(args, "--mcp-config") is var turnConfig and >= 0)
+        {
+            File.Copy(args[turnConfig + 1], "stub.mcp", overwrite: true);
+        }
+
+        Line(Assistant(new { type = "text", text = $"heard {prompt.Length} characters" }));
+        Result(isError: false, "heard", structured: null);
+        return 0;
+
+    case "lost":
+        Console.Out.WriteLine("""{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"session_id":"00000000-0000-4000-8000-000000000000","usage":{"input_tokens":0,"output_tokens":0},"errors":["No conversation found with session ID: 00000000-0000-4000-8000-000000000000"]}""");
+        return 1;
+
     case "exit3":
         Console.Error.WriteLine("stub: giving up");
         return 3;

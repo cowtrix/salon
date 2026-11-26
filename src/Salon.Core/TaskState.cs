@@ -48,7 +48,10 @@ public sealed record TaskState
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
-    /// <summary>The step whose failure caused the latest loop back, or the gate the human sent the work back from.</summary>
+    /// <summary>
+    /// The step whose failure caused the latest loop back or the human's retry, which may be the step that runs
+    /// again itself; or the gate the human sent the work back from.
+    /// </summary>
     public string? SentBackBy { get; init; }
 
     /// <summary>Per step, what the human said when they had it run again. Dropped once the step finishes an attempt.</summary>
@@ -135,7 +138,7 @@ public sealed record TaskState
                 Phase = StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
-                SentBackBy = x.From == x.StepId ? SentBackBy : x.From,
+                SentBackBy = x.From,
                 Notes = Noted(x.StepId, x.Note),
                 GivenUp = false,
             },

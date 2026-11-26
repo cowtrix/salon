@@ -9,9 +9,19 @@ public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan
 /// Turns the lines of a stream-json session into provider events. Reads no files and starts nothing,
 /// so the same lines always give the same events.
 /// </summary>
-public sealed class ClaudeStream(StepRequest request)
+/// <param name="workingDirectory">Where the agent works: a file it changes is named relative to this.</param>
+/// <param name="verdict">Whether the session is to end in a verdict, as a Verify step's does.</param>
+public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
 {
     private const int ErrorTail = 2_000;
+
+    /// <summary>What the harness says of a session it was asked to continue and does not have.</summary>
+    private const string NoSuchSession = "No conversation found with session ID";
+
+    public ClaudeStream(StepRequest request)
+        : this(request.WorkingDirectory, request.Kind == AgentStepKind.Verify)
+    {
+    }
 
     private static readonly string[] FileTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
@@ -65,6 +75,12 @@ public sealed class ClaudeStream(StepRequest request)
                 cached));
         }
 
+        if (_result is { } ended && ended.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array
+            && errors.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString()!.Contains(NoSuchSession, StringComparison.Ordinal)))
+        {
+            events.Add(new AgentSessionLost());
+        }
+
         events.Add(Outcome(end));
         return events;
     }
@@ -91,7 +107,7 @@ public sealed class ClaudeStream(StepRequest request)
             return Failed($"claude reported an error ({Text(result, "subtype")}). {Text(result, "result")}".Trim(), end);
         }
 
-        return request.Kind == AgentStepKind.Verify ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
+        return verdict ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
     }
 
     private static AgentFinished Verdict(JsonElement result)
@@ -161,7 +177,7 @@ public sealed class ClaudeStream(StepRequest request)
     /// </summary>
     private string? Relative(string path)
     {
-        var root = request.WorkingDirectory.Replace('\\', '/').TrimEnd('/') + "/";
+        var root = workingDirectory.Replace('\\', '/').TrimEnd('/') + "/";
         var normalized = path.Replace('\\', '/');
         return normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? normalized[root.Length..] : null;
     }

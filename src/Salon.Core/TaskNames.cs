@@ -14,7 +14,7 @@ public static class TaskNames
     /// <summary>Why a name and an icon are not taken, or null when they are. Both are judged as given, untrimmed.</summary>
     public static string? Refusal(string name, string icon)
     {
-        if (!name.Any(char.IsLetterOrDigit))
+        if (!name.EnumerateRunes().Any(r => Rune.IsLetterOrDigit(r) && !Blank(r)))
         {
             return "The name is empty.";
         }
@@ -37,19 +37,28 @@ public static class TaskNames
     private static bool IsPlain(string name)
     {
         var marks = 0;
+        var afterLetter = false;
         foreach (var rune in name.EnumerateRunes())
         {
-            // The two joiners that some scripts spell words with are let through; half a pair of surrogates
-            // is read as the replacement character, and is not.
+            // The two joiners that some scripts spell words with are let through where they spell: one at a
+            // time, after a letter or its mark. Half a pair of surrogates is read as the replacement character.
             if (rune.Value is 0x200C or 0x200D)
             {
+                if (!afterLetter)
+                {
+                    return false;
+                }
+
+                afterLetter = false;
                 continue;
             }
 
-            if (rune.Value == 0xFFFD)
+            if (rune.Value == 0xFFFD || Blank(rune))
             {
                 return false;
             }
+
+            afterLetter = Rune.IsLetter(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
             switch (Rune.GetUnicodeCategory(rune))
             {
@@ -72,8 +81,12 @@ public static class TaskNames
         return true;
     }
 
-    // One thing as a person sees it: a pictograph, with at most what joins or colours pictographs after it.
-    // A letter, a digit, a word or a sign of plain text is not an icon.
+    // Letters that are drawn as nothing: the Hangul fillers.
+    private static bool Blank(Rune rune) => rune.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0;
+
+    // One thing as a person sees it: a pictograph, with at most what joins or colours pictographs after it; or
+    // a keycap; or an arrow or mark of punctuation shown as an emoji. A letter, a digit, a word, a sign of
+    // plain text, a line of a box or a blank is not an icon.
     private static bool IsOneEmoji(string icon)
     {
         if (icon.Length is 0 or > 16 || new StringInfo(icon).LengthInTextElements != 1)
@@ -81,11 +94,23 @@ public static class TaskNames
             return false;
         }
 
+        if (icon is [(>= '0' and <= '9') or '#' or '*', '\uFE0F', '\u20E3'])
+        {
+            return true;
+        }
+
+        if (icon is [>= '\u203C' and < '\u2500', '\uFE0F']
+            && Rune.GetUnicodeCategory(new Rune(icon[0])) is UnicodeCategory.MathSymbol or UnicodeCategory.OtherPunctuation or UnicodeCategory.OtherSymbol)
+        {
+            return true;
+        }
+
         var (first, last) = (true, 0);
         foreach (var rune in icon.EnumerateRunes())
         {
             var category = Rune.GetUnicodeCategory(rune);
-            var pictograph = rune.Value >= 0x203C && rune.Value != 0xFFFD && category == UnicodeCategory.OtherSymbol;
+            var pictograph = rune.Value >= 0x203C && rune.Value != 0xFFFD && category == UnicodeCategory.OtherSymbol
+                && rune.Value is not ((>= 0x2500 and <= 0x259F) or (>= 0x2800 and <= 0x28FF));
             var after = category == UnicodeCategory.ModifierSymbol || rune.Value is 0x200D or 0xFE0F or (>= 0xE0020 and <= 0xE007F);
             if (!(pictograph || (!first && after)))
             {

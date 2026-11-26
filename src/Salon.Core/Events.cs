@@ -38,6 +38,11 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
+[JsonDerivedType(typeof(Said), "said")]
+[JsonDerivedType(typeof(TurnStarted), "turnStarted")]
+[JsonDerivedType(typeof(TurnFinished), "turnFinished")]
+[JsonDerivedType(typeof(TurnUsage), "turnUsage")]
+[JsonDerivedType(typeof(SessionLost), "sessionLost")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }

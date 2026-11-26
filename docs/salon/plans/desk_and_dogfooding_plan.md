@@ -184,6 +184,59 @@ Steps:
 - [ ] B10. (human, spends tokens) A real Desk on Claude Code, talked to across a restart
   of the server.
 
+## D. Routines: work that is asked for again and again
+
+Proposal, not decided. The human, 2026-11-26:
+
+> Let's consider what might be seen as a type of task, which is repeating workflows. I.e.
+> we might have a persistent "Update the changelog" flow that we can trigger off, with a
+> persistent orchestrator agent that keeps compacted context from the previous executions
+> of the task.
+
+A **routine** is a named piece of work a repository does repeatedly: "Update the
+changelog", "Bump the dependencies", "Triage new issues". It is built from what sections A
+and B already give, and adds little of its own:
+
+- **It is a standing thing with an agent of its own**, as a Desk is: one long-standing
+  conversation, held by the same means (section A). That agent is the routine's
+  orchestrator. It does none of the work itself and writes nothing in the repository.
+- **Each time it is triggered, it runs once.** A run is an ordinary task, with a workflow,
+  a worktree, checks, a review and a gate like any other. The routine's agent writes that
+  task's description, and this is where its memory earns its keep: it knows what the last
+  run covered ("the changelog is written up to commit 4358ab6"), what the human sent back
+  last time and why, and what went wrong before.
+- **What it remembers is what its runs told it.** When a run completes or breaks, its
+  short summary goes into the routine's conversation, by the same rule as for a Desk and
+  its tasks. Human notes on a run (a send-back, a retry) go in too.
+- **Its context is compacted between runs, never during one.** The end of a run is the
+  boundary section 5 of the design asks for: the session is compressed there, on salon's
+  say, and the compression is an event in the routine's log. Salon's own log stays whole,
+  so a session that is lost or compressed too far can be begun again from it.
+- **What defines it is in the repository; what it remembers is on the machine.** The
+  definition (its name, what it is for, the workflow its runs use, the budget of a run) is
+  a file under `docs/salon/routines/`, protected as workflows are, so the project carries
+  its routines with it. Its conversation is in the machine's data folder, as a Desk's is.
+- **Triggers.** By hand at first: a control on the page beside the routine, `/run <name>`
+  in the bar, `salon run <name>` in a terminal, or the Desk proposing it. Schedules and
+  triggers from events (a merge, a new tag) come later and are not designed here.
+- **Approval follows the rule already decided.** A run is a large piece of work. When the
+  human triggers a routine themselves, that is the approval; they still see what the run's
+  description came out as, since the agent wrote it. When the Desk or anything else
+  triggers one, the run is put to the human as a preview first.
+- **On the page** a routine sits by its repository's Desk, with its past runs behind it,
+  and is talked to like a Desk: "skip the dependency bumps this time" is a message to it,
+  and is in its memory for the next run.
+
+Open points, to be put to the human when A and B are built:
+
+- Whether a routine may be set to run without asking, and what bounds that (a budget per
+  run, a count per day).
+- Whether one run may start while the last is still at its gate.
+- Whether what a routine remembers should also be written somewhere the repository
+  carries, so that it is not lost with the machine.
+- Whether a routine is a kind of task on the page, as the human put it, or a kind of
+  agent with tasks under it. The proposal above is the second.
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and

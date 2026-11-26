@@ -21,7 +21,8 @@
         @foreach (var (loop, level) in Arcs)
         {
             var from = Middle(Index(loop.From)) - 14;
-            var to = Middle(Index(loop.BackTo)) + 22 - (10 * Math.Min(3, Arcs.Count(a => a.Loop.BackTo == loop.BackTo && a.Level < level)));
+            var arriving = Arcs.Count(a => a.Loop.BackTo == loop.BackTo);
+            var to = Middle(Index(loop.BackTo)) + 22 - ((arriving <= 4 ? 10 : Math.Max(1, 32 / (arriving - 1))) * Arcs.Count(a => a.Loop.BackTo == loop.BackTo && a.Level < level));
             var x = Right + 24 + (level * ArcStep);
             var used = loop.Count > 0 ? "used" : "";
             <g class="loop @used">

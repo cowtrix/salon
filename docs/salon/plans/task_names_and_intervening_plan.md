@@ -1,12 +1,14 @@
 # Tasks with a name and an icon, and a way to act on one that waits
 
 Status: written 2026-11-26. Not read cold. Section A was built at commit 0a7ae7e and
-checked by Opus there: A1, A3, A4 and A6 verified; A2 partial, for names that pass though
-they are blank to the eye or turn the text about them, and a tool description that invited
-every agent to call it; A5 partial, for a named task no longer found by what was asked for
-and a task's own page that did not show its name. Those are mended and wait on a second
-check. A7 was run by the author on the human's word. The juncture was answered the same
-day and section B is written and being tested; none of it is checked.
+section B at 7d58bab, code by the author (Fable), tests by a helper (Sonnet) whose tests
+found four defects in section B before it was committed. Checked by Opus at 0a7ae7e (A1,
+A3, A4, A6 verified) and at 7d58bab (A5, B1, B2, B3, B5, B6, B8 verified). Partial at
+7d58bab and mended since, waiting on another check: A2 (names of letters that are drawn
+as nothing; ordinary emoji refused), B4 (after a retry the prompt gave another step's old
+failure as the reason), B7 (a finished task's escalated step still showed as waiting), B9
+(the design named the wrong section and still said every escalated task has a summary).
+A7 was run by the author on the human's word. B10 is the human's.
 
 ## Goal
 
@@ -56,7 +58,7 @@ Steps:
 - [x] A3. That step's prompt says to name the task and how; no other prompt mentions it.
 - [x] A4. The world's task node carries the name as its label and the icon; without a name
   it is as before.
-- [ ] A5. The plane, the list and the column show the icon and the name.
+- [x] A5. The plane, the list and the column show the icon and the name.
 - [x] A6. The made-up world's tasks have names and icons.
 - [x] A7. (human) A real task on Claude Code names itself sensibly. Spends tokens.
   Run by the author 2026-11-26 on the human's "Let's pursue these next steps", in a
@@ -98,22 +100,22 @@ The juncture below was answered yes. What is built:
 
 Steps:
 
-- [ ] B1. `Planner` waits on an escalated or budget-stopped task that is not finished and
+- [x] B1. `Planner` waits on an escalated or budget-stopped task that is not finished and
   not given up, and finishes one that is given up. A log that ends `Escalated`,
   `TaskFinished` folds as before.
-- [ ] B2. `Retried`, `GateSentBack`, `BudgetRaised` and `GivenUp` are events; `TaskState`
+- [x] B2. `Retried`, `GateSentBack`, `BudgetRaised` and `GivenUp` are events; `TaskState`
   and `TaskView` fold them as the design says.
-- [ ] B3. The driver carries out each move only from the state it belongs to, refuses it
+- [x] B3. The driver carries out each move only from the state it belongs to, refuses it
   otherwise, and then drives the task on.
 - [ ] B4. A note reaches the prompt of the step that runs again and no other, and not after
   that step has finished an attempt.
-- [ ] B5. The `salon` commands exist, and are handed to the build that started the task as
+- [x] B5. The `salon` commands exist, and are handed to the build that started the task as
   `decide` and `resume` are.
-- [ ] B6. The page offers each move where the task waits, and resume for a stalled task;
+- [x] B6. The page offers each move where the task waits, and resume for a stalled task;
   a page with no commands says what to type.
 - [ ] B7. A task that finished as escalated or over budget does not wait on the human on
   any page; one that waits does.
-- [ ] B8. The made-up world's escalated and budget-stopped tasks wait, and its commands
+- [x] B8. The made-up world's escalated and budget-stopped tasks wait, and its commands
   make the same moves.
 - [ ] B9. `design.md` and `CLAUDE.md` say what changed.
 - [ ] B10. (human) Each move on a real task. Spends tokens.
@@ -145,6 +147,14 @@ Answered 2026-11-26, the human: "Let's pursue these next steps". Read by the aut
 to both.
 
 ## Known limits
+
+- A note given when trying again a failed check that has no loop is kept with the check
+  and reaches no agent, since a check has no prompt.
+- A given-up task's summary says it stopped as escalated or over budget; that it was given
+  up, and why, is under "What the human did".
+- A name in a right-to-left script may reorder the plain text drawn beside it. Characters
+  that override direction are refused; the page does not yet isolate a name's direction.
+- A copyright or information sign shown as an emoji is refused as an icon.
 
 - A salon server that is older than the build that started a task cannot read past the
   first event it does not know, such as `taskNamed`, and shows the task as cut off there.

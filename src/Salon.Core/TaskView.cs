@@ -39,7 +39,8 @@ public sealed record TranscriptItem(DateTimeOffset At, string Kind, string Text)
     public ToolCallView? Call { get; init; }
 }
 
-public sealed record GateDecision(bool Approved, string By, string Reason, DateTimeOffset At);
+/// <param name="SentBack">The gate neither approved nor rejected: the work was sent back to be changed.</param>
+public sealed record GateDecision(bool Approved, string By, string Reason, DateTimeOffset At, bool SentBack = false);
 
 /// <summary>One attempt at a step, or for a gate, one time it was opened.</summary>
 public sealed record AttemptView
@@ -277,7 +278,7 @@ public sealed record TaskView
                     {
                         sent.FinishedAt = x.At;
                         sent.Succeeded = false;
-                        sent.Decision = new GateDecision(false, x.By, x.Note.Length > 0 ? $"Sent back to {x.BackTo}: {x.Note}" : $"Sent back to {x.BackTo}.", x.At);
+                        sent.Decision = new GateDecision(false, x.By, x.Note.Length > 0 ? $"Sent back to {x.BackTo}: {x.Note}" : $"Sent back to {x.BackTo}.", x.At, SentBack: true);
                     }
 
                     Again(x.BackTo, x.StepId);

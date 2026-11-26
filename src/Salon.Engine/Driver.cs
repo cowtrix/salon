@@ -247,7 +247,7 @@ public sealed class Driver
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
-            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, CurrentStep: { } failed })
+            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, CurrentStep: { } failed })
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
@@ -260,7 +260,7 @@ public sealed class Driver
     public Task<TaskResult> RaiseBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
-            if (task.State is not { Outcome: TaskOutcome.BudgetExceeded, Finished: false })
+            if (task.State is not { Outcome: TaskOutcome.BudgetExceeded, Finished: false, GivenUp: false })
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after stopping for its budget.");
             }

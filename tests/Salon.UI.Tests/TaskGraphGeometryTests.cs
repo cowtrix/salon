@@ -34,6 +34,42 @@ public class TaskGraphGeometryTests : BunitContext
         ["overlapping"] = [(2, 0), (3, 1)],
     };
 
+    private static readonly Dictionary<string, (int Steps, (int From, int To)[] Loops)> Crowded = new()
+    {
+        ["five to one"] = (7, [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0)]),
+        ["six to one"] = (8, [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0)]),
+        ["twelve to one"] = (14, [.. Enumerable.Range(1, 12).Select(i => (i, 0))]),
+        ["five to one in the middle"] = (9, [(3, 2), (4, 2), (5, 2), (6, 2), (7, 2)]),
+        ["last to first with three inside"] = (6, [(5, 0), (2, 1), (3, 2), (4, 3)]),
+        ["last to first with three nested inside"] = (6, [(5, 0), (4, 1), (3, 1), (2, 1)]),
+        ["two interleaving"] = (5, [(3, 0), (4, 2)]),
+        ["three interleaving"] = (6, [(3, 0), (4, 1), (5, 2)]),
+        ["interleaving and to one target"] = (7, [(3, 0), (4, 0), (5, 2), (6, 2)]),
+    };
+
+    public static TheoryData<string> CrowdedNames() => [.. Crowded.Keys];
+
+    private static TaskView CrowdedView(string name, bool reversed)
+    {
+        var (steps, pairs) = Crowded[name];
+        var ids = Enumerable.Range(0, steps).Select(i => $"s{i}").ToList();
+        var loops = pairs.Select(l => new LoopView(ids[l.From], ids[l.To], 2, l.From % 2)).ToList();
+        if (reversed)
+        {
+            loops.Reverse();
+        }
+
+        return new TaskView
+        {
+            TaskId = "t",
+            Steps = [.. ids.Select((id, i) => new StepView { Step = new Step { Id = id, Kind = i % 2 == 0 ? StepKind.Author : StepKind.Check, Model = "strong", Checks = ["build"] } })],
+            Loops = loops,
+        };
+    }
+
+    private static bool Interleave((int From, int To) a, (int From, int To) b) =>
+        (a.To < b.To && b.To < a.From && a.From < b.From) || (b.To < a.To && a.To < b.From && b.From < a.From);
+
     public static TheoryData<int, string, int, bool> Cases()
     {
         var data = new TheoryData<int, string, int, bool>();
@@ -309,6 +345,76 @@ public class TaskGraphGeometryTests : BunitContext
             Assert.Equal(above.Bottom, Attr(edges[i], "y1"), Epsilon);
             Assert.InRange(Attr(edges[i], "y2"), below.Y - 3, below.Y);
             Assert.True(Attr(edges[i], "y2") > Attr(edges[i], "y1"), "an edge points down");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CrowdedNames))]
+    public void However_many_ways_back_there_are_no_two_share_any_part_of_a_line_and_none_goes_through_a_step(string name)
+    {
+        foreach (var reversed in new[] { false, true })
+        {
+            var cut = Draw(CrowdedView(name, reversed));
+            var ways = Ways(cut);
+            var boxes = Boxes(cut);
+
+            Assert.Equal(Crowded[name].Loops.Length, ways.Count);
+            for (var i = 0; i < ways.Count; i++)
+            {
+                for (var j = i + 1; j < ways.Count; j++)
+                {
+                    var shared = ways[i].Segments.SelectMany(a => ways[j].Segments.Where(b => Collinear(a, b)).Select(b => (a, b))).ToList();
+                    Assert.True(shared.Count == 0, $"{name}: {ways[i].From}->{ways[i].To} and {ways[j].From}->{ways[j].To} share {shared.Count} segments, first {shared.FirstOrDefault()}");
+                }
+            }
+
+            foreach (var way in ways)
+            {
+                foreach (var p in way.Segments.SelectMany(s => new[] { s.A, s.B }))
+                {
+                    var inside = boxes.FirstOrDefault(b => p.X > b.X + Epsilon && p.X < b.Right - Epsilon && p.Y > b.Y + Epsilon && p.Y < b.Bottom - Epsilon);
+                    Assert.True(inside is null, $"{name}: {way.From}->{way.To} enters step {inside?.Id} at {p}");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CrowdedNames))]
+    public void Ways_back_cross_only_where_their_spans_interleave_and_then_once(string name)
+    {
+        var ways = Ways(Draw(CrowdedView(name, reversed: false)));
+        var loops = Crowded[name].Loops;
+        var index = (string id) => int.Parse(id[1..], CultureInfo.InvariantCulture);
+
+        for (var i = 0; i < ways.Count; i++)
+        {
+            for (var j = i + 1; j < ways.Count; j++)
+            {
+                var a = (index(ways[i].From), index(ways[i].To));
+                var b = (index(ways[j].From), index(ways[j].To));
+                Assert.Contains(a, loops);
+                var expected = Interleave(a, b) ? 1 : 0;
+                Assert.True(CrossingCount(ways[i], ways[j]) == expected, $"{name}: {ways[i].From}->{ways[i].To} and {ways[j].From}->{ways[j].To} cross {CrossingCount(ways[i], ways[j])} times, expected {expected}");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CrowdedNames))]
+    public void Ways_back_to_one_step_all_arrive_on_it_each_on_a_line_of_its_own_and_the_longer_the_higher(string name)
+    {
+        var cut = Draw(CrowdedView(name, reversed: false));
+        var boxes = Boxes(cut).ToDictionary(b => b.Id);
+
+        foreach (var group in Ways(cut).GroupBy(w => w.To))
+        {
+            var arrivals = group.OrderBy(w => int.Parse(w.From[1..], CultureInfo.InvariantCulture)).Select(w => w.End.Y).ToList();
+            Assert.Equal(arrivals.Count, arrivals.Select(y => Math.Round(y, 2)).Distinct().Count());
+            Assert.All(group, w => Assert.InRange(w.End.Y, boxes[group.Key].Y, boxes[group.Key].Bottom));
+            Assert.Equal(arrivals.OrderDescending(), arrivals);
+            var leaving = boxes[group.Key].Y + 17;
+            Assert.All(arrivals, y => Assert.True(y > leaving + 2, "an arrival is clear of where a way back leaves the same step"));
         }
     }
 

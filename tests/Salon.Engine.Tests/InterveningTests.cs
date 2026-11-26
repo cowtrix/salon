@@ -260,16 +260,13 @@ public class InterveningTests
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
         var before = repo.Events("r").Count;
 
-        try
-        {
-            await driver.RaiseBudgetAsync("r", long.MaxValue);
-        }
-        catch (SalonSetupException)
-        {
-        }
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("r", long.MaxValue));
 
-        Assert.True(TaskState.Fold(repo.Events("r")).Budget > 0, "the budget must not wrap around to a negative number");
-        Assert.True(repo.Events("r").Count >= before);
+        Assert.Equal(SetupError.NothingToActOn, refused.Error);
+        Assert.Equal(before, repo.Events("r").Count);
+        Assert.Empty(repo.Events("r").OfType<BudgetRaised>());
+        Assert.Equal(50, TaskState.Fold(repo.Events("r")).Budget);
+        Assert.Equal(TaskOutcome.BudgetExceeded, TaskState.Fold(repo.Events("r")).Outcome);
     }
 
     [Fact]
@@ -653,16 +650,88 @@ public class InterveningTests
     }
 
     [Fact]
-    public async Task A_give_up_that_was_cut_off_does_not_leave_a_later_escalation_to_end_without_waiting()
+    public async Task A_give_up_that_was_cut_off_is_not_undone_by_a_retry_and_resuming_finishes_the_task()
     {
-        var (repo, driver, _, waiting) = await Escalated();
+        var (repo, driver, provider, waiting) = await Escalated();
         using var _ = repo;
         await driver.GiveUpAsync("r");
         RemoveLastEvents(waiting, 2);
+        var before = repo.Events("r").Count;
+        var requests = provider.Requests.Count;
 
-        var retried = await driver.RetryAsync("r");
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RetryAsync("r"));
 
-        Assert.Equal(TaskOutcome.Escalated, retried.Outcome);
+        Assert.Equal(SetupError.NothingToActOn, refused.Error);
+        Assert.Equal(before, repo.Events("r").Count);
         Assert.Empty(repo.Events("r").OfType<TaskFinished>());
+        Assert.Equal(requests, provider.Requests.Count);
+
+        var resumed = await driver.ResumeAsync("r");
+
+        Assert.Equal(TaskOutcome.Escalated, resumed.Outcome);
+        Assert.Equal(1, Count<TaskFinished>(repo, "r"));
+        Assert.Empty(repo.Events("r").OfType<Retried>());
+    }
+
+    [Fact]
+    public async Task A_retried_step_that_has_no_loop_is_shown_its_own_failure_not_an_earlier_loop_back()
+    {
+        var workflow = Reviewed with
+        {
+            Steps =
+            [
+                Reviewed.Steps[0], Reviewed.Steps[1],
+                new Step { Id = "docs", Kind = StepKind.Author, Role = "Write the docs.", Model = "strong", WriteScope = ["notes/**"] },
+                Reviewed.Steps[1] with { Id = "check-docs" },
+                Reviewed.Steps[2] with { Verifies = ["implement", "docs"] }, Reviewed.Steps[3],
+            ],
+            Loops = [Reviewed.Loops[0]],
+        };
+        var script = new FakeScript
+        {
+            Steps =
+            {
+                ["implement"] = [Failing, Passing],
+                ["docs"] = [new FakeAttempt { Succeeded = false, Result = "docs broke because X" }, Writes("notes/a.md", "ok")],
+            },
+        };
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(script);
+        var driver = repo.Driver(provider);
+
+        var task = await driver.StartAsync(workflow, new TaskOptions { TaskId = "r" });
+        Assert.Equal(TaskOutcome.Escalated, task.Outcome);
+        Assert.Equal("docs", TaskState.Fold(repo.Events("r")).CurrentStep);
+        var checkResult = TaskState.Fold(repo.Events("r")).Results["check"];
+        Assert.NotEmpty(checkResult);
+
+        await driver.RetryAsync("r");
+
+        var retried = Assert.Single(repo.Events("r").OfType<Retried>());
+        Assert.Equal(("docs", "docs"), (retried.StepId, retried.From));
+        var prompt = Prompt(provider, "docs", 2);
+        Assert.Contains("Step `docs` did not pass", prompt);
+        Assert.Contains("docs broke because X", prompt);
+        Assert.DoesNotContain("Step `check` did not pass", prompt);
+        Assert.DoesNotContain(checkResult, prompt);
+        Assert.DoesNotContain("## Why the last attempt was sent back", Prompt(provider, "docs", 1));
+    }
+
+    [Fact]
+    public async Task A_budget_raise_is_refused_after_a_give_up_that_was_cut_off()
+    {
+        using var repo = new TestRepo();
+        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        var waiting = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
+        await driver.GiveUpAsync("r");
+        RemoveLastEvents(waiting, 2);
+        var before = repo.Events("r").Count;
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("r", 500));
+
+        Assert.Equal(SetupError.NothingToActOn, refused.Error);
+        Assert.Equal(before, repo.Events("r").Count);
+        Assert.Equal(TaskOutcome.BudgetExceeded, (await driver.ResumeAsync("r")).Outcome);
+        Assert.Equal(1, Count<TaskFinished>(repo, "r"));
     }
 }

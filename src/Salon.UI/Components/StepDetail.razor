@@ -74,7 +74,7 @@
                 else if (attempt.Decision is { } decision)
                 {
                     <div class="result @(decision.Approved ? "passed" : "failed")">
-                        <h3>@(decision.Approved ? "Approved" : "Rejected")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
+                        <h3>@(decision.Approved ? "Approved" : decision.SentBack ? "Sent back" : "Rejected")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
                         @if (decision.Reason.Length > 0)
                         {
                             <pre class="text">@decision.Reason</pre>
@@ -245,6 +245,7 @@
         (StepKind.HumanGate, null) when attempt.Interrupted => "Replaced",
         (StepKind.HumanGate, null) => "Open",
         (StepKind.HumanGate, { Approved: true }) => "Approved",
+        (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Rejected",
         _ => Format.Label(attempt),
     };

@@ -62,6 +62,14 @@ public static class SummaryWriter
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
         Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => $"- stopped at {b.Used} of {b.Budget} tokens");
         Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "rejected")}");
+        Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or BudgetRaised or GivenUp), e => e switch
+        {
+            GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
+            Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
+            BudgetRaised x => $"- raised the budget by {x.Tokens} tokens",
+            GivenUp x => $"- gave the task up{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
+            _ => "",
+        });
 
         var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
         Section(sb, "Files reported changed", files, f => $"- `{f}`");
@@ -94,6 +102,8 @@ public static class SummaryWriter
 
         return events;
     }
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 
     private static string Stopped(TaskOutcome outcome) => outcome switch
     {

@@ -253,7 +253,7 @@ public sealed class WorldView
                 },
                 State = Of(step.Status),
                 Parent = id,
-                WaitsOnHuman = step.Status is StepStatus.AwaitingDecision or StepStatus.Escalated,
+                WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished),
                 ChangedAt = step.Attempts.Count > 0 ? step.Attempts[^1].FinishedAt ?? step.Attempts[^1].StartedAt : null,
                 Repository = task.Repository,
                 TaskId = task.TaskId,

@@ -76,7 +76,44 @@ public sealed record StepRequest
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
 }
 
+/// <summary>
+/// One turn of a conversation that outlives the process that runs it: one message in, and the agent's answer
+/// out as events. The agent may read in its working directory and call salon's tools, and writes no file.
+/// </summary>
+public sealed record TurnRequest
+{
+    /// <summary>The conversation's session, a UUID that salon minted. The provider keeps the session under it between turns.</summary>
+    public required string SessionId { get; init; }
+
+    /// <summary>True begins the session. False continues the one begun earlier under <see cref="SessionId"/>.</summary>
+    public required bool First { get; init; }
+
+    public required string Message { get; init; }
+    public required string Model { get; init; }
+    public required string WorkingDirectory { get; init; }
+
+    /// <summary>Session size in tokens at which the provider should compress. Null leaves it to the provider.</summary>
+    public long? CompressAt { get; init; }
+
+    /// <summary>The provider stops the agent, and fails the turn, after this long.</summary>
+    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>The tools salon offers the conversation. Null when it offers none.</summary>
+    public IStepTools? Tools { get; init; }
+
+    /// <summary>Set when <see cref="Tools"/> is also being served to a harness that cannot be handed an object.</summary>
+    public ToolEndpoint? ToolEndpoint { get; init; }
+
+    public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromMinutes(10);
+}
+
 public abstract record AgentEvent;
+
+/// <summary>
+/// The provider no longer holds the session a turn asked it to continue, so nothing was said to the agent.
+/// The turn then ends as failed, and the caller may begin a new session.
+/// </summary>
+public sealed record AgentSessionLost : AgentEvent;
 
 public sealed record AgentText(string Text) : AgentEvent;
 
@@ -106,6 +143,13 @@ public interface IAgentProvider
     ProviderCapabilities Capabilities { get; }
 
     IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Implemented by a provider with <see cref="ProviderCapabilities.Resume"/>: one that keeps a session between turns.</summary>
+public interface IConversationProvider
+{
+    /// <summary>The events of one turn, ending in <see cref="AgentFinished"/> whose result is of no use beyond whether it succeeded.</summary>
+    IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>Implemented by a provider that can compress a session it still holds, when asked.</summary>

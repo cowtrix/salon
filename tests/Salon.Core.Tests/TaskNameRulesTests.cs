@@ -75,6 +75,7 @@ public class TaskNameRulesTests
     {
         "\U0001F527", "⭐", "☺", "❤", "❤️", "\U0001F3F7️", "\U0001F1F3\U0001F1FF", "\U0001F44D\U0001F3FD",
         "\U0001F468‍\U0001F469‍\U0001F467", "\U0001F3F3️‍\U0001F308",
+        "1️⃣", "#️⃣", "*️⃣", "↔️", "‼️",
         "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", "\U0001F9D1\U0001F3FD‍\U0001F4BB",
     };
 
@@ -85,11 +86,64 @@ public class TaskNameRulesTests
 
     public static TheoryData<string> NotIcons() => new()
     {
-        "©", "®", "°", "a", "Z", "7", "é", "#", "*", "+", "€", "→", "1️⃣", "#️⃣",
+        "©", "®", "°", "a", "Z", "7", "é", "#", "*", "+", "€", "→",
         "\U0001F527⃣", "\U0001F527́", "\U0001F527́̂", "‍", "️", "‍\U0001F527", "️\U0001F527",
         "\U000E0067", "\U0001D538", "", "͸", "\U0001F527a", "\U0001F527\U0001F527", "\U0001F527‍\U0001F527‍a",
         "™́",
     };
+
+    [Theory]
+    [InlineData("ㅤ")]
+    [InlineData("ﾠ")]
+    [InlineData("ᅟ")]
+    [InlineData("ᅠ")]
+    [InlineData("ㅤﾠᅟᅠ ㅤ")]
+    public void A_name_of_nothing_but_hangul_fillers_is_refused_as_empty(string name) =>
+        Assert.Contains("empty", TaskNames.Refusal(name, "\U0001F527"));
+
+    [Theory]
+    [InlineData("aㅤb")]
+    [InlineData("fixﾠ")]
+    [InlineData("ᅟfix")]
+    [InlineData("fix ᅠ it")]
+    public void A_hangul_filler_is_refused_anywhere_in_a_name_that_has_letters(string name) =>
+        Assert.Contains("plain text", TaskNames.Refusal(name, "\U0001F527"));
+
+    [Theory]
+    [InlineData("می‌خواهم")]
+    [InlineData("क्‍ष")]
+    [InlineData("a‌b")]
+    [InlineData("á‍b")]
+    public void A_joiner_spelling_a_word_after_a_letter_or_its_mark_is_taken(string name) =>
+        Assert.Null(TaskNames.Refusal(name, "\U0001F527"));
+
+    public static TheoryData<string> BadJoiners() => new()
+    {
+        "‍a",
+        "‌ab",
+        "a‍‍",
+        "a‌‍",
+        "a‍b‍‌",
+        "a" + new string('‍', 38),
+        "1‍a",
+        "a ‍b",
+        "a‍b‍‍",
+    };
+
+    [Theory]
+    [MemberData(nameof(BadJoiners))]
+    public void A_joiner_at_the_start_after_a_non_letter_or_two_in_a_row_is_refused(string name) =>
+        Assert.Contains("plain text", TaskNames.Refusal(name, "\U0001F527"));
+
+    [Theory]
+    [InlineData("⠀")]
+    [InlineData("─")]
+    [InlineData("⠀️")]
+    [InlineData("─️")]
+    [InlineData("█")]
+    [InlineData("⣿")]
+    public void A_braille_blank_or_a_line_of_a_box_is_not_an_icon(string icon) =>
+        Assert.Contains("one emoji", TaskNames.Refusal("name", icon));
 
     [Fact]
     public void A_long_sequence_of_joined_pictographs_is_not_an_icon()

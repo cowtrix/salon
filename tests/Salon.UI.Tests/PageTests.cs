@@ -609,6 +609,21 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
+    public void A_gate_opening_the_work_was_sent_back_from_is_headed_sent_back_and_a_rejected_one_is_still_rejected()
+    {
+        var back = Samples.Build("20261125-0300-reviewed", [.. Samples.ToTheGate("20261125-0300-reviewed"), new GateSentBack { StepId = "approve", BackTo = "implement", Note = $"smaller {Samples.Markup}", By = "Sean" }]);
+        var sent = Open(back, "approve");
+
+        Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
+        Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed pre").TextContent);
+
+        var rejected = Open(Samples.Rejected(), "approve");
+        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
+    }
+
+    [Fact]
     public void A_gate_opening_replaced_by_a_later_one_is_not_shown_as_open()
     {
         var detail = Open(Samples.GateOpenedTwice(), "approve");
