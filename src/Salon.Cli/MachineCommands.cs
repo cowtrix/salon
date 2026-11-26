@@ -117,7 +117,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     try
                     {
-                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.TaskId}`.");
+                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.");
                     }
                     catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
@@ -144,6 +144,19 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
+    private static string Reference(string root, string taskId)
+    {
+        try
+        {
+            return Driver.ReadTaskInfo(root, taskId).Address ?? taskId;
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return taskId;
+        }
+    }
 
     private static string Key(string deskNodeId) => deskNodeId[..deskNodeId.IndexOf('/', StringComparison.Ordinal)];
 

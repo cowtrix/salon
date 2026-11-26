@@ -76,6 +76,19 @@ public class MockTests
 
     [Theory]
     [MemberData(nameof(SceneNames))]
+    public void No_scene_has_a_padded_address_in_its_text_at_the_start_or_after_it_has_run(string name)
+    {
+        var world = Load(name);
+        var pattern = new System.Text.RegularExpressions.Regex("[A-Z0-9]{3}-[A-Z]{2}-0[0-9]");
+
+        Assert.DoesNotMatch(pattern, Picture(world));
+        world.Advance(Clock);
+        world.Advance(Clock.AddHours(6));
+        Assert.DoesNotMatch(pattern, Picture(world));
+    }
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
     public void A_scene_is_the_same_on_every_load(string name)
     {
         var first = Picture(Load(name));

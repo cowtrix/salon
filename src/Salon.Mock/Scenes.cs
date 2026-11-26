@@ -217,7 +217,7 @@ public static class Scenes
         world.Say(asking.Id, "implement", "Is there an agreed name for the thing that takes a payment and may be retried?");
         world.At(TimeSpan.FromSeconds(4), () =>
         {
-            world.Say(asking.Id, "Desk", "Yes: DEM-DC-0007, a \"charge attempt\". Use that name.");
+            world.Say(asking.Id, "Desk", "Yes: DEM-DC-7, a \"charge attempt\". Use that name.");
             world.Link(agent, desk, LinkKind.TalksTo, LinkState.Done);
             world.SetState(desk, NodeState.Waiting, "Idle.");
         });

@@ -148,5 +148,6 @@ its own work, that process is followed by hand:
 - `Salon.Core` does no I/O: no files, processes, network or clock reads.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
   reached only through `Salon.Providers.Abstractions`.
-- Agents never write `docs/salon/salon.json`, `workflows/`, `roles/`, or anything under `tasks/`.
-  Only the driver writes under `tasks/`.
+- Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`, `workflows/`, `roles/`,
+  or anything under `tasks/`. Only the driver writes under `tasks/`, and only salon's allocator
+  writes `catalogue.json`.

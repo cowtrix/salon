@@ -28,6 +28,8 @@ public class CatalogueTests : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
+
+        CatalogueFixtures.Delete(CatalogueFixtures.FallbackFolder(_root));
     }
 
     private string FilePath => Path.Combine(_root, "docs", "salon", "catalogue.json");
@@ -147,9 +149,11 @@ public class CatalogueTests : IDisposable
         Assert.Equal(1, Make().Mint("TK").Number);
 
         File.Delete(FilePath);
+        File.Delete(Path.Combine(CatalogueFixtures.FallbackFolder(_root), "catalogue-mark.json"));
         Assert.Equal(1, Make().Mint("TK", inUse: 0).Number);
 
         File.Delete(FilePath);
+        File.Delete(Path.Combine(CatalogueFixtures.FallbackFolder(_root), "catalogue-mark.json"));
         Assert.Equal(8, Make().Mint("TK", inUse: 7).Number);
         Assert.Equal(9, Read().Next["TK"]);
     }
@@ -380,7 +384,7 @@ public class CatalogueTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(FilePath));
         Assert.Equal(["catalogue.json"], FilesBesideTheCatalogue());
         File.SetAttributes(FilePath, FileAttributes.Normal);
-        Assert.Equal(4, Make().Mint("TK").Number);
+        Assert.Equal(5, Make().Mint("TK").Number);
     }
 
     [Fact]
@@ -451,7 +455,7 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void Nothing_is_written_outside_the_catalogue_file_and_the_lock_is_not_in_the_repository()
+    public void Nothing_is_written_outside_the_catalogue_file_and_the_mark_and_lock_are_in_the_git_directory()
     {
         using var repo = new TestRepo();
         var catalogue = new Catalogue(repo.Root, "SAL");
@@ -462,6 +466,7 @@ public class CatalogueTests : IDisposable
         }
 
         Assert.Equal(["?? docs/salon/catalogue.json"], repo.Status());
+        Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(Path.Combine(repo.Root, ".git", "salon")).Select(Path.GetFileName).Order());
         var salon = Path.Combine(repo.Root, "docs", "salon");
         Assert.Equal(["catalogue.json", "salon.json"], Directory.EnumerateFileSystemEntries(salon).Select(Path.GetFileName).Order());
         Assert.Equal(new[] { "docs", "README.md", "src", ".git" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());

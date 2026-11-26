@@ -68,7 +68,7 @@ public static class Bar
     /// </summary>
     public static IReadOnlyList<Found> Find(WorldView world, IEnumerable<TaskView> archived, string words, int limit = 12)
     {
-        var wanted = words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var wanted = Wanted(words);
         if (wanted.Length == 0)
         {
             return [];
@@ -85,11 +85,16 @@ public static class Bar
     /// <summary>The archived tasks whose name, description, id or address holds every word. No words give them all.</summary>
     public static IEnumerable<Found> Archived(IEnumerable<TaskView> archived, string words)
     {
-        var wanted = words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var wanted = Wanted(words);
         return archived
             .Where(t => Holds(wanted, t.Name, t.Description, t.TaskId, t.Address))
             .Select(t => new Found(Format.Cut(Format.Title(t), 80), "Archived task", t.Repository, null, t.Repository, t.TaskId));
     }
+
+    /// <summary>The words looked for. An address is looked for as it is written, whatever zeroes it was typed with.</summary>
+    private static string[] Wanted(string words) =>
+        [.. words.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(word => Addresses.Parse(word.ToUpperInvariant()) is { } address ? address.ToString() : word)];
 
     private static bool Holds(string[] words, params string?[] texts) =>
         words.All(word => texts.Any(text => text is not null && text.Contains(word, StringComparison.OrdinalIgnoreCase)));

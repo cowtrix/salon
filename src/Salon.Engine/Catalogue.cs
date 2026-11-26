@@ -8,9 +8,11 @@ namespace Salon.Engine;
 public sealed class CatalogueException(string message) : Exception(message);
 
 /// <summary>
-/// Hands out a repository's addresses, of whatever kind, and never the same one twice. All it keeps is the
-/// next number of each kind, in one file in the repository's main checkout, where every task of the
-/// repository draws from the same counters. It knows nothing of what any kind is or where its things live.
+/// Hands out a repository's addresses, of whatever kind, and never the same one twice in one clone. All it
+/// keeps is the next number of each kind: in one file in the repository's main checkout, which is committed
+/// and travels with the project, and again as a mark inside the repository's own git directory, which no
+/// checkout, stash or clean can put back. It gives a number above both. It knows nothing of what any kind is
+/// or where its things live.
 /// </summary>
 /// <param name="mainCheckout">The root of the repository's main checkout, not of a worktree.</param>
 public sealed class Catalogue(string mainCheckout, string prefix)
@@ -47,11 +49,19 @@ public sealed class Catalogue(string mainCheckout, string prefix)
 
         try
         {
-            using var held = Hold();
+            var kept = StateFolder();
+            using var held = Hold(kept);
             var next = Read();
+            var mark = ReadMark(kept);
+            foreach (var (other, least) in mark)
+            {
+                next[other] = Math.Max(next.GetValueOrDefault(other, 1), least);
+            }
+
             var number = Math.Max(Math.Max(next.GetValueOrDefault(kind, 1), checked(inUse + 1)), 1);
             next[kind] = checked(number + 1);
-            Write(next);
+            Replace(Path.Combine(kept, MarkFile), next);
+            Replace(FilePath, next);
             return new Address(prefix, kind, number);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OverflowException)
@@ -90,16 +100,76 @@ public sealed class Catalogue(string mainCheckout, string prefix)
 
         if (document.Prefix != prefix)
         {
-            throw new CatalogueException($"The catalogue at {FilePath} is of the prefix '{document.Prefix}', and this repository's is '{prefix}'. A project keeps one prefix: set it back in salon.json, or mend the catalogue.");
+            throw new CatalogueException($"The catalogue at {FilePath} is of the prefix '{document.Prefix}', and this repository's is now '{prefix}'. A project keeps one prefix: put \"prefix\": \"{document.Prefix}\" in docs/salon/salon.json to keep the one it has.");
         }
 
         return new SortedDictionary<string, long>(document.Next, StringComparer.Ordinal);
     }
 
-    private void Write(SortedDictionary<string, long> next)
+    private const string MarkFile = "catalogue-mark.json";
+
+    /// <summary>
+    /// The next numbers as the mark in the git directory gives them. A mark that is missing, unreadable or of
+    /// another prefix holds nothing back: the file in the checkout is then the only word.
+    /// </summary>
+    private SortedDictionary<string, long> ReadMark(string kept)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        var pending = FilePath + "." + Guid.NewGuid().ToString("N")[..12];
+        var none = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        try
+        {
+            var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(Path.Combine(kept, MarkFile)), Json);
+            return document is { Next: { } next } && document.Prefix == prefix && next.All(n => Addresses.IsKind(n.Key) && n.Value >= 1)
+                ? new SortedDictionary<string, long>(next, StringComparer.Ordinal)
+                : none;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return none;
+        }
+    }
+
+    /// <summary>
+    /// Where the lock and the mark are kept: inside the git directory that every checkout of the repository
+    /// shares, so that all of them, and every process whatever its temporary folder, draw from one place.
+    /// A folder that is no repository keeps them under the machine's temporary folder.
+    /// </summary>
+    private string StateFolder()
+    {
+        string? folder = null;
+        try
+        {
+            var found = Processes.Run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], mainCheckout);
+            var line = found.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (found.ExitCode == 0 && line is { Length: > 0 } && Directory.Exists(line))
+            {
+                folder = Path.Combine(line, "salon");
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+
+        // In a repository the mark is the git directory's or nothing: one kept elsewhere for want of git
+        // would not hold back a number the real one knows of.
+        if (folder is null && Path.Exists(Path.Combine(mainCheckout, ".git")))
+        {
+            throw new CatalogueException($"Git could not say where the repository at {mainCheckout} keeps its own files, so no address can be given safely. Check that git 2.31 or later is on the path and that the repository is sound.");
+        }
+
+        if (folder is null)
+        {
+            var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(mainCheckout).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant())))[..16];
+            folder = Path.Combine(Path.GetTempPath(), "salon", "catalogues", name);
+        }
+
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private void Replace(string path, SortedDictionary<string, long> next)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var pending = path + "." + Guid.NewGuid().ToString("N")[..12];
         try
         {
             File.WriteAllText(pending, JsonSerializer.Serialize(new Document(prefix, next), Json) + "\n");
@@ -107,7 +177,7 @@ public sealed class Catalogue(string mainCheckout, string prefix)
             {
                 try
                 {
-                    File.Move(pending, FilePath, overwrite: true);
+                    File.Move(pending, path, overwrite: true);
                     return;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 40)
@@ -123,13 +193,9 @@ public sealed class Catalogue(string mainCheckout, string prefix)
         }
     }
 
-    /// <summary>The lock is kept outside the repository, so that nothing there shows as changed for it.</summary>
-    private FileStream Hold()
+    private FileStream Hold(string kept)
     {
-        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(mainCheckout).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant())))[..16];
-        var folder = Path.Combine(Path.GetTempPath(), "salon", "locks");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, name + ".catalogue.lock");
+        var path = Path.Combine(kept, "catalogue.lock");
         var since = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {

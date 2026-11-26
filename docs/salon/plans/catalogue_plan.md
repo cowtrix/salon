@@ -1,8 +1,16 @@
 # The Catalogue's first piece: addresses, minted for any kind, and tasks that have one
 
 Status: written 2026-11-26. Not read cold. Built the same day, code by the author
-(Fable), tests by a helper (Sonnet) with 73 mutations; not yet checked, so no step is
-ticked. B6 was done by the human.
+(Fable), tests by a helper (Sonnet) with 73 mutations. Checked by Opus at 15cf3d7: A1, A2,
+A4, A5, B1, B2 and B3 verified. Partial there and mended since, waiting on another check:
+A3 (the lock was kept under the machine's temporary folder, so processes with different
+ones did not exclude each other: 77 distinct addresses from 200 mints), A6 (the prefix
+comes from the folder's name, not the key), B4 (`/find` did not read a padded address; the
+Desk was told a new task's dated id), B5 (the task's own page did not show the address),
+C1 (section 16, the invariants and one made-up line). The check also showed that a number
+could be given twice once the task folders and the uncommitted counters were both lost,
+as after `git clean`; the allocator now keeps a second mark in the git directory. B6 was
+done by the human.
 
 ## Goal
 
@@ -37,9 +45,9 @@ And then: "Let's maybe drop the padded zeroes from our naming system". So an add
   address of a kind, it gives `<PREFIX>-<KIND>-<number>`, as in `SAL-TK-7`, and never gives the same one
   twice. It does not know what a task is, or a concept: a kind is two capital letters and
   a number that only goes up.
-- **The prefix is the project's**, set in `salon.json` as `prefix`: three capital letters.
-  A repository with none gets the first three letters or digits of its key. Salon's is
-  `SAL`.
+- **The prefix is the project's**, set in `salon.json` as `prefix`: three capital letters
+  or digits. A repository with none gets the first three letters or digits of its folder's
+  name. Salon's is `SAL`.
 - **Numbers are per kind**, start at 1, are written as they are with no leading zeroes,
   and are never reused or given out of order. A thing that is withdrawn keeps its number.
 - **The state is the next number of each kind, and nothing else.** It is kept in
@@ -51,10 +59,20 @@ And then: "Let's maybe drop the padded zeroes from our naming system". So an add
   numbers.
 - **Minting takes a lock**, held for the read, the increment and the write, and the write
   replaces the file whole, as the list of repositories is written.
-- **A counter that has gone back is caught.** Before giving a number the allocator is
-  told the highest of that kind already in use, by whoever asks, and gives one above
-  both. So a lost or reverted file cannot hand out an address a second time. For tasks,
-  the highest in use is read from the task logs; for kinds to come, from the index.
+- **A counter that has gone back is caught, in this clone.** The allocator keeps the next
+  numbers twice: in the committed file, and as a mark inside the repository's git
+  directory, which a checkout, a stash or a clean does not touch and which every checkout
+  of the repository shares. It gives a number above both, and above the highest of that
+  kind the caller says is in use, which for tasks is read from the tasks' own files. So a
+  file that is lost or put back cannot hand out an address a second time here. The lock is
+  in the same place.
+- **Two clones that both mint will collide.** A fresh clone has only the committed file.
+  Addresses are unique where one clone does the minting and the catalogue is committed
+  before the repository is cloned on; two machines minting side by side give the same
+  numbers and meet as a conflict in `catalogue.json`. Making that safe is not in this
+  piece.
+- A task's address is in its summary's front matter, so what is committed says which
+  address a task had.
 - **Which kinds there are** is section 15's list, to which a project may add in
   `salon.json`. The allocator refuses a kind that is not two capital letters, and salon
   refuses one the project has not got.
@@ -83,27 +101,27 @@ that each of these asks it for an address and none needs it changed.
 
 ### A. The allocator
 
-- [ ] A1. `Addresses` (in `Salon.Core`, no I/O) writes and reads `PREFIX-KK-0`, with no leading zeroes: an address written with them
+- [x] A1. `Addresses` (in `Salon.Core`, no I/O) writes and reads `PREFIX-KK-0`, with no leading zeroes: an address written with them
   is read as the same address and is never written back that way: what is
   and is not an address, its prefix, kind and number, and a part beneath it.
-- [ ] A2. `Catalogue.Mint(kind, atLeast)` in the engine gives the next address of a kind
+- [x] A2. `Catalogue.Mint(kind, atLeast)` in the engine gives the next address of a kind
   from `docs/salon/catalogue.json` in the main checkout, above both the file's next
   number and `atLeast`, and writes the file before it answers.
 - [ ] A3. A hundred mints of mixed kinds from several processes at once give a hundred
   different addresses, with no gap or repeat within a kind.
-- [ ] A4. A file that is missing, older than what is in use, unreadable or of another
+- [x] A4. A file that is missing, older than what is in use, unreadable or of another
   prefix: nothing is given twice, and what cannot be mended is refused with the reason.
-- [ ] A5. `catalogue.json` is a protected path: a step that changes it is refused as for
+- [x] A5. `catalogue.json` is a protected path: a step that changes it is refused as for
   `salon.json`. Nothing but the allocator writes it.
 - [ ] A6. The prefix comes from `salon.json`, or else from the repository's key; a prefix
   that is not three capital letters or digits is refused when the settings are read.
 
 ### B. Tasks
 
-- [ ] B1. A task that starts is given the next `TK` address, recorded in `TaskStarted`
+- [x] B1. A task that starts is given the next `TK` address, recorded in `TaskStarted`
   and carried by `TaskState` and `TaskView`. An old log has none.
-- [ ] B2. The world's task node carries the address, and its parts theirs beneath it.
-- [ ] B3. Every `salon` command that takes a task id takes its address too, and says so
+- [x] B2. The world's task node carries the address, and its parts theirs beneath it.
+- [x] B3. Every `salon` command that takes a task id takes its address too, and says so
   when the address is no task's.
 - [ ] B4. `/find`, the Desk's `list_tasks`, `task_status` and `after:`, and what a Desk
   is told of a task, use the address.
@@ -129,6 +147,12 @@ Open to being overruled:
 - A task keeps its dated id as its identity. The address is how it is referred to.
 
 ## Known limits
+
+- The plane's marks do not show a task's address; the list, the column and the task's own
+  page do.
+- Two repositories on one machine may have the same prefix, and their addresses then look
+  alike on the page.
+- `/find SAL-TK-1` also finds `SAL-TK-17`: it looks for the text.
 
 - A task started in a linked worktree, and not in the repository's main checkout, draws
   from a `catalogue.json` of that worktree. Salon's server starts every task in the main

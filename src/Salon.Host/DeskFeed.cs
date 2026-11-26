@@ -71,7 +71,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
             Answering = state.OpenTurn is not null,
             Problem = state.OpenTurn is null ? state.LastProblem : null,
-            Unanswered = state is { OpenTurn: null, LastProblem: null, Asked: true },
+            Unanswered = Stale(state, DateTimeOffset.UtcNow),
         };
     }
 
@@ -96,6 +96,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
             desks[repository.Key] = state;
             changed |= !before.TryGetValue(repository.Key, out var was) || was.LastSeq != state.LastSeq;
+
+            // Going unanswered is a change the log does not show: it is told once, when it comes about.
+            var stale = Stale(state, DateTimeOffset.UtcNow);
+            changed |= stale ? _stale.Add(repository.Key) : _stale.Remove(repository.Key);
         }
 
         changed |= before.Count != desks.Count;
@@ -129,6 +133,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
         }
     }
+
+    /// <summary>How long after the person speaks a turn may take to begin before the page says nothing is answering.</summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromSeconds(15);
+
+    private readonly HashSet<string> _stale = new(StringComparer.Ordinal);
+
+    private static bool Stale(ConversationState state, DateTimeOffset now) =>
+        state is { OpenTurn: null, LastProblem: null, Asked: true }
+        && state.Pending.Where(l => l.From == ConversationState.Human).Max(l => l.At) + Grace < now;
 
     private ConversationState? Of(string nodeId) =>
         _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { Missing: false } repository

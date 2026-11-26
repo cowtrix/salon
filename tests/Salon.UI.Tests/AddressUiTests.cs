@@ -1,6 +1,8 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
+using Salon.UI.Components;
 using Salon.UI.Pages;
 
 namespace Salon.UI.Tests;
@@ -61,6 +63,39 @@ public class AddressUiTests : PlaneContext
     }
 }
 
+public class TaskDetailAddressTests : BunitContext
+{
+    private IRenderedComponent<TaskDetail> Detail(TaskView task)
+    {
+        var feed = new FakeFeed();
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddWorld(feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        return Render<TaskDetail>(p => p.Add(x => x.Task, task));
+    }
+
+    private static string[] Facts(IRenderedComponent<TaskDetail> cut) =>
+        [.. cut.FindAll("details.about dl.facts dt").Select(d => d.TextContent)];
+
+    [Fact]
+    public void A_task_with_an_address_shows_it_before_the_id()
+    {
+        var cut = Detail(Samples.AtGate("t-1") with { Address = "SAL-TK-7" });
+
+        Assert.Equal(["Address", "Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Last event", "Tokens"], Facts(cut));
+        Assert.Equal("SAL-TK-7", cut.Find("details.about dl.facts div:first-child dd").TextContent);
+        Assert.Equal("t-1", cut.FindAll("details.about dl.facts div")[1].QuerySelector("dd")!.TextContent);
+    }
+
+    [Fact]
+    public void A_task_without_an_address_shows_no_address_fact()
+    {
+        var cut = Detail(Samples.AtGate("t-1") with { Address = null });
+
+        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Last event", "Tokens"], Facts(cut));
+    }
+}
+
 public class FindByAddressTests
 {
     private static TaskView WithAddress(string taskId, string? address, string description = "Update the readme") =>
@@ -79,6 +114,43 @@ public class FindByAddressTests
         var found = Bar.Find(World(WithAddress("20261125-0900-reviewed", "SAL-TK-1")), [], words);
 
         Assert.Contains(found, f => f.NodeId == "demo/20261125-0900-reviewed");
+    }
+
+    [Theory]
+    [InlineData("SAL-TK-0007")]
+    [InlineData("sal-tk-0007")]
+    [InlineData("sal-tk-7")]
+    [InlineData("SAL-TK-7")]
+    [InlineData("Sal-Tk-00000007")]
+    public void An_address_written_with_zeroes_or_in_any_case_finds_the_task_of_that_address(string words)
+    {
+        var seven = WithAddress("a-7", "SAL-TK-7");
+        var eight = WithAddress("a-8", "SAL-TK-8");
+
+        var found = Bar.Find(World(seven, eight), [], words);
+
+        Assert.Contains(found, f => f.NodeId == "demo/a-7");
+        Assert.DoesNotContain(found, f => f.NodeId?.StartsWith("demo/a-8", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void An_archived_task_is_found_by_an_address_written_with_zeroes()
+    {
+        var archived = WithAddress("old-7", "SAL-TK-7", "something else");
+
+        Assert.Equal(["old-7"], Bar.Find(World(), [archived], "sal-tk-0007").Select(f => f.TaskId!));
+        Assert.Equal(["old-7"], Bar.Archived([archived], "SAL-TK-0007").Select(f => f.TaskId!));
+    }
+
+    [Fact]
+    public void Words_that_do_not_read_as_an_address_are_looked_for_as_typed()
+    {
+        var seven = WithAddress("a-7", "SAL-TK-7", "Update the readme");
+
+        Assert.Empty(Bar.Find(World(seven), [], "TK-0007"));
+        Assert.Empty(Bar.Find(World(seven), [], "tk-0007 readme"));
+        Assert.Contains(Bar.Find(World(seven), [], "readme sal-tk-0007"), f => f.NodeId == "demo/a-7");
+        Assert.Contains(Bar.Find(World(seven), [], "READ"), f => f.NodeId == "demo/a-7");
     }
 
     [Fact]

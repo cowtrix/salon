@@ -71,6 +71,7 @@ public class TaskAddressStartTests
         using var repo = new TestRepo();
         var old = await Start(repo, "old");
         File.Delete(CatalogueOf(repo));
+        File.Delete(CatalogueFixtures.MarkOf(repo.Root));
         var taskFile = Path.Combine(repo.TasksDirectory, "old", "task.json");
         File.WriteAllText(taskFile, string.Join('\n', File.ReadAllLines(taskFile).Where(l => !l.Contains("\"address\"", StringComparison.OrdinalIgnoreCase))));
         var log = Path.Combine(repo.TasksDirectory, "old", "events.jsonl");

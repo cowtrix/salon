@@ -16,6 +16,11 @@ public static class SummaryWriter
 
         sb.Append("---\n");
         sb.Append($"task: {state.TaskId}\n");
+        if (state.Address is { } address)
+        {
+            sb.Append($"address: {address}\n");
+        }
+
         sb.Append($"workflow: {state.WorkflowId}\n");
         sb.Append($"stopped: {Stopped(state.Outcome)}\n");
         sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");

@@ -12,6 +12,11 @@
 <details class="about">
 <summary>Details</summary>
 <dl class="facts wide">
+    @if (task.Address is { } address)
+    {
+        <div><dt>Address</dt><dd><code>@address</code></dd></div>
+    }
+
     <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
     <div><dt>Repository</dt><dd><code>@folder</code></dd></div>
     <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>

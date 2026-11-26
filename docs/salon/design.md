@@ -1495,6 +1495,12 @@ Mechanics:
 
 Proposal, not decided. Raised 2026-11-24.
 
+**Built 2026-11-26** (`plans/catalogue_plan.md`): the registrar's allocator, and nothing
+else of the Catalogue yet. It gives the next address of any kind from
+`docs/salon/catalogue.json`, under a lock, and tasks are the first kind to ask it. "One
+allocator means no colliding numbers" holds within one clone of a repository; two clones
+that both mint will collide, and that is not yet dealt with.
+
 **Decided 2026-11-26** (`plans/desk_and_dogfooding_plan.md`), the human: "Yes, the Desk is
 the agent; rename the registrar.", and of the new name, after "Library" and "Archive" were
 weighed and found to mean other things here, "Catalogue is perhaps the best choice". The

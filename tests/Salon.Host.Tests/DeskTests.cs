@@ -542,7 +542,9 @@ public class DeskMachineCommandsTests
         Assert.Equal((id, true, outcome.TaskId, null, ""), (decided.Id, decided.Approved, decided.TaskId, decided.Description, decided.Note));
         var told = world.State.Lines.Last();
         Assert.Equal(ConversationState.Salon, told.From);
-        Assert.Equal($"The person approved proposal P1. It is task `{outcome.TaskId}`.", told.Text);
+        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId).Address;
+        Assert.NotNull(address);
+        Assert.Equal($"The person approved proposal P1. It is task `{address}`.", told.Text);
     }
 
     [Fact]
@@ -636,7 +638,9 @@ public class DeskMachineCommandsTests
         Assert.Equal("Do a smaller thing", Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]).Description);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal("Do a smaller thing", decided.Description);
-        Assert.Equal($"The person approved proposal P1, after changing what it asks. It is task `{outcome.TaskId}`.", world.State.Lines.Last().Text);
+        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!).Address;
+        Assert.NotNull(address);
+        Assert.Equal($"The person approved proposal P1, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -980,11 +984,64 @@ public class DeskFeedTests : IDisposable
         Assert.Null(desks.Conversation(WorldView.DeskNodeId(key))!.Problem);
     }
 
+    private sealed class Ago(TimeSpan by) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() - by;
+    }
+
+    [Fact]
+    public void A_line_the_person_has_just_said_is_not_unanswered_until_the_grace_has_passed()
+    {
+        var (_, desks, key) = Feed();
+        var id = WorldView.DeskNodeId(key);
+        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+
+        new ConversationHost(time: new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(5))).Say(Settings(key), ConversationState.Human, "again");
+        desks.Refresh();
+        Assert.False(desks.Conversation(id)!.Unanswered);
+    }
+
+    [Fact]
+    public void The_newest_line_the_person_said_decides_not_the_oldest()
+    {
+        var (_, desks, key) = Feed();
+        var id = WorldView.DeskNodeId(key);
+        new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30))).Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost().Say(Settings(key), ConversationState.Human, "again");
+        desks.Refresh();
+
+        Assert.False(desks.Conversation(id)!.Unanswered);
+    }
+
+    [Fact]
+    public void Refresh_reports_the_going_stale_once_and_the_answer_that_ends_it()
+    {
+        var (_, desks, key) = Feed();
+        var id = WorldView.DeskNodeId(key);
+        new ConversationHost(time: new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(1))).Say(Settings(key), ConversationState.Human, "hello");
+
+        Assert.True(desks.Refresh());
+        Assert.False(desks.Conversation(id)!.Unanswered);
+        Assert.False(desks.Refresh());
+
+        Thread.Sleep(1500);
+        Assert.True(desks.Conversation(id)!.Unanswered);
+        Assert.True(desks.Refresh());
+        Assert.False(desks.Refresh());
+
+        Turn(key, succeeded: true);
+        Assert.True(desks.Refresh());
+        Assert.False(desks.Conversation(id)!.Unanswered);
+        Assert.False(desks.Refresh());
+    }
+
     [Fact]
     public void A_conversation_is_unanswered_only_when_the_person_has_said_something_and_no_turn_is_open_and_the_last_did_not_fail()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
         var id = WorldView.DeskNodeId(key);
         desks.Refresh();
         Assert.False(desks.Conversation(id)!.Unanswered);
@@ -1014,7 +1071,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_whose_last_turn_failed_is_not_unanswered_and_is_again_once_a_turn_has_gone_well_and_the_person_speaks()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
         var id = WorldView.DeskNodeId(key);
         host.Say(Settings(key), ConversationState.Human, "hello");
         Turn(key, succeeded: false, "boom");
