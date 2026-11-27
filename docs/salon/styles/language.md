@@ -1,8 +1,9 @@
 # Language style of salon
 
-**Draft, 2026-11-28.** Part 1 is what the page says, part 2 what the documents say. They
+Part 1 is what the page says, part 2 what the documents say. They
 are different styles and the second must not reach the page. Rules marked **(holds)**
-describe the page as it is; the rest are the author's proposals and wait for the person.
+described the page when this was written; the rest are what the page is to be brought to.
+The person, 2026-11-28, of the rules and the terms: "the L3 language pass all looks good."
 Drawn from an inventory of about 565 strings in `src/Salon.UI` and the labels `Salon.Core`
 gives it.
 
@@ -93,7 +94,7 @@ role of tooltips."
 ### Terms
 
 One word for each thing. The first column is the word; the second is what it replaces on
-the page today. Each row is a proposal.
+the page today.
 
 | Use | Not |
 |---|---|

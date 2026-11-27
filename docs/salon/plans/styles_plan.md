@@ -169,7 +169,9 @@ Colour and form:
 
 Words:
 
-- [ ] **L1** The person has settled the terms table of `styles/language.md`.
+- [x] **L1** The person has settled the terms table of `styles/language.md`. 2026-11-28,
+  the human: "the L3 language pass all looks good." So the table and the rules stand as
+  written, and L3 is done against them.
 - [ ] **L2** The Desk's panel says each thing once: the kind, the name, the crumb and the
   disclosure do not all say "Desk".
 - [ ] **L3** Every view has had a pass against `styles/language.md`: the terms, one word
