@@ -61,7 +61,12 @@ public static class Planner
                 return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(TaskOutcome.Approved);
 
             default:
-                var loop = workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
+                if (state.Blocked)
+                {
+                    return new Escalate(state.CurrentStep!, $"Step '{state.CurrentStep}' cannot be done as asked. Its agent says: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
+                }
+
+                var loop =workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
                 var used = loop is null ? 0 : state.LoopCounts.GetValueOrDefault(loop.From);
                 if (loop is not null && used < loop.Limit)
                 {

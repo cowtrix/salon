@@ -297,12 +297,50 @@ public sealed class Driver
             return new BudgetRaised { Tokens = tokens, By = _git.UserName() };
         });
 
-    /// <summary>Ends a task that waits after escalating or stopping for budget, with the outcome it waited with.</summary>
-    public Task<TaskResult> GiveUpAsync(string taskId, string? reason = null, CancellationToken cancellationToken = default) =>
-        ActAsync(taskId, atGate: false, cancellationToken, task =>
-            task.State is { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }
-                ? new GivenUp { By = _git.UserName(), Reason = (reason ?? "").Trim() }
-                : throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating or stopping for its budget."));
+    /// <summary>
+    /// Ends a task that waits after escalating or stopping for budget, with the outcome it waited with. A task
+    /// that is running is stopped first, with whatever its driver started, and ends as escalated.
+    /// </summary>
+    public Task<TaskResult> GiveUpAsync(string taskId, string? reason = null, CancellationToken cancellationToken = default)
+    {
+        StopDriver(taskId);
+        return ActAsync(taskId, atGate: false, cancellationToken, task =>
+        {
+            var given = new GivenUp { By = _git.UserName(), Reason = (reason ?? "").Trim() };
+            switch (task.State)
+            {
+                case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
+                    return given;
+                case { Outcome: TaskOutcome.Running, Finished: false }:
+                    task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"Stopped while it ran, by {given.By}." });
+                    return given;
+                default:
+                    throw new SalonSetupException(SetupError.NothingToActOn,
+                        $"Task '{taskId}' is not running, and is not waiting after escalating or stopping for its budget. At a gate, reject it.");
+            }
+        });
+    }
+
+    /// <summary>Ends the process driving a task, if another one is, and everything that process started.</summary>
+    private void StopDriver(string taskId)
+    {
+        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
+        if (!Validator.IsValidTaskId(taskId) || TaskLock.Driver(directory) is not { } owner || owner.ProcessId == Environment.ProcessId)
+        {
+            return;
+        }
+
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(owner.ProcessId);
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(TimeSpan.FromSeconds(30));
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Gone already, or not ours to end: taking the task's lock says which.
+        }
+    }
 
     /// <summary>Records one move of the human's on a task that waits, then drives the task on from there.</summary>
     /// <param name="atGate">
@@ -658,6 +696,12 @@ public sealed class Driver
 
             Check(DriverPoint.AfterProvider, action);
 
+            if (tools.Cannot is { } why)
+            {
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, Result = why });
+                return;
+            }
+
             var changedPaths = Engine.Git.ChangedPaths(worktree);
             var left = tools.StillLeftBehind()
                 .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
@@ -700,6 +744,11 @@ public sealed class Driver
                 {
                     Git.AdvanceBranch(State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
+                }
+                else if (step is { Kind: StepKind.Author, WriteScope.Count: > 0 })
+                {
+                    succeeded = false;
+                    result = $"The step changed nothing, so there is nothing to check or review. Its agent ended with: {result}";
                 }
             }
 

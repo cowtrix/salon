@@ -37,8 +37,33 @@ internal sealed class TestRepo : IDisposable
 
     public string TasksDirectory => Path.Combine(Root, "docs", "salon", "tasks");
 
-    public static FakeScript Script(params FakeAttempt[] implementAttempts) =>
-        new() { Steps = { ["implement"] = [.. implementAttempts] } };
+    private const int Attempts = 12;
+
+    /// <summary>
+    /// The implement step's attempts, the last repeated for the attempts past the end. A step that changes nothing
+    /// fails, so a repeat of what an earlier attempt wrote gets trailing newlines to be a change.
+    /// </summary>
+    public static FakeScript Script(params FakeAttempt[] implementAttempts)
+    {
+        var padded = implementAttempts.Length == 0
+            ? []
+            : implementAttempts.Concat(Enumerable.Repeat(implementAttempts[^1], Math.Max(0, Attempts - implementAttempts.Length))).ToArray();
+        var seen = new HashSet<(string, string)>();
+        var attempts = new List<FakeAttempt>();
+        for (var i = 0; i < padded.Length; i++)
+        {
+            var attempt = padded[i];
+            var files = attempt.Files.ToDictionary(file => file.Key, file => seen.Contains((file.Key, file.Value)) ? file.Value + new string((char)10, i) : file.Value);
+            foreach (var file in files)
+            {
+                seen.Add((file.Key, file.Value));
+            }
+
+            attempts.Add(attempt with { Files = files });
+        }
+
+        return new() { Steps = { ["implement"] = attempts } };
+    }
 
     public static FakeAttempt Writes(string path, string content, long tokens = 0) =>
         new() { Files = { [path] = content }, InputTokens = tokens };

@@ -67,7 +67,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["build", "list_tasks", "name_task", "propose_task", "task_status", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["build", "cannot_do", "list_tasks", "name_task", "propose_task", "task_status", "test"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -86,6 +86,21 @@ public sealed class ServerTests : IAsyncLifetime
         var tool = Assert.Single(tools, t => t.Name == "name_task");
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
+    }
+
+    [Fact]
+    public async Task The_cannot_do_tool_takes_one_required_reason_and_passes_it_on()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var said = await client.CallToolAsync("cannot_do", new Dictionary<string, object?> { ["reason"] = "src is read only" });
+
+        Assert.Equal("ran cannot_do src is read only", Text(said));
+        var tool = Assert.Single(tools, t => t.Name == "cannot_do");
+        Assert.Equal(["reason"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["reason"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Contains("cannot be done as asked", tool.Description);
     }
 
     [Fact]

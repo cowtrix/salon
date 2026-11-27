@@ -131,7 +131,7 @@ public class InterveneCommandsTests : BunitContext
         var task = Task(Samples.Running());
         var cut = Open(task);
 
-        Assert.Equal(["Resume"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Stop task"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
         Button(cut, "Resume").Click();
 
@@ -239,7 +239,7 @@ public class InterveneWithoutCommandsTests : BunitContext
         var cut = Open(task);
 
         Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon resume {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon resume {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 
@@ -324,7 +324,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.failed");
         Assert.Contains("Nothing is working on this task.", banner.TextContent);
-        Assert.Equal(["Resume"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Stop task"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Fact]

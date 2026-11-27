@@ -69,11 +69,19 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = naming ? [.. ToolCommands.Available(config), TaskNames.Tool] : ToolCommands.Available(config);
+        Names =
+        [
+            .. ToolCommands.Available(config),
+            .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
+            .. step.Kind == StepKind.Author ? [CannotDo.Tool] : Array.Empty<string>(),
+        ];
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
     public IReadOnlyList<string> Names { get; }
+
+    /// <summary>Why the agent said the step cannot be done, once it has.</summary>
+    public string? Cannot { get; private set; }
 
     /// <summary>
     /// What tool calls wrote and nothing has written since. Complete once the tools are closed.
@@ -109,6 +117,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == TaskNames.Tool)
             {
                 return Name(select);
+            }
+
+            if (tool == CannotDo.Tool)
+            {
+                return Refused(select);
             }
 
             var plan = ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows());
@@ -226,6 +239,23 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         _append(new TaskNamed { Name = name, Icon = icon });
         return new ToolCallResult($"The task is now called \"{name}\".", 0);
+    }
+
+    private ToolCallResult Refused(IReadOnlyList<string> given)
+    {
+        if (_step.Kind != StepKind.Author)
+        {
+            return Refuse(CannotDo.Tool, given, "This step gives a verdict instead.");
+        }
+
+        var reason = (given.FirstOrDefault() ?? "").Trim();
+        if (CannotDo.Refusal(reason) is { } why)
+        {
+            return Refuse(CannotDo.Tool, given, why);
+        }
+
+        Cannot = reason;
+        return new ToolCallResult("Taken. This attempt ends as one that could not be done, and nothing it wrote is kept. Stop now.", 0);
     }
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)

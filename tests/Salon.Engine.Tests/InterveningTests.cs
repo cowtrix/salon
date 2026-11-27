@@ -494,7 +494,7 @@ public class InterveningTests
     {
         string[] situations = ["gate", "escalated", "budget", "approved", "given up", "stalled"];
         string[] moves = ["send back", "retry", "raise", "give up"];
-        var allowed = new HashSet<(string, string)> { ("gate", "send back"), ("escalated", "retry"), ("escalated", "give up"), ("budget", "raise"), ("budget", "give up") };
+        var allowed = new HashSet<(string, string)> { ("gate", "send back"), ("escalated", "retry"), ("escalated", "give up"), ("budget", "raise"), ("budget", "give up"), ("stalled", "give up") };
         var data = new TheoryData<string, string>();
         foreach (var situation in situations)
         {

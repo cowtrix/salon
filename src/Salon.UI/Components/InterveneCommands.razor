@@ -1,6 +1,6 @@
 @inject IServiceProvider Services
 
-@* What the human may do to a task that escalated, stopped for budget or stalled. With no commands it says what to type. *@
+@* What the human may do to a task that escalated, stopped for budget, stalled or is running. With no commands it says what to type. *@
 @{
     var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
     var escalated = Task.Outcome == TaskOutcome.Escalated;
@@ -27,7 +27,11 @@ else if (commands is null)
         }
         else
         {
-            <code>salon resume @Task.TaskId</code>
+            @if (Task.DrivenBy is null)
+            {
+                <code>salon resume @Task.TaskId</code>
+            }
+            <code>salon abandon @Task.TaskId</code>
         }
     </div>
 }
@@ -50,7 +54,11 @@ else if (overBudget)
 else
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        @if (Task.DrivenBy is null)
+        {
+            <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        }
+        <button type="button" class="danger" disabled="@_busy" title="Stop the task where it is and end it" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Stop task</button>
     </div>
 }
 
@@ -91,6 +99,7 @@ else
             _message = outcome.Done ? null : outcome.Message;
             _sent = !outcome.Done ? null : what switch
             {
+                Intervention.GiveUp when Task.Outcome == TaskOutcome.Running => "Stopped.",
                 Intervention.GiveUp => "Given up.",
                 Intervention.RaiseBudget => "Budget raised.",
                 Intervention.Resume => "Resumed.",

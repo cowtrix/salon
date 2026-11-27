@@ -126,6 +126,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);
 
+    [McpServerTool(Name = CannotDo.Tool)]
+    [Description("Says that the work this step was asked for cannot be done as asked, and ends the attempt: nothing it wrote is kept, and the task goes back to whoever asked for it. Only a step whose instructions name this tool may call it.")]
+    public static Task<string> Cannot(
+        IHttpContextAccessor accessor,
+        [Description("What stands in the way, and what would have to change for the work to be done.")] string reason,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, CannotDo.Tool, [reason], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

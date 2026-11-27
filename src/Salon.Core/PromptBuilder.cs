@@ -93,7 +93,15 @@ public static class PromptBuilder
                 sb.Append("People find the task among many others by this name and icon.\n");
             }
 
-            Tools(sb, [.. tools.Where(tool => tool != TaskNames.Tool)], selectTests);
+            if (tools.Contains(CannotDo.Tool))
+            {
+                sb.Append("\n## If the work cannot be done\n\n");
+                sb.Append($"If what is asked cannot be done within what this step may write, or with what you have, call `{CannotDo.Tool}` and stop. ");
+                sb.Append("Give `reason` what stands in the way and what would have to change. The task then goes back to whoever asked for it. ");
+                sb.Append("Do not finish as though the work were done: a step that changes nothing has failed, and is only run again.\n");
+            }
+
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool))], selectTests);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

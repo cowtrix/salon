@@ -82,6 +82,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     @if (task.DrivenBy is { } driver)
     {
         <p class="muted note">Being driven by process @driver.</p>
+        <InterveneCommands @key="@($"running {task.TaskId}")" Task="task" Folder="@folder" />
     }
     else
     {

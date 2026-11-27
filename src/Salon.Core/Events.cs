@@ -183,6 +183,9 @@ public sealed record StepFinished : TaskEvent
     public string? Commit { get; init; }
 
     public string Result { get; init; } = "";
+
+    /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
+    public bool Blocked { get; init; }
 }
 
 public sealed record LoopIteration : TaskEvent

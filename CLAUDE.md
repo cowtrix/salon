@@ -39,7 +39,7 @@ salon decide <task-id> approve|reject [--reason <text>]       at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
-salon abandon <task-id> [--reason <text>]                     after either: end the task
+salon abandon <task-id> [--reason <text>]                     after either, or while it runs: end the task
 salon resume <task-id>                                        a task nothing is driving
 ```
 
@@ -50,6 +50,11 @@ summary.
 
 A task that escalates or stops for budget is not finished: it waits until one of these is
 done to it. The page offers the same moves beside what waits.
+
+A step fails without an error in two ways. An author step that changes nothing has failed.
+An agent that finds its work cannot be done as asked calls `cannot_do` with the reason, and
+the task escalates at once, whatever loop the step is in. `abandon` on a running task ends
+the process driving it and everything that process started.
 
 ## The server
 

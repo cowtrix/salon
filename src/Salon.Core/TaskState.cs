@@ -66,6 +66,9 @@ public sealed record TaskState
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
 
+    /// <summary>The step last finished was one its agent said cannot be done.</summary>
+    public bool Blocked { get; init; }
+
     public long TokensUsed { get; init; }
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
     public bool Finished { get; init; }
@@ -106,6 +109,7 @@ public sealed record TaskState
             {
                 CurrentStep = x.StepId,
                 Phase = x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
+                Blocked = x.Blocked,
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),

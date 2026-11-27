@@ -180,7 +180,7 @@ public class NamingTests
 
         var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
-        Assert.Equal(["name_task"], provider.Requests[0].Tools!.Names);
+        Assert.Equal(["name_task", "cannot_do"], provider.Requests[0].Tools!.Names);
         Assert.Equal("Plain", Assert.Single(repo.Events(result.TaskId).OfType<TaskNamed>()).Name);
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
