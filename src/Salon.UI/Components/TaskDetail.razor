@@ -130,7 +130,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     default:
         @if (selected is not null)
         {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" />
+            <StepDetail @key="task.TaskId" Step="selected" />
         }
 
         break;

@@ -182,11 +182,11 @@
                     </div>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" />
+                <StepDetail @key="node.Id" Step="step" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                 {
-                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" />
+                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Step="check" />
                 }
 
                 break;
@@ -196,7 +196,7 @@
                     <p class="muted">Work was sent back to it @back @(back == 1 ? "time" : "times").</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
+                <StepDetail @key="node.Id" Step="step" Attempt="@node.Attempt" />
 
                 break;
             default:

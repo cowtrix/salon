@@ -324,7 +324,7 @@ public class TaskPageTests : BunitContext
         page.Render(parameters => parameters.Add(p => p.TaskId, "second"));
 
         Assert.Contains("2 of 2 · Open", page.Find(".attempt").TextContent);
-        Assert.Contains("salon decide second approve", page.Find(".result.awaiting").TextContent);
+        Assert.Contains("salon decide second approve", page.Find(".banner.awaiting").TextContent);
     }
 
     [Fact]
@@ -466,7 +466,7 @@ public class StepDetailTests : BunitContext
     public StepDetailTests() => Services.AddSingleton<ITaskFeed>(new FakeFeed());
 
     private IRenderedComponent<StepDetail> Open(TaskView task, string stepId) =>
-        Render<StepDetail>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId).Add(p => p.Step, task.FindStep(stepId)!));
+        Render<StepDetail>(parameters => parameters.Add(p => p.Step, task.FindStep(stepId)!));
 
     private static Dictionary<string, string> Facts(IRenderedComponent<StepDetail> detail, string selector) =>
         detail.FindAll($"{selector} > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
@@ -590,11 +590,12 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
-    public void An_open_gate_shows_the_commands_and_a_decided_one_shows_who_and_why()
+    public void An_open_gate_shows_since_when_without_the_decision_and_a_decided_one_shows_who_and_why()
     {
         var open = Open(Samples.AtGate(), "approve");
         Assert.Equal("1 of 1 · Open", Facts(open, ".attempt > dl.facts")["Opening"]);
-        Assert.Contains("salon decide 20261125-0900-reviewed approve", open.Find(".result.awaiting").TextContent);
+        Assert.StartsWith("Open since ", open.Find(".result.awaiting h3").TextContent);
+        Assert.Empty(open.FindAll(".commands, button:not([role=tab])"));
 
         var approved = Open(Samples.Approved(), "approve");
         Assert.StartsWith("Approved by Sean at ", approved.Find(".result.passed h3").TextContent);
@@ -630,7 +631,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal(["Opening 1 Replaced", "Opening 2 Open"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["waiting", "awaiting"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("2 of 2 · Open", Facts(detail, ".attempt > dl.facts")["Opening"]);
-        Assert.NotEmpty(detail.FindAll(".result.awaiting .commands"));
+        Assert.NotEmpty(detail.FindAll(".result.awaiting"));
 
         detail.FindAll(".tabs.small button")[0].Click();
 

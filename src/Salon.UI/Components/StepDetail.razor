@@ -85,7 +85,6 @@
                 {
                     <div class="result awaiting">
                         <h3>Open since @Format.Time(attempt.StartedAt)</h3>
-                        <DecideCommands Repository="@Repository" TaskId="@TaskId" />
                     </div>
                 }
             }
@@ -207,12 +206,6 @@
     private string? _stepId;
     private int? _attempt;
     private bool _wholeTranscript;
-
-    [Parameter, EditorRequired]
-    public string Repository { get; set; } = "";
-
-    [Parameter, EditorRequired]
-    public string TaskId { get; set; } = "";
 
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;

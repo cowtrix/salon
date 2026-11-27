@@ -292,17 +292,6 @@ public class RepositoryTests : BunitContext
         Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], banner.QuerySelectorAll("code").Select(c => c.TextContent));
     }
 
-    [Fact]
-    public void The_gate_of_a_step_reaches_its_repository()
-    {
-        WithCommands();
-        var task = In(Other, Samples.AtGate());
-        var detail = Render<StepDetail>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, task.TaskId).Add(p => p.Step, task.FindStep("approve")!));
-
-        detail.FindAll("button").Single(b => b.TextContent == "Approve").Click();
-
-        Assert.Equal(Other, _commands.Decided.Single().Repository);
-    }
 }
 
 public class RepositoryPageTests : BunitContext
