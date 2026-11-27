@@ -227,6 +227,18 @@ could not write where its work lay; its agent said so, and its step passed.
 - The Desk is told where each workflow writes and what a blocked task means. It learns of
   an escalation at its next turn, as before.
 
+Changed 2026-11-27, in `plans/docs_workflow_plan.md`: **a workflow that writes
+documentation, a given-up task shown as given up, and a Desk told when its standing text
+changes.**
+
+- `docs` is a built-in workflow. Its author writes `docs/salon/concepts/**`,
+  `docs/salon/plans/**`, `docs/salon/design.md` and `docs/salon/README.md`, and no code.
+  Its check is the build alone. A concept ticket is `docs/salon/concepts/<address>.md`.
+- A task the human gave up is labelled so and drawn as failed, with the step it had
+  stopped at. Escalated, on the page, means waiting on the human and nothing else.
+- Each turn records a mark of the standing text. A session whose last good turn ran under
+  another is given the text again, as salon's words.
+
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't

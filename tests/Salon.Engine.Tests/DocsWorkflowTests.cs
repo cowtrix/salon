@@ -1,0 +1,94 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+
+namespace Salon.Engine.Tests;
+
+public class DocsWorkflowTests
+{
+    private static readonly Workflow Docs = Templates.Load("docs");
+
+    private static string RepositoryRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "docs", "salon", "salon.json")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The repository was not found above the test output.");
+    }
+
+    private static FakeScript WriteScript(string path) =>
+        new() { Steps = { ["write"] = [new FakeAttempt { Files = { [path] = "# A concept\n" } }] } };
+
+    [Fact]
+    public void The_docs_workflow_is_a_built_in_with_its_own_id()
+    {
+        Assert.Contains("docs", Templates.Names);
+        Assert.Equal("docs", Docs.Id);
+    }
+
+    [Fact]
+    public void The_docs_workflow_writes_only_the_documentation_folders()
+    {
+        var write = Docs.Steps.Single(s => s.Kind == StepKind.Author);
+
+        Assert.Equal("write", write.Id);
+        Assert.Equal(
+            ["docs/salon/concepts/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"],
+            write.WriteScope);
+    }
+
+    [Fact]
+    public void The_docs_workflow_checks_the_build_then_reviews_then_waits_at_a_gate()
+    {
+        Assert.Equal(["write", "check", "review", "approve"], Docs.Steps.Select(s => s.Id));
+        Assert.Equal(["build"], Docs.Steps.Single(s => s.Kind == StepKind.Check).Checks);
+        Assert.Equal(["write"], Docs.Steps.Single(s => s.Id == "review").Verifies);
+        Assert.Equal([new Loop("review", "write", 2)], Docs.Loops);
+    }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("light")]
+    [InlineData("reviewed")]
+    [InlineData("docs")]
+    public void Every_built_in_passes_the_validator_and_this_repositorys_configuration(string name)
+    {
+        var workflow = Templates.Load(name);
+
+        Assert.Empty(Validator.Validate(workflow));
+        ConfigLoader.Require(workflow, ConfigLoader.Load(RepositoryRoot()));
+    }
+
+    [Fact]
+    public async Task A_docs_task_that_writes_a_concept_reaches_its_gate()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(WriteScript("docs/salon/concepts/SAL-CN-1.md"));
+
+        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
+        Assert.Equal("# A concept\n", repo.Show(result.TaskBranch, "docs/salon/concepts/SAL-CN-1.md").Replace("\r\n", "\n") + "\n");
+    }
+
+    [Fact]
+    public async Task A_docs_task_that_writes_under_src_has_its_attempt_discarded()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(WriteScript("src/x.cs"));
+
+        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+
+        var violation = Assert.Single(repo.Events("t").OfType<ScopeViolation>());
+        Assert.Equal(["src/x.cs"], violation.Paths);
+        Assert.Equal("write", violation.StepId);
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/x.cs"));
+    }
+}

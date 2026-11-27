@@ -1,0 +1,40 @@
+{
+  "id": "docs",
+  "steps": [
+    {
+      "id": "write",
+      "kind": "Author",
+      "role": "Write or change the documentation the task asks for. Read the code and the other documents first, and say nothing they do not bear out. Change no code.",
+      "model": "strong",
+      "writeScope": [
+        "docs/salon/concepts/**",
+        "docs/salon/plans/**",
+        "docs/salon/design.md",
+        "docs/salon/README.md"
+      ]
+    },
+    {
+      "id": "check",
+      "kind": "Check",
+      "checks": ["build"]
+    },
+    {
+      "id": "review",
+      "kind": "Verify",
+      "role": "Review the change against the task, and against the code and the other documents. Succeed only if it is correct, complete and agrees with them.",
+      "model": "verifier",
+      "verifies": ["write"]
+    },
+    {
+      "id": "approve",
+      "kind": "HumanGate"
+    }
+  ],
+  "loops": [
+    {
+      "from": "review",
+      "backTo": "write",
+      "limit": 2
+    }
+  ]
+}

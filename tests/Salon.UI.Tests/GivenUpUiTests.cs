@@ -1,0 +1,105 @@
+using Bunit;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Pages;
+
+namespace Salon.UI.Tests;
+
+public class GivenUpUiTests : BunitContext
+{
+    private readonly FakeFeed _feed = new();
+
+    public GivenUpUiTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private static TaskView GivenUp(string reason = "no longer wanted") =>
+        Samples.Build("20261125-0620-reviewed",
+        [
+            .. Samples.ToTheGate("20261125-0620-reviewed")[..17],
+            new Escalated { StepId = "check", Reason = "Step 'check' failed and its loop limit is used up." },
+            new GivenUp { By = "Sean", Reason = reason },
+            new TaskFinished { Outcome = TaskOutcome.Escalated },
+        ]);
+
+    private IRenderedComponent<TaskPage> Open(TaskView task)
+    {
+        _feed.With(task);
+        return Render<TaskPage>(p => p.Add(x => x.Repository, FakeFeed.Demo).Add(x => x.TaskId, task.TaskId));
+    }
+
+    [Fact]
+    public void The_format_calls_a_given_up_task_given_up_and_failed_and_a_waiting_escalation_escalated()
+    {
+        Assert.Equal(("Given up", "failed"), (Format.Label(GivenUp()), Format.Css(GivenUp())));
+        Assert.Equal(("Escalated", "escalated"), (Format.Label(Samples.Escalated()), Format.Css(Samples.Escalated())));
+    }
+
+    [Fact]
+    public void The_task_page_of_a_given_up_task_has_a_failed_badge_and_says_who_gave_it_up_why_and_where_it_had_stopped()
+    {
+        var page = Open(GivenUp());
+
+        var badge = page.Find(".task-head .badge");
+        Assert.Contains("failed", badge.ClassList);
+        Assert.Equal("Given up", badge.TextContent);
+        var banner = page.Find(".banner.failed");
+        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("no longer wanted", banner.TextContent);
+        Assert.Contains("It had stopped at step check. Step 'check' failed and its loop limit is used up.", banner.TextContent);
+        Assert.Empty(page.FindAll(".banner.escalated"));
+        Assert.Empty(banner.QuerySelectorAll("button, input"));
+    }
+
+    [Fact]
+    public void A_task_given_up_after_a_budget_stop_says_how_far_the_budget_had_gone()
+    {
+        var page = Open(Samples.OverBudgetAndEnded());
+
+        var banner = page.Find(".banner.failed");
+        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("It had stopped for budget:", banner.TextContent);
+        Assert.Empty(page.FindAll(".banner.escalated"));
+    }
+
+    [Fact]
+    public void The_graph_draws_the_step_a_given_up_task_stopped_at_as_failed_and_not_as_escalated()
+    {
+        var page = Open(GivenUp());
+
+        var check = page.FindAll("g.node").Single(n => n.GetAttribute("aria-label")!.StartsWith("Step check,", StringComparison.Ordinal));
+        Assert.Contains("failed", check.ClassList);
+        Assert.Empty(page.FindAll("g.node.escalated"));
+    }
+
+    [Fact]
+    public void A_task_that_escalated_and_still_waits_is_drawn_as_before()
+    {
+        var page = Open(Samples.Escalated());
+
+        Assert.Contains("escalated", page.Find(".task-head .badge").ClassList);
+        Assert.Equal("Escalated", page.Find(".task-head .badge").TextContent);
+        Assert.Contains("Escalated at step check.", page.Find(".banner.escalated").TextContent);
+        Assert.Empty(page.FindAll(".banner.failed"));
+        Assert.NotEmpty(page.FindAll("g.node.escalated"));
+    }
+
+    [Fact]
+    public void The_list_draws_a_given_up_task_failed_and_a_waiting_escalation_escalated()
+    {
+        _feed.With(GivenUp(), Samples.Escalated());
+
+        var page = Render<TasksPage>();
+
+        var rows = page.FindAll(".row.is-task");
+        var given = rows.Single(r => r.GetAttribute("aria-label")!.Contains(GivenUp().TaskId, StringComparison.Ordinal) || r.QuerySelector("a.open")?.GetAttribute("href")?.EndsWith(GivenUp().TaskId, StringComparison.Ordinal) == true);
+        var waiting = rows.Single(r => r != given);
+        Assert.Contains("failed", given.ClassList);
+        Assert.DoesNotContain("escalated", given.ClassList);
+        Assert.Contains("escalated", waiting.ClassList);
+    }
+}

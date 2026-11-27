@@ -431,8 +431,8 @@ public class MachineCommandsTests
         two.Repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(Templates.Load("direct")));
         var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
 
-        Assert.Equal(["direct", "light", "reviewed"], commands.Workflows("one"));
-        Assert.Equal(["direct", "light", "reviewed", "mine.json"], commands.Workflows("two"));
+        Assert.Equal(["direct", "light", "reviewed", "docs"], commands.Workflows("one"));
+        Assert.Equal(["direct", "light", "reviewed", "docs", "mine.json"], commands.Workflows("two"));
         Assert.Empty(commands.Workflows("three"));
 
         var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);

@@ -210,7 +210,7 @@ public sealed class WorldView
             Label = task.Name ?? (FirstLine(task.Description) is { Length: > 0 } line ? line : task.TaskId),
             Icon = task.Icon,
             Asked = task.Description,
-            State = unread ? NodeState.Failed : task.Outcome switch
+            State = unread || task.GivenUp ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,
                 TaskOutcome.AwaitingGate => NodeState.AwaitingHuman,

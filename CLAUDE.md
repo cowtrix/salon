@@ -56,6 +56,11 @@ An agent that finds its work cannot be done as asked calls `cannot_do` with the 
 the task escalates at once, whatever loop the step is in. `abandon` on a running task ends
 the process driving it and everything that process started.
 
+The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
+`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
+`docs/salon/README.md`, and checks with the build alone. A concept ticket is
+`docs/salon/concepts/<address>.md`.
+
 ## The server
 
 ```

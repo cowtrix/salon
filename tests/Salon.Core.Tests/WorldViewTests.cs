@@ -133,7 +133,8 @@ public class WorldViewTests
 
         var check = world.Find("demo/r/check")!;
         var task = world.Find("demo/r")!;
-        Assert.Equal(NodeState.Escalated, check.State);
+        Assert.Equal(how == "given up" ? NodeState.Failed : NodeState.Escalated, check.State);
+        Assert.Equal(how == "given up" ? NodeState.Failed : NodeState.Escalated, task.State);
         Assert.Equal((waits, waits), (check.WaitsOnHuman, task.WaitsOnHuman));
         Assert.Equal(waits, task.Live);
         Assert.DoesNotContain(world.Nodes.Where(n => n.Repository == "demo" && n.TaskId == "r"), n => !waits && n.WaitsOnHuman);

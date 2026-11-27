@@ -44,7 +44,7 @@ public static class Program
         salon install [<commit>] [--from <path>]
         salon version
 
-        <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
+        <workflow> is a built-in name (direct, light, reviewed, docs) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
         serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.

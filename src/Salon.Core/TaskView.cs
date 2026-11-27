@@ -135,6 +135,11 @@ public sealed record TaskView
     public string? EscalatedStep { get; init; }
     public string? EscalationReason { get; init; }
     public BudgetStop? BudgetStop { get; init; }
+
+    /// <summary>The human ended the task where it had stopped or while it ran. <see cref="GivenUpBy"/> is who.</summary>
+    public bool GivenUp => GivenUpBy is not null;
+    public string? GivenUpBy { get; init; }
+    public string GivenUpReason { get; init; } = "";
     public bool SummaryRecorded { get; init; }
 
     /// <summary>The task-branch commit holding the summary; null when it is in the task folder or not written.</summary>
@@ -168,7 +173,7 @@ public sealed record TaskView
         }
 
         var tokensByModel = new Dictionary<string, long>();
-        string? escalatedStep = null, escalationReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
+        string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
 
         StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
@@ -282,6 +287,15 @@ public sealed record TaskView
                 case BudgetRaised:
                     budgetStop = null;
                     break;
+                case Salon.Core.GivenUp x:
+                    (givenUpBy, givenUpReason) = (x.By, x.Reason);
+                    // Nobody is waited on at a step of a task that was ended.
+                    foreach (var one in steps.Where(s => s.Status == StepStatus.Escalated))
+                    {
+                        one.Status = StepStatus.Failed;
+                    }
+
+                    break;
                 case Retried x:
                     (escalatedStep, escalationReason) = (null, null);
                     Again(x.StepId, x.From);
@@ -331,6 +345,8 @@ public sealed record TaskView
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
             BudgetStop = budgetStop,
+            GivenUpBy = givenUpBy,
+            GivenUpReason = givenUpReason ?? "",
             SummaryRecorded = state.SummaryRecorded,
             SummaryCommit = summaryCommit,
             OutcomeRecorded = state.OutcomeRecorded,

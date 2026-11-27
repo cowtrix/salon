@@ -72,7 +72,7 @@ internal static class Format
         return $"{text[..keep]}…";
     }
 
-    public static string Label(TaskView task) => task.Outcome switch
+    public static string Label(TaskView task) => task.GivenUp ? "Given up" : task.Outcome switch
     {
         TaskOutcome.Running => "Running",
         TaskOutcome.AwaitingGate => "Waiting on you",
@@ -83,7 +83,7 @@ internal static class Format
         _ => task.Outcome.ToString(),
     };
 
-    public static string Css(TaskView task) => task.Outcome switch
+    public static string Css(TaskView task) => task.GivenUp ? "failed" : task.Outcome switch
     {
         TaskOutcome.Running => "running",
         TaskOutcome.AwaitingGate => "awaiting",

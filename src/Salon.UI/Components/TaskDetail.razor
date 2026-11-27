@@ -57,6 +57,20 @@
         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
     </div>
 }
+else if (task.GivenUp)
+{
+    <div class="banner failed">
+        <b>Given up by @task.GivenUpBy.</b> @task.GivenUpReason
+        @if (task.EscalatedStep is not null)
+        {
+            <p class="muted note">It had stopped at step @task.EscalatedStep. @task.EscalationReason</p>
+        }
+        else if (task.BudgetStop is { } spent)
+        {
+            <p class="muted note">It had stopped for budget: @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
+        }
+    </div>
+}
 else if (task.Outcome == TaskOutcome.Escalated)
 {
     <div class="banner escalated">

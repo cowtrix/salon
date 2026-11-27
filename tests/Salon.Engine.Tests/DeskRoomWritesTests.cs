@@ -41,6 +41,15 @@ public class DeskRoomWritesTests : IDisposable
     }
 
     [Fact]
+    public void The_docs_workflow_shows_the_documentation_it_writes_and_not_src()
+    {
+        var standing = Standing("docs");
+
+        Assert.Contains("`docs` (writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md`, `docs/salon/README.md`)", standing);
+        Assert.DoesNotContain("`src/**`", standing);
+    }
+
+    [Fact]
     public void A_repository_workflow_with_overlapping_scopes_shows_the_distinct_union_in_order()
     {
         Workflow("two.json", Json(Author("a", "src/**", "docs/**"), Author("b", "docs/**", "lib/**")));

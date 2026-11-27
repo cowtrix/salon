@@ -494,7 +494,7 @@ public class InterveningWorldTests
     {
         var node = Node([.. AtGate[..12], new Escalated { StepId = "check", Reason = "r" }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.Escalated }]);
 
-        Assert.Equal((NodeState.Escalated, false, false), (node.State, node.Live, node.WaitsOnHuman));
+        Assert.Equal((NodeState.Failed, false, false), (node.State, node.Live, node.WaitsOnHuman));
     }
 
     [Fact]

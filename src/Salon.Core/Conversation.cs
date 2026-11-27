@@ -24,6 +24,9 @@ public sealed record TurnStarted : TaskEvent
     public required string SessionId { get; init; }
     public bool Fresh { get; init; }
     public long UpTo { get; init; }
+
+    /// <summary>A mark of the standing text in force at the turn, by which a change to it is noticed. Empty in older logs.</summary>
+    public string Standing { get; init; } = "";
 }
 
 public sealed record TurnFinished : TaskEvent
@@ -103,6 +106,12 @@ public sealed record ConversationState
 
     public int Compressions { get; init; }
 
+    /// <summary>The mark of the standing text the last turn that succeeded was run under. Null or empty when none is known.</summary>
+    public string? StandingMark { get; init; }
+
+    /// <summary>The mark the turn under way was run under.</summary>
+    public string OpenStanding { get; init; } = "";
+
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
 
@@ -131,6 +140,7 @@ public sealed record ConversationState
                 Turns = Math.Max(Turns, x.Turn),
                 OpenTurn = x.Turn,
                 OpenUpTo = x.UpTo,
+                OpenStanding = x.Standing,
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
             },
@@ -138,6 +148,7 @@ public sealed record ConversationState
             {
                 OpenTurn = null,
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
+                StandingMark = x.Succeeded ? OpenStanding : StandingMark,
                 LastProblem = x.Succeeded ? null : x.Problem,
             },
             TurnUsage x => this with { TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens },
@@ -161,8 +172,10 @@ public sealed record ConversationState
     /// margin, so that nothing said can pass for a mark.
     /// </summary>
     /// <param name="standing">What the agent is and how it is to behave, told once to each session.</param>
-    public string Message(bool first, string standing)
+    /// <param name="again">The standing text has changed since the session was told it, so a session in being is told it again.</param>
+    public string Message(bool first, string standing, bool again = false)
     {
+        again &= !first;
         var pending = Pending.ToList();
         var sb = new StringBuilder();
         if (first)
@@ -181,6 +194,12 @@ public sealed record ConversationState
             sb.Append('\n');
         }
 
+        if (again)
+        {
+            sb.Append("[Salon]\n  What you are and how you are to behave has changed. This replaces what you were told when this session began:\n\n");
+            sb.Append(SetIn(standing.Trim())).Append("\n\n");
+        }
+
         var retold = !first && pending.Any(l => l.Seq <= ToldUpTo);
         if (retold)
         {
@@ -188,7 +207,7 @@ public sealed record ConversationState
         }
 
         // What salon has to tell comes first, so that the person's words are read knowing it.
-        var marked = retold || pending.Any(l => l.From == Salon);
+        var marked = again || retold || pending.Any(l => l.From == Salon);
         foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");

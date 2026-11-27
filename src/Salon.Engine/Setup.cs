@@ -78,7 +78,7 @@ public static class ConfigLoader
 
 public static class Templates
 {
-    public static IReadOnlyList<string> Names { get; } = ["direct", "light", "reviewed"];
+    public static IReadOnlyList<string> Names { get; } = ["direct", "light", "reviewed", "docs"];
 
     public static Workflow Load(string name)
     {

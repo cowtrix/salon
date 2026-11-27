@@ -289,12 +289,13 @@ public class InterveneInTheTaskPageTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_task_that_finished_escalated_shows_its_banner_and_no_controls(bool commands)
+    public void A_task_that_finished_escalated_shows_that_it_was_given_up_and_where_it_had_stopped_and_no_controls(bool commands)
     {
         var page = Open(Samples.EscalatedAndEnded(), commands);
 
-        var banner = page.Find(".banner.escalated");
-        Assert.Contains("Escalated at step check.", banner.TextContent);
+        var banner = page.Find(".banner.failed");
+        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("It had stopped at step check.", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
         Assert.DoesNotContain("terminal", banner.TextContent);
     }
@@ -302,12 +303,13 @@ public class InterveneInTheTaskPageTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_task_that_finished_over_budget_shows_its_banner_and_no_controls(bool commands)
+    public void A_task_that_finished_over_budget_shows_that_it_was_given_up_and_the_budget_stop_and_no_controls(bool commands)
     {
         var page = Open(Samples.OverBudgetAndEnded(), commands);
 
-        var banner = page.Find(".banner.escalated");
-        Assert.Contains("Stopped for budget.", banner.TextContent);
+        var banner = page.Find(".banner.failed");
+        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("It had stopped for budget:", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
     }
 
