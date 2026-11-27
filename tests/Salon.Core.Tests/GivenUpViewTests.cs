@@ -109,8 +109,8 @@ public class GivenUpViewTests
     {
         var view = Escalated(Given);
 
-        Assert.Equal("declined by the person after escalating", Desk.StandingOf(view));
-        Assert.Contains("declined by the person after escalating", Desk.Report(view));
+        Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
+        Assert.Contains("declined by the user after escalating", Desk.Report(view));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class GivenUpViewTests
     {
         var view = OverBudget(new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded });
 
-        Assert.Equal("declined by the person after stopping for budget", Desk.StandingOf(view));
+        Assert.Equal("declined by the user after stopping for budget", Desk.StandingOf(view));
     }
 
     [Fact]

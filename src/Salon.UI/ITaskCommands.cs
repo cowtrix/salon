@@ -1,6 +1,6 @@
 namespace Salon.UI;
 
-/// <summary>What became of a command: whether it was taken up, what to tell the person, and the task it concerns.</summary>
+/// <summary>What became of a command: whether it was taken up, what to tell the user, and the task it concerns.</summary>
 public sealed record CommandOutcome(bool Done, string Message, string? TaskId = null);
 
 /// <summary>What the human may do to a task that waits on them, or has stalled.</summary>

@@ -85,7 +85,7 @@ public sealed class StandingChangeTests : IDisposable
         Assert.Contains("has changed", second);
         Assert.Equal(1, Count(second, New));
         Assert.DoesNotContain(Old, second);
-        Assert.Contains("[The person]\n  two\n", second);
+        Assert.Contains("[The user]\n  two\n", second);
         Assert.Equal("three\n", provider.Turns[2].Message);
         var marks = Log().OfType<TurnStarted>().Select(t => t.Standing).ToList();
         Assert.NotEqual(marks[0], marks[1]);

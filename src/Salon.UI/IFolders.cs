@@ -18,6 +18,6 @@ public sealed record FolderListing(
 /// <summary>The folders of the machine the server runs on, for choosing one on a page. Nothing is changed by looking.</summary>
 public interface IFolders
 {
-    /// <summary>Without a path, the person's home folder. Never throws: what went wrong is in the listing.</summary>
+    /// <summary>Without a path, the user's home folder. Never throws: what went wrong is in the listing.</summary>
     Task<FolderListing> ListAsync(string? path);
 }

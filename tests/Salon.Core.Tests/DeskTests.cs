@@ -51,8 +51,8 @@ public class DeskStandingTests
         { "rejected", "rejected" },
         { "escalated, waiting", "escalated" },
         { "over budget, waiting", "stopped for budget" },
-        { "escalated", "declined by the person after escalating" },
-        { "over budget", "declined by the person after stopping for budget" },
+        { "escalated", "declined by the user after escalating" },
+        { "over budget", "declined by the user after stopping for budget" },
     };
 
     [Theory]
@@ -247,11 +247,11 @@ public class DeskStatusTests
     [Fact]
     public void A_line_for_a_list_has_the_id_the_name_or_description_and_how_the_task_stands()
     {
-        Assert.Equal("- `r` Fix the login | waiting on the person at a gate", Desk.Line(TaskViewTests.View("at the gate") with { Name = "Fix the login" }));
+        Assert.Equal("- `r` Fix the login | waiting on the user at a gate", Desk.Line(TaskViewTests.View("at the gate") with { Name = "Fix the login" }));
         Assert.Equal("- `r` do it | finished, approved", Desk.Line(TaskViewTests.View("approved")));
         Assert.Equal("- `r` do it | under way, at step `implement`", Desk.Line(TaskViewTests.View("mid-step")));
-        Assert.Equal("- `r` do it | escalated, waiting on the person", Desk.Line(TaskViewTests.View("escalated, waiting")));
-        Assert.Equal("- `r` do it | stopped for budget, waiting on the person", Desk.Line(TaskViewTests.View("over budget, waiting")));
+        Assert.Equal("- `r` do it | escalated, waiting on the user", Desk.Line(TaskViewTests.View("escalated, waiting")));
+        Assert.Equal("- `r` do it | stopped for budget, waiting on the user", Desk.Line(TaskViewTests.View("over budget, waiting")));
     }
 
     [Fact]

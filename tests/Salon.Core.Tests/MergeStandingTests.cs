@@ -146,7 +146,7 @@ public class MergeStandingTests
     public void The_desk_tells_how_an_approved_task_stands_in_its_branch()
     {
         Assert.Equal("approved, and merged into `main`", Desk.StandingOf(ViewOf(MergedIntoMain)));
-        Assert.Equal("approved, but not merged: its branch waits on the person", Desk.StandingOf(ViewOf(Held)));
+        Assert.Equal("approved, but not merged: its branch waits on the user", Desk.StandingOf(ViewOf(Held)));
         Assert.Equal("approved", Desk.StandingOf(ViewOf()));
     }
 

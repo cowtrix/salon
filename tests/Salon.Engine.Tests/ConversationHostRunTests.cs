@@ -125,7 +125,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Single(provider.Turns);
         Assert.Single(Log().OfType<TurnStarted>());
         Assert.Equal(3, Log().OfType<TurnStarted>().Single().UpTo);
-        Assert.EndsWith("[Salon]\n  the build is red\n\n[The person]\n  first\n\n[The person]\n  third\n", provider.Turns[0].Message);
+        Assert.EndsWith("[Salon]\n  the build is red\n\n[The user]\n  first\n\n[The user]\n  third\n", provider.Turns[0].Message);
         Assert.Equal(1, Log().OfType<Said>().Count(s => s.From == ConversationState.Agent));
         Assert.Empty(State().Pending);
     }
@@ -280,7 +280,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.False(turn.First);
         Assert.Equal(Talk.Session, turn.SessionId);
         Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", turn.Message);
-        Assert.EndsWith("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n[The person]\n  unanswered\n", turn.Message);
+        Assert.EndsWith("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n[The user]\n  unanswered\n", turn.Message);
         var held = File.ReadAllLines(Path.Combine(Sessions, Talk.Session + ".txt"));
         Assert.Equal(2, held.Length);
         Assert.All(held, line => Assert.Contains("unanswered", line));
@@ -329,7 +329,7 @@ public sealed class ConversationHostRunTests : IDisposable
         var message = provider.Turns[1].Message;
         Assert.StartsWith(Standing, message);
         Assert.Contains("What was said before", message);
-        Assert.Contains("The person:\n  first question", message);
+        Assert.Contains("The user:\n  first question", message);
         Assert.EndsWith("## Now\n\nsecond question\n", message);
         Assert.Empty(State().Pending);
         Assert.Equal(3, State().Turns);
@@ -410,7 +410,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Null(State().LastProblem);
         Assert.StartsWith("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
         Assert.DoesNotContain("has changed", provider.Turns[1].Message);
-        Assert.EndsWith("[The person]\n  hello\n\n[The person]\n  more\n", provider.Turns[1].Message);
+        Assert.EndsWith("[The user]\n  hello\n\n[The user]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
     }
 

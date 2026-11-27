@@ -37,7 +37,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         Assert.True(await host.RunTurnAsync(Settings));
 
         var message = Assert.Single(provider.Turns).Message;
-        Assert.EndsWith("[Salon]\n  the build is red\n\n[The person]\n  what now?\n", message);
+        Assert.EndsWith("[Salon]\n  the build is red\n\n[The user]\n  what now?\n", message);
         Assert.Empty(ConversationHost.Read(Settings.Directory).Pending);
     }
 
@@ -86,7 +86,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         Assert.Equal(1, calls);
         Assert.False(startedBefore);
         Assert.Equal(SetupError.TaskBusy, whileHeld);
-        Assert.Contains("[Salon]\n  told first\n\n[The person]\n  hello\n", Assert.Single(provider.Turns).Message);
+        Assert.Contains("[Salon]\n  told first\n\n[The user]\n  hello\n", Assert.Single(provider.Turns).Message);
     }
 
     [Fact]

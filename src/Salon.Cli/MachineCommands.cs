@@ -105,7 +105,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return started;
                     }
 
-                    // The task is under way whatever becomes of the record of it, and the person must not be told it was refused.
+                    // The task is under way whatever becomes of the record of it, and the user must not be told it was refused.
                     try
                     {
                         host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = true, TaskId = started.TaskId, Description = changed ? description : null });
@@ -117,7 +117,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     try
                     {
-                        host.Say(desk, ConversationState.Salon, $"The person approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.");
+                        host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.");
                     }
                     catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
@@ -127,7 +127,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     return new CommandOutcome(true, "", started.TaskId);
                 case Widgets.Decline:
                     host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
-                    host.Say(desk, ConversationState.Salon, $"The person turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+                    host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
                     return new CommandOutcome(true, "");
                 default:
                     return new CommandOutcome(false, "A proposal is approved or turned down.");

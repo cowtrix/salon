@@ -237,7 +237,7 @@ public class TaskPageTests : BunitContext
         var nodes = page.FindAll("svg g.node");
         Assert.Equal(["implement", "check", "review", "approve"], nodes.Select(n => n.QuerySelector("text.id")!.TextContent));
         Assert.Equal(["Author", "Check", "Verify", "Human gate"], nodes.Select(n => n.QuerySelector("text.kind")!.TextContent));
-        Assert.Equal(["model-strong", "build, test", "model-verifier", "decided by a person"], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
+        Assert.Equal(["model-strong", "build, test", "model-verifier", "decided by a user"], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
         Assert.Equal(["Passed", "Passed", "Passed", "Awaiting decision"], nodes.Select(n => n.QuerySelector("text.status")!.TextContent));
         Assert.Equal(["×3", "×2", "×1", "×1"], nodes.Select(n => n.QuerySelector("text.times")!.TextContent));
         Assert.Equal(

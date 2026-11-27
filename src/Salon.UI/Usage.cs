@@ -16,7 +16,7 @@ public interface IUsageFeed
     /// <summary>The repository's configuration, for its weights and its limit. Null when it cannot be read.</summary>
     SalonConfig? Config(string repository);
 
-    /// <summary>What the person has allowed the repository beyond its limit, for the period now.</summary>
+    /// <summary>What the user has allowed the repository beyond its limit, for the period now.</summary>
     long Allowed(string repository) => 0;
 }
 

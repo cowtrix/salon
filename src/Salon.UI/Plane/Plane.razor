@@ -173,7 +173,7 @@
 
     /// <summary>
     /// Called by the module when the view has come to rest: the rectangle of the plane in view, the zoom, and
-    /// whether the person turned the wheel to get there.
+    /// whether the user turned the wheel to get there.
     /// </summary>
     [JSInvokable]
     public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false)
@@ -203,7 +203,7 @@
     /// <summary>
     /// Zooming out lets go of what is selected: the selection steps out to the nearest thing holding it that
     /// does not also fit the view <see cref="StepOutAt"/> times over, and to nothing from a repository. The
-    /// view stays where the person put it.
+    /// view stays where the user put it.
     /// </summary>
     private void StepOut()
     {
