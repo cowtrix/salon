@@ -26,7 +26,7 @@ public class StopTaskHostTests
         var (exitCode, output) = held.Salon("abandon", HeldTask.Id, "--reason", "not wanted");
 
         Assert.True(exitCode == 2, output);
-        Assert.Contains("task held: Escalated", output);
+        Assert.Contains("task held: Declined (it was Escalated)", output);
         WaitForEnd(held.Driver);
         HeldTask.WaitFor(() => !HeldTask.IsRunning(waiter), "the driver's check to end");
         Assert.Null(TaskLock.Driver(held.Folder));

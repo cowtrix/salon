@@ -271,7 +271,8 @@ branch the repository is on.**
   merged by hand to be merged.
 - The merge, or why it was held, is an event of the task. `outcome.md` still records the
   decision and not the merge: it is committed to the branch before the merge is made.
-- A task approved by a build from before this is not merged by it.
+- A task approved by a build from before this is not merged when it is approved or
+  resumed; `salon merge` merges it.
 - A task's branch is named from its address, `sal/tk-5` for SAL-TK-5, and is kept after it
   is merged.
 - A branch that is not to come back is tagged at its head: `salon/rejected/<branch>` for

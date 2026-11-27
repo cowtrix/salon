@@ -53,7 +53,8 @@ summary.
 
 An approved task's branch is merged into the branch the repository is on, as the task's last
 act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite
-changes in the working tree, is not begun; the task then shows "Not merged" with the reason
+changes in the working tree, or into a checkout with a merge or rebase of its own under way,
+is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
 

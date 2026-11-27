@@ -180,8 +180,28 @@ internal sealed class Git(string repositoryRoot)
             && signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal);
     }
 
-    /// <summary>Puts a tag at a commit, moving it there if it was elsewhere.</summary>
-    public void Tag(string name, string commit) => Run(Root, null, "update-ref", $"refs/tags/{name}", commit);
+    /// <summary>
+    /// Tags a commit and returns the tag's name: the one asked for, or that with a number after it where the
+    /// name is already a tag of some other commit. A tag is never moved.
+    /// </summary>
+    public string Tag(string name, string commit)
+    {
+        for (var n = 1; ; n++)
+        {
+            var tag = n == 1 ? name : $"{name}-{n}";
+            var at = Processes.Run("git", ["rev-parse", "--verify", "--quiet", $"refs/tags/{tag}^{{commit}}"], Root);
+            if (at.ExitCode == 0 && at.Output.Trim() == commit)
+            {
+                return tag;
+            }
+
+            if (at.ExitCode != 0)
+            {
+                Run(Root, null, "update-ref", $"refs/tags/{tag}", commit, NoCommit);
+                return tag;
+            }
+        }
+    }
 
     public bool IsAncestor(string commit, string of) =>
         Processes.Run("git", ["merge-base", "--is-ancestor", commit, of], Root).ExitCode == 0;
@@ -201,10 +221,13 @@ internal sealed class Git(string repositoryRoot)
     /// <summary>What the main checkout is in the middle of, or null when nothing: a merge, a rebase, a pick, a revert, or paths left unmerged.</summary>
     public string? UnderWay()
     {
-        foreach (var (name, what) in new[] { ("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"), ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase") })
+        foreach (var (name, what) in new[]
         {
-            var path = Path.GetFullPath(Run(Root, null, "rev-parse", "--git-path", name).Trim(), Root);
-            if (File.Exists(path) || Directory.Exists(path))
+            ("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"), ("sequencer", "a run of picks or reverts"),
+            ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or a run of patches"),
+        })
+        {
+            if (Holds(name))
             {
                 return what;
             }
@@ -225,19 +248,27 @@ internal sealed class Git(string repositoryRoot)
             return $"The repository has {already} under way.";
         }
 
-        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--no-autostash", "--no-verify", "--no-edit", "-m", message, commit], Root);
-        if (result.ExitCode == 0)
+        // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
+        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "-m", message, commit], Root);
+        if (result.ExitCode == 0 && IsAncestor(commit, "HEAD"))
         {
             return null;
         }
 
-        var began = Processes.Run("git", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], Root);
-        if (began.ExitCode == 0 && began.Output.Trim() == commit)
+        // Nothing was under way before, so a merge found now is the one begun here.
+        if (Holds("MERGE_HEAD"))
         {
             Processes.Run("git", ["merge", "--abort"], Root);
         }
 
-        return result.Output.Trim();
+        return result.ExitCode == 0 ? "git said it merged, and the branch is not in what is checked out." : result.Output.Trim();
+    }
+
+    /// <summary>Whether the main checkout's git folder holds the file or folder git names so.</summary>
+    private bool Holds(string name)
+    {
+        var path = Path.GetFullPath(Run(Root, null, "rev-parse", "--git-path", name).Trim(), Root);
+        return File.Exists(path) || Directory.Exists(path);
     }
 
     public bool FileExistsAt(string commit, string path) =>

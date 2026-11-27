@@ -61,6 +61,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>Where an approved task's branch stands; null when no merge was tried.</summary>
     public MergeStanding? Merge { get; init; }
 
+    /// <summary>A person ended the task without its work being accepted.</summary>
+    public bool Declined { get; init; }
+
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
@@ -180,6 +183,13 @@ public sealed class Driver
             _git.RemoveWorktreesUnder(task.WorktreeRoot);
             _git.CreateBranch(info.TaskBranch, head);
         }
+        catch (GitException e)
+        {
+            held.Dispose();
+            Directory.Delete(task.Directory, recursive: true);
+            throw new SalonSetupException(SetupError.TaskExists,
+                $"Branch '{info.TaskBranch}' could not be made for {address}: it exists already, or a branch named '{address.Prefix.ToLowerInvariant()}' stands in its way. Rename or delete that branch and start again. ({e.Message})");
+        }
         catch
         {
             held.Dispose();
@@ -273,13 +283,14 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' was declined after it was approved, and is not merged.");
         }
 
-        Driving?.Invoke(taskId, task.Directory);
         var tried = task.State.Merge;
         task.Settle();
         if (!task.State.OutcomeRecorded)
         {
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
         }
+
+        Driving?.Invoke(taskId, task.Directory);
 
         // Settling merges a task whose outcome it has just committed; anything else is tried here.
         if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
@@ -378,7 +389,7 @@ public sealed class Driver
                 case { Outcome: TaskOutcome.Approved, Finished: true, GivenUp: false, Merge: { Done: false } }:
                     return given;
                 case { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }:
-                    task.Append(new Escalated { StepId = gate, Reason = $"Declined at the gate, by {given.By}." });
+                    task.Append(new Escalated { StepId = gate, Reason = given.By.Length > 0 ? $"Declined at the gate, by {given.By}." : "Declined at the gate." });
                     return given;
                 case { Outcome: TaskOutcome.Running, Finished: false }:
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
@@ -616,6 +627,7 @@ public sealed class Driver
         {
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
+            Declined = State.GivenUp,
         };
 
         /// <summary>
@@ -637,13 +649,13 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Branch {State.TaskBranch} was moved after the task ended: it is at {tip[..12]}, and what was approved is {State.Head![..12]}." });
                 }
-                else if (Git.UnderWay() is { } already)
-                {
-                    Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
-                }
                 else if (Git.IsAncestor(tip, "HEAD"))
                 {
                     Append(new Merged { Into = into, Commit = Git.Head() });
+                }
+                else if (Git.UnderWay() is { } already)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
                 }
                 else if (Git.Conflicts("HEAD", tip) is not { } conflicts)
                 {
@@ -966,9 +978,8 @@ public sealed class Driver
             {
                 try
                 {
-                    var tag = $"{(State.GivenUp ? BranchTagged.Declined : BranchTagged.Rejected)}{branch}";
-                    var head = Git.ResolveBranch(branch);
-                    Git.Tag(tag, head);
+                    var head = State.Head ?? Git.ResolveBranch(branch);
+                    var tag = Git.Tag($"{(State.GivenUp ? BranchTagged.Declined : BranchTagged.Rejected)}{branch}", head);
                     Append(new BranchTagged { Tag = tag, Commit = head });
                 }
                 catch (GitException)

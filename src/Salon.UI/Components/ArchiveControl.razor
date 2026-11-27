@@ -17,7 +17,7 @@
         }
     </div>
 }
-else if (commands is not null && ITaskCommands.MayArchive(Task) && _asking)
+else if (commands is not null && ITaskCommands.MayArchive(Task) && _asking && Format.Waiting(Task))
 {
     <div class="archive-control" role="group" aria-label="Archive a task that waits on you">
         <span>This task waits on you. It will be declined, then archived.</span>
@@ -48,6 +48,17 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
     /// <summary>Whether an archived task says so across the page, as on its own page.</summary>
     [Parameter]
     public bool Banner { get; set; }
+
+    private string? _shown;
+
+    protected override void OnParametersSet()
+    {
+        var shown = $"{Task.Repository} {Task.TaskId}";
+        if (_shown != shown)
+        {
+            (_shown, _asking, _message) = (shown, false, null);
+        }
+    }
 
     /// <summary>A task that waits on the person is not hidden undecided: the person is asked, and it is declined first.</summary>
     private System.Threading.Tasks.Task ArchiveAsync(ITaskCommands commands)

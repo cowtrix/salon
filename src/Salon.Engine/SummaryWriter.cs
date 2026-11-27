@@ -75,7 +75,7 @@ public static class SummaryWriter
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit",
             BudgetRaised x => $"- raised the budget by {x.Tokens} tokens",
-            GivenUp x => $"- gave the task up{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
+            GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",
         });
 
@@ -87,7 +87,8 @@ public static class SummaryWriter
 
     /// <summary>
     /// The part of the log a summary covers: up to where it was last recorded, and never the decision that ended
-    /// the task. Work sent back from a gate since then is not yet covered by any summary, so the whole log is.
+    /// the task. Work sent back from a gate since then, or a task declined since then, is not yet covered by
+    /// any summary, so the whole log is.
     /// </summary>
     internal static IReadOnlyList<TaskEvent> Process(IReadOnlyList<TaskEvent> log)
     {
@@ -97,7 +98,7 @@ public static class SummaryWriter
             recorded = log[i] switch
             {
                 SummaryRecorded => i,
-                GateSentBack => -1,
+                GateSentBack or GivenUp => -1,
                 _ => recorded,
             };
         }

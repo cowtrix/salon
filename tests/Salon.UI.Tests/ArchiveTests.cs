@@ -205,6 +205,40 @@ public class ArchiveControlTests : BunitContext
     }
 
     [Fact]
+    public void A_question_open_on_one_waiting_task_is_gone_when_another_is_shown_and_nothing_was_sent()
+    {
+        var first = Samples.AtGate("20261125-0900-reviewed");
+        var second = Samples.AtGate("20261125-1000-reviewed");
+        _feed.Tasks = [first, second];
+        var cut = Control(first);
+        cut.Find("button").Click();
+        Assert.Contains("waits on you", cut.Markup);
+
+        cut.Render(p => p.Add(x => x.Task, second));
+
+        Assert.DoesNotContain("waits on you", cut.Markup);
+        Assert.Equal("Archive", cut.Find("button").TextContent);
+        Assert.Empty(_commands.Archives);
+    }
+
+    [Fact]
+    public void A_question_open_on_a_task_that_stops_waiting_disappears()
+    {
+        var waiting = Samples.AtGate();
+        _feed.Tasks = [waiting];
+        var cut = Control(waiting);
+        cut.Find("button").Click();
+        Assert.Contains("waits on you", cut.Markup);
+
+        var ended = Samples.Approved(waiting.TaskId);
+        Assert.False(Format.Waiting(ended));
+        cut.Render(p => p.Add(x => x.Task, ended));
+
+        Assert.DoesNotContain("waits on you", cut.Markup);
+        Assert.Empty(_commands.Archives);
+    }
+
+    [Fact]
     public void It_renders_again_when_the_feed_changes()
     {
         var task = Finished();

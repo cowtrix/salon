@@ -576,7 +576,7 @@ public static class Program
 
     private static int Report(TaskResult result)
     {
-        Console.Out.WriteLine($"task {result.TaskId}: {result.Outcome}");
+        Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
@@ -587,7 +587,7 @@ public static class Program
         {
             Console.Out.WriteLine($"summary git show {result.TaskBranch}:{Driver.RecordPath(result.TaskId, "summary.md")}");
         }
-        if (result.Merge is { } merge)
+        if (result.Merge is { } merge && !result.Declined)
         {
             Console.Out.WriteLine(merge.Done
                 ? $"merged into {merge.Into} at {merge.Commit}"

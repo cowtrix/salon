@@ -59,7 +59,7 @@ public class HumanMovesSummaryTests
             - after check escalated, had implement run again: try the other way
             - after check escalated, had check run again
             - raised the budget by 500 tokens
-            - gave the task up: not worth it
+            - declined the task: not worth it
             """.ReplaceLineEndings("\n"),
             Section(summary).ReplaceLineEndings("\n"));
     }
@@ -69,7 +69,7 @@ public class HumanMovesSummaryTests
     {
         var summary = SummaryWriter.Write(Log(new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }));
 
-        Assert.Equal("- gave the task up", Section(summary));
+        Assert.Equal("- declined the task", Section(summary));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class HumanMovesSummaryTests
 
         var written = File.ReadAllText(Path.Combine(waiting.TaskDirectory, "summary.md"));
         Assert.Equal(
-            "- after check escalated, had implement run again: use another way\n- gave the task up: enough already",
+            "- after check escalated, had implement run again: use another way\n- declined the task: enough already",
             Section(written).ReplaceLineEndings("\n"));
     }
 
