@@ -55,14 +55,19 @@ Each item was read from the code. Where the task's description was not borne out
 - **Cross-process locks are files held with `FileShare.None`**, of two kinds. One is held
   for as long as the process lives and lets go when it ends: `TaskLock`, `ServerLock`
   (`src/Salon.Cli/ServerLock.cs:36`), `Installer` (`install.lock`). The other is held for a moment
-  around a read and a rewrite of a small file, with a retry for ten seconds: `Catalogue.cs:204`,
-  `ArchivedTasks.cs:109`, `RepositoryList.cs:203`, `SpendingLimit.cs:112` (`allowed.json.lock`),
-  `ConversationHost.cs:228`. The description named three; there are eight. The queue's file is
-  of the second kind.
-- **A process can be told apart from a recycled id.** `TaskLock.Driver` reads a written
-  process id and start time, and treats the owner as gone when the process has exited or its start
-  time differs by a second or more (`TaskLock.cs:72-97`). A claim can use the same rule. That
-  code is private to `TaskLock`, so the rule would be moved to somewhere both can use.
+  around a read and a rewrite of a small file, with a retry: `Catalogue.cs:204`,
+  `ArchivedTasks.cs:109`, `RepositoryList.cs:203` (each waits up to ten seconds, `LockWait`),
+  `ConversationHost.cs:228` (ten seconds, `LogWait`) and `SpendingLimit.cs:112-114`
+  (`allowed.json.lock`, **five** seconds). The description named three; there are eight. The
+  queue's file is of the second kind. The retries are not all alike, so step A2 names its own
+  wait and does not borrow "the" retry of the others.
+- **A process can be told apart from a recycled id.** `TaskLock.Driver` (public) reads the
+  written process id and start time from `task.owner`, and treats the owner as gone when the
+  process has exited or its start time differs by a second or more (`TaskLock.cs:72-97`). What is
+  private is `StartOf` (`TaskLock.cs:100`) and `ReadOwner`. A claim can use the same check of process
+  id plus start time; that check (the `Process.GetProcessById`, `HasExited` and start-time
+  comparison in `Driver`, with `StartOf`) is what would be moved to somewhere both can use, leaving
+  `TaskLock` reading its own file.
 - **The machine's data folder is `SalonHome.Root`** (`src/Salon.Cli/SalonHome.cs:19`):
   `SALON_HOME`, else `salon` under the local application data folder. `archived.json`,
   `allowed.json` and the repository list are in it. `Salon.Engine` is not given it directly. The
@@ -84,9 +89,13 @@ Each item was read from the code. Where the task's description was not borne out
 - **A call's record has no waiting state.** `ToolCallStarted` is appended before the command
   runs (`StepTools.cs:143`) and `ToolCallView.State` is `running`, `refused`, `interrupted` or the
   end of the call (`src/Salon.Core/TaskView.cs:13-31`). A call that waits would read as running.
-- **Children end with the process.** `ChildProcesses.EndWithThisProcess` is called when a driver
-  is made (`Program.cs:313`), so a driver that is killed takes its commands with it, and its claims
-  are then of a process that is gone.
+- **Children end with the process only on Windows.** `ChildProcesses.EndWithThisProcess` is
+  called when a driver is made (`Program.cs:313`), but it returns at once unless the system is
+  Windows (`src/Salon.Cli/ChildProcesses.cs:18-23`); there it puts the driver in a job object
+  that ends its members when the driver ends. On Linux and macOS a killed driver leaves its
+  `dotnet build` or `dotnet test` running. A claim tied to the driver's process alone would then
+  be dropped while the command still holds the memory. So the claim must also name the command's
+  own process (see Crash safety and Open (k)).
 
 ## Proposed shape
 
@@ -112,7 +121,7 @@ A claim is a value held in a `using`, so release is one place.
   with none claims nothing and runs at once, as now.
 - **The machine's budget is kept in the machine's data folder**, in one file beside
   `archived.json` and the repository list. It defaults to a share of the memory and processors the
-  machine reports (the author proposes three quarters of each) and a person may set it. One budget
+  machine reports (the author proposes three quarters of each) and the user may set it. One budget
   for the whole machine, not one per repository.
 
 **The queue.** Strict first in, first out to begin. State is one small file in the data folder
@@ -122,8 +131,14 @@ asks again at a short interval, and takes its claim when it is first in line and
 
 **Crash safety.**
 
-- A claim names its owner's process id and start time. Any reader drops the claims and waiters
-  of a process that is gone, by the rule `TaskLock.Driver` uses.
+- A claim names its owner's process id and start time (the driver). Once the command has
+  started, the claim is also given the command's own process id and start time. A waiter is dropped
+  by any reader when its owner is gone. A **held** claim is dropped only when its owner is gone
+  **and** its command, if one was recorded, is gone too, by the check `TaskLock.Driver` uses. This is
+  because only on Windows does a killed driver take its commands with it
+  (`ChildProcesses.cs:18-23`); elsewhere the command goes on using memory after its driver dies, and
+  the claim must stay until it ends. Between the grant and the command's start only the owner is
+  recorded, which is covered by the owner being alive.
 - A claim larger than the whole budget is **refused with a clear message**, never queued: the
   call returns "this command claims 6144 MB and the machine's budget is 4096 MB; change `claims`
   or the budget". The author prefers refusing to clamping, because a clamped claim hides that the
@@ -237,6 +252,13 @@ Each has the author's leaning, then the alternatives.
 - **(j) A claim on a machine with no way to read its size.** `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`
   and `Environment.ProcessorCount` give figures, but a container may report the host's. The author
   leans to take them as they come, and to let the budget file override them.
+- **(k) Commands orphaned by a killed driver off Windows.** The author leans to key a held claim
+  to the command's process as well as the driver's (Crash safety), so the claim outlives a killed
+  driver for as long as the command runs. The alternatives: give the command its own process
+  group or session so that it can be ended with the driver (a change to how `ToolProcess` and
+  `Processes` start commands, and to `ChildProcesses`), or accept that the claim is dropped with
+  the driver and the memory is briefly over-promised. The first leaves an orphan running, as now;
+  it only stops the queue from granting its memory away.
 
 ## Status
 
@@ -259,16 +281,24 @@ nothing in A uses the other three.
       not, strict order keeps a small claim behind a large one, a claim larger than the whole budget
       is refused with a message naming both numbers.
 - [ ] **A2** `ResourceQueue` in `Salon.Engine`, kept in a file in the data folder beside
-      `archived.json`, written under a short `FileShare.None` lock with the retry the other small
-      files use and replaced by write and move. It holds claims (owner, task, step, process id,
+      `archived.json`, written under a short `FileShare.None` lock with a retry whose length is a
+      named constant of its own (the existing small files wait five or ten seconds, so it does not
+      borrow one) and replaced by write and move. It holds claims (owner, task, step, process id,
       process start time, size, time) and waiters in order. `Claim` waits, returns a disposable, and
       `Dispose` releases and is safe to call twice. A file that cannot be understood raises a
       message that names it, as `ArchivedTasks` does.
-- [ ] **A3** The rule that tells a live process from a gone one or a reused id is moved out of
-      `TaskLock` to somewhere both use it, with `TaskLock`'s own tests unchanged and passing.
+- [ ] **A3** The check of process id plus start time (the liveness part of `TaskLock.Driver` and
+      `StartOf`) is moved out of `TaskLock` to a type both use; `TaskLock` still reads `task.owner`
+      itself and its own tests are unchanged and passing. A test of the new type covers an
+      exited process, a live one, and an id with a different start time.
 - [ ] **A4** Crash cleanup, tested with real processes: a child process claims and is killed
       and the next claim in line is granted; a child waits and is killed and is dropped from the
       line; a claim naming a process id that is now another process (a different start time) is dropped.
+- [ ] **A4a** Orphaned commands (Open (k)): the claim takes the command's process id and start
+      time once it has started (`Attach`). Tested with real processes: a driver process is killed while
+      its command lives, and the claim is kept until the command ends (on Windows the job object ends
+      the command with the driver, so the test there shows the claim dropped at once; the test
+      states which it expects by platform); a claim whose command and owner are both gone is dropped.
 - [ ] **A5** Real processes in contention: two child processes each claim more than half of the
       budget and each holds for a time; the intervals in which they hold never overlap, and the
       first to ask holds first. A waiter cancelled by its token leaves the line.
@@ -292,7 +322,7 @@ nothing in A uses the other three.
 
 - [ ] **C1** `StepTools.CallAsync` claims before `ToolProcess.RunShellAsync` and releases in a
       `finally`, so the claim ends when the process ends, whether it exited, timed out or
-      was stopped. The wait takes `stop.Token`, so `DisposeAsync` is not held by a queued call.
+      was stopped, and records the command's process on the claim (A4a) once it has started. The wait takes `stop.Token`, so `DisposeAsync` is not held by a queued call.
       Tested with a fake queue: released on exit, timeout, stop and a throw.
 - [ ] **C2** The tool's timeout begins when the command does: a test with a queue that grants
       after a delay longer than the timeout shows the call is not timed out in the wait.
