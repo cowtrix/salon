@@ -1022,9 +1022,16 @@ public sealed class Driver
 
         private static void RemoveIfEmpty(string directory)
         {
-            if (System.IO.Directory.Exists(directory) && !System.IO.Directory.EnumerateFileSystemEntries(directory).Any())
+            try
             {
-                System.IO.Directory.Delete(directory);
+                if (System.IO.Directory.Exists(directory) && !System.IO.Directory.EnumerateFileSystemEntries(directory).Any())
+                {
+                    System.IO.Directory.Delete(directory);
+                }
+            }
+            catch (IOException)
+            {
+                // Tidying only: a folder another process holds or has just filled is left where it is.
             }
         }
 
