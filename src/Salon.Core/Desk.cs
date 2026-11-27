@@ -133,6 +133,17 @@ public static class Desk
         _ => null,
     };
 
+    /// <summary>How many attempts a task's steps have made: with its standing, what tells one escalation from the next.</summary>
+    public static int Attempts(TaskView task) => task.Steps.Sum(s => s.Attempts.Count);
+
+    /// <summary>
+    /// The tasks of a Desk's repository that it dispatched, that wait escalated, and that it has not been told
+    /// of as they now stand. Only these give the Desk a turn on their own: every other standing waits until the person speaks.
+    /// </summary>
+    public static IEnumerable<TaskView> EscalationsDue(IEnumerable<TaskView> tasks, ConversationState state) =>
+        tasks.Where(t => t is { DispatchedBy: Dispatcher, Finished: false, Outcome: TaskOutcome.Escalated }
+            && !state.Reported.Contains((t.TaskId, StandingOf(t)!, Attempts(t))));
+
     /// <summary>A few lines on how a task its Desk dispatched completed or broke.</summary>
     public static string Report(TaskView task)
     {

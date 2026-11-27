@@ -120,7 +120,7 @@ public sealed class DeskRoom
         var told = ConversationHost.Read(Settings.Directory).Reported;
         foreach (var task in Tasks().Where(t => t.DispatchedBy == Desk.Dispatcher).Reverse())
         {
-            var attempts = task.Steps.Sum(s => s.Attempts.Count);
+            var attempts = Desk.Attempts(task);
             if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)))
             {
                 host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = attempts });
@@ -128,6 +128,9 @@ public sealed class DeskRoom
             }
         }
     }
+
+    /// <summary>Whether a task the Desk dispatched has escalated and the Desk has not been told: the one thing salon alone gives it a turn for.</summary>
+    public bool EscalationDue() => Desk.EscalationsDue(Tasks(), ConversationHost.Read(Settings.Directory)).Any();
 
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);

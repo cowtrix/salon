@@ -53,6 +53,13 @@ public interface ITaskCommands
     /// <summary>Takes a repository off the list. Nothing in the repository is touched.</summary>
     Task<CommandOutcome> RemoveRepositoryAsync(string repository);
 
+    /// <summary>
+    /// Has a repository's Desk take a turn on what salon has told it, as when a task it dispatched escalates.
+    /// Not the person speaking: the Desk answers what is pending, and a host that cannot do this refuses.
+    /// </summary>
+    Task<CommandOutcome> GiveDeskTurnAsync(string repository) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
     /// <summary>Says something to the node named. Refused for a node that may not be talked to.</summary>
     Task<CommandOutcome> SendAsync(string nodeId, string text);
 

@@ -47,6 +47,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed.")));
 
+    public Task<CommandOutcome> GiveDeskTurnAsync(string repository) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.DeskTurnAsync(repository)
+            : Task.FromResult(new CommandOutcome(false, why));
+
     /// <summary>Says something to a repository's Desk and has it take a turn. Nothing else can be talked to yet.</summary>
     public async Task<CommandOutcome> SendAsync(string nodeId, string text)
     {

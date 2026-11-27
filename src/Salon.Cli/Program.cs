@@ -499,7 +499,7 @@ public static class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config))
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config))
                     || ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;

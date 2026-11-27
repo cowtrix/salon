@@ -73,7 +73,7 @@ public static class HostApp
             }
             else
             {
-                services.AddSingleton(provider => new DeskFeed(provider.GetRequiredService<FolderTaskFeed>(), desks, provider.GetRequiredService<ILogger<DeskFeed>>()));
+                services.AddSingleton(provider => new DeskFeed(provider.GetRequiredService<FolderTaskFeed>(), desks, provider.GetRequiredService<ILogger<DeskFeed>>(), commands is null ? null : commands.GiveDeskTurnAsync));
                 services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
                 services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
             }

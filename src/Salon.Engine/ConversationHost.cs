@@ -50,7 +50,8 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
 
     /// <summary>
     /// Gives the agent one turn on whatever has been said to it and not yet answered. False, with no turn given,
-    /// unless the person has said something: what salon alone has to tell waits until they do.
+    /// unless the person has said something, or <paramref name="wakes"/> says salon has something that cannot
+    /// wait (an escalation of a task the Desk dispatched): what else salon alone has to tell waits until the person speaks.
     /// Throws <see cref="SalonSetupException"/> with <see cref="SetupError.TaskBusy"/> when a turn is already
     /// under way in another process.
     /// </summary>
@@ -59,7 +60,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
     /// anything: where salon says what it has to tell.
     /// </param>
     /// <param name="refusal">Asked once a turn is due: why none may be given now, or null. A turn refused is recorded with the reason.</param>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null)
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null)
     {
         if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
         {
@@ -77,7 +78,14 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
             state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
         }
 
-        if (!state.Asked)
+        // Only the person gives a turn, unless the caller names something salon alone has to tell that cannot wait.
+        if (!state.Asked && !(wakes?.Invoke() ?? false))
+        {
+            return false;
+        }
+
+        // A turn is told of something said, so a wake with nothing yet said is for first to say.
+        if (!state.Asked && first is null)
         {
             return false;
         }
@@ -89,6 +97,10 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         }
 
         first?.Invoke();
+        if (!ConversationState.Fold(All(store)).Pending.Any())
+        {
+            return false;
+        }
 
         var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
 
