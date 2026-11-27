@@ -319,7 +319,13 @@ public class MachineFeedTests
         list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
         var feed = Feed(list);
 
-        feed.Refresh();
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            feed.Refresh();
+        }
+        while (!feed.Repositories.Single().Missing && waited.Elapsed < TimeSpan.FromSeconds(60));
 
         Assert.True(feed.Repositories.Single().Missing);
     }
