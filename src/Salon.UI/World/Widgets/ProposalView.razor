@@ -76,7 +76,7 @@
     [Parameter]
     public EventCallback<bool> OnExpand { get; set; }
 
-    /// <summary>The description is offered once for each proposal; what the person then types is theirs.</summary>
+    /// <summary>The description is offered once for each proposal; what the user then types is theirs.</summary>
     protected override void OnParametersSet()
     {
         if (Item.Id != _for && Item.Widget is ProposalWidget proposal)

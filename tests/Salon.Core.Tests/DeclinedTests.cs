@@ -86,7 +86,7 @@ public class DeclinedTests
     [Fact]
     public void The_desk_tells_an_approved_task_declined_after_a_held_merge_is_not_to_be_merged()
     {
-        Assert.Equal("approved, then declined by the person: its branch is not to be merged", Desk.StandingOf(ViewOf(new GivenUp { By = "sean" })));
+        Assert.Equal("approved, then declined by the user: its branch is not to be merged", Desk.StandingOf(ViewOf(new GivenUp { By = "sean" })));
     }
 
     [Fact]
@@ -95,8 +95,8 @@ public class DeclinedTests
         var escalated = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..12], new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }]);
         var budget = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
 
-        Assert.Equal("declined by the person after escalating", Desk.StandingOf(escalated));
-        Assert.Equal("declined by the person after stopping for budget", Desk.StandingOf(budget));
+        Assert.Equal("declined by the user after escalating", Desk.StandingOf(escalated));
+        Assert.Equal("declined by the user after stopping for budget", Desk.StandingOf(budget));
     }
 
     [Fact]
@@ -113,6 +113,6 @@ public class DeclinedTests
         Assert.True(view.Finished);
         Assert.Equal(TaskOutcome.Escalated, view.Outcome);
         Assert.Equal("approve", view.EscalatedStep);
-        Assert.Equal("declined by the person after escalating", Desk.StandingOf(view));
+        Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
     }
 }

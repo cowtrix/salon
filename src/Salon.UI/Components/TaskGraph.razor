@@ -108,7 +108,7 @@
     private static string Detail(StepView step) => step.Step.Kind switch
     {
         StepKind.Check => string.Join(", ", step.Step.Checks),
-        StepKind.HumanGate => "decided by a person",
+        StepKind.HumanGate => "decided by a user",
         _ => step.Model ?? step.Step.Model,
     };
 

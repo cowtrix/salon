@@ -166,8 +166,8 @@ public class DeskRoomReadingTests
         var lines = (await desk.Call(Desk.ListTasks)).Split('\n');
 
         Assert.Equal(2, lines.Length);
-        Assert.Contains("- `TST-TK-1` first | waiting on the person at a gate | proposed by you", lines);
-        Assert.Contains("- `TST-TK-2` second | waiting on the person at a gate", lines);
+        Assert.Contains("- `TST-TK-1` first | waiting on the user at a gate | proposed by you", lines);
+        Assert.Contains("- `TST-TK-2` second | waiting on the user at a gate", lines);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class DeskRoomReadingTests
         var listed = await desk.Result(Desk.ListTasks, "extra");
 
         Assert.False(known.Refused);
-        Assert.StartsWith("Task `TST-TK-1`: finished", known.Text.Replace("waiting on the person at a gate", "finished"));
+        Assert.StartsWith("Task `TST-TK-1`: finished", known.Text.Replace("waiting on the user at a gate", "finished"));
         Assert.Contains("Asked:\n  write it", known.Text);
         Assert.Contains("may write", known.Text);
         Assert.Contains("Files changed so far: src/ok.txt", known.Text);
@@ -211,7 +211,7 @@ public class DeskProposalTests
         var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second", where: "main"));
 
         Assert.False(first.Refused);
-        Assert.Equal("Put to the person as proposal P1. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", first.Text);
+        Assert.Equal("Put to the user as proposal P1. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", first.Text);
         Assert.Contains("proposal P2", second.Text);
         var proposals = desk.State.Proposals;
         Assert.Equal(["P1", "P2"], proposals.Select(p => p.Asked.Id));
@@ -458,7 +458,7 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
 
         Assert.Equal(2, desk.State.Lines.Count);
-        Assert.StartsWith("Task `TST-TK-1`: declined by the person after escalating.", desk.State.Lines[1].Text);
+        Assert.StartsWith("Task `TST-TK-1`: declined by the user after escalating.", desk.State.Lines[1].Text);
         Assert.Equal(2, desk.State.Reported.Count);
     }
 

@@ -64,7 +64,7 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
         }
     }
 
-    /// <summary>A task that waits on the person is not hidden undecided: the person is asked, and it is declined first.</summary>
+    /// <summary>A task that waits on the user is not hidden undecided: the user is asked, and it is declined first.</summary>
     private System.Threading.Tasks.Task ArchiveAsync(ITaskCommands commands)
     {
         if (Format.Waiting(Task))

@@ -2,7 +2,7 @@ using Salon.Core;
 
 namespace Salon.UI;
 
-/// <summary>One thing said. <see cref="Mine"/> marks what the person at the page said.</summary>
+/// <summary>One thing said. <see cref="Mine"/> marks what the user at the page said.</summary>
 public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false);
 
 /// <summary>The names of salon's conversation tools, by which a page chooses how to draw a <see cref="Widget"/>.</summary>
@@ -118,7 +118,7 @@ public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IR
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
 public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null);
 
-/// <summary>Everything said or raised between the person and one node, or between the two ends of a link, oldest first.</summary>
+/// <summary>Everything said or raised between the user and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 {
     /// <summary>The agent is taking its turn now.</summary>

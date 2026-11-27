@@ -221,7 +221,7 @@
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
 
-    /// <summary>The number of the attempt to open on. The person may still pick another.</summary>
+    /// <summary>The number of the attempt to open on. The user may still pick another.</summary>
     [Parameter]
     public int? Attempt { get; set; }
 
@@ -254,7 +254,7 @@
         _ => Format.Label(attempt),
     };
 
-    /// <summary>The latest attempt, until the person picks one.</summary>
+    /// <summary>The latest attempt, until the user picks one.</summary>
     private AttemptView Chosen => Step.Attempts[_attempt is { } index && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1];
 
     protected override void OnParametersSet()

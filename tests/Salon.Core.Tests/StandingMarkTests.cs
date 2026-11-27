@@ -131,8 +131,8 @@ public class StandingMarkTests
         var message = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("question"), Salon("the build is red"))
             .Message(first: false, Standing, again: true);
 
-        Assert.True(message.IndexOf("You are the desk.", StringComparison.Ordinal) < message.IndexOf("[The person]\n  question", StringComparison.Ordinal));
-        Assert.Contains("[The person]\n  question\n", message);
+        Assert.True(message.IndexOf("You are the desk.", StringComparison.Ordinal) < message.IndexOf("[The user]\n  question", StringComparison.Ordinal));
+        Assert.Contains("[The user]\n  question\n", message);
         Assert.Contains("[Salon]\n  the build is red\n", message);
     }
 
@@ -141,7 +141,7 @@ public class StandingMarkTests
     {
         var message = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b")).Message(first: false, Standing, again: false);
 
-        Assert.DoesNotContain("[The person]", message);
+        Assert.DoesNotContain("[The user]", message);
     }
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;

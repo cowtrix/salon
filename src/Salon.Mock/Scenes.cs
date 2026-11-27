@@ -283,7 +283,7 @@ public static class Scenes
         world.Raise(desk, "Desk", "estimate", [new("task", "Make the export resumable"), new("size", "about two hours")]);
 
         world.Play(task);
-        world.At(TimeSpan.FromSeconds(4), () => world.Ask(agent, "implement", "May the importer write its rejects to a file in the repository?", "A rejects file would let the person fix the rows by hand.", "the importer's output"));
+        world.At(TimeSpan.FromSeconds(4), () => world.Ask(agent, "implement", "May the importer write its rejects to a file in the repository?", "A rejects file would let the user fix the rows by hand.", "the importer's output"));
     }
 
     private static void SixtyFinished(MockWorld world)

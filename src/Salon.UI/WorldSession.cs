@@ -26,7 +26,7 @@ public sealed class WorldSession
     /// <summary>The id of the node the keyboard is on.</summary>
     public string? Focus { get; private set; }
 
-    /// <summary>The key of the repository the person is at: the first, until they select or look elsewhere.</summary>
+    /// <summary>The key of the repository the user is at: the first, until they select or look elsewhere.</summary>
     public string? Repository { get; private set; }
 
     public event Action? Changed;
@@ -44,7 +44,7 @@ public sealed class WorldSession
         : Repository is { } key ? World.Find(WorldView.DeskNodeId(key)) ?? World.Find(key) : null;
 
     /// <summary>
-    /// Who a message goes to when the person does not say: the nearest thing to the selection that may be
+    /// Who a message goes to when the user does not say: the nearest thing to the selection that may be
     /// talked to. That is the subject itself; for a task its own agent; then the same of each thing the subject
     /// sits inside, and for a repository its Desk. A selected link counts as the node it starts from.
     /// </summary>
@@ -145,12 +145,12 @@ public sealed class WorldSession
         Select(null);
     }
 
-    /// <summary>Raised when the person asks to write to the listener: the bar takes the focus.</summary>
+    /// <summary>Raised when the user asks to write to the listener: the bar takes the focus.</summary>
     public event Action? TalkAsked;
 
     public void Talk() => TalkAsked?.Invoke();
 
-    /// <summary>Raised with a node's id when the person asks to be taken to it: a skin brings it into view.</summary>
+    /// <summary>Raised with a node's id when the user asks to be taken to it: a skin brings it into view.</summary>
     public event Action<string>? Wanted;
 
     /// <summary>Asks to be taken to a node, from outside any skin. Its repository becomes the current one.</summary>
@@ -164,7 +164,7 @@ public sealed class WorldSession
         }
     }
 
-    /// <summary>The skin says which repository the person is looking at.</summary>
+    /// <summary>The skin says which repository the user is looking at.</summary>
     public void LookAt(string repository)
     {
         if (repository != Repository && World.Find(repository) is { Kind: NodeKind.Repository })

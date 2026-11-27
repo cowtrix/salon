@@ -160,7 +160,7 @@ public class DeskCliTests
         Assert.Equal(Program.Ok, exit);
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Contains("proposed P1: Fix it (direct); approve or turn it down on the page", lines);
-        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the person as proposal P1. Nothing has started."));
+        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal P1. Nothing has started."));
         var proposal = Assert.Single(world.State.Proposals);
         Assert.True(proposal.Open);
         Assert.Equal(("Fix it", "Do the thing\nin full", "direct", "alongside", "nothing else is near"), (proposal.Asked.Name, proposal.Asked.Description, proposal.Asked.Workflow, proposal.Asked.Where, proposal.Asked.Why));
@@ -544,7 +544,7 @@ public class DeskMachineCommandsTests
         Assert.Equal(ConversationState.Salon, told.From);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The person approved proposal P1. It is task `{address}`.", told.Text);
+        Assert.Equal($"The user approved proposal P1. It is task `{address}`.", told.Text);
     }
 
     [Fact]
@@ -597,7 +597,7 @@ public class DeskMachineCommandsTests
         Assert.DoesNotContain("Do not approve it again", outcome.Message);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((id, true, outcome.TaskId), (decided.Id, decided.Approved, decided.TaskId));
-        Assert.DoesNotContain(world.State.Lines, l => l.Text.Contains("The person approved proposal"));
+        Assert.DoesNotContain(world.State.Lines, l => l.Text.Contains("The user approved proposal"));
     }
 
     [Fact]
@@ -640,7 +640,7 @@ public class DeskMachineCommandsTests
         Assert.Equal("Do a smaller thing", decided.Description);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The person approved proposal P1, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
+        Assert.Equal($"The user approved proposal P1, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -668,7 +668,7 @@ public class DeskMachineCommandsTests
         Assert.True(outcome.Done, outcome.Message);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((false, null, "not now\nthanks"), (decided.Approved, decided.TaskId, decided.Note));
-        Assert.Equal("The person turned down proposal P1, saying: not now thanks.", world.State.Lines.Last().Text);
+        Assert.Equal("The user turned down proposal P1, saying: not now thanks.", world.State.Lines.Last().Text);
         Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
     }
 
@@ -680,7 +680,7 @@ public class DeskMachineCommandsTests
 
         await world.Machine.AnswerAsync(world.NodeId, id, "decline", null);
 
-        Assert.Equal("The person turned down proposal P1.", world.State.Lines.Last().Text);
+        Assert.Equal("The user turned down proposal P1.", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -776,7 +776,7 @@ public class DeskWholeRunTests
         Assert.DoesNotContain(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         var gateTurn = world.Sessioned.Last();
         Assert.DoesNotContain("Task `", gateTurn);
-        Assert.Contains("The person approved proposal P1", gateTurn);
+        Assert.Contains("The user approved proposal P1", gateTurn);
 
         var decide = world.Salon("decide", taskId, "approve");
         Assert.Equal(Program.Ok, decide.ExitCode);
@@ -792,7 +792,7 @@ public class DeskWholeRunTests
         Assert.StartsWith($"Task `{address}`: approved, and merged into `main`.", report.Text);
         var message = world.Sessioned.Last();
         Assert.Contains($"[Salon] Task `{address}`: approved, and merged into `main`.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
-        Assert.Contains("[The person] and now?", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
+        Assert.Contains("[The user] and now?", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.StartsWith("[Salon]", message);
 
         var again = world.Salon("desk", "say", world.Key, "anything else?");

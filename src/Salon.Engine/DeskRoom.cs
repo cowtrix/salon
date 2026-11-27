@@ -199,7 +199,7 @@ public sealed class DeskRoom
 
             var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
             host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Budget = tokens, Where = where, Why = why });
-            return new ToolCallResult($"Put to the person as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);

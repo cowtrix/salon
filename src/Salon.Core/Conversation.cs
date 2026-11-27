@@ -271,7 +271,7 @@ public sealed record ConversationState
 
     private static string Who(string from) => from switch
     {
-        Human => "The person",
+        Human => "The user",
         Agent => "You",
         _ => "Salon",
     };
