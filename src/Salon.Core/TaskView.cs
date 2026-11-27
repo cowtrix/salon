@@ -28,7 +28,17 @@ public sealed record ToolCallView
     public long DurationMs { get; init; }
     public string Output { get; init; } = "";
     public IReadOnlyList<string> ChangedPaths { get; init; } = [];
+
+    /// <summary>
+    /// What the output said, for a <c>build</c> or <c>test</c> call whose check has a reader. Derived, never recorded.
+    /// Null when there is no reader, the reader does not know the text, or the call did not run to its end
+    /// (unless the reader calls it a broken-off run).
+    /// </summary>
+    public CommandReport? Report { get; init; }
 }
+
+/// <summary>A check's result with what its output said. <see cref="Report"/> is null when the check has no reader or the reader does not know the text.</summary>
+public sealed record CheckView(CheckResult Result, CommandReport? Report);
 
 /// <summary>One thing an agent said or did. Kind is "text", "toolCall", or "salonTool" for a call salon carried out.</summary>
 public sealed record TranscriptItem(DateTimeOffset At, string Kind, string Text)
@@ -63,6 +73,9 @@ public sealed record AttemptView
     public IReadOnlyList<TranscriptItem> Transcript { get; init; } = [];
     public IReadOnlyList<string> Files { get; init; } = [];
     public IReadOnlyList<CheckResult> Checks { get; init; } = [];
+
+    /// <summary>The same checks, in the same order, each with its report. Empty reports when no configuration was given to Build.</summary>
+    public IReadOnlyList<CheckView> CheckReports { get; init; } = [];
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
     public GateDecision? Decision { get; init; }
@@ -184,7 +197,10 @@ public sealed record TaskView
 
     public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
 
-    public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events)
+    /// <param name="config">
+    /// Names the reader of each check's output. When null, no report is made and the view is as it was before reports.
+    /// </param>
+    public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events, SalonConfig? config = null)
     {
         var state = TaskState.Fold(events);
         var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
@@ -243,6 +259,7 @@ public sealed record TaskView
                             DurationMs = x.DurationMs,
                             Output = x.Output,
                             ChangedPaths = x.ChangedPaths,
+                            Report = config is null ? null : CallReport(config, open.Call.Tool, x),
                         },
                     };
                     break;
@@ -271,6 +288,11 @@ public sealed record TaskView
                     break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);
+                    if (config is not null)
+                    {
+                        attempt.CheckReports.Add(new CheckView(x, Read(config.ReaderOf(x.Name), x.Output)));
+                    }
+
                     break;
                 case StepFinished x when Find(x.StepId) is { Latest: { } attempt } step:
                     attempt.FinishedAt = x.At;
@@ -385,6 +407,34 @@ public sealed record TaskView
         };
     }
 
+    /// <summary>The reader's report, or null. A reader must not throw, and a view must not fail if one does.</summary>
+    private static CommandReport? Read(ICommandReader? reader, string output)
+    {
+        try
+        {
+            return reader?.Read(output);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A completed build or test call is read with its check's reader. A call that timed out, was stopped or failed
+    /// to start has a report only when the reader says the run was broken off.
+    /// </summary>
+    private static CommandReport? CallReport(SalonConfig config, string tool, ToolCallFinished finished)
+    {
+        if (tool is not (ToolCommands.Build or ToolCommands.Test) || !config.Checks.ContainsKey(tool))
+        {
+            return null;
+        }
+
+        var report = Read(config.ReaderOf(tool), finished.Output);
+        return finished.End == ToolCallFinished.Completed || report?.End == ReportEnd.BrokenOff ? report : null;
+    }
+
     private static TranscriptItem CallItem(DateTimeOffset at, ToolCallView call) =>
         new(at, TranscriptItem.SalonTool, call.Select.Count == 0 ? call.Tool : $"{call.Tool} {string.Join(", ", call.Select)}") { Call = call };
 
@@ -407,6 +457,7 @@ public sealed record TaskView
         public readonly List<TranscriptItem> Transcript = [];
         public readonly List<string> Files = [];
         public readonly List<CheckResult> Checks = [];
+        public readonly List<CheckView> CheckReports = [];
         public readonly List<string> ScopeViolations = [];
         public readonly List<SessionCompressed> Compressions = [];
 
@@ -440,6 +491,7 @@ public sealed record TaskView
             Transcript = Transcript,
             Files = Files,
             Checks = Checks,
+            CheckReports = CheckReports,
             ScopeViolations = ScopeViolations,
             Compressions = Compressions,
         };
