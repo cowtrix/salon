@@ -53,8 +53,9 @@ public static class SalonJson
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
+        var readers = CheckForms(document);
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights };
+        config = config with { Weights = weights, CheckReaders = readers };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -149,9 +150,58 @@ public static class SalonJson
         return weights;
     }
 
+    /// <summary>
+    /// Takes each check given as an object out, leaving its command in its place, and returns the reader each named
+    /// (null for none) by check name. A reader the lookup does not know is refused.
+    /// </summary>
+    private static Dictionary<string, string?> CheckForms(JsonNode? document)
+    {
+        var readers = new Dictionary<string, string?>();
+        if (document is not JsonObject root || root["checks"] is not JsonObject checks)
+        {
+            return readers;
+        }
+
+        foreach (var (name, value) in checks.ToList())
+        {
+            if (value is not JsonObject form)
+            {
+                continue;
+            }
+
+            if (form.Any(p => p.Key is not ("run" or "reads"))
+                || form["run"] is not JsonValue run || run.GetValueKind() != JsonValueKind.String
+                || form["reads"] is not (null or JsonValue))
+            {
+                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads.");
+            }
+
+            string? reads = null;
+            if (form["reads"] is JsonValue given)
+            {
+                if (given.GetValueKind() != JsonValueKind.String)
+                {
+                    throw new JsonException($"The check '{name}' has a reads that is not a reader's name.");
+                }
+
+                reads = given.GetValue<string>();
+                if (CommandReaders.Find(reads) is null)
+                {
+                    throw new JsonException(
+                        $"The check '{name}' reads '{reads}', which is not a reader salon has. The readers are: {string.Join(", ", CommandReaders.Names)}.");
+                }
+            }
+
+            readers[name] = reads;
+            checks[name] = run.GetValue<string>();
+        }
+
+        return readers;
+    }
+
     public static string Serialize(SalonConfig config)
     {
-        if (config.Weights.Count == 0)
+        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
@@ -161,6 +211,18 @@ public static class SalonJson
         foreach (var (name, weight) in config.Weights.Where(w => config.Models.ContainsKey(w.Key)))
         {
             models[name] = new JsonObject { ["id"] = config.Models[name], ["weight"] = weight };
+        }
+
+        var checks = document["checks"]!.AsObject();
+        foreach (var (name, reads) in config.CheckReaders.Where(r => config.Checks.ContainsKey(r.Key)))
+        {
+            var form = new JsonObject { ["run"] = config.Checks[name] };
+            if (reads is not null)
+            {
+                form["reads"] = reads;
+            }
+
+            checks[name] = form;
         }
 
         return document.ToJsonString(Indented);

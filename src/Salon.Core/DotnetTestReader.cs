@@ -1,0 +1,245 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Core;
+
+/// <summary>Reads the text of <c>dotnet test</c> (the VSTest console logger): projects, failed tests, and a run broken off.</summary>
+public sealed partial class DotnetTestReader : ICommandReader
+{
+    public const string ReaderName = "dotnet-test";
+
+    public string Name => ReaderName;
+
+    [GeneratedRegex(@"^(?<end>Passed|Failed)!\s+-\s+Failed:\s*(?<failed>[\d,.]+),\s*Passed:\s*(?<passed>[\d,.]+),\s*Skipped:\s*(?<skipped>[\d,.]+),\s*Total:\s*[\d,.]+,\s*Duration:\s*(?<duration>.*?)\s+-\s+(?<name>\S+?)(?:\s+\((?<framework>[^)]*)\))?\s*$")]
+    private static partial Regex SummaryLine();
+
+    [GeneratedRegex(@"^\s+Failed\s+(?<name>\S.*?)\s+\[[^\]]*\]\s*$")]
+    private static partial Regex FailedHeader();
+
+    [GeneratedRegex(@"^\s*at (?<method>.+?) in (?<file>.+?):line (?<line>\d+)\s*$")]
+    private static partial Regex FrameWithFile();
+
+    [GeneratedRegex(@"The active test run was aborted\. Reason:\s*(?<reason>.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex AbortedReason();
+
+    [GeneratedRegex(@"(?:running when the crash occurred|while executing following test\(s\)|while running tests?\(?s?\)?)\s*:\s*(?<test>.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RunningTestLine();
+
+    [GeneratedRegex(@"(?<n>\d+)\s*(?<unit>ms|h|m|s)\b")]
+    private static partial Regex DurationPart();
+
+    public CommandReport? Read(string? output)
+    {
+        try
+        {
+            return ReadText(output);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static CommandReport? ReadText(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var projects = new List<TestProjectReport>();
+        var failures = new List<FailedTest>();
+        var aborted = false;
+        string? reason = null;
+        string? running = null;
+        var buildFailed = false;
+        var anyDiagnostic = false;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var summary = SummaryLine().Match(line);
+            if (summary.Success)
+            {
+                projects.Add(new TestProjectReport(
+                    summary.Groups["name"].Value,
+                    summary.Groups["framework"].Success ? summary.Groups["framework"].Value : null,
+                    Count(summary.Groups["passed"].Value),
+                    Count(summary.Groups["failed"].Value),
+                    Count(summary.Groups["skipped"].Value),
+                    Duration(summary.Groups["duration"].Value)));
+                continue;
+            }
+
+            var header = FailedHeader().Match(line);
+            if (header.Success)
+            {
+                i = ReadFailure(lines, i, header.Groups["name"].Value, failures);
+                continue;
+            }
+
+            if (line.Trim() == "Test Run Aborted." || line.Contains("The active test run was aborted", StringComparison.OrdinalIgnoreCase))
+            {
+                aborted = true;
+            }
+
+            var why = AbortedReason().Match(line);
+            if (why.Success)
+            {
+                reason ??= why.Groups["reason"].Value.Trim().TrimEnd('.');
+            }
+
+            var test = RunningTestLine().Match(line);
+            if (test.Success && running is null)
+            {
+                var name = test.Groups["test"].Value.Trim();
+                if (name.Length == 0)
+                {
+                    name = lines.Skip(i + 1).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+                }
+
+                running = name.Length > 0 ? name : null;
+            }
+
+            if (line.Trim().StartsWith("Build FAILED", StringComparison.Ordinal))
+            {
+                buildFailed = true;
+            }
+            else if (line.Contains(": error ", StringComparison.Ordinal))
+            {
+                anyDiagnostic = true;
+            }
+        }
+
+        if (!aborted && projects.Count == 0 && failures.Count == 0)
+        {
+            // Nothing of a test run: a build that failed first is a run that never began.
+            if (buildFailed && anyDiagnostic)
+            {
+                return new CommandReport { Reader = ReaderName, End = ReportEnd.BrokenOff, Reason = "the build failed, so no tests ran" };
+            }
+
+            return null;
+        }
+
+        if (aborted)
+        {
+            return new CommandReport
+            {
+                Reader = ReaderName,
+                End = ReportEnd.BrokenOff,
+                Projects = projects,
+                FailedTests = failures,
+                Reason = string.IsNullOrEmpty(reason) ? "the test run was aborted" : reason,
+                RunningTest = running,
+            };
+        }
+
+        var failed = failures.Count > 0 || projects.Any(p => p.Failed > 0);
+        return new CommandReport
+        {
+            Reader = ReaderName,
+            End = failed ? ReportEnd.Failed : ReportEnd.Passed,
+            Projects = projects,
+            FailedTests = failures,
+        };
+    }
+
+    /// <summary>Reads one failed test's block, adds it unless it repeats one, and returns the index of its last line.</summary>
+    private static int ReadFailure(string[] lines, int start, string name, List<FailedTest> failures)
+    {
+        var message = new List<string>();
+        SourceFrame? frame = null;
+        var mode = 0; // 0 before, 1 message, 2 trace
+        var i = start;
+        for (; i + 1 < lines.Length; i++)
+        {
+            var next = lines[i + 1];
+            var trimmed = next.Trim();
+            if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next)
+                || trimmed.StartsWith("Standard Output", StringComparison.Ordinal)
+                || trimmed.StartsWith("Passed ", StringComparison.Ordinal) && next.StartsWith(' ')
+                || trimmed.StartsWith("Skipped ", StringComparison.Ordinal) && next.StartsWith(' '))
+            {
+                break;
+            }
+
+            if (trimmed == "Error Message:")
+            {
+                mode = 1;
+            }
+            else if (trimmed == "Stack Trace:")
+            {
+                mode = 2;
+            }
+            else if (mode == 1)
+            {
+                message.Add(next.StartsWith("   ", StringComparison.Ordinal) ? next[3..] : next);
+            }
+            else if (mode == 2)
+            {
+                if (trimmed.Length == 0)
+                {
+                    mode = 3;
+                }
+                else if (frame is null && FrameWithFile().Match(next) is { Success: true } m && IsRepositoryFile(m.Groups["file"].Value))
+                {
+                    frame = new SourceFrame(m.Groups["method"].Value, m.Groups["file"].Value, int.Parse(m.Groups["line"].Value));
+                }
+            }
+            else if (mode == 0 && trimmed.Length == 0)
+            {
+                break;
+            }
+        }
+
+        var text = string.Join('\n', message).Trim();
+        var failure = new FailedTest(name, text, frame);
+        if (!failures.Contains(failure))
+        {
+            failures.Add(failure);
+        }
+
+        return i;
+    }
+
+    private static bool IsRepositoryFile(string path)
+    {
+        var p = path.Replace('\\', '/');
+        return !(p.StartsWith("/_/", StringComparison.Ordinal)
+            || p.Contains("/.nuget/", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("/dotnet/sdk/", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("/dotnet/shared/", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("/Program Files/dotnet/", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("/usr/share/dotnet/", StringComparison.Ordinal)
+            || p.Contains("/usr/lib/dotnet/", StringComparison.Ordinal));
+    }
+
+    /// <summary>A count as the console writes it, with a thousands separator of either kind.</summary>
+    private static int Count(string text) =>
+        int.Parse(text.Replace(",", "").Replace(".", ""), System.Globalization.CultureInfo.InvariantCulture);
+
+    private static TimeSpan? Duration(string text)
+    {
+        var parts = DurationPart().Matches(text);
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+
+        var total = TimeSpan.Zero;
+        foreach (Match part in parts)
+        {
+            var n = double.Parse(part.Groups["n"].Value);
+            total += part.Groups["unit"].Value switch
+            {
+                "h" => TimeSpan.FromHours(n),
+                "m" => TimeSpan.FromMinutes(n),
+                "s" => TimeSpan.FromSeconds(n),
+                _ => TimeSpan.FromMilliseconds(n),
+            };
+        }
+
+        return total;
+    }
+}

@@ -1,0 +1,257 @@
+using Salon.Core;
+
+namespace Salon.Core.Tests;
+
+/// <summary>
+/// The outputs are realistic captures of <c>dotnet test</c> and <c>dotnet build</c>, written out here:
+/// the recorded logs of SAL-TK-4 and SAL-TK-5 were not readable from this step.
+/// </summary>
+public class CommandReaderTests
+{
+    private static readonly DotnetTestReader Tests = new();
+    private static readonly DotnetBuildReader Build = new();
+
+    private const string Passing = """
+          Determining projects to restore...
+          All projects are up-to-date for restore.
+          Salon.Core -> C:\repo\src\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+        Test run for C:\repo\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+        VSTest version 17.14.1 (x64)
+
+        Starting test execution, please wait...
+        A total of 1 test files matched the specified pattern.
+
+        Passed!  - Failed:     0, Passed:  1,204, Skipped:     2, Total:  1,206, Duration: 7 m 3 s - Salon.Core.Tests.dll (net10.0)
+        Passed!  - Failed:     0, Passed:    88, Skipped:     0, Total:     88, Duration: 950 ms - Salon.UI.Tests.dll (net10.0)
+        """;
+
+    private const string FailedWithTrace = """
+        Test run for C:\repo\tests\Salon.Host.Tests\bin\Debug\net10.0\Salon.Host.Tests.dll (.NETCoreApp,Version=v10.0)
+        Starting test execution, please wait...
+          Failed Salon.Host.Tests.MachineFeedTests.A_folder_with_no_salon_json_is_listed(name: "x y") [41 ms]
+          Error Message:
+           Assert.Equal() Failure: Values differ
+        Expected: 1
+        Actual:   2
+          Stack Trace:
+             at Xunit.Assert.Equal[T](T expected, T actual)
+             at Salon.Host.MachineFeed.Count() in /_/src/Salon.Host/Ignored.cs:line 3
+             at Salon.Host.Tests.MachineFeedTests.A_folder_with_no_salon_json_is_listed(String name) in C:\repo\tests\Salon.Host.Tests\MachineFeedTests.cs:line 57
+             at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+          Standard Output Messages:
+         some output
+          Failed Salon.Host.Tests.OtherTests.No_trace [1 ms]
+          Error Message:
+           boom
+
+        Failed!  - Failed:     2, Passed:    40, Skipped:     1, Total:    43, Duration: 12 s - Salon.Host.Tests.dll (net10.0)
+        """;
+
+    private const string Crashed = """
+        Test run for C:\repo\tests\Salon.UI.Tests\bin\Debug\net10.0\Salon.UI.Tests.dll (.NETCoreApp,Version=v10.0)
+        Starting test execution, please wait...
+        [xUnit.net 00:00:09.12]     Salon.UI.Tests.TooltipTests.Opens_on_hover [FAIL]
+        The active test run was aborted. Reason: Test host process crashed : Stack overflow.
+        Repeat 261 times:
+        --------------------------------
+           at Salon.UI.Tooltip.Measure()
+        --------------------------------
+        The test running when the crash occurred:
+        Salon.UI.Tests.TooltipTests.Opens_on_hover
+
+        Test Run Aborted.
+        Passed!  - Failed:     0, Passed:    88, Skipped:     0, Total:    88, Duration: 3 s - Salon.Core.Tests.dll (net10.0)
+        """;
+
+    [Fact]
+    public void A_passing_run_gives_each_project_its_counts_and_duration()
+    {
+        var report = Tests.Read(Passing)!;
+
+        Assert.Equal(ReportEnd.Passed, report.End);
+        Assert.Equal(2, report.Projects.Count);
+        var core = report.Projects[0];
+        Assert.Equal("Salon.Core.Tests.dll", core.Name);
+        Assert.Equal("net10.0", core.Framework);
+        Assert.Equal((1204, 0, 2), (core.Passed, core.Failed, core.Skipped));
+        Assert.Equal(TimeSpan.FromSeconds(423), core.Duration);
+        Assert.Equal(TimeSpan.FromMilliseconds(950), report.Projects[1].Duration);
+        Assert.Empty(report.FailedTests);
+        Assert.Null(report.Reason);
+    }
+
+    [Fact]
+    public void A_failed_run_gives_each_failed_test_with_message_and_first_repository_frame()
+    {
+        var report = Tests.Read(FailedWithTrace)!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Equal(2, report.FailedTests.Count);
+        var first = report.FailedTests[0];
+        Assert.Equal("Salon.Host.Tests.MachineFeedTests.A_folder_with_no_salon_json_is_listed(name: \"x y\")", first.Name);
+        Assert.Equal("Assert.Equal() Failure: Values differ\nExpected: 1\nActual:   2", first.Message);
+        Assert.NotNull(first.Frame);
+        Assert.Equal(@"C:\repo\tests\Salon.Host.Tests\MachineFeedTests.cs", first.Frame.File);
+        Assert.Equal(57, first.Frame.Line);
+        Assert.Contains("A_folder_with_no_salon_json_is_listed", first.Frame.Method);
+        Assert.Equal("boom", report.FailedTests[1].Message);
+        Assert.Null(report.FailedTests[1].Frame);
+        Assert.Equal((38 + 2, 2, 1), (report.Projects[0].Passed, report.Projects[0].Failed, report.Projects[0].Skipped));
+    }
+
+    [Fact]
+    public void A_test_run_failed_on_counts_alone_is_failed()
+    {
+        var report = Tests.Read("Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll (net10.0)")!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Empty(report.FailedTests);
+    }
+
+    [Fact]
+    public void A_crashed_test_host_is_broken_off_not_failed_and_names_the_running_test()
+    {
+        var report = Tests.Read(Crashed)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Equal("Test host process crashed : Stack overflow", report.Reason);
+        Assert.Equal("Salon.UI.Tests.TooltipTests.Opens_on_hover", report.RunningTest);
+        Assert.Single(report.Projects);
+        Assert.Empty(report.FailedTests);
+    }
+
+    [Fact]
+    public void A_broken_off_run_with_no_named_test_has_none()
+    {
+        var report = Tests.Read("The active test run was aborted. Reason: Test host process crashed\nTest Run Aborted.")!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Null(report.RunningTest);
+    }
+
+    [Fact]
+    public void A_build_that_failed_before_the_tests_is_a_run_broken_off()
+    {
+        var report = Tests.Read("""
+            C:\repo\src\A.cs(3,5): error CS1002: ; expected [C:\repo\src\A.csproj]
+            Build FAILED.
+            """)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Contains("build", report.Reason);
+    }
+
+    private const string BuildFailed = """
+        MSBuild version 17.14.0 for .NET
+          Determining projects to restore...
+        C:\repo\src\Salon.Core\Thing.cs(12,34): warning CS8618: Non-nullable property 'X' must contain a non-null value [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net10.0]
+        C:\repo\src\Salon.Core\Thing.cs(12,34): warning CS8618: Non-nullable property 'X' must contain a non-null value [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net9.0]
+        C:\repo\src\Salon.Core\Thing.cs(20,9): error CS0103: The name 'y' does not exist in the current context [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net10.0]
+        C:\repo\src\Salon.Core\Thing.cs(20,9): error CS0103: The name 'y' does not exist in the current context [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net9.0]
+        C:\repo\src\Salon.Core\Salon.Core.csproj : error NU1101: Unable to find package Nope. No packages exist with this id in source(s): nuget.org
+
+        Build FAILED.
+
+        C:\repo\src\Salon.Core\Thing.cs(12,34): warning CS8618: Non-nullable property 'X' must contain a non-null value [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net10.0]
+        C:\repo\src\Salon.Core\Thing.cs(20,9): error CS0103: The name 'y' does not exist in the current context [C:\repo\src\Salon.Core\Salon.Core.csproj::TargetFramework=net10.0]
+            1 Warning(s)
+            3 Error(s)
+
+        Time Elapsed 00:00:04.21
+        """;
+
+    [Fact]
+    public void A_build_with_errors_gives_each_error_and_warning_once()
+    {
+        var report = Build.Read(BuildFailed)!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Equal(2, report.Errors.Count);
+        Assert.Equal(new BuildDiagnostic(@"C:\repo\src\Salon.Core\Thing.cs", 20, "CS0103", "The name 'y' does not exist in the current context"), report.Errors[0]);
+        Assert.Equal("NU1101", report.Errors[1].Code);
+        Assert.Null(report.Errors[1].Line);
+        Assert.Equal(@"C:\repo\src\Salon.Core\Salon.Core.csproj", report.Errors[1].File);
+        var warning = Assert.Single(report.Warnings);
+        Assert.Equal(("CS8618", 12), (warning.Code, warning.Line));
+    }
+
+    [Fact]
+    public void A_build_that_succeeded_passes_and_keeps_its_warnings()
+    {
+        var report = Build.Read("""
+            /repo/src/A.cs(4,1): warning CS0168: The variable 'e' is declared but never used [/repo/src/A.csproj]
+
+            Build succeeded.
+                1 Warning(s)
+                0 Error(s)
+            """)!;
+
+        Assert.Equal(ReportEnd.Passed, report.End);
+        Assert.Empty(report.Errors);
+        Assert.Single(report.Warnings);
+    }
+
+    [Fact]
+    public void A_build_with_no_diagnostics_that_succeeded_passes()
+    {
+        var report = Build.Read("  Salon.Core -> bin/Salon.Core.dll\n\nBuild succeeded.\n    0 Warning(s)\n    0 Error(s)\n")!;
+
+        Assert.Equal(ReportEnd.Passed, report.End);
+    }
+
+    [Fact]
+    public void A_build_that_could_not_start_is_broken_off()
+    {
+        var report = Build.Read("MSBUILD : error MSB1009: Project file does not exist.\nSwitch: nope.csproj")!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Contains("MSB1009", report.Reason);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   \n  ")]
+    [InlineData("hello world")]
+    [InlineData("pytest: 3 failed, 10 passed in 1.2s")]
+    [InlineData("Failed! something else entirely")]
+    [InlineData("error: could not compile `x`")]
+    public void Text_neither_reader_knows_gives_no_report(string text)
+    {
+        Assert.Null(Tests.Read(text));
+        Assert.Null(Build.Read(text));
+    }
+
+    [Fact]
+    public void Null_text_gives_no_report()
+    {
+        Assert.Null(Tests.Read(null));
+        Assert.Null(Build.Read(null));
+    }
+
+    [Fact]
+    public void Build_text_is_not_a_test_report_and_test_text_is_not_a_build_report()
+    {
+        Assert.Null(Build.Read(Passing));
+        Assert.Null(Tests.Read("Build succeeded.\n    0 Warning(s)\n"));
+    }
+
+    [Fact]
+    public void Odd_text_never_throws()
+    {
+        var odd = new[]
+        {
+            "Passed!  - Failed:     99999999999999, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - X.dll (net10.0)",
+            "  Failed ",
+            "  Failed X [1 ms]\n  Error Message:\n",
+            "x.cs(99999999999,1): error CS1: m",
+            new string('\n', 10_000),
+            "\0\u0001\uFFFF",
+        };
+
+        foreach (var text in odd)
+        {
+            _ = Tests.Read(text);
+            _ = Build.Read(text);
+        }
+    }
+}
