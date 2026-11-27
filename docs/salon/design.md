@@ -1428,7 +1428,7 @@ project. The second real user of salon should be an existing project for that re
 Proposal, not decided. Raised 2026-11-24.
 
 Give things agents refer to a short, stable address of the form `XXX-FF-7` (written as a
-shortcode; see `concepts/SAL-CN-unallocated.md`):
+shortcode; see `concepts/SAL-CN-1.md`):
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing
