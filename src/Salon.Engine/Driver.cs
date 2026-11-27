@@ -336,7 +336,7 @@ public sealed class Driver
         var log = Path.Combine(directory, "events.jsonl");
         if (!Validator.IsValidTaskId(taskId)
             || !File.Exists(log)
-            || TaskState.Fold(new EventStore(log).ReadAll()) is not { Outcome: TaskOutcome.Running, Finished: false }
+            || TaskState.Fold(new EventStore(log).ReadFrom(0).Events) is not { Outcome: TaskOutcome.Running, Finished: false }
             || TaskLock.Driver(directory) is not { } owner
             || owner.ProcessId == Environment.ProcessId)
         {

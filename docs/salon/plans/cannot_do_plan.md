@@ -65,6 +65,30 @@ went on to a second attempt that again wrote nothing, and a second nine-minute c
 - A review-sent-back attempt that rightly changes nothing: is that a failure too?
 - Should an escalation start a turn of the Desk by itself?
 
+## Status
+
+Built 2026-11-27 by the author (Fable); tests by a helper (Sonnet) in three rounds, 33
+mutations, one surviving (whether the whole process tree or only the driver is ended: the
+stub cannot tell them apart); checked by Opus twice, at 43be50d and 4403661. Every step is
+ticked but C3, the human's. One mend since the second check has been read by no one: the
+log is read with sharing before a stop, so that the read and the driver's writing cannot
+shut each other out.
+
+## Known limits
+
+- **A Desk already in session keeps its old standing text.** The text is sent when a
+  session begins, and nothing begins one but the provider losing it. The Desk that
+  dispatched SAL-TK-2 does not yet know where workflows write.
+- **A task started by an older build cannot be stopped.** `abandon` is handed to the build
+  that started the task, which refuses a running one. SAL-TK-2 is such a task.
+- A repository's own workflow that would fail validation is still shown to the Desk with
+  its scope; the start is then refused.
+- A stop that lands in the moment a task reaches its gate and someone's decision takes the
+  lock can end that decision. The stop is then refused.
+- The Desk's line for a task that changed nothing gives the loop's reason, not those words.
+- Tool calls open when a task is stopped stay shown as running.
+- `serve --mock` refuses "Stop task" on a running task.
+
 ## Steps
 
 Built with these taken as the author's defaults until the open points are answered: an
@@ -74,33 +98,33 @@ not in these steps.
 
 ### A. The engine
 
-- [ ] A1. A provider step with a write scope whose turn ends well and leaves no change
+- [x] A1. A provider step with a write scope whose turn ends well and leaves no change
   finishes as failed, with a result that says it changed nothing. No check runs after it.
-- [ ] A2. The agent's tool server offers `cannot_do(reason)`. A step whose agent called it
+- [x] A2. The agent's tool server offers `cannot_do(reason)`. A step whose agent called it
   finishes as failed and blocked, with the reason as its result, and anything it wrote is
   not committed.
-- [ ] A3. A blocked step escalates at once with the agent's reason, whatever loop it is in.
-- [ ] A4. The step's instructions tell the agent the tool exists and when to use it.
+- [x] A3. A blocked step escalates at once with the agent's reason, whatever loop it is in.
+- [x] A4. The step's instructions tell the agent the tool exists and when to use it.
 
 ### D. Stopping a task
 
-- [ ] D1. `salon abandon` ends a task that is running: the process driving it is ended with
+- [x] D1. `salon abandon` ends a task that is running: the process driving it is ended with
   whatever it started, the step under way is recorded as stopped, and the task is finished
   as abandoned with the reason given.
-- [ ] D2. The page offers it on a task that is running, driven or stalled. At a gate the
+- [x] D2. The page offers it on a task that is running, driven or stalled. At a gate the
   way out stays rejecting it.
 
 ### B. The Desk
 
-- [ ] B1. The Desk's standing text gives each workflow's write scope, and says to propose
+- [x] B1. The Desk's standing text gives each workflow's write scope, and says to propose
   nothing that lies outside all of them and to say so instead.
 - [x] B2. When a task the Desk dispatched escalates, a line saying so, with the step and its
   reason, is put into the Desk's conversation, once. Already so, at the Desk's next turn
   (`DeskRoom.ReportTasks`, built and verified under the Desk plan).
-- [ ] B3. The standing text says what a blocked task means and what to do about it.
+- [x] B3. The standing text says what a blocked task means and what to do about it.
 
 ### C. Record
 
-- [ ] C1. `design.md` says how a step fails without an error, and how an agent refuses.
-- [ ] C2. Build with no warnings; the quick suite passes.
+- [x] C1. `design.md` says how a step fails without an error, and how an agent refuses.
+- [x] C2. Build with no warnings; the quick suite passes.
 - [ ] C3. (human) A task that cannot be done, run for real, comes back to the Desk.
