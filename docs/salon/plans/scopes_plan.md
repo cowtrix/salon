@@ -63,24 +63,14 @@ graphics, and another for control systems."
   from agents; their conversations stay on the machine, as the Desk's does.
 - A scope's knowledge is its document, written through `docs`. The session is a copy.
 
-## Proposed budget (the author's, open to the human)
+## Budget
 
-- Every scope has an account of tokens. Only the human puts tokens into one from nowhere;
-  a Desk moves tokens from its own account to a scope under it, or to a task it starts.
-- A scope's own turns and its tasks draw on its account. What a finished task did not use
-  goes back to the scope that started it.
-- Work handed down carries its grant: the Desk above says what is wanted and how much it
-  gives, and salon then gives the scope a turn. With an empty account no turn is given
-  and no task started, and the Desk above is told.
-- A turn or a step cannot be cut at an exact count, so an account may end below nothing by
-  one turn or one step.
-- The count is of tokens, whatever the model. It bounds what is spent, not what is done:
-  territories, checks and gates stand as they are.
+In `plans/budget_plan.md`, which this plan rests on. A repository with no budget does not
+mind cost, and its Desks hand work down freely (the human, 2026-11-27: "if it is unlimited,
+we are saying we don't care about token cost").
 
 ## Open
 
-- What a repository with no budget set means for handing down.
-- Whether an account is filled once and topped up, or filled again each period.
 - Where a scope's definition and its document live.
 - Whether the Desks above a task's own are told of it.
 - How nested scopes are drawn.
