@@ -32,6 +32,11 @@ daily?"
   follow it. Asked fixed chunks or chunks begun by the first spending, the human,
   2026-11-27: "Fixed eight-hour chunks from midnight sounds good." The number of hours is
   in `salon.json`, 8 unless told.
+- **At the limit everything on a provider stops, and the human may allow more.** Offered
+  that, or stopping only what agents start, the human, 2026-11-27: "Everything on a
+  provider, with the allow-more move". No task starts, a task under way stops before its
+  next step and waits, and no Desk turn is given, the human's own included. Allowing more
+  is for the chunk under way, and is kept on the machine.
 
 ## What the code shows
 
@@ -61,7 +66,6 @@ daily?"
 ## Open
 
 - Whether tokens out weigh more than tokens in.
-- What stops when a limit is reached: new work only, or work under way at its next step.
 
 ## Steps (a draft: C waits on what stops at a limit)
 
