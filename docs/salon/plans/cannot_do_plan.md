@@ -25,8 +25,10 @@ Task `20261127-1107-reviewed`, read 2026-11-27:
   write `src/**` and `tests/**` only. The Desk had no right choice to make.
 - **The Desk is not told where a workflow writes when it chooses one.** Its standing text
   names the workflows and nothing else; the scope appears only in a started task's status.
-- **Nothing tells the Desk that a task it dispatched has escalated.** It sees it only if it
-  asks for the task's status in a later turn.
+- **The Desk is told of an escalation only at its next turn.** `DeskRoom.ReportTasks` puts
+  a `[Salon]` line with the step and its reason into the conversation when a turn begins,
+  and a turn begins only when the person speaks. (An earlier reading of this plan said
+  nothing told it at all; that was wrong.)
 
 The human, later the same day: "There's also no way for the user to cancel a workflow
 currently that I can see (i.e. this current TK-2 task is just going to keep going without
@@ -45,9 +47,10 @@ went on to a second attempt that again wrote nothing, and a second nine-minute c
   escalates at once, whatever loop it is in: running it again cannot help.
 - **The Desk knows where each workflow writes** when it chooses, and is told to propose
   nothing whose work lies outside every workflow's reach, and to say so instead.
-- **An escalation of a task the Desk dispatched reaches the Desk** as a line in its
-  conversation with the step's reason, and its standing text says what a blocked task
-  means: the task was wrongly shaped, not badly done; propose it again differently.
+- **An escalation of a task the Desk dispatched reaches the Desk**, as it does already at
+  its next turn, and its standing text says what a blocked task means: the task was wrongly
+  shaped, not badly done; propose it again differently. Whether an escalation should start
+  a turn of the Desk by itself, which spends tokens unasked, is open below.
 - **Somewhere a documentation task can run.** A workflow whose step writes `docs/**` less
   the protected paths, or a write scope the proposal carries. Open below.
 
@@ -60,6 +63,7 @@ went on to a second attempt that again wrote nothing, and a second nine-minute c
 - May the Desk abandon the blocked task itself, or does it only propose the replacement
   and leave the abandoning to the person?
 - A review-sent-back attempt that rightly changes nothing: is that a failure too?
+- Should an escalation start a turn of the Desk by itself?
 
 ## Steps
 
@@ -89,8 +93,9 @@ not in these steps.
 
 - [ ] B1. The Desk's standing text gives each workflow's write scope, and says to propose
   nothing that lies outside all of them and to say so instead.
-- [ ] B2. When a task the Desk dispatched escalates, a line saying so, with the step and its
-  reason, is put into the Desk's conversation, once.
+- [x] B2. When a task the Desk dispatched escalates, a line saying so, with the step and its
+  reason, is put into the Desk's conversation, once. Already so, at the Desk's next turn
+  (`DeskRoom.ReportTasks`, built and verified under the Desk plan).
 - [ ] B3. The standing text says what a blocked task means and what to do about it.
 
 ### C. Record
