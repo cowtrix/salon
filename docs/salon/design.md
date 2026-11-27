@@ -1427,7 +1427,8 @@ project. The second real user of salon should be an existing project for that re
 
 Proposal, not decided. Raised 2026-11-24.
 
-Give things agents refer to a short, stable address of the form `XXX-FF-0`:
+Give things agents refer to a short, stable address of the form `XXX-FF-7` (written as a
+shortcode; see `concepts/SAL-CN-unallocated.md`):
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing
@@ -1498,6 +1499,7 @@ from before this has no address, and its id serves.
 | Question | `QN` | Something put to the human |
 | Task | `TK` | A request made to salon |
 | Concept | `CN` | A project term with an agreed meaning |
+| Desk | `DK` | A repository's long-running agent (section 16) |
 | Interface | `IF` | A contract other work depends on |
 | Resource | `RS` | Something external: a document, service, dataset |
 

@@ -189,10 +189,11 @@ and nothing about where to draw it.
   stable for the life of the thing, so a selection survives every refresh.
 - **Address.** The one agreed way to refer to a thing (`design.md` section 15, as the human
   restated it on 2026-11-25). Set only for kinds that have one: a task and a Desk have a
-  shortcode of their own (`SAL-TK-0042`); a part of a task is addressed beneath it
-  (`SAL-TK-0042/implement`, `SAL-TK-0042/implement/2`). A repository and a board have none
-  yet. A link has none and is named by its ends. A real task's address is its dated id
-  until the engine mints shortcodes. Section 15's kind `ST`, a plan step, is not a thing on
+  shortcode of their own (`SAL-TK-42`); a part of a task is addressed beneath it
+  (`SAL-TK-42/implement`, `SAL-TK-42/implement/2`). A repository and a board have none
+  yet. A link has none and is named by its ends. A real task's address is the one the
+  Catalogue gave it when it started; a task from before has none, and its id serves.
+  Section 15's kind `ST`, a plan step, is not a thing on
   the plane and is untouched.
 - **Link.** Two node ids, a kind, a direction, a state (live, done, waiting, refused), a
   count and a last-changed time. Kinds to begin with: *hands over to* (the workflow's
@@ -605,7 +606,7 @@ agent reading code.
    to get their own shortcode; their parts are addressed beneath them". Own shortcode:
    task (`TK`, which is the task of this page; no separate "request" kind), concept,
    interface, decision, finding, question, resource, and each repository's Desk. Parts of
-   a task hang off its shortcode: `SAL-TK-0042/implement`, `SAL-TK-0042/implement/2`. A
+   a task hang off its shortcode: `SAL-TK-42/implement`, `SAL-TK-42/implement/2`. A
    link has no address and is named by its ends. Every node in the model has an address
    field in this shape; the made-up world fills it for every kind; the real feed shows a
    task's dated id until the engine mints shortcodes. The allocator, and whether a task's
@@ -681,7 +682,7 @@ Made in revising after the cold read, and open to being overruled:
 Made while building section B, put to the human on 2026-11-25 and agreed ("Those choices
 are fine, continue"):
 
-- A Desk's shortcode has the kind `DK` (`DEM-DK-0001`). Section 15 has no kind for a Desk.
+- A Desk's shortcode has the kind `DK` (`DEM-DK-1`). Section 15 has no kind for a Desk; its table now lists `DK`.
 - A swarm's workers are under way at once in the made-up world, though the engine runs
   steps in order today.
 - A task started under a scene plays to its gate, one beat every two seconds.
