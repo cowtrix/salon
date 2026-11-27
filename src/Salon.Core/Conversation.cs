@@ -27,6 +27,11 @@ public sealed record TurnStarted : TaskEvent
 
     /// <summary>A mark of the standing text in force at the turn, by which a change to it is noticed. Empty in older logs.</summary>
     public string Standing { get; init; } = "";
+
+    /// <summary>The provider and the model the turn was given on. Empty in older logs.</summary>
+    public string Provider { get; init; } = "";
+
+    public string Model { get; init; } = "";
 }
 
 public sealed record TurnFinished : TaskEvent
@@ -117,6 +122,12 @@ public sealed record ConversationState
 
     public string? LastProblem { get; init; }
     public long TokensUsed { get; init; }
+
+    /// <summary>Every report of tokens, in the order of the log.</summary>
+    public ImmutableList<Spent> Spending { get; init; } = [];
+
+    /// <summary>The last turn started, with the provider and model it was given on.</summary>
+    private (int Turn, string Provider, string Model) Began { get; init; }
     public long LastSeq { get; init; }
 
     /// <summary>What was said to the agent that no turn has yet answered, oldest first.</summary>
@@ -138,6 +149,7 @@ public sealed record ConversationState
                 OpenTurn = x.Turn,
                 OpenUpTo = x.UpTo,
                 StandingMark = x.Standing,
+                Began = (x.Turn, x.Provider, x.Model),
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
             },
@@ -147,7 +159,13 @@ public sealed record ConversationState
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
             },
-            TurnUsage x => this with { TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens },
+            TurnUsage x => this with
+            {
+                TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens,
+                Spending = Spending.Add(x.Turn == Began.Turn
+                    ? new Spent(x.At, Began.Provider, Began.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens)
+                    : new Spent(x.At, "", "", x.InputTokens, x.OutputTokens, x.CachedInputTokens)),
+            },
             TurnCompressed => this with { Compressions = Compressions + 1 },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>

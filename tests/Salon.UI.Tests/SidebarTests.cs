@@ -35,7 +35,7 @@ public class SidebarTests : BunitContext
     {
         var side = Render<Sidebar>();
 
-        Assert.Equal(["Everything"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
+        Assert.Equal(["Everything", "Spending"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
         Assert.Equal("", Everything(side).GetAttribute("href"));
         Assert.DoesNotContain(side.FindAll("a"), a => a.TextContent.Contains("All tasks") || a.TextContent.Trim() == "Plane");
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
@@ -135,13 +135,14 @@ public class SidebarTests : BunitContext
     }
 
     [Theory]
-    [InlineData("", new[] { false, false, false })]
-    [InlineData("plane", new[] { true, false, false })]
-    [InlineData("plane?at=demo", new[] { true, false, false })]
-    [InlineData("list", new[] { true, false, false })]
-    [InlineData("r/demo", new[] { false, true, false })]
-    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, true })]
-    [InlineData("r/demonstration", new[] { false, false, false })]
+    [InlineData("", new[] { false, false, false, false })]
+    [InlineData("plane", new[] { true, false, false, false })]
+    [InlineData("plane?at=demo", new[] { true, false, false, false })]
+    [InlineData("list", new[] { true, false, false, false })]
+    [InlineData("r/demo", new[] { false, false, true, false })]
+    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, false, true })]
+    [InlineData("r/demonstration", new[] { false, false, false, false })]
+    [InlineData("usage", new[] { false, true, false, false })]
     public void The_link_to_the_place_being_shown_is_marked(string address, bool[] marked)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(address);
@@ -176,7 +177,7 @@ public class SidebarTests : BunitContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("r/other");
 
-        side.WaitForAssertion(() => Assert.Equal([false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+        side.WaitForAssertion(() => Assert.Equal([false, false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
     }
 
     private WorldSession Session()

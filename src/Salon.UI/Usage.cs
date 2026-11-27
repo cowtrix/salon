@@ -1,0 +1,56 @@
+using Salon.Core;
+
+namespace Salon.UI;
+
+/// <summary>What the page of spending needs that the tasks do not hold. It reaches no file itself.</summary>
+public interface IUsageFeed
+{
+    /// <summary>The time now, and the zone whose midnight the periods are counted from.</summary>
+    DateTimeOffset Now { get; }
+
+    TimeZoneInfo Zone { get; }
+
+    /// <summary>What the repository's Desk has spent, oldest first.</summary>
+    IReadOnlyList<Spent> Desk(string repository);
+
+    /// <summary>The repository's configuration, for its weights and its limit. Null when it cannot be read.</summary>
+    SalonConfig? Config(string repository);
+}
+
+/// <summary>One report of tokens, with where it was spent. <see cref="TaskId"/> is null for a Desk's.</summary>
+public sealed record UsageEntry(string Repository, string? TaskId, Spent Spent, double Weight)
+{
+    public double Weighted => Spent.Tokens * Weight;
+}
+
+public sealed record UsageTotal(long Input, long Output, long Cached, double Weighted)
+{
+    public long Tokens => Input + Output;
+}
+
+public static class Usage
+{
+    public const string Address = "usage";
+
+    /// <summary>Everything spent that this machine's logs hold: every task, archived or not, and every Desk.</summary>
+    public static IReadOnlyList<UsageEntry> Entries(ITaskFeed feed, IUsageFeed? more)
+    {
+        var entries = new List<UsageEntry>();
+        foreach (var repository in feed.Repositories)
+        {
+            var config = more?.Config(repository.Key);
+            double Weight(Spent spent) => config?.WeightOf(spent.Model) ?? 1;
+
+            entries.AddRange(feed.Tasks.Concat(feed.Archived)
+                .Where(t => t.Repository == repository.Key)
+                .SelectMany(t => t.Spending.Select(s => new UsageEntry(repository.Key, t.TaskId, s, Weight(s)))));
+            entries.AddRange((more?.Desk(repository.Key) ?? []).Select(s => new UsageEntry(repository.Key, null, s, Weight(s))));
+        }
+
+        return entries;
+    }
+
+    public static UsageTotal Total(IEnumerable<UsageEntry> entries) =>
+        entries.Aggregate(new UsageTotal(0, 0, 0, 0), (sum, e) =>
+            new UsageTotal(sum.Input + e.Spent.Input, sum.Output + e.Spent.Output, sum.Cached + e.Spent.Cached, sum.Weighted + e.Weighted));
+}

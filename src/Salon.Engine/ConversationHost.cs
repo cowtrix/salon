@@ -102,7 +102,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         var turn = state.Turns + 1;
         var mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(settings.Standing)))[..16];
         var message = state.Message(first, settings.Standing, again: state.StandingMark != mark);
-        state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark });
+        state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark, Provider = provider!.Name, Model = settings.Model });
 
         ToolEndpoint? endpoint = null;
         var problem = "The provider ended the turn without saying how it went.";

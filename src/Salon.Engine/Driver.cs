@@ -191,6 +191,7 @@ public sealed class Driver
                 Address = address,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
+                Provider = _provider.Name,
             });
         }
         catch

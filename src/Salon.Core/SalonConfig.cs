@@ -12,6 +12,16 @@ public sealed record SalonConfig
     /// <summary>Role level to concrete model name.</summary>
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// What a token of a model counts for beside the others', by role level. One left out counts for 1.
+    /// In the document it is the <c>weight</c> of a model given as an object with its <c>id</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, double> Weights { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>What the repository may spend in each period, in weighted tokens. Null means cost is not minded.</summary>
+    public LimitConfig? Limit { get; init; }
+
     /// <summary>Check name to command line.</summary>
     public IReadOnlyDictionary<string, string> Checks { get; init; } = new Dictionary<string, string>();
 
@@ -44,6 +54,10 @@ public sealed record SalonConfig
 
     /// <summary>Total tokens, input plus output, per task. Zero means no limit.</summary>
     public long Budget { get; init; }
+
+    /// <summary>The weight of a model by its concrete name: the heaviest of the role levels that name it, or 1.</summary>
+    public double WeightOf(string model) =>
+        Models.Where(m => m.Value == model && Weights.ContainsKey(m.Key)).Select(m => Weights[m.Key]).DefaultIfEmpty(1).Max();
 
     /// <summary>The start of every address of the project: three capital letters or digits. Null takes it from the repository's name.</summary>
     public string? Prefix { get; init; }

@@ -75,6 +75,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         };
     }
 
+    /// <summary>The conversation of a repository's Desk as last read, or null when it has none.</summary>
+    public ConversationState? State(string repository) => _desks.GetValueOrDefault(repository);
+
     /// <summary>Reads every listed repository's conversation again. Returns whether any had more in it.</summary>
     public bool Refresh()
     {

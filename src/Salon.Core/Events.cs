@@ -64,6 +64,9 @@ public sealed record TaskStarted : TaskEvent
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
 
+    /// <summary>The provider the task runs on. Empty in a log from before it was recorded.</summary>
+    public string Provider { get; init; } = "";
+
     /// <summary>Who dispatched the task: empty for the human themselves, or <see cref="Desk.Dispatcher"/>.</summary>
     public string DispatchedBy { get; init; } = "";
 

@@ -1,0 +1,184 @@
+@page "/usage"
+@inherits FeedComponent
+@inject IServiceProvider Services
+
+<PageTitle>Spending · salon</PageTitle>
+
+@{
+    var more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
+    var all = Usage.Entries(Feed, more);
+
+    // With nothing to tell the time, now is the last spending, in universal time.
+    var now = more?.Now ?? (all.Count > 0 ? all.Max(e => e.Spent.At) : default);
+    var zone = more?.Zone ?? TimeZoneInfo.Utc;
+    DateTime Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone).Date;
+    var today = Local(now);
+    var shown = _range switch
+    {
+        "today" => all.Where(e => Local(e.Spent.At) == today).ToList(),
+        "week" => all.Where(e => Local(e.Spent.At) > today.AddDays(-7)).ToList(),
+        _ => all,
+    };
+}
+
+<div class="page-head">
+    <h1>Spending</h1>
+</div>
+
+@if (all.Count == 0)
+{
+    <div class="empty">
+        <p>No tokens reported yet.</p>
+    </div>
+}
+else
+{
+    <section class="panel usage-now" aria-labelledby="usage-now">
+        <header class="panel-head">
+            <h2 id="usage-now">This period</h2>
+        </header>
+        <table class="usage">
+            <thead>
+                <tr><th>Repository</th><th>Period</th><th class="num">Weighted</th><th class="num">Limit</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var repository in Feed.Repositories)
+                {
+                    var limit = more?.Config(repository.Key)?.Limit;
+                    var period = Period.Of(now, limit?.Hours ?? LimitConfig.DefaultHours, zone);
+                    var spent = all.Where(e => e.Repository == repository.Key && period.Holds(e.Spent.At)).Sum(e => e.Weighted);
+                    <tr @key="repository.Key">
+                        <td>@repository.Key</td>
+                        <td>@Clock(period.From, zone)–@Clock(period.To, zone)</td>
+                        <td class="num">@Number(spent)</td>
+                        <td class="num">@(limit is null ? "None" : Format.Tokens(limit.Tokens))</td>
+                        <td>
+                            @if (limit is not null)
+                            {
+                                <div class="meter @(spent >= limit.Tokens ? "over" : "")" role="img" aria-label="@($"{Math.Min(100, (int)(spent * 100 / limit.Tokens))}% of the limit")">
+                                    <span style="width: @(Math.Min(100, (int)(spent * 100 / limit.Tokens)))%"></span>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Range">
+        @foreach (var (id, label) in Ranges)
+        {
+            <button type="button" role="tab" aria-selected="@(_range == id ? "true" : "false")" @onclick="() => _range = id">@label</button>
+        }
+    </div>
+
+    @if (shown.Count == 0)
+    {
+        <p class="muted">Nothing spent in this range.</p>
+    }
+    else
+    {
+        <section class="panel usage-models" aria-labelledby="usage-models">
+            <header class="panel-head">
+                <h2 id="usage-models">By model</h2>
+            </header>
+            <table class="usage">
+                <thead>
+                    <tr>
+                        <th>Provider</th><th>Model</th><th class="num">Weight</th><th class="num">In</th>
+                        <th class="num" title="The part of the tokens in that was read from the provider's cache">Cached</th>
+                        <th class="num">Out</th><th class="num">Weighted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in shown.GroupBy(e => (e.Spent.Provider, e.Spent.Model)).OrderByDescending(g => g.Sum(e => e.Weighted)))
+                    {
+                        var total = Usage.Total(group);
+                        <tr>
+                            <td>@Named(group.Key.Provider)</td>
+                            <td>@Named(group.Key.Model)</td>
+                            <td class="num">@string.Join(" / ", group.Select(e => e.Weight).Distinct().Order().Select(w => w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))</td>
+                            <td class="num">@Format.Tokens(total.Input)</td>
+                            <td class="num">@Format.Tokens(total.Cached)</td>
+                            <td class="num">@Format.Tokens(total.Output)</td>
+                            <td class="num">@Number(total.Weighted)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    @{
+                        var sum = Usage.Total(shown);
+                    }
+                    <tr>
+                        <th colspan="3">Total</th>
+                        <td class="num">@Format.Tokens(sum.Input)</td>
+                        <td class="num">@Format.Tokens(sum.Cached)</td>
+                        <td class="num">@Format.Tokens(sum.Output)</td>
+                        <td class="num">@Number(sum.Weighted)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </section>
+
+        <section class="panel usage-repositories" aria-labelledby="usage-repositories">
+            <header class="panel-head">
+                <h2 id="usage-repositories">By repository</h2>
+            </header>
+            <table class="usage">
+                <thead>
+                    <tr><th>Repository</th><th class="num">Tasks</th><th class="num">Desk</th><th class="num">Weighted</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in shown.GroupBy(e => e.Repository).OrderByDescending(g => g.Sum(e => e.Weighted)))
+                    {
+                        <tr>
+                            <td>@group.Key</td>
+                            <td class="num">@Number(group.Where(e => e.TaskId is not null).Sum(e => e.Weighted))</td>
+                            <td class="num">@Number(group.Where(e => e.TaskId is null).Sum(e => e.Weighted))</td>
+                            <td class="num">@Number(group.Sum(e => e.Weighted))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel usage-days" aria-labelledby="usage-days">
+            <header class="panel-head">
+                <h2 id="usage-days">By day</h2>
+            </header>
+            <table class="usage">
+                <thead>
+                    <tr><th>Day</th><th class="num">Tokens</th><th class="num">Weighted</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in shown.GroupBy(e => Local(e.Spent.At)).OrderByDescending(g => g.Key).Take(Days))
+                    {
+                        var total = Usage.Total(group);
+                        <tr>
+                            <td>@group.Key.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            <td class="num">@Format.Tokens(total.Tokens)</td>
+                            <td class="num">@Number(total.Weighted)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+}
+
+@code {
+    /// <summary>The most days listed.</summary>
+    public const int Days = 30;
+
+    private static readonly (string Id, string Label)[] Ranges = [("today", "Today"), ("week", "7 days"), ("all", "All")];
+
+    private string _range = "today";
+
+    private static string Number(double weighted) => Format.Tokens((long)Math.Round(weighted));
+
+    private static string Named(string name) => name.Length == 0 ? "not recorded" : name;
+
+    private static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+}

@@ -151,6 +151,9 @@ public sealed record TaskView
     /// <summary>Tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
 
+    /// <summary>Every report of tokens, in the order of the log.</summary>
+    public IReadOnlyList<Spent> Spending { get; init; } = [];
+
     /// <summary>Set by the reader: the key of the repository the task is in, where there are several.</summary>
     public string Repository { get; init; } = "";
 
@@ -173,6 +176,8 @@ public sealed record TaskView
         }
 
         var tokensByModel = new Dictionary<string, long>();
+        var spending = new List<Spent>();
+        var provider = "";
         string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
 
@@ -194,6 +199,7 @@ public sealed record TaskView
             {
                 case TaskStarted x:
                     workHead = x.BaseCommit;
+                    provider = x.Provider;
                     break;
                 case StepStarted x when Find(x.StepId) is { } step:
                     workHead = x.BaseCommit;
@@ -236,6 +242,7 @@ public sealed record TaskView
                     attempt.OutputTokens += x.OutputTokens;
                     var model = attempt.Model ?? "";
                     tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + x.InputTokens + x.OutputTokens;
+                    spending.Add(new Spent(x.At, provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
                     break;
                 case SessionCompressed x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Compressions.Add(x);
@@ -353,6 +360,7 @@ public sealed record TaskView
             OutcomeRecorded = state.OutcomeRecorded,
             OutcomeCommit = outcomeCommit,
             TokensByModel = tokensByModel,
+            Spending = spending,
         };
     }
 

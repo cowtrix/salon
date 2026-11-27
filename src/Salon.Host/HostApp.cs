@@ -78,6 +78,7 @@ public static class HostApp
                 services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
             }
 
+            services.AddSingleton<IUsageFeed>(provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System));
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (commands is not null)
             {

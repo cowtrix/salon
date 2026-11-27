@@ -25,6 +25,10 @@
                 <span class="count waiting-on-you" title="Waiting on you">@everywhere</span>
             }
         </a>
+        <a class="side-link @(Path == Usage.Address ? "active" : "")" aria-current="@(Path == Usage.Address ? "page" : null)" href="@Usage.Address" title="What was spent, by model and by day">
+            <span class="repo-icon all" aria-hidden="true">∑</span>
+            <span class="name">Spending</span>
+        </a>
 
         <h2 class="side-heading">Repositories</h2>
         <ul class="side-list">

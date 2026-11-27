@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Salon.Core;
@@ -50,7 +51,15 @@ public static class SalonJson
 
     public static SalonConfig ParseConfig(string json)
     {
-        var config = JsonSerializer.Deserialize<SalonConfig>(json, Indented) ?? throw new JsonException("The configuration document is empty.");
+        var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        var weights = Weights(document);
+        var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
+        config = config with { Weights = weights };
+        if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
+        {
+            throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
+        }
+
         if (config.Models is null || config.Checks is null || config.ProtectedPaths is null || config.ContextFiles is null
             || config.Models.Values.Concat(config.Checks.Values).Concat(config.ProtectedPaths).Concat(config.ContextFiles).Any(string.IsNullOrWhiteSpace))
         {
@@ -100,7 +109,62 @@ public static class SalonJson
     private static bool LeavesRepository(string path) =>
         path[0] is '/' or '\\' || path.Contains(':') || path.Split('/', '\\').Contains("..");
 
-    public static string Serialize(SalonConfig config) => JsonSerializer.Serialize(config, Indented);
+    /// <summary>Takes the weight out of each model given as an object, leaving its id in its place.</summary>
+    private static Dictionary<string, double> Weights(JsonNode? document)
+    {
+        var weights = new Dictionary<string, double>();
+        if (document is not JsonObject root || root["models"] is not JsonObject models)
+        {
+            return weights;
+        }
+
+        foreach (var (name, value) in models.ToList())
+        {
+            if (value is not JsonObject profile)
+            {
+                continue;
+            }
+
+            if (profile.Any(p => p.Key is not ("id" or "weight"))
+                || profile["id"] is not JsonValue id || id.GetValueKind() != JsonValueKind.String
+                || profile["weight"] is not (null or JsonValue))
+            {
+                throw new JsonException($"The model '{name}' must be its id, or an object with an id and a weight.");
+            }
+
+            if (profile["weight"] is JsonValue given)
+            {
+                var weight = given.GetValueKind() == JsonValueKind.Number ? given.GetValue<double>() : 0;
+                if (weight is not (> 0 and < double.PositiveInfinity))
+                {
+                    throw new JsonException($"The weight of the model '{name}' must be a number greater than zero.");
+                }
+
+                weights[name] = weight;
+            }
+
+            models[name] = id.GetValue<string>();
+        }
+
+        return weights;
+    }
+
+    public static string Serialize(SalonConfig config)
+    {
+        if (config.Weights.Count == 0)
+        {
+            return JsonSerializer.Serialize(config, Indented);
+        }
+
+        var document = JsonSerializer.SerializeToNode(config, Indented)!;
+        var models = document["models"]!.AsObject();
+        foreach (var (name, weight) in config.Weights.Where(w => config.Models.ContainsKey(w.Key)))
+        {
+            models[name] = new JsonObject { ["id"] = config.Models[name], ["weight"] = weight };
+        }
+
+        return document.ToJsonString(Indented);
+    }
 
     /// <summary>One line, no trailing newline.</summary>
     public static string SerializeEvent(TaskEvent e) => JsonSerializer.Serialize(e, Line);
