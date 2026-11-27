@@ -1,0 +1,343 @@
+# A queue for the machine's memory and processors
+
+## Why
+
+Salon runs several tasks at once, and each runs `dotnet build` and `dotnet test` in a
+worktree of its own. A build or a test run takes a large share of a small machine's memory
+and processors, and nothing keeps two of them apart. The user: tool usage creates significant
+memory or CPU load on a limited machine, so agents fight over RAM to build or test. The user's
+wish is that each tool call claims workload budget before it runs, releases it when it ends, and
+queues for availability when the machine has not got it.
+
+## Decided
+
+- The user: each tool call should claim and then release workload budget, and queue for the
+  availability of those resources. That is the whole of what is decided.
+
+The shape below is the author's proposal, open to the user. The points the user may want to
+settle are under Open.
+
+## What the code shows
+
+Each item was read from the code. Where the task's description was not borne out, the item says so.
+
+- **Every task is its own process, and the host runs several.** `TaskLock` holds
+  `task.lock` in the task's folder, one driver per task (`src/Salon.Engine/TaskLock.cs`), and
+  `TaskLauncher` starts the driver process (`src/Salon.Cli/TaskLauncher.cs:170-188`). A queue
+  that only lived in one process would see one task. It has to work across processes, and
+  across the host being stopped and started.
+- **Checks run through `Driver.RunChecks`.** `src/Salon.Engine/Driver.cs:731-737` loops over
+  the step's checks and calls `Processes.RunShell(config.Checks[name], worktree)`. `Processes`
+  is in `src/Salon.Engine/Git.cs:10`, not a file of its own. Two things about it are not what the
+  description implied: it is **synchronous** (`Process.Start`, `ReadToEnd`, `WaitForExit`,
+  `Git.cs:81-90`), and it has **no timeout and nothing to stop it**. Only an agent's call has
+  a time limit. So a wait before a check cannot simply be added to `RunChecks` as it is: the
+  method is not async and has no token.
+- **An agent's `build` or `test` runs through `ToolProcess.RunShellAsync`**
+  (`src/Salon.Engine/StepTools.cs:147`, `src/Salon.Engine/ToolProcess.cs:24`). Its clock starts
+  at `Stopwatch.StartNew()` inside that method and `deadline.CancelAfter(timeout)` is set there,
+  so a claim taken *before* the call to it is outside the tool's own timeout. The timeout is
+  `SalonConfig.ToolTimeoutMinutes` (`src/Salon.Core/SalonConfig.cs:55`, default 10), turned into a
+  `TimeSpan` at `Driver.cs:772`.
+- **A call is serial within a task.** `StepTools` takes a semaphore (`_turn`) for each call, and
+  `DisposeAsync` waits for it. A wait for resources inside a call therefore has to end when the
+  call is stopped (`stop.Token`), or the step cannot close. Between tasks, calls are
+  not serial; that is what the queue is for.
+- **The step's own timeout and the provider's tool timeout still run while a call waits.**
+  `StepRequest.Timeout` is `StepTimeoutMinutes` (default 30) for the whole provider step
+  (`Driver.cs:808`), and the Claude Code adapter sets `MCP_TOOL_TIMEOUT` to the tool timeout plus
+  one minute (`src/Salon.Providers.ClaudeCode/ClaudeCodeProvider.cs:75-76`,
+  `ClaudeCommand.ToolTimeoutMargin`). The description said the wait should not count against
+  the tool's or the step's timeout. For the tool's own timeout it need not (see above). For the
+  other two it would, as the code is: a call queued for longer than about 11 minutes is given
+  up on by Claude Code, whatever salon does, and a step that waits long loses that time from its
+  30 minutes. This is a point the plan has to settle (Open, and step C3).
+- **Cross-process locks are files held with `FileShare.None`**, of two kinds. One is held
+  for as long as the process lives and lets go when it ends: `TaskLock`, `ServerLock`
+  (`src/Salon.Cli/ServerLock.cs:36`), `Installer` (`install.lock`). The other is held for a moment
+  around a read and a rewrite of a small file, with a retry for ten seconds: `Catalogue.cs:204`,
+  `ArchivedTasks.cs:109`, `RepositoryList.cs:203`, `SpendingLimit.cs:112` (`allowed.json.lock`),
+  `ConversationHost.cs:228`. The description named three; there are eight. The queue's file is
+  of the second kind.
+- **A process can be told apart from a recycled id.** `TaskLock.Driver` reads a written
+  process id and start time, and treats the owner as gone when the process has exited or its start
+  time differs by a second or more (`TaskLock.cs:72-97`). A claim can use the same rule. That
+  code is private to `TaskLock`, so the rule would be moved to somewhere both can use.
+- **The machine's data folder is `SalonHome.Root`** (`src/Salon.Cli/SalonHome.cs:19`):
+  `SALON_HOME`, else `salon` under the local application data folder. `archived.json`,
+  `allowed.json` and the repository list are in it. `Salon.Engine` is not given it directly. The
+  CLI passes it in, as in `NewDriver`, which sets `Limit = SpendingLimit.Of(..., SalonHome.Root)`
+  (`src/Salon.Cli/Program.cs:319-322`). `Driver` itself defaults to a limit that knows no data folder
+  (`Driver.cs:94`). A budget would be handed in the same way, and one made without it must
+  not queue.
+- **`salon.json` already gives a check as a string or as `{ run, reads }`.**
+  `SalonJson.cs:172-195` reads the object form and refuses any key but `run` and `reads`;
+  `SalonConfig.Checks` holds the command lines and `CheckReaders` the readers; `SalonJson.cs:217-222`
+  writes the object form back. The agents' tools are `tools.build` and `tools.test`
+  (`ToolCommands.cs`, `ToolsConfig`), each with a command or, when left out, the check of the same
+  name (`ToolCommands.Command`, line 148). A cost for a tool and for a check of the same name
+  would be one cost; see Proposed shape.
+- **Nothing limits parallel work.** There is no cap on tasks running and nothing in
+  `Driver.cs` that runs steps in parallel within a task (no `Task.Run`, `WhenAll` or `Parallel`).
+  `ideation_and_suggestions_plan.md` open point 6 asks how many tasks may run at once, and leans to
+  a limit per repository in `salon.json`.
+- **A call's record has no waiting state.** `ToolCallStarted` is appended before the command
+  runs (`StepTools.cs:143`) and `ToolCallView.State` is `running`, `refused`, `interrupted` or the
+  end of the call (`src/Salon.Core/TaskView.cs:13-31`). A call that waits would read as running.
+- **Children end with the process.** `ChildProcesses.EndWithThisProcess` is called when a driver
+  is made (`Program.cs:313`), so a driver that is killed takes its commands with it, and its claims
+  are then of a process that is gone.
+
+## Proposed shape
+
+**A claim.** Before a heavy command starts, its caller claims named resources: memory in
+megabytes and a count of processors. The command runs when the claim fits. The claim is released
+when the process ends, whether it exited, timed out or was stopped, and also if starting it threw.
+A claim is a value held in a `using`, so release is one place.
+
+**The numbers.**
+
+- `salon.json` gives a cost to a check and to an agent's tool. A check already may be
+  `{ "run", "reads" }`; it gains `claims`:
+
+  ```json
+  "checks": {
+    "build": { "run": "dotnet build", "claims": { "memoryMb": 2048, "cpus": 2 } },
+    "test":  { "run": "dotnet test",  "reads": "dotnet-test", "claims": { "memoryMb": 4096, "cpus": 4 } }
+  }
+  ```
+
+  An agent's `build` or `test` call uses the claims of the check of the same name (the tool
+  already falls back to that check's command), unless `tools.<name>.claims` is given. A check or tool
+  with none claims nothing and runs at once, as now.
+- **The machine's budget is kept in the machine's data folder**, in one file beside
+  `archived.json` and the repository list. It defaults to a share of the memory and processors the
+  machine reports (the author proposes three quarters of each) and a person may set it. One budget
+  for the whole machine, not one per repository.
+
+**The queue.** Strict first in, first out to begin. State is one small file in the data folder
+under a short lock of the second kind above. It holds the claims now held (owner, task, step,
+process id, process start time, size, when) and the waiters in order, each with the same. A waiter
+asks again at a short interval, and takes its claim when it is first in line and it fits.
+
+**Crash safety.**
+
+- A claim names its owner's process id and start time. Any reader drops the claims and waiters
+  of a process that is gone, by the rule `TaskLock.Driver` uses.
+- A claim larger than the whole budget is **refused with a clear message**, never queued: the
+  call returns "this command claims 6144 MB and the machine's budget is 4096 MB; change `claims`
+  or the budget". The author prefers refusing to clamping, because a clamped claim hides that the
+  numbers disagree; it is Open.
+- A waiter that is cancelled leaves the line at once; one whose process dies is dropped by
+  the next reader.
+
+**Waiting is visible, and is not a failure.**
+
+- The wait is recorded in the task's log as events (a call queued; a claim granted), so the task's view can
+  say "waiting for resources, 2nd in line" and show how long. `ToolCallView` gains a `queued` state, and
+  a check step shows the same.
+- The wait does not count against the tool's timeout, which begins when the command does (this
+  holds already, as above). It must not count against the step's timeout either, and that needs a
+  change in how the step's timeout is kept; see Open (f).
+
+**Declared costs only at first.** Nothing is measured. Calibrating the numbers from the peaks
+that commands are seen to reach is a stretch item.
+
+## Alternatives considered
+
+- **A fixed limit on tasks running at once** (`ideation_and_suggestions_plan.md` open point 6).
+  It is simple and it helps. It is not enough: a task spends most of its time in model turns
+  that cost the machine almost nothing, so a limit low enough to keep two builds apart idles the
+  rest; and one high enough to keep the machine busy still lets three tasks build together. It
+  counts tasks, not load. It stays worth doing on its own account (it also bounds model spend), and
+  this plan does not stand in its way.
+- **Limiting parallelism inside the tool**, such as `dotnet test`, MSBuild's `-maxcpucount` or
+  `--maxcpucount`, or the test runner's own parallelism settings. It bounds one process's
+  processors and says nothing of memory used by several; two tasks each at `-maxcpucount:2` are
+  still two builds together. It is also per toolchain and set in each project's command, where
+  this plan wants one answer in salon. It can be used beside the queue: a claim of `cpus: 2` is
+  honest only if the command is told to use two.
+- **Letting the operating system's pressure decide** (paging, the OOM killer, the scheduler). It
+  is what happens now, and it is the problem: the damage is a swap storm that slows everything,
+  or a process killed at random. (SAL-TK-4's check failed on a crashed UI test process,
+  `command_reports_plan.md`; nothing in the code or that plan says memory was the cause, so it is not
+  offered as evidence.) It also gives no order and nothing to show.
+- **A grant service in the host**: kept as Open (b), not rejected.
+- **Measuring the machine's free memory before starting a command.** It is racy: two commands
+  that both see enough start together, and a build's use grows after it starts. Declared claims
+  count what is promised, not what is free at one moment.
+
+## What this does not do
+
+- It does not claim for model turns or for the provider's own process (Open (c)).
+- It does not measure what a command used, nor stop one that uses more than it claimed.
+- It does not limit the number of tasks running, which is
+  `ideation_and_suggestions_plan.md` open point 6.
+- It does not queue commands salon runs itself that are not checks or an agent's `build` or
+  `test`: git, the installer, the server.
+- It does not change what a command is or how it is run, only when it starts.
+- It does not touch `docs/salon/design.md`; what that file will need is below.
+
+## What design.md will need
+
+When this is built, `design.md` needs: a decision recording the claims, the one machine budget and
+where it is kept; a line in the section on tools and checks that a check or tool may declare
+claims and that a command may wait before it begins; a line in the section on the page for the
+waiting state; and the points under Open that were settled, moved from open to decided. Editing it is
+not part of this plan's drafting, and is step E1.
+
+## Open
+
+Each has the author's leaning, then the alternatives.
+
+- **(a) Which resources count first.** The author leans to memory and processors only. The
+  alternative is also named exclusive resources: a port, a single test host, the git index. A
+  named resource needs an owner for each name and a way to say that a command holds it, and the
+  code shows no collision of this kind yet. A claim is written as a map, so a name could be added
+  without changing the file.
+- **(b) Who owns the budget.** The author leans to a lock file any driver can use, because it is
+  the same device as the existing files, needs no server, and survives a host restart (a driver
+  that runs while the host is stopped can still queue). The alternative is a grant service in the
+  host: better ordering and a live view, but drivers would need the host to be up, or a fallback,
+  and a task started with `salon task` with no server (`CLAUDE.md`) would not queue.
+- **(c) Whether turns count.** The author leans to leave model turns out: they cost the machine
+  little and their cost is the spending limit's concern. The alternative is a small claim for each
+  provider process. Adding it later is a new claim by a new caller.
+- **(d) Strict first in, first out, or bounded jumping.** The author leans to strict. A small
+  claim jumping past a large one can starve it. The alternative is a small claim may pass a large
+  waiter that has been waiting less than a set time. Strict can leave memory idle while a large claim waits for
+  the machine to drain; that is the price.
+- **(e) Whether the agent is told its call is queued.** The author leans to tell it, by what
+  the call returns, since the call may take longer than the agent expects. Today a call is one
+  request that answers when the command ends, and the agent cannot be told earlier. The
+  alternative is to say nothing, which risks the agent's own retry on a call that seems to hang.
+  The real limit is `MCP_TOOL_TIMEOUT` (`ClaudeCodeProvider.cs:75-76`): Claude Code gives up on a
+  call after the tool timeout plus a minute, queued or not. So either a queued call that would
+  pass that is answered at that point with "still queued, call again" (and keeps its place), or
+  the margin is made to include a longest wait.
+- **(f) The step's timeout.** `StepRequest.Timeout` is a wall clock over the whole provider step,
+  and the provider stops the step at it. Not counting a wait needs the timeout to be extended by
+  the time waited, which needs a way for the step to tell the provider, or for salon to hold the
+  clock itself. The author leans to a longest wait (so no wait is unbounded) added to the step's
+  timeout, as the cheapest honest course; the alternative is a pausable timeout in
+  `Salon.Providers.Abstractions`, which changes the provider interface.
+- **(g) Checks have no timeout and no stop.** `Processes.RunShell` cannot be cancelled, so a check
+  that waits for a claim cannot be given up when the task is abandoned, except by ending the
+  process, which `abandon` already does. The author leans to make the check run through the async
+  path that tools use (`ToolProcess`), which also gives it a timeout. That changes what a hung
+  check does today (it hangs forever), and is a decision of its own. The alternative is to wait
+  synchronously in `RunChecks` and to leave checks as they are.
+- **(h) What a claim is of the commands that start others.** `dotnet test` starts a host per project,
+  and `cmd.exe` is the process salon sees. The claim is of the whole command, held until the
+  shell exits, which `Kill(entireProcessTree: true)` in `ToolProcess` already treats as the unit.
+  The author leans to this. The alternative, per child, is not something salon can see.
+- **(i) The unit of the numbers.** Memory in whole megabytes and processors as
+  whole counts. A fractional processor claim would let more small commands run; the author
+  leans to whole numbers for being easy to read in `salon.json`.
+- **(j) A claim on a machine with no way to read its size.** `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`
+  and `Environment.ProcessorCount` give figures, but a container may report the host's. The author
+  leans to take them as they come, and to let the budget file override them.
+
+## Status
+
+Drafted. Nothing built.
+
+## Order of work
+
+Steps A to C change `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/StepTools.cs` and
+`src/Salon.Core/SalonConfig.cs`, which SAL-TK-9 and SAL-TK-10 are changing now. Building
+should begin after both are merged. Step A adds new files only and could begin earlier, but
+nothing in A uses the other three.
+
+## Steps
+
+### A. The budget and its claims
+
+- [ ] **A1** A `ResourceBudget` in `Salon.Core`, with no I/O: a size (memory in MB, processors),
+      a claim as a map of name to amount, and a pure function from the budget, the claims held and the
+      waiters in order to who may start now (first in line, and fits). Unit tests: it fits, it does
+      not, strict order keeps a small claim behind a large one, a claim larger than the whole budget
+      is refused with a message naming both numbers.
+- [ ] **A2** `ResourceQueue` in `Salon.Engine`, kept in a file in the data folder beside
+      `archived.json`, written under a short `FileShare.None` lock with the retry the other small
+      files use and replaced by write and move. It holds claims (owner, task, step, process id,
+      process start time, size, time) and waiters in order. `Claim` waits, returns a disposable, and
+      `Dispose` releases and is safe to call twice. A file that cannot be understood raises a
+      message that names it, as `ArchivedTasks` does.
+- [ ] **A3** The rule that tells a live process from a gone one or a reused id is moved out of
+      `TaskLock` to somewhere both use it, with `TaskLock`'s own tests unchanged and passing.
+- [ ] **A4** Crash cleanup, tested with real processes: a child process claims and is killed
+      and the next claim in line is granted; a child waits and is killed and is dropped from the
+      line; a claim naming a process id that is now another process (a different start time) is dropped.
+- [ ] **A5** Real processes in contention: two child processes each claim more than half of the
+      budget and each holds for a time; the intervals in which they hold never overlap, and the
+      first to ask holds first. A waiter cancelled by its token leaves the line.
+- [ ] **A6** The budget's size is read from the budget file in the data folder, else is three quarters
+      of the memory and processors the machine reports. A test gives a file that overrides each, and
+      one that is malformed and is refused with a message.
+
+### B. Costs in `salon.json`
+
+- [ ] **B1** A check takes `claims` in its object form; `SalonJson` refuses a name that is not
+      known, a negative or non-integer amount, and any other key still. `SalonConfig` holds them by
+      check. A check given as a plain string means what it does today (nothing claimed).
+- [ ] **B2** `tools.build` and `tools.test` take `claims`; a tool without its own uses its check's;
+      `ToolCommands` gives what a call would claim. A test covers each fall-back.
+- [ ] **B3** The config is written back in the form it was given, with `claims` kept (as
+      `SalonJson` does for `reads`), tested by a round trip.
+- [ ] **B4** `Preflight` or `validate` reports a claim larger than the machine's budget as a warning
+      that names the check, so that it is seen before a task is started.
+
+### C. Using the queue
+
+- [ ] **C1** `StepTools.CallAsync` claims before `ToolProcess.RunShellAsync` and releases in a
+      `finally`, so the claim ends when the process ends, whether it exited, timed out or
+      was stopped. The wait takes `stop.Token`, so `DisposeAsync` is not held by a queued call.
+      Tested with a fake queue: released on exit, timeout, stop and a throw.
+- [ ] **C2** The tool's timeout begins when the command does: a test with a queue that grants
+      after a delay longer than the timeout shows the call is not timed out in the wait.
+- [ ] **C3** The step's timeout does not run out in a wait, as decided in Open (f), tested with the
+      fake provider; and a queued call that would pass `MCP_TOOL_TIMEOUT` is answered as decided in
+      Open (e) and keeps its place.
+- [ ] **C4** `Driver.RunChecks` claims for each check before it runs, as decided in Open (g), and
+      releases when it ends; a check with no claim runs at once. A test shows a second driver's
+      check waits for the first's.
+- [ ] **C5** A claim larger than the whole budget fails the call or the check with the message
+      from A1 and not a wait, in a test of each.
+- [ ] **C6** A driver made without a data folder (`Driver`'s default) does not queue, and the
+      existing driver tests pass unchanged. `Program.NewDriver` hands the queue in beside `Limit`.
+- [ ] **C7** Two real driver processes on a throwaway repository, each running a check that claims
+      the whole budget, run one after the other, not together.
+
+### D. The view and the page
+
+- [ ] **D1** The log records that a call or a check queued and when its claim was granted;
+      old logs fold unchanged. `TaskView` folds them into a `queued` state on `ToolCallView` and on a
+      check, with its place and how long it has waited.
+- [ ] **D2** The task's page shows "waiting for resources" with the place in line and what is
+      held by whom (task and size), and shows it as waiting, not as failed or running. A step's
+      status in `WorldView` is not failed because of a wait.
+- [ ] **D3** A mock scene (`serve --mock <scene>`) has a task that waits behind two others.
+- [ ] **D4** The host reads the queue file for a view of the machine: what is held, by which
+      task, what waits. It is read-only and tolerates a missing file.
+- [ ] **D5** (human) With two real tasks building at once on a small machine, the page shows one
+      holding and one waiting, and the second starts when the first's build ends.
+
+### E. Documents
+
+- [ ] **E1** `design.md` records the decision and the settled open points, as under "What
+      design.md will need".
+- [ ] **E2** `CLAUDE.md` describes where the budget is kept, how a check or a tool declares
+      claims, and that a command may wait; and `salon.json` of this repository gives `claims` to
+      its `build` and `test`.
+- [ ] **E3** This plan's open points are each answered, or moved to Stretch, before the plan is
+      moved to `plans/done/`.
+
+### Stretch
+
+- [ ] **S1** Calibration: the peak memory and the time of each command are recorded, and
+      `validate` or the page suggests a cost from them.
+- [ ] **S2** Named exclusive resources (Open (a)).
+- [ ] **S3** Bounded jumping of small claims (Open (d)).
+- [ ] **S4** A limit on tasks running at once (`ideation_and_suggestions_plan.md` open point 6),
+      beside the queue.
