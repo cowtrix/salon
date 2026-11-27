@@ -18,7 +18,14 @@ run beside what.
 
 ## Decided
 
-- 2026-11-27, the human: both belong in the planning. Nothing else is decided.
+- 2026-11-27, the human: both belong in the planning.
+- 2026-11-27, the human, on addresses: "We can consider, in the process of plan
+  construction, a plan having a shortcode type `PL`, and a step within that plan depicted by
+  a suffix `a-z`, so `SAL-PL-1a` refers to the first step in the first plan, and then being
+  able to reliably define dependencies between steps in order to organize the execution
+  order." So a plan has an address of kind `PL`, each step has one beneath it, and a step
+  names the steps it depends on by address. How the step's part is written, and the rest of
+  H below, are the author's proposal.
 
 ## What the code shows
 
@@ -53,6 +60,18 @@ Suggestions:
 - Since `plans/where_work_is_plan.md`, an approved task is merged into the checked-out
   branch. A task that should follow another now has a moment to start at: the merge.
 
+Addresses:
+
+- An address is `PREFIX-KK-number` (`Addresses.Parse`); the allocator mints any kind of two
+  capital letters and knows nothing of what a kind is. Only `TK` is minted today.
+- A part of a thing is addressed beneath it after a slash: `SAL-TK-7/implement`
+  (SAL-CN-1). `SAL-PL-1a` is not read as an address today.
+- Plans are files named by a slug, `<feature>_plan.md`. Their steps are named by a letter
+  and a number within sections (`A1`, `B4`), chosen by the author, unique only within the
+  plan. Twenty plans exist, some with over thirty steps.
+- `docs/salon/catalogue.json` is written only by salon's allocator, in the main checkout.
+  A planning task's agent, in a worktree, cannot mint.
+
 ## Proposed shape (the author's, open to the human)
 
 **A. A planning task.** A workflow `plan`: a planner (strong, read-only on code, writes
@@ -72,36 +91,57 @@ by later tasks.
    under the question with the date and the person's words before the planner runs again.
    This is the stage-0 question protocol made a feature.
 
-**C. A task knows its plan.** A task may be dispatched for named steps of a named plan
-(`plan: where_work_is_plan.md, steps: B4`). The task's page links the plan; the plan's
-steps show on the page with the task that is doing each. Ticking stays with verification:
-a step is ticked by the task's own commit only when its review passed.
+**C. A task knows its steps.** A task is dispatched for named steps (`SAL-PL-1a`,
+`SAL-PL-1b`), recorded in its log. The task's page links the plan; the plan's steps show on
+the page with the task that is doing each. Ticking stays with verification: a step is
+ticked by the task's own commit only when its review passed.
 
-**D. Plans the Desk can ask about.** A tool `list_plans`: each plan in
-`docs/salon/plans/`, its status line, and its unticked steps, marked where the text says
-they are the human's or spend tokens, and with the task already dispatched for a step
-where there is one (from C). It reads the checkboxes as they are written; no new format is
-asked of a plan beyond a step id in bold at the start of the line, which every plan here
-has.
+**D. Plans the Desk can ask about.** A tool `list_plans`: each plan, its status line, and
+its unticked steps by address, each with what it depends on, whether it is the human's or
+spends tokens, the task already dispatched for it (from C), and whether it is **ready**:
+unticked, every step it depends on ticked, no task on it. Readiness is worked out by code
+from H, not by the Desk's reading.
+
+**H. Plans and steps have addresses.**
+
+- A plan is `SAL-PL-<n>`, minted when the planning task starts, as a task's own address is,
+  so the planner is told its plan's address and never mints. The file is
+  `docs/salon/plans/SAL-PL-1-<slug>.md`: found by address, still readable in a listing.
+- A step is the plan's address and a letter: `SAL-PL-1a`. Letters are given in the order
+  steps are first written and never reused or moved: a step added later takes the next
+  letter wherever it sits on the page, and a step removed leaves its letter unused. After
+  `z` comes `aa`.
+- A step is one line the code can read:
+  `- [ ] **a** (after b, SAL-PL-2c; human) text`. Within its own plan a dependency is the
+  letter alone. `human` marks a step only the person can do; `spends` one that spends
+  tokens on a real provider.
+- Salon checks a plan as it checks a workflow, before the planning task's gate: every
+  dependency names a step that exists, none is circular, no letter is used twice. A plan
+  that fails is sent back to the planner with what failed.
+- A step with no dependency written is free to start. The planner's role says to write a
+  dependency only where one step needs another's code or decision, since each one written
+  takes away parallelism.
 
 **E. A suggested batch.** The Desk answers "what next" with a set of proposals in one
-preview: each a task as today, plus what it must follow. The person approves the whole,
-some, or none. The Desk is told to say for each pair why they may run together or may not,
-by the files each would change.
+preview: each a task as today, naming the steps it is for. Steps that are best done by one
+agent in one sitting may share a task. The person approves the whole, some, or none. Order
+comes from the steps' dependencies; the Desk adds what the dependencies cannot say, which
+is whether two ready tasks would change the same files.
 
-**F. Salon honours the order.** A task proposed `after:<task>` is approved and waits, and
-starts from the branch as it stands once that task is merged; it does not start if that
-task is rejected or declined, and the Desk is told. Tasks with nothing to follow start at
-once, each in its worktree, as now.
+**F. Salon honours the order.** A task whose steps depend on steps not yet ticked is
+approved and waits, and starts from the branch as it stands once the tasks doing those
+steps are merged; it does not start if one of them is rejected or declined, and the Desk
+is told. Tasks whose steps are ready start at once, each in its worktree, as now.
 
 **G. Knowing what overlaps.** For a finished or running task, the files it changed are
 known. For a proposed one, only a guess: the Desk names the folders it expects the task to
 touch, and the proposal shows it. Narrower write scopes for a task (`scopes_plan.md`) would
 make the guess a rule; this plan does not wait for that.
 
-The order to build in, as proposed: A and the standing-text rule (ideation works end to
-end); D (suggestions work by conversation, the person starting each task by hand); then F,
-E, C, B2, G.
+The order to build in, as proposed: H's reading and checking of a plan, then A and the
+standing-text rule (ideation works end to end and writes plans salon can read); D
+(suggestions work by conversation, the person starting each task by hand); then C, F, E,
+B2, G.
 
 ## Open
 
@@ -125,10 +165,23 @@ E, C, B2, G.
    friction sections of task summaries are also "pending work". The author leans to plans
    and tasks that wait at first.
 
+8. **How is a step's part written: `SAL-PL-1a`, or `SAL-PL-1/a`?** A part beneath a thing
+   is written after a slash everywhere else (`SAL-TK-7/implement`). The human's form is
+   shorter and reads well aloud; the slash keeps one rule for parts. The author leans to
+   the human's form for steps, recorded in SAL-CN-1 as the one exception, because a step is
+   said and typed far more often than any other part.
+9. **Do the twenty plans that exist get addresses?** The author leans to no for finished
+   ones, and to giving an address to an unfinished plan when it is next worked on, its
+   steps keeping their old names beside the letters until it is done.
+10. **May a step depend on something that is not a step?** A decision of the person's, a
+    task, an open point. The author leans to open points being steps marked `human`, so
+    that there is one kind of dependency.
+
 ## Known limits
 
-- A plan's steps are read from prose. A step whose dependence on another is said only in a
-  sentence is seen by the Desk's reading, not by salon.
+- A dependency the planner did not write is not known to salon. The plan's review is asked
+  to look for them, and can miss one.
+- A ticked step says its code was verified when it was ticked, not that it still holds.
 - Two tasks in separate worktrees that do not share a file can still fail to merge cleanly
   in meaning: each passes its checks alone, and the second merge is not checked again
   against the first. A check after the merge is not in this plan.
