@@ -50,7 +50,9 @@ In the stylesheet, not yet seen on the page by anyone:
 
 ## Icons
 
-Proposed, the pack not yet chosen. One pack, kept in the repository. An icon stands for an
+One pack, Lucide, kept whole in the repository as `wwwroot/icons/lucide.svg` and drawn with
+`<Icon Name="x" />`; names are Lucide's (lucide.dev/icons). An icon takes the size and
+colour of the text it sits in. An icon stands for an
 act or a kind where people know it (close, send, back, add, expand, archive); it always has
 a hint and a spoken name, and never stands alone for an act that ends something.
 

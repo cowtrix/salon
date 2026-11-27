@@ -138,6 +138,11 @@ F; B; E.
    are the set VS Code uses (the icons are under CC BY 4.0, which asks for credit); Lucide
    (ISC) and Tabler (MIT) are larger and ask for none. The author leans to Lucide: about
    1,500 icons at one stroke weight, each a small SVG that can be copied in one at a time.
+   - 2026-11-28, the human: "Lucide sounds like a good choice - perhaps we can import it
+     while we wait." Imported whole as one sheet, `lucide-static` 1.82.0 from the npm
+     registry with its checksum matched: `src/Salon.UI/wwwroot/icons/lucide.svg` (2,437
+     icons, 620 KB, fetched once by the browser) and `lucide.LICENSE` beside it. An `Icon`
+     component draws one by name from the sheet. Not yet built or used.
 
 ## Steps
 
