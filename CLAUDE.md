@@ -117,8 +117,8 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 ```
 
 - **Install with `salon install`, not `dotnet run`.** The installed build takes the commit from git
-  and builds it in a folder of its own under the data folder, so nothing in the working tree is
-  read, built or held. `dotnet run` builds the working tree first, and is only for the first install.
+  and builds it in a folder of its own under the data folder, so nothing is built in the working
+  tree and none of its build output is held. `dotnet run` builds the working tree first, and is only for the first install.
 - It runs in any folder. Salon's repository is the one `--from` names, else the current folder's,
   else the one the last install was made from, which `salon/source` in the data folder records.
 

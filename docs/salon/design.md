@@ -214,6 +214,19 @@ no actual way to retry, iterate or intervene that I can see".
 - A log written before this, where a task was finished the moment it escalated, reads as
   it did, and such a task no longer shows as waiting.
 
+Changed 2026-11-27, in `plans/cannot_do_plan.md`: **a step can fail without an error, an
+agent can refuse, and a running task can be stopped.** A task was given a workflow that
+could not write where its work lay; its agent said so, and its step passed.
+
+- An author step with a write scope that ends well and changes nothing has failed.
+- An author's agent is given a tool, `cannot_do`, for work that cannot be done as asked.
+  The step finishes failed and *blocked* (`StepFinished.Blocked`), nothing it wrote is
+  kept, and a blocked step escalates at once: no loop runs it again.
+- `abandon` also ends a task that is running. The process driving it is ended with what it
+  started, and the log records an escalation ("Stopped while it ran") and the giving up.
+- The Desk is told where each workflow writes and what a blocked task means. It learns of
+  an escalation at its next turn, as before.
+
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't

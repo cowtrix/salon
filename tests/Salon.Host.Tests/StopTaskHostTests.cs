@@ -1,5 +1,10 @@
 using Salon.Core;
+using System.Diagnostics;
+using System.Text.Json;
 using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
@@ -93,5 +98,60 @@ public class StopTaskHostTests
         Assert.Equal(4, exitCode);
         Assert.Contains("At a gate, reject it.", output);
         Assert.Equal(before, held.Repo.Events(HeldTask.Id).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Abandoning_a_task_that_waits_leaves_the_process_holding_it_alive(bool escalated)
+    {
+        using var repo = new TestRepo();
+        var script = Path.Combine(repo.Root, ".git", "fake-script.json");
+        File.WriteAllText(script, Script(escalated ? Failing : Passing).ToJson());
+        var driver = repo.Driver(new FakeProvider(Script(escalated ? Failing : Passing)));
+        await driver.StartAsync(
+            Templates.Load(escalated ? "reviewed" : "direct"),
+            new TaskOptions { TaskId = "r", ProviderName = "fake", ProviderOptions = new Dictionary<string, string> { ["script"] = script } });
+        var folder = Path.Combine(repo.TasksDirectory, "r");
+        var waiting = TaskState.Fold(repo.Events("r")).Outcome;
+        Assert.Equal(escalated ? TaskOutcome.Escalated : TaskOutcome.AwaitingGate, waiting);
+        var before = repo.Events("r").Count;
+
+        var info = new ProcessStartInfo("powershell")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            ArgumentList =
+            {
+                "-NoProfile",
+                "-Command",
+                $"$f = [IO.File]::Open('{Path.Combine(folder, TaskLock.LockFile)}', 'OpenOrCreate', 'ReadWrite', 'None'); 'ready'; Start-Sleep -Seconds 600",
+            },
+        };
+        using var holder = Process.Start(info)!;
+        try
+        {
+            Assert.Equal("ready", holder.StandardOutput.ReadLine());
+            File.WriteAllText(
+                Path.Combine(folder, TaskLock.OwnerFile),
+                JsonSerializer.Serialize(new { processId = holder.Id, startedAt = new DateTimeOffset(holder.StartTime.ToUniversalTime()) }));
+            Assert.Equal(holder.Id, TaskLock.Driver(folder)?.ProcessId);
+
+            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], [HeldTask.Cli, "abandon", "r"]);
+
+            Assert.Equal(4, exitCode);
+            Assert.Contains($"process {holder.Id}", output);
+            Assert.True(HeldTask.IsRunning(holder.Id), "the process holding the task was ended");
+            Assert.Equal(before, repo.Events("r").Count);
+        }
+        finally
+        {
+            if (!holder.HasExited)
+            {
+                holder.Kill(entireProcessTree: true);
+            }
+
+            holder.WaitForExit();
+        }
     }
 }

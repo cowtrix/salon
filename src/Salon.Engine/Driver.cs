@@ -312,6 +312,11 @@ public sealed class Driver
                 case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
                     return given;
                 case { Outcome: TaskOutcome.Running, Finished: false }:
+                    if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
+                    {
+                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, Result = $"Stopped while it ran, by {given.By}." });
+                    }
+
                     task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"Stopped while it ran, by {given.By}." });
                     return given;
                 default:
@@ -321,11 +326,19 @@ public sealed class Driver
         });
     }
 
-    /// <summary>Ends the process driving a task, if another one is, and everything that process started.</summary>
+    /// <summary>
+    /// Ends the process driving a task that is running, if another one is, and everything that process started.
+    /// A task that waits is left alone: what holds it then is someone's move on it.
+    /// </summary>
     private void StopDriver(string taskId)
     {
         var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
-        if (!Validator.IsValidTaskId(taskId) || TaskLock.Driver(directory) is not { } owner || owner.ProcessId == Environment.ProcessId)
+        var log = Path.Combine(directory, "events.jsonl");
+        if (!Validator.IsValidTaskId(taskId)
+            || !File.Exists(log)
+            || TaskState.Fold(new EventStore(log).ReadAll()) is not { Outcome: TaskOutcome.Running, Finished: false }
+            || TaskLock.Driver(directory) is not { } owner
+            || owner.ProcessId == Environment.ProcessId)
         {
             return;
         }

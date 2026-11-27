@@ -83,14 +83,17 @@ internal static class Installer
     {
         var repository = Source(directory, from);
         output.WriteLine($"from {repository}");
-        var (resolved, hash, _) = Run("git", repository, "rev-parse", "--verify", "--quiet", commit + "^{commit}");
+
+        // HEAD is the folder's own, which in a working tree added to the repository is not the repository's.
+        var here = from is null && Repository(directory) is not null ? directory : repository;
+        var (resolved, hash, _) = Run("git", here, "rev-parse", "--verify", "--quiet", commit + "^{commit}");
         if (resolved != 0)
         {
             throw new InvalidOperationException($"'{commit}' does not name a commit in {repository}.");
         }
 
         var version = hash.Trim()[..12];
-        if (commit == "HEAD" && Run("git", repository, "status", "--porcelain").Output.Trim().Length > 0)
+        if (commit == "HEAD" && Run("git", here, "status", "--porcelain").Output.Trim().Length > 0)
         {
             output.WriteLine("note: uncommitted changes are not installed; the build is made from the commit.");
         }

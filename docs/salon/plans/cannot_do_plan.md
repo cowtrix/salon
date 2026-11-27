@@ -87,7 +87,8 @@ not in these steps.
 - [ ] D1. `salon abandon` ends a task that is running: the process driving it is ended with
   whatever it started, the step under way is recorded as stopped, and the task is finished
   as abandoned with the reason given.
-- [ ] D2. The page offers it on any task that is not finished.
+- [ ] D2. The page offers it on a task that is running, driven or stalled. At a gate the
+  way out stays rejecting it.
 
 ### B. The Desk
 

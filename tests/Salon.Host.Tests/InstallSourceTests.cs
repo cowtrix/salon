@@ -219,6 +219,60 @@ public sealed class InstallSourceTests : IDisposable
         AssertChose(repo, Install(Path.Combine(worktree, "src")));
     }
 
+    // An install lock held by the test stops the install where a build would begin.
+    private (int ExitCode, string Output) InstallHead(string directory)
+    {
+        Directory.CreateDirectory(Home);
+        using var held = new FileStream(Path.Combine(Home, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var result = Commands.Run("dotnet", directory, [("SALON_HOME", Home)], [Path.Combine(AppContext.BaseDirectory, "salon.dll"), "install"]);
+        Assert.Contains("Another install is at work", result.Output);
+        return result;
+    }
+
+    private const string Note = "note: uncommitted changes are not installed";
+
+    [Fact]
+    public void In_a_worktree_the_uncommitted_changes_noted_are_the_worktrees_own()
+    {
+        var repo = GitRepository("repo", salon: true);
+        var worktree = Path.Combine(_root, "worktree");
+        Git(repo, "worktree", "add", "--quiet", "-b", "side", worktree);
+        File.WriteAllText(Path.Combine(worktree, "src", "Salon.Cli", "file.txt"), "changed");
+
+        var result = InstallHead(worktree);
+
+        Assert.Equal(Path.GetFullPath(repo), Path.GetFullPath(ChosenFrom(result.Output)!), ignoreCase: true);
+        Assert.Contains(Note, result.Output);
+    }
+
+    [Fact]
+    public void In_a_clean_worktree_changes_in_the_main_working_tree_are_not_noted()
+    {
+        var repo = GitRepository("repo", salon: true);
+        var worktree = Path.Combine(_root, "worktree");
+        Git(repo, "worktree", "add", "--quiet", "-b", "side", worktree);
+        File.WriteAllText(Path.Combine(repo, "src", "Salon.Cli", "file.txt"), "changed");
+
+        var result = InstallHead(worktree);
+
+        Assert.DoesNotContain(Note, result.Output);
+    }
+
+    [Fact]
+    public void A_named_source_is_checked_for_changes_in_its_own_working_tree_not_the_folders()
+    {
+        var repo = GitRepository("repo", salon: true);
+        var here = GitRepository("here", salon: true);
+        File.WriteAllText(Path.Combine(here, "src", "Salon.Cli", "file.txt"), "changed");
+
+        Directory.CreateDirectory(Home);
+        using var held = new FileStream(Path.Combine(Home, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var result = Commands.Run("dotnet", here, [("SALON_HOME", Home)], [Path.Combine(AppContext.BaseDirectory, "salon.dll"), "install", "--from", repo]);
+
+        Assert.Contains("Another install is at work", result.Output);
+        Assert.DoesNotContain(Note, result.Output);
+    }
+
     [Fact]
     public void A_failed_install_records_nothing()
     {
@@ -289,6 +343,28 @@ public class InstallSourceInstalledTests(InstalledSalon salon) : IClassFixture<I
         finally
         {
             Directory.Delete(elsewhere, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void An_install_from_a_worktree_installs_the_worktrees_commit_not_the_main_working_trees()
+    {
+        var worktree = Path.Combine(Path.GetTempPath(), "salon-tests", "worktree-" + Guid.NewGuid().ToString("N")[..12]);
+        salon.Git("worktree", "add", "--quiet", "--detach", worktree, salon.Hash);
+        try
+        {
+            salon.Git("commit", "--quiet", "--allow-empty", "-m", "newer");
+
+            var (exitCode, output) = Commands.Run("dotnet", worktree, [("SALON_HOME", salon.Home)], Path.Combine(AppContext.BaseDirectory, "salon.dll"), "install");
+
+            Assert.True(exitCode == 0, output);
+            Assert.Contains($"current {salon.Version}", output);
+            Assert.DoesNotContain("building", output);
+        }
+        finally
+        {
+            salon.Git("reset", "--quiet", "--hard", salon.Hash);
+            salon.Git("worktree", "remove", "--force", worktree);
         }
     }
 }

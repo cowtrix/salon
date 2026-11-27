@@ -81,7 +81,8 @@ public class DeskRoomReadingTests
         Assert.Equal(Path.GetFullPath(desk.Repo.Root), Path.GetFullPath(desk.Room.Settings.WorkingDirectory));
         Assert.Equal("model-a", desk.Room.Settings.Model);
         Assert.Contains("`atlas`", desk.Room.Settings.Standing);
-        Assert.Contains("`direct`, `reviewed`", desk.Room.Settings.Standing);
+        Assert.Contains("`direct` (writes ", desk.Room.Settings.Standing);
+        Assert.Contains("`reviewed` (writes ", desk.Room.Settings.Standing);
         Assert.False(Directory.Exists(desk.Data));
     }
 

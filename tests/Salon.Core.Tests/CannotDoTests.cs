@@ -119,6 +119,8 @@ public class CannotDoTests
         Assert.Contains("## If the work cannot be done", prompt);
         Assert.Contains("call `cannot_do` and stop", prompt);
         Assert.Contains("`reason`", prompt);
+        Assert.Contains("a step that changes nothing has failed.\n", prompt);
+        Assert.DoesNotContain("only run again", prompt);
     }
 
     [Fact]

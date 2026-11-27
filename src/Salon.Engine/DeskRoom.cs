@@ -23,7 +23,26 @@ public sealed class DeskRoom
         Workflows = workflows;
         _archive = new TaskArchive(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, Writes(_archive.Root, workflows)));
+    }
+
+    /// <summary>Where each workflow's agents may write. One that cannot be read is left out.</summary>
+    private static Dictionary<string, IReadOnlyList<string>> Writes(string repositoryRoot, IReadOnlyList<string> workflows)
+    {
+        var writes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var name in workflows)
+        {
+            try
+            {
+                var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
+                writes[name] = [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+            {
+            }
+        }
+
+        return writes;
     }
 
     public string Repository { get; }
