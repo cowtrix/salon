@@ -19,8 +19,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
     private (WorldView Inner, IReadOnlyDictionary<string, ConversationState> Desks, WorldView World)? _mapped;
 
-    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger)
+    private readonly Func<string, Task>? _wake;
+    private readonly HashSet<(string Repository, string TaskId, string Standing, int Attempts)> _woken = [];
+
+    /// <param name="wake">
+    /// Has a repository's Desk take a turn, given its key. Called once for each escalation of a task the Desk
+    /// dispatched, when the Desk is not taking a turn and has not been told of it. Without it nothing but the person gives a turn.
+    /// </param>
+    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, Func<string, Task>? wake = null)
     {
+        _wake = wake;
         _tasks = tasks;
         _inner = new TaskWorldFeed(tasks);
         _dataFolder = dataFolder;
@@ -103,6 +111,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             // Going unanswered is a change the log does not show: it is told once, when it comes about.
             var stale = Stale(state, DateTimeOffset.UtcNow);
             changed |= stale ? _stale.Add(repository.Key) : _stale.Remove(repository.Key);
+            Wake(repository.Key, state);
         }
 
         changed |= before.Count != desks.Count;
@@ -113,6 +122,39 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// Gives the Desk a turn on an escalation of a task it dispatched, once for each. While a turn is open the
+    /// escalation is left, and is given a turn when a later reading finds the Desk free and still untold.
+    /// </summary>
+    private void Wake(string repository, ConversationState state)
+    {
+        if (_wake is null || state.OpenTurn is not null)
+        {
+            return;
+        }
+
+        var due = Core.Desk.EscalationsDue(_tasks.Tasks.Where(t => t.Repository == repository), state)
+            .Select(t => (repository, t.TaskId, Standing: Core.Desk.StandingOf(t)!, Attempts: Core.Desk.Attempts(t)))
+            .Where(key => _woken.Add(key))
+            .ToList();
+        if (due.Count == 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _wake(repository);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "The Desk of {Repository} could not be given a turn on an escalation.", repository);
+            }
+        });
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
