@@ -1,0 +1,123 @@
+# Language style of salon
+
+**Draft, 2026-11-28.** Part 1 is what the page says, part 2 what the documents say. They
+are different styles and the second must not reach the page. Rules marked **(holds)**
+describe the page as it is; the rest are the author's proposals and wait for the person.
+Drawn from an inventory of about 565 strings in `src/Salon.UI` and the labels `Salon.Core`
+gives it.
+
+## 1. The page
+
+### What is shown
+
+1. **State and controls first; explanation when asked.** A view carries no sentence that
+   says what a thing is or how salon works. That goes behind a hint (`data-tip`), a
+   disclosure, or the documentation. (The person, 2026-11-26: a paragraph saying what a
+   Desk is "goes against our philosophy of progressive disclosure".)
+   - Right: a disclosure "About the Desk".
+   - Wrong: "No summary yet. It is written when the task reaches its final gate, or ends
+     before it." Right: "No summary yet."
+2. **A sentence stands unasked only when it says what is wrong, what is empty, or what
+   pressing a button will end.**
+
+### Labels
+
+3. **A field's label is a noun phrase of one to three words**, never a sentence, a
+   question or a clause. (The person: "Run Location", not "Where it would run".)
+   - Wrong: "Is given the result of". Right: "Input from".
+4. **No colon after a label.** (holds)
+5. **Sentence case everywhere**: headings, labels, buttons, tabs, states. Only the first
+   word and names are capital. (holds for headings, labels and buttons)
+6. **Names that keep a capital**: Desk. `salon` is lower case. A kind of thing (task,
+   step, gate, board, repository) is lower case within a sentence.
+7. **Standard interface words** where one exists: Default, None, Cancel, Close, Details,
+   Options. Not "as configured", "the repository's own".
+
+### Buttons
+
+8. **A button is a verb, or a verb and its object**: "Approve", "Add repository". No
+   article ("Reject task", not "Reject the task"), no "it" or "this" ("Keep open", not
+   "Keep it open").
+9. **The same act has the same word wherever it is offered**, and the button's word is the
+   command's word. See Terms.
+10. **A button that asks again before acting ends in "…"**; the one that then acts names
+    the act in full. (holds for "Reject…")
+11. **A symbol alone is a button only with a hint and a spoken name.**
+
+### States
+
+12. **A state is one word or short phrase, the same everywhere, sentence case**: on a
+    badge, in a list, in a hint, when spoken. Today "Waiting on you" is capital in 14
+    places and lower in 5, and badges on widgets are lower case.
+13. **One word for one state.** See Terms.
+
+### Messages
+
+14. **A full sentence ends with a full stop; a fragment does not.** Labels, buttons,
+    states, placeholders, legend entries and command help are fragments. (holds, except
+    hints: 12 with a stop, 26 without)
+15. **A hint is a fragment unless it needs two sentences.**
+16. **Empty states are "No <things> yet."** or "Nothing <done> yet.", and say nothing
+    more. (holds mostly)
+17. **A refusal says what cannot be done and, if there is a way, the way**, in one or two
+    sentences, the same words for the same refusal. Today: "This cannot be answered here."
+    and "That cannot be answered here."
+18. **The reader is "you"**, never "a user" or "the user". Salon does not say "I" or "we".
+19. **A placeholder is an example or a short prompt of at most four words**, and never
+    the only label a field has.
+20. **What the person typed is quoted in straight single quotes.** (holds)
+21. **"…" is the one character**, for work under way and for cut text. (holds)
+
+### Numbers and time
+
+22. **Counts agree in number**: "1 event", "2 events". Today "1 events" can be shown.
+23. **Tokens** have thousands separators: "12,345 tokens". (holds)
+24. **A duration** is "under 1s", "42s", "3m 5s", "2h 10m", with no space before the unit.
+    Today tool calls show "4.2 s".
+25. **A time** is 24-hour local `HH:mm:ss` where seconds matter and `HH:mm` elsewhere; a
+    date is `yyyy-MM-dd`. (holds) The usage page keeps its own zone and does not say
+    which; it should.
+26. **No value is "–"**; facts on one line are separated by " · ". (holds)
+
+### Terms
+
+One word for each thing. The first column is the word; the second is what it replaces on
+the page today. Each row is a proposal.
+
+| Use | Not |
+|---|---|
+| Decline (end a task that waits or runs; turn down a proposal) | Stop task; `abandon` in command hints once the command is renamed or the hint says both |
+| Reject (at a gate only) | |
+| Send back | revise, "Have the work changed" |
+| Retry | Try again |
+| Resume | Go on, Carry on |
+| Archive, Unarchive | bring back, left out |
+| Add repository, Remove repository | Remove from salon, "is listed" |
+| Repository (the thing), folder (where it is on disk) | repo |
+| All tasks | Everything |
+| Step (any node of a workflow), gate (a step that waits on you) | "at gate X" beside "at step X" for the same place |
+| Attempt (one run of any step, a gate's too) | Opening, Opened once |
+| Author, Review, Check, Gate (kinds of step) | Verify, Human gate, "Agent that writes" |
+| Not started | Waiting (for a step not begun), not begun |
+| Running | Under way |
+| Waiting on you | Awaiting decision, waits on you |
+| Stalled | "Nothing is working on this task" as the state's name |
+| Budget (a task's), limit (a repository's) | Over budget / Stopped for budget / At the limit used for one another |
+| At limit (stopped by the repository's limit), Over budget (stopped by its own) | Stopped at the repository's limit |
+| Usage | Spending (the route is `/usage`) |
+| Note (what you send an agent with a decision) | Reason, where it is the same field |
+| Message, Reply, Send | Say |
+
+## 2. The documents
+
+Plans, the design, concept tickets, task summaries and commit messages.
+
+1. Plain sentences, the subject first. No headings in a summary beyond the ones its form
+   gives.
+2. What the person said is quoted in their words with the date.
+3. What was observed is told apart from what is proposed or guessed.
+4. A commit message is under 100 words, says what changed in function, and credits no
+   agent.
+5. A code comment states what cannot be seen in the code beside it: an invariant, a
+   constraint, a consequence. Not how the language works, not the history of a decision,
+   not a bare reference to a plan.

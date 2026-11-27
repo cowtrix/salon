@@ -1,0 +1,65 @@
+# Visual style of salon's page
+
+**Draft, 2026-11-28.** Rules under "Holds today" describe `src/Salon.UI/wwwroot/salon.css`
+as it is. Rules under "Proposed" are the author's and wait for the person; the author has
+read the stylesheet and has not seen the page.
+
+## Holds today
+
+1. **Colour is by name.** Every colour is a variable set once for light and once for dark
+   in `:root`: `--bg`, `--panel`, `--text`, `--muted`, `--line`, `--soft`, `--accent`, and
+   one for each state (`--waiting`, `--running`, `--awaiting`, `--passed`, `--failed`,
+   `--escalated`). A tint is made with `color-mix` from a variable.
+   - Right: `border: 1px solid color-mix(in srgb, var(--status) 45%, transparent)`
+   - Wrong: `color: #b02323`
+   - Broken today: `#fff` four times, and shadows in `rgba(0, 0, 0, ...)`.
+2. **A state has one colour everywhere**: on a badge, a mark on the plane, a border.
+3. **One stylesheet.** No component has styles of its own and no element a `style`
+   attribute for anything but a computed value: a meter's width, a place on the plane, a
+   repository's own hue.
+4. **Lines are `1px solid var(--line)`.** A heavier line (3px or 4px, in the state's
+   colour) marks state on the edge of a block.
+5. **Two type families.** The system sans for everything; `var(--mono)` for what is
+   typed or copied: ids, addresses, paths, commands, code, diffs.
+6. **Weights are 600 and 700**, and regular.
+7. **Motion is optional**: every animation and transition is off under
+   `prefers-reduced-motion: reduce`.
+8. **A hint is `data-tip`**, never `title`. A test holds this.
+
+## Proposed
+
+9. **Six sizes of type**, where there are 31 today (`0.65rem` to `1.45rem`, and nine in
+   `px`):
+
+   | Name | Size | For |
+   |---|---|---|
+   | title | 1.45rem | the page's one `h1` |
+   | heading | 1.05rem | `h2`, a panel's head |
+   | body | 1rem | prose, messages, inputs |
+   | small | 0.85rem | tables, lists, controls in a row |
+   | label | 0.8rem | a field's label, a badge |
+   | caption | 0.72rem | uppercase section heads, counts |
+
+   Set as variables (`--size-small`), so a rule names a size and never a number.
+10. **Six steps of space**, where there are 15 gaps and 65 paddings today: `0.2`, `0.4`,
+    `0.6`, `0.8`, `1.2`, `1.6rem`, as `--space-1` to `--space-6`. Every gap, padding and
+    margin is one of them or zero.
+11. **Four corners**, where there are eight today: `4px` for a mark inside text (code, a
+    key), `6px` for a control, `10px` for a panel, `999px` for a pill.
+12. **Three shadows at most**, by what floats: a hint, a dropped panel, a dialog. There
+    are five today.
+13. **A field is a label above its control**, the label in `label` size and `--muted`,
+    `--space-1` between them and `--space-4` between fields. A read-only pair is the same
+    label above its value, or label left and value right in a list of many; one form in
+    one view.
+14. **One primary button in a view**, filled with `--accent`, last in its row. `danger`
+    is outlined, never filled, and never beside the primary without a gap. Everything else
+    is plain.
+15. **Uppercase is for section heads only** (`h3`), never a button or a field's label.
+16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
+    disclosure.
+
+## Not yet covered
+
+The plane (marks, edges, distances), the bar's dropped panel, the conversation, tables of
+numbers, widths at which the layout changes (one today, at 640px), and focus rings.

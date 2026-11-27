@@ -1,0 +1,120 @@
+# Styles: how the page looks, how salon speaks, how the code is written
+
+Not yet a plan of work. It records what was asked, what the code does today and a proposed
+shape; steps are written once the open points are closed.
+
+## Why
+
+The human, 2026-11-28: "Can we consider a place for visual styles, user-facing language
+styles, and coding styles in our `salon` flow? For instance I'd really like to work on how we
+are labelling fields and designing our UI."
+
+Two things are asked. One is of salon as a product: a repository's styles should have a
+place an agent is given them from and a reviewer holds work against. The other is of this
+repository: its own page needs its labels and layout worked on, and that work needs the
+first to stick.
+
+## What the code shows
+
+- **One place carries standing knowledge to an agent.** `contextFiles` in `salon.json`
+  (`CLAUDE.md` when not set) names files whose whole text goes in every prompt of every
+  step, author and reviewer alike, read as committed on the task's branch
+  (`Driver.cs`, `PromptBuilder.Build`). A style guide named there would reach every agent
+  today with no code changed.
+- **It is all or nothing.** A step that writes only tests is given the same text as one
+  that writes the page. `CLAUDE.md` here is about 200 lines; three guides would be in the
+  prompt of every step whatever it touches.
+- **This repository has no style guide.**
+  - Visual: `src/Salon.UI/wwwroot/salon.css` is the only record, 758 lines. Nothing says
+    which sizes, spaces and colours are the set to choose from, or how a field, a panel or
+    a button is laid out.
+  - Language: the human's review of 2026-11-26 (short conventional labels, "Run Location"
+    not "Where it would run", explanation behind disclosure) is held only in the notes of
+    the agent that has built salon by hand. No agent salon starts is told it. The plain
+    style of `docs/salon` has reached the page because nothing says the page speaks
+    otherwise.
+  - Code: the rule on comments is in the human's own instructions outside the repository,
+    which an agent salon starts is not given (design.md, "Initial agent state"). There is
+    no `.editorconfig`. Warnings are errors, and that is all the build says of style.
+- **Some rules are already tests.** No `title="` in a `.razor` file; nothing outside
+  `Plane/` knows where anything is drawn; the forbidden-text scans. They hold where prose
+  would not, and each was written after the rule was broken.
+- **A reviewer is told nothing of style.** It reads the diff against the description.
+- **No agent sees the page.** An author or reviewer reads `.razor` and CSS; nothing
+  renders a view and shows it. `serve --mock <scene>` could be the thing rendered.
+- **No workflow may write a guide** outside `docs/salon/plans`, `concepts`, `design.md`
+  and `README.md`.
+- **What the person says at a gate is lost.** A note sent with `revise` reaches one author
+  once. A note about style is as true of the next task and is not kept.
+
+## Proposed shape (the author's, open to the human)
+
+**A. A guide is a file in the repository, of one of three kinds.** `docs/salon/styles/`
+holds `visual.md`, `language.md` and `code.md`. Each is short rules, each rule with one
+example of right and wrong taken from the repository. The person owns them: an agent
+writes one only through a workflow with a gate.
+
+**B. A guide is given to the steps it bears on.** `salon.json` names each guide with the
+paths it applies to (`visual` and `language` to `src/Salon.UI/**`, `code` to `src/**` and
+`tests/**`). A step is given a guide when its write scope meets those paths; a reviewer is
+given the guides of the files the diff touched. Until this is built the guides are named in
+`contextFiles` and every step has them.
+
+**C. A reviewer holds the work against the guide.** Its prompt says so, and a finding
+names the rule. A rule the reviewer cannot judge from the diff (how a view looks) it says
+it did not judge.
+
+**D. A rule that code can check becomes a check.** The guide marks each rule as checked by
+a named test or by the reviewer's reading. Labels are the first candidates: a test that
+reads every label on the page and fails on a sentence, a trailing colon, or a word outside
+the guide's list of terms.
+
+**E. The page can be seen.** A check renders named mock scenes to images; the reviewer is
+given them, and the task's page shows them at the gate, before and after. Without this,
+visual style is reviewed blind. It is the largest part and can come last.
+
+**F. What the person says about style is kept.** When work is sent back at a gate with a
+note that is a rule and not a fault of this one task, the Desk proposes a change to the
+guide as a task of its own. The guide grows from use, as the tests in "What the code
+shows" did.
+
+**G. This repository's guides are written first, by the person and an agent together.**
+Before any of B to F: `language.md` and `visual.md` drafted from the page as it is and the
+review of 2026-11-26, argued over, then an audit of every label and view against them, then
+tasks that mend what the audit found. This is the work the human asked to do, and it is
+the test of whether a guide is of any use to an agent.
+
+The order to build in, as proposed: G with the guides in `contextFiles`; C; D for labels;
+F; B; E.
+
+## Open
+
+1. **Does the work on labels and layout begin now, by hand, or wait for salon to carry it?**
+   The author leans to now: the guides are documents, and writing them needs the person's
+   eye more than any tool.
+   - 2026-11-28, the human: "Sounds good, and yes let's begin now". So G is begun by hand,
+     with the guides drafted from the page as it is.
+   - 2026-11-28: first drafts are `docs/salon/styles/visual.md` (from the stylesheet; the
+     author has not seen the page) and `docs/salon/styles/language.md` (from an inventory
+     of about 565 strings). Neither is yet the person's, and neither is in `contextFiles`.
+2. **One guide for language, or two?** What the page says (labels, states, errors) and what
+   the documents say (plans, summaries, commit messages) are different styles here. The
+   author leans to one file with two sections.
+3. **Where do the guides live?** `docs/salon/styles/` keeps them with salon's other files;
+   a repository may already have its own elsewhere, so `salon.json` names the paths.
+4. **Is a guide given by path (B), or does every step have every guide?** The second costs
+   tokens and attention on each step and needs nothing built.
+5. **May a reviewer fail work on style alone?** The author leans to yes for a rule the
+   guide states, and to no for taste the guide does not state, which the reviewer may
+   mention and not fail on.
+6. **How is the page shown to an agent (E)?** Images need a browser on the machine and a
+   model that reads images. The rendered markup of a scene is cheaper and says nothing of
+   how it looks.
+7. **Which workflow writes a guide?** `docs` with `docs/salon/styles/**` added to its
+   scope, or the planning workflow of `ideation_and_suggestions_plan.md`.
+8. **Is the code guide worth writing before it has been broken?** The comment rule is
+   known. Beyond it the author would write nothing until a review finds something.
+
+## Steps
+
+None yet. They are written when the open points are closed.
