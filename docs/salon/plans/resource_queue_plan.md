@@ -268,8 +268,10 @@ Drafted. Nothing built.
 
 Steps A to C change `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/StepTools.cs` and
 `src/Salon.Core/SalonConfig.cs`, which SAL-TK-9 and SAL-TK-10 are changing now. Building
-should begin after both are merged. Step A adds new files only and could begin earlier, but
-nothing in A uses the other three.
+should begin after both are merged. Step A touches none of those three files, but it does
+edit `src/Salon.Engine/TaskLock.cs` (A3 moves the process-id and start-time check out of it
+into a shared type) and may pass the data folder in through existing code, so it is not only
+new files.
 
 ## Steps
 
