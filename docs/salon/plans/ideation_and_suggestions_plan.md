@@ -143,6 +143,26 @@ standing-text rule (ideation works end to end and writes plans salon can read); 
 (suggestions work by conversation, the person starting each task by hand); then C, F, E,
 B2, G.
 
+## What the Desk does unaided
+
+2026-11-27, the human put the question to salon's own Desk in the words of "Why" above, plus
+"Say which could run at the same time in separate worktrees", with no tool for it. One turn.
+
+- It found every unticked step an agent could do, and left the human's steps alone.
+- It read the order within a plan rightly from prose (command reports A, then B1, then
+  B2 to B4, then C; Desk B6 before B7).
+- It judged overlap by the files each step would touch, named from the plans and the code,
+  not by workflow scope, and proposed two tasks at once, citing open point 6.
+- It found that no workflow writes `CLAUDE.md` or `salon.json`, so some steps cannot be
+  dispatched whole.
+- It was wrong once: it proposed building the tooltip service again, from the escalated
+  SAL-TK-4. SAL-TK-5 built it and it is merged. Nothing ties the two tasks, and an
+  escalated task that still waits reads as pending work.
+
+So D is a saving of reading more than of judgment at this size, and the fault a tool
+would mend is the one about tasks, not plans: a task that was done again by another should
+say so (open point 7).
+
 ## Open
 
 1. **Is ideation a workflow of its own, or the `docs` workflow told to plan?** The author
