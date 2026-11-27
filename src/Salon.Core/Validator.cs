@@ -14,6 +14,7 @@ public static partial class Validator
     public const string LoopWithoutLimit = "SAL006";
     public const string NoFinalHumanGate = "SAL007";
     public const string Structure = "SAL008";
+    public const string LastGateNotTheUsers = "SAL009";
 
     /// <summary>
     /// Structural violations are returned alone: the other rules assume references resolve.
@@ -92,6 +93,11 @@ public static partial class Validator
             violations.Add(new(NoFinalHumanGate, steps.Count == 0 ? null : steps[^1].Id, "The last step is not a HumanGate."));
         }
 
+        if (steps.Count > 0 && steps[^1].GoesToDesk)
+        {
+            violations.Add(new(LastGateNotTheUsers, steps[^1].Id, $"The last gate '{steps[^1].Id}' goes to the Desk. The last gate of every workflow is the user's."));
+        }
+
         return violations;
     }
 
@@ -119,6 +125,15 @@ public static partial class Validator
             if (!IsValidId(step.Id))
             {
                 violations.Add(new(Structure, step.Id, $"Step id '{step.Id}' must be 1 to 48 letters, digits, '-' or '_'."));
+            }
+
+            if (step.GoesTo is not null && step.Kind != StepKind.HumanGate)
+            {
+                violations.Add(new(Structure, step.Id, $"Step '{step.Id}' names who it goes to, and only a HumanGate may."));
+            }
+            else if (step.GoesTo is not (null or GateTo.User or GateTo.Desk))
+            {
+                violations.Add(new(Structure, step.Id, $"Gate '{step.Id}' goes to '{step.GoesTo}', which is neither '{GateTo.User}' nor '{GateTo.Desk}'."));
             }
 
             if (step.Kind == StepKind.Check && step.Checks.Count == 0)

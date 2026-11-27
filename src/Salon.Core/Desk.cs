@@ -144,6 +144,29 @@ public static class Desk
         tasks.Where(t => t is { DispatchedBy: Dispatcher, Finished: false, Outcome: TaskOutcome.Escalated }
             && !state.Reported.Contains((t.TaskId, StandingOf(t)!, Attempts(t))));
 
+    /// <summary>
+    /// The gate a task its Desk dispatched waits at, when that gate goes to the Desk: the one standing a gate gives a
+    /// turn for. Null otherwise, and always for a task the user started, which has no Desk to give it to.
+    /// </summary>
+    public static string? GateStanding(TaskView task) =>
+        task is { DispatchedBy: Dispatcher, Finished: false, Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }
+        && task.Steps.FirstOrDefault(s => s.Step.Id == gate)?.Step.GoesToDesk == true
+            ? $"waiting at gate `{gate}`"
+            : null;
+
+    /// <summary>
+    /// Tasks the Desk dispatched that wait at a gate that goes to the Desk, and of which it has not been told for
+    /// this arrival. An arrival is told by the task's attempts so far, so a task sent back and arriving again is new.
+    /// The gate still waits on the user: this only gives the Desk a turn to look and to tell them.
+    /// </summary>
+    public static IEnumerable<TaskView> GatesDue(IEnumerable<TaskView> tasks, ConversationState state) =>
+        tasks.Where(t => GateStanding(t) is { } standing && !state.Reported.Contains((t.TaskId, standing, Attempts(t))));
+
+    /// <summary>What salon says to the Desk when a task it dispatched arrives at a gate that goes to it.</summary>
+    public static string GateLine(TaskView task) =>
+        $"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")} waits at gate `{task.CurrentStep}`, which goes to you. "
+        + "The gate is the user's to decide: look at the task if you wish, and tell the user what you make of it. You cannot decide it.";
+
     /// <summary>A few lines on how a task its Desk dispatched completed or broke.</summary>
     public static string Report(TaskView task)
     {

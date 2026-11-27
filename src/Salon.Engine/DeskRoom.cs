@@ -127,10 +127,28 @@ public sealed class DeskRoom
                 host.Say(Settings, ConversationState.Salon, Desk.Report(task));
             }
         }
+
+        // A gate that goes to the Desk: told once for each arrival at it.
+        told = ConversationHost.Read(Settings.Directory).Reported;
+        foreach (var task in Tasks().Where(t => t.DispatchedBy == Desk.Dispatcher).Reverse())
+        {
+            if (Desk.GateStanding(task) is { } standing && !told.Contains((task.TaskId, standing, Desk.Attempts(task))))
+            {
+                host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = Desk.Attempts(task) });
+                host.Say(Settings, ConversationState.Salon, Desk.GateLine(task));
+            }
+        }
     }
 
-    /// <summary>Whether a task the Desk dispatched has escalated and the Desk has not been told: the one thing salon alone gives it a turn for.</summary>
-    public bool EscalationDue() => Desk.EscalationsDue(Tasks(), ConversationHost.Read(Settings.Directory)).Any();
+    /// <summary>
+    /// Whether a task the Desk dispatched has escalated, or waits at a gate that goes to the Desk, and the Desk has
+    /// not been told: the only things salon alone gives it a turn for.
+    /// </summary>
+    public bool EscalationDue()
+    {
+        var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
+        return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any();
+    }
 
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);

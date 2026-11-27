@@ -135,8 +135,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             return;
         }
 
-        var due = Core.Desk.EscalationsDue(_tasks.Tasks.Where(t => t.Repository == repository), state)
+        var mine = _tasks.Tasks.Where(t => t.Repository == repository).ToList();
+        var due = Core.Desk.EscalationsDue(mine, state)
             .Select(t => (repository, t.TaskId, Standing: Core.Desk.StandingOf(t)!, Attempts: Core.Desk.Attempts(t)))
+            .Concat(Core.Desk.GatesDue(mine, state)
+                .Select(t => (repository, t.TaskId, Standing: Core.Desk.GateStanding(t)!, Attempts: Core.Desk.Attempts(t))))
             .Where(key => _woken.Add(key))
             .ToList();
         if (due.Count == 0)

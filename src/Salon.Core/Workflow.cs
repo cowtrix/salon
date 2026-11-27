@@ -10,6 +10,13 @@ public enum StepKind
     HumanGate,
 }
 
+/// <summary>The values of a gate's <c>goesTo</c>.</summary>
+public static class GateTo
+{
+    public const string User = "user";
+    public const string Desk = "desk";
+}
+
 public sealed record Step
 {
     public required string Id { get; init; }
@@ -28,6 +35,18 @@ public sealed record Step
 
     /// <summary>Names of commands in <see cref="SalonConfig.Checks"/>. Used by Check steps.</summary>
     public IReadOnlyList<string> Checks { get; init; } = [];
+
+    /// <summary>
+    /// Who a HumanGate goes to: <see cref="GateTo.User"/> (what an absent value means) or <see cref="GateTo.Desk"/>,
+    /// which gives the Desk that dispatched the task a turn when the task arrives. Kept as given, and only gates may name it.
+    /// The Desk decides nothing: the gate waits on the user either way, and the last gate of a workflow is always the user's.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GoesTo { get; init; }
+
+    /// <summary>Whether this is a gate that goes to the Desk.</summary>
+    [JsonIgnore]
+    public bool GoesToDesk => Kind == StepKind.HumanGate && GoesTo == GateTo.Desk;
 
     [JsonIgnore]
     public bool RunsOnProvider => Kind is StepKind.Author or StepKind.Verify;
