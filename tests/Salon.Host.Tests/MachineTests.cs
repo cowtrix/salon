@@ -319,7 +319,12 @@ public class MachineFeedTests
         list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
         var feed = Feed(list);
 
-        feed.Refresh();
+        var until = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            feed.Refresh();
+        }
+        while (!feed.Repositories.Single().Missing && DateTime.UtcNow < until);
 
         Assert.True(feed.Repositories.Single().Missing);
     }

@@ -1022,9 +1022,15 @@ public sealed class Driver
 
         private static void RemoveIfEmpty(string directory)
         {
-            if (System.IO.Directory.Exists(directory) && !System.IO.Directory.EnumerateFileSystemEntries(directory).Any())
+            try
             {
-                System.IO.Directory.Delete(directory);
+                if (System.IO.Directory.Exists(directory) && !System.IO.Directory.EnumerateFileSystemEntries(directory).Any())
+                {
+                    System.IO.Directory.Delete(directory);
+                }
+            }
+            catch (IOException)
+            {
             }
         }
 
