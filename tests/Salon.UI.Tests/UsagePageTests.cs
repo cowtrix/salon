@@ -1,0 +1,488 @@
+using AngleSharp.Dom;
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Pages;
+
+namespace Salon.UI.Tests;
+
+internal sealed class FakeUsageFeed : IUsageFeed
+{
+    public DateTimeOffset Now { get; set; } = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    public Dictionary<string, IReadOnlyList<Spent>> Desks { get; } = [];
+
+    public Dictionary<string, SalonConfig> Configs { get; } = [];
+
+    public Dictionary<string, long> Allowances { get; } = [];
+
+    public IReadOnlyList<Spent> Desk(string repository) => Desks.GetValueOrDefault(repository) ?? [];
+
+    public SalonConfig? Config(string repository) => Configs.GetValueOrDefault(repository);
+
+    public long Allowed(string repository) => Allowances.GetValueOrDefault(repository);
+}
+
+internal sealed class FakeSpendingCommands : ISpendingCommands
+{
+    public List<(string Repository, long Tokens)> Allowed { get; } = [];
+
+    public string? Answer { get; set; }
+
+    public Task<string?> AllowAsync(string repository, long tokens)
+    {
+        Allowed.Add((repository, tokens));
+        return Task.FromResult(Answer);
+    }
+}
+
+public class UsagePageTests : BunitContext
+{
+    private const string Other = "other";
+
+    private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly ArchiveFeed _feed = new() { Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath), new(Other, @"D:\code\other")] };
+
+    private readonly FakeUsageFeed _usage = new();
+
+    public UsagePageTests()
+    {
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton<IUsageFeed>(_usage);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private static Spent Spend(DateTimeOffset at, string provider, string model, long input, long output, long cached = 0) =>
+        new(at, provider, model, input, output, cached);
+
+    private static TaskView Task(string repository, string id, params Spent[] spending) =>
+        Samples.AtGate(id) with { Repository = repository, Spending = spending };
+
+    private static SalonConfig Config(long? limit = null, Dictionary<string, double>? weights = null) => new()
+    {
+        Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b" },
+        Weights = weights ?? [],
+        Limit = limit is { } tokens ? new LimitConfig { Tokens = tokens } : null,
+    };
+
+    private IRenderedComponent<UsagePage> Open() => Render<UsagePage>();
+
+    private static string[][] Rows(IRenderedComponent<UsagePage> cut, string section) =>
+        [.. cut.FindAll($"section.{section} tbody tr").Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray())];
+
+    private static string[] Footer(IRenderedComponent<UsagePage> cut, string section) =>
+        [.. cut.Find($"section.{section} tfoot tr").Children.Select(c => c.TextContent.Trim())];
+
+    private static void Range(IRenderedComponent<UsagePage> cut, string label) =>
+        cut.FindAll("[role=tab]").Single(t => t.TextContent == label).Click();
+
+    [Fact]
+    public void With_no_spending_it_says_no_tokens_were_reported_and_shows_no_tables()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a")];
+
+        var cut = Open();
+
+        Assert.Contains("No tokens reported yet.", cut.Markup);
+        Assert.Empty(cut.FindAll("table"));
+        Assert.Empty(cut.FindAll("[role=tab]"));
+    }
+
+    [Fact]
+    public void Spending_by_model_gives_each_provider_and_model_its_tokens_weight_and_weighted_total()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(weights: new() { ["strong"] = 4 });
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 100, 20, 50), Spend(Now, "fake", "model-b", 10, 5)),
+            Task(FakeFeed.Demo, "b", Spend(Now, "", "", 5, 5)),
+        ];
+
+        var cut = Open();
+
+        Assert.Equal(
+            [
+                ["fake", "model-a", "1", "100", "50", "20", "120"],
+                ["fake", "model-b", "4", "10", "0", "5", "60"],
+                ["not recorded", "not recorded", "1", "5", "0", "5", "10"],
+            ],
+            Rows(cut, "usage-models"));
+        Assert.Equal(["Total", "115", "50", "30", "190"], Footer(cut, "usage-models"));
+    }
+
+    [Fact]
+    public void The_model_table_has_the_columns_in_order()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1, 1))];
+
+        var cut = Open();
+
+        Assert.Equal(["Provider", "Model", "Weight", "In", "Cached", "Out", "Weighted"], cut.FindAll("section.usage-models thead th").Select(h => h.TextContent));
+    }
+
+    [Fact]
+    public void A_model_given_more_than_one_weight_in_the_range_lists_them_all()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(weights: new() { ["strong"] = 3 });
+        _usage.Configs[Other] = Config();
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-b", 1, 0)),
+            Task(Other, "b", Spend(Now, "fake", "model-b", 1, 0)),
+        ];
+
+        var cut = Open();
+
+        Assert.Equal("1 / 3", Assert.Single(Rows(cut, "usage-models"))[2]);
+    }
+
+    [Fact]
+    public void Spending_by_repository_separates_tasks_from_the_desk()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(weights: new() { ["strong"] = 2 });
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 100, 0)),
+            Task(Other, "b", Spend(Now, "fake", "model-a", 30, 0)),
+        ];
+        _usage.Desks[FakeFeed.Demo] = [Spend(Now, "fake", "model-b", 20, 10)];
+
+        var cut = Open();
+
+        Assert.Equal(
+            [
+                [FakeFeed.Demo, "100", "60", "160"],
+                [Other, "30", "0", "30"],
+            ],
+            Rows(cut, "usage-repositories"));
+    }
+
+    [Fact]
+    public void Spending_by_day_is_listed_newest_first_with_tokens_and_weighted_tokens()
+    {
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 100, 20), Spend(Now.AddDays(-1), "fake", "model-a", 7, 3), Spend(Now.AddHours(-1), "fake", "model-a", 1, 1)),
+        ];
+        var cut = Open();
+        Range(cut, "All");
+
+        Assert.Equal([["2026-11-25", "122", "122"], ["2026-11-24", "10", "10"]], Rows(cut, "usage-days"));
+    }
+
+    [Fact]
+    public void The_default_range_is_today_and_leaves_out_earlier_days()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 100, 0), Spend(Now.AddDays(-1), "fake", "model-a", 900, 0))];
+
+        var cut = Open();
+
+        Assert.Equal("true", cut.FindAll("[role=tab]").Single(t => t.TextContent == "Today").GetAttribute("aria-selected"));
+        Assert.Equal(["Today", "7 days", "All"], cut.FindAll("[role=tab]").Select(t => t.TextContent));
+        Assert.Equal(["Total", "100", "0", "0", "100"], Footer(cut, "usage-models"));
+    }
+
+    [Fact]
+    public void Seven_days_holds_today_and_the_six_days_before_and_all_holds_everything()
+    {
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a",
+                Spend(Now, "fake", "model-a", 1, 0),
+                Spend(Now.AddDays(-6), "fake", "model-a", 10, 0),
+                Spend(Now.AddDays(-7), "fake", "model-a", 100, 0),
+                Spend(Now.AddDays(-90), "fake", "model-a", 1000, 0)),
+        ];
+        var cut = Open();
+
+        Range(cut, "7 days");
+        Assert.Equal("11", Footer(cut, "usage-models")[1]);
+        Assert.Equal("true", cut.FindAll("[role=tab]").Single(t => t.TextContent == "7 days").GetAttribute("aria-selected"));
+
+        Range(cut, "All");
+        Assert.Equal("1,111", Footer(cut, "usage-models")[1]);
+
+        Range(cut, "Today");
+        Assert.Equal("1", Footer(cut, "usage-models")[1]);
+    }
+
+    [Fact]
+    public void A_range_with_nothing_in_it_says_so_in_place_of_the_tables()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now.AddDays(-3), "fake", "model-a", 1, 0))];
+
+        var cut = Open();
+
+        Assert.Contains("Nothing spent in this range.", cut.Markup);
+        Assert.Empty(cut.FindAll("section.usage-models"));
+        Assert.Single(cut.FindAll("section.usage-now"));
+    }
+
+    [Fact]
+    public void A_day_is_a_local_day_in_the_feeds_zone()
+    {
+        _usage.Zone = TimeZoneInfo.CreateCustomTimeZone("test+10", TimeSpan.FromHours(10), "test+10", "test+10");
+        _usage.Now = new DateTimeOffset(2026, 11, 25, 20, 0, 0, TimeSpan.Zero);
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a",
+                Spend(new DateTimeOffset(2026, 11, 25, 15, 0, 0, TimeSpan.Zero), "fake", "model-a", 1, 0),
+                Spend(new DateTimeOffset(2026, 11, 25, 13, 0, 0, TimeSpan.Zero), "fake", "model-a", 100, 0)),
+        ];
+
+        var cut = Open();
+
+        Assert.Equal("1", Footer(cut, "usage-models")[1]);
+        Range(cut, "All");
+        Assert.Equal([["2026-11-26", "1", "1"], ["2026-11-25", "100", "100"]], Rows(cut, "usage-days"));
+    }
+
+    [Fact]
+    public void Archived_tasks_and_the_desk_count_in_what_is_shown()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+        _feed.Archived = [Task(FakeFeed.Demo, "old", Spend(Now, "fake", "model-a", 20, 0))];
+        _usage.Desks[FakeFeed.Demo] = [Spend(Now, "fake", "model-a", 40, 0)];
+
+        var cut = Open();
+
+        Assert.Equal(["Total", "70", "0", "0", "70"], Footer(cut, "usage-models"));
+    }
+
+    [Fact]
+    public void Nothing_in_the_tables_is_rendered_as_markup()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "<i>prov</i>", "<b>model</b>", 10, 0))];
+
+        var cut = Open();
+
+        Assert.Empty(cut.FindAll("b"));
+        Assert.Empty(cut.FindAll("i"));
+        var row = Assert.Single(Rows(cut, "usage-models"));
+        Assert.Equal(["<i>prov</i>", "<b>model</b>"], row[..2]);
+    }
+
+    [Fact]
+    public void Without_a_usage_feed_the_page_still_shows_task_spending_unweighted()
+    {
+        var bare = new BunitContext();
+        bare.JSInterop.Mode = JSRuntimeMode.Loose;
+        bare.Services.AddSingleton<ITaskFeed>(new ArchiveFeed { Tasks = [Task("r", "a", Spend(Now, "fake", "model-a", 10, 5))] });
+
+        var cut = bare.Render<UsagePage>();
+
+        Assert.Equal(["Total", "10", "0", "5", "15"], cut.Find("section.usage-models tfoot tr").Children.Select(c => c.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void This_period_shows_each_repositorys_period_weighted_spending_in_it_and_its_limit()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000, weights: new() { ["strong"] = 2 });
+        _feed.Tasks =
+        [
+            Task(FakeFeed.Demo, "a",
+                Spend(Now.AddHours(-1), "fake", "model-b", 100, 50),
+                Spend(Now.AddHours(-5), "fake", "model-a", 9999, 0)),
+        ];
+
+        var cut = Open();
+
+        var demo = Rows(cut, "usage-now")[0];
+        Assert.Equal([FakeFeed.Demo, "08:00–16:00", "300", "1,000"], demo[..4]);
+    }
+
+    [Fact]
+    public void A_repository_with_no_limit_says_none_and_has_no_meter_or_allow_control()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config();
+        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+
+        var cut = Open();
+
+        var rows = Rows(cut, "usage-now");
+        Assert.Equal("None", rows[0][3]);
+        Assert.Equal("None", rows[1][3]);
+        Assert.Empty(cut.FindAll(".meter"));
+        Assert.Empty(cut.FindAll("section.usage-now button"));
+    }
+
+    [Fact]
+    public void An_allowance_shows_beside_the_limit_and_raises_what_the_meter_measures_against()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Allowances[FakeFeed.Demo] = 500;
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1200, 0))];
+
+        var cut = Open();
+
+        Assert.Equal("1,000 + 500", Rows(cut, "usage-now")[0][3]);
+        Assert.Equal("1,200", Rows(cut, "usage-now")[0][2]);
+        Assert.DoesNotContain("over", cut.Find(".meter").ClassList);
+        Assert.Equal("80% of the limit", cut.Find(".meter").GetAttribute("aria-label"));
+    }
+
+    [Theory]
+    [InlineData(999, false)]
+    [InlineData(1000, true)]
+    [InlineData(1500, true)]
+    public void The_meter_is_over_when_spending_reaches_the_limit(long spent, bool over)
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", spent, 0))];
+
+        var cut = Open();
+
+        Assert.Equal(over, cut.Find(".meter").ClassList.Contains("over"));
+        Assert.Contains($"width: {Math.Min(100, spent * 100 / 1000)}%", cut.Find(".meter span").GetAttribute("style"));
+    }
+
+    [Fact]
+    public void The_meter_is_over_when_spending_reaches_the_limit_plus_what_was_allowed_and_not_before()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Allowances[FakeFeed.Demo] = 500;
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1500, 0))];
+
+        Assert.Contains("over", Open().Find(".meter").ClassList);
+    }
+
+    [Fact]
+    public void Allow_more_is_not_offered_without_commands_to_do_it()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+
+        var cut = Open();
+
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Allow more");
+        Assert.Empty(cut.FindAll("input[type=number]"));
+        Assert.Single(cut.FindAll(".meter"));
+    }
+
+    [Fact]
+    public void Allow_more_is_offered_only_where_there_is_a_limit()
+    {
+        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Configs[Other] = Config();
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+
+        var cut = Open();
+
+        Assert.Single(cut.FindAll("button"), b => b.TextContent == "Allow more");
+        Assert.Contains(FakeFeed.Demo, cut.Find("section.usage-now input[type=number]").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void Allowing_more_sends_the_repository_and_the_tokens_typed()
+    {
+        var commands = new FakeSpendingCommands();
+        Services.AddSingleton<ISpendingCommands>(commands);
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+        var cut = Open();
+
+        cut.Find("section.usage-now input[type=number]").Change("250000");
+        cut.Find("section.usage-now button").Click();
+
+        Assert.Equal([(FakeFeed.Demo, 250_000L)], commands.Allowed);
+        Assert.Empty(cut.FindAll("[role=alert]"));
+        Assert.Equal("", cut.Find("section.usage-now input[type=number]").GetAttribute("value") ?? "");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("")]
+    public void A_number_that_is_not_positive_cannot_be_sent(string typed)
+    {
+        var commands = new FakeSpendingCommands();
+        Services.AddSingleton<ISpendingCommands>(commands);
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+        var cut = Open();
+
+        cut.Find("section.usage-now input[type=number]").Change(typed);
+
+        Assert.True(cut.Find("section.usage-now button").HasAttribute("disabled"));
+        Assert.Empty(commands.Allowed);
+    }
+
+    [Fact]
+    public void A_message_from_the_commands_is_shown_in_an_alert_as_text()
+    {
+        var commands = new FakeSpendingCommands { Answer = "No <b>limit</b> is set." };
+        Services.AddSingleton<ISpendingCommands>(commands);
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+        var cut = Open();
+
+        cut.Find("section.usage-now input[type=number]").Change("5");
+        cut.Find("section.usage-now button").Click();
+
+        var alert = cut.Find("[role=alert]");
+        Assert.Equal("No <b>limit</b> is set.", alert.TextContent);
+        Assert.Empty(alert.QuerySelectorAll("b"));
+    }
+}
+
+public class UsageEntriesTests
+{
+    private static readonly DateTimeOffset At = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+
+    private static TaskView Task(string repository, string id, params Spent[] spending) =>
+        Samples.AtGate(id) with { Repository = repository, Spending = spending };
+
+    [Fact]
+    public void Entries_include_tasks_archived_tasks_and_the_desk_each_with_its_weight()
+    {
+        var feed = new ArchiveFeed
+        {
+            Repositories = [new("a", @"C:\a"), new("b", @"C:\b")],
+            Tasks = [Task("a", "live", new Spent(At, "fake", "model-a", 10, 5, 0)), Task("b", "other", new Spent(At, "fake", "model-b", 1, 1, 0))],
+            Archived = [Task("a", "old", new Spent(At, "fake", "model-b", 100, 0, 0))],
+        };
+        var more = new FakeUsageFeed();
+        more.Configs["a"] = new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "model-b" },
+            Weights = new Dictionary<string, double> { ["strong"] = 3 },
+        };
+        more.Desks["a"] = [new Spent(At, "fake", "model-b", 2, 0, 0)];
+
+        var entries = Usage.Entries(feed, more);
+
+        Assert.Equal(
+            [("a", null, 3.0), ("a", "live", 1.0), ("a", "old", 3.0), ("b", "other", 1.0)],
+            entries.Select(e => (e.Repository, e.TaskId, e.Weight)).OrderBy(e => e.Repository).ThenBy(e => e.TaskId));
+        Assert.Equal(300, entries.Single(e => e.TaskId == "old").Weighted);
+    }
+
+    [Fact]
+    public void Total_sums_input_output_cached_and_weighted()
+    {
+        var entries = new[]
+        {
+            new UsageEntry("a", "t", new Spent(At, "p", "m", 10, 5, 4), 2),
+            new UsageEntry("a", null, new Spent(At, "p", "m", 1, 1, 0), 1),
+        };
+
+        var total = Usage.Total(entries);
+
+        Assert.Equal((11L, 6L, 4L, 32.0, 17L), (total.Input, total.Output, total.Cached, total.Weighted, total.Tokens));
+    }
+
+    [Fact]
+    public void With_no_usage_feed_entries_are_the_tasks_alone_at_weight_one()
+    {
+        var feed = new ArchiveFeed { Repositories = [new("a", @"C:\a")], Tasks = [Task("a", "t", new Spent(At, "p", "m", 10, 5, 0))] };
+
+        var entry = Assert.Single(Usage.Entries(feed, null));
+
+        Assert.Equal(1, entry.Weight);
+    }
+}

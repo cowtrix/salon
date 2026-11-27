@@ -77,7 +77,9 @@ daily?"
 - The unit counts tokens in and out, as a task's budget does. Tokens read from the cache
   are part of tokens in and weigh the same.
 - One weight for a model, whichever way the tokens go.
-- On a day the clocks change, the last period is an hour short or long.
+- Periods are counted in hours passed since local midnight. On the day the clocks go
+  forward the last is an hour short; on the day they go back a fourth, of one hour, ends
+  the day.
 
 ## Known limits
 
