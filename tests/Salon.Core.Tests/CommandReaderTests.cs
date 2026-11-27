@@ -121,6 +121,38 @@ public class CommandReaderTests
     }
 
     [Fact]
+    public void A_crash_right_after_a_failed_test_is_still_broken_off()
+    {
+        var text = string.Join('\n',
+            "  Failed X [1 ms]",
+            "  Error Message:",
+            "   boom",
+            "  Stack Trace:",
+            "     at X.Run() in C:/repo/tests/XTests.cs:line 12",
+            "",
+            "The active test run was aborted. Reason: Test host process crashed",
+            "",
+            "Test Run Aborted.");
+        var report = Tests.Read(text)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Equal("Test host process crashed", report.Reason);
+        var failed = Assert.Single(report.FailedTests);
+        Assert.Equal("boom", failed.Message);
+        Assert.NotNull(failed.Frame);
+    }
+
+    [Fact]
+    public void A_crash_after_a_failed_test_with_only_a_message_does_not_enter_the_message()
+    {
+        var text = "  Failed X [1 ms]\n  Error Message:\n   boom\nThe active test run was aborted. Reason: Test host process crashed\nTest Run Aborted.";
+        var report = Tests.Read(text)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Equal("boom", Assert.Single(report.FailedTests).Message);
+    }
+
+    [Fact]
     public void A_broken_off_run_with_no_named_test_has_none()
     {
         var report = Tests.Read("The active test run was aborted. Reason: Test host process crashed\nTest Run Aborted.")!;

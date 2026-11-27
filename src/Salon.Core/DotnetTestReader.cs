@@ -158,6 +158,9 @@ public sealed partial class DotnetTestReader : ICommandReader
             var trimmed = next.Trim();
             if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next)
                 || trimmed.StartsWith("Standard Output", StringComparison.Ordinal)
+                || trimmed.StartsWith("The active test run was aborted", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Test Run Aborted", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("The test running when the crash occurred", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("Passed ", StringComparison.Ordinal) && next.StartsWith(' ')
                 || trimmed.StartsWith("Skipped ", StringComparison.Ordinal) && next.StartsWith(' '))
             {
