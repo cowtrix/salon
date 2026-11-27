@@ -53,6 +53,11 @@ daily?"
 
 ## Open
 
-- The period, and whether it is the calendar day or the last twenty-four hours.
+- The period. Asked calendar day or the last twenty-four hours, the human, 2026-11-27:
+  "Perhaps 8 hour chunks, like claude code billing, is the most sensible approach?" Claude
+  Code's own window is reported as five hours from the first message, with a weekly limit
+  beside it, and is shared with everything else on the account, so salon cannot see where
+  it begins. The author's proposal: the period is a number of hours in `salon.json`, 8
+  unless told, in chunks counted from local midnight. Not yet confirmed.
 - Whether tokens out weigh more than tokens in.
 - What stops when a limit is reached: new work only, or work under way at its next step.
