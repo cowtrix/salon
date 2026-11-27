@@ -28,6 +28,12 @@ Task `20261127-1107-reviewed`, read 2026-11-27:
 - **Nothing tells the Desk that a task it dispatched has escalated.** It sees it only if it
   asks for the task's status in a later turn.
 
+The human, later the same day: "There's also no way for the user to cancel a workflow
+currently that I can see (i.e. this current TK-2 task is just going to keep going without
+really being able to succeed)". So it is: `abandon` is refused unless the task has
+escalated or stopped for its budget, and the page offers what the command does. SAL-TK-2
+went on to a second attempt that again wrote nothing, and a second nine-minute check.
+
 ## Proposal
 
 - **A writing step that changes nothing has failed.** Decided by the driver from the missing
@@ -71,6 +77,13 @@ not in these steps.
   not committed.
 - [ ] A3. A blocked step escalates at once with the agent's reason, whatever loop it is in.
 - [ ] A4. The step's instructions tell the agent the tool exists and when to use it.
+
+### D. Stopping a task
+
+- [ ] D1. `salon abandon` ends a task that is running: the process driving it is ended with
+  whatever it started, the step under way is recorded as stopped, and the task is finished
+  as abandoned with the reason given.
+- [ ] D2. The page offers it on any task that is not finished.
 
 ### B. The Desk
 
