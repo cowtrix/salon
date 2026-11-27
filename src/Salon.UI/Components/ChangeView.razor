@@ -20,6 +20,12 @@
     }
     else
     {
+        <ul class="files">
+            @foreach (var file in _files)
+            {
+                <li><ChangeSign Kind="file.Kind" /><code>@file.Path</code> <span class="muted">+@file.Added −@file.Removed</span></li>
+            }
+        </ul>
         <pre class="diff">@foreach (var line in _text.Split('\n'))
             {
                 <span class="@Css(line)">@(line.Length == 0 ? " " : line)</span>
@@ -30,6 +36,7 @@
 @code {
     private string? _loaded;
     private string? _text;
+    private IReadOnlyList<ChangedFile> _files = [];
     private bool _loading = true;
 
     [Parameter, EditorRequired]
@@ -58,6 +65,7 @@
         if (_loaded == wanted)
         {
             _text = text;
+            _files = ChangedFile.Parse(text);
             _loading = false;
         }
     }

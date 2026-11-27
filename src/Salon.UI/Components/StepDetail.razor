@@ -1,3 +1,5 @@
+@inject ITaskFeed Feed
+
 <section class="panel step-detail" aria-labelledby="step-heading">
     <header class="panel-head">
         <h2 id="step-heading">@Step.Step.Id</h2>
@@ -127,7 +129,7 @@
                 <ul class="files">
                     @foreach (var path in attempt.Files)
                     {
-                        <li><code>@path</code></li>
+                        <li>@if (_kinds.TryGetValue(path, out var kind)) { <ChangeSign Kind="kind" /> }<code>@path</code></li>
                     }
                 </ul>
             }
@@ -206,6 +208,15 @@
     private string? _stepId;
     private int? _attempt;
     private bool _wholeTranscript;
+    private string? _changeOf;
+    private IReadOnlyDictionary<string, ChangeKind> _kinds = new Dictionary<string, ChangeKind>();
+
+    /// <summary>With <see cref="TaskId"/>, the task whose change says how each reported file was changed. Without them no sign is shown.</summary>
+    [Parameter]
+    public string Repository { get; set; } = "";
+
+    [Parameter]
+    public string TaskId { get; set; } = "";
 
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
@@ -253,6 +264,27 @@
             _stepId = Step.Step.Id;
             _attempt = Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : null;
             _wholeTranscript = false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (TaskId.Length == 0 || Step.Attempts.All(a => a.Files.Count == 0))
+        {
+            return;
+        }
+
+        var wanted = $"{Repository} {TaskId} {string.Join(' ', Step.Attempts.Select(a => $"{a.Commit}:{a.Files.Count}"))}";
+        if (wanted == _changeOf)
+        {
+            return;
+        }
+
+        _changeOf = wanted;
+        var files = ChangedFile.Parse(await Feed.ChangeAsync(Repository, TaskId));
+        if (_changeOf == wanted)
+        {
+            _kinds = files.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
         }
     }
 }

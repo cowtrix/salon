@@ -127,6 +127,18 @@ internal static class Format
         _ => Label(step.Status),
     };
 
+    public static string Label(ChangeKind kind) => kind.ToString();
+
+    public static string Css(ChangeKind kind) => kind.ToString().ToLowerInvariant();
+
+    public static string Sign(ChangeKind kind) => kind switch
+    {
+        ChangeKind.Added => "+",
+        ChangeKind.Deleted => "−",
+        ChangeKind.Renamed => "→",
+        _ => "~",
+    };
+
     public static string Label(StepKind kind) => kind == StepKind.HumanGate ? "Human gate" : kind.ToString();
 
     public static string Label(AttemptView attempt) => attempt switch

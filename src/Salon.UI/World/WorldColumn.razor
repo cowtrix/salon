@@ -196,7 +196,7 @@
                     <p class="muted">Work was sent back to it @back @(back == 1 ? "time" : "times").</p>
                 }
 
-                <StepDetail @key="node.Id" Step="step" Attempt="@node.Attempt" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
 
                 break;
             default:
