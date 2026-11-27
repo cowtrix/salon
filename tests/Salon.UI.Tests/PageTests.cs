@@ -218,7 +218,7 @@ public class TaskPageTests : BunitContext
 
         Assert.Equal("Add a greeting", page.Find("h1").TextContent);
         Assert.Equal("Waiting on you", page.Find(".task-head .badge").TextContent);
-        Assert.Equal("r/demo", page.Find(".crumbs a[title]").GetAttribute("href"));
+        Assert.Equal("r/demo", page.Find(".crumbs a[data-tip]").GetAttribute("href"));
         Assert.False(page.Find("details.about").HasAttribute("open"));
         var facts = page.FindAll("details.about dl.wide > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal("reviewed", facts["Workflow"]);

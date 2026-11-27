@@ -176,5 +176,6 @@ internal static class WorldServices
     {
         services.AddSingleton<IWorldFeed>(new TaskWorldFeed(feed));
         services.AddSingleton<WorldSession>();
+        services.AddSingleton<TooltipService>();
     }
 }

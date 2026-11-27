@@ -46,15 +46,15 @@ else if (escalated)
 {
     <div class="commands">
         <input type="text" aria-label="A note for the agent" placeholder="What to do differently, if anything" @bind="_note" />
-        <button type="button" disabled="@_busy" title="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Try again</button>
-        <button type="button" class="danger" disabled="@_busy" title="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" disabled="@_busy" data-tip="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Try again</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
     </div>
 }
 else if (atLimit)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" title="Carry on, once the period has ended or more was allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Go on</button>
-        <button type="button" class="danger" disabled="@_busy" title="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" disabled="@_busy" data-tip="Carry on, once the period has ended or more was allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Go on</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
     </div>
 }
 else if (overBudget)
@@ -62,7 +62,7 @@ else if (overBudget)
     <div class="commands">
         <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @bind="_tokens" />
         <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add to the budget and go on</button>
-        <button type="button" class="danger" disabled="@_busy" title="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
     </div>
 }
 else
@@ -72,7 +72,7 @@ else
         {
             <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         }
-        <button type="button" class="danger" disabled="@_busy" title="Stop the task where it is and end it" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Stop task</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="Stop the task where it is and end it" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Stop task</button>
     </div>
 }
 

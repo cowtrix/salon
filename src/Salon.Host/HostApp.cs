@@ -141,6 +141,7 @@ public static class HostApp
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddScoped<WorldSession>();
+        builder.Services.AddScoped<TooltipService>();
         register(builder.Services);
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);

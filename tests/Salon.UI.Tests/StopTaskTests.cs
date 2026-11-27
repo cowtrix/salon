@@ -65,7 +65,7 @@ public class StopTaskCommandsTests : BunitContext
 
         var button = cut.Find("button");
         Assert.Contains("danger", button.ClassList);
-        Assert.Contains("Stop the task", button.GetAttribute("title"));
+        Assert.Contains("Stop the task", button.GetAttribute("data-tip"));
     }
 
     [Fact]

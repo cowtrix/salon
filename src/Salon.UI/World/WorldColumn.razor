@@ -22,10 +22,10 @@
 
 <aside class="column" aria-label="What is selected">
     <div class="column-detail">
-    <button type="button" class="widen" title="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
+    <button type="button" class="widen" data-tip="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
     @if (Session.Selected is not null)
     {
-        <button type="button" class="close" title="Close: select nothing" aria-label="Close" @onclick="Session.Clear">×</button>
+        <button type="button" class="close" data-tip="Close: select nothing" aria-label="Close" @onclick="Session.Clear">×</button>
     }
 
     @if ((Session.SelectedLink is { } linked ? Session.PathTo(linked.From) : node is null ? [] : Session.PathTo(node.Id)) is { Count: > 0 } path)
@@ -42,7 +42,7 @@
                         }
                         else
                         {
-                            <button type="button" class="as-link" title="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                            <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
                         }
                     </li>
                 }
@@ -99,7 +99,7 @@
 
             @if (node.Address is { } address)
             {
-                <code class="address" title="How to refer to this">@address</code>
+                <code class="address" data-tip="How to refer to this">@address</code>
             }
         </header>
 
@@ -110,7 +110,7 @@
                 <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {speaker.Label}")</button>
                 @foreach (var item in open)
                 {
-                    <button type="button" class="waits" title="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </div>
         }

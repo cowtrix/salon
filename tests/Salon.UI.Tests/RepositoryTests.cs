@@ -168,7 +168,7 @@ public class RepositoryTests : BunitContext
         var page = StartForm();
 
         Assert.Equal("New task", page.Find("#start-heading").TextContent);
-        Assert.Equal([("demo", FakeFeed.DemoPath), ("other", OtherPath)], page.FindAll("#start-repository option").Select(o => (o.TextContent, o.GetAttribute("title")!)));
+        Assert.Equal([("demo", FakeFeed.DemoPath), ("other", OtherPath)], page.FindAll("#start-repository option").Select(o => (o.TextContent, o.GetAttribute("data-tip")!)));
     }
 
     [Fact]
@@ -338,7 +338,7 @@ public class RepositoryPageTests : BunitContext
         Assert.Equal(Other, page.Find("h1").TextContent);
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
         Assert.Equal("Remove from salon", Remove(page).TextContent);
-        Assert.Equal("Nothing in the repository is touched.", Remove(page).GetAttribute("title"));
+        Assert.Equal("Nothing in the repository is touched.", Remove(page).GetAttribute("data-tip"));
     }
 
     [Fact]

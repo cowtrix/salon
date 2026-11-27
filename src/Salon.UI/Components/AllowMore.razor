@@ -1,7 +1,7 @@
 @* Allows a repository more than its limit for the period now. *@
 <span class="commands allow-more">
     <input type="number" min="1" step="100000" aria-label="@($"Tokens to allow {Repository} beyond its limit")" placeholder="Tokens" @bind="_tokens" />
-    <button type="button" disabled="@(_busy || _tokens is not > 0)" title="For this period only" @onclick="AllowAsync">Allow more</button>
+    <button type="button" disabled="@(_busy || _tokens is not > 0)" data-tip="For this period only" @onclick="AllowAsync">Allow more</button>
 </span>
 @if (_message is not null)
 {

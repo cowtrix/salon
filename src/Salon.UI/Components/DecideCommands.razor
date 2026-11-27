@@ -27,7 +27,7 @@ else
     <div class="commands">
         <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
         <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
-        <button type="button" disabled="@_busy" title="Have the work changed: the reason is given to the agent as a note" @onclick="SendBackAsync">Send back</button>
+        <button type="button" disabled="@_busy" data-tip="Have the work changed: the reason is given to the agent as a note" @onclick="SendBackAsync">Send back</button>
         <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
 }

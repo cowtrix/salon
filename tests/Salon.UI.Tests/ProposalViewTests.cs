@@ -77,7 +77,7 @@ public class ProposalViewTests : BunitContext
         var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
 
         Assert.Equal(shown, dd.FirstChild!.TextContent);
-        Assert.Equal(caveat, dd.GetAttribute("title"));
+        Assert.Equal(caveat, dd.GetAttribute("data-tip"));
     }
 
     [Theory]

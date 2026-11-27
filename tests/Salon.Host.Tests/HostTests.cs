@@ -203,7 +203,7 @@ public sealed class HostTests : IAsyncLifetime
             Assert.Contains("<span class=\"name\">Everything</span>", html);
             Assert.Contains($"href=\"r/{_repo.Key()}\"", html);
             Assert.Contains($"<span class=\"name\">{_repo.Key()}</span>", html);
-            Assert.Contains("<span class=\"count waiting-on-you\" title=\"Waiting on you\">2</span>", html);
+            Assert.Contains("<span class=\"count waiting-on-you\" data-tip=\"Waiting on you\">2</span>", html);
             Assert.DoesNotContain("Add repository", html);
             Assert.DoesNotContain("New task", html);
         }

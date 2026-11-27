@@ -28,7 +28,7 @@
                 <StartTask Commands="commands" Repositories="[repository]" />
             }
 
-            <button type="button" class="danger" disabled="@_busy" title="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove from salon</button>
+            <button type="button" class="danger" disabled="@_busy" data-tip="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove from salon</button>
         </div>
     }
 
