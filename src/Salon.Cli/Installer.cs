@@ -10,15 +10,79 @@ internal static class Installer
 {
     private static string LauncherBuiltAs => OperatingSystem.IsWindows() ? "salon-launcher.exe" : "salon-launcher";
 
-    public static async Task<int> InstallAsync(string directory, string commit, TextWriter output)
+    /// <summary>Reads "[&lt;commit&gt;] [--from &lt;path&gt;]" in either order; null when it is something else.</summary>
+    public static (string Commit, string? From)? Arguments(string[] arguments)
     {
-        var (found, top, _) = Run("git", directory, "rev-parse", "--show-toplevel");
-        if (found != 0)
+        string? commit = null;
+        string? from = null;
+        for (var i = 0; i < arguments.Length; i++)
         {
-            throw new InvalidOperationException($"{directory} is not inside a git repository.");
+            if (arguments[i] == "--from" && from is null && i + 1 < arguments.Length)
+            {
+                from = arguments[++i];
+            }
+            else if (commit is null && !arguments[i].StartsWith('-'))
+            {
+                commit = arguments[i];
+            }
+            else
+            {
+                return null;
+            }
         }
 
-        var repository = Path.GetFullPath(top.Trim());
+        return (commit ?? "HEAD", from);
+    }
+
+    /// <summary>
+    /// Salon's repository: the one named, else the one this folder is in, else the one the last install was made from.
+    /// </summary>
+    public static string Source(string directory, string? from)
+    {
+        if (from is not null)
+        {
+            return Repository(from) ?? throw new InvalidOperationException($"{Path.GetFullPath(from)} is not salon's repository: it has no src/Salon.Cli.");
+        }
+
+        if (Repository(directory) is { } here)
+        {
+            return here;
+        }
+
+        var kept = File.Exists(SalonHome.SourceFile) ? File.ReadAllText(SalonHome.SourceFile).Trim() : "";
+        if (kept.Length == 0)
+        {
+            throw new InvalidOperationException($"{directory} is not salon's repository, and no install has yet recorded where that is. Name it: salon install --from <path>");
+        }
+
+        return Repository(kept) ?? throw new InvalidOperationException($"The last install was made from {kept}, which is no longer salon's repository. Name it: salon install --from <path>");
+    }
+
+    /// <summary>The main working tree of the repository a folder is in, when what is checked out there is salon.</summary>
+    private static string? Repository(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return null;
+        }
+
+        var (found, top, _) = Run("git", folder, "rev-parse", "--show-toplevel");
+        if (found != 0 || !Directory.Exists(Path.Combine(top.Trim(), "src", "Salon.Cli")))
+        {
+            return null;
+        }
+
+        // A task's working tree is removed when the task is; the repository it belongs to stays.
+        const string prefix = "worktree ";
+        var (listed, trees, _) = Run("git", folder, "worktree", "list", "--porcelain");
+        var main = listed == 0 ? trees.Split('\n').FirstOrDefault(l => l.StartsWith(prefix, StringComparison.Ordinal)) : null;
+        return Path.GetFullPath(main is null ? top.Trim() : main[prefix.Length..].Trim());
+    }
+
+    public static async Task<int> InstallAsync(string directory, string commit, TextWriter output, string? from = null)
+    {
+        var repository = Source(directory, from);
+        output.WriteLine($"from {repository}");
         var (resolved, hash, _) = Run("git", repository, "rev-parse", "--verify", "--quiet", commit + "^{commit}");
         if (resolved != 0)
         {
@@ -113,6 +177,11 @@ internal static class Installer
             finally
             {
                 File.Delete(pending);
+            }
+
+            if (!File.Exists(SalonHome.SourceFile) || File.ReadAllText(SalonHome.SourceFile).Trim() != repository)
+            {
+                File.WriteAllText(SalonHome.SourceFile, repository + "\n");
             }
 
             output.WriteLine($"current {version}");

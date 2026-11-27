@@ -26,6 +26,9 @@ internal static class SalonHome
 
     public static string CurrentFile => Path.Combine(Root, "current");
 
+    /// <summary>Names salon's own repository, as the last install found it, so that an install may be asked for anywhere.</summary>
+    public static string SourceFile => Path.Combine(Root, "source");
+
     public static string ExecutableName => OperatingSystem.IsWindows() ? "salon.exe" : "salon";
 
     public static string Executable(string version) => Path.Combine(Versions, version, ExecutableName);

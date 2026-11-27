@@ -106,9 +106,16 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 ## Installing
 
 ```
-dotnet run --project src/Salon.Cli -- install [<commit>]    builds a commit (HEAD unless told) and makes it the version in use
-salon version                                               the commit an installed build was made from; "dev" for the source tree
+salon install [<commit>] [--from <path>]    builds a commit (HEAD unless told) and makes it the version in use
+salon version                               the commit an installed build was made from; "dev" for the source tree
+dotnet run --project src/Salon.Cli -- install    the first install on a machine, when there is no `salon` yet
 ```
+
+- **Install with `salon install`, not `dotnet run`.** The installed build takes the commit from git
+  and builds it in a folder of its own under the data folder, so nothing in the working tree is
+  read, built or held. `dotnet run` builds the working tree first, and is only for the first install.
+- It runs in any folder. Salon's repository is the one `--from` names, else the current folder's,
+  else the one the last install was made from, which `salon/source` in the data folder records.
 
 - An install goes to `salon/versions/<first 12 of the commit hash>/` under the local application
   data folder, and `salon/current` names the version in use. `SALON_HOME` names another folder;

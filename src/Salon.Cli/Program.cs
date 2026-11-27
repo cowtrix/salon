@@ -41,7 +41,7 @@ public static class Program
         salon repos
         salon repos add [<path>]
         salon repos remove <key or path>
-        salon install [<commit>]
+        salon install [<commit>] [--from <path>]
         salon version
 
         <workflow> is a built-in name (direct, light, reviewed) or a path to a workflow file.
@@ -53,6 +53,7 @@ public static class Program
         --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
         the task is in hand, and from then on writes to driver.out in the task folder.
         install builds a commit of salon's own repository (HEAD unless told otherwise) and makes it the version in use.
+        It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
 
     public static async Task<int> Main(string[] args)
@@ -101,8 +102,7 @@ public static class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
-                ["install"] => await Installer.InstallAsync(Directory.GetCurrentDirectory(), "HEAD", Console.Out),
-                ["install", var commit] when !commit.StartsWith('-') => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out),
+                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out, source),
                 ["repos"] => ListRepositories(),
                 ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),

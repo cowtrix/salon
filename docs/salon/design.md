@@ -971,6 +971,10 @@ runs in the background as that user.
 - **Versions are folders**: `<data>/versions/<version>/`, with a pointer naming the current
   one. Installing never overwrites a version in use. `<data>` is the user's local application
   data folder for salon.
+- **An install never builds in a working tree.** The installed build takes the commit from
+  git into a folder of its own and builds it there, in any folder it is run from: salon's
+  repository is the one named, the current folder's, or the one the last install recorded
+  (2026-11-27). Only the first install on a machine is made by a build of the source tree.
 - **A task is pinned to the version that started it** and finishes on it. New tasks use the
   current version. A version is removed once no task uses it and it is not among the last few
   kept for going back.
