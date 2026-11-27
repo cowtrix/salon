@@ -240,6 +240,22 @@ changes.**
 - Each turn records a mark of the standing text. A session last given the text under another
   mark, or under none, is given it again, as salon's words.
 
+Changed 2026-11-27, in `plans/budget_plan.md`: **a repository's limit for a period, in
+weighted tokens, and a page of spending.**
+
+- A model in `salon.json` may carry a weight, what each of its tokens counts for beside the
+  others'. A repository may set a limit of weighted tokens for each period; the periods are
+  fixed chunks of eight hours from local midnight unless it says otherwise. With no limit,
+  cost is not minded.
+- What was spent is counted from the logs of the repository's tasks and of its Desk. At the
+  limit no task starts, a task stops before its next step on a provider and waits, and no
+  Desk turn is given. The human may allow more for the period under way; that is kept on
+  the machine. A task that stopped goes on when resumed, once it may.
+- A task's own budget is unchanged, and is the most one task may spend.
+- The page shows each repository against its limit, and spending by provider and model, by
+  repository and by day. It shows what this machine's logs hold.
+- `plans/scopes_plan.md` rests on this: a Desk hands work down out of a budget.
+
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't
