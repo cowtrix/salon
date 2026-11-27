@@ -56,7 +56,8 @@ The validator enforces a small set of rules no designed workflow can drop. Candi
 3. A step never has write access to the checks that judge it (tests, acceptance criteria).
 4. The driver, not an agent, runs tests and reports the result.
 5. Every loop has a limit, and hitting it escalates to the human.
-6. Humans merge.
+6. Humans merge. (Changed 2026-11-27: a human's approval at the last gate is the decision
+   to merge, and salon carries it out. See "an approved task is merged" below.)
 
 Rules 3, 5 and 6 have direct support **[research]**. Rule 4 answers the "orchestrator runs and
 judges its own checks" finding **[research]**. Rule 2 is the stated project principle; see the
@@ -255,6 +256,21 @@ weighted tokens, and a page of spending.**
 - The page shows each repository against its limit, and spending by provider and model, by
   repository and by day. It shows what this machine's logs hold.
 - `plans/scopes_plan.md` rests on this: a Desk hands work down out of a budget.
+
+Changed 2026-11-27, in `plans/where_work_is_plan.md`: **an approved task is merged into the
+branch the repository is on.**
+
+- Every workflow ends at a human gate, so the merge follows a person's approval. Once the
+  outcome is committed to the task's branch, salon merges that branch into the branch the
+  repository's working tree is on: a fast-forward where it can be, else a merge commit.
+- A merge is never left half done. One that would conflict is not begun, git begins none
+  that would overwrite what the working tree holds, and with the repository on no branch
+  there is nowhere to merge to. The task is then approved and not merged, says why, and
+  waits on the person; `salon merge` or the page tries again, and finds a branch the person
+  merged by hand to be merged.
+- The merge, or why it was held, is an event of the task. `outcome.md` still records the
+  decision and not the merge: it is committed to the branch before the merge is made.
+- A task approved by a build from before this is not merged by it.
 
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal

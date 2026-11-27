@@ -180,6 +180,41 @@ internal sealed class Git(string repositoryRoot)
             && signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal);
     }
 
+    public bool IsAncestor(string commit, string of) =>
+        Processes.Run("git", ["merge-base", "--is-ancestor", commit, of], Root).ExitCode == 0;
+
+    /// <summary>The paths two commits would conflict in if merged, none when they merge cleanly; null when this git cannot say.</summary>
+    public IReadOnlyList<string>? Conflicts(string ours, string theirs)
+    {
+        var result = Processes.Run("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs], Root);
+        return result.ExitCode switch
+        {
+            0 => [],
+            1 => [.. result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1)],
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Merges a branch into the one checked out in the main checkout. Returns null when done, else what git said;
+    /// a merge git began and could not finish is undone.
+    /// </summary>
+    public string? Merge(string branch, string message)
+    {
+        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--no-verify", "--no-edit", "-m", message, branch], Root);
+        if (result.ExitCode == 0)
+        {
+            return null;
+        }
+
+        if (Processes.Run("git", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], Root).ExitCode == 0)
+        {
+            Processes.Run("git", ["merge", "--abort"], Root);
+        }
+
+        return result.Output.Trim();
+    }
+
     public bool FileExistsAt(string commit, string path) =>
         Processes.Run("git", ["cat-file", "-e", $"{commit}:{path}"], Root).ExitCode == 0;
 

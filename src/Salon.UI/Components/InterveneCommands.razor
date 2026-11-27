@@ -6,6 +6,7 @@
     var escalated = Task.Outcome == TaskOutcome.Escalated;
     var overBudget = Task.Outcome == TaskOutcome.BudgetExceeded;
     var atLimit = overBudget && Task.BudgetStop is { Until: not null };
+    var unmerged = Task.MergeWaits;
 }
 
 @if (_sent is not null)
@@ -16,7 +17,11 @@ else if (commands is null)
 {
     <div class="commands">
         <span class="muted">In a terminal in @Folder:</span>
-        @if (escalated)
+        @if (unmerged)
+        {
+            <code>salon merge @Task.TaskId</code>
+        }
+        else if (escalated)
         {
             <code>salon retry @Task.TaskId --note "&lt;what to do differently&gt;"</code>
             <code>salon abandon @Task.TaskId</code>
@@ -40,6 +45,12 @@ else if (commands is null)
             }
             <code>salon abandon @Task.TaskId</code>
         }
+    </div>
+}
+else if (unmerged)
+{
+    <div class="commands">
+        <button type="button" disabled="@_busy" title="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
     </div>
 }
 else if (escalated)
@@ -117,6 +128,7 @@ else
                 Intervention.GiveUp => "Given up.",
                 Intervention.RaiseBudget => "Budget raised.",
                 Intervention.Resume => "Resumed.",
+                Intervention.Merge => "Merging.",
                 _ => "Trying again.",
             };
         }

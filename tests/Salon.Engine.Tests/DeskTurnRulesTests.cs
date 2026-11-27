@@ -166,7 +166,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
 
         var message = Assert.Single(provider.Turns).Message;
-        Assert.True(message.IndexOf("Task `TST-TK-1`: approved.", StringComparison.Ordinal) is >= 0 and var at && at < message.IndexOf("and now?", StringComparison.Ordinal));
+        Assert.True(message.IndexOf("Task `TST-TK-1`: approved, and merged into `main`.", StringComparison.Ordinal) is >= 0 and var at && at < message.IndexOf("and now?", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public class DeskArchivedTests
 
         desk.Room.ReportTasks(desk.Host);
 
-        Assert.Equal([("gone", "approved")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.Equal([("gone", "approved, and merged into `main`")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
     }
 
     [Fact]

@@ -201,7 +201,8 @@ public sealed class WorldView
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
-        var waits = task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
+        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits
+            || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
         var unread = task.Problem is not null && task.EventCount == 0;
@@ -217,6 +218,7 @@ public sealed class WorldView
             {
                 TaskOutcome.Running => NodeState.Running,
                 TaskOutcome.AwaitingGate => NodeState.AwaitingHuman,
+                TaskOutcome.Approved when task.MergeWaits => NodeState.AwaitingHuman,
                 TaskOutcome.Approved => NodeState.Passed,
                 TaskOutcome.Rejected => NodeState.Failed,
                 _ => NodeState.Escalated,

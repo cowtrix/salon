@@ -310,7 +310,7 @@ public class TaskArchiveTests
         var approvedDriver = repo.Driver(new FakeProvider(Script(Passing)));
         await approvedDriver.StartAsync(Direct, new TaskOptions { TaskId = "approved" });
         await approvedDriver.DecideAsync("approved", approve: true);
-        var rejectedDriver = repo.Driver(new FakeProvider(Script(Passing)));
+        var rejectedDriver = repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass for rejection"))));
         await rejectedDriver.StartAsync(Direct, new TaskOptions { TaskId = "rejected" });
         await rejectedDriver.DecideAsync("rejected", approve: false, reason: "no thanks");
         var escalatedDriver = repo.Driver(new FakeProvider(Script(Failing)));

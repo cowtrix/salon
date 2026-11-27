@@ -57,6 +57,7 @@ public class RecordsTests
     public async Task Resuming_and_deciding_never_commit_the_summary_again()
     {
         using var repo = new TestRepo();
+        var initial = repo.Git("rev-parse", "HEAD");
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
 
@@ -66,7 +67,7 @@ public class RecordsTests
 
         Assert.Equal(
             [$"salon: outcome of task {task.TaskId}", $"salon: summary of task {task.TaskId}", "salon: implement (attempt 1)"],
-            repo.Git("log", "--format=%s", $"main..{task.TaskBranch}").Split('\n'));
+            repo.Git("log", "--format=%s", $"{initial}..{task.TaskBranch}").Split('\n'));
     }
 
     [Fact]
@@ -121,7 +122,7 @@ public class RecordsTests
     }
 
     [Fact]
-    public async Task An_approved_task_carries_its_outcome_on_the_branch_and_still_merges()
+    public async Task An_approved_task_carries_its_outcome_on_the_branch_and_is_merged_with_it()
     {
         using var repo = RepoWithIgnoreRules();
         var driver = new Driver(repo.Root, new FakeProvider(Script(Passing)), new HardeningTests.FixedTime(new DateTimeOffset(2026, 11, 25, 10, 0, 0, TimeSpan.Zero)));
@@ -135,10 +136,8 @@ public class RecordsTests
         Assert.Equal(
             $"---\ntask: r1\ndecision: accepted\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch salon/r1\nchange: {change}\n---\n\n# Outcome of task r1\n\nAccepted by test at gate `approve`.",
             repo.Show(task.TaskBranch, Outcome("r1")).ReplaceLineEndings("\n"));
-        Assert.False(File.Exists(Path.Combine(task.TaskDirectory, "outcome.md")));
+        Assert.Equal(repo.Git("rev-parse", task.TaskBranch), repo.Git("rev-parse", "main"));
         Assert.Empty(repo.StatusBesidesCatalogue());
-
-        repo.Git("merge", "--quiet", "--no-edit", task.TaskBranch);
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "outcome.md")));
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));

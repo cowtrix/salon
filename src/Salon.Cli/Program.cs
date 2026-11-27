@@ -33,6 +33,7 @@ public static class Program
         salon budget <task-id> <tokens>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
+        salon merge <task-id>
         salon allow <tokens>
         salon desk say <repository> <text>
         salon desk turn <repository>
@@ -59,7 +60,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "desk", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "desk", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -68,7 +69,7 @@ public static class Program
         try
         {
             // A task may be named by its address wherever it is named by its id.
-            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon", var named, ..] && Addresses.Parse(named) is { } address)
+            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge", var named, ..] && Addresses.Parse(named) is { } address)
             {
                 if (new TaskArchive(Directory.GetCurrentDirectory()).TaskIdOf(address) is not { } id)
                 {
@@ -98,6 +99,7 @@ public static class Program
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
+                ["merge", var taskId] => Report(await (await DriverFor(taskId)).MergeAsync(taskId)),
                 ["allow", var tokens] when long.TryParse(tokens, out var more) => Allow(more),
                 ["desk", "turn", var repository] => await DeskAsync(repository, null),
                 ["desk", "say", var repository, var text] => await DeskAsync(repository, text),
@@ -585,6 +587,13 @@ public static class Program
         {
             Console.Out.WriteLine($"summary git show {result.TaskBranch}:{Driver.RecordPath(result.TaskId, "summary.md")}");
         }
+        if (result.Merge is { } merge)
+        {
+            Console.Out.WriteLine(merge.Done
+                ? $"merged into {merge.Into} at {merge.Commit}"
+                : $"not merged: {merge.Problem} When that is seen to: salon merge {result.TaskId}");
+        }
+
         return result.Outcome switch
         {
             TaskOutcome.Escalated => Escalated,

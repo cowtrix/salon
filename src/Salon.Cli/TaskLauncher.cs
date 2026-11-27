@@ -149,6 +149,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         List<string> arguments = what switch
         {
             Intervention.Resume => [Detached, "resume", taskId],
+            Intervention.Merge => [Detached, "merge", taskId],
             Intervention.SendBack => [Detached, "decide", taskId, "revise", "--reason", note],
             Intervention.RaiseBudget => [Detached, "budget", taskId, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)],
             Intervention.GiveUp when note.Length > 0 => [Detached, "abandon", taskId, "--reason", note],

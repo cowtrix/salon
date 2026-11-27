@@ -42,6 +42,7 @@ salon retry <task-id> [--note <text>]                         after an escalatio
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
 salon abandon <task-id> [--reason <text>]                     after either, or while it runs: end the task
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
+salon merge <task-id>                                         an approved task whose branch was not merged
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
@@ -49,6 +50,12 @@ A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes)
 the repository's catalogue gives it when it starts. `docs/salon/catalogue.json` holds the
 next number of each kind of address; only salon writes it, and it is committed like a
 summary.
+
+An approved task's branch is merged into the branch the repository is on, as the task's last
+act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite
+changes in the working tree, is not begun; the task then shows "Not merged" with the reason
+and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
+and `salon merge` is told.
 
 A task that escalates or stops for budget is not finished: it waits until one of these is
 done to it. The page offers the same moves beside what waits.

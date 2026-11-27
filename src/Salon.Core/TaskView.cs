@@ -93,6 +93,15 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
 public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null);
 
+/// <summary>
+/// Where an approved task's branch stands after a merge was tried: in <paramref name="Into"/> as of
+/// <paramref name="Commit"/>, or not merged for the reason in <paramref name="Problem"/>.
+/// </summary>
+public sealed record MergeStanding(string? Into, string? Commit, string? Problem)
+{
+    public bool Done => Commit is not null;
+}
+
 /// <summary>What a person watching a task is shown, built from its workflow and its events alone.</summary>
 public sealed record TaskView
 {
@@ -148,6 +157,12 @@ public sealed record TaskView
 
     public bool OutcomeRecorded { get; init; }
     public string? OutcomeCommit { get; init; }
+
+    /// <summary>Where an approved task's branch stands; null for a task no merge was tried for.</summary>
+    public MergeStanding? Merge { get; init; }
+
+    /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
+    public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false };
 
     /// <summary>Tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
@@ -360,6 +375,7 @@ public sealed record TaskView
             SummaryCommit = summaryCommit,
             OutcomeRecorded = state.OutcomeRecorded,
             OutcomeCommit = outcomeCommit,
+            Merge = state.Merge,
             TokensByModel = tokensByModel,
             Spending = spending,
         };

@@ -16,6 +16,53 @@ running in a worktree, and if a mergeback has occured."
   merged by salon into the branch the repository is on. Every task runs in worktrees, so
   this is every task.
 
+- 2026-11-27, the human: "Go, build merge-back first".
+- 2026-11-27, the human: "let's explicitly merge back Tk-5", and "we should also merge back
+  the CN-1 branch". Both were approved by builds from before this and are merged by hand:
+  SAL-TK-5 is `salon/20261127-1726-reviewed`; SAL-CN-1 was written by SAL-TK-3, on
+  `salon/20261127-1520-docs`.
+- 2026-11-27, the human: "we should name branches `proj/task shortcode` instead of our
+  current format". So a task's branch is named from its address, not from its id. The
+  author reads this as `sal/tk-5` for SAL-TK-5.
+- 2026-11-27, the human, on the form of the name and the author's other proposals for it:
+  "Lower case is good, go with your defaults." So: `sal/tk-5`; a repository with no prefix
+  keeps `salon/<task-id>`; worktree folders and the task's folder stay named by the id.
+- 2026-11-27, the human: "Let's also set a standard of tagging for outcomes - i.e. a branch
+  who's task result is rejected should be tagged something like `do-not-merge` so that we
+  can see it shouldn't come back into the working branch."
+- 2026-11-27, the human, on how: "Maybe just `salon/rejected` as a tag is clearer". So the
+  mark is a tag, and the branch keeps its name. A tag names one commit, so each rejected
+  branch has its own under that name: `salon/rejected/sal/tk-5`, at the branch's head.
+- 2026-11-27, the human, on a task that was given up: "I think distinguishing between the
+  task failing, and the task being explicitly given up on by the user, is reasonable.
+  Perhaps `rejected` vs. `declined`?" The author reads this as: work a person turned down
+  at a gate is `salon/rejected/...`; a task a person gave up on, after it escalated or
+  stopped or while it ran, is `salon/declined/...`. A task that has escalated and still
+  waits has not ended and has no tag.
+- 2026-11-27, the human: "We do however also need to distinguish between declined and
+  archived". They are different things and are kept apart:
+  - Declined is how a task ended. It is an event in the task's log, in the repository, and
+    it puts a tag on the branch.
+  - Archived is where a task is shown. It is this machine's choice, kept in its data
+    folder; it writes nothing in the repository, tags nothing, and may be undone. A task of
+    any ending may be archived, an approved and merged one as much as a declined one.
+  So archiving never tags a branch, and a tag never hides a task.
+- 2026-11-27, the human, on the page's word and on archiving what still waits: "Yes to
+  both: rename to Declined, and ask before archiving - in that case, the flow would
+  probably be mark declined and *then* archive, with that made explicit to the user". So:
+  - The page says "Declined" where it said "Given up".
+  - Archiving a task that waits on the person asks first, and says what it will do: decline
+    the task, then archive it. Agreed to, it does both, in that order; the archive is not
+    made if the declining fails.
+  - This holds for an approved task whose merge was held as for one that escalated or
+    stopped: declining it leaves it approved in its record and marks its branch declined,
+    so it is not merged later.
+- 2026-11-27, the human, on a task that waits at a gate: "Yes, decline it the same way at a
+  gate". So archiving a task at a gate declines it and then archives it, asked first like
+  the rest. It is declined, not rejected: the work was not judged.
+- 2026-11-27, the human: "Keep merged branches, don't delete them". A task's branch stays
+  after it is merged.
+
 This changes rule 6 of the design, "Humans merge". Every workflow must end at a human gate
 (SAL007), so the merge still follows a person's approval: approving becomes the decision to
 merge, and salon carries it out.
@@ -45,12 +92,18 @@ merge, and salon carries it out.
 - **Never left half done.** If the merge would conflict, or the working tree has changes of
   its own in files the task changed, or the repository is on no branch, salon does not
   merge and touches nothing. The task is then approved and not merged, says why, and waits
-  on the person: `salon merge <task>` and a move on the page try again; the person may
-  also merge by hand, which the page then sees.
+  on the person: `salon merge <task>` and a move on the page try again.
 - **Recorded:** the merge is an event of the task with the commit it made, and so is a
-  merge that could not be done, with the reason. Whether the branch is in fact merged is
-  still read from git, since a person may merge or undo it without salon.
+  merge that could not be done, with the reason. A branch the person merged by hand is
+  found merged when `salon merge` or the page's move is used, not before.
 - **Rejected and abandoned tasks** are not merged.
+
+**Marking what must not come back.** These are the author's proposals for how.
+
+- When a task ends rejected at a gate, salon tags its branch's head
+  `salon/rejected/<branch>`; when a person gives a task up, `salon/declined/<branch>`.
+  `salon merge` refuses both. The tag is local, as the branch is, until pushed.
+- An approved branch needs no mark: it is merged, or the task says it waits.
 
 **Saying where the work is.**
 
@@ -61,8 +114,6 @@ merge, and salon carries it out.
 
 ## Open
 
-- Whether a task's branch is deleted once merged. The author would keep it: it is small,
-  and the record names it.
 - Whether a gate may be approved without merging ("approve, and I will merge"). The author
   would not add it until it is wanted.
 - Salon's own tasks: the merge puts the change in the source tree, and the machine still
@@ -86,9 +137,25 @@ Decided in outline. Nothing built.
 - [ ] **B1** The world's state carries where an approved task stands (merged with its
       commit, or not merged with the reason) and that a running task's work is on its
       branch, apart from the working tree.
-- [ ] **B2** The page says so on the task, draws the merge as its last mark, offers the
-      move where the merge waits, and counts such a task as waiting on the person.
-- [ ] **B3** The task's summary, its outcome and the Desk's line say whether it was merged.
+- [ ] **B2** The page says so on the task, offers the move where the merge waits, and
+      counts such a task as waiting on the person.
+- [ ] **B3** What `salon decide` and `salon merge` print, and the Desk's line, say whether
+      it was merged. The summary and `outcome.md` are committed before the merge and do not.
+- [ ] **B4** The merge is drawn as the last mark of every task, after the gate.
+- [ ] **E1** A task's branch is named from its address where it has one. Tasks begun before
+      keep the branch they have, which their start event names.
+- [ ] **E3** A rejected task's branch head is tagged `salon/rejected/<branch>` and a
+      given-up task's `salon/declined/<branch>`, and the tag is recorded as an event of the
+      task.
+- [ ] **F1** The page, the CLI's words and the Desk's say "Declined" for a task a person
+      gave up.
+- [ ] **F2** An approved task whose merge was held may be declined; it is then not merged
+      and no longer waits.
+- [ ] **F4** A task that waits at a gate may be declined, which ends it without a decision
+      at the gate.
+- [ ] **F3** Archiving a task that waits on the person asks first, saying it will decline
+      and then archive, and does both in that order or neither.
+- [ ] **E2** (by hand) SAL-TK-5 and SAL-TK-3, which holds SAL-CN-1, are merged into `main`.
 - [ ] **C1** `design.md` (rule 6 and what the outcome records) and `CLAUDE.md` describe it.
 - [ ] **D1** (the human) A task on salon is approved and its change is on the branch the
       repository is on.

@@ -168,6 +168,9 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
                 Add(new BudgetRaised { Tokens = tokens, By = by });
                 return null;
+            case Intervention.Merge when view.MergeWaits:
+                Add(new Merged { Into = view.Merge!.Into ?? "main", Commit = Commit(_events.Count) });
+                return null;
             case Intervention.GiveUp when waits:
                 Add(new GivenUp { By = by, Reason = note });
                 End(view.Outcome);
@@ -193,6 +196,11 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         Add(new GateDecided { StepId = gate, Approved = approve, By = by, Reason = reason });
         Add(new TaskFinished { Outcome = approve ? TaskOutcome.Approved : TaskOutcome.Rejected });
         Add(new OutcomeRecorded { Commit = approve ? Commit(_events.Count) : null });
+        if (approve)
+        {
+            Add(new Merged { Into = "main", Commit = Commit(_events.Count) });
+        }
+
         return true;
     }
 

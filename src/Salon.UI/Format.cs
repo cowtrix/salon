@@ -23,7 +23,7 @@ internal static class Format
     public static string Address(RepositoryView repository) => $"r/{repository.Key}";
 
     public static bool Waiting(TaskView task) =>
-        task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
+        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -76,6 +76,8 @@ internal static class Format
     {
         TaskOutcome.Running => "Running",
         TaskOutcome.AwaitingGate => "Waiting on you",
+        TaskOutcome.Approved when task.MergeWaits => "Not merged",
+        TaskOutcome.Approved when task.Merge is not null => "Merged",
         TaskOutcome.Approved => "Approved",
         TaskOutcome.Rejected => "Rejected",
         TaskOutcome.Escalated => "Escalated",
@@ -87,6 +89,7 @@ internal static class Format
     {
         TaskOutcome.Running => "running",
         TaskOutcome.AwaitingGate => "awaiting",
+        TaskOutcome.Approved when task.MergeWaits => "awaiting",
         TaskOutcome.Approved => "passed",
         TaskOutcome.Rejected => "failed",
         TaskOutcome.Escalated => "escalated",

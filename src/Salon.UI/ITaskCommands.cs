@@ -20,6 +20,9 @@ public enum Intervention
 
     /// <summary>End a task that escalated or stopped for budget.</summary>
     GiveUp,
+
+    /// <summary>Merge an approved task's branch that an earlier try left unmerged.</summary>
+    Merge,
 }
 
 /// <summary>

@@ -58,6 +58,9 @@ internal static class TaskInfoJson
 
 public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskDirectory, string TaskBranch)
 {
+    /// <summary>Where an approved task's branch stands; null when no merge was tried.</summary>
+    public MergeStanding? Merge { get; init; }
+
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
@@ -249,6 +252,29 @@ public sealed class Driver
         task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Merges an approved task's branch into the branch the repository is on, where an earlier try did not, and
+    /// finds a branch merged since by hand to be merged.
+    /// </summary>
+    public Task<TaskResult> MergeAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        if (task.State is not { Finished: true, Outcome: TaskOutcome.Approved })
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not approved, and only an approved task is merged.");
+        }
+
+        Driving?.Invoke(taskId, task.Directory);
+        if (task.State.Merge is not { Done: true })
+        {
+            task.MergeBack();
+        }
+
+        return Task.FromResult(task.Result());
     }
 
     /// <summary>
@@ -563,11 +589,56 @@ public sealed class Driver
                         Settle();
                         RemoveIfEmpty(WorktreeRoot);
                         RemoveIfEmpty(Path.GetDirectoryName(WorktreeRoot)!);
-                        return new TaskResult(taskId, State.Outcome, Directory, State.TaskBranch!)
-                        {
-                            SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
-                        };
+                        return Result();
                 }
+            }
+        }
+
+        public TaskResult Result() => new(taskId, State.Outcome, Directory, State.TaskBranch!)
+        {
+            SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
+            Merge = State.Merge,
+        };
+
+        /// <summary>
+        /// Merges the task's branch into the branch the repository is on, and records that or why it was not
+        /// begun. A merge that would conflict is not begun, and git itself begins none that would overwrite
+        /// what the working tree holds, so the repository is changed only by a merge that is whole.
+        /// </summary>
+        public void MergeBack()
+        {
+            var into = Git.CheckedOutBranch();
+            try
+            {
+                var tip = Git.ResolveBranch(State.TaskBranch!);
+                if (into is null)
+                {
+                    Append(new MergeHeld { Reason = "The repository is on no branch." });
+                }
+                else if (Git.IsAncestor(tip, "HEAD"))
+                {
+                    Append(new Merged { Into = into, Commit = Git.Head() });
+                }
+                else if (Git.Conflicts("HEAD", tip) is not { } conflicts)
+                {
+                    Append(new MergeHeld { Into = into, Reason = "This git cannot say whether the merge would conflict. It needs git 2.38 or later." });
+                }
+                else if (conflicts.Count > 0)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"It conflicts with {into} in {string.Join(", ", conflicts)}." });
+                }
+                else if (Git.Merge(State.TaskBranch!, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+                }
+                else
+                {
+                    Append(new Merged { Into = into, Commit = Git.Head() });
+                }
+            }
+            catch (GitException e)
+            {
+                Append(new MergeHeld { Into = into, Reason = e.Message });
             }
         }
 
@@ -855,6 +926,11 @@ public sealed class Driver
                 }
 
                 Append(new OutcomeRecorded { Commit = commit });
+            }
+
+            if (State is { Finished: true, Outcome: TaskOutcome.Approved, OutcomeRecorded: true, Merge: null })
+            {
+                MergeBack();
             }
         }
 

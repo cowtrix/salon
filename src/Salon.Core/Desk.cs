@@ -120,6 +120,8 @@ public static class Desk
     /// </summary>
     public static string? StandingOf(TaskView task) => task switch
     {
+        { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
+        { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the person",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
         { Finished: true, Outcome: TaskOutcome.Rejected } => "rejected",
         { Finished: true, Outcome: TaskOutcome.Escalated } => "given up after escalating",

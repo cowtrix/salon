@@ -38,6 +38,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
+[JsonDerivedType(typeof(Merged), "merged")]
+[JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
 [JsonDerivedType(typeof(TurnFinished), "turnFinished")]
@@ -281,6 +283,23 @@ public sealed record OutcomeRecorded : TaskEvent
 {
     /// <summary>Set when the outcome was committed to the task branch; null when it was left in the task folder.</summary>
     public string? Commit { get; init; }
+}
+
+/// <summary>The task's branch is in <see cref="Into"/>: salon merged it there, or found it there already.</summary>
+public sealed record Merged : TaskEvent
+{
+    public required string Into { get; init; }
+
+    /// <summary>The commit <see cref="Into"/> was at once it held the task's branch.</summary>
+    public required string Commit { get; init; }
+}
+
+/// <summary>The task's branch was not merged, and nothing in the repository was changed in trying.</summary>
+public sealed record MergeHeld : TaskEvent
+{
+    /// <summary>The branch it would have gone to; null when the repository was on none.</summary>
+    public string? Into { get; init; }
+    public required string Reason { get; init; }
 }
 
 public sealed record SessionCompressed : TaskEvent

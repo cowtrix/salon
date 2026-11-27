@@ -785,13 +785,13 @@ public class DeskWholeRunTests
         var done = world.Salon("desk", "say", world.Key, "and now?");
 
         Assert.Equal(Program.Ok, done.ExitCode);
-        Assert.Equal([(taskId, "approved")], world.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.Equal([(taskId, "approved, and merged into `main`")], world.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var report = world.State.Lines.Single(l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         Assert.Equal(ConversationState.Salon, report.From);
         var address = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(taskId)[0]).Address;
-        Assert.StartsWith($"Task `{address}`: approved.", report.Text);
+        Assert.StartsWith($"Task `{address}`: approved, and merged into `main`.", report.Text);
         var message = world.Sessioned.Last();
-        Assert.Contains($"[Salon] Task `{address}`: approved.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
+        Assert.Contains($"[Salon] Task `{address}`: approved, and merged into `main`.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.Contains("[The person] and now?", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.StartsWith("[Salon]", message);
 

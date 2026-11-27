@@ -176,4 +176,47 @@ public class InterveneLauncherTests
         Assert.Matches($@"^Task '{started.TaskId}' is being driven by process \d+ since ", outcome.Message);
         Assert.Equal(before, launch.LiveEvents(started.TaskId!).Count);
     }
+
+    private static async Task<string> ApprovedUnmerged(LaunchRepo launch)
+    {
+        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
+        Assert.True(started.Done, started.Message);
+        launch.WaitUntilAtRest(started.TaskId!);
+        launch.Repo.Git("checkout", "--quiet", "--detach");
+        var decided = await launch.Launcher.DecideAsync(started.TaskId!, approve: true, "");
+        Assert.True(decided.Done, decided.Message);
+        launch.WaitUntilAtRest(started.TaskId!);
+        Assert.Single(launch.Repo.Events(started.TaskId!).OfType<MergeHeld>());
+        launch.Repo.Git("checkout", "--quiet", "main");
+        return started.TaskId!;
+    }
+
+    [Fact]
+    public async Task The_merge_move_reaches_the_log_and_merges_the_held_branch()
+    {
+        using var launch = new LaunchRepo();
+        var taskId = await ApprovedUnmerged(launch);
+
+        var outcome = await launch.Launcher.InterveneAsync(taskId, Intervention.Merge, "", 0);
+
+        Assert.True(outcome.Done, outcome.Message);
+        launch.WaitUntilAtRest(taskId);
+        var merged = Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal("main", merged.Into);
+        Assert.Equal(launch.Repo.Git("rev-parse", "main"), merged.Commit);
+    }
+
+    [Fact]
+    public async Task Salon_merge_resolves_a_task_by_its_address()
+    {
+        using var launch = new LaunchRepo();
+        var taskId = await ApprovedUnmerged(launch);
+        var address = Assert.IsType<TaskStarted>(launch.Repo.Events(taskId)[0]).Address!;
+
+        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", address]);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("merged into main", output);
+        Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
+    }
 }

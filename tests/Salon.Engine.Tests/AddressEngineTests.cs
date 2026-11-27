@@ -597,8 +597,8 @@ public class DeskAddressTests
 
         desk.Room.ReportTasks(desk.Host);
 
-        Assert.StartsWith("Task `TST-TK-1`: approved.", Assert.Single(desk.State.Lines).Text);
-        Assert.Equal([("first-task", "approved")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`.", Assert.Single(desk.State.Lines).Text);
+        Assert.Equal([("first-task", "approved, and merged into `main`")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
     }
 
     [Fact]

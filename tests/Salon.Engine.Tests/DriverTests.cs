@@ -202,23 +202,38 @@ public class DriverTests
         Assert.Equal(1, repo.WorktreeCount());
     }
 
-    [Theory]
-    [InlineData(true, TaskOutcome.Approved)]
-    [InlineData(false, TaskOutcome.Rejected)]
-    public async Task Deciding_the_gate_ends_the_task_and_merges_nothing(bool approve, TaskOutcome expected)
+    [Fact]
+    public async Task Approving_the_gate_ends_the_task_and_merges_its_branch_into_the_checked_out_one()
+    {
+        using var repo = new TestRepo();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var task = await driver.StartAsync(Direct, new TaskOptions());
+        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
+
+        var result = await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal(TaskOutcome.Approved, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
+        Assert.Equal(repo.Git("rev-parse", task.TaskBranch), repo.Git("rev-parse", "main"));
+        Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
+        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: true));
+    }
+
+    [Fact]
+    public async Task Rejecting_the_gate_ends_the_task_and_merges_nothing()
     {
         using var repo = new TestRepo();
         var head = repo.Git("rev-parse", "HEAD");
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
 
-        var result = await driver.DecideAsync(task.TaskId, approve);
+        var result = await driver.DecideAsync(task.TaskId, approve: false);
 
-        Assert.Equal(expected, result.Outcome);
-        Assert.Equal(expected, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
+        Assert.Equal(TaskOutcome.Rejected, result.Outcome);
+        Assert.Equal(TaskOutcome.Rejected, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
         Assert.Equal(head, repo.Git("rev-parse", "main"));
         Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
-        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve));
+        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: false));
     }
 
     [Fact]

@@ -423,8 +423,8 @@ public class DeskReportingTests
         var told = Assert.Single(state.Lines);
         Assert.Equal(ConversationState.Salon, told.From);
         Assert.Equal(Desk.Report(desk.Room.Tasks().Single()), told.Text);
-        Assert.StartsWith("Task `TST-TK-1`: approved. It changed src/ok.txt. It used 0 tokens.", told.Text);
-        Assert.Equal([("t", "approved")], state.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 tokens.", told.Text);
+        Assert.Equal([("t", "approved, and merged into `main`")], state.Reported.Select(r => (r.TaskId, r.Standing)));
         Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
     }
 
@@ -493,9 +493,9 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
         desk.Room.ReportTasks(desk.Host);
 
-        Assert.Equal(["approved", "escalated"], desk.State.Reported.Select(r => r.Standing).Order());
+        Assert.Equal(["approved, and merged into `main`", "escalated"], desk.State.Reported.Select(r => r.Standing).Order());
         Assert.Equal(2, desk.State.Lines.Count);
-        Assert.StartsWith("Task `TST-TK-1`: approved.", desk.State.Lines[1].Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`.", desk.State.Lines[1].Text);
     }
 
     [Fact]

@@ -21,6 +21,10 @@
     <div><dt>Repository</dt><dd><code>@folder</code></dd></div>
     <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
     <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
+    @if (task.Merge is { Done: true } merged)
+    {
+        <div><dt>Merged</dt><dd>into <code>@merged.Into</code> at <code>@Format.Commit(merged.Commit)</code></dd></div>
+    }
     <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
     <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
     <div><dt>Last event</dt><dd>@Format.Day(task.LastEventAt) <span class="muted">(@task.EventCount events)</span></dd></div>
@@ -55,6 +59,13 @@
     <div class="banner awaiting">
         <b>Waiting on you at gate @task.CurrentStep.</b>
         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
+    </div>
+}
+else if (task.MergeWaits)
+{
+    <div class="banner awaiting">
+        <b>Approved, not merged.</b> @task.Merge!.Problem
+        <InterveneCommands @key="@($"merge {task.TaskId}")" Task="task" Folder="@folder" />
     </div>
 }
 else if (task.GivenUp)
@@ -102,7 +113,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 {
     @if (task.DrivenBy is { } driver)
     {
-        <p class="muted note">Being driven by process @driver.</p>
+        <p class="muted note">Being driven by process @driver. Its work is on its own branch, apart from your working tree.</p>
         <InterveneCommands @key="@($"running {task.TaskId}")" Task="task" Folder="@folder" />
     }
     else
