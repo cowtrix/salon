@@ -41,6 +41,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
 [JsonDerivedType(typeof(TurnFinished), "turnFinished")]
+[JsonDerivedType(typeof(TurnRefused), "turnRefused")]
 [JsonDerivedType(typeof(TurnUsage), "turnUsage")]
 [JsonDerivedType(typeof(SessionLost), "sessionLost")]
 [JsonDerivedType(typeof(TurnToolCall), "turnToolCall")]
@@ -256,6 +257,12 @@ public sealed record BudgetExceeded : TaskEvent
 {
     public required long Used { get; init; }
     public required long Budget { get; init; }
+
+    /// <summary>
+    /// Set when it was the repository's limit for the period that was reached, not the task's own budget: when
+    /// the period ends. <see cref="Used"/> and <see cref="Budget"/> are then the repository's, in weighted tokens.
+    /// </summary>
+    public DateTimeOffset? Until { get; init; }
 }
 
 public sealed record TaskFinished : TaskEvent

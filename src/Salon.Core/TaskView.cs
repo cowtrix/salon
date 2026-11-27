@@ -90,7 +90,8 @@ public sealed record StepView
 
 public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
-public sealed record BudgetStop(long Used, long Budget);
+/// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
+public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null);
 
 /// <summary>What a person watching a task is shown, built from its workflow and its events alone.</summary>
 public sealed record TaskView
@@ -289,7 +290,7 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
-                    budgetStop = new BudgetStop(x.Used, x.Budget);
+                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until);
                     break;
                 case BudgetRaised:
                     budgetStop = null;

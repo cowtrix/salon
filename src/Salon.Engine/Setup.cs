@@ -19,6 +19,7 @@ public enum SetupError
     NoOpenGate,
     NothingToActOn,
     TaskBusy,
+    LimitReached,
 }
 
 /// <summary>Raised before a task starts, when something about the request or the project rules it out.</summary>

@@ -85,7 +85,11 @@ public sealed class Driver
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
+        Limit = new SpendingLimit(_git.Root, _time);
     }
+
+    /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
+    public SpendingLimit Limit { get; set; }
 
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
@@ -116,6 +120,10 @@ public sealed class Driver
     {
         var config = ConfigLoader.Load(_git.Root);
         ConfigLoader.Require(workflow, config);
+        if (Limit.Refusal(config) is { } refusal)
+        {
+            throw new SalonSetupException(SetupError.LimitReached, refusal);
+        }
 
         var taskId = options.TaskId ?? NewTaskId(workflow.Id);
         if (!Validator.IsValidTaskId(taskId) || Addresses.Parse(taskId) is not null)
@@ -210,6 +218,16 @@ public sealed class Driver
     {
         using var held = Hold(taskId);
         var task = Open(taskId);
+        if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
+        {
+            if (Limit.Refusal(ConfigLoader.Load(_git.Root)) is { } refusal)
+            {
+                throw new SalonSetupException(SetupError.LimitReached, refusal);
+            }
+
+            task.Append(new BudgetRaised { Tokens = 0, By = _git.UserName() });
+        }
+
         _git.RemoveWorktreesUnder(task.WorktreeRoot);
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
@@ -287,6 +305,12 @@ public sealed class Driver
             if (task.State is not { Outcome: TaskOutcome.BudgetExceeded, Finished: false, GivenUp: false })
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after stopping for its budget.");
+            }
+
+            if (task.State.LimitUntil is not null)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"Task '{taskId}' stopped at the repository's limit for the period, not at a budget of its own. Resume it once more may be spent.");
             }
 
             if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
@@ -501,6 +525,9 @@ public sealed class Driver
                 cancellationToken.ThrowIfCancellationRequested();
                 switch (Planner.Next(State, workflow))
                 {
+                    case RunStep step when step.Step.RunsOnProvider && driver.Limit.Read(ConfigLoader.Load(Git.Root)) is { Reached: true } limit:
+                        Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
+                        break;
                     case RunStep step:
                         await RunStepAsync(step, cancellationToken);
                         break;

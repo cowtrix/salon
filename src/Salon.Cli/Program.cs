@@ -33,6 +33,7 @@ public static class Program
         salon budget <task-id> <tokens>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
+        salon allow <tokens>
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -97,6 +98,7 @@ public static class Program
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
+                ["allow", var tokens] when long.TryParse(tokens, out var more) => Allow(more),
                 ["desk", "turn", var repository] => await DeskAsync(repository, null),
                 ["desk", "say", var repository, var text] => await DeskAsync(repository, text),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
@@ -315,6 +317,7 @@ public static class Program
         return new Driver(Directory.GetCurrentDirectory(), provider, toolServer: _toolServer)
         {
             Driving = _detachedAs is null ? null : Detach,
+            Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
         };
     }
 
@@ -440,6 +443,14 @@ public static class Program
     /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
     /// <paramref name="say"/>, that is said to it first and what it answers is printed.
     /// </summary>
+    /// <summary>Allows the current folder's repository more than its limit, for the period now.</summary>
+    private static int Allow(long tokens)
+    {
+        var limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root);
+        Console.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
+        return 0;
+    }
+
     private static async Task<int> DeskAsync(string repository, string? say)
     {
         if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
@@ -486,7 +497,7 @@ public static class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host))
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config))
                     || ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;

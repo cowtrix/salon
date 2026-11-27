@@ -39,7 +39,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
     /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
     public void Record(ConversationSettings settings, TaskEvent e)
     {
-        if (e is Said or TurnStarted or TurnFinished or TurnUsage or TurnCompressed or SessionLost)
+        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnCompressed or SessionLost)
         {
             throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
         }
@@ -58,7 +58,8 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
     /// Done once the turn is this process's alone and is certain to be given, before the agent is told
     /// anything: where salon says what it has to tell.
     /// </param>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null)
+    /// <param name="refusal">Asked once a turn is due: why none may be given now, or null. A turn refused is recorded with the reason.</param>
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null)
     {
         if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
         {
@@ -78,6 +79,12 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
 
         if (!state.Asked)
         {
+            return false;
+        }
+
+        if (refusal?.Invoke() is { } why)
+        {
+            Append(store, new TurnRefused { Problem = why });
             return false;
         }
 

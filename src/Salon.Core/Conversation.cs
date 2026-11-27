@@ -43,6 +43,12 @@ public sealed record TurnFinished : TaskEvent
     public string Problem { get; init; } = "";
 }
 
+/// <summary>A turn was asked for and not given, as when the repository had reached its limit. What was said stays unanswered.</summary>
+public sealed record TurnRefused : TaskEvent
+{
+    public required string Problem { get; init; }
+}
+
 public sealed record TurnUsage : TaskEvent
 {
     public required int Turn { get; init; }
@@ -127,7 +133,7 @@ public sealed record ConversationState
     public ImmutableList<Spent> Spending { get; init; } = [];
 
     /// <summary>The last turn started, with the provider and model it was given on.</summary>
-    private (int Turn, string Provider, string Model) Began { get; init; }
+    private (int Turn, string Provider, string Model) Began { get; init; } = (0, "", "");
     public long LastSeq { get; init; }
 
     /// <summary>What was said to the agent that no turn has yet answered, oldest first.</summary>
@@ -159,6 +165,7 @@ public sealed record ConversationState
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
             },
+            TurnRefused x => this with { LastProblem = x.Problem },
             TurnUsage x => this with
             {
                 TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens,

@@ -32,6 +32,9 @@ public sealed record TaskState
     public string? Name { get; init; }
     public string? Icon { get; init; }
     public long Budget { get; init; }
+
+    /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
+    public DateTimeOffset? LimitUntil { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
     public string? CurrentStep { get; init; }
@@ -125,7 +128,7 @@ public sealed record TaskState
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
             Escalated => this with { Outcome = TaskOutcome.Escalated },
-            BudgetExceeded => this with { Outcome = TaskOutcome.BudgetExceeded },
+            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,
@@ -154,7 +157,7 @@ public sealed record TaskState
                 Notes = Noted(x.StepId, x.Note),
                 GivenUp = false,
             },
-            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false },
+            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null },
             Salon.Core.GivenUp => this with { GivenUp = true },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },

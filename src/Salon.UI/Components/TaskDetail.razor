@@ -67,7 +67,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note">It had stopped for budget: @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
+            <p class="muted note">It had stopped @(spent.Until is null ? "for budget" : "at the repository's limit"): @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
         }
     </div>
 }
@@ -84,7 +84,14 @@ else if (task.Outcome == TaskOutcome.Escalated)
 else if (task.BudgetStop is { } stop)
 {
     <div class="banner escalated">
-        <b>Stopped for budget.</b> Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
+        @if (stop.Until is { } until)
+        {
+            <b>Stopped at the repository's limit.</b> @:@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) weighted tokens spent in the period to @Format.Day(until).
+        }
+        else
+        {
+            <b>Stopped for budget.</b> @:Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
+        }
         @if (!task.Finished)
         {
             <InterveneCommands @key="@($"budget {task.TaskId}")" Task="task" Folder="@folder" />

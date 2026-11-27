@@ -10,6 +10,48 @@ public sealed record Spent(DateTimeOffset At, string Provider, string Model, lon
     public long Tokens => Input + Output;
 }
 
+/// <summary>How a repository stands against its limit in one period: what it spent, weighted, and what it may.</summary>
+public sealed record LimitState(Period Period, double Spent, long Limit, long Allowed)
+{
+    public bool Reached => Spent >= Limit + Allowed;
+}
+
+public static class Spending
+{
+    /// <summary>Every report of tokens in the log of a task or of a conversation, in its order.</summary>
+    public static IReadOnlyList<Spent> Of(IEnumerable<TaskEvent> log)
+    {
+        var spent = new List<Spent>();
+        var provider = "";
+        var models = new Dictionary<(string Step, int Attempt), string>();
+        (int Turn, string Provider, string Model) began = (0, "", "");
+        foreach (var e in log)
+        {
+            switch (e)
+            {
+                case TaskStarted x:
+                    provider = x.Provider;
+                    break;
+                case StepStarted x:
+                    models[(x.StepId, x.Attempt)] = x.Model ?? "";
+                    break;
+                case UsageReported x:
+                    spent.Add(new Spent(x.At, provider, models.GetValueOrDefault((x.StepId, x.Attempt), ""), x.InputTokens, x.OutputTokens, x.CachedInputTokens));
+                    break;
+                case TurnStarted x:
+                    began = (x.Turn, x.Provider, x.Model);
+                    break;
+                case TurnUsage x:
+                    var known = x.Turn == began.Turn;
+                    spent.Add(new Spent(x.At, known ? began.Provider : "", known ? began.Model : "", x.InputTokens, x.OutputTokens, x.CachedInputTokens));
+                    break;
+            }
+        }
+
+        return spent;
+    }
+}
+
 /// <summary>A limit on what a repository spends in each <see cref="Period"/>, in weighted tokens.</summary>
 public sealed record LimitConfig
 {

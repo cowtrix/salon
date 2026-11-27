@@ -6,6 +6,7 @@
 
 @{
     var more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
+    var commands = Services.GetService(typeof(ISpendingCommands)) as ISpendingCommands;
     var all = Usage.Entries(Feed, more);
 
     // With nothing to tell the time, now is the last spending, in universal time.
@@ -45,19 +46,24 @@ else
                 @foreach (var repository in Feed.Repositories)
                 {
                     var limit = more?.Config(repository.Key)?.Limit;
+                    var may = (limit?.Tokens ?? 0) + (more?.Allowed(repository.Key) ?? 0);
                     var period = Period.Of(now, limit?.Hours ?? LimitConfig.DefaultHours, zone);
                     var spent = all.Where(e => e.Repository == repository.Key && period.Holds(e.Spent.At)).Sum(e => e.Weighted);
                     <tr @key="repository.Key">
                         <td>@repository.Key</td>
                         <td>@Clock(period.From, zone)–@Clock(period.To, zone)</td>
                         <td class="num">@Number(spent)</td>
-                        <td class="num">@(limit is null ? "None" : Format.Tokens(limit.Tokens))</td>
+                        <td class="num">@(limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
                         <td>
                             @if (limit is not null)
                             {
-                                <div class="meter @(spent >= limit.Tokens ? "over" : "")" role="img" aria-label="@($"{Math.Min(100, (int)(spent * 100 / limit.Tokens))}% of the limit")">
-                                    <span style="width: @(Math.Min(100, (int)(spent * 100 / limit.Tokens)))%"></span>
+                                <div class="meter @(spent >= may ? "over" : "")" role="img" aria-label="@($"{Math.Min(100, (int)(spent * 100 / may))}% of the limit")">
+                                    <span style="width: @(Math.Min(100, (int)(spent * 100 / may)))%"></span>
                                 </div>
+                                @if (commands is not null)
+                                {
+                                    <AllowMore @key="repository.Key" Commands="commands" Repository="@repository.Key" />
+                                }
                             }
                         </td>
                     </tr>

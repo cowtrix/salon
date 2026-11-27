@@ -15,6 +15,15 @@ public interface IUsageFeed
 
     /// <summary>The repository's configuration, for its weights and its limit. Null when it cannot be read.</summary>
     SalonConfig? Config(string repository);
+
+    /// <summary>What the person has allowed the repository beyond its limit, for the period now.</summary>
+    long Allowed(string repository) => 0;
+}
+
+public interface ISpendingCommands
+{
+    /// <summary>Allows a repository more than its limit for the period now. Null when done, else why not.</summary>
+    Task<string?> AllowAsync(string repository, long tokens);
 }
 
 /// <summary>One report of tokens, with where it was spent. <see cref="TaskId"/> is null for a Desk's.</summary>

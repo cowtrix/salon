@@ -5,7 +5,7 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>Gives the page of spending each Desk's spending and each repository's configuration. It writes nothing.</summary>
-internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time) : IUsageFeed
+internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time, string? dataFolder = null) : IUsageFeed
 {
     /// <summary>How long a configuration read is taken to stand, so that a page drawn often reads it seldom.</summary>
     public static readonly TimeSpan Kept = TimeSpan.FromSeconds(5);
@@ -18,6 +18,11 @@ internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider t
     public TimeZoneInfo Zone => time.LocalTimeZone;
 
     public IReadOnlyList<Spent> Desk(string repository) => desks?.State(repository)?.Spending ?? [];
+
+    public long Allowed(string repository) =>
+        dataFolder is not null && Config(repository) is { Limit: not null } config && tasks.Repositories.FirstOrDefault(r => r.Key == repository) is { } found
+            ? SpendingLimit.Of(found.Path, dataFolder, time).Allowed(config)
+            : 0;
 
     public SalonConfig? Config(string repository)
     {
