@@ -33,7 +33,7 @@ public class StopTaskCommandsTests : BunitContext
     }
 
     [Fact]
-    public void Stopping_a_running_task_sends_the_give_up_move_with_no_note_and_says_it_stopped()
+    public void Stopping_a_running_task_sends_the_decline_move_with_no_note_and_says_it_stopped()
     {
         var task = Samples.Running() with { DrivenBy = 4242, Repository = "other" };
         var cut = Open(task);
@@ -42,7 +42,7 @@ public class StopTaskCommandsTests : BunitContext
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
         Assert.Contains("Stopped.", cut.Markup);
-        Assert.DoesNotContain("Given up.", cut.Markup);
+        Assert.DoesNotContain("Declined.", cut.Markup);
         Assert.Empty(cut.FindAll("button"));
     }
 
@@ -81,13 +81,13 @@ public class StopTaskCommandsTests : BunitContext
     }
 
     [Fact]
-    public void Giving_up_an_escalated_task_still_says_given_up()
+    public void Declining_an_escalated_task_says_declined()
     {
         var cut = Open(Samples.Escalated());
 
-        cut.FindAll("button").Single(b => b.TextContent == "Give up").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
-        Assert.Contains("Given up.", cut.Markup);
+        Assert.Contains("Declined.", cut.Markup);
     }
 }
 

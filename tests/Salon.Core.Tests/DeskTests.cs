@@ -51,8 +51,8 @@ public class DeskStandingTests
         { "rejected", "rejected" },
         { "escalated, waiting", "escalated" },
         { "over budget, waiting", "stopped for budget" },
-        { "escalated", "given up after escalating" },
-        { "over budget", "given up after stopping for budget" },
+        { "escalated", "declined by the person after escalating" },
+        { "over budget", "declined by the person after stopping for budget" },
     };
 
     [Theory]

@@ -90,7 +90,7 @@ public class InterveningTests
         Assert.Contains("## A note from the person who looks after this task", fourth);
         Assert.DoesNotContain("A note from the person", Prompt(provider, "implement", 3));
         Assert.DoesNotContain("A note from the person", provider.Requests.Single(r => r.StepId == "review").Prompt);
-        Assert.Equal("pass", repo.Show("salon/r", "src/ok.txt"));
+        Assert.Equal("pass", repo.Show(repo.Branch("r"), "src/ok.txt"));
         Assert.Equal(1, repo.WorktreeCount());
     }
 
@@ -174,10 +174,11 @@ public class InterveningTests
         var givenUp = Assert.Single(events.OfType<GivenUp>());
         Assert.Equal(("not worth it", "test"), (givenUp.Reason, givenUp.By));
         Assert.Equal(TaskOutcome.Escalated, Assert.Single(events.OfType<TaskFinished>()).Outcome);
-        Assert.Equal([typeof(GivenUp), typeof(TaskFinished), typeof(SummaryRecorded)], events.TakeLast(3).Select(e => e.GetType()));
+        Assert.Equal([typeof(GivenUp), typeof(TaskFinished), typeof(SummaryRecorded), typeof(BranchTagged)], events.TakeLast(4).Select(e => e.GetType()));
+        Assert.Equal($"salon/declined/{repo.Branch("r")}", Assert.Single(events.OfType<BranchTagged>()).Tag);
         Assert.Contains("stopped: escalated", File.ReadAllText(Path.Combine(waiting.TaskDirectory, "summary.md")));
         Assert.Empty(events.OfType<OutcomeRecorded>());
-        Assert.False(repo.BranchHas("salon/r", Driver_Record("r")));
+        Assert.False(repo.BranchHas(repo.Branch("r"), Driver_Record("r")));
     }
 
     private static string Driver_Record(string id) => Salon.Engine.Driver.RecordPath(id, "summary.md");
@@ -285,7 +286,7 @@ public class InterveningTests
         Assert.Equal(("mid", "implement", "make it shorter", "test"), (sent.StepId, sent.BackTo, sent.Note, sent.By));
         Assert.Equal(2, events.OfType<GateOpened>().Count());
         Assert.Equal([1, 2], provider.Requests.Where(r => r.StepId == "implement").Select(r => r.Attempt));
-        Assert.Equal("pass again", repo.Show("salon/r", "src/ok.txt"));
+        Assert.Equal("pass again", repo.Show(repo.Branch("r"), "src/ok.txt"));
         Assert.Equal("mid", TaskState.Fold(events).CurrentStep);
         Assert.Empty(events.OfType<SummaryRecorded>());
         var second = Prompt(provider, "implement", 2);
@@ -313,8 +314,8 @@ public class InterveningTests
         var summaries = repo.Events("r").OfType<SummaryRecorded>().ToList();
         Assert.Equal(2, summaries.Count);
         Assert.NotEqual(firstSummary, summaries[1].Commit);
-        Assert.Equal(repo.Git("rev-parse", "salon/r"), summaries[1].Commit);
-        Assert.True(repo.BranchHas("salon/r", Driver_Record("r")));
+        Assert.Equal(repo.Git("rev-parse", repo.Branch("r")), summaries[1].Commit);
+        Assert.True(repo.BranchHas(repo.Branch("r"), Driver_Record("r")));
     }
 
     [Fact]
@@ -494,7 +495,7 @@ public class InterveningTests
     {
         string[] situations = ["gate", "escalated", "budget", "approved", "given up", "stalled"];
         string[] moves = ["send back", "retry", "raise", "give up"];
-        var allowed = new HashSet<(string, string)> { ("gate", "send back"), ("escalated", "retry"), ("escalated", "give up"), ("budget", "raise"), ("budget", "give up"), ("stalled", "give up") };
+        var allowed = new HashSet<(string, string)> { ("gate", "send back"), ("gate", "give up"), ("escalated", "retry"), ("escalated", "give up"), ("budget", "raise"), ("budget", "give up"), ("stalled", "give up") };
         var data = new TheoryData<string, string>();
         foreach (var situation in situations)
         {
@@ -655,7 +656,7 @@ public class InterveningTests
         var (repo, driver, provider, waiting) = await Escalated();
         using var _ = repo;
         await driver.GiveUpAsync("r");
-        RemoveLastEvents(waiting, 2);
+        RemoveLastEvents(waiting, 3);
         var before = repo.Events("r").Count;
         var requests = provider.Requests.Count;
 

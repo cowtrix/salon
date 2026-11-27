@@ -126,10 +126,25 @@ merge, and salon carries it out.
   by an older build is merged by `salon merge` or by hand.
 - Two tasks of one repository approved in the same moment may meet at git's lock on the
   index; the second is then held and merges when tried again.
+- A task is merged only as its outcome is committed. If salon is ended between that commit
+  and the merge, the task shows "Approved" and nothing asks for the merge; `salon merge`
+  makes it.
+- A build from before this cannot read a log that holds the new events. A task begun by an
+  older build and then merged or declined by this one can no longer be opened by its own
+  build. It has ended, so nothing needs to.
+- A file git ignores, at a path the task adds, is replaced by the merge: git does not count
+  ignored files as changes to keep.
+- The Desk may be told twice of one approval, once as approved and once as merged, if it
+  takes a turn in the moment between the two.
+- `salon merge` loads the repository's configuration and a provider as every move on a task
+  does, though it needs neither.
 
 ## Status
 
-Decided in outline. Nothing built.
+Merge-back (A1 to B3) is built, tested and was checked once; what the check found is mended
+and waits to be read again with the rest. Branch names, tags, declining and the archive's
+question (E1, E3, F1 to F4) are built and being tested. The merge as a mark on the plane
+(B4) is not built.
 
 ## Steps
 

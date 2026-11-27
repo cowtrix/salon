@@ -151,11 +151,11 @@ public sealed class Driver
         }
 
         // A number that was given and then not used, because the start failed after this, is not given again.
-        string address;
+        Address address;
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_git.Root));
-            address = new Catalogue(_git.Root, prefix).Mint(Addresses.Task, new TaskArchive(_git.Root).HighestAddress(prefix, Addresses.Task)).ToString();
+            address = new Catalogue(_git.Root, prefix).Mint(Addresses.Task, new TaskArchive(_git.Root).HighestAddress(prefix, Addresses.Task));
         }
         catch (CatalogueException e)
         {
@@ -168,11 +168,11 @@ public sealed class Driver
         {
             TaskId = taskId,
             WorkflowId = workflow.Id,
-            TaskBranch = $"salon/{taskId}",
+            TaskBranch = address.Branch,
             ProviderName = options.ProviderName,
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
-            Address = address,
+            Address = address.ToString(),
         };
 
         try
@@ -199,7 +199,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
-                Address = address,
+                Address = address.ToString(),
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
@@ -268,8 +268,21 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not approved, and only an approved task is merged.");
         }
 
+        if (task.State.GivenUp)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' was declined after it was approved, and is not merged.");
+        }
+
         Driving?.Invoke(taskId, task.Directory);
-        if (task.State.Merge is not { Done: true })
+        var tried = task.State.Merge;
+        task.Settle();
+        if (!task.State.OutcomeRecorded)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
+        }
+
+        // Settling merges a task whose outcome it has just committed; anything else is tried here.
+        if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
         {
             task.MergeBack();
         }
@@ -350,7 +363,8 @@ public sealed class Driver
 
     /// <summary>
     /// Ends a task that waits after escalating or stopping for budget, with the outcome it waited with. A task
-    /// that is running is stopped first, with whatever its driver started, and ends as escalated.
+    /// that is running is stopped first, with whatever its driver started, and ends as escalated, as does one
+    /// that waits at a gate. An approved task whose merge was held stays approved and is not merged after.
     /// </summary>
     public Task<TaskResult> GiveUpAsync(string taskId, string? reason = null, CancellationToken cancellationToken = default)
     {
@@ -361,6 +375,10 @@ public sealed class Driver
             switch (task.State)
             {
                 case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
+                case { Outcome: TaskOutcome.Approved, Finished: true, GivenUp: false, Merge: { Done: false } }:
+                    return given;
+                case { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }:
+                    task.Append(new Escalated { StepId = gate, Reason = $"Declined at the gate, by {given.By}." });
                     return given;
                 case { Outcome: TaskOutcome.Running, Finished: false }:
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
@@ -372,7 +390,7 @@ public sealed class Driver
                     return given;
                 default:
                     throw new SalonSetupException(SetupError.NothingToActOn,
-                        $"Task '{taskId}' is not running, and is not waiting after escalating or stopping for its budget. At a gate, reject it.");
+                        $"Task '{taskId}' is not running and does not wait on anyone.");
             }
         });
     }
@@ -601,9 +619,9 @@ public sealed class Driver
         };
 
         /// <summary>
-        /// Merges the task's branch into the branch the repository is on, and records that or why it was not
-        /// begun. A merge that would conflict is not begun, and git itself begins none that would overwrite
-        /// what the working tree holds, so the repository is changed only by a merge that is whole.
+        /// Merges what was approved into the branch the repository is on, and records that or why it was not
+        /// begun. A merge that would conflict is not begun, nor one into a checkout with a merge or rebase of
+        /// its own under way, and git begins none that would overwrite uncommitted changes.
         /// </summary>
         public void MergeBack()
         {
@@ -615,19 +633,27 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Reason = "The repository is on no branch." });
                 }
+                else if (tip != State.Head)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"Branch {State.TaskBranch} was moved after the task ended: it is at {tip[..12]}, and what was approved is {State.Head![..12]}." });
+                }
+                else if (Git.UnderWay() is { } already)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
+                }
                 else if (Git.IsAncestor(tip, "HEAD"))
                 {
                     Append(new Merged { Into = into, Commit = Git.Head() });
                 }
                 else if (Git.Conflicts("HEAD", tip) is not { } conflicts)
                 {
-                    Append(new MergeHeld { Into = into, Reason = "This git cannot say whether the merge would conflict. It needs git 2.38 or later." });
+                    Append(new MergeHeld { Into = into, Reason = "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch." });
                 }
                 else if (conflicts.Count > 0)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"It conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Git.Merge(State.TaskBranch!, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                else if (Git.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
                 }
@@ -910,8 +936,10 @@ public sealed class Driver
             }
 
             var events = _store.ReadAll();
+            var decidedNow = false;
             if (State.Finished && !State.OutcomeRecorded && State.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected)
             {
+                decidedNow = true;
                 var text = OutcomeWriter.Write(events);
                 string? commit = null;
                 if (State.Outcome == TaskOutcome.Approved)
@@ -928,9 +956,25 @@ public sealed class Driver
                 Append(new OutcomeRecorded { Commit = commit });
             }
 
-            if (State is { Finished: true, Outcome: TaskOutcome.Approved, OutcomeRecorded: true, Merge: null })
+            // Only as the outcome is committed: a task approved long since is not merged for being looked at again.
+            if (decidedNow && State is { Outcome: TaskOutcome.Approved, OutcomeRecorded: true, Merge: null })
             {
                 MergeBack();
+            }
+
+            if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))
+            {
+                try
+                {
+                    var tag = $"{(State.GivenUp ? BranchTagged.Declined : BranchTagged.Rejected)}{branch}";
+                    var head = Git.ResolveBranch(branch);
+                    Git.Tag(tag, head);
+                    Append(new BranchTagged { Tag = tag, Commit = head });
+                }
+                catch (GitException)
+                {
+                    // Left untagged and unrecorded: the next time the task is settled tries again.
+                }
             }
         }
 

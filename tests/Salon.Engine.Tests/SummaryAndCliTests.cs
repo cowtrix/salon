@@ -214,7 +214,7 @@ public class CliTests
         Assert.Contains("AwaitingGate", resume.Output);
         Assert.Equal(0, decide.ExitCode);
         Assert.Contains("Approved", decide.Output);
-        Assert.Equal("pass", repo.Show($"salon/{taskId}", "src/ok.txt"));
+        Assert.Equal("pass", repo.Show(repo.Branch(taskId), "src/ok.txt"));
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public class CliTests
         Assert.Equal("not worth it", Assert.Single(events.OfType<GivenUp>()).Reason);
         Assert.Single(events.OfType<TaskFinished>());
         Assert.Equal(4, again.ExitCode);
-        Assert.Contains("is not waiting after escalating", again.Output);
+        Assert.Contains("does not wait on anyone", again.Output);
         Assert.Single(repo.Events(taskId).OfType<GivenUp>());
     }
 
@@ -417,7 +417,7 @@ public class CliTests
         Assert.True(File.Exists(Path.Combine(directory, "events.jsonl")));
         Assert.False(File.Exists(Path.Combine(directory, "summary.md")));
         Assert.Empty(repo.StatusBesidesCatalogue());
-        Assert.Contains($"summary git show salon/{taskId}:docs/salon/tasks/{taskId}/summary.md", task.Output);
+        Assert.Contains($"summary git show {repo.Branch(taskId)}:docs/salon/tasks/{taskId}/summary.md", task.Output);
     }
 
     [Fact]
@@ -431,7 +431,7 @@ public class CliTests
 
         Assert.Equal(0, task.ExitCode);
         Assert.Equal("Add the greeting.", repo.Events(taskId).OfType<TaskStarted>().Single().Description);
-        Assert.Contains("> Add the greeting.", repo.Show($"salon/{taskId}", Driver.RecordPath(taskId, "summary.md")));
+        Assert.Contains("> Add the greeting.", repo.Show(repo.Branch(taskId), Driver.RecordPath(taskId, "summary.md")));
     }
 
     [Fact]
@@ -511,7 +511,7 @@ public class CliTests
             events.OfType<StepFinished>().Select(f => (f.StepId, f.Attempt, f.Succeeded)));
         Assert.Equal("- src/ok.txt must say v2", events.OfType<StepFinished>().First(f => f.StepId == "review").Result);
         Assert.Equal("review", Assert.Single(events.OfType<LoopIteration>()).From);
-        Assert.Equal("pass v2", repo.Show($"salon/{taskId}", "src/ok.txt"));
+        Assert.Equal("pass v2", repo.Show(repo.Branch(taskId), "src/ok.txt"));
         Assert.Equal(4 * 65, events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens));
         Assert.Empty(repo.Events(taskId).OfType<ScopeViolation>());
     }
@@ -570,7 +570,7 @@ public class CliTests
 
         Assert.Equal(2, task.ExitCode);
         Assert.Equal("claude ended without a result (exit code 0).", repo.Events(taskId).OfType<StepFinished>().Single().Result);
-        Assert.Equal("0", repo.Git("rev-list", "--count", $"main..salon/{taskId}"));
+        Assert.Equal("0", repo.Git("rev-list", "--count", $"main..{repo.Branch(taskId)}"));
     }
 
     [Fact]
@@ -618,7 +618,7 @@ public class CliTests
         Assert.True(failed >= 0 && passed > failed, said);
         Assert.Equal(["test"], events.OfType<ToolCallStarted>().Where(c => c.StepId == "implement").Select(c => c.Tool).Distinct());
         Assert.DoesNotContain(events.OfType<AgentOutput>(), o => o.Kind == "toolCall" && o.Text.StartsWith("Bash", StringComparison.Ordinal));
-        Assert.Contains("hello", repo.Show($"salon/{taskId}", "src/greeting.txt"));
+        Assert.Contains("hello", repo.Show(repo.Branch(taskId), "src/greeting.txt"));
     }
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
@@ -648,7 +648,7 @@ public class CliTests
 
         Assert.True(task.ExitCode == 0, task.Output + string.Join("\n", events.OfType<StepFinished>().Select(f => $"{f.StepId} {f.Attempt} {f.Succeeded}: {f.Result}")));
         Assert.Contains("AwaitingGate", task.Output);
-        Assert.Contains("hello", repo.Show($"salon/{taskId}", "src/greeting.txt"));
+        Assert.Contains("hello", repo.Show(repo.Branch(taskId), "src/greeting.txt"));
         Assert.Equal(0, events.OfType<CheckResult>().Last(c => c.Name == "test").ExitCode);
         Assert.True(events.OfType<StepFinished>().Last(f => f.StepId == "review").Succeeded);
         Assert.True(events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens) > 0);

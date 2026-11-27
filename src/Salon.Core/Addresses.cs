@@ -9,6 +9,9 @@ namespace Salon.Core;
 public readonly record struct Address(string Prefix, string Kind, long Number)
 {
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Prefix}-{Kind}-{Number}");
+
+    /// <summary>The branch of what the address names: <c>sal/tk-5</c> for SAL-TK-5.</summary>
+    public string Branch => string.Create(CultureInfo.InvariantCulture, $"{Prefix.ToLowerInvariant()}/{Kind.ToLowerInvariant()}-{Number}");
 }
 
 /// <summary>What is and is not an address. Nothing here knows what any kind is.</summary>

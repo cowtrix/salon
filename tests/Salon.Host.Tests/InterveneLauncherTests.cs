@@ -131,7 +131,6 @@ public class InterveneLauncherTests
 
     [Theory]
     [InlineData(Intervention.Retry)]
-    [InlineData(Intervention.GiveUp)]
     [InlineData(Intervention.RaiseBudget)]
     public async Task A_move_on_a_task_at_its_gate_is_refused_with_the_reason_and_changes_nothing(Intervention what)
     {
@@ -145,6 +144,22 @@ public class InterveneLauncherTests
         Assert.False(outcome.Done);
         Assert.True(outcome.Message.Contains("is not waiting after", StringComparison.Ordinal), outcome.Message);
         Assert.Equal(before, launch.Repo.Events(started.TaskId!).Count);
+    }
+
+    [Fact]
+    public async Task Declining_a_task_at_its_gate_ends_it_declined()
+    {
+        using var launch = new LaunchRepo();
+        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
+        launch.WaitUntilAtRest(started.TaskId!);
+
+        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.GiveUp, "no", 0);
+
+        Assert.True(outcome.Done, outcome.Message);
+        launch.WaitUntilAtRest(started.TaskId!);
+        var state = TaskState.Fold(launch.Repo.Events(started.TaskId!));
+        Assert.True(state.Finished);
+        Assert.True(state.GivenUp);
     }
 
     [Theory]
@@ -218,5 +233,39 @@ public class InterveneLauncherTests
         Assert.True(exitCode == 0, output);
         Assert.Contains("merged into main", output);
         Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
+    }
+
+    [Fact]
+    public async Task Salon_merge_held_again_exits_non_zero_and_says_not_merged()
+    {
+        using var launch = new LaunchRepo();
+        var taskId = await ApprovedUnmerged(launch);
+        launch.Repo.Git("checkout", "--quiet", "--detach");
+        var events = launch.Repo.Events(taskId).Count;
+
+        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("not merged:", output);
+        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal(events + 1, launch.Repo.Events(taskId).Count);
+    }
+
+    [Fact]
+    public async Task Salon_abandon_on_a_task_whose_merge_was_held_declines_it_and_salon_merge_then_refuses()
+    {
+        using var launch = new LaunchRepo();
+        var taskId = await ApprovedUnmerged(launch);
+
+        var (abandoned, abandonOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "abandon", taskId]);
+        var (merged, mergeOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+
+        Assert.True(abandoned == 0, abandonOutput);
+        Assert.NotEqual(0, merged);
+        Assert.Contains("declined", mergeOutput);
+        var state = TaskState.Fold(launch.Repo.Events(taskId));
+        Assert.True(state.GivenUp);
+        Assert.Equal(TaskOutcome.Approved, state.Outcome);
+        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
     }
 }

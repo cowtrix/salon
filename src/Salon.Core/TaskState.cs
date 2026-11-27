@@ -80,6 +80,9 @@ public sealed record TaskState
 
     /// <summary>Where an approved task's branch stands; null until a merge was tried.</summary>
     public MergeStanding? Merge { get; init; }
+
+    /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
+    public string? Tag { get; init; }
     public long LastSeq { get; init; }
 
     public static TaskState Fold(IEnumerable<TaskEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
@@ -167,6 +170,7 @@ public sealed record TaskState
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },
             MergeHeld x => this with { Merge = new MergeStanding(x.Into, null, x.Reason) },
+            BranchTagged x => this with { Tag = x.Tag },
             _ => this,
         };
 

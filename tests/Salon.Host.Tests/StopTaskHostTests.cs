@@ -85,19 +85,20 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void Abandoning_a_task_at_its_gate_is_refused_and_changes_nothing()
+    public void Abandoning_a_task_at_its_gate_declines_it_and_exits_as_an_escalated_task_does()
     {
         using var held = new HeldTask();
         held.LetGo();
         WaitForEnd(held.Driver);
         Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(held.Repo.Events(HeldTask.Id)).Outcome);
-        var before = held.Repo.Events(HeldTask.Id).Count;
 
         var (exitCode, output) = held.Salon("abandon", HeldTask.Id);
 
-        Assert.Equal(4, exitCode);
-        Assert.Contains("At a gate, reject it.", output);
-        Assert.Equal(before, held.Repo.Events(HeldTask.Id).Count);
+        Assert.True(exitCode == 2, output);
+        var state = TaskState.Fold(held.Repo.Events(HeldTask.Id));
+        Assert.True(state.Finished);
+        Assert.True(state.GivenUp);
+        Assert.Equal(TaskOutcome.Escalated, state.Outcome);
     }
 
     [Theory]

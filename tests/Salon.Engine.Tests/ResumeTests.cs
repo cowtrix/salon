@@ -54,11 +54,11 @@ public class ResumeTests
         var first = repo.Driver(new FakeProvider(Script(Passing)));
         first.Probe = (p, s, _) => p == DriverPoint.AfterCommit && s == "implement";
         await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "task" }));
-        var orphan = repo.Git("rev-parse", "salon/task");
+        var orphan = repo.Git("rev-parse", repo.Branch("task"));
 
         await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("task");
 
-        Assert.Equal(["salon: summary of task task", "salon: implement (attempt 1)"], repo.Git("log", "--format=%s", "main..salon/task").Split('\n'));
+        Assert.Equal(["salon: summary of task task", "salon: implement (attempt 1)"], repo.Git("log", "--format=%s", $"main..{repo.Branch("task")}").Split('\n'));
         Assert.NotEqual(repo.Git("rev-parse", "main"), orphan);
     }
 

@@ -75,7 +75,9 @@ public class TaskAddressStartTests
         var taskFile = Path.Combine(repo.TasksDirectory, "old", "task.json");
         File.WriteAllText(taskFile, string.Join('\n', File.ReadAllLines(taskFile).Where(l => !l.Contains("\"address\"", StringComparison.OrdinalIgnoreCase))));
         var log = Path.Combine(repo.TasksDirectory, "old", "events.jsonl");
-        File.WriteAllText(log, File.ReadAllText(log).Replace("\"address\":\"TST-TK-1\",", "", StringComparison.Ordinal));
+        File.WriteAllText(log, File.ReadAllText(log).Replace("\"address\":\"TST-TK-1\",", "", StringComparison.Ordinal).Replace("tst/tk-1", "salon/old", StringComparison.Ordinal));
+        File.WriteAllText(taskFile, File.ReadAllText(taskFile).Replace("tst/tk-1", "salon/old", StringComparison.Ordinal));
+        repo.Git("branch", "--move", "tst/tk-1", "salon/old");
 
         var archive = new TaskArchive(repo.Root);
         var view = TaskView.Build(old.TaskId, archive.Workflow(old.TaskId), archive.Events(old.TaskId).ReadAll());
@@ -225,19 +227,19 @@ public class TaskAddressStartTests
         Assert.Contains("TST", e.Message);
         Assert.Contains("NEW", e.Message);
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "b")));
-        Assert.Equal(["salon/a"], repo.SalonBranches());
+        Assert.Equal(["tst/tk-1"], repo.SalonBranches());
     }
 
     [Fact]
     public async Task A_start_that_fails_after_a_number_was_given_leaves_nothing_and_does_not_give_the_number_again()
     {
         using var repo = new TestRepo();
-        repo.Git("branch", "salon/blocked");
+        repo.Git("branch", "tst/tk-1");
 
         await Assert.ThrowsAnyAsync<Exception>(() => Start(repo, "blocked"));
 
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "blocked")));
-        Assert.Equal(["salon/blocked"], repo.SalonBranches());
+        Assert.Equal(["tst/tk-1"], repo.SalonBranches());
         Assert.Equal(1, repo.WorktreeCount());
         var next = await Start(repo, "free");
         Assert.Equal("TST-TK-2", StartedAddress(repo, next.TaskId));
@@ -255,7 +257,7 @@ public class TaskAddressStartTests
 
             Assert.Contains("catalogue", e.Message, StringComparison.OrdinalIgnoreCase);
             Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "b")));
-            Assert.Equal(["salon/a"], repo.SalonBranches());
+            Assert.Equal(["tst/tk-1"], repo.SalonBranches());
         }
         finally
         {

@@ -458,7 +458,7 @@ public class DeskReportingTests
         desk.Room.ReportTasks(desk.Host);
 
         Assert.Equal(2, desk.State.Lines.Count);
-        Assert.StartsWith("Task `TST-TK-1`: given up after escalating.", desk.State.Lines[1].Text);
+        Assert.StartsWith("Task `TST-TK-1`: declined by the person after escalating.", desk.State.Lines[1].Text);
         Assert.Equal(2, desk.State.Reported.Count);
     }
 

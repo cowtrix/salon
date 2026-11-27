@@ -120,12 +120,13 @@ public static class Desk
     /// </summary>
     public static string? StandingOf(TaskView task) => task switch
     {
+        { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: true } => "approved, then declined by the person: its branch is not to be merged",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the person",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
         { Finished: true, Outcome: TaskOutcome.Rejected } => "rejected",
-        { Finished: true, Outcome: TaskOutcome.Escalated } => "given up after escalating",
-        { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "given up after stopping for budget",
+        { Finished: true, Outcome: TaskOutcome.Escalated } => "declined by the person after escalating",
+        { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "declined by the person after stopping for budget",
         { Outcome: TaskOutcome.Escalated } => "escalated",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",

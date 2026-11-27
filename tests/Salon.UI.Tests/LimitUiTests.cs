@@ -40,14 +40,14 @@ public class LimitUiTests : BunitContext
         Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
     [Fact]
-    public void A_task_stopped_at_the_limit_with_commands_offers_to_go_on_or_give_up_and_has_no_budget_input()
+    public void A_task_stopped_at_the_limit_with_commands_offers_to_go_on_or_decline_and_has_no_budget_input()
     {
         Services.AddSingleton<ITaskCommands>(_commands);
         var task = LimitSamples.AtLimit() with { Repository = "other" };
 
         var cut = Open(task);
 
-        Assert.Equal(["Go on", "Give up"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Go on", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
     }
 
@@ -65,13 +65,13 @@ public class LimitUiTests : BunitContext
     }
 
     [Fact]
-    public void Giving_up_a_task_stopped_at_the_limit_sends_that_move()
+    public void Declining_a_task_stopped_at_the_limit_sends_that_move()
     {
         Services.AddSingleton<ITaskCommands>(_commands);
         var task = LimitSamples.AtLimit() with { Repository = "other" };
         var cut = Open(task);
 
-        cut.FindAll("button").Single(b => b.TextContent == "Give up").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
     }
@@ -94,7 +94,7 @@ public class LimitUiTests : BunitContext
         var withCommands = Open(Samples.OverBudget() with { Repository = "other" });
 
         Assert.Single(withCommands.FindAll("input[type=number]"));
-        Assert.Equal(["Add to the budget and go on", "Give up"], withCommands.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Add to the budget and go on", "Decline"], withCommands.FindAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class LimitBannerTests : BunitContext
     }
 
     [Fact]
-    public void A_task_given_up_at_the_limit_says_it_had_stopped_there()
+    public void A_task_declined_at_the_limit_says_it_had_stopped_there()
     {
         var banner = Detail(LimitSamples.AtLimitAndEnded()).Find(".banner.failed");
 
@@ -184,7 +184,7 @@ public class LimitBannerTests : BunitContext
     }
 
     [Fact]
-    public void A_task_given_up_over_its_own_budget_says_it_had_stopped_for_budget()
+    public void A_task_declined_over_its_own_budget_says_it_had_stopped_for_budget()
     {
         var banner = Detail(Samples.OverBudgetAndEnded()).Find(".banner.failed");
 

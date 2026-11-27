@@ -134,7 +134,7 @@ public class RecordsTests
         Assert.Equal(TaskOutcome.Approved, decided.Outcome);
         Assert.Equal([Outcome("r1")], repo.Git("show", "--name-only", "--format=", task.TaskBranch).Split('\n'));
         Assert.Equal(
-            $"---\ntask: r1\ndecision: accepted\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch salon/r1\nchange: {change}\n---\n\n# Outcome of task r1\n\nAccepted by test at gate `approve`.",
+            $"---\ntask: r1\ndecision: accepted\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch {task.TaskBranch}\nchange: {change}\n---\n\n# Outcome of task r1\n\nAccepted by test at gate `approve`.",
             repo.Show(task.TaskBranch, Outcome("r1")).ReplaceLineEndings("\n"));
         Assert.Equal(repo.Git("rev-parse", task.TaskBranch), repo.Git("rev-parse", "main"));
         Assert.Empty(repo.StatusBesidesCatalogue());
@@ -157,7 +157,7 @@ public class RecordsTests
         Assert.Equal(TaskOutcome.Rejected, decided.Outcome);
         Assert.Equal(head, repo.Git("rev-parse", task.TaskBranch));
         Assert.Equal(
-            $"---\ntask: r1\ndecision: rejected\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch salon/r1\nchange: {change}\n---\n\n# Outcome of task r1\n\nRejected by test at gate `approve`.\n\n## Reason\n\nwrong approach\n",
+            $"---\ntask: r1\ndecision: rejected\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch {task.TaskBranch}\nchange: {change}\n---\n\n# Outcome of task r1\n\nRejected by test at gate `approve`.\n\n## Reason\n\nwrong approach\n",
             File.ReadAllText(Path.Combine(task.TaskDirectory, "outcome.md")));
         Assert.Equal(
             repo.Show(task.TaskBranch, Summary("r1")),

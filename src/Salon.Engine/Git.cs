@@ -180,34 +180,59 @@ internal sealed class Git(string repositoryRoot)
             && signature.StartsWith($"{AuthorName} <{AuthorEmail}> {CommitPrefix}", StringComparison.Ordinal);
     }
 
+    /// <summary>Puts a tag at a commit, moving it there if it was elsewhere.</summary>
+    public void Tag(string name, string commit) => Run(Root, null, "update-ref", $"refs/tags/{name}", commit);
+
     public bool IsAncestor(string commit, string of) =>
         Processes.Run("git", ["merge-base", "--is-ancestor", commit, of], Root).ExitCode == 0;
 
     /// <summary>The paths two commits would conflict in if merged, none when they merge cleanly; null when this git cannot say.</summary>
     public IReadOnlyList<string>? Conflicts(string ours, string theirs)
     {
-        var result = Processes.Run("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs], Root);
+        var result = Processes.Run("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs], Root);
         return result.ExitCode switch
         {
             0 => [],
-            1 => [.. result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1)],
+            1 => [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1)],
             _ => null,
         };
     }
 
-    /// <summary>
-    /// Merges a branch into the one checked out in the main checkout. Returns null when done, else what git said;
-    /// a merge git began and could not finish is undone.
-    /// </summary>
-    public string? Merge(string branch, string message)
+    /// <summary>What the main checkout is in the middle of, or null when nothing: a merge, a rebase, a pick, a revert, or paths left unmerged.</summary>
+    public string? UnderWay()
     {
-        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--no-verify", "--no-edit", "-m", message, branch], Root);
+        foreach (var (name, what) in new[] { ("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"), ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase") })
+        {
+            var path = Path.GetFullPath(Run(Root, null, "rev-parse", "--git-path", name).Trim(), Root);
+            if (File.Exists(path) || Directory.Exists(path))
+            {
+                return what;
+            }
+        }
+
+        return Run(Root, null, "ls-files", "--unmerged").Trim().Length > 0 ? "paths left unmerged" : null;
+    }
+
+    /// <summary>
+    /// Merges a commit into the branch checked out in the main checkout. Returns null when done, else what git
+    /// said. A merge git began here and could not finish is undone; one that was under way before is refused
+    /// and left as it was.
+    /// </summary>
+    public string? Merge(string commit, string message)
+    {
+        if (UnderWay() is { } already)
+        {
+            return $"The repository has {already} under way.";
+        }
+
+        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--no-autostash", "--no-verify", "--no-edit", "-m", message, commit], Root);
         if (result.ExitCode == 0)
         {
             return null;
         }
 
-        if (Processes.Run("git", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], Root).ExitCode == 0)
+        var began = Processes.Run("git", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], Root);
+        if (began.ExitCode == 0 && began.Output.Trim() == commit)
         {
             Processes.Run("git", ["merge", "--abort"], Root);
         }

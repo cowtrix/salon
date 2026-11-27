@@ -29,11 +29,11 @@ public class InterveneCommandsTests : BunitContext
     private static TaskView Task(TaskView view) => view with { Repository = "other" };
 
     [Fact]
-    public void An_escalated_task_offers_to_try_again_or_give_up_and_nothing_else()
+    public void An_escalated_task_offers_to_try_again_or_decline_and_nothing_else()
     {
         var cut = Open(Task(Samples.Escalated()));
 
-        Assert.Equal(["Try again", "Give up"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Try again", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Single(cut.FindAll("input[type=text]"));
         Assert.Empty(cut.FindAll("input[type=number]"));
         Assert.DoesNotContain("Resume", cut.Markup);
@@ -59,24 +59,24 @@ public class InterveneCommandsTests : BunitContext
     }
 
     [Fact]
-    public void Giving_up_sends_that_move_with_the_note_typed_and_no_tokens()
+    public void Declining_sends_that_move_with_the_note_typed_and_no_tokens()
     {
         var task = Task(Samples.Escalated());
         var cut = Open(task);
         cut.Find("input[type=text]").Change("not worth it");
 
-        Button(cut, "Give up").Click();
+        Button(cut, "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "not worth it", 0L)], _commands.Intervened);
-        Assert.Contains("Given up.", cut.Markup);
+        Assert.Contains("Declined.", cut.Markup);
     }
 
     [Fact]
-    public void An_over_budget_task_offers_the_tokens_box_and_to_give_up_and_defaults_to_the_budget()
+    public void An_over_budget_task_offers_the_tokens_box_and_to_decline_and_defaults_to_the_budget()
     {
         var cut = Open(Task(Samples.OverBudget()));
 
-        Assert.Equal(["Add to the budget and go on", "Give up"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Add to the budget and go on", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Equal("500", cut.Find("input[type=number]").GetAttribute("value"));
         Assert.Empty(cut.FindAll("input[type=text]"));
     }
@@ -114,12 +114,12 @@ public class InterveneCommandsTests : BunitContext
     }
 
     [Fact]
-    public void Giving_up_a_task_over_budget_sends_no_tokens()
+    public void Declining_a_task_over_budget_sends_no_tokens()
     {
         var cut = Open(Task(Samples.OverBudget()));
         cut.Find("input[type=number]").Change("750");
 
-        Button(cut, "Give up").Click();
+        Button(cut, "Decline").Click();
 
         var sent = Assert.Single(_commands.Intervened);
         Assert.Equal((Intervention.GiveUp, 0L), (sent.What, sent.Tokens));
@@ -148,7 +148,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Try again").Click();
 
         Assert.Equal("Task 'x' is not waiting after escalating.", cut.Find(".banner.failed[role=alert]").TextContent);
-        Assert.Equal(["Try again", "Give up"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Try again", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.DoesNotContain("Trying again.", cut.Markup);
         Assert.All(cut.FindAll("button"), b => Assert.False(b.HasAttribute("disabled")));
     }
@@ -176,7 +176,7 @@ public class InterveneCommandsTests : BunitContext
 
         Button(cut, "Try again").Click();
         Button(cut, "Try again").Click();
-        Button(cut, "Give up").Click();
+        Button(cut, "Decline").Click();
 
         Assert.Single(_commands.Intervened);
         Assert.All(cut.FindAll("button"), b => Assert.True(b.HasAttribute("disabled")));
@@ -273,7 +273,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.escalated");
         Assert.Contains("Escalated at step check.", banner.TextContent);
-        Assert.Equal(["Try again", "Give up"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Try again", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -283,18 +283,18 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.escalated");
         Assert.Contains("Stopped for budget. Used 575 of 500 tokens.", banner.TextContent);
-        Assert.Equal(["Add to the budget and go on", "Give up"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Add to the budget and go on", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_task_that_finished_escalated_shows_that_it_was_given_up_and_where_it_had_stopped_and_no_controls(bool commands)
+    public void A_task_that_finished_escalated_shows_that_it_was_declined_and_where_it_had_stopped_and_no_controls(bool commands)
     {
         var page = Open(Samples.EscalatedAndEnded(), commands);
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("Declined by Sean.", banner.TextContent);
         Assert.Contains("It had stopped at step check.", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
         Assert.DoesNotContain("terminal", banner.TextContent);
@@ -303,12 +303,12 @@ public class InterveneInTheTaskPageTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_task_that_finished_over_budget_shows_that_it_was_given_up_and_the_budget_stop_and_no_controls(bool commands)
+    public void A_task_that_finished_over_budget_shows_that_it_was_declined_and_the_budget_stop_and_no_controls(bool commands)
     {
         var page = Open(Samples.OverBudgetAndEnded(), commands);
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("Declined by Sean.", banner.TextContent);
         Assert.Contains("It had stopped for budget:", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
     }
@@ -462,7 +462,7 @@ public class WaitingCountsTests : BunitContext
     }
 
     [Fact]
-    public void The_sidebar_counts_a_waiting_escalated_task_and_not_one_that_was_given_up()
+    public void The_sidebar_counts_a_waiting_escalated_task_and_not_one_that_was_declined()
     {
         _feed.With(Samples.Escalated(), Samples.OverBudget(), Samples.EscalatedAndEnded(), Samples.OverBudgetAndEnded(), Samples.Approved());
 

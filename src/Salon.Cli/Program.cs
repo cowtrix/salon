@@ -99,7 +99,7 @@ public static class Program
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
-                ["merge", var taskId] => Report(await (await DriverFor(taskId)).MergeAsync(taskId)),
+                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
                 ["allow", var tokens] when long.TryParse(tokens, out var more) => Allow(more),
                 ["desk", "turn", var repository] => await DeskAsync(repository, null),
                 ["desk", "say", var repository, var text] => await DeskAsync(repository, text),

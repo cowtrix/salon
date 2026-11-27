@@ -331,7 +331,7 @@ public sealed class WorldSession
 
     public static string KindName(NodeKind kind) => kind.ToString();
 
-    public static string StateName(WorldNode node) => node.GivenUp ? "given up" : StateName(node.State);
+    public static string StateName(WorldNode node) => node.GivenUp ? "declined" : StateName(node.State);
 
     public static string StateName(NodeState state) => state switch
     {

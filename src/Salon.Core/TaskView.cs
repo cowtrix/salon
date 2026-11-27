@@ -162,7 +162,10 @@ public sealed record TaskView
     public MergeStanding? Merge { get; init; }
 
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
-    public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false };
+    public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
+
+    /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
+    public string? Tag { get; init; }
 
     /// <summary>Tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
@@ -376,6 +379,7 @@ public sealed record TaskView
             OutcomeRecorded = state.OutcomeRecorded,
             OutcomeCommit = outcomeCommit,
             Merge = state.Merge,
+            Tag = state.Tag,
             TokensByModel = tokensByModel,
             Spending = spending,
         };

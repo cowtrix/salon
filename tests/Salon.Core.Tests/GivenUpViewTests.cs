@@ -105,20 +105,20 @@ public class GivenUpViewTests
     }
 
     [Fact]
-    public void The_desk_still_reports_a_task_given_up_after_escalating_in_its_own_words()
+    public void The_desk_reports_a_task_declined_after_escalating_in_its_own_words()
     {
         var view = Escalated(Given);
 
-        Assert.Equal("given up after escalating", Desk.StandingOf(view));
-        Assert.Contains("given up after escalating", Desk.Report(view));
+        Assert.Equal("declined by the person after escalating", Desk.StandingOf(view));
+        Assert.Contains("declined by the person after escalating", Desk.Report(view));
     }
 
     [Fact]
-    public void The_desk_still_reports_a_task_given_up_after_a_budget_stop_in_its_own_words()
+    public void The_desk_reports_a_task_declined_after_a_budget_stop_in_its_own_words()
     {
         var view = OverBudget(new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded });
 
-        Assert.Equal("given up after stopping for budget", Desk.StandingOf(view));
+        Assert.Equal("declined by the person after stopping for budget", Desk.StandingOf(view));
     }
 
     [Fact]

@@ -141,19 +141,27 @@ public class StopTaskTests
     }
 
     [Fact]
-    public async Task A_task_at_a_gate_is_refused_with_the_way_out_and_changes_nothing()
+    public async Task A_task_at_a_gate_is_declined_by_escalating_at_the_gate_and_finishing_given_up()
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
-        var before = File.ReadAllText(Path.Combine(task.TaskDirectory, "events.jsonl"));
+        var before = repo.Events("r").Count;
 
-        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.GiveUpAsync("r", "no"));
+        var declined = await driver.GiveUpAsync("r", "no");
 
-        Assert.Equal(SetupError.NothingToActOn, refused.Error);
-        Assert.Equal("Task 'r' is not running, and is not waiting after escalating or stopping for its budget. At a gate, reject it.", refused.Message);
-        Assert.Equal(before, File.ReadAllText(Path.Combine(task.TaskDirectory, "events.jsonl")));
+        Assert.Equal(TaskOutcome.Escalated, declined.Outcome);
+        var added = repo.Events("r").Skip(before).ToList();
+        var escalated = Assert.IsType<Escalated>(added[0]);
+        Assert.Equal("approve", escalated.StepId);
+        Assert.StartsWith("Declined at the gate, by ", escalated.Reason);
+        var given = Assert.IsType<GivenUp>(added[1]);
+        Assert.Equal("no", given.Reason);
+        Assert.Contains(added, e => e is TaskFinished { Outcome: TaskOutcome.Escalated });
+        var state = TaskState.Fold(repo.Events("r"));
+        Assert.True(state.Finished);
+        Assert.True(state.GivenUp);
     }
 
     [Fact]

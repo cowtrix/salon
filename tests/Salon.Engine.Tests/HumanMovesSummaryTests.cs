@@ -109,11 +109,11 @@ public class HumanMovesSummaryTests
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "r" });
         var record = Salon.Engine.Driver.RecordPath("r", "summary.md");
-        Assert.DoesNotContain(Heading, repo.Show("salon/r", record));
+        Assert.DoesNotContain(Heading, repo.Show(repo.Branch("r"), record));
 
         await driver.SendBackAsync("r", "smaller please");
 
-        var written = repo.Show("salon/r", record);
+        var written = repo.Show(repo.Branch("r"), record);
         Assert.Equal("- at gate approve, sent the work back to implement: smaller please", Section(written));
     }
 }

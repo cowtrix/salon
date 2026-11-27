@@ -207,7 +207,6 @@ public class MockInterveneTests
     [Theory]
     [InlineData(Intervention.Retry)]
     [InlineData(Intervention.RaiseBudget)]
-    [InlineData(Intervention.GiveUp)]
     [InlineData(Intervention.Resume)]
     public async Task A_move_on_a_task_at_its_gate_that_does_not_belong_to_a_gate_is_refused(Intervention what)
     {
@@ -218,6 +217,20 @@ public class MockInterveneTests
 
         Assert.False(outcome.Done);
         Assert.Equal(task, Reload(world, task));
+    }
+
+    [Fact]
+    public async Task Declining_a_task_at_its_gate_ends_it_escalated_and_declined_and_it_no_longer_waits()
+    {
+        var world = Load("three-repositories");
+        var task = world.Tasks.First(t => t.Outcome == TaskOutcome.AwaitingGate);
+
+        var outcome = await world.InterveneAsync(task.Repository, task.TaskId, Intervention.GiveUp, "no");
+
+        Assert.True(outcome.Done, outcome.Message);
+        var after = Reload(world, task);
+        Assert.Equal((TaskOutcome.Escalated, true, true), (after.Outcome, after.Finished, after.GivenUp));
+        Assert.False(world.World.Find($"{task.Repository}/{task.TaskId}")!.WaitsOnHuman);
     }
 
     [Theory]

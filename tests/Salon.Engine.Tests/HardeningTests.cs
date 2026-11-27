@@ -82,13 +82,13 @@ public class HardeningTests
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "task" });
         var events = repo.Events("task").Count;
-        var branch = repo.Git("rev-parse", "salon/task");
+        var branch = repo.Git("rev-parse", repo.Branch("task"));
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
 
         Assert.Equal(SetupError.TaskExists, e.Error);
         Assert.Equal(events, repo.Events("task").Count);
-        Assert.Equal(branch, repo.Git("rev-parse", "salon/task"));
+        Assert.Equal(branch, repo.Git("rev-parse", repo.Branch("task")));
     }
 
     [Fact]
@@ -150,11 +150,11 @@ public class HardeningTests
         repo.Write("a.txt", "2");
         repo.Commit("two");
         var foreign = repo.Git("rev-parse", "HEAD");
-        repo.Git("update-ref", "refs/heads/salon/task", foreign);
+        repo.Git("update-ref", $"refs/heads/{repo.Branch("task")}", foreign);
 
         await Assert.ThrowsAsync<GitException>(() => repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("task"));
 
-        Assert.Equal(foreign, repo.Git("rev-parse", "salon/task"));
+        Assert.Equal(foreign, repo.Git("rev-parse", repo.Branch("task")));
     }
 
     [Fact]
@@ -169,11 +169,11 @@ public class HardeningTests
         repo.Write("a.txt", "1");
         repo.Commit("mine");
         var foreign = repo.Git("rev-parse", "HEAD");
-        repo.Git("update-ref", "refs/heads/salon/task", foreign);
+        repo.Git("update-ref", $"refs/heads/{repo.Branch("task")}", foreign);
 
         await Assert.ThrowsAsync<GitException>(() => repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync("task"));
 
-        Assert.Equal(foreign, repo.Git("rev-parse", "salon/task"));
+        Assert.Equal(foreign, repo.Git("rev-parse", repo.Branch("task")));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class HardeningTests
         {
             if (point == DriverPoint.AfterProvider && step == "implement")
             {
-                repo.Git("update-ref", "refs/heads/salon/task", foreign);
+                repo.Git("update-ref", $"refs/heads/{repo.Branch("task")}", foreign);
             }
 
             return false;
@@ -200,7 +200,7 @@ public class HardeningTests
 
         await Assert.ThrowsAsync<GitException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
 
-        Assert.Equal(foreign, repo.Git("rev-parse", "salon/task"));
+        Assert.Equal(foreign, repo.Git("rev-parse", repo.Branch("task")));
     }
 
     [Fact]

@@ -323,7 +323,7 @@ public class TaskArchiveTests
         Assert.Equal(repo.Show(gate.TaskBranch, Driver.RecordPath("gate", "summary.md")), Summary("gate")!.Trim());
         Assert.Null(Outcome("gate"));
         Assert.Contains("stopped: gate", Summary("approved"));
-        Assert.Equal(repo.Show("salon/approved", Driver.RecordPath("approved", "outcome.md")), Outcome("approved")!.Trim());
+        Assert.Equal(repo.Show(repo.Branch("approved"), Driver.RecordPath("approved", "outcome.md")), Outcome("approved")!.Trim());
         Assert.Contains("stopped: gate", Summary("rejected"));
         Assert.Contains("no thanks", Outcome("rejected"));
         Assert.Contains("stopped: escalated", Summary("escalated"));

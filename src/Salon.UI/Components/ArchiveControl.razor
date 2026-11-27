@@ -17,10 +17,18 @@
         }
     </div>
 }
+else if (commands is not null && ITaskCommands.MayArchive(Task) && _asking)
+{
+    <div class="archive-control" role="group" aria-label="Archive a task that waits on you">
+        <span>This task waits on you. It will be declined, then archived.</span>
+        <button type="button" class="danger" disabled="@_busy" @onclick="() => DeclineThenArchiveAsync(commands)">Decline and archive</button>
+        <button type="button" disabled="@_busy" @onclick="() => _asking = false">Cancel</button>
+    </div>
+}
 else if (commands is not null && ITaskCommands.MayArchive(Task))
 {
     <p class="archive-control">
-        <button type="button" disabled="@_busy" data-tip="Leave this task out of every view. It can be found again with /find." @onclick="() => SetAsync(commands, true)">Archive</button>
+        <button type="button" disabled="@_busy" data-tip="Leave this task out of every view. It can be found again with /find." @onclick="() => ArchiveAsync(commands)">Archive</button>
     </p>
 }
 
@@ -31,6 +39,7 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
 
 @code {
     private bool _busy;
+    private bool _asking;
     private string? _message;
 
     [Parameter, EditorRequired]
@@ -39,6 +48,41 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
     /// <summary>Whether an archived task says so across the page, as on its own page.</summary>
     [Parameter]
     public bool Banner { get; set; }
+
+    /// <summary>A task that waits on the person is not hidden undecided: the person is asked, and it is declined first.</summary>
+    private System.Threading.Tasks.Task ArchiveAsync(ITaskCommands commands)
+    {
+        if (Format.Waiting(Task))
+        {
+            _asking = true;
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        return SetAsync(commands, true);
+    }
+
+    private async System.Threading.Tasks.Task DeclineThenArchiveAsync(ITaskCommands commands)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            var declined = await commands.InterveneAsync(Task.Repository, Task.TaskId, Intervention.GiveUp);
+            if (!declined.Done)
+            {
+                _message = declined.Message;
+                return;
+            }
+
+            _asking = false;
+            var archived = await commands.ArchiveAsync(Task.Repository, Task.TaskId, true);
+            _message = archived.Done ? null : archived.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     private async System.Threading.Tasks.Task SetAsync(ITaskCommands commands, bool archive)
     {

@@ -195,7 +195,7 @@ public class TaskLockTests
         Assert.Equal(4, exitCode);
         Assert.Contains("Task 'held' already exists", output);
         Assert.Equal(before, held.Repo.Events(HeldTask.Id).Count);
-        Assert.Equal(["salon/held"], held.Repo.SalonBranches());
+        Assert.Equal([held.Repo.Branch(HeldTask.Id)], held.Repo.SalonBranches());
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class TaskLockTests
         using var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, Script(Passing).ToJson());
-        repo.Git("branch", "salon/taken");
+        repo.Git("branch", "tst/tk-1");
 
         var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "taken");
 

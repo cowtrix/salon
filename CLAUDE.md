@@ -40,7 +40,7 @@ salon decide <task-id> approve|reject [--reason <text>]       at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
-salon abandon <task-id> [--reason <text>]                     after either, or while it runs: end the task
+salon abandon <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
@@ -56,6 +56,12 @@ act: a fast-forward or a merge commit. A merge that would conflict, or would ove
 changes in the working tree, is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
+
+A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
+merge. A branch that must not come back is tagged at its head: `salon/rejected/<branch>`
+when the work was rejected at a gate, `salon/declined/<branch>` when the task was declined
+with `salon abandon` or on the page. Declining is not archiving: archiving only hides a task
+on this machine, and asks to decline first when the task still waits.
 
 A task that escalates or stops for budget is not finished: it waits until one of these is
 done to it. The page offers the same moves beside what waits.

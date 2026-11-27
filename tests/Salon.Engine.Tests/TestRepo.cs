@@ -125,8 +125,15 @@ internal sealed class TestRepo : IDisposable
     public int WorktreeCount() =>
         Git("worktree", "list", "--porcelain").Split('\n').Count(l => l.StartsWith("worktree ", StringComparison.Ordinal));
 
+    /// <summary>Every branch but main: the ones salon made, and any a test made by hand.</summary>
     public string[] SalonBranches() =>
-        Git("branch", "--list", "salon/*", "--format", "%(refname:short)").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        [.. Git("branch", "--format", "%(refname:short)").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(b => b != "main")];
+
+    /// <summary>The branch a started task was given, as its log records it.</summary>
+    public string Branch(string taskId) => Events(taskId).OfType<TaskStarted>().Single().TaskBranch;
+
+    public string[] Tags() =>
+        Git("tag", "--list").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     public string[] Status() =>
         Git("status", "--porcelain", "--untracked-files=all").Split('\n', StringSplitOptions.RemoveEmptyEntries);

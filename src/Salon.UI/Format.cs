@@ -72,7 +72,7 @@ internal static class Format
         return $"{text[..keep]}…";
     }
 
-    public static string Label(TaskView task) => task.GivenUp ? "Given up" : task.Outcome switch
+    public static string Label(TaskView task) => task.GivenUp ? "Declined" : task.Outcome switch
     {
         TaskOutcome.Running => "Running",
         TaskOutcome.AwaitingGate => "Waiting on you",

@@ -33,22 +33,22 @@ public class GivenUpUiTests : BunitContext
     }
 
     [Fact]
-    public void The_format_calls_a_given_up_task_given_up_and_failed_and_a_waiting_escalation_escalated()
+    public void The_format_calls_a_declined_task_declined_and_failed_and_a_waiting_escalation_escalated()
     {
-        Assert.Equal(("Given up", "failed"), (Format.Label(GivenUp()), Format.Css(GivenUp())));
+        Assert.Equal(("Declined", "failed"), (Format.Label(GivenUp()), Format.Css(GivenUp())));
         Assert.Equal(("Escalated", "escalated"), (Format.Label(Samples.Escalated()), Format.Css(Samples.Escalated())));
     }
 
     [Fact]
-    public void The_task_page_of_a_given_up_task_has_a_failed_badge_and_says_who_gave_it_up_why_and_where_it_had_stopped()
+    public void The_task_page_of_a_declined_task_has_a_failed_badge_and_says_who_declined_it_why_and_where_it_had_stopped()
     {
         var page = Open(GivenUp());
 
         var badge = page.Find(".task-head .badge");
         Assert.Contains("failed", badge.ClassList);
-        Assert.Equal("Given up", badge.TextContent);
+        Assert.Equal("Declined", badge.TextContent);
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("Declined by Sean.", banner.TextContent);
         Assert.Contains("no longer wanted", banner.TextContent);
         Assert.Contains("It had stopped at step check. Step 'check' failed and its loop limit is used up.", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
@@ -56,12 +56,12 @@ public class GivenUpUiTests : BunitContext
     }
 
     [Fact]
-    public void A_task_given_up_after_a_budget_stop_says_how_far_the_budget_had_gone()
+    public void A_task_declined_after_a_budget_stop_says_how_far_the_budget_had_gone()
     {
         var page = Open(Samples.OverBudgetAndEnded());
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Given up by Sean.", banner.TextContent);
+        Assert.Contains("Declined by Sean.", banner.TextContent);
         Assert.Contains("It had stopped for budget:", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
     }
@@ -108,27 +108,27 @@ public class GivenUpUiTests : BunitContext
     private static string BadgeOf(AngleSharp.Dom.IElement element) => element.QuerySelector(".badge")!.TextContent;
 
     [Fact]
-    public void The_list_row_badge_reads_given_up_for_a_given_up_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    public void The_list_row_badge_reads_declined_for_a_declined_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
     {
         var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
         _feed.With(given, rejected, waiting);
 
         var page = Render<TasksPage>();
 
-        Assert.Equal("given up", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
+        Assert.Equal("declined", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
         Assert.Equal("failed", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
         Assert.Equal("escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
     }
 
     [Fact]
-    public async Task The_column_badge_reads_given_up_for_a_given_up_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    public async Task The_column_badge_reads_declined_for_a_declined_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
     {
         var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
         _feed.With(given, rejected, waiting);
         var page = Render<TasksPage>();
         var session = Services.GetRequiredService<WorldSession>();
 
-        foreach (var (task, text) in new[] { (given, "given up"), (rejected, "failed"), (waiting, "escalated") })
+        foreach (var (task, text) in new[] { (given, "declined"), (rejected, "failed"), (waiting, "escalated") })
         {
             await page.InvokeAsync(() => session.Select(NodeId(task)));
             page.WaitForAssertion(() => Assert.Equal(text, page.Find("aside.column .column-head .badge").TextContent));
@@ -136,14 +136,14 @@ public class GivenUpUiTests : BunitContext
     }
 
     [Fact]
-    public void The_spoken_name_of_a_given_up_task_says_given_up_and_that_of_a_rejected_one_failed()
+    public void The_spoken_name_of_a_declined_task_says_declined_and_that_of_a_rejected_one_failed()
     {
         var world = WorldView.Of([new(FakeFeed.Demo)], [GivenUp() with { Repository = FakeFeed.Demo }, Samples.Rejected() with { Repository = FakeFeed.Demo }]);
         var tasks = world.Nodes.Where(n => n.Kind == NodeKind.Task).ToList();
 
-        Assert.EndsWith(", given up", WorldSession.SpokenName(tasks[0]));
+        Assert.EndsWith(", declined", WorldSession.SpokenName(tasks[0]));
         Assert.EndsWith(", failed", WorldSession.SpokenName(tasks[1]));
-        Assert.Equal("given up", WorldSession.StateName(tasks[0]));
+        Assert.Equal("declined", WorldSession.StateName(tasks[0]));
         Assert.Equal(WorldSession.StateName(NodeState.Failed), WorldSession.StateName(tasks[1]));
     }
 
@@ -164,7 +164,7 @@ public class GivenUpUiTests : BunitContext
     }
 
     [Fact]
-    public void The_banner_of_a_task_given_up_with_no_name_reads_given_up_with_no_by()
+    public void The_banner_of_a_task_declined_with_no_name_reads_declined_with_no_by()
     {
         var task = Samples.Build("20261125-0620-reviewed",
         [
@@ -176,7 +176,7 @@ public class GivenUpUiTests : BunitContext
 
         var banner = Open(task).Find(".banner.failed");
 
-        Assert.StartsWith("Given up. enough", banner.TextContent.Trim());
+        Assert.StartsWith("Declined. enough", banner.TextContent.Trim());
         Assert.DoesNotContain(" by ", banner.QuerySelector("b")!.TextContent);
     }
 }

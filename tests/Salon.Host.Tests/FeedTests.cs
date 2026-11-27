@@ -218,8 +218,9 @@ public class FolderTaskFeedTests
         feed.Refresh();
         Assert.Equal("direct", feed.Find("again")!.WorkflowId);
 
+        var oldBranch = repo.Branch("again");
         Directory.Delete(Path.Combine(repo.TasksDirectory, "again"), recursive: true);
-        repo.Git("branch", "-D", "salon/again");
+        repo.Git("branch", "-D", oldBranch);
         var many = Enumerable.Range(0, 30).ToDictionary(i => $"src/file{i}.txt", i => $"content {i}");
         var script = new FakeScript { Steps = { ["implement"] = [new FakeAttempt { Files = new(many) { ["src/ok.txt"] = "pass" } }] } };
         await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions { TaskId = "again", Description = "the second task" });
@@ -339,6 +340,7 @@ public class FolderTaskFeedTests
         Assert.Contains("no", await feed.RecordAsync(task.TaskId, ITaskFeed.Outcome));
 
         repo.Git("branch", "-D", task.TaskBranch);
+        repo.Git("tag", "--delete", $"salon/rejected/{task.TaskBranch}");
         repo.Git("reflog", "expire", "--expire=now", "--all");
         repo.Git("gc", "--prune=now", "--quiet");
 

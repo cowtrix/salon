@@ -88,18 +88,18 @@ public class MergeDetailTests : BunitContext
         [.. cut.FindAll("details.about dl.facts dt").Select(d => d.TextContent)];
 
     [Fact]
-    public void A_held_merge_shows_the_banner_with_the_reason_and_a_merge_button()
+    public void A_held_merge_shows_the_banner_with_the_reason_and_buttons_to_merge_or_decline()
     {
         var cut = Detail(MergeSamples.Held());
 
         var banner = cut.Find(".banner.awaiting");
         Assert.Contains("Approved, not merged.", banner.TextContent);
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
-        Assert.Equal(["Merge"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Merge", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
-    public void The_merge_button_sends_the_merge_move_and_says_so()
+    public void The_merge_button_sends_the_merge_move_and_stays_in_place()
     {
         var task = MergeSamples.Held();
         var cut = Detail(task);
@@ -107,8 +107,8 @@ public class MergeDetailTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Merge").Click();
 
         Assert.Equal([(task.Repository, task.TaskId, Intervention.Merge, "", 0L)], _commands.Intervened);
-        Assert.Contains("Merging.", cut.Markup);
-        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Merge");
+        Assert.DoesNotContain("Merging.", cut.Markup);
+        Assert.Contains(cut.FindAll("button"), b => b.TextContent == "Merge");
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class MergeDetailTests : BunitContext
 
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Merge");
         Assert.Contains($"In a terminal in {FakeFeed.DemoPath}:", cut.Markup);
-        Assert.Equal($"salon merge {task.TaskId}", cut.Find(".banner.awaiting code").TextContent);
+        Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll(".banner.awaiting code").Select(c => c.TextContent));
     }
 
     [Fact]

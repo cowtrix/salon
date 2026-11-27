@@ -20,6 +20,7 @@ else if (commands is null)
         @if (unmerged)
         {
             <code>salon merge @Task.TaskId</code>
+            <code>salon abandon @Task.TaskId</code>
         }
         else if (escalated)
         {
@@ -51,6 +52,7 @@ else if (unmerged)
 {
     <div class="commands">
         <button type="button" disabled="@_busy" data-tip="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="Leave it unmerged for good" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (escalated)
@@ -58,14 +60,14 @@ else if (escalated)
     <div class="commands">
         <input type="text" aria-label="A note for the agent" placeholder="What to do differently, if anything" @bind="_note" />
         <button type="button" disabled="@_busy" data-tip="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Try again</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (atLimit)
 {
     <div class="commands">
         <button type="button" disabled="@_busy" data-tip="Carry on, once the period has ended or more was allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Go on</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (overBudget)
@@ -73,7 +75,7 @@ else if (overBudget)
     <div class="commands">
         <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @bind="_tokens" />
         <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add to the budget and go on</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Give up</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else
@@ -125,10 +127,10 @@ else
             _sent = !outcome.Done ? null : what switch
             {
                 Intervention.GiveUp when Task.Outcome == TaskOutcome.Running => "Stopped.",
-                Intervention.GiveUp => "Given up.",
+                Intervention.GiveUp => "Declined.",
                 Intervention.RaiseBudget => "Budget raised.",
                 Intervention.Resume => "Resumed.",
-                Intervention.Merge => "Merging.",
+                Intervention.Merge => null,
                 _ => "Trying again.",
             };
         }

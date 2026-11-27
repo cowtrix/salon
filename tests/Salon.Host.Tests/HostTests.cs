@@ -127,7 +127,7 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains("model-c", html);
         Assert.Contains("back 0 of 2", html);
         Assert.Contains("id=\"step-heading\">approve</h2>", html);
-        Assert.Contains("salon/at-gate", html);
+        Assert.Contains(_gate.TaskBranch, html);
     }
 
     [Fact]

@@ -40,6 +40,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 [JsonDerivedType(typeof(Merged), "merged")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
+[JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
 [JsonDerivedType(typeof(TurnFinished), "turnFinished")]
@@ -300,6 +301,16 @@ public sealed record MergeHeld : TaskEvent
     /// <summary>The branch it would have gone to; null when the repository was on none.</summary>
     public string? Into { get; init; }
     public required string Reason { get; init; }
+}
+
+/// <summary>The task's branch was tagged as one that is not to be merged.</summary>
+public sealed record BranchTagged : TaskEvent
+{
+    public const string Rejected = "salon/rejected/";
+    public const string Declined = "salon/declined/";
+
+    public required string Tag { get; init; }
+    public required string Commit { get; init; }
 }
 
 public sealed record SessionCompressed : TaskEvent

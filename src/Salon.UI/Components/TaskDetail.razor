@@ -25,6 +25,11 @@
     {
         <div><dt>Merged</dt><dd>into <code>@merged.Into</code> at <code>@Format.Commit(merged.Commit)</code></dd></div>
     }
+
+    @if (task.Tag is { } tag)
+    {
+        <div><dt>Tag</dt><dd><code>@tag</code></dd></div>
+    }
     <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
     <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
     <div><dt>Last event</dt><dd>@Format.Day(task.LastEventAt) <span class="muted">(@task.EventCount events)</span></dd></div>
@@ -61,6 +66,13 @@
         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
     </div>
 }
+else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
+{
+    <div class="banner failed">
+        <b>@(task.GivenUpBy is { Length: > 0 } by ? $"Declined by {by}." : "Declined.")</b> @task.GivenUpReason
+        <p class="muted note">It had been approved and was not merged. @task.Merge?.Problem</p>
+    </div>
+}
 else if (task.MergeWaits)
 {
     <div class="banner awaiting">
@@ -71,7 +83,7 @@ else if (task.MergeWaits)
 else if (task.GivenUp)
 {
     <div class="banner failed">
-        <b>@(task.GivenUpBy is { Length: > 0 } who ? $"Given up by {who}." : "Given up.")</b> @task.GivenUpReason
+        <b>@(task.GivenUpBy is { Length: > 0 } who ? $"Declined by {who}." : "Declined.")</b> @task.GivenUpReason
         @if (task.EscalatedStep is not null)
         {
             <p class="muted note">It had stopped at step @task.EscalatedStep. @task.EscalationReason</p>
