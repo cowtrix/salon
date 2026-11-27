@@ -31,17 +31,58 @@ review. The human: "Can we investigate what went wrong in our task execution her
   resumed and began `implement` afresh in a new worktree, 13 and 16 minutes in.
 - **A race in the driver**, `RemoveIfEmpty`, failed a test once. Mended in `0975fc3`.
 
+## What others found
+
+From `research_notes/AI swarms in the wild/`, read 2026-11-27. Both notes were gathered
+through a summarising fetch tool; quotes are as extracted.
+
+- A public fleet of agents proving lemmas (`pequalsnp.md`) gives a check three outcomes:
+  accepted, rejected, or fault. A time-out, a hung build or a lost machine is a fault, "never
+  a verdict on the proof", and is run again. It came to this after eleven runs hung for the
+  whole limit and three machines were lost with no log.
+- The same fleet takes work handed back only with a reason from a fixed list (seven, among
+  them `statement_seems_false` and `missing_lemma`), so the coordinator can tell a bad task
+  from a bad attempt.
+- In AI Village (`ai_village.md`), agents judged "the environment is broken" wrongly in both
+  directions for months. What settled it each time was someone else reproducing the fault.
+  The note's inference: code can do that, by running the same check on the untouched base
+  commit.
+
+## Decided
+
+- 2026-11-27, the human, of the four points taken from that research (a third outcome for a
+  check; a failed test run again on the base commit before the author is blamed; a reason
+  from a fixed list when work is handed back; the Desk saying why a task serves the plan):
+  "I think these 4 points sound reasonable, let's work them into the plan." The first three
+  are A, B and F below; the fourth is in `ideation_and_suggestions_plan.md`. How each is
+  built is the author's proposal.
+
 ## Proposed shape (the author's, open to the human)
 
-**A. An author may say a failed check is not its own.** A tool beside `cannot_do`, taking
-the check and the reason. Salon then runs that check once more on the same commit. Passing,
-the task goes on and its page says a check failed once and passed when run again; failing
-again, the task escalates with both runs shown. Changing nothing without saying so still
-fails the step.
+**A. A check has three outcomes: passed, failed, or fault.** A fault is a run that says
+nothing of the work: it broke off, timed out, or its command could not start. Salon runs a
+faulted check again, twice at most, and never sends a fault back to the author nor counts it
+against a loop. A check that faults every time escalates as a fault, with the runs shown.
+The command report already tells a run that broke off from one that failed
+(`command_reports_plan.md`, A1); a time-out is known to the driver.
 
-**B. A check that fails is run again before the author is troubled**, when only a few tests
-failed: those tests alone, once. This needs the command report to name the failed tests
-(`command_reports_plan.md`, A1), and a way to run named tests, which `test` has.
+**B. A failed test is tried on the base commit before the author is blamed.** When a check
+fails on a few named tests, salon runs those tests alone on the commit the task started
+from. A test that fails there too is not the task's: the check counts as passed for this
+task, the page says which tests failed on the base, and the Desk is told, since the
+repository is what needs mending. A test that passes on the base is run once more on the
+task's commit; failing again, it goes to the author as now. This needs the report to name
+the failed tests and `test` to run named ones, which it does.
+
+**F. Work is handed back with a reason from a fixed list.** `cannot_do` takes a kind beside
+its words: `outside_scope` (the step may not write what the work needs), `task_wrong` (what
+is asked is mistaken or already done), `needs_decision` (a choice that is the human's),
+`check_not_mine` (a failed check the author holds is not its own, with the check named),
+`blocked` (something outside the repository is missing). The kind is in the event and the
+escalation, so a Desk or the page can say what would move the task: another workflow, a
+changed description, an answer, a rerun. `check_not_mine` makes salon do B and A's rerun
+for the named check where it has not already; changing nothing without saying so still
+fails the step.
 
 **C. The author can see a long run.** Either the cause of the 300 seconds is found and
 removed, or `test` with no selection returns at once with a handle, and a second tool waits
@@ -57,11 +98,17 @@ continuing.
 1. **Where do the 300 seconds come from?** To be found before C is designed. A guess, not
    checked: the HTTP client in Claude Code gives up on a request that has sent nothing back
    for five minutes, whatever `MCP_TOOL_TIMEOUT` says.
-2. **A, B or both?** The author leans to both: B costs no tokens and handles the common
-   case; A covers what B cannot see, such as a check that broke off.
-3. **How many tasks may run at once** is open point 6 of
+2. **Does a test that fails on the base let the task through, or hold it?** B lets it
+   through and tells the Desk. Holding every task until the repository is mended is safer
+   and would have stopped both tasks here all the same.
+3. **Is the list of kinds in F right, and may a workflow add its own?** The author leans to
+   a fixed list in code, added to as cases are met.
+4. **B runs tests on two commits.** On this machine a whole run is minutes; B runs only the
+   named tests, and not at all when more than a handful failed.
+5. **How many tasks may run at once** is open point 6 of
    `ideation_and_suggestions_plan.md`; two were too many for the tests' timings here.
-4. **Should the escalation of a Desk's task say what would get it moving?** Here, the note
+6. **Should the escalation of a Desk's task say what would get it moving?** F's kind is a
+   start. Here it would have been the note
    to retry with.
 
 ## Steps

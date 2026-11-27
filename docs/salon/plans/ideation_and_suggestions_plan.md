@@ -27,6 +27,11 @@ run beside what.
   names the steps it depends on by address. How the step's part is written, and the rest of
   H below, are the author's proposal.
 
+- 2026-11-27, the human, of four points taken from research into two public swarms, one
+  being that the Desk says in one sentence why a proposed task serves the plan: "I think
+  these 4 points sound reasonable, let's work them into the plan." It is I below; the other
+  three are in `checks_that_fail_unfairly_plan.md`.
+
 ## What the code shows
 
 Ideation:
@@ -138,8 +143,17 @@ known. For a proposed one, only a guess: the Desk names the folders it expects t
 touch, and the proposal shows it. Narrower write scopes for a task (`scopes_plan.md`) would
 make the guess a rule; this plan does not wait for that.
 
-The order to build in, as proposed: H's reading and checking of a plan, then A and the
-standing-text rule (ideation works end to end and writes plans salon can read); D
+**I. A proposal says what it is for.** Each proposal carries one sentence, apart from its
+description, saying what finishing it gives toward the plan or the request it serves, and
+names the steps it is for once C is built. The proposal's preview shows it first. A Desk
+that cannot write the sentence is told not to propose the task. From
+`research_notes/AI swarms in the wild/pequalsnp.md`: that fleet's strategists spent a day on
+checked work with no route to the goal, and then required of every line of work one
+sentence on what its end gives. A proposal has a `why` today, which says why the task may
+run where and when it does, not what it is for.
+
+The order to build in, as proposed: I at any time, being small; then H's reading and
+checking of a plan, then A and the standing-text rule (ideation works end to end and writes plans salon can read); D
 (suggestions work by conversation, the person starting each task by hand); then C, F, E,
 B2, G.
 
