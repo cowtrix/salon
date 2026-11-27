@@ -1,0 +1,9 @@
+<svg class="icon" aria-hidden="true" focusable="false"><use href="@($"{Assets[Sheet]}#{Name}")" /></svg>
+
+@code {
+    private const string Sheet = "_content/Salon.UI/icons/lucide.svg";
+
+    /// <summary>The icon's name in Lucide, such as <c>x</c> or <c>chevron-down</c>. What holds the icon says what it means.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

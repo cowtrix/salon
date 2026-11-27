@@ -1,6 +1,6 @@
 :root {
     --bg: #f5f6f8;
-    --panel: #ffffff;
+    --panel: var(--layer-1);
     --text: #1b2230;
     --muted: #5d6877;
     --line: #dde1e8;
@@ -16,13 +16,16 @@
     --plane-line: #d3d8e1;
     --add-bg: #e3f6e7;
     --del-bg: #fde7e7;
+    --layer-0: var(--plane);
+    --layer-1: #eff1f5;
+    --layer-2: #f8f9fb;
+    --layer-3: #ffffff;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
 }
 
 @media (prefers-color-scheme: dark) {
     :root {
         --bg: #0e1218;
-        --panel: #161b23;
         --text: #e3e7ee;
         --muted: #97a2b2;
         --line: #29303b;
@@ -38,6 +41,9 @@
         --plane-line: #18202b;
         --add-bg: #12301b;
         --del-bg: #3a1a1c;
+        --layer-1: #11161d;
+        --layer-2: #1a202a;
+        --layer-3: #232b37;
     }
 }
 
@@ -47,7 +53,7 @@ html { font-size: 15px; }
 
 body {
     margin: 0;
-    background: var(--bg);
+    background: var(--layer-0);
     color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     line-height: 1.45;
@@ -64,12 +70,24 @@ code { background: var(--soft); border-radius: 4px; padding: 0.1em 0.35em; }
 
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Layers. The skin is layer 0. What sits nearer the person is lighter: the frame and a card on the ground are 1, what drops over them 2, a dialog 3.
+   A layer sets the colours its contents read, so a rule inside one names --panel, --bg, --soft and --line as anywhere. */
+
+.top, .side, .column { --bg: var(--layer-0); }
+.bar-panel, .skins, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
+.modal { --panel: var(--layer-3); --bg: var(--layer-2); }
+.top, .side, .column, .bar-panel, .skins, .plane-key, .modal {
+    --soft: color-mix(in srgb, var(--panel) 93%, var(--text));
+    --line: color-mix(in srgb, var(--panel) 86%, var(--text));
+}
+
 h1 { font-size: 1.45rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 h1:focus { outline: none; }
 h2 { font-size: 1.05rem; margin: 0; }
 h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.2rem 0 0.4rem; }
 
 .muted { color: var(--muted); }
+.icon { fill: none; flex: none; height: 1.15em; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; vertical-align: -0.2em; width: 1.15em; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .scroll { overflow-x: auto; }
 
