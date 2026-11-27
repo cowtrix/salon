@@ -41,7 +41,8 @@ salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send th
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
 salon abandon <task-id> [--reason <text>]                     after either, or while it runs: end the task
-salon resume <task-id>                                        a task nothing is driving
+salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
+salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -56,6 +57,13 @@ A step fails without an error in two ways. An author step that changes nothing h
 An agent that finds its work cannot be done as asked calls `cannot_do` with the reason, and
 the task escalates at once, whatever loop the step is in. `abandon` on a running task ends
 the process driving it and everything that process started.
+
+`salon.json` may set a limit: `"limit": { "tokens": N, "hours": 8 }`, in weighted tokens for
+each period, the periods being fixed chunks from local midnight. A model given as
+`{ "id": ..., "weight": ... }` counts each of its tokens that many times; a plain id weighs
+1. At the limit no task starts, a running task stops before its next agent step and waits,
+and no Desk turn is given, until the period ends or `salon allow` lets more be spent. With
+no limit set, cost is not minded. `plans/budget_plan.md` has the rest.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
@@ -90,6 +98,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 /list                      the same world as nested lists
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width
+/usage                     what was spent: against each limit, by model, by repository and by day
 ?at=<node id>              on /plane, /list and /r/<key>: what is selected
 ```
 

@@ -49,39 +49,72 @@ daily?"
 - Task logs are in the repository's task folders and are not committed; conversation logs
   are in the machine's data folder. What was spent is known on the machine that spent it.
 
-## Proposed (the author's, open to the human)
+## What is built
 
-- **Limits, not accounts.** A scope has a limit for the period. What it has spent is
-  counted from the logs: its own turns, its tasks, and the scopes under it. Work goes ahead
-  only while it and every scope above it are under their limits. A Desk sets the limit of a
-  scope under it, no higher than its own. Nothing is moved or given back, and a new period
-  needs no bookkeeping.
-- A task's own budget stays, as the most one task may spend.
-- On a day the clocks change, the last chunk is an hour short or long.
-- **The unit is the weighted token**: a token of a model of weight 1. One weight for each
-  model; tokens out and tokens read from the cache are not told apart at first.
-- **A page of spending**: by day, by provider and model, by repository and scope, in tokens
-  and weighted, from the logs on this machine. A turn's start records its model.
+- **Weights.** In `salon.json` a model is its id, or `{ "id": ..., "weight": ... }`. A weight
+  is 1 unless given. Spending is weighted when it is read, by the configuration as it then
+  stands: a changed weight re-weighs what was already spent.
+- **The limit.** `"limit": { "tokens": N, "hours": 8 }` in `salon.json`, in weighted tokens.
+  What a repository has spent in the period is counted from its tasks' logs and its Desk's
+  (`SpendingLimit`). At the limit no task starts, a task stops before its next step on a
+  provider and waits, and a Desk turn asked for is refused with the reason.
+- **Allowing more.** `salon allow <tokens>` in the repository, or "Allow more" on the page
+  of spending, for the period under way. Kept in `allowed.json` in the machine's data
+  folder.
+- **Going on.** A task stopped at the limit goes on with `salon resume`, or "Go on" on its
+  page, once the period has ended or more was allowed. Nothing starts it again by itself.
+- **The page.** `/usage`, linked from the sidebar as Spending: each repository against its
+  limit in the period now, then by model, by repository and by day, for today, seven days
+  or everything.
+- A task's start records its provider; a turn's start records its provider and model.
+
+## Decisions taken by the author, open to the human
+
+- Limits, not accounts: nothing is moved or given back, and what is spent is counted from
+  the logs.
+- A stop at the limit is recorded as a budget stop that says when the period ends, and
+  drawn as "At the limit". It has no outcome of its own.
+- The unit counts tokens in and out, as a task's budget does. Tokens read from the cache
+  are part of tokens in and weigh the same.
+- One weight for a model, whichever way the tokens go.
+- On a day the clocks change, the last period is an hour short or long.
+
+## Known limits
+
+- A task waiting at the limit is not started again when the period ends: someone resumes
+  it.
+- The limit is checked before a step and before a turn, so a repository ends over it by as
+  much as the last step or turn spent. Tasks running side by side each pass the check.
+- Logs from before this was built name no provider, and a Desk's name no model: the page
+  says "not recorded", and a Desk's old spending weighs 1.
+- The page counts from what the server has read, the limit from the logs themselves: the
+  two may differ for a moment.
+- The Desk is counted against the limit only for a repository on the machine's list.
+- Spending is known on the machine that spent it.
 
 ## Open
 
 - Whether tokens out weigh more than tokens in.
 
-## Steps (a draft: C waits on what stops at a limit)
+## Steps
 
 - [ ] A1 `salon.json` gives a model as its id, or as its id and a weight; a weight is 1
-      unless given and must be above nothing. A task's start records the weights it began
-      with.
-- [ ] A2 A turn's start records its model, and a conversation's log gives its tokens by
-      model.
-- [ ] B1 In `Salon.Core`, what was spent is told from logs alone: each spending with its
-      time, provider, model, tokens in, out and from the cache, and its weighted count.
-- [ ] B2 The chunk a time falls in is told from the time, the hours and the machine's
-      offset, with no clock read in `Salon.Core`.
-- [ ] C1 `salon.json` takes a limit of weighted tokens for the period, and the hours.
-- [ ] C2 Over the limit, what stops is what the human decided.
-- [ ] C3 The page and the CLI say that a limit was reached, what was spent and when the
-      chunk ends.
-- [ ] D1 A page of spending, reached from the header: by chunk and day, by provider and
-      model, by repository, in tokens and weighted, against the limit where one is set.
+      unless given and must be above nothing; a limit is tokens above nothing and hours
+      from 1 to 24, 8 unless given.
+- [ ] A2 A task's start records its provider, a turn's start its provider and model.
+- [ ] B1 In `Salon.Core`, what was spent is told from a log alone: each report with its
+      time, provider, model and tokens in, out and from the cache.
+- [ ] B2 The period a time falls in is told from the time, the hours and the zone, with no
+      clock read in `Salon.Core`: fixed chunks from local midnight.
+- [ ] C1 At the limit no task starts; a task stops before its next step on a provider,
+      with the period's end recorded, and waits; a Desk turn asked for is refused and its
+      conversation says why.
+- [ ] C2 More is allowed for the period under way, from the CLI and from the page, and for
+      that period and that repository only.
+- [ ] C3 A task stopped at the limit goes on with resume once it may, and not before; the
+      task's page says which stop it was and offers the move.
+- [ ] D1 A page of spending, linked from the sidebar: each repository against its limit,
+      then by provider and model, by repository and by day.
+- [ ] D2 `CLAUDE.md` and `design.md` say how a limit is set, what stops, and how more is
+      allowed.
 - [ ] E1 (human) Salon's own repository is given a limit, and it is seen to stop work.
