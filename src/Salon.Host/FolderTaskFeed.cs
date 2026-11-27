@@ -341,6 +341,18 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
+        private SalonConfig? LoadConfig()
+        {
+            try
+            {
+                return ConfigLoader.Load(archive.Root);
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
         private bool Read(string id, Followed task)
         {
@@ -356,12 +368,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     replaced = true;
                     task.Workflow = null;
+                    task.Config = null;
                     task.Events.Clear();
                     task.Offset = 0;
                 }
 
                 task.Identity = identity;
                 task.Workflow ??= archive.Workflow(id);
+                task.Config ??= LoadConfig();
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
                 {
@@ -386,7 +400,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
             try
             {
-                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy };
+                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, task.Config) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy };
             }
             catch (Exception e)
             {
@@ -400,6 +414,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private sealed class Followed
     {
         public Workflow? Workflow;
+
+        /// <summary>The repository's salon.json, which names the readers of check output. Null when it cannot be read.</summary>
+        public SalonConfig? Config;
         public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";
