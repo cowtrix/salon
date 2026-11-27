@@ -130,8 +130,10 @@ public class TaskViewReportTests
         var first = Build(events, Config);
         var second = Build(events, Config);
 
-        Assert.Equal(
-            first.Steps.Single(s => s.Step.Id == "check").Attempts[0].CheckReports.Select(r => r.Report),
-            second.Steps.Single(s => s.Step.Id == "check").Attempts[0].CheckReports.Select(r => r.Report));
+        static string Reports(TaskView view) => System.Text.Json.JsonSerializer.Serialize(
+            view.Steps.Single(s => s.Step.Id == "check").Attempts[0].CheckReports.Select(r => r.Report));
+
+        Assert.Equal(Reports(first), Reports(second));
+        Assert.Contains("dotnet-test", Reports(first));
     }
 }

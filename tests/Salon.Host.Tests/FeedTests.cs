@@ -35,7 +35,7 @@ public class FolderTaskFeedTests
 
     private static string Json(TaskView view) => JsonSerializer.Serialize(view);
 
-    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId)) with { Repository = repo.Key() };
+    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
 
     [Fact]
     public async Task It_lists_the_tasks_of_the_repository_newest_first()
