@@ -125,6 +125,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.Escalated } => "given up after escalating",
         { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "given up after stopping for budget",
         { Outcome: TaskOutcome.Escalated } => "escalated",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",
         _ => null,
     };
@@ -178,6 +179,7 @@ public static class Desk
         { Finished: true } => $"finished, {StandingOf(task)}",
         { Outcome: TaskOutcome.AwaitingGate } => "waiting on the person at a gate",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the person",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the person",
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };

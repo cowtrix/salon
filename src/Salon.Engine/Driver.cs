@@ -518,6 +518,19 @@ public sealed class Driver
             }
         }
 
+        /// <summary>How the repository stands against its limit. A configuration that cannot be read just now sets none.</summary>
+        private LimitState? LimitNow()
+        {
+            try
+            {
+                return driver.Limit.Read(ConfigLoader.Load(Git.Root));
+            }
+            catch (SalonSetupException)
+            {
+                return null;
+            }
+        }
+
         public async Task<TaskResult> LoopAsync(CancellationToken cancellationToken)
         {
             while (true)
@@ -525,7 +538,7 @@ public sealed class Driver
                 cancellationToken.ThrowIfCancellationRequested();
                 switch (Planner.Next(State, workflow))
                 {
-                    case RunStep step when step.Step.RunsOnProvider && driver.Limit.Read(ConfigLoader.Load(Git.Root)) is { Reached: true } limit:
+                    case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
                         break;
                     case RunStep step:

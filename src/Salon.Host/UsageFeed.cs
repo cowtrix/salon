@@ -21,7 +21,7 @@ internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider t
 
     public long Allowed(string repository) =>
         dataFolder is not null && Config(repository) is { Limit: not null } config && tasks.Repositories.FirstOrDefault(r => r.Key == repository) is { } found
-            ? SpendingLimit.Of(found.Path, dataFolder, time).Allowed(config)
+            ? new SpendingLimit(found.Path, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)).Allowed(config)
             : 0;
 
     public SalonConfig? Config(string repository)

@@ -21,7 +21,7 @@ internal sealed class SpendingCommands(ITaskFeed tasks, string dataFolder) : ISp
                 limit.Allow(ConfigLoader.Load(limit.Root), tokens);
                 return null;
             }
-            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
                 return e.Message;
             }

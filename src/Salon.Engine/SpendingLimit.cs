@@ -87,15 +87,39 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         }
 
         var period = Period.Of(_time.GetUtcNow(), limit.Hours, _time.LocalTimeZone);
-
-        // What was allowed for periods long past is dropped as the record is written.
-        var kept = ReadAllowed().Where(a => a.From > period.From.AddDays(-2)).ToList();
-        kept.Add(new Allowance(_root, period.From, tokens));
         Directory.CreateDirectory(Path.GetDirectoryName(allowedFile)!);
-        var temporary = allowedFile + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(kept, Json));
-        File.Move(temporary, allowedFile, overwrite: true);
+        using (HoldRecord())
+        {
+            // What was allowed for periods long past is dropped as the record is written.
+            var kept = ReadAllowed().Where(a => a.From > period.From.AddDays(-2)).ToList();
+            kept.Add(new Allowance(_root, period.From, tokens));
+            var temporary = $"{allowedFile}.{Environment.ProcessId}.new";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(kept, Json));
+            File.Move(temporary, allowedFile, overwrite: true);
+        }
+
         return Read(config)!;
+    }
+
+    /// <summary>Held while the record is read and written again, so that two who allow at once both count.</summary>
+    private FileStream HoldRecord()
+    {
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(allowedFile + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (since.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Thread.Sleep(20);
+            }
+            catch (IOException)
+            {
+                throw new SalonSetupException(SetupError.TaskBusy, "The record of what is allowed is held by another process and could not be written to.");
+            }
+        }
     }
 
     private long Allowed(Period period) =>
@@ -103,15 +127,23 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     private List<Allowance> ReadAllowed()
     {
-        try
+        // The record is replaced as it is written, which a read may meet: it is tried again before it counts as none.
+        for (var tries = 0; ; tries++)
         {
-            return allowedFile is not null && File.Exists(allowedFile)
-                ? JsonSerializer.Deserialize<List<Allowance>>(File.ReadAllText(allowedFile), Json) ?? []
-                : [];
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
-        {
-            return [];
+            try
+            {
+                return allowedFile is not null && File.Exists(allowedFile)
+                    ? JsonSerializer.Deserialize<List<Allowance>>(File.ReadAllText(allowedFile), Json) ?? []
+                    : [];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && tries < 5)
+            {
+                Thread.Sleep(20);
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return [];
+            }
         }
     }
 

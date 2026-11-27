@@ -249,8 +249,8 @@ weighted tokens, and a page of spending.**
   cost is not minded.
 - What was spent is counted from the logs of the repository's tasks and of its Desk. At the
   limit no task starts, a task stops before its next step on a provider and waits, and no
-  Desk turn is given. The human may allow more for the period under way; that is kept on
-  the machine. A task that stopped goes on when resumed, once it may.
+  Desk turn is given. The human may allow more for the period under way, with `salon allow`
+  or on the page; that is kept on the machine. A task that stopped goes on when resumed, once it may.
 - A task's own budget is unchanged, and is the most one task may spend.
 - The page shows each repository against its limit, and spending by provider and model, by
   repository and by day. It shows what this machine's logs hold.

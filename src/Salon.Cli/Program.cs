@@ -439,10 +439,6 @@ public static class Program
     /// <summary>How long a Desk's turn waits for one already under way before it leaves what was said to that one.</summary>
     private static readonly TimeSpan DeskPatience = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
-    /// <paramref name="say"/>, that is said to it first and what it answers is printed.
-    /// </summary>
     /// <summary>Allows the current folder's repository more than its limit, for the period now.</summary>
     private static int Allow(long tokens)
     {
@@ -451,6 +447,10 @@ public static class Program
         return 0;
     }
 
+    /// <summary>
+    /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
+    /// <paramref name="say"/>, that is said to it first and what it answers is printed.
+    /// </summary>
     private static async Task<int> DeskAsync(string repository, string? say)
     {
         if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
