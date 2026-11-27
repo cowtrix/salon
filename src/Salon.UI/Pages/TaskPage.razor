@@ -14,7 +14,7 @@ else
 
     <PageTitle>@(task.Name ?? task.TaskId) · salon</PageTitle>
 
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="">All tasks</a> / <a href="r/@task.Repository" title="@folder">@task.Repository</a></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="">All tasks</a> / <a href="r/@task.Repository" data-tip="@folder">@task.Repository</a></nav>
 
     <ArchiveControl Task="task" Banner="true" />
     <TaskSubject Task="task" Folder="@folder" Step="@StepQuery" Tab="@TabQuery" />

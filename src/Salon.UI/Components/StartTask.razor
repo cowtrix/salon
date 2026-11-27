@@ -15,7 +15,7 @@
                     <select id="start-repository" value="@Chosen" @onchange="Choose">
                         @foreach (var repository in Repositories)
                         {
-                            <option value="@repository.Key" title="@repository.Path">@repository.Key</option>
+                            <option value="@repository.Key" data-tip="@repository.Path">@repository.Key</option>
                         }
                     </select>
                 </div>

@@ -82,7 +82,7 @@
         @if (mayWrite && Writes)
         {
             <form class="say" @onsubmit="SendAsync">
-                <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" title="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" data-tip="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
                 <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
             </form>
             @if (_refusal is not null)

@@ -349,6 +349,7 @@ public class HeaderLayoutTests : BunitContext
         var feed = new ArchiveFeed();
         Services.AddSingleton<ITaskFeed>(feed);
         Services.AddSingleton(new WorldSession());
+        Services.AddSingleton(new TooltipService());
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));

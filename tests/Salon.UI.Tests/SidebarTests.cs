@@ -40,7 +40,7 @@ public class SidebarTests : BunitContext
         Assert.DoesNotContain(side.FindAll("a"), a => a.TextContent.Contains("All tasks") || a.TextContent.Trim() == "Plane");
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
-        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("title")));
+        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.All(Links(side), l => Assert.NotNull(l.QuerySelector(".repo-icon")));
         Assert.Equal("Repositories", side.Find("aside.side").GetAttribute("aria-label"));
     }
@@ -54,7 +54,7 @@ public class SidebarTests : BunitContext
 
         Assert.Equal(["3", ""], Counts(side));
         Assert.Equal("3", Everything(side).QuerySelector(".count")!.TextContent);
-        Assert.Equal("Waiting on you", Everything(side).QuerySelector(".count")!.GetAttribute("title"));
+        Assert.Equal("Waiting on you", Everything(side).QuerySelector(".count")!.GetAttribute("data-tip"));
     }
 
     [Fact]
@@ -114,15 +114,15 @@ public class SidebarTests : BunitContext
         _feed.With(Samples.AtGate());
         var side = Render<Sidebar>();
         Assert.False(side.Find("aside.side").ClassList.Contains("collapsed"));
-        Assert.Equal(("true", "Hide the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("title")));
+        Assert.Equal(("true", "Hide the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
         Assert.Equal("+ Add repository", side.Find("button.side-add").TextContent);
 
         side.Find(".side-toggle").Click();
 
         Assert.True(side.Find("aside.side").ClassList.Contains("collapsed"));
-        Assert.Equal(("false", "Show the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("title")));
+        Assert.Equal(("false", "Show the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
         Assert.Equal("+", side.Find("button.side-add").TextContent);
-        Assert.Equal(["demo", "other"], Links(side).Select(l => l.GetAttribute("title")));
+        Assert.Equal(["demo", "other"], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(2, side.FindAll(".side-list .repo-icon").Count);
         Assert.Equal(["1", ""], Counts(side));
@@ -131,7 +131,7 @@ public class SidebarTests : BunitContext
 
         Assert.False(side.Find("aside.side").ClassList.Contains("collapsed"));
         Assert.Equal("+ Add repository", side.Find("button.side-add").TextContent);
-        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("title")));
+        Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
     }
 
     [Theory]
@@ -336,6 +336,7 @@ public class LayoutTests : BunitContext
     {
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddSingleton(new WorldSession());
+        Services.AddSingleton(new TooltipService());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 

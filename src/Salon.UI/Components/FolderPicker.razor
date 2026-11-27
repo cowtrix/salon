@@ -6,8 +6,8 @@
         <h2>@Title</h2>
 
         <form class="path-bar" @onsubmit="() => GoAsync(_path.Trim())">
-            <button type="button" class="back" disabled="@(_busy || _back.Count == 0)" title="Back" aria-label="Back" @onclick="BackAsync">←</button>
-            <button type="button" class="up" disabled="@(_busy || _listing?.Parent is null)" title="Up one folder" aria-label="Up one folder" @onclick="() => GoAsync(_listing!.Parent!)">↑</button>
+            <button type="button" class="back" disabled="@(_busy || _back.Count == 0)" data-tip="Back" aria-label="Back" @onclick="BackAsync">←</button>
+            <button type="button" class="up" disabled="@(_busy || _listing?.Parent is null)" data-tip="Up one folder" aria-label="Up one folder" @onclick="() => GoAsync(_listing!.Parent!)">↑</button>
             <input type="text" class="path" @ref="_box" @bind="_path" aria-label="Folder" placeholder="This computer" />
         </form>
 

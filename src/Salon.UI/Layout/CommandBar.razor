@@ -22,7 +22,7 @@
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
 <form class="bar" role="search" @onsubmit="SubmitAsync">
-    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" title="Where what you type goes">
+    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" data-tip="Where what you type goes">
         @if (line.IsCommand)
         {
             <text>Command</text>
@@ -43,21 +43,21 @@
 
     @if (!line.IsCommand && waiting > 0)
     {
-        <span class="bar-state awaiting" title="Waiting on you in this conversation">@waiting waiting</span>
+        <span class="bar-state awaiting" data-tip="Waiting on you in this conversation">@waiting waiting</span>
     }
 
     <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
               placeholder="@(listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
-              title="Enter sends. Shift+Enter makes a new line." aria-controls="bar-panel" @ref="_box"
+              data-tip="Enter sends. Shift+Enter makes a new line." aria-controls="bar-panel" @ref="_box"
               @bind="_text" @bind:event="oninput" @bind:after="() => _said = null"></textarea>
-    <button type="submit" class="bar-send" aria-label="Send" title="Send">↵</button>
+    <button type="submit" class="bar-send" aria-label="Send" data-tip="Send">↵</button>
 </form>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <header class="bar-panel-head">
         <span class="muted">@(line.IsCommand ? "Commands" : listener is null ? "No one to talk to here" : listener.Label)</span>
-        <button type="button" class="pin" aria-pressed="@(_pinned ? "true" : "false")" title="Keep this open" @onclick="() => _pinned = !_pinned">Pin</button>
-        <button type="button" class="shut" data-bar-close aria-label="Close" title="Close" @onclick="() => _pinned = false">×</button>
+        <button type="button" class="pin" aria-pressed="@(_pinned ? "true" : "false")" data-tip="Keep this open" @onclick="() => _pinned = !_pinned">Pin</button>
+        <button type="button" class="shut" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false">×</button>
     </header>
 
     @if (offered.Count > 0)
@@ -103,7 +103,7 @@
         <div class="bar-chips" role="group" aria-label="Commands that apply">
             @foreach (var command in Bar.Offered(task, Session.Selected is not null))
             {
-                <button type="button" @key="command.Name" title="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
+                <button type="button" @key="command.Name" data-tip="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
             }
         </div>
     }

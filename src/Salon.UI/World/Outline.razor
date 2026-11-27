@@ -70,7 +70,7 @@
 
                     @if (node.Problem is { } problem)
                     {
-                        <span class="problem" title="@problem">log unreadable</span>
+                        <span class="problem" data-tip="@problem">log unreadable</span>
                     }
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)
@@ -86,7 +86,7 @@
 
                     @if (node is { Kind: NodeKind.Task, Repository: { } key, TaskId: { } taskId })
                     {
-                        <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" title="Open at full width" @onclick:stopPropagation="true">Open</a>
+                        <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" data-tip="Open at full width" @onclick:stopPropagation="true">Open</a>
                     }
                 }
             </div>
