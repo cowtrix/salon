@@ -173,7 +173,7 @@ public class TaskPageTests : BunitContext
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Contains("Being driven by process 4242.", page.Markup);
+        Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
         Assert.DoesNotContain("salon resume", page.Markup);
     }
 
@@ -194,7 +194,7 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.AtGate());
 
         Assert.DoesNotContain("working on this task", page.Markup);
-        Assert.DoesNotContain("Being driven", page.Markup);
+        Assert.DoesNotContain("<dt>Process</dt>", page.Markup);
     }
 
     private static void Tab(IRenderedComponent<TaskPage> page, string label) =>
@@ -225,7 +225,7 @@ public class TaskPageTests : BunitContext
         Assert.Equal("salon/20261125-0900-reviewed", facts["Branch"]);
         Assert.Equal("aaaaaaaa to dddddddd", facts["Commits"]);
         Assert.Matches(@"^800\s+of 1,000$", facts["Tokens"]);
-        Assert.Contains("(29 events)", facts["Last event"]);
+        Assert.StartsWith("29 ", facts["Events"]);
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".banner.awaiting").TextContent);
     }
 
@@ -480,7 +480,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Author", step["Kind"]);
         Assert.Equal("model-strong (strong)", step["Model"]);
         Assert.Equal("Implement the task.", step["Role"]);
-        Assert.Equal("src/**, tests/**", step["May write"]);
+        Assert.Equal("src/**, tests/**", step["Write scope"]);
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
         Assert.Equal(["failed", "passed", "passed"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
@@ -543,7 +543,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("docs/notes.md", lists[0]);
         Assert.Equal("src/a.cs", lists[1]);
         Assert.Contains("auto · 71,234 tokens before", lists[2]);
-        Assert.Contains("Wrote outside its scope", detail.Markup);
+        Assert.Contains("Out of scope", detail.Markup);
     }
 
     [Fact]
@@ -583,7 +583,7 @@ public class StepDetailTests : BunitContext
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("implement", step["Verifies"]);
         Assert.Equal("implement", step["Inputs"]);
-        Assert.Equal("nothing", step["May write"]);
+        Assert.Equal("nothing", step["Write scope"]);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed pre").TextContent);
         Assert.Contains("Nothing said yet.", detail.Markup);
         Assert.Empty(detail.FindAll(".tabs.small"));

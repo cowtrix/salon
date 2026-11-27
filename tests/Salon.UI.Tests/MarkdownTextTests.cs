@@ -328,7 +328,7 @@ public class MarkdownInConversationTests : PlaneContext
 
         var details = cut.Find("details.why");
         Assert.False(details.HasAttribute("open"));
-        Assert.Equal("Location justification", details.QuerySelector("summary")!.TextContent);
+        Assert.Equal("Why here", details.QuerySelector("summary")!.TextContent);
         Assert.Equal(["near x", "y.cs"], details.QuerySelectorAll("ul > li").Select(l => l.TextContent));
         Assert.Equal("<script>alert(1)</script>", details.QuerySelector("pre > code")!.TextContent);
         Assert.Empty(cut.FindAll("script"));

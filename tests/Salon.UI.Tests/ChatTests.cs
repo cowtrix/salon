@@ -1133,16 +1133,16 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".task-head h1")!.TextContent);
         Assert.Equal(Format.Label(task), detail.QuerySelector(".task-head .badge")!.TextContent);
         Assert.Equal("Details", detail.QuerySelector("details.about summary")!.TextContent);
-        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Last event", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
+        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
         var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal(task.TaskId, facts["Id"]);
         Assert.Equal(FakeFeed.DemoPath, facts["Repository"]);
         Assert.Equal("reviewed", facts["Workflow"]);
         Assert.Equal($"salon/{task.TaskId}", facts["Branch"]);
         Assert.StartsWith("aaaaaaaa to ", facts["Commits"]);
-        Assert.Contains($"({task.EventCount} events)", facts["Last event"]);
+        Assert.StartsWith($"{task.EventCount} ", facts["Events"]);
         Assert.Equal(Format.Day(task.StartedAt), facts["Started"]);
-        Assert.StartsWith(Format.Day(task.LastEventAt), facts["Last event"]);
+        Assert.EndsWith($"(last {Format.Day(task.LastEventAt)})", facts["Events"]);
         Assert.NotEqual(task.StartedAt, task.LastEventAt);
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
@@ -1195,7 +1195,7 @@ public class TaskDetailParityTests : BunitContext
     {
         var driven = Column(Samples.Running() with { DrivenBy = 4242 }).Find("aside.column .column-detail");
 
-        Assert.Contains("Being driven by process 4242.", driven.QuerySelector("p.note")!.TextContent);
+        Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", driven.InnerHtml);
         Assert.DoesNotContain("salon resume", driven.TextContent);
     }
 

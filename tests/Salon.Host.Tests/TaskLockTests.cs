@@ -131,9 +131,9 @@ public class TaskLockTests
         string? abandoned = null;
         HeldTask.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}").Result).Contains("Nothing is working on this task."), "the page to notice the driver has gone");
 
-        Assert.Contains($"Being driven by process {held.Driver.Id}.", driven);
+        Assert.Contains($"<dt>Process</dt><dd><code>{held.Driver.Id}</code></dd>", driven);
         Assert.DoesNotContain("Nothing is working on", driven);
-        Assert.DoesNotContain("Being driven", abandoned);
+        Assert.DoesNotContain("<dt>Process</dt>", abandoned);
     }
 
     [Theory]

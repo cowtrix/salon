@@ -49,7 +49,7 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("direct", facts["Workflow"]);
         Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
         Assert.Equal("Own worktree", facts["Run location"]);
-        Assert.Equal("Location justification", cut.Find("details.why summary").TextContent);
+        Assert.Equal("Why here", cut.Find("details.why summary").TextContent);
         Assert.False(cut.Find("details.why").HasAttribute("open"));
         Assert.Equal("nothing else is near", cut.Find("details.why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));

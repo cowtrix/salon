@@ -475,7 +475,7 @@ public class DisclosureTests : PlaneContext
 
         var details = cut.Find("details.why");
         Assert.False(details.HasAttribute("open"));
-        Assert.Equal("Location justification", details.QuerySelector("summary")!.TextContent);
+        Assert.Equal("Why here", details.QuerySelector("summary")!.TextContent);
         Assert.Contains("A long and careful reason", details.TextContent);
         Assert.All(cut.FindAll("*").Where(e => e.ChildNodes.OfType<AngleSharp.Dom.IText>().Any(t => t.Data.Contains("careful reason", StringComparison.Ordinal))), e => Assert.NotNull(e.Closest("details:not([open])")));
     }

@@ -8,7 +8,7 @@
 @if (World.World.Children(WorldView.TaskNodeId(Task.Repository, Task.TaskId)).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
 {
     var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
-    <h3>With @speaker.Label</h3>
+    <h3 class="speaker">@speaker.Label</h3>
     <ConversationView Id="@speaker.Id" Node="speaker" Commands="commands" Writes="false" />
     @if (commands is not null && Session.Listener?.Id == speaker.Id)
     {

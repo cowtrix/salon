@@ -179,7 +179,7 @@ public class WorldColumnTests : PlaneContext
         var speaker = Session.Children(task.Id).First(n => n.MayBeTalkedTo);
         Assert.Equal(speaker.Id, Session.Listener!.Id);
         Assert.Equal($"Conversation with {speaker.Label}", bar.Find(".bar-panel section.conversation").GetAttribute("aria-label"));
-        Assert.Equal($"With {speaker.Label}", page.FindAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
+        Assert.Equal(speaker.Label, page.Find("h3.speaker").TextContent);
         var docked = BarSaid(bar).Select(li => li.TextContent).ToList();
         var full = page.FindAll("section.conversation ol.said li").Select(li => li.TextContent).ToList();
         Assert.NotEmpty(docked);
@@ -681,7 +681,7 @@ public class WorldColumnTests : PlaneContext
 
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
 
-        Assert.Equal($"With {plan.Label}", page.FindAll("h3").Single(h => h.TextContent.StartsWith("With ", StringComparison.Ordinal)).TextContent);
+        Assert.Equal(plan.Label, page.Find("h3.speaker").TextContent);
         Assert.Equal(World.Conversation(plan.Id)!.Messages.Count, page.FindAll("section.conversation ol.said li").Count);
         Assert.Empty(page.FindAll("section.conversation > form.say"));
         var bar = Render<Salon.UI.Layout.CommandBar>();

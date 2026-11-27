@@ -64,9 +64,11 @@ function reveal(element, text) {
     tip.hidden = false;
     place();
 
-    // An element whose aria-label says the same already has the words: it is not told twice.
+    // An element whose aria-label or description says the same already has the words: it is not told twice.
     const said = (element.getAttribute('aria-label') ?? '').trim();
-    if (said !== text) {
+    const described = (element.getAttribute('aria-describedby') ?? '').split(/\s+/)
+        .some(id => id && document.getElementById(id)?.textContent.trim() === text);
+    if (said !== text && !described) {
         describedBefore = element.getAttribute('aria-describedby');
         element.setAttribute('aria-describedby', describedBefore ? `${describedBefore} ${tip.id}` : tip.id);
     } else {

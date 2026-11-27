@@ -598,9 +598,9 @@ public class PlaneAroundTests : PlaneContext
         var plane = RenderPage();
         var list = RenderList();
 
-        Assert.Equal("View: Plane", plane.Find("nav.skins details > summary").TextContent);
+        Assert.Equal("Plane", plane.Find("nav.skins details > summary").TextContent);
         Assert.Equal("Plane", plane.Find("nav.skins summary b").TextContent);
-        Assert.Equal("View: List", list.Find("nav.skins details > summary").TextContent);
+        Assert.Equal("List", list.Find("nav.skins details > summary").TextContent);
         Assert.Equal(Skins.All.Select(s => s.Label), plane.FindAll("nav.skins details > ul > li > a").Select(a => a.TextContent));
         Assert.Equal(Skins.All.Count, plane.FindAll("nav.skins ul li").Count);
         Assert.Equal(["active", ""], plane.FindAll("nav.skins li a").Select(a => a.GetAttribute("class")));

@@ -130,7 +130,7 @@ public class MergeDetailTests : BunitContext
 
         Assert.Empty(cut.FindAll(".banner.awaiting"));
         Assert.DoesNotContain("not merged", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Merged", "Commits", "Started", "Last event", "Tokens"], Facts(cut).Where(f => f != "Address"));
+        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Merged", "Commits", "Started", "Events", "Tokens"], Facts(cut).Where(f => f != "Address"));
         var merged = cut.FindAll("details.about dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Merged").QuerySelector("dd")!;
         Assert.Equal("main", merged.QuerySelector("code")!.TextContent);
         Assert.Contains(Format.Commit("ffffffff55555555"), merged.TextContent);
@@ -154,11 +154,12 @@ public class MergeDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_running_task_says_its_work_is_on_its_own_branch()
+    public void A_running_task_shows_its_branch_and_explains_nothing()
     {
         var cut = Detail(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Contains("Its work is on its own branch", cut.Markup);
+        Assert.Contains("<dt>Branch</dt>", cut.Markup);
+        Assert.DoesNotContain("Its work is on its own branch", cut.Markup);
     }
 }
 

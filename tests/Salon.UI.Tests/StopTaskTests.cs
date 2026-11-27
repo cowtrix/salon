@@ -148,7 +148,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Contains("Being driven by process 4242.", page.Markup);
+        Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
         Assert.Equal(["Decline"], page.FindAll("button").Where(b => b.TextContent is "Decline" or "Resume").Select(b => b.TextContent));
         Assert.DoesNotContain("Nothing is working on this task.", page.Markup);
     }
