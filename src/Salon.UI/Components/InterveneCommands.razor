@@ -50,7 +50,7 @@ else if (commands is null)
 else if (unmerged)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" title="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
+        <button type="button" disabled="@_busy" data-tip="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
     </div>
 }
 else if (escalated)

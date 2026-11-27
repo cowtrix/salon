@@ -62,6 +62,7 @@ running in a worktree, and if a mergeback has occured."
   the rest. It is declined, not rejected: the work was not judged.
 - 2026-11-27, the human: "Keep merged branches, don't delete them". A task's branch stays
   after it is merged.
+- 2026-11-27, the human: "No approve-without-merge option; approving always merges".
 
 This changes rule 6 of the design, "Humans merge". Every workflow must end at a human gate
 (SAL007), so the merge still follows a person's approval: approving becomes the decision to
@@ -114,11 +115,17 @@ merge, and salon carries it out.
 
 ## Open
 
-- Whether a gate may be approved without merging ("approve, and I will merge"). The author
-  would not add it until it is wanted.
 - Salon's own tasks: the merge puts the change in the source tree, and the machine still
   runs the build installed before. Whether the page should then say that the installed
   build is behind is not settled.
+
+## Known limits
+
+- `salon merge` is run by the build in use, not handed to the build that began the task as
+  `decide` and `resume` are: a build from before this has no such command. A task approved
+  by an older build is merged by `salon merge` or by hand.
+- Two tasks of one repository approved in the same moment may meet at git's lock on the
+  index; the second is then held and merges when tried again.
 
 ## Status
 
