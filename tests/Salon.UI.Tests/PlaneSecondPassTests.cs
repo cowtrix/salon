@@ -646,12 +646,11 @@ public class DeskColumnTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
         var held = World.World.Children("demo").ToList();
 
-        Assert.StartsWith("The repository's own agent.", Column(cut).QuerySelector("details.about p")!.TextContent);
+        Assert.StartsWith("The repository's own agent.", Column(cut).QuerySelector(".column-head span.about")!.GetAttribute("data-tip"));
         Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["Repository"] = "demo",
                 ["Waiting on you"] = held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
                 ["Under way"] = held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
                 ["Finished"] = held.Count(n => n.Kind == NodeKind.Task && !n.Live).ToString(CultureInfo.InvariantCulture),
@@ -663,11 +662,13 @@ public class DeskColumnTests : PlaneContext
     }
 
     [Fact]
-    public void The_repository_in_the_facts_is_a_way_to_select_it()
+    public void The_facts_have_no_repository_row_because_the_crumb_above_names_it()
     {
         var cut = Selected("three-repositories", "demo/@desk");
 
-        cut.Find("dl.desk-facts button").Click();
+        Assert.DoesNotContain("Repository", Facts(cut).Keys);
+        Assert.Empty(Column(cut).QuerySelectorAll("dl.desk-facts button"));
+        cut.Find("nav.column-crumbs li button").Click();
 
         Assert.Equal("demo", Session.Selected);
     }
@@ -718,7 +719,7 @@ public class DeskColumnCountsTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
 
         Assert.Equal(
-            new Dictionary<string, string> { ["Repository"] = "demo", ["Waiting on you"] = "1", ["Under way"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
+            new Dictionary<string, string> { ["Waiting on you"] = "1", ["Under way"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
             Facts(cut));
         Assert.Equal(["Waiting on you"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t == "Waiting on you"));
     }

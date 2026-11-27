@@ -448,7 +448,7 @@ public class DeskOfEveryRepositoryTests : PlaneContext
         var cut = RenderList();
 
         var column = cut.Find("aside.column");
-        Assert.Contains("not available yet", column.QuerySelector("details.about p")!.TextContent);
+        Assert.Equal("Not available yet", column.QuerySelector(".column-head .unavailable")!.TextContent);
         Assert.Empty(column.QuerySelectorAll("form.say"));
     }
 }

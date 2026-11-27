@@ -425,34 +425,34 @@ public class DisclosureTests : PlaneContext
     private static readonly DateTimeOffset Stamp = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void The_desk_column_explains_the_desk_in_a_closed_disclosure_of_one_sentence()
+    public void The_desk_column_explains_the_desk_in_a_hint_of_one_sentence_and_not_in_a_disclosure()
     {
         Open("three-repositories");
         WithCommands();
 
         var column = RenderList().Find("aside.column");
 
-        var about = column.QuerySelector("details.about")!;
-        Assert.False(about.HasAttribute("open"));
-        Assert.Equal("About the Desk", about.QuerySelector("summary")!.TextContent);
-        Assert.Equal("The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.", about.QuerySelector("p")!.TextContent);
-        Assert.Empty(column.QuerySelectorAll("p.about"));
+        var about = column.QuerySelector(".column-head span.about")!;
+        Assert.Equal("The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.", about.GetAttribute("data-tip"));
+        Assert.Equal("About", about.GetAttribute("aria-label"));
+        Assert.Equal("0", about.GetAttribute("tabindex"));
+        Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
+        Assert.Empty(column.QuerySelectorAll("details.about, p.about"));
         Assert.DoesNotContain("A Desk is a repository", column.InnerHtml);
-        Assert.DoesNotContain("This one is not available yet", column.InnerHtml);
-        Assert.All(column.QuerySelectorAll("p").Where(p => p.TextContent.Contains("proposes tasks")), p => Assert.NotNull(p.Closest("details:not([open])")));
+        Assert.Null(column.QuerySelector(".column-head .unavailable"));
+        Assert.DoesNotContain("Not available yet", column.InnerHtml);
     }
 
     [Fact]
-    public void A_desk_that_cannot_be_talked_to_adds_that_to_the_same_disclosure()
+    public void A_desk_that_cannot_be_talked_to_says_so_beside_the_hint()
     {
         Open("quiet-task");
         WithCommands();
 
-        var about = RenderList().Find("aside.column details.about");
+        var head = RenderList().Find("aside.column .column-head");
 
-        Assert.False(about.HasAttribute("open"));
-        Assert.EndsWith(" This one is not available yet.", about.QuerySelector("p")!.TextContent);
-        Assert.StartsWith("The repository's own agent.", about.QuerySelector("p")!.TextContent);
+        Assert.Equal("Not available yet", head.QuerySelector(".unavailable")!.TextContent);
+        Assert.StartsWith("The repository's own agent.", head.QuerySelector("span.about")!.GetAttribute("data-tip"));
     }
 
     private IRenderedComponent<ProposalView> Proposal(ProposalWidget widget) =>

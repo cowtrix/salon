@@ -615,6 +615,8 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 @keyframes answering { 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .conversation .answering .dots i { animation: none; opacity: 0.6; } }
 .column details.about { font-size: 0.85rem; margin: 0 0 0.8rem; }
+.column-head .about { align-self: center; color: var(--muted); cursor: help; display: inline-flex; }
+.column-head .unavailable { font-size: 0.85rem; }
 .column details.about summary, .widget details.why summary { cursor: pointer; }
 .column details.about p { margin: 0.3rem 0 0; }
 .conversation .say { display: flex; flex-direction: column; gap: 0.4rem; }

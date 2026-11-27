@@ -30,7 +30,7 @@ public abstract class SkinContract : PlaneContext
 
     protected AngleSharp.Dom.IElement Column => Page.Find("aside.column");
 
-    protected string Head => Column.QuerySelector(".column-head .kind")!.TextContent;
+    protected string Head => Column.QuerySelector(".column-head .kind")?.TextContent ?? "";
 
     protected string Name => Column.QuerySelector(".column-head h2")!.TextContent;
 
@@ -80,7 +80,8 @@ public abstract class SkinContract : PlaneContext
             Assert.Equal(node.Id, Session.Selected);
             Assert.True(IsSelected(node.Id));
             Assert.All(chosen.Where(n => n.Id != node.Id), other => Assert.False(IsSelected(other.Id)));
-            Assert.Equal((WorldSession.KindName(node.Kind), Format.Title(node)), (Head, Name));
+            var kind = string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase) ? "" : WorldSession.KindName(node.Kind);
+            Assert.Equal((kind, Format.Title(node)), (Head, Name));
         }
     }
 
@@ -96,7 +97,8 @@ public abstract class SkinContract : PlaneContext
 
         Assert.Null(Session.Selected);
         Assert.False(IsSelected(task.Id));
-        Assert.Equal("Desk", Head);
+        Assert.Equal("", Head);
+        Assert.Equal("Desk", Name);
     }
 
     [Fact]

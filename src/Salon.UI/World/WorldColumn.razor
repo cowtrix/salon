@@ -28,28 +28,16 @@
         <button type="button" class="close" data-tip="Close: select nothing" aria-label="Close" @onclick="Session.Clear">×</button>
     }
 
-    @if ((Session.SelectedLink is { } linked ? Session.PathTo(linked.From) : node is null ? [] : Session.PathTo(node.Id)) is { Count: > 0 } path)
+    @* What is selected is named by the heading below, so the crumbs hold only what is above it. *@
+    @if ((Session.SelectedLink is { } linked ? Session.PathTo(linked.From) : node is null ? [] : Session.PathTo(node.Id).SkipLast(1).ToList()) is { Count: > 0 } path)
     {
         <nav class="crumbs column-crumbs" aria-label="Where this is">
             <ol>
                 @foreach (var above in path)
                 {
-                    var last = above.Id == path[^1].Id && Session.SelectedLink is null;
                     <li @key="above.Id">
-                        @if (last)
-                        {
-                            <span aria-current="location">@Format.Cut(Crumb(above), 28)</span>
-                        }
-                        else
-                        {
-                            <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
-                        }
+                        <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
                     </li>
-                }
-
-                @if (Session.SelectedLink is not null)
-                {
-                    <li><span aria-current="location">link</span></li>
                 }
             </ol>
         </nav>
@@ -85,8 +73,21 @@
     else
     {
         <header class="column-head">
-            <p class="kind">@WorldSession.KindName(node.Kind)</p>
+            @if (!string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase))
+            {
+                <p class="kind">@WorldSession.KindName(node.Kind)</p>
+            }
+
             <h2>@Format.Title(node)</h2>
+            @if (node.Kind == NodeKind.Desk)
+            {
+                <span class="about" tabindex="0" role="img" aria-label="About" data-tip="The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval."><Icon Name="info" /></span>
+                @if (!node.MayBeTalkedTo)
+                {
+                    <span class="muted unavailable">Not available yet</span>
+                }
+            }
+
             @if (node.Kind != NodeKind.Repository)
             {
                 <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
@@ -128,17 +129,12 @@
                     <div class="banner failed" role="alert">@wrong</div>
                 }
 
-                <details class="about muted">
-                    <summary>About the Desk</summary>
-                    <p>The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.@(node.MayBeTalkedTo ? "" : " This one is not available yet.")</p>
-                </details>
                 @if (World.Desk(node.Id) is { } desk)
                 {
                     <p class="doing">@desk.Doing</p>
                 }
 
                 <dl class="facts desk-facts">
-                    <div><dt>Repository</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(node.Repository)">@node.Repository</button></dd></div>
                     <div><dt>Waiting on you</dt><dd>@waiting.Count</dd></div>
                     <div><dt>Under way</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
                     <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
