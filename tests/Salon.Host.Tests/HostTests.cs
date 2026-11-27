@@ -200,7 +200,7 @@ public sealed class HostTests : IAsyncLifetime
             var html = await Page(path);
 
             Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-            Assert.Contains("<span class=\"name\">Everything</span>", html);
+            Assert.Contains("<span class=\"name\">All tasks</span>", html);
             Assert.Contains($"href=\"r/{_repo.Key()}\"", html);
             Assert.Contains($"<span class=\"name\">{_repo.Key()}</span>", html);
             Assert.Contains("<span class=\"count waiting-on-you\" data-tip=\"Waiting on you\">2</span>", html);

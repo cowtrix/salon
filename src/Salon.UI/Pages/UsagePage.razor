@@ -2,7 +2,7 @@
 @inherits FeedComponent
 @inject IServiceProvider Services
 
-<PageTitle>Spending · salon</PageTitle>
+<PageTitle>Usage · salon</PageTitle>
 
 @{
     var more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
@@ -23,7 +23,7 @@
 }
 
 <div class="page-head">
-    <h1>Spending</h1>
+    <h1>Usage</h1>
 </div>
 
 @if (all.Count == 0)

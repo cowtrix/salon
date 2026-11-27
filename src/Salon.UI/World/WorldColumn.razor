@@ -78,10 +78,11 @@
                 <p class="kind">@WorldSession.KindName(node.Kind)</p>
             }
 
-            <h2>@Format.Title(node)</h2>
+            <h2 aria-label="@Session.SpokenNameOf(node)">@Format.Title(node)</h2>
             @if (node.Kind == NodeKind.Desk)
             {
-                <span class="about" tabindex="0" role="img" aria-label="About" data-tip="The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval."><Icon Name="info" /></span>
+                <button type="button" class="about" aria-label="About the Desk" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
+                <span id="about-desk" hidden>@AboutDesk</span>
                 @if (!node.MayBeTalkedTo)
                 {
                     <span class="muted unavailable">Not available yet</span>
@@ -136,7 +137,7 @@
 
                 <dl class="facts desk-facts">
                     <div><dt>Waiting on you</dt><dd>@waiting.Count</dd></div>
-                    <div><dt>Under way</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
+                    <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
                     <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
                     <div><dt>Boards</dt><dd>@held.Count(n => n.Kind == NodeKind.Board)</dd></div>
                 </dl>
@@ -212,6 +213,8 @@
 
     [Parameter]
     public EventCallback OnWiden { get; set; }
+
+    private const string AboutDesk = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 }

@@ -107,10 +107,10 @@ public class OutlineTests : PlaneContext
         var sequence = inside.Children.Select(c => c.ClassList.Contains("group-name") ? c.TextContent : c.ClassList.Contains("branch") ? c.QuerySelector(".row")!.GetAttribute("id")! : "?").ToList();
 
         var captions = sequence.Where(s => !s.StartsWith("row:", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["Waiting on you", "Under way", "Finished"], captions);
+        Assert.Equal(["Waiting on you", "Running", "Finished"], captions);
         var first = sequence.IndexOf("Waiting on you");
         Assert.True(first > 0);
-        Assert.True(sequence.IndexOf("Under way") > first && sequence.IndexOf("Finished") > sequence.IndexOf("Under way"));
+        Assert.True(sequence.IndexOf("Running") > first && sequence.IndexOf("Finished") > sequence.IndexOf("Running"));
         Assert.Contains("is-desk", inside.Children[0].QuerySelector(".row")!.ClassList);
         Assert.Equal(NodeState.AwaitingHuman, World.World.Find(sequence[first + 1]["row:".Length..])!.State);
     }

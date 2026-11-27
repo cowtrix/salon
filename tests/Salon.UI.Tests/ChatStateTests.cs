@@ -432,12 +432,16 @@ public class DisclosureTests : PlaneContext
 
         var column = RenderList().Find("aside.column");
 
-        var about = column.QuerySelector(".column-head span.about")!;
-        Assert.Equal("The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.", about.GetAttribute("data-tip"));
-        Assert.Equal("About", about.GetAttribute("aria-label"));
-        Assert.Equal("0", about.GetAttribute("tabindex"));
+        const string tip = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
+        var about = column.QuerySelector(".column-head button.about")!;
+        Assert.Equal("button", about.GetAttribute("type"));
+        Assert.Equal(tip, about.GetAttribute("data-tip"));
+        Assert.Equal("About the Desk", about.GetAttribute("aria-label"));
         Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
-        Assert.Empty(column.QuerySelectorAll("details.about, p.about"));
+        var described = column.QuerySelectorAll("#" + about.GetAttribute("aria-describedby")).Single();
+        Assert.Equal(tip, described.TextContent);
+        Assert.True(described.HasAttribute("hidden"));
+        Assert.Empty(column.QuerySelectorAll("details.about, p.about, span.about"));
         Assert.DoesNotContain("A Desk is a repository", column.InnerHtml);
         Assert.Null(column.QuerySelector(".column-head .unavailable"));
         Assert.DoesNotContain("Not available yet", column.InnerHtml);
@@ -452,7 +456,7 @@ public class DisclosureTests : PlaneContext
         var head = RenderList().Find("aside.column .column-head");
 
         Assert.Equal("Not available yet", head.QuerySelector(".unavailable")!.TextContent);
-        Assert.StartsWith("The repository's own agent.", head.QuerySelector("span.about")!.GetAttribute("data-tip"));
+        Assert.StartsWith("The repository's own agent.", head.QuerySelector("button.about")!.GetAttribute("data-tip"));
     }
 
     private IRenderedComponent<ProposalView> Proposal(ProposalWidget widget) =>

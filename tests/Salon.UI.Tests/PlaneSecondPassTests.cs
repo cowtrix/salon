@@ -646,13 +646,13 @@ public class DeskColumnTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
         var held = World.World.Children("demo").ToList();
 
-        Assert.StartsWith("The repository's own agent.", Column(cut).QuerySelector(".column-head span.about")!.GetAttribute("data-tip"));
+        Assert.StartsWith("The repository's own agent.", Column(cut).QuerySelector(".column-head button.about")!.GetAttribute("data-tip"));
         Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Equal(
             new Dictionary<string, string>
             {
                 ["Waiting on you"] = held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
-                ["Under way"] = held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
+                ["Running"] = held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
                 ["Finished"] = held.Count(n => n.Kind == NodeKind.Task && !n.Live).ToString(CultureInfo.InvariantCulture),
                 ["Boards"] = held.Count(n => n.Kind == NodeKind.Board).ToString(CultureInfo.InvariantCulture),
             },
@@ -719,7 +719,7 @@ public class DeskColumnCountsTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
 
         Assert.Equal(
-            new Dictionary<string, string> { ["Waiting on you"] = "1", ["Under way"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
+            new Dictionary<string, string> { ["Waiting on you"] = "1", ["Running"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
             Facts(cut));
         Assert.Equal(["Waiting on you"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t == "Waiting on you"));
     }

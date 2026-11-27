@@ -35,9 +35,9 @@ public class SidebarTests : BunitContext
     {
         var side = Render<Sidebar>();
 
-        Assert.Equal(["Everything", "Spending"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
+        Assert.Equal(["All tasks", "Usage"], side.FindAll(".side-nav > a.side-link .name").Select(n => n.TextContent));
         Assert.Equal("", Everything(side).GetAttribute("href"));
-        Assert.DoesNotContain(side.FindAll("a"), a => a.TextContent.Contains("All tasks") || a.TextContent.Trim() == "Plane");
+        Assert.DoesNotContain(side.FindAll("a"), a => a.TextContent.Contains("Everything") || a.TextContent.Trim() == "Plane");
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));

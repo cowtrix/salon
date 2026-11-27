@@ -42,8 +42,11 @@ In the stylesheet, not yet seen on the page by anyone:
 | 3 | a dialog | `--layer-3` |
 
 - Each layer is lighter than the one beneath, in light and in dark.
-- A layer sets `--panel` (its own surface), `--bg` (a well in it: an input, a block of
-  code; the colour of the layer beneath), `--soft` (hover) and `--line`. A rule inside a
+- The frame (header, sidebar, column) and a card on the ground are layer 1 and take the
+  page's own variables; layers 2 and 3 set them again.
+- A layer sets `--panel` (its own surface), `--bg` (a well in it: a block of code, the
+  bar's input; the colour of the layer beneath), `--soft` (hover) and `--line`, the last
+  two mixed from its surface and the text colour. A rule inside a
   layer names those and never a layer.
 - A hint is above everything and is the one inverted surface.
 - A new floating thing takes a layer; it does not take a colour.

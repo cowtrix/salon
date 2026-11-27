@@ -39,13 +39,14 @@ public sealed class UsageHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_server_serves_the_spending_page_with_what_a_task_spent_and_the_limit_with_a_way_to_allow_more()
+    public async Task The_server_serves_the_usage_page_with_what_a_task_spent_and_the_limit_with_a_way_to_allow_more()
     {
         using var response = await _http.GetAsync("/usage");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("<title>Spending · salon</title>", html);
+        Assert.Contains("<title>Usage · salon</title>", html);
+        Assert.Contains("<h1>Usage</h1>", html);
         Assert.Contains("By model", html);
         Assert.Contains("1,234", html);
         Assert.Contains("1,000,000", html);

@@ -40,25 +40,25 @@ public class LimitUiTests : BunitContext
         Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
     [Fact]
-    public void A_task_stopped_at_the_limit_with_commands_offers_to_go_on_or_decline_and_has_no_budget_input()
+    public void A_task_stopped_at_the_limit_with_commands_offers_to_resume_or_decline_and_has_no_budget_input()
     {
         Services.AddSingleton<ITaskCommands>(_commands);
         var task = LimitSamples.AtLimit() with { Repository = "other" };
 
         var cut = Open(task);
 
-        Assert.Equal(["Go on", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
     }
 
     [Fact]
-    public void Going_on_sends_resume_with_no_tokens()
+    public void Resuming_sends_resume_with_no_tokens()
     {
         Services.AddSingleton<ITaskCommands>(_commands);
         var task = LimitSamples.AtLimit() with { Repository = "other" };
         var cut = Open(task);
 
-        cut.FindAll("button").Single(b => b.TextContent == "Go on").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Resume").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.Resume, "", 0L)], _commands.Intervened);
         Assert.Contains("Resumed.", cut.Markup);
@@ -94,7 +94,7 @@ public class LimitUiTests : BunitContext
         var withCommands = Open(Samples.OverBudget() with { Repository = "other" });
 
         Assert.Single(withCommands.FindAll("input[type=number]"));
-        Assert.Equal(["Add to the budget and go on", "Decline"], withCommands.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Add budget and resume", "Decline"], withCommands.FindAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class LimitUiTests : BunitContext
     [Fact]
     public void The_sidebar_links_to_spending()
     {
-        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Spending");
+        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Usage");
 
         Assert.Equal("usage", link.GetAttribute("href"));
         Assert.DoesNotContain("active", link.ClassList);
@@ -136,7 +136,7 @@ public class LimitUiTests : BunitContext
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(Usage.Address);
 
-        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Spending");
+        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Usage");
 
         Assert.Contains("active", link.ClassList);
         Assert.Equal("page", link.GetAttribute("aria-current"));

@@ -1292,7 +1292,8 @@ public sealed class DeskPageTests : IDisposable
 
         var html = await http.GetStringAsync($"/list?at={Uri.EscapeDataString(WorldView.DeskNodeId(key))}");
 
-        Assert.Contains("This one is not available yet.", html);
+        Assert.Contains("<span class=\"muted unavailable\">Not available yet</span>", html);
+        Assert.DoesNotContain("<details class=\"about\"", html);
         Assert.DoesNotContain("aria-label=\"A message to Desk", html);
     }
 

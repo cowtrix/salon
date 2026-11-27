@@ -43,7 +43,7 @@
                     var index = i;
                     var each = Step.Attempts[i];
                     <button type="button" role="tab" aria-selected="@(each == attempt ? "true" : "false")" class="@Css(each)" @onclick="() => _attempt = index">
-                        <span class="dot" aria-hidden="true"></span>@Noun @(i + 1) <span class="state">@State(each)</span>
+                        <span class="dot" aria-hidden="true"></span>Attempt @(i + 1) <span class="state">@State(each)</span>
                     </button>
                 }
             </div>
@@ -51,7 +51,7 @@
 
         <div class="attempt">
             <dl class="facts">
-                <div><dt>@Noun</dt><dd>@(Step.Attempts.ToList().IndexOf(attempt) + 1) of @Step.Attempts.Count · @State(attempt)</dd></div>
+                <div><dt>Attempt</dt><dd>@(Step.Attempts.ToList().IndexOf(attempt) + 1) of @Step.Attempts.Count · @State(attempt)</dd></div>
                 <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
                 @if (attempt.FinishedAt is { } finished)
                 {
@@ -238,8 +238,6 @@
 
     private static string Seconds(ToolCallView call) =>
         $"{(call.DurationMs / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s";
-
-    private string Noun => Step.Step.Kind == StepKind.HumanGate ? "Opening" : "Attempt";
 
     private string Css(AttemptView attempt) =>
         Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt);

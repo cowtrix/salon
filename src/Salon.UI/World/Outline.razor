@@ -29,7 +29,7 @@
 
     private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
         : node.WaitsOnHuman ? "Waiting on you"
-        : node.Live ? "Under way"
+        : node.Live ? "Running"
         : "Finished";
 
     private RenderFragment Row(WorldNode node, int level) => __builder =>

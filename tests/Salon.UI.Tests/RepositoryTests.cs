@@ -337,7 +337,7 @@ public class RepositoryPageTests : BunitContext
 
         Assert.Equal(Other, page.Find("h1").TextContent);
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
-        Assert.Equal("Remove from salon", Remove(page).TextContent);
+        Assert.Equal("Remove repository", Remove(page).TextContent);
         Assert.Equal("Nothing in the repository is touched.", Remove(page).GetAttribute("data-tip"));
     }
 
@@ -370,7 +370,7 @@ public class RepositoryPageTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal(["Waiting on you", "Under way"], page.FindAll(".group-name").Select(g => g.TextContent));
+        Assert.Equal(["Waiting on you", "Running"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(["r/other/tasks/second"], page.FindAll(".row.is-task.awaiting a.open").Select(a => a.GetAttribute("href")));
     }
 

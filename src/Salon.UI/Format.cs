@@ -109,7 +109,8 @@ internal static class Format
 
     public static string Label(StepStatus status) => status switch
     {
-        StepStatus.AwaitingDecision => "Awaiting decision",
+        StepStatus.AwaitingDecision => "Waiting on you",
+        StepStatus.Waiting => "Not started",
         _ => status.ToString(),
     };
 
@@ -142,7 +143,7 @@ internal static class Format
         _ => "~",
     };
 
-    public static string Label(StepKind kind) => kind == StepKind.HumanGate ? "Human gate" : kind.ToString();
+    public static string Label(StepKind kind) => kind switch { StepKind.HumanGate => "Gate", StepKind.Verify => "Review", _ => kind.ToString() };
 
     public static string Label(AttemptView attempt) => attempt switch
     {

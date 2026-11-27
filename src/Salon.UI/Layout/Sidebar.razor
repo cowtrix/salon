@@ -19,7 +19,7 @@
     <nav class="side-nav">
         <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" data-tip="Every repository, in the view last opened">
             <span class="repo-icon all" aria-hidden="true">◎</span>
-            <span class="name">Everything</span>
+            <span class="name">All tasks</span>
             @if (everywhere > 0)
             {
                 <span class="count waiting-on-you" data-tip="Waiting on you">@everywhere</span>
@@ -27,7 +27,7 @@
         </a>
         <a class="side-link @(Path == Usage.Address ? "active" : "")" aria-current="@(Path == Usage.Address ? "page" : null)" href="@Usage.Address" data-tip="What was spent, by model and by day">
             <span class="repo-icon all" aria-hidden="true">∑</span>
-            <span class="name">Spending</span>
+            <span class="name">Usage</span>
         </a>
 
         <h2 class="side-heading">Repositories</h2>

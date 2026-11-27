@@ -28,12 +28,12 @@ public class StopTaskCommandsTests : BunitContext
     {
         var cut = Open(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Equal(["Stop task"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
     }
 
     [Fact]
-    public void Stopping_a_running_task_sends_the_decline_move_with_no_note_and_says_it_stopped()
+    public void Stopping_a_running_task_sends_the_decline_move_with_no_note_and_says_it_was_declined()
     {
         var task = Samples.Running() with { DrivenBy = 4242, Repository = "other" };
         var cut = Open(task);
@@ -41,8 +41,7 @@ public class StopTaskCommandsTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
-        Assert.Contains("Stopped.", cut.Markup);
-        Assert.DoesNotContain("Declined.", cut.Markup);
+        Assert.Contains("Declined.", cut.Markup);
         Assert.Empty(cut.FindAll("button"));
     }
 
@@ -52,10 +51,10 @@ public class StopTaskCommandsTests : BunitContext
         var task = Samples.Running() with { Repository = "other" };
         var cut = Open(task);
 
-        cut.FindAll("button").Single(b => b.TextContent == "Stop task").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
-        Assert.Contains("Stopped.", cut.Markup);
+        Assert.Contains("Declined.", cut.Markup);
     }
 
     [Fact]
@@ -65,7 +64,7 @@ public class StopTaskCommandsTests : BunitContext
 
         var button = cut.Find("button");
         Assert.Contains("danger", button.ClassList);
-        Assert.Contains("Stop the task", button.GetAttribute("data-tip"));
+        Assert.Contains("End the task where it is", button.GetAttribute("data-tip"));
     }
 
     [Fact]
@@ -77,7 +76,7 @@ public class StopTaskCommandsTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Contains("is being driven by process 1.", cut.Find(".banner.failed").TextContent);
-        Assert.Equal(["Stop task"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Decline"], cut.FindAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -150,7 +149,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
         Assert.Contains("Being driven by process 4242.", page.Markup);
-        Assert.Equal(["Stop task"], page.FindAll("button").Where(b => b.TextContent is "Stop task" or "Resume").Select(b => b.TextContent));
+        Assert.Equal(["Decline"], page.FindAll("button").Where(b => b.TextContent is "Decline" or "Resume").Select(b => b.TextContent));
         Assert.DoesNotContain("Nothing is working on this task.", page.Markup);
     }
 
@@ -160,7 +159,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
         var task = Samples.Running() with { DrivenBy = 4242 };
         var page = Open(task);
 
-        page.FindAll("button").Single(b => b.TextContent == "Stop task").Click();
+        page.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([(FakeFeed.Demo, task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened.Select(i => (i.Repository, i.TaskId, i.What, i.Note, i.Tokens)));
     }
@@ -171,7 +170,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
         var page = Open(Samples.Running());
 
         var banner = page.Find(".banner.failed");
-        Assert.Equal(["Resume", "Stop task"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -188,12 +187,12 @@ public class StopTaskInTheTaskPageTests : BunitContext
     [Fact]
     public void A_task_at_a_gate_does_not_offer_to_stop_it()
     {
-        Assert.DoesNotContain(Open(Samples.AtGate()).FindAll("button"), b => b.TextContent == "Stop task");
+        Assert.DoesNotContain(Open(Samples.AtGate()).FindAll("button"), b => b.TextContent == "Decline");
     }
 
     [Fact]
     public void A_task_that_finished_does_not_offer_to_stop_it()
     {
-        Assert.DoesNotContain(Open(Samples.Approved()).FindAll("button"), b => b.TextContent == "Stop task");
+        Assert.DoesNotContain(Open(Samples.Approved()).FindAll("button"), b => b.TextContent == "Decline");
     }
 }

@@ -1,10 +1,10 @@
 :root {
-    --bg: #f5f6f8;
+    --bg: var(--layer-0);
     --panel: var(--layer-1);
     --text: #1b2230;
-    --muted: #5d6877;
-    --line: #dde1e8;
-    --soft: #eef0f4;
+    --muted: #535e6d;
+    --line: color-mix(in srgb, var(--panel) 86%, var(--text));
+    --soft: color-mix(in srgb, var(--panel) 93%, var(--text));
     --accent: #3451c6;
     --waiting: #566070;
     --running: #175f9e;
@@ -25,11 +25,8 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --bg: #0e1218;
         --text: #e3e7ee;
         --muted: #97a2b2;
-        --line: #29303b;
-        --soft: #1d232d;
         --accent: #8ea2ff;
         --waiting: #8b95a5;
         --running: #4dabf7;
@@ -41,9 +38,9 @@
         --plane-line: #18202b;
         --add-bg: #12301b;
         --del-bg: #3a1a1c;
-        --layer-1: #11161d;
-        --layer-2: #1a202a;
-        --layer-3: #232b37;
+        --layer-1: #141a22;
+        --layer-2: #1e2530;
+        --layer-3: #28313e;
     }
 }
 
@@ -73,10 +70,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Layers. The skin is layer 0. What sits nearer the person is lighter: the frame and a card on the ground are 1, what drops over them 2, a dialog 3.
    A layer sets the colours its contents read, so a rule inside one names --panel, --bg, --soft and --line as anywhere. */
 
-.top, .side, .column { --bg: var(--layer-0); }
-.bar-panel, .skins, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
+.bar-panel, .skins ul, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
 .modal { --panel: var(--layer-3); --bg: var(--layer-2); }
-.top, .side, .column, .bar-panel, .skins, .plane-key, .modal {
+.bar-panel, .skins ul, .plane-key, .modal {
     --soft: color-mix(in srgb, var(--panel) 93%, var(--text));
     --line: color-mix(in srgb, var(--panel) 86%, var(--text));
 }
@@ -566,7 +562,6 @@ main:has(> .world) { max-width: none; padding: 0; }
 .column-crumbs { margin: 0 4.4rem 0.6rem 0; }
 .column-crumbs ol { display: flex; flex-wrap: wrap; gap: 0.1rem 0; list-style: none; margin: 0; padding: 0; }
 .column-crumbs li + li::before { color: var(--muted); content: "/"; margin: 0 0.4rem; }
-.column-crumbs [aria-current] { color: var(--text); font-weight: 600; }
 .archive-control { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 0 0.8rem; }
 .banner.archived { align-items: center; border-color: var(--line); display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 2rem; }
@@ -615,7 +610,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 @keyframes answering { 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .conversation .answering .dots i { animation: none; opacity: 0.6; } }
 .column details.about { font-size: 0.85rem; margin: 0 0 0.8rem; }
-.column-head .about { align-self: center; color: var(--muted); cursor: help; display: inline-flex; }
+.column-head .about { align-self: center; background: none; border: 0; color: var(--muted); cursor: help; display: inline-flex; font-size: inherit; margin: 0; padding: 0; }
 .column-head .unavailable { font-size: 0.85rem; }
 .column details.about summary, .widget details.why summary { cursor: pointer; }
 .column details.about p { margin: 0.3rem 0 0; }

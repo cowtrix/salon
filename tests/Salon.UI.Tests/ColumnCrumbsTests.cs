@@ -42,7 +42,6 @@ public class ColumnCrumbsTests : PlaneContext
 
         Assert.Equal(["demo"], Crumbs(cut));
         Assert.Equal(["demo"], Buttons(cut));
-        Assert.Empty(Column(cut).QuerySelectorAll("nav.column-crumbs [aria-current]"));
     }
 
     [Fact]
@@ -76,7 +75,6 @@ public class ColumnCrumbsTests : PlaneContext
         Assert.Equal(4, path.Count);
         Assert.Equal(path.SkipLast(1).Select(n => Format.Cut(Label(n), 28)), Crumbs(cut));
         Assert.Equal(3, Buttons(cut).Length);
-        Assert.Empty(Column(cut).QuerySelectorAll("nav.column-crumbs [aria-current]"));
     }
 
     [Fact]
@@ -91,6 +89,16 @@ public class ColumnCrumbsTests : PlaneContext
         Assert.Equal(path.Select(n => Format.Cut(Label(n), 28)), Crumbs(cut));
         Assert.Equal(path.Count, Buttons(cut).Length);
         Assert.DoesNotContain("link", Crumbs(cut));
+    }
+
+    [Fact]
+    public async Task Nothing_in_the_crumbs_is_marked_current()
+    {
+        var cut = List("review-loop");
+        var attempt = World.World.Nodes.First(n => n.Kind == NodeKind.Attempt);
+        await Select(cut, attempt.Id);
+
+        Assert.NotEmpty(Crumbs(cut));
         Assert.Empty(Column(cut).QuerySelectorAll("nav.column-crumbs [aria-current]"));
     }
 
@@ -122,7 +130,6 @@ public class ColumnCrumbsTests : PlaneContext
         await Select(cut, task.Id);
 
         Assert.DoesNotContain(Format.Cut(Label(task), 28), Crumbs(cut));
-        Assert.Empty(Column(cut).QuerySelectorAll("nav.column-crumbs [aria-current]"));
     }
 
     [Fact]

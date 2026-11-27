@@ -30,7 +30,7 @@ public abstract class SkinContract : PlaneContext
 
     protected AngleSharp.Dom.IElement Column => Page.Find("aside.column");
 
-    protected string Head => Column.QuerySelector(".column-head .kind")?.TextContent ?? "";
+    protected string? Head => Column.QuerySelector(".column-head .kind")?.TextContent;
 
     protected string Name => Column.QuerySelector(".column-head h2")!.TextContent;
 
@@ -80,9 +80,18 @@ public abstract class SkinContract : PlaneContext
             Assert.Equal(node.Id, Session.Selected);
             Assert.True(IsSelected(node.Id));
             Assert.All(chosen.Where(n => n.Id != node.Id), other => Assert.False(IsSelected(other.Id)));
-            var kind = string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase) ? "" : WorldSession.KindName(node.Kind);
+            var kind = string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase) ? null : WorldSession.KindName(node.Kind);
             Assert.Equal((kind, Format.Title(node)), (Head, Name));
         }
+    }
+
+    [Fact]
+    public async Task A_selected_desks_column_says_the_word_desk_once_in_its_visible_text()
+    {
+        await Start("swarm");
+        await Page.InvokeAsync(() => Session.Select("demo/@desk"));
+
+        Assert.Equal(1, Column.TextContent.Split("Desk", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]
@@ -97,7 +106,7 @@ public abstract class SkinContract : PlaneContext
 
         Assert.Null(Session.Selected);
         Assert.False(IsSelected(task.Id));
-        Assert.Equal("", Head);
+        Assert.Null(Head);
         Assert.Equal("Desk", Name);
     }
 

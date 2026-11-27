@@ -51,7 +51,7 @@ public class TasksPageTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal(["Waiting on you", "Under way", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
+        Assert.Equal(["Waiting on you", "Running", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(
             [
                 "r/demo/tasks/20261125-0900-reviewed",
@@ -87,7 +87,7 @@ public class TasksPageTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal(["Under way", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
+        Assert.Equal(["Running", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(3, TaskRows(page).Count);
     }
 
@@ -236,12 +236,12 @@ public class TaskPageTests : BunitContext
 
         var nodes = page.FindAll("svg g.node");
         Assert.Equal(["implement", "check", "review", "approve"], nodes.Select(n => n.QuerySelector("text.id")!.TextContent));
-        Assert.Equal(["Author", "Check", "Verify", "Human gate"], nodes.Select(n => n.QuerySelector("text.kind")!.TextContent));
+        Assert.Equal(["Author", "Check", "Review", "Gate"], nodes.Select(n => n.QuerySelector("text.kind")!.TextContent));
         Assert.Equal(["model-strong", "build, test", "model-verifier", "decided by a user"], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
-        Assert.Equal(["Passed", "Passed", "Passed", "Awaiting decision"], nodes.Select(n => n.QuerySelector("text.status")!.TextContent));
+        Assert.Equal(["Passed", "Passed", "Passed", "Waiting on you"], nodes.Select(n => n.QuerySelector("text.status")!.TextContent));
         Assert.Equal(["×3", "×2", "×1", "×1"], nodes.Select(n => n.QuerySelector("text.times")!.TextContent));
         Assert.Equal(
-            ["Step implement, Passed. 3 attempts", "Step check, Passed. 2 attempts", "Step review, Passed. 1 attempt", "Step approve, Awaiting decision. Opened once"],
+            ["Step implement, Passed. 3 attempts", "Step check, Passed. 2 attempts", "Step review, Passed. 1 attempt", "Step approve, Waiting on you. 1 attempt"],
             nodes.Select(n => n.GetAttribute("aria-label")));
         Assert.Equal(["passed", "passed", "passed", "awaiting"], nodes.Select(n => n.ClassList.First(c => c is not ("node" or "selected"))));
         Assert.Equal(["back 1 of 2", "back 0 of 3"], page.FindAll("svg g.loop text").Select(t => t.ChildNodes.Last().TextContent.Trim()));
@@ -593,7 +593,7 @@ public class StepDetailTests : BunitContext
     public void An_open_gate_shows_since_when_without_the_decision_and_a_decided_one_shows_who_and_why()
     {
         var open = Open(Samples.AtGate(), "approve");
-        Assert.Equal("1 of 1 · Open", Facts(open, ".attempt > dl.facts")["Opening"]);
+        Assert.Equal("1 of 1 · Open", Facts(open, ".attempt > dl.facts")["Attempt"]);
         Assert.StartsWith("Open since ", open.Find(".result.awaiting h3").TextContent);
         Assert.Empty(open.FindAll(".commands, button:not([role=tab])"));
 
@@ -606,7 +606,7 @@ public class StepDetailTests : BunitContext
         Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
         Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed pre").TextContent);
         Assert.Empty(rejected.FindAll("script, .result b"));
-        Assert.Equal("1 of 1 · Rejected", Facts(rejected, ".attempt > dl.facts")["Opening"]);
+        Assert.Equal("1 of 1 · Rejected", Facts(rejected, ".attempt > dl.facts")["Attempt"]);
     }
 
     [Fact]
@@ -628,14 +628,14 @@ public class StepDetailTests : BunitContext
     public void A_gate_opening_replaced_by_a_later_one_is_not_shown_as_open()
     {
         var detail = Open(Samples.GateOpenedTwice(), "approve");
-        Assert.Equal(["Opening 1 Replaced", "Opening 2 Open"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
+        Assert.Equal(["Attempt 1 Replaced", "Attempt 2 Open"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["waiting", "awaiting"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
-        Assert.Equal("2 of 2 · Open", Facts(detail, ".attempt > dl.facts")["Opening"]);
+        Assert.Equal("2 of 2 · Open", Facts(detail, ".attempt > dl.facts")["Attempt"]);
         Assert.NotEmpty(detail.FindAll(".result.awaiting"));
 
         detail.FindAll(".tabs.small button")[0].Click();
 
-        Assert.Equal("1 of 2 · Replaced", Facts(detail, ".attempt > dl.facts")["Opening"]);
+        Assert.Equal("1 of 2 · Replaced", Facts(detail, ".attempt > dl.facts")["Attempt"]);
         Assert.Empty(detail.FindAll(".commands"));
         Assert.Contains("replaced by a later one", detail.Markup);
     }

@@ -115,8 +115,6 @@
     private static string Times(StepView step) => (step.Step.Kind, step.Attempts.Count) switch
     {
         (_, 0) => "Not started",
-        (StepKind.HumanGate, 1) => "Opened once",
-        (StepKind.HumanGate, var count) => $"Opened {count} times",
         (_, 1) => "1 attempt",
         (_, var count) => $"{count} attempts",
     };

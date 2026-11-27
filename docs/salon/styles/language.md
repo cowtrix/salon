@@ -26,7 +26,7 @@ role of tooltips."
    says what a thing is or how salon works. That goes behind a hint (`data-tip`), a
    disclosure, or the documentation. (The person, 2026-11-26: a paragraph saying what a
    Desk is "goes against our philosophy of progressive disclosure".)
-   - Right: a disclosure "About the Desk".
+   - Right: what a Desk is, as a hint on an icon beside its name.
    - Wrong: "No summary yet. It is written when the task reaches its final gate, or ends
      before it." Right: "No summary yet."
 2. **A sentence stands unasked only when it says what is wrong or what pressing a button

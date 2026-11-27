@@ -16,7 +16,7 @@
 
     <dl class="facts by-state">
         <div><dt>Waiting on you</dt><dd>@own.Count(Format.Waiting)</dd></div>
-        <div><dt>Under way</dt><dd>@own.Count(t => !t.Finished && !Format.Waiting(t))</dd></div>
+        <div><dt>Running</dt><dd>@own.Count(t => !t.Finished && !Format.Waiting(t))</dd></div>
         <div><dt>Finished</dt><dd>@own.Count(t => t.Finished && !Format.Waiting(t))</dd></div>
     </dl>
 
@@ -28,7 +28,7 @@
                 <StartTask Commands="commands" Repositories="[repository]" />
             }
 
-            <button type="button" class="danger" disabled="@_busy" data-tip="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove from salon</button>
+            <button type="button" class="danger" disabled="@_busy" data-tip="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove repository</button>
         </div>
     }
 
