@@ -25,6 +25,13 @@ daily?"
   work down included.
 - **The spending is shown prominently**, over time, by provider and model.
 - **Salon's own repository is given a budget**, so that the budget is seen to work.
+- **The period is eight hours, in fixed chunks from local midnight.** Asked calendar day or
+  the last twenty-four hours, the human, 2026-11-27: "Perhaps 8 hour chunks, like claude
+  code billing, is the most sensible approach?" Claude Code's own window is reported as
+  five hours from the first message and is shared with the whole account, so salon cannot
+  follow it. Asked fixed chunks or chunks begun by the first spending, the human,
+  2026-11-27: "Fixed eight-hour chunks from midnight sounds good." The number of hours is
+  in `salon.json`, 8 unless told.
 
 ## What the code shows
 
@@ -44,8 +51,8 @@ daily?"
   only while it and every scope above it are under their limits. A Desk sets the limit of a
   scope under it, no higher than its own. Nothing is moved or given back, and a new period
   needs no bookkeeping.
-- **The period is the day**, by the machine's clock, unless the repository says hour or
-  week. A task's own budget stays, as the most one task may spend.
+- A task's own budget stays, as the most one task may spend.
+- On a day the clocks change, the last chunk is an hour short or long.
 - **The unit is the weighted token**: a token of a model of weight 1. One weight for each
   model; tokens out and tokens read from the cache are not told apart at first.
 - **A page of spending**: by day, by provider and model, by repository and scope, in tokens
@@ -53,11 +60,24 @@ daily?"
 
 ## Open
 
-- The period. Asked calendar day or the last twenty-four hours, the human, 2026-11-27:
-  "Perhaps 8 hour chunks, like claude code billing, is the most sensible approach?" Claude
-  Code's own window is reported as five hours from the first message, with a weekly limit
-  beside it, and is shared with everything else on the account, so salon cannot see where
-  it begins. The author's proposal: the period is a number of hours in `salon.json`, 8
-  unless told, in chunks counted from local midnight. Not yet confirmed.
 - Whether tokens out weigh more than tokens in.
 - What stops when a limit is reached: new work only, or work under way at its next step.
+
+## Steps (a draft: C waits on what stops at a limit)
+
+- [ ] A1 `salon.json` gives a model as its id, or as its id and a weight; a weight is 1
+      unless given and must be above nothing. A task's start records the weights it began
+      with.
+- [ ] A2 A turn's start records its model, and a conversation's log gives its tokens by
+      model.
+- [ ] B1 In `Salon.Core`, what was spent is told from logs alone: each spending with its
+      time, provider, model, tokens in, out and from the cache, and its weighted count.
+- [ ] B2 The chunk a time falls in is told from the time, the hours and the machine's
+      offset, with no clock read in `Salon.Core`.
+- [ ] C1 `salon.json` takes a limit of weighted tokens for the period, and the hours.
+- [ ] C2 Over the limit, what stops is what the human decided.
+- [ ] C3 The page and the CLI say that a limit was reached, what was spent and when the
+      chunk ends.
+- [ ] D1 A page of spending, reached from the header: by chunk and day, by provider and
+      model, by repository, in tokens and weighted, against the limit where one is set.
+- [ ] E1 (human) Salon's own repository is given a limit, and it is seen to stop work.
