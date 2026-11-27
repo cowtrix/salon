@@ -160,10 +160,15 @@ public static class Desk
         $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
-    public static string Status(TaskView task, Workflow? workflow)
+    public static string Status(TaskView task, Workflow? workflow, bool archived = false)
     {
         var sb = new StringBuilder();
         sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task)}.\n");
+        if (archived)
+        {
+            sb.Append("The person has archived it: it is off the page and out of your list.\n");
+        }
+
         sb.Append($"Workflow `{task.WorkflowId}`. Used {task.TokensUsed} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}.\n\nAsked:\n");
         sb.Append(string.Join('\n', task.Description.ReplaceLineEndings("\n").Split('\n').Select(l => "  " + l))).Append("\n\nSteps:\n");
         foreach (var step in task.Steps)

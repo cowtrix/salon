@@ -258,7 +258,7 @@ public class DeskArchivedTests
         new ArchivedTasks(desk.Data).Set(new TaskArchive(desk.Repo.Root).Root, taskId, true);
 
     [Fact]
-    public async Task List_tasks_and_task_status_leave_out_an_archived_task_and_the_page_list_agrees()
+    public async Task List_tasks_leaves_out_an_archived_task_and_task_status_still_opens_it()
     {
         using var desk = new DeskFixture();
         await desk.Start("kept", Passing, description: "stays");
@@ -271,9 +271,13 @@ public class DeskArchivedTests
 
         Assert.Contains("`TST-TK-1`", list);
         Assert.DoesNotContain("gone", list);
-        Assert.True(status.Refused);
-        Assert.Equal("Refused: There is no task 'gone' in this repository.", status.Text);
+        Assert.EndsWith("\n1 more archived by the person and not listed. `task_status` still opens one by its id.", list);
+        Assert.False(status.Refused);
+        Assert.StartsWith("Task `TST-TK-2`", status.Text);
+        Assert.Contains("\nThe person has archived it: it is off the page and out of your list.\n", status.Text);
         Assert.False(kept.Refused);
+        Assert.DoesNotContain("archived it", kept.Text);
+        Assert.True((await desk.Result(Desk.TaskStatus, "never")).Refused);
         Assert.Equal(["kept"], desk.Room.Listed().Select(t => t.TaskId));
         Assert.Equal(2, desk.Room.Tasks().Count);
     }
@@ -285,7 +289,7 @@ public class DeskArchivedTests
         await desk.Start("gone", Passing);
         Archive(desk, "gone");
 
-        Assert.Equal("This repository has no tasks.", await desk.Call(Desk.ListTasks));
+        Assert.Equal("This repository has no tasks.\n1 more archived by the person and not listed. `task_status` still opens one by its id.", await desk.Call(Desk.ListTasks));
     }
 
     [Fact]

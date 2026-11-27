@@ -308,7 +308,9 @@ and "Allow archiving, which removes from view unless explicitly searched for".
 - An archived task is in no list, count or skin, and is found by `/find` or its own
   address. Which tasks are archived is this machine's fact about what it shows, kept in
   `archived.json` in the data folder; nothing in a repository is written, and a task's log
-  does not know of it. A running task cannot be archived.
+  does not know of it. A running task cannot be archived. A Desk's list of tasks leaves
+  archived ones out and says how many; `task_status` opens one by its id and says it is
+  archived (changed 2026-11-27: a Desk told of a task it dispatched could not open it).
 
 Changed 2026-11-26, in `plans/chat_plan.md`: **a conversation holds widgets as well as
 messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to

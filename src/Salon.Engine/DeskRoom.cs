@@ -91,8 +91,11 @@ public sealed class DeskRoom
         }
     }
 
-    /// <summary>The tasks the Desk is shown when it asks: those that are not archived, as on the page.</summary>
-    public IReadOnlyList<TaskView> Listed()
+    /// <summary>The tasks the Desk is listed when it asks: those that are not archived, as on the page.</summary>
+    public IReadOnlyList<TaskView> Listed() => [.. Apart()[false]];
+
+    /// <summary>The repository's tasks, keyed by whether the person has archived them.</summary>
+    private ILookup<bool, TaskView> Apart()
     {
         IReadOnlyList<ArchivedTask> archived;
         try
@@ -104,7 +107,7 @@ public sealed class DeskRoom
             archived = [];
         }
 
-        return [.. Tasks().Where(t => !ArchivedTasks.Holds(archived, _archive.Root, t.TaskId))];
+        return Tasks().ToLookup(t => ArchivedTasks.Holds(archived, _archive.Root, t.TaskId));
     }
 
     /// <summary>
@@ -158,14 +161,34 @@ public sealed class DeskRoom
 
         private ToolCallResult List()
         {
-            var tasks = room.Listed();
-            return new ToolCallResult(tasks.Count == 0 ? "This repository has no tasks." : string.Join('\n', tasks.Select(Desk.Line)), 0);
+            var apart = room.Apart();
+            var lines = apart[false].Select(Desk.Line).ToList();
+            if (lines.Count == 0)
+            {
+                lines.Add("This repository has no tasks.");
+            }
+
+            if (apart[true].Count() is > 0 and var hidden)
+            {
+                lines.Add($"{hidden} more archived by the person and not listed. `{Desk.TaskStatus}` still opens one by its id.");
+            }
+
+            return new ToolCallResult(string.Join('\n', lines), 0);
         }
 
-        private ToolCallResult Status(string id) =>
-            room.Listed().FirstOrDefault(t => t.Is(id.Trim())) is { } task
-                ? new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId)), 0)
-                : Refused($"There is no task '{id.Trim()}' in this repository.");
+        private ToolCallResult Status(string id)
+        {
+            var apart = room.Apart();
+            foreach (var archived in new[] { false, true })
+            {
+                if (apart[archived].FirstOrDefault(t => t.Is(id.Trim())) is { } task)
+                {
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived), 0);
+                }
+            }
+
+            return Refused($"There is no task '{id.Trim()}' in this repository.");
+        }
 
         private ToolCallResult Propose(string name, string description, string workflow, string budget, string where, string why)
         {
