@@ -1205,7 +1205,7 @@ public class TaskDetailParityTests : BunitContext
         var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
 
         Assert.Equal("First line of it", detail.QuerySelector(".task-head h1")!.TextContent);
-        Assert.Equal("The whole description", detail.QuerySelector("details.whole-description summary")!.TextContent);
+        Assert.Equal("Description",detail.QuerySelector("details.whole-description summary")!.TextContent);
         Assert.Equal("First line of it\nSecond line of it", detail.QuerySelector("details.whole-description pre")!.TextContent);
     }
 

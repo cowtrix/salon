@@ -20,7 +20,7 @@
         }
         @if (Step.Step.Inputs.Count > 0)
         {
-            <div><dt>Is given the result of</dt><dd>@string.Join(", ", Step.Step.Inputs)</dd></div>
+            <div><dt>Inputs</dt><dd>@string.Join(", ", Step.Step.Inputs)</dd></div>
         }
         @if (Step.Step.Checks.Count > 0)
         {
@@ -30,7 +30,7 @@
 
     @if (Step.Attempts.Count == 0)
     {
-        <p class="muted">This step has not started.</p>
+        <p class="muted">Not started.</p>
     }
     else
     {
@@ -125,7 +125,7 @@
 
             @if (attempt.Files.Count > 0)
             {
-                <h3>Files reported changed <span class="count">@attempt.Files.Count</span></h3>
+                <h3>Files changed<span class="count">@attempt.Files.Count</span></h3>
                 <ul class="files">
                     @foreach (var path in attempt.Files)
                     {

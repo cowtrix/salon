@@ -49,7 +49,7 @@
 @if (task.Description.Trim() is var whole && (whole.Contains('\n') || whole.Length > 200))
 {
     <details class="whole-description">
-        <summary>The whole description</summary>
+        <summary>Description</summary>
         <pre class="text">@task.Description</pre>
     </details>
 }

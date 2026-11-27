@@ -582,7 +582,7 @@ public class StepDetailTests : BunitContext
 
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("implement", step["Verifies"]);
-        Assert.Equal("implement", step["Is given the result of"]);
+        Assert.Equal("implement", step["Inputs"]);
         Assert.Equal("nothing", step["May write"]);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed pre").TextContent);
         Assert.Contains("Nothing said yet.", detail.Markup);
@@ -645,7 +645,7 @@ public class StepDetailTests : BunitContext
     {
         var detail = Open(Samples.Running(), "review");
 
-        Assert.Contains("This step has not started.", detail.Markup);
+        Assert.Contains("Not started.", detail.Markup);
         Assert.Empty(detail.FindAll(".attempt"));
     }
 
