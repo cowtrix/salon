@@ -53,13 +53,13 @@ summary.
 
 An approved task's branch is merged into the branch the repository is on, as the task's last
 act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite
-changes in the working tree, or into a checkout with a merge or rebase of its own under way,
+changes in the working tree, or into a checkout with a merge, rebase, pick or revert of its own under way,
 is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
 
 A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
-merge. A branch that must not come back is tagged at its head: `salon/rejected/<branch>`
+merge. Work that must not come back is tagged where the task ended: `salon/rejected/<branch>`
 when the work was rejected at a gate, `salon/declined/<branch>` when the task was declined
 with `salon abandon` or on the page. Declining is not archiving: archiving only hides a task
 on this machine, and asks to decline first when the task still waits.

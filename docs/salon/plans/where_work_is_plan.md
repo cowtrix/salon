@@ -147,6 +147,14 @@ merge, and salon carries it out.
 - A stalled task, running with nothing driving it, is archived without the question: it
   does not count as waiting on the person.
 - The mock keeps `salon/<task-id>` branches and tags nothing.
+- With `merge.ff` or the branch's merge options set to fast-forward only, a merge that needs
+  a commit is held each time it is tried, with git's own words.
+- A branch left untagged because the tag's name clashes with another ref is tried again
+  each time the task is settled, and says nothing.
+- If git cannot undo a merge salon began, the next try finds a merge under way and says so
+  as though it were the person's.
+- Two of the tests added for the mends would have passed before them: fast-forward under
+  `--no-commit`, and the refusals that never call the driver's signal.
 - `Starts_from_separate_drivers_at_once_never_share_an_address` failed once in a whole run
   after branches were named from addresses, and passed in seven runs after. Four starts at
   once now make their branches in one new folder of refs, which may be where they met; it
@@ -158,20 +166,20 @@ merge, and salon carries it out.
 
 ## Status
 
-Built, tested and checked twice by a reader on another model: merge-back (A1 to B3), branch
-names (E1), tags (E3), declining (F2, F4) and the archive's question (F3). The second check
-found what the first had found mended. What the second found is mended and not read again:
-the CLI and the summary now say "declined" (F1, ticked on that mend and its tests, not on a
-reading); a merge is made whole whatever the branch's own merge options; a tag is never
-moved; a start blocked by a branch says why; a task declined at its gate is summed up
-again. The merge as a mark on the plane (B4) is not built. The human's steps remain.
+Built, tested and checked three times by a reader on another model, each check reading the
+mends of the one before: merge-back (A1 to B3), branch names (E1), tags (E3), declining (F1,
+F2, F4), the archive's question (F3) and the documents (C1). Mended after the third check
+and not read again: the merge names its strategy, so a person's setting cannot make it an
+empty one; the archive's question keeps hold of the task it was asked about; a start that
+fails for another reason is no longer said to be a branch in the way. The merge as a mark on
+the plane (B4) is not built. The human's step remains.
 
 ## Steps
 
 - [x] **A1** The engine merges an approved task's branch into the branch the repository is
       on, after the outcome is committed: fast-forward or a merge commit. It records the
       merge with its commit.
-- [ ] **A2** A merge that would conflict, would overwrite the working tree's own changes,
+- [x] **A2** A merge that would conflict, would overwrite the working tree's own changes,
       or has no branch to go to is not begun; nothing in the repository changes, the reason
       is recorded, and the task waits as approved and not merged.
 - [x] **A3** `salon merge <task>` tries again on a task that waits so, and finds a branch
@@ -189,7 +197,7 @@ again. The merge as a mark on the plane (B4) is not built. The human's steps rem
 - [x] **E3** A rejected task's branch head is tagged `salon/rejected/<branch>` and a
       given-up task's `salon/declined/<branch>`, and the tag is recorded as an event of the
       task.
-- [ ] **F1** The page, the CLI's words and the Desk's say "Declined" for a task a person
+- [x] **F1** The page, the CLI's words and the Desk's say "Declined" for a task a person
       gave up.
 - [x] **F2** An approved task whose merge was held may be declined; it is then not merged
       and no longer waits.
@@ -198,6 +206,6 @@ again. The merge as a mark on the plane (B4) is not built. The human's steps rem
 - [x] **F3** Archiving a task that waits on the person asks first, saying it will decline
       and then archive, and does both in that order or neither.
 - [x] **E2** (by hand) SAL-TK-5 and SAL-TK-3, which holds SAL-CN-1, are merged into `main`.
-- [ ] **C1** `design.md` (rule 6 and what the outcome records) and `CLAUDE.md` describe it.
+- [x] **C1** `design.md` (rule 6 and what the outcome records) and `CLAUDE.md` describe it.
 - [ ] **D1** (the human) A task on salon is approved and its change is on the branch the
       repository is on.

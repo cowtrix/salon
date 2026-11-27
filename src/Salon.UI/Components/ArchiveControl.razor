@@ -58,6 +58,10 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
         {
             (_shown, _asking, _message) = (shown, false, null);
         }
+        else if (!Format.Waiting(Task))
+        {
+            _asking = false;
+        }
     }
 
     /// <summary>A task that waits on the person is not hidden undecided: the person is asked, and it is declined first.</summary>
@@ -76,9 +80,10 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
     {
         _busy = true;
         _message = null;
+        var (repository, taskId) = (Task.Repository, Task.TaskId);
         try
         {
-            var declined = await commands.InterveneAsync(Task.Repository, Task.TaskId, Intervention.GiveUp);
+            var declined = await commands.InterveneAsync(repository, taskId, Intervention.GiveUp);
             if (!declined.Done)
             {
                 _message = declined.Message;
@@ -86,7 +91,7 @@ else if (commands is not null && ITaskCommands.MayArchive(Task))
             }
 
             _asking = false;
-            var archived = await commands.ArchiveAsync(Task.Repository, Task.TaskId, true);
+            var archived = await commands.ArchiveAsync(repository, taskId, true);
             _message = archived.Done ? null : archived.Message;
         }
         finally

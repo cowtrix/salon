@@ -249,7 +249,7 @@ internal sealed class Git(string repositoryRoot)
         }
 
         // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
-        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "-m", message, commit], Root);
+        var result = Processes.Run("git", ["-c", "commit.gpgsign=false", "merge", "--strategy=ort", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "-m", message, commit], Root);
         if (result.ExitCode == 0 && IsAncestor(commit, "HEAD"))
         {
             return null;

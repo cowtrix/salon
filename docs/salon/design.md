@@ -262,9 +262,10 @@ branch the repository is on.**
 
 - Every workflow ends at a human gate, so the merge follows a person's approval. Once the
   outcome is committed to the task's branch, salon merges that branch into the branch the
-  repository's working tree is on: a fast-forward where it can be, else a merge commit.
+  repository's working tree is on: a fast-forward where it can be, else a merge commit,
+  unless the person's own git settings for that branch say otherwise.
 - A merge is never left half done. One that would conflict is not begun, nor one into a
-  checkout with a merge or rebase of its own under way, nor one of a branch that was moved
+  checkout with a merge, rebase, pick or revert of its own under way, nor one of a branch that was moved
   after the task ended; git begins none that would overwrite uncommitted changes; and with
   the repository on no branch there is nowhere to merge to. The task is then approved and not merged, says why, and
   waits on the person; `salon merge` or the page tries again, and finds a branch the person
@@ -275,9 +276,10 @@ branch the repository is on.**
   resumed; `salon merge` merges it.
 - A task's branch is named from its address, `sal/tk-5` for SAL-TK-5, and is kept after it
   is merged.
-- A branch that is not to come back is tagged at its head: `salon/rejected/<branch>` for
-  work a person turned down at a gate, `salon/declined/<branch>` for a task a person gave
-  up. Declined is how a task ended and is in its log; archived is where this machine shows
+- Work that is not to come back is tagged at the commit the task ended on:
+  `salon/rejected/<branch>` for work a person turned down at a gate,
+  `salon/declined/<branch>` for a task a person declined. A tag is never moved; where the
+  name is taken by another commit, a number follows it. Declined is how a task ended and is in its log; archived is where this machine shows
   it and is nowhere in the repository.
 - A person may decline a task that waits on them wherever it waits: escalated, stopped for
   budget, at a gate, or approved with its merge held. Archiving a task that waits asks

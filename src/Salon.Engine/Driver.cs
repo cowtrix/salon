@@ -181,14 +181,15 @@ public sealed class Driver
         try
         {
             _git.RemoveWorktreesUnder(task.WorktreeRoot);
-            _git.CreateBranch(info.TaskBranch, head);
-        }
-        catch (GitException e)
-        {
-            held.Dispose();
-            Directory.Delete(task.Directory, recursive: true);
-            throw new SalonSetupException(SetupError.TaskExists,
-                $"Branch '{info.TaskBranch}' could not be made for {address}: it exists already, or a branch named '{address.Prefix.ToLowerInvariant()}' stands in its way. Rename or delete that branch and start again. ({e.Message})");
+            try
+            {
+                _git.CreateBranch(info.TaskBranch, head);
+            }
+            catch (GitException e)
+            {
+                throw new SalonSetupException(SetupError.TaskExists,
+                    $"Branch '{info.TaskBranch}' could not be made for {address}: it exists already, or another branch's name stands in its way, as '{address.Prefix.ToLowerInvariant()}' would. Rename or delete that branch and start again. ({e.Message})");
+            }
         }
         catch
         {
