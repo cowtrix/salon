@@ -25,6 +25,17 @@ public sealed record SalonConfig
     /// <summary>Check name to command line.</summary>
     public IReadOnlyDictionary<string, string> Checks { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// The checks given in the document as an object, <c>{ "run": ..., "reads": ... }</c>, by name: the name of the
+    /// reader of its output, or null when the object names none. A check not in here was given as a plain string and has no reader.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string?> CheckReaders { get; init; } = new Dictionary<string, string?>();
+
+    /// <summary>The reader that a check's output is for, or null.</summary>
+    public ICommandReader? ReaderOf(string check) =>
+        CheckReaders.TryGetValue(check, out var name) ? CommandReaders.Find(name) : null;
+
     /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/>; cannot remove from it.</summary>
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
 
