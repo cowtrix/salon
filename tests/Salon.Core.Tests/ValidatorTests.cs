@@ -66,6 +66,68 @@ public class ValidatorTests
         AssertOnly(Validator.NoCheckBeforeVerify, workflow);
     }
 
+    private const string DocsPlans = "docs/salon/plans/**";
+
+    [Fact]
+    public void SAL005_is_waived_for_an_author_that_writes_only_documentation()
+    {
+        var withoutCheck = new Workflow { Id = "t", Steps = [Author(scope: DocsPlans), Verify(), Gate()] };
+        var withCheck = new Workflow { Id = "t", Steps = [Author(scope: DocsPlans), Check(), Verify(), Gate()] };
+
+        Assert.Empty(Validator.Validate(withoutCheck));
+        Assert.Empty(Validator.Validate(withCheck));
+    }
+
+    [Fact]
+    public void SAL005_still_applies_to_an_author_of_code_or_a_mixed_scope()
+    {
+        AssertOnly(Validator.NoCheckBeforeVerify, new Workflow { Id = "t", Steps = [Author(), Verify(), Gate()] });
+        AssertOnly(Validator.NoCheckBeforeVerify,
+            new Workflow { Id = "t", Steps = [Author(scope: [DocsPlans, "src/**"]), Verify(), Gate()] });
+    }
+
+    [Fact]
+    public void SAL005_is_judged_for_each_verified_author_on_its_own()
+    {
+        var docs = Author("docs-author", scope: DocsPlans);
+        var code = Author("code-author");
+        var verify = Verify(verifies: ["docs-author", "code-author"]);
+
+        var violations = Validator.Validate(new Workflow { Id = "t", Steps = [docs, code, verify, Gate()] });
+
+        var only = Assert.Single(violations);
+        Assert.Equal(Validator.NoCheckBeforeVerify, only.Code);
+        Assert.Contains("code-author", only.Message);
+        Assert.Empty(Validator.Validate(new Workflow { Id = "t", Steps = [docs, code, Check(), verify, Gate()] }));
+    }
+
+    [Theory]
+    [InlineData("docs/**", true)]
+    [InlineData("docs/salon/plans/**", true)]
+    [InlineData("docs/salon/design.md", true)]
+    [InlineData("docs/../src/**", false)]
+    [InlineData("docs/a/../../src/x", false)]
+    [InlineData("docs\\x", false)]
+    [InlineData("/docs/x", false)]
+    [InlineData("./docs/x", false)]
+    [InlineData("C:docs/x", false)]
+    [InlineData("Docs/x", false)]
+    [InlineData("docsx/**", false)]
+    [InlineData("d*/x", false)]
+    [InlineData("src/**", false)]
+    public void A_documentation_pattern_begins_with_a_literal_docs_folder(string pattern, bool expected)
+    {
+        Assert.Equal(expected, Validator.IsDocumentationScope([pattern]));
+    }
+
+    [Fact]
+    public void A_documentation_scope_is_not_empty_and_has_only_documentation_patterns()
+    {
+        Assert.False(Validator.IsDocumentationScope([]));
+        Assert.True(Validator.IsDocumentationScope(["docs/a/**", "docs/b.md"]));
+        Assert.False(Validator.IsDocumentationScope(["docs/a/**", "src/**"]));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
