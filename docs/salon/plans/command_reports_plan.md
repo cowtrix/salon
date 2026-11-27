@@ -16,7 +16,16 @@ up the structure command input plan".
 
 - 2026-11-27, the human: a plan for this is wanted.
 
-Nothing else is decided. The shape below is the author's proposal.
+- 2026-11-27, the human, on reading the text or having the tools write a file: "having a
+  seam where we translate an arbitrary test output (maybe log, maybe trx) into an
+  intermediate, well-defined salon test/build report is best". So the report is salon's own
+  form, and what a reader reads from is the reader's business: text today, a file later.
+- 2026-11-27, the human, on an agent's own call: "we might consider not returning the whole
+  log, but giving the agent a way to request the deeper info for a test (maybe just the
+  error is enough to diagnose?)". So a call returns the report, and the agent may ask for
+  more about one test.
+
+The rest of the shape below is the author's proposal.
 
 ## What the code shows
 
@@ -52,8 +61,13 @@ recorded changes.
 - When a run broke off: the reason in a line, and the test that was running if the output
   names one.
 
-**Reading is pure and is named.** A reader is a function in `Salon.Core` from text to a
-report. `salon.json` names the reader a command's output is for; where none is named, or
+**The report is the seam.** It is one well-defined form in `Salon.Core`, and everything
+past it (the page, prompts, summaries) knows the report and no tool's output. A reader
+turns what a command left into a report. The first two read the command's text and are
+pure functions in `Salon.Core`; a reader of a file the tool wrote (trx, say) would be given
+that file's text by the engine and is the same kind of function.
+
+**Reading is named.** `salon.json` names the reader a command's output is for; where none is named, or
 the reader finds nothing it knows, there is no report and the log is shown as today. Two
 readers at first, for what this repository runs: `dotnet-build` and `dotnet-test`. Another
 toolchain is another reader and one name.
@@ -73,7 +87,10 @@ A check given as a plain string still means what it does today.
   listed and each opening to its message. The log is behind "Log".
 - The author sent back: the report in place of the clipped tail, and the log's tail only
   where there is no report.
-- An agent's own call: the report first, then the log clipped, in place of the whole log.
+- An agent's own call: the report, with each failed test's message, in place of the log.
+  The agent may ask for more about one failed test by name and is given its whole message,
+  its trace and what it wrote to output; and may ask for the log's tail when there is no
+  report or the run broke off.
 - The step's result, the task's summary and what the Desk is told: "check failed: 1 test,
   `MachineFeedTests.A_folder…`" in place of "check failed: test".
 
@@ -86,11 +103,9 @@ A check given as a plain string still means what it does today.
 
 ## Open
 
-- Whether to read the text, as proposed, or to have the tools write a file (`--logger trx`,
-  a binary log). The file is exact; it means salon adding to the configured command and
-  reading files out of a worktree.
-- Whether an agent's own call should stop being given the whole log. It saves tokens; an
-  agent that needs a line the reader dropped would have no way to it.
+- How an agent asks for more: another argument to `test` naming a call and a test, or a
+  tool of its own. The author leans to a tool of its own, `report`, so that asking never
+  runs anything.
 - Whether a check whose run broke off should be run once more before the work goes back to
   the author.
 
@@ -112,8 +127,8 @@ Drafted. Nothing built.
       only where there is none.
 - [ ] **B3** A check step's result, the task's summary and the Desk's line name what
       failed.
-- [ ] **B4** An agent's own call returns the report first and the log clipped. Waits on the
-      open point above.
+- [ ] **B4** An agent's own call returns the report in place of the log, and the agent can
+      ask for one failed test's whole message, trace and output, or for the log's tail.
 - [ ] **C1** The page shows a check and a call as a line with its failures, each opening to
       its message, the log behind a disclosure.
 - [ ] **C2** A mock scene has a failed test, a build error and a run broken off.
