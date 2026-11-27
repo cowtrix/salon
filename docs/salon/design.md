@@ -237,8 +237,8 @@ changes.**
 - A task the human gave up is labelled so and drawn as failed, with the step it had
   stopped at. A log from before giving up was recorded, ended where it escalated, is
   still drawn as escalated.
-- Each turn records a mark of the standing text. A session whose last good turn ran under
-  another, or under none, is given the text again, as salon's words.
+- Each turn records a mark of the standing text. A session last given the text under another
+  mark, or under none, is given it again, as salon's words.
 
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal

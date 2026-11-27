@@ -54,23 +54,42 @@ replaces the earlier one.
 - A concept's address. Nothing mints `CN`, so a ticket written by a task takes its number
   from what the task is told, and the catalogue does not know of it.
 
+## Status
+
+Built and checked 2026-11-27, at `b631343`. Two checks on another model. The first found
+the standing text sent again as "changed" after a failed turn, and "given up" missing from
+the lists; both mended and read again. D2 is the human's.
+
+## Known limits
+
+- A changed standing text counts as given when its turn starts. If that turn fails before
+  the provider keeps the message, the session is not told again.
+- A Desk whose log has no mark is told the text "has changed" once, changed or not.
+- If the process dies between recording a give-up and finishing the task, the task is
+  drawn as given up and still listed as under way until it is resumed.
+- With no git user name, a task stopped while it ran says "Stopped while it ran, by .".
+- The plane's key has no entry for given up: such a task carries the failed sign.
+- The mock's scenes still offer three workflows.
+- `design.md` elsewhere proposes one `docs/salon/concepts.md` owned by the catalogue. It
+  now sits beside `concepts/<address>.md` and the two are not reconciled.
+
 ## Steps
 
-- [ ] A1 `docs` is a built-in workflow, valid under the validator and this repository's
+- [x] A1 `docs` is a built-in workflow, valid under the validator and this repository's
       configuration, with the scope above; `Templates.Names` and the CLI's help name it.
-- [ ] A2 A task on `docs` that writes under `docs/salon/concepts/` reaches its gate; one
+- [x] A2 A task on `docs` that writes under `docs/salon/concepts/` reaches its gate; one
       that writes under `src/` has its attempt discarded.
-- [ ] B1 `TaskView` says a task was given up, by whom and why; a step that had escalated
+- [x] B1 `TaskView` says a task was given up, by whom and why; a step that had escalated
       is failed once the task is given up.
-- [ ] B2 The page labels a given-up task "Given up" and draws it and its step as failed,
+- [x] B2 The page labels a given-up task "Given up" and draws it and its step as failed,
       on the task's page, the plane and the lists; a task that waits after escalating is
       drawn as before.
-- [ ] B3 How the Desk is told a given-up task stands, and its report of one, are unchanged.
+- [x] B3 How the Desk is told a given-up task stands, and its report of one, are unchanged.
       In a task's status the step it stopped at now reads as failed.
-- [ ] C1 A turn's start records the mark of the standing text; the state holds the mark the
+- [x] C1 A turn's start records the mark of the standing text; the state holds the mark the
       session now held was last given, and none once the session is lost.
-- [ ] C2 A turn in a session whose mark differs is given the standing text again, once,
+- [x] C2 A turn in a session whose mark differs is given the standing text again, once,
       marked as salon's; a turn whose mark agrees is not; a first turn is as before.
-- [ ] D1 `CLAUDE.md` and `design.md` name the workflow and what it writes.
+- [x] D1 `CLAUDE.md` and `design.md` name the workflow and what it writes.
 - [ ] D2 (human) The concept ticket is dispatched again through the Desk on an installed
       build, and reaches its gate.
