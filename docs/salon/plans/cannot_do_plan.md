@@ -48,6 +48,7 @@ Task `20261127-1107-reviewed`, read 2026-11-27:
 ## Open
 
 - Juncture: fail the writing step itself, or the check step as asked?
+  - 2026-11-27, the human: "The suggestion on failure is solid." The writing step fails.
 - Where does a concept ticket live, and which workflow may write there? The Catalogue plan
   names the kinds and not the folder.
 - May the Desk abandon the blocked task itself, or does it only propose the replacement
@@ -56,4 +57,31 @@ Task `20261127-1107-reviewed`, read 2026-11-27:
 
 ## Steps
 
-Not written until the juncture is answered.
+Built with these taken as the author's defaults until the open points are answered: an
+attempt sent back that changes nothing fails like any other, and the Desk proposes a
+replacement but abandons nothing. A place for documentation tasks (the fifth proposal) is
+not in these steps.
+
+### A. The engine
+
+- [ ] A1. A provider step with a write scope whose turn ends well and leaves no change
+  finishes as failed, with a result that says it changed nothing. No check runs after it.
+- [ ] A2. The agent's tool server offers `cannot_do(reason)`. A step whose agent called it
+  finishes as failed and blocked, with the reason as its result, and anything it wrote is
+  not committed.
+- [ ] A3. A blocked step escalates at once with the agent's reason, whatever loop it is in.
+- [ ] A4. The step's instructions tell the agent the tool exists and when to use it.
+
+### B. The Desk
+
+- [ ] B1. The Desk's standing text gives each workflow's write scope, and says to propose
+  nothing that lies outside all of them and to say so instead.
+- [ ] B2. When a task the Desk dispatched escalates, a line saying so, with the step and its
+  reason, is put into the Desk's conversation, once.
+- [ ] B3. The standing text says what a blocked task means and what to do about it.
+
+### C. Record
+
+- [ ] C1. `design.md` says how a step fails without an error, and how an agent refuses.
+- [ ] C2. Build with no warnings; the quick suite passes.
+- [ ] C3. (human) A task that cannot be done, run for real, comes back to the Desk.
