@@ -20,7 +20,6 @@ graphics, and another for control systems."
   sprouting of tasks it is responsible) into a more recursive and flexible hierarchy where
   it's just kind of a persistent scope (a repo DESK, therefore, is just a Specialist for the
   whole repo directory path?)"
-
 - **The repository is a special scope.** The human, 2026-11-27: "Yes the repo is definitely
   a special type of scope for sure."
 - **A Desk may give work to the scopes under it, out of a shared budget.** Asked who may
