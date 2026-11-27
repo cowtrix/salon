@@ -286,9 +286,10 @@ public sealed record TaskView
                     break;
                 case BudgetRaised:
                     budgetStop = null;
+                    (givenUpBy, givenUpReason) = (null, null);
                     break;
                 case Salon.Core.GivenUp x:
-                    (givenUpBy, givenUpReason) = (x.By, x.Reason);
+                    (givenUpBy, givenUpReason) = (x.By.Trim(), x.Reason);
                     // Nobody is waited on at a step of a task that was ended.
                     foreach (var one in steps.Where(s => s.Status == StepStatus.Escalated))
                     {
@@ -297,7 +298,7 @@ public sealed record TaskView
 
                     break;
                 case Retried x:
-                    (escalatedStep, escalationReason) = (null, null);
+                    (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
                     Again(x.StepId, x.From);
                     break;
                 case GateSentBack x:

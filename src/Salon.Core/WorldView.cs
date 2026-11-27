@@ -76,6 +76,9 @@ public sealed record WorldNode
 
     public bool WaitsOnHuman { get; init; }
 
+    /// <summary>For a task: the human ended it where it had stopped or while it ran.</summary>
+    public bool GivenUp { get; init; }
+
     /// <summary>Under way with nothing driving it.</summary>
     public bool Stalled { get; init; }
 
@@ -198,7 +201,7 @@ public sealed class WorldView
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
-        var waits = task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished);
+        var waits = task.Outcome == TaskOutcome.AwaitingGate || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
         var unread = task.Problem is not null && task.EventCount == 0;
@@ -221,6 +224,7 @@ public sealed class WorldView
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
             Parent = task.Repository,
             WaitsOnHuman = waits,
+            GivenUp = task.GivenUp,
             Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
             Live = !unread && (waits || !task.Finished),
             Problem = task.Problem,

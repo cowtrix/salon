@@ -14,6 +14,7 @@ Code only, reached through a provider adapter.
 docs/salon/design.md     the design: decisions, proposals, open points. Read before designing anything.
 docs/salon/plans/        active plans, <feature>_plan.md
 docs/salon/plans/done/   finished plans
+docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.

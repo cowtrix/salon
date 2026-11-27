@@ -78,7 +78,7 @@
                         <code class="address">@address</code>
                     }
 
-                    <StatusBadge Kind="@css" Text="@WorldSession.StateName(node.State)" />
+                    <StatusBadge Kind="@css" Text="@WorldSession.StateName(node)" />
                     @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
                     {
                         <StatusBadge Kind="awaiting" Text="waiting on you" />

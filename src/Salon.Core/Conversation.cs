@@ -106,11 +106,8 @@ public sealed record ConversationState
 
     public int Compressions { get; init; }
 
-    /// <summary>The mark of the standing text the last turn that succeeded was run under. Null or empty when none is known.</summary>
+    /// <summary>The mark of the standing text the session now held was last given. Null or empty when none is known.</summary>
     public string? StandingMark { get; init; }
-
-    /// <summary>The mark the turn under way was run under.</summary>
-    public string OpenStanding { get; init; } = "";
 
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
@@ -140,7 +137,7 @@ public sealed record ConversationState
                 Turns = Math.Max(Turns, x.Turn),
                 OpenTurn = x.Turn,
                 OpenUpTo = x.UpTo,
-                OpenStanding = x.Standing,
+                StandingMark = x.Standing,
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
             },
@@ -148,7 +145,6 @@ public sealed record ConversationState
             {
                 OpenTurn = null,
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
-                StandingMark = x.Succeeded ? OpenStanding : StandingMark,
                 LastProblem = x.Succeeded ? null : x.Problem,
             },
             TurnUsage x => this with { TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens },
@@ -157,7 +153,7 @@ public sealed record ConversationState
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
-            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0 },
+            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null },
             _ => this,
         };
 

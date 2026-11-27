@@ -256,6 +256,10 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Equal(["said:human", "started:1:fresh", "finished:1:failed", "started:2", "lost", "finished:2:failed", "started:3:fresh", "said:agent", "finished:3:ok"], Kinds(log));
         Assert.Contains("cut off", log.OfType<TurnFinished>().First().Problem);
         Assert.Empty(State().Pending);
+        var again = provider.Turns.Last();
+        Assert.True(again.First);
+        Assert.DoesNotContain("has changed", again.Message);
+        Assert.Equal(1, again.Message.Split(Standing).Length - 1);
     }
 
     [Fact]
@@ -404,8 +408,8 @@ public sealed class ConversationHostRunTests : IDisposable
 
         Assert.Empty(State().Pending);
         Assert.Null(State().LastProblem);
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", provider.Turns[1].Message);
-        Assert.Contains("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
+        Assert.DoesNotContain("has changed", provider.Turns[1].Message);
         Assert.EndsWith("[The person]\n  hello\n\n[The person]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
     }

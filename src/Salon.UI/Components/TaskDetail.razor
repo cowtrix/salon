@@ -60,7 +60,7 @@
 else if (task.GivenUp)
 {
     <div class="banner failed">
-        <b>Given up by @task.GivenUpBy.</b> @task.GivenUpReason
+        <b>@(task.GivenUpBy is { Length: > 0 } who ? $"Given up by {who}." : "Given up.")</b> @task.GivenUpReason
         @if (task.EscalatedStep is not null)
         {
             <p class="muted note">It had stopped at step @task.EscalatedStep. @task.EscalationReason</p>

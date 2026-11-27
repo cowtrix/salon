@@ -120,19 +120,54 @@ public sealed class StandingChangeTests : IDisposable
     }
 
     [Fact]
-    public async Task A_turn_that_gave_the_new_standing_and_failed_leaves_it_to_be_given_again()
+    public async Task A_turn_that_gave_the_new_standing_and_failed_does_not_give_it_again()
     {
         var failing = Fake(new FakeReply { Say = "sorry", Succeeded = false });
         var provider = Fake();
 
         await Ask(new ConversationHost(provider), Settings(Old), "one");
-        await Ask(new ConversationHost(failing), Settings(New), "two");
+        Say(new ConversationHost(failing), Settings(New), "two");
+        await new ConversationHost(failing).RunTurnAsync(Settings(New));
         await Ask(new ConversationHost(provider), Settings(New), "three");
-        await Ask(new ConversationHost(provider), Settings(New), "four");
 
         Assert.Contains("has changed", failing.Turns[0].Message);
-        Assert.Contains("has changed", provider.Turns[1].Message);
-        Assert.Equal(1, Count(provider.Turns[1].Message, New));
-        Assert.DoesNotContain("has changed", provider.Turns[2].Message);
+        Assert.DoesNotContain("has changed", provider.Turns[1].Message);
+        Assert.Equal(0, Count(provider.Turns[1].Message, New));
     }
+
+    [Fact]
+    public async Task A_first_turn_that_failed_with_the_session_kept_does_not_give_the_standing_again()
+    {
+        var failing = Fake(new FakeReply { Say = "sorry", Succeeded = false });
+        var provider = Fake();
+
+        Say(new ConversationHost(failing), Settings(Old), "one");
+        await new ConversationHost(failing).RunTurnAsync(Settings(Old));
+        await Ask(new ConversationHost(provider), Settings(Old), "two");
+
+        var message = provider.Turns[0].Message;
+        Assert.False(provider.Turns[0].First);
+        Assert.DoesNotContain("has changed", message);
+        Assert.Equal(0, Count(message, Old));
+    }
+
+    [Fact]
+    public async Task A_turn_cut_off_is_followed_by_a_turn_that_does_not_repeat_the_same_standing()
+    {
+        var provider = Fake();
+        await Ask(new ConversationHost(provider), Settings(Old), "one");
+        var started = Log().OfType<TurnStarted>().Single();
+        var store = new EventStore(Path.Combine(Conversation, ConversationHost.LogFile));
+        var seq = Log().Count;
+        store.Append(new Said { From = ConversationState.Human, Text = "cut", Seq = ++seq, At = DateTimeOffset.UnixEpoch.AddSeconds(seq) });
+        store.Append(new TurnStarted { Turn = 2, SessionId = started.SessionId, UpTo = seq, Standing = started.Standing, Seq = ++seq, At = DateTimeOffset.UnixEpoch.AddSeconds(seq) });
+
+        var next = Fake();
+        Assert.True(await new ConversationHost(next).RunTurnAsync(Settings(Old)));
+
+        Assert.DoesNotContain("has changed", next.Turns.Last().Message);
+        Assert.Equal(0, Count(next.Turns.Last().Message, Old));
+    }
+
+    private static void Say(ConversationHost host, ConversationSettings settings, string text) => host.Say(settings, ConversationState.Human, text);
 }

@@ -289,7 +289,7 @@ public sealed class WorldSession
             return node.State == NodeState.Failed ? $"{name}, folder missing" : name;
         }
 
-        name = $"{name}, {StateName(node.State)}";
+        name = $"{name}, {StateName(node)}";
         if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
         {
             name += ", waiting on you";
@@ -330,6 +330,8 @@ public sealed class WorldSession
     }
 
     public static string KindName(NodeKind kind) => kind.ToString();
+
+    public static string StateName(WorldNode node) => node.GivenUp ? "given up" : StateName(node.State);
 
     public static string StateName(NodeState state) => state switch
     {

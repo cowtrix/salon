@@ -102,4 +102,81 @@ public class GivenUpUiTests : BunitContext
         Assert.DoesNotContain("escalated", given.ClassList);
         Assert.Contains("escalated", waiting.ClassList);
     }
+
+    private string NodeId(TaskView task) => $"{FakeFeed.Demo}/{task.TaskId}";
+
+    private static string BadgeOf(AngleSharp.Dom.IElement element) => element.QuerySelector(".badge")!.TextContent;
+
+    [Fact]
+    public void The_list_row_badge_reads_given_up_for_a_given_up_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    {
+        var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
+        _feed.With(given, rejected, waiting);
+
+        var page = Render<TasksPage>();
+
+        Assert.Equal("given up", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
+        Assert.Equal("failed", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
+        Assert.Equal("escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
+    }
+
+    [Fact]
+    public async Task The_column_badge_reads_given_up_for_a_given_up_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    {
+        var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
+        _feed.With(given, rejected, waiting);
+        var page = Render<TasksPage>();
+        var session = Services.GetRequiredService<WorldSession>();
+
+        foreach (var (task, text) in new[] { (given, "given up"), (rejected, "failed"), (waiting, "escalated") })
+        {
+            await page.InvokeAsync(() => session.Select(NodeId(task)));
+            page.WaitForAssertion(() => Assert.Equal(text, page.Find("aside.column .column-head .badge").TextContent));
+        }
+    }
+
+    [Fact]
+    public void The_spoken_name_of_a_given_up_task_says_given_up_and_that_of_a_rejected_one_failed()
+    {
+        var world = WorldView.Of([new(FakeFeed.Demo)], [GivenUp() with { Repository = FakeFeed.Demo }, Samples.Rejected() with { Repository = FakeFeed.Demo }]);
+        var tasks = world.Nodes.Where(n => n.Kind == NodeKind.Task).ToList();
+
+        Assert.EndsWith(", given up", WorldSession.SpokenName(tasks[0]));
+        Assert.EndsWith(", failed", WorldSession.SpokenName(tasks[1]));
+        Assert.Equal("given up", WorldSession.StateName(tasks[0]));
+        Assert.Equal(WorldSession.StateName(NodeState.Failed), WorldSession.StateName(tasks[1]));
+    }
+
+    [Fact]
+    public void A_given_up_task_not_yet_finished_is_not_waiting_on_the_human()
+    {
+        var task = Samples.Build("20261125-0620-reviewed",
+        [
+            .. Samples.ToTheGate("20261125-0620-reviewed")[..17],
+            new Escalated { StepId = "check", Reason = "r" },
+            new GivenUp { By = "Sean" },
+        ]);
+
+        Assert.True(task.GivenUp);
+        Assert.False(Format.Waiting(task));
+        Assert.True(Format.Waiting(Samples.Escalated()));
+        Assert.False(Format.Waiting(Samples.OverBudgetAndEnded()));
+    }
+
+    [Fact]
+    public void The_banner_of_a_task_given_up_with_no_name_reads_given_up_with_no_by()
+    {
+        var task = Samples.Build("20261125-0620-reviewed",
+        [
+            .. Samples.ToTheGate("20261125-0620-reviewed")[..17],
+            new Escalated { StepId = "check", Reason = "r" },
+            new GivenUp { By = "", Reason = "enough" },
+            new TaskFinished { Outcome = TaskOutcome.Escalated },
+        ]);
+
+        var banner = Open(task).Find(".banner.failed");
+
+        Assert.StartsWith("Given up. enough", banner.TextContent.Trim());
+        Assert.DoesNotContain(" by ", banner.QuerySelector("b")!.TextContent);
+    }
 }

@@ -89,7 +89,7 @@
             <h2>@Format.Title(node)</h2>
             @if (node.Kind != NodeKind.Repository)
             {
-                <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node.State)" />
+                <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
                 @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
                 {
                     <StatusBadge Kind="awaiting" Text="waiting on you" />
@@ -152,7 +152,7 @@
                         {
                             <li @key="one.Id">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
-                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one.State)" />
+                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                             </li>
                         }
                     </ul>

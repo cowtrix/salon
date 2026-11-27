@@ -137,4 +137,59 @@ public class GivenUpViewTests
         Assert.NotEqual(NodeState.Failed, waiting.Find("demo/r")!.State);
         Assert.Equal(NodeState.Escalated, waiting.Find("demo/r")!.State);
     }
+
+    [Fact]
+    public void A_retry_after_a_give_up_clears_who_and_why()
+    {
+        var view = Escalated(new GivenUp { By = "sean", Reason = "no" }, new Retried { StepId = "implement", From = "check" });
+
+        Assert.False(view.GivenUp);
+        Assert.Null(view.GivenUpBy);
+        Assert.Equal("", view.GivenUpReason);
+    }
+
+    [Fact]
+    public void A_budget_raise_after_a_give_up_clears_who_and_why()
+    {
+        var view = OverBudget(new GivenUp { By = "sean", Reason = "no" }, new BudgetRaised { Tokens = 50 });
+
+        Assert.False(view.GivenUp);
+        Assert.Null(view.GivenUpBy);
+        Assert.Equal("", view.GivenUpReason);
+    }
+
+    [Fact]
+    public void Who_gave_the_task_up_is_trimmed_and_a_blank_name_still_counts_as_given_up()
+    {
+        Assert.Equal("sean", Escalated(new GivenUp { By = "  sean \t" }).GivenUpBy);
+
+        var blank = Escalated(new GivenUp { By = "" });
+        Assert.True(blank.GivenUp);
+        Assert.Equal("", blank.GivenUpBy);
+    }
+
+    [Fact]
+    public void A_given_up_task_that_is_not_finished_yet_is_a_given_up_node_that_waits_on_nobody()
+    {
+        foreach (var log in new[] { EscalatedLog, OverBudgetLog })
+        {
+            var given = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. log, new GivenUp { By = "sean" }]) with { Repository = "demo" }]).Find("demo/r")!;
+            var waiting = WorldView.Of([new("demo")], [TaskViewTests.ViewOf(log) with { Repository = "demo" }]).Find("demo/r")!;
+
+            Assert.True(given.GivenUp);
+            Assert.False(given.WaitsOnHuman);
+            Assert.False(waiting.GivenUp);
+            Assert.True(waiting.WaitsOnHuman);
+        }
+    }
+
+    [Fact]
+    public void A_finished_given_up_task_is_a_given_up_node_and_one_rejected_or_waiting_is_not()
+    {
+        var node = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]).Find("demo/r")!;
+        var rejected = WorldView.Of([new("demo")], [TaskViewTests.View("rejected") with { Repository = "demo" }]).Find("demo/r")!;
+
+        Assert.True(node.GivenUp);
+        Assert.False(rejected.GivenUp);
+    }
 }

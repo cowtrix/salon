@@ -33,15 +33,14 @@ public class StandingMarkTests
     }
 
     [Fact]
-    public void No_mark_is_known_before_a_turn_has_succeeded()
+    public void No_mark_is_known_before_a_turn_has_started_and_a_started_turn_sets_it()
     {
         Assert.Null(Fold(Human("a")).StandingMark);
-        Assert.Null(Fold(Human("a"), Begin(1, 1, "m1")).StandingMark);
-        Assert.Equal("m1", Fold(Human("a"), Begin(1, 1, "m1")).OpenStanding);
+        Assert.Equal("m1", Fold(Human("a"), Begin(1, 1, "m1")).StandingMark);
     }
 
     [Fact]
-    public void The_mark_is_that_of_the_last_turn_that_succeeded()
+    public void The_mark_is_that_of_the_last_turn_started()
     {
         var state = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), Agent("x"), End(1), Human("b"), Begin(2, 4, "m2"), Agent("y"), End(2));
 
@@ -49,17 +48,43 @@ public class StandingMarkTests
     }
 
     [Fact]
-    public void A_turn_that_failed_leaves_the_mark_of_the_one_before_it()
+    public void A_turn_that_failed_still_leaves_its_mark_because_the_text_was_given()
     {
         var state = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), Begin(2, 3, "m2"), End(2, ok: false));
 
-        Assert.Equal("m1", state.StandingMark);
+        Assert.Equal("m2", state.StandingMark);
     }
 
     [Fact]
-    public void A_failed_first_turn_leaves_no_mark()
+    public void A_failed_first_turn_leaves_its_mark()
     {
-        Assert.Null(Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1, ok: false)).StandingMark);
+        Assert.Equal("m1", Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1, ok: false)).StandingMark);
+    }
+
+    [Fact]
+    public void A_turn_cut_off_leaves_its_mark()
+    {
+        Assert.Equal("m2", Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), Begin(2, 3, "m2")).StandingMark);
+    }
+
+    [Fact]
+    public void A_lost_session_forgets_the_mark_and_another_session_being_lost_does_not()
+    {
+        var held = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1));
+
+        Assert.Null(held.Apply(new SessionLost { SessionId = S1 }).StandingMark);
+        Assert.Equal("m1", held.Apply(new SessionLost { SessionId = "other" }).StandingMark);
+    }
+
+    [Fact]
+    public void After_a_lost_session_the_next_message_is_a_first_turn_with_no_notice_of_a_change()
+    {
+        var lost = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), new SessionLost { SessionId = S1 });
+
+        var message = lost.Message(first: true, Standing, again: lost.StandingMark != "m1");
+
+        Assert.DoesNotContain("has changed", message);
+        Assert.Equal(1, Count(message, "You are the desk."));
     }
 
     [Fact]

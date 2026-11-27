@@ -235,9 +235,10 @@ changes.**
   `docs/salon/plans/**`, `docs/salon/design.md` and `docs/salon/README.md`, and no code.
   Its check is the build alone. A concept ticket is `docs/salon/concepts/<address>.md`.
 - A task the human gave up is labelled so and drawn as failed, with the step it had
-  stopped at. Escalated, on the page, means waiting on the human and nothing else.
+  stopped at. A log from before giving up was recorded, ended where it escalated, is
+  still drawn as escalated.
 - Each turn records a mark of the standing text. A session whose last good turn ran under
-  another is given the text again, as salon's words.
+  another, or under none, is given the text again, as salon's words.
 
 Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
@@ -642,6 +643,8 @@ docs/salon/
   plans/
     <feature>_plan.md    active plans
     done/                finished plans
+  concepts/
+    <address>.md         a concept ticket
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
   roles/                 project role prompts (optional)

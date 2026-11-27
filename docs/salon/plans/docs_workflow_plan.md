@@ -36,8 +36,8 @@ failed, not as waiting on anyone. The task's page says who gave it up, and keeps
 reason it had stopped.
 
 **C. A Desk in session is told when its standing text changes.** Each turn's start
-records a mark of the standing text. A turn in a session whose last successful turn
-carried another mark, or none, is given the text again under a `[Salon]` line saying it
+records a mark of the standing text. A turn in a session that was last given the text
+under another mark, or none, is given the text again under a `[Salon]` line saying it
 replaces the earlier one.
 
 ## Decisions taken by the author, open to the human
@@ -46,7 +46,7 @@ replaces the earlier one.
   the project's instructions to agents; the second cannot be named without knowing the
   repository. A repository's own workflow can name more.
 - A given-up task has no state of its own on the plane: it is drawn as failed, like a
-  rejected one. Its label says which.
+  rejected one. Its label, there and in the lists, says "given up".
 - A Desk whose log has no mark (every Desk today) is given the text again once.
 
 ## Open
@@ -65,9 +65,10 @@ replaces the earlier one.
 - [ ] B2 The page labels a given-up task "Given up" and draws it and its step as failed,
       on the task's page, the plane and the lists; a task that waits after escalating is
       drawn as before.
-- [ ] B3 The Desk's own words for a given-up task are unchanged.
-- [ ] C1 A turn's start records the mark of the standing text; the state holds the mark of
-      the last turn that succeeded.
+- [ ] B3 How the Desk is told a given-up task stands, and its report of one, are unchanged.
+      In a task's status the step it stopped at now reads as failed.
+- [ ] C1 A turn's start records the mark of the standing text; the state holds the mark the
+      session now held was last given, and none once the session is lost.
 - [ ] C2 A turn in a session whose mark differs is given the standing text again, once,
       marked as salon's; a turn whose mark agrees is not; a first turn is as before.
 - [ ] D1 `CLAUDE.md` and `design.md` name the workflow and what it writes.
