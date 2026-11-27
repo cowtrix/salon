@@ -26,6 +26,34 @@ read the stylesheet and has not seen the page.
    `prefers-reduced-motion: reduce`.
 8. **A hint is `data-tip`**, never `title`. A test holds this.
 
+## Layers
+
+The person, 2026-11-28: "We should consider the UX like a 3D stack, where the skin is the
+base layer. The panels should then get lighter as they get closer (i.e. higher up in the
+screen hierarchy. Chat window > side panel, modal is above both of those etc)."
+
+In the stylesheet, not yet seen on the page by anyone:
+
+| Layer | What | Variable |
+|---|---|---|
+| 0 | the skin, and the ground of any page | `--layer-0` |
+| 1 | the frame: header, sidebar, the column | `--layer-1` |
+| 2 | what drops over the frame: the bar's panel with the chat, a menu, the plane's key | `--layer-2` |
+| 3 | a dialog | `--layer-3` |
+
+- Each layer is lighter than the one beneath, in light and in dark.
+- A layer sets `--panel` (its own surface), `--bg` (a well in it: an input, a block of
+  code; the colour of the layer beneath), `--soft` (hover) and `--line`. A rule inside a
+  layer names those and never a layer.
+- A hint is above everything and is the one inverted surface.
+- A new floating thing takes a layer; it does not take a colour.
+
+## Icons
+
+Proposed, the pack not yet chosen. One pack, kept in the repository. An icon stands for an
+act or a kind where people know it (close, send, back, add, expand, archive); it always has
+a hint and a spoken name, and never stands alone for an act that ends something.
+
 ## Proposed
 
 9. **Six sizes of type**, where there are 31 today (`0.65rem` to `1.45rem`, and nine in

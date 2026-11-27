@@ -14,6 +14,25 @@ place an agent is given them from and a reviewer holds work against. The other i
 repository: its own page needs its labels and layout worked on, and that work needs the
 first to stick.
 
+## Decided
+
+2026-11-28, the human, having read the first drafts of the guides:
+
+- **Words cost.** "We also must understand a core principle of UX design, in that words
+  cost mental load for a human to read. So these short rules you propose are definitely
+  needed, and a general redundancy and clarity pass is needed."
+- **Show, do not explain.** "Generally, the purpose of the UX is to show data, *not* to
+  explain it. Explaining the data and usage should be the role of tooltips."
+- **Nothing said twice.** "Consider selecting the Desk: in the right panel, the word "Desk"
+  appears 4 times, which seems redundant."
+- **Colour by layer.** "Let's try to implement a color-scheme system for the non-skin
+  display (i.e. panels, buttons, labels, etc) - I think VSCode does this really well. We
+  should consider the UX like a 3D stack, where the skin is the base layer. The panels
+  should then get lighter as they get closer (i.e. higher up in the screen hierarchy. Chat
+  window > side panel, modal is above both of those etc)."
+- **Icons.** "There are also many places where icons would be a better option, which lends
+  credence to importing an icon pack to use." Which pack is open point 9.
+
 ## What the code shows
 
 - **One place carries standing knowledge to an agent.** `contextFiles` in `salon.json`
@@ -115,6 +134,47 @@ F; B; E.
 8. **Is the code guide worth writing before it has been broken?** The comment rule is
    known. Beyond it the author would write nothing until a review finds something.
 
+9. **Which icon pack?** It is kept in the repository, not fetched by the page. Codicons
+   are the set VS Code uses (the icons are under CC BY 4.0, which asks for credit); Lucide
+   (ISC) and Tabler (MIT) are larger and ask for none. The author leans to Lucide: about
+   1,500 icons at one stroke weight, each a small SVG that can be copied in one at a time.
+
 ## Steps
 
-None yet. They are written when the open points are closed.
+Steps for this repository's page (G). The parts that change salon itself (B to F) have none
+yet.
+
+Colour and form:
+
+- [ ] **V1** The stylesheet has four layers, `--layer-0` to `--layer-3`, each lighter than
+  the one beneath in both light and dark. The skin and the page's ground are 0; the header,
+  the sidebar and the column are 1; the bar's dropped panel, the skin menu and the plane's
+  key are 2; a dialog is 3. A layer sets `--panel`, `--bg`, `--soft` and `--line` for what
+  is inside it, so no rule inside a layer names a layer.
+- [ ] **V2** A scheme is a named set of the colour variables. The page follows the system's
+  light or dark unless the person chooses a scheme, which this browser remembers; a second
+  dark and a second light scheme exist to prove a scheme is only its variables.
+- [ ] **V3** No colour is written outside a scheme: the four `#fff` and the shadows' `rgba`
+  become variables.
+- [ ] **V4** Type sizes, spaces and corners are variables, and every rule uses one
+  (`styles/visual.md`, rules 9 to 11).
+- [ ] **V5** An icon pack is in the repository with its licence, an `Icon` component draws
+  one by name, and the symbols typed as text today (« » × ↵ ← ↑ + ▾ ▸) are icons, each with
+  a hint and a spoken name.
+
+Words:
+
+- [ ] **L1** The person has settled the terms table of `styles/language.md`.
+- [ ] **L2** The Desk's panel says each thing once: the kind, the name, the crumb and the
+  disclosure do not all say "Desk".
+- [ ] **L3** Every view has had a pass against `styles/language.md`: the terms, one word
+  for one state, nothing said twice in a view. One step for each view when this is begun.
+- [ ] **L4** No view carries a sentence that explains; each such sentence in the inventory
+  is a hint, behind a disclosure, or gone.
+- [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
+  terms table rules out.
+
+Seeing:
+
+- [ ] **S1** The author of a change to the page can see it: a script renders named mock
+  scenes to images with a browser already on the machine, in light and dark.

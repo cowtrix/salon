@@ -10,6 +10,17 @@ gives it.
 
 ### What is shown
 
+The person, 2026-11-28: "words cost mental load for a human to read", and "the purpose of
+the UX is to show data, *not* to explain it. Explaining the data and usage should be the
+role of tooltips."
+
+0. **Every word is a cost.** A word is on the page only if the view is worse without it.
+   **A thing is named once in a view**: where a heading, a crumb or a mark already says
+   what something is, nothing below says it again.
+   - Wrong, with the Desk selected: the crumb "Desk", the kind "Desk", the title "Desk",
+     and "About the Desk".
+   - A label is dropped where the value says what it is: a state badge needs no "State".
+   - An icon with a hint replaces a word where the icon is one people know.
 1. **State and controls first; explanation when asked.** A view carries no sentence that
    says what a thing is or how salon works. That goes behind a hint (`data-tip`), a
    disclosure, or the documentation. (The person, 2026-11-26: a paragraph saying what a
@@ -17,8 +28,8 @@ gives it.
    - Right: a disclosure "About the Desk".
    - Wrong: "No summary yet. It is written when the task reaches its final gate, or ends
      before it." Right: "No summary yet."
-2. **A sentence stands unasked only when it says what is wrong, what is empty, or what
-   pressing a button will end.**
+2. **A sentence stands unasked only when it says what is wrong or what pressing a button
+   will end.** What a thing is, how it is used and why it is empty are hints.
 
 ### Labels
 
