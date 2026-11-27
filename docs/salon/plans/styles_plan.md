@@ -153,9 +153,10 @@ Colour and form:
 
 - [ ] **V1** The stylesheet has four layers, `--layer-0` to `--layer-3`, each lighter than
   the one beneath in both light and dark. The skin and the page's ground are 0; the header,
-  the sidebar and the column are 1; the bar's dropped panel, the skin menu and the plane's
+  the sidebar, the column and a card on the ground are 1; the bar's dropped panel, the skin menu and the plane's
   key are 2; a dialog is 3. A layer sets `--panel`, `--bg`, `--soft` and `--line` for what
   is inside it, so no rule inside a layer names a layer.
+  Built (`883a2e1`), seen in light and dark in the list skin, not yet checked by another.
 - [ ] **V2** A scheme is a named set of the colour variables. The page follows the system's
   light or dark unless the person chooses a scheme, which this browser remembers; a second
   dark and a second light scheme exist to prove a scheme is only its variables.
@@ -174,6 +175,9 @@ Words:
   written, and L3 is done against them.
 - [ ] **L2** The Desk's panel says each thing once: the kind, the name, the crumb and the
   disclosure do not all say "Desk".
+  As built: the crumbs hold only what is above the selection, for every kind; the kind's
+  line is left out where it would repeat the name; "About the Desk" is a hint on an icon
+  beside the name; the Repository row is gone, the crumb being it.
 - [ ] **L3** Every view has had a pass against `styles/language.md`: the terms, one word
   for one state, nothing said twice in a view. One step for each view when this is begun.
 - [ ] **L4** No view carries a sentence that explains; each such sentence in the inventory
@@ -185,3 +189,7 @@ Seeing:
 
 - [ ] **S1** The author of a change to the page can see it: a script renders named mock
   scenes to images with a browser already on the machine, in light and dark.
+  A first script works from the author's scratch folder: it starts `serve --mock` with a
+  data folder of its own, has headless Edge take each address in both schemes, and stops
+  the server. The list skin and the column render; the plane comes out empty. It is not
+  yet in the repository.
