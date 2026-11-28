@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -318,11 +319,11 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal(tip, described.TextContent);
         Assert.True(described.HasAttribute("hidden"));
         Assert.Empty(Column(cut).QuerySelectorAll("details.about, .column-head span.about"));
-        Assert.Equal(Session.SpokenNameOf(World.World.Find("demo/@desk")!), Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
+        Assert.Equal("Desk of demo", Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
 
         var task = Find(n => n.Kind == NodeKind.Task);
         await Select(cut, task.Id);
-        Assert.Equal(Session.SpokenNameOf(task), Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
+        Assert.Equal(WorldSession.SpokenTitle(task, Session.World), Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -331,10 +332,16 @@ public class WorldColumnTests : PlaneContext
         var cut = List("three-repositories");
         await Select(cut, "demo/@desk");
 
-        Assert.Equal(1, Occurrences(Column(cut).TextContent, "Desk"));
+        var seen = (AngleSharp.Dom.IElement)Column(cut).Clone(true);
+        foreach (var hidden in seen.QuerySelectorAll("[hidden]"))
+        {
+            hidden.Remove();
+        }
+
+        Assert.Equal(1, Occurrences(seen.TextContent, "desk"));
     }
 
-    private static int Occurrences(string text, string word) => text.Split(word, StringSplitOptions.None).Length - 1;
+    private static int Occurrences(string text, string word) => Regex.Matches(text, Regex.Escape(word), RegexOptions.IgnoreCase).Count;
 
     [Fact]
     public async Task Only_a_desk_has_the_hint()

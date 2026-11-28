@@ -281,9 +281,7 @@ public sealed class WorldSession
     /// </summary>
     public static string SpokenName(WorldNode node, WorldView? world)
     {
-        var name = node.Kind == NodeKind.Desk
-            ? $"{KindName(node.Kind)} of {DeskRepositoryName(node, world)}".TrimEnd()
-            : $"{KindName(node.Kind)} {node.Label}".TrimEnd();
+        var name = SpokenTitle(node, world);
         if (node.Kind == NodeKind.Repository)
         {
             return node.State == NodeState.Failed ? $"{name}, folder missing" : name;
@@ -302,6 +300,11 @@ public sealed class WorldSession
 
         return node.Problem is null ? name : $"{name}, has a problem";
     }
+
+    /// <summary>A node's kind and label alone, for a heading whose state is said beside it.</summary>
+    public static string SpokenTitle(WorldNode node, WorldView? world) => node.Kind == NodeKind.Desk
+        ? $"{KindName(node.Kind)} of {DeskRepositoryName(node, world)}".TrimEnd()
+        : $"{KindName(node.Kind)} {node.Label}".TrimEnd();
 
     private static string DeskRepositoryName(WorldNode desk, WorldView? world)
     {

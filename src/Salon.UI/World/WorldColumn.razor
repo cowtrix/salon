@@ -78,7 +78,7 @@
                 <p class="kind">@WorldSession.KindName(node.Kind)</p>
             }
 
-            <h2 aria-label="@Session.SpokenNameOf(node)">@Format.Title(node)</h2>
+            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
             @if (node.Kind == NodeKind.Desk)
             {
                 <button type="button" class="about" aria-label="About the Desk" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
