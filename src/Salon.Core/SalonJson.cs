@@ -94,6 +94,16 @@ public static class SalonJson
                 throw new JsonException($"Step '{id}' is the library's '{name}' and may not give a kind or a role of its own.");
             }
 
+            if (assembled && step.ContainsKey("writeScope"))
+            {
+                throw new JsonException($"Step '{id}' may not give a write scope as patterns. Name the repository's territories it writes in, as its territories.");
+            }
+
+            if (assembled && step.ContainsKey("checks"))
+            {
+                throw new JsonException($"Step '{id}' may not choose its checks. A check step runs every check the repository has.");
+            }
+
             if (StepLibrary.Find(name) is not { } library)
             {
                 if (step.ContainsKey("kind"))

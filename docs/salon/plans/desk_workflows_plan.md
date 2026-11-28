@@ -61,8 +61,7 @@ from scratch, depending only on the suitability to the task at hand."
   protected path; a loop has a limit of at least 1; the last step is a gate and the user's.
 - **What no rule holds today**, because only people have written workflows:
   - A role is free text. Whoever writes the workflow writes what the reviewer is told.
-  - A Check step is required between author and verifier, not that it names any check, nor
-    which.
+  - A Check step must name a check, but not which: one that only builds would do.
   - A loop's limit has no upper bound, nor has the number of steps.
   - An author may write the tests that judge it (`tests/**` is in every code template),
     against design.md section 1 rule 3.
@@ -147,10 +146,14 @@ can do; T4 on is where it gains the ability.
   - Nothing in `src/` calls `ParseAssembled` yet.
   - A key written twice in a workflow document may now be refused where the last used to
     win. Not run to see.
-- [ ] **T3. The validator holds what only habit held.** A Check names every check in
-  `salon.json` where its author writes outside `docs/`; the bounds above (two levels that
-  resolve to one model are already refused, by `Preflight`); an author's write scope is a union of
-  named territories. The built-in templates pass unchanged.
+- [ ] **T3. Assembling holds what only habit held** (`Assembly.Build`, in `Salon.Core`).
+  Given a document that only names library steps, and the repository's `salon.json`: an
+  author's write scope is the paths of the territories it names and nothing else; a check
+  step runs every check the repository has and names none itself; a workflow has at most 12
+  steps and a loop at most 5 turns; and the result passes the validator and the preflight,
+  or is not given. A write scope as patterns, a choice of checks, a kind or a role is
+  refused. The answer is the workflow or the list of what is wrong with it. The built-in
+  templates and workflow files written by people are read as before.
 - [ ] **T4. `propose_task` takes a workflow.** Either a template's name or steps and loops
   given inline, with territories by name. An inline one is validated at the call and the
   violations returned; one that passes is kept with the proposal.

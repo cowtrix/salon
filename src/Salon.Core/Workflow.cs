@@ -50,6 +50,10 @@ public sealed record Step
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GoesTo { get; init; }
 
+    /// <summary>The named territories of <see cref="SalonConfig.Scopes"/> an assembled step's write scope was made from. Null where the scope was written as patterns.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Territories { get; init; }
+
     /// <summary>Whether this is a gate that goes to the Desk.</summary>
     [JsonIgnore]
     public bool GoesToDesk => Kind == StepKind.HumanGate && GoesTo == GateTo.Desk;

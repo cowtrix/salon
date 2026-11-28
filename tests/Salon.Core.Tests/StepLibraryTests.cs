@@ -9,8 +9,8 @@ public class StepLibraryTests
         {
           "id": "w",
           "steps": [
-            { "id": "do", "step": "implement", "model": "strong", "writeScope": ["src/**"] },
-            { "id": "check", "step": "check", "checks": ["build"] },
+            { "id": "do", "step": "implement", "model": "strong", "territories": ["code"] },
+            { "id": "check", "step": "check" },
             { "id": "look", "step": "review", "model": "verifier", "verifies": ["do"] },
             { "id": "approve", "step": "approve" }
           ]
@@ -37,7 +37,6 @@ public class StepLibraryTests
         Assert.Equal([StepKind.Author, StepKind.Check, StepKind.Verify, StepKind.HumanGate], workflow.Steps.Select(s => s.Kind));
         Assert.Equal(StepLibrary.Find("implement")!.Role, workflow.Steps[0].Role);
         Assert.Equal(StepLibrary.Find("review")!.Role, workflow.Steps[2].Role);
-        Assert.Empty(Validator.Validate(workflow));
         Assert.Equal(SalonJson.Serialize(workflow), SalonJson.Serialize(SalonJson.ParseWorkflow(Assembled)));
     }
 
@@ -50,6 +49,9 @@ public class StepLibraryTests
     [InlineData(""" "step": "Implement" """, "'Implement', which is not a step of the library")]
     [InlineData(""" "step": 3 """, "must name a step of the library")]
     [InlineData(""" "step": null """, "must name a step of the library")]
+    [InlineData(""" "step": "implement", "writeScope": ["src/**"] """, "may not give a write scope as patterns")]
+    [InlineData(""" "step": "implement", "writeScope": [] """, "may not give a write scope as patterns")]
+    [InlineData(""" "step": "check", "checks": ["build"] """, "may not choose its checks")]
     public void An_assembled_workflow_may_only_name_steps_and_never_define_one(string step, string reason)
     {
         var json = $$"""{ "id": "w", "steps": [ { "id": "do", {{step}}, "model": "strong" }, { "id": "approve", "step": "approve" } ] }""";
