@@ -3,9 +3,11 @@
 Status: opened 2026-11-29. Section A is built; the plan's own measurement was that the first
 tier is 4,219 tests in 12 seconds. Opus read it against the code and found four defects, which
 were mended. A reader who did not write it has since read the code and the tests, without
-running anything, and ticked A1, A2, A3, A5, E1 and E2. A4 is not ticked: it is a measurement,
+running anything, and ticked A1, A2, A3, E1 and E2. A4 is not ticked: it is a measurement,
 and the figures in it (12 seconds, 4,219 tests, 8 minutes 25 seconds for the process tier) are
-the plan's own, from the session, not re-measured by a reader. B to D are not begun.
+the plan's own, from the session, not re-measured by a reader. A5 is not ticked: `CLAUDE.md`
+is right, but `Speed!=slow` remains in the active plans `installed_build_plan.md` and
+`canvas_plan.md`. B to D are not begun.
 
 ## Why
 
@@ -209,15 +211,19 @@ Each step ends with the build clean and every tier green. Times are measured and
   the session, not re-measured by a reader. To confirm, run
   `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"` and time it, and run the process
   tier by hand (`dotnet test --filter "Tier!=slow&Tier!=live"` includes it).
-- [x] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
-  Verified by reading `CLAUDE.md` lines 26 to 30: it gives
+- [ ] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
+  Not ticked: partly done. `CLAUDE.md` is right, but `Speed!=slow` remains in two active plans.
+  `docs/salon/plans/installed_build_plan.md:163` is standing guidance, not a record: it says the
+  publishing tests "carry the trait `Speed=slow`, so `dotnet test --filter "Speed!=slow"` leaves
+  them out", which is now false because the trait is gone. `docs/salon/plans/canvas_plan.md:428-429`
+  (`Speed!=slow` and `Speed=slow`) is in a plan with open steps. Both want correcting, in a
+  step of their own. What the reader did verify: `CLAUDE.md` lines 26 to 30 give
   `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`,
   `dotnet test --filter "Tier!=slow&Tier!=live"` and `dotnet test`, the same as the Tiers
   section above, and explains the `Tier` trait at line 37. No `Speed!=slow` is in `CLAUDE.md`,
-  and none is in a project file, props, rsp, json or script outside `bin` and `obj`. Outside
-  those it remains in `docs/salon/plans/canvas_plan.md:428` and `installed_build_plan.md:163`,
-  which are in `plans/`, not `plans/done/` (left as they were, being records of what was run
-  then), in this plan's own history, and in task summaries. Two wording differences, not
+  and none is in a project file, props, rsp, json or script outside `bin` and `obj`. Elsewhere
+  it remains only in the two active plans named above, in this plan's own history, and in
+  task summaries (left as they were). Two wording differences, not
   defects: `CLAUDE.md` says the first tier takes "about 15 seconds" where this plan measured 12,
   and calls the third command "all of it" where this plan says "all that is not gated by its own switch".
 
@@ -257,7 +263,7 @@ Each step ends with the build clean and every tier green. Times are measured and
 
 - [x] E1. `salon.json`'s `test` check is the first tier, and the tool's `selected` form as
   now. Written 2026-11-29 in the session, with the human's leave for it. Run through `cmd` as
-  the driver runs a check: exit 0 in 12 seconds. Not read by another model.
+  the driver runs a check: exit 0 in 12 seconds.
   Verified by reading `docs/salon/salon.json`: `checks.test` is
   `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`. `tools.test.selected` is
   `dotnet test --filter {selection}`, with no tier in it, so a selected test of any tier can
