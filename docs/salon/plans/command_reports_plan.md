@@ -29,19 +29,33 @@ The rest of the shape below is the author's proposal.
 
 ## What the code shows
 
-- A check is recorded as `CheckResult { Name, ExitCode, Output }`, and an agent's call to
+Read 2026-11-28. Items marked "Before A1" were true when this plan was written and are not
+now; the rest still hold.
+
+- Before A1: a check is recorded as `CheckResult { Name, ExitCode, Output }`, and an agent's call to
   `build` or `test` as `ToolCallFinished { ExitCode, Output, End, DurationMs }`. Both hold
-  the command's whole text and nothing read from it.
-- `StepDetail.razor` shows a check's output in a `<pre>` and a call's behind "Output".
-- A check step ends with the result "check failed: test", the name alone.
-- The author sent back is given the tail of each failed check's output, clipped to
-  `PromptBuilder.CheckOutputLimit` (4,000 characters).
-- An agent's own call returns the whole output to it (`StepTools`), up to seven minutes of
-  log for the suite.
-- `salon.json` gives a check as a command line (`"test": "dotnet test"`) and the agents'
-  `test` tool as a way of selecting within it. Nothing says what kind of output a command
-  writes.
-- The task's summary lists each check with its exit code.
+  the command's whole text and nothing read from it. Still so for the events: the report is
+  derived and never recorded (`CommandReport` in `src/Salon.Core/CommandReport.cs`).
+- Before C1: `StepDetail.razor` showed a check's output in a `<pre>` and a call's behind
+  "Output". Now a check or call with a report shows `ReportView` and the log behind "Log";
+  one with no report is drawn as before.
+- Before B3: a check step ended with the result "check failed: test", the name alone. Now,
+  where the check has a reader that knows the output, the result reads
+  "check failed: test: <one line of the report>" (`Driver.cs`, near line 743); with no
+  report it is the name alone.
+- Before B2: the author sent back was given only the tail of each failed check's output,
+  clipped to `PromptBuilder.CheckOutputLimit` (4,000 characters). Now it is given the
+  report in full (`ReportText.Full`) where there is one; the tail is still given where
+  there is none.
+- An agent's own call still returns the whole output to it (`StepTools`), up to seven
+  minutes of log for the suite. This waits for B4.
+- Before A2: `salon.json` gave a check only as a command line. Now a check is a string or
+  `{ run, reads }`; a string names no reader. The agents' `test` tool is still a way of
+  selecting within the check. Salon's own `docs/salon/salon.json` still gives both checks as
+  strings, so no reader is named for this repository (D1).
+- Before B3: the task's summary listed each check with its exit code. Now it adds the
+  report's line where the summary is written with the configuration and a reader knows the
+  output (`SummaryWriter.cs`).
 
 ## Proposed shape
 
@@ -111,7 +125,10 @@ A check given as a plain string still means what it does today.
 
 ## Status
 
-Drafted. Nothing built.
+Partly built, checked against the code 2026-11-28. A2, B1, B2, B3, C1 and C2 are built and
+ticked. A1 is built but one of its words is not true (below), so it is not ticked. B4 is not
+built: another task is building it now, and an agent's call still returns the whole log.
+D1 (`CLAUDE.md`, `design.md`, `salon.json`) and E1 (the human) are not done.
 
 ## Steps
 
@@ -119,19 +136,55 @@ Drafted. Nothing built.
       counts, failed tests with message and first repository frame, and a run broken off;
       `dotnet-build` reads errors and warnings once each. Text neither knows gives no
       report. Tested on the recorded outputs of SAL-TK-4 and SAL-TK-5.
-- [ ] **A2** `salon.json` takes a check as a string or as `{ run, reads }`, refuses a
+      *Differs:* the code is as the step says (`CommandReport.cs`, `DotnetTestReader.cs`,
+      `DotnetBuildReader.cs`, `ICommandReader` and `CommandReaders`;
+      `tests/Salon.Core.Tests/CommandReaderTests.cs` covers counts, failed tests with the
+      first repository frame, a crashed host as broken off, build errors and warnings once
+      each, and unknown text giving none). The tests do not run on the recorded outputs of
+      SAL-TK-4 and SAL-TK-5: the file's header says those logs could not be read, and the
+      outputs in it are written out as realistic captures. The step is ticked when the
+      readers are run on those two recorded logs, or when the step is reworded to say what
+      was done.
+- [x] **A2** `salon.json` takes a check as a string or as `{ run, reads }`, refuses a
       reader it does not know, and writes back the form it was given.
-- [ ] **B1** `TaskView` carries the report of each check and each `build` or `test` call,
+      `SalonConfig.CheckReaders` and `ReaderOf`; parsing and writing in `SalonJson.cs`;
+      `tests/Salon.Core.Tests/CheckFormTests.cs` (string or object, form written back,
+      unknown reader refused with its name, malformed object refused).
+- [x] **B1** `TaskView` carries the report of each check and each `build` or `test` call,
       read from the recorded output with the reader the configuration names.
-- [ ] **B2** The author sent back after a failed check is given the report; the log's tail
+      `TaskView.CheckReports` (`CheckView`) and `ToolCallView.Report` in `TaskView.cs`,
+      when `TaskView.Build` is given the configuration; a call carries a report when it
+      completed, or when the reader says the run broke off.
+      `tests/Salon.Core.Tests/TaskViewReportTests.cs`.
+- [x] **B2** The author sent back after a failed check is given the report; the log's tail
       only where there is none.
-- [ ] **B3** A check step's result, the task's summary and the Desk's line name what
+      `PromptBuilder.cs` (near line 159), `ReportText.Full`;
+      `The_retry_is_given_the_report_in_place_of_the_tail` in
+      `tests/Salon.Engine.Tests/CommandReportWordingTests.cs`, and
+      `tests/Salon.Core.Tests/PromptTests.cs`. A broken-off report with no reason is not
+      used, and the tail is given instead.
+- [x] **B3** A check step's result, the task's summary and the Desk's line name what
       failed.
+      `ReportText.Line` and `ReportText.Of` (`ReportText.cs`) are used in `Driver.cs` (the
+      step's result), `SummaryWriter.cs` (the summary) and `Desk.Report` and the Desk's
+      task list in `Desk.cs`; `DeskRoom.ReportTasks` sends `Desk.Report`. Tests in
+      `CommandReportWordingTests.cs` and `tests/Salon.Core.Tests/DeskTests.cs`. Note: the
+      summary names what failed only where `SummaryWriter` is given the configuration.
 - [ ] **B4** An agent's own call returns the report in place of the log, and the agent can
       ask for one failed test's whole message, trace and output, or for the log's tail.
-- [ ] **C1** The page shows a check and a call as a line with its failures, each opening to
+      Not built: `StepTools.cs` and `ToolCommands.cs` hold no use of a report, and there is
+      no `report` tool. Another task is building it now.
+- [x] **C1** The page shows a check and a call as a line with its failures, each opening to
       its message, the log behind a disclosure.
-- [ ] **C2** A mock scene has a failed test, a build error and a run broken off.
+      `Salon.UI/Components/ReportView.razor`, `StepDetail.razor` (the check at line 116, the
+      call at line 192), `Salon.UI/ReportWords.cs`;
+      `tests/Salon.UI.Tests/CommandReportUiTests.cs` (failure with its message in a
+      `details`, the log behind "Log", a broken-off run read as broken off, a long list
+      cut with "and N more", no report drawn as before).
+- [x] **C2** A mock scene has a failed test, a build error and a run broken off.
+      The scene `failing-checks` (`Scenes.cs`, `FailingChecks`) with `MockOutput.TestFailed`,
+      `BuildFailed` and `TestBrokenOff`; `Each_new_mock_scene_check_parses_to_the_report_it_says`
+      in `CommandReportUiTests.cs`. `CLAUDE.md`'s list of scenes does not name it yet (D1).
 - [ ] **D1** `CLAUDE.md` and `design.md` describe it; salon's own `salon.json` names its
       readers.
 - [ ] **E1** (the human) A task on salon with a failing check shows its failures on the

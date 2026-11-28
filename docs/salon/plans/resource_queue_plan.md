@@ -61,13 +61,12 @@ Each item was read from the code. Where the task's description was not borne out
   (`allowed.json.lock`, **five** seconds). The description named three; there are eight. The
   queue's file is of the second kind. The retries are not all alike, so step A2 names its own
   wait and does not borrow "the" retry of the others.
-- **A process can be told apart from a recycled id.** `TaskLock.Driver` (public) reads the
-  written process id and start time from `task.owner`, and treats the owner as gone when the
-  process has exited or its start time differs by a second or more (`TaskLock.cs:72-97`). What is
-  private is `StartOf` (`TaskLock.cs:100`) and `ReadOwner`. A claim can use the same check of process
-  id plus start time; that check (the `Process.GetProcessById`, `HasExited` and start-time
-  comparison in `Driver`, with `StartOf`) is what would be moved to somewhere both can use, leaving
-  `TaskLock` reading its own file.
+- **A process can be told apart from a recycled id.** Before A3: `TaskLock.Driver` (public)
+  read the written process id and start time from `task.owner`, and treated the owner as gone
+  when the process had exited or its start time differed by a second or more, with a private
+  `StartOf`. Now (A3, built) that check is `ProcessIdentity.IsAlive` and `ProcessIdentity.StartOf`
+  in `src/Salon.Engine/ProcessIdentity.cs`, and `TaskLock.Driver` reads `task.owner` and
+  calls it (`TaskLock.cs`, about line 79); the queue calls it too.
 - **The machine's data folder is `SalonHome.Root`** (`src/Salon.Cli/SalonHome.cs:19`):
   `SALON_HOME`, else `salon` under the local application data folder. `archived.json`,
   `allowed.json` and the repository list are in it. `Salon.Engine` is not given it directly. The
@@ -205,12 +204,20 @@ not part of this plan's drafting, and is step E1.
 
 Each has the author's leaning, then the alternatives.
 
-- **(a) Which resources count first.** The author leans to memory and processors only. The
+- **(a) Which resources count first.** *Settled in the built code (A1, A6), 2026-11-28:* memory
+  and processors only. `ResourceNames` has `memoryMb` and `cpus`; a claim and a budget are
+  maps by name (`ResourceBudget`), so a name could be added, but a claim for a name the
+  budget does not hold is refused (`ResourceBudget.Refusal`), and the budget file refuses a
+  name that is not a resource (`MachineBudget`). Exclusive resources are not built (S2).
+  The author's original leaning, and the alternative: The author leans to memory and processors only. The
   alternative is also named exclusive resources: a port, a single test host, the git index. A
   named resource needs an owner for each name and a way to say that a command holds it, and the
   code shows no collision of this kind yet. A claim is written as a map, so a name could be added
   without changing the file.
-- **(b) Who owns the budget.** The author leans to a lock file any driver can use, because it is
+- **(b) Who owns the budget.** *Settled in the built code (A2), 2026-11-28:* a file in the
+  data folder (`resource-queue.json`, under `resource-queue.lock`) that any process can use, in
+  `ResourceQueue.cs`; there is no grant service. Stays open to the user, since the user has not
+  confirmed it. The author leans to a lock file any driver can use, because it is
   the same device as the existing files, needs no server, and survives a host restart (a driver
   that runs while the host is stopped can still queue). The alternative is a grant service in the
   host: better ordering and a live view, but drivers would need the host to be up, or a fallback,
@@ -218,7 +225,13 @@ Each has the author's leaning, then the alternatives.
 - **(c) Whether turns count.** The author leans to leave model turns out: they cost the machine
   little and their cost is the spending limit's concern. The alternative is a small claim for each
   provider process. Adding it later is a new claim by a new caller.
-- **(d) Strict first in, first out, or bounded jumping.** The author leans to strict. A small
+- **(d) Strict first in, first out, or bounded jumping.** *Settled in the built code (A1), 2026-11-28,
+  as strict:* `ResourceBudget.Admitted` stops at the first waiter that does not fit, and
+  `Strict_order_keeps_a_small_claim_behind_a_large_one` shows it. One difference from "strict":
+  a waiter that could never fit (larger than the whole budget) is passed over so that it does
+  not hold the line for ever; `ResourceQueue.ClaimAsync` refuses such a claim before it
+  joins, so this applies to a file written by hand. Bounded jumping is not built (S3).
+  The author leans to strict. A small
   claim jumping past a large one can starve it. The alternative is a small claim may pass a large
   waiter that has been waiting less than a set time. Strict can leave memory idle while a large claim waits for
   the machine to drain; that is the price.
@@ -242,17 +255,31 @@ Each has the author's leaning, then the alternatives.
   path that tools use (`ToolProcess`), which also gives it a timeout. That changes what a hung
   check does today (it hangs forever), and is a decision of its own. The alternative is to wait
   synchronously in `RunChecks` and to leave checks as they are.
-- **(h) What a claim is of the commands that start others.** `dotnet test` starts a host per project,
+- **(h) What a claim is of the commands that start others.** *Partly in the built code (A4a),
+  2026-11-28:* a claim can record one command process (`ResourceClaim.Attach`), and is kept
+  while that process lives. Nothing yet runs a command under a claim, so the claim being of the
+  whole shell and its tree rests on C1. `dotnet test` starts a host per project,
   and `cmd.exe` is the process salon sees. The claim is of the whole command, held until the
   shell exits, which `Kill(entireProcessTree: true)` in `ToolProcess` already treats as the unit.
   The author leans to this. The alternative, per child, is not something salon can see.
-- **(i) The unit of the numbers.** Memory in whole megabytes and processors as
+- **(i) The unit of the numbers.** *Settled in the built code (A1, A6), 2026-11-28:* whole
+  numbers. Amounts are `int` in `ResourceBudget`, and the budget file refuses an amount that is
+  not a whole number above zero (`MachineBudget`). A claim's amounts in `salon.json` are B1's.
+  Memory in whole megabytes and processors as
   whole counts. A fractional processor claim would let more small commands run; the author
   leans to whole numbers for being easy to read in `salon.json`.
-- **(j) A claim on a machine with no way to read its size.** `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`
+- **(j) A claim on a machine with no way to read its size.** *Settled in the built code (A6),
+  2026-11-28, as the author leaned:* `MachineBudget.Read` takes
+  `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` and `Environment.ProcessorCount` as they come,
+  three quarters of each and at least 1, and `budget.json` in the data folder overrides either.
+  `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`
   and `Environment.ProcessorCount` give figures, but a container may report the host's. The author
   leans to take them as they come, and to let the budget file override them.
-- **(k) Commands orphaned by a killed driver off Windows.** The author leans to key a held claim
+- **(k) Commands orphaned by a killed driver off Windows.** *Settled in the built code (A2, A4a),
+  2026-11-28, as the author leaned:* a held claim is kept while its owner or its recorded
+  command lives (`ResourceQueue.Wanted`), and is dropped when both are gone; a waiter is
+  dropped when its owner is. `A_held_claim_outlives_a_killed_owner_while_its_command_runs_and_is_dropped_when_the_command_ends`
+  shows it. Nothing yet records a real command on a claim (C1). The author leans to key a held claim
   to the command's process as well as the driver's (Crash safety), so the claim outlives a killed
   driver for as long as the command runs. The alternatives: give the command its own process
   group or session so that it can be ended with the driver (a change to how `ToolProcess` and
@@ -262,51 +289,96 @@ Each has the author's leaning, then the alternatives.
 
 ## Status
 
-Drafted. Nothing built.
+Section A is built and merged, checked against the code 2026-11-28 (A1 to A6, with the
+differences noted under the steps). Nothing from B onward is built: no check or tool takes
+`claims`, and nothing in `Driver.cs` or `StepTools.cs` uses `ResourceQueue`, so no command
+waits yet. `ResourceBudget`, `ResourceQueue` and `MachineBudget` are used only by their tests.
 
 ## Order of work
 
-Steps A to C change `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/StepTools.cs` and
-`src/Salon.Core/SalonConfig.cs`, which SAL-TK-9 and SAL-TK-10 are changing now. Building
-should begin after both are merged. Step A touches none of those three files, but it does
-edit `src/Salon.Engine/TaskLock.cs` (A3 moves the process-id and start-time check out of it
-into a shared type) and may pass the data folder in through existing code, so it is not only
-new files.
+Done: SAL-TK-9, SAL-TK-10, SAL-TK-13 and SAL-TK-14 are merged, and section A is built on
+them. A edited `src/Salon.Engine/TaskLock.cs` (A3) and added `ResourceBudget.cs`,
+`ResourceQueue.cs`, `MachineBudget.cs` and `ProcessIdentity.cs`.
+
+Waiting: steps B and C change `ToolCommands`, `SalonConfig`, `SalonJson`, `StepTools` and
+`Driver.cs`, and the command reports task is changing code in those now (B4 of
+`command_reports_plan.md`: an agent's call returns the report). B (`SalonConfig`,
+`SalonJson`, `ToolCommands`) and C (`StepTools`, `Driver.cs`) should begin after that task is
+merged. D waits for C, because the log events and the view are of what C does, and E waits
+for what it records. The reading of the budget (A6) and the queue are ready to be used.
 
 ## Steps
 
 ### A. The budget and its claims
 
-- [ ] **A1** A `ResourceBudget` in `Salon.Core`, with no I/O: a size (memory in MB, processors),
+- [x] **A1** A `ResourceBudget` in `Salon.Core`, with no I/O: a size (memory in MB, processors),
       a claim as a map of name to amount, and a pure function from the budget, the claims held and the
       waiters in order to who may start now (first in line, and fits). Unit tests: it fits, it does
       not, strict order keeps a small claim behind a large one, a claim larger than the whole budget
       is refused with a message naming both numbers.
-- [ ] **A2** `ResourceQueue` in `Salon.Engine`, kept in a file in the data folder beside
+      `src/Salon.Core/ResourceBudget.cs` (`Fits`, `Admitted`, `Refusal`; `ResourceNames`);
+      `tests/Salon.Core.Tests/ResourceBudgetTests.cs`, including
+      `A_claim_larger_than_the_whole_budget_is_refused_with_both_numbers` and
+      `Strict_order_keeps_a_small_claim_behind_a_large_one`. Beyond the step: a waiter that could
+      never fit is passed over by `Admitted` (see Open (d)).
+- [x] **A2** `ResourceQueue` in `Salon.Engine`, kept in a file in the data folder beside
       `archived.json`, written under a short `FileShare.None` lock with a retry whose length is a
       named constant of its own (the existing small files wait five or ten seconds, so it does not
       borrow one) and replaced by write and move. It holds claims (owner, task, step, process id,
       process start time, size, time) and waiters in order. `Claim` waits, returns a disposable, and
       `Dispose` releases and is safe to call twice. A file that cannot be understood raises a
       message that names it, as `ArchivedTasks` does.
-- [ ] **A3** The check of process id plus start time (the liveness part of `TaskLock.Driver` and
+      `src/Salon.Engine/ResourceQueue.cs`: the file is `resource-queue.json` under
+      `resource-queue.lock`, `ResourceQueue.LockWait` (8 seconds) and `LockRetry` are its own,
+      the write is a temporary file and `File.Move`, `QueueEntry` holds the fields named,
+      `ResourceClaim.Dispose` is safe twice, and `ResourceQueueException` names the file.
+      Differences of name only: the method is `ClaimAsync` (taking a `ResourceRequest` and a
+      token), and the queue is given its `ResourceBudget` when made. Tests:
+      `tests/Salon.Engine.Tests/ResourceQueueTests.cs` (held at once and let go twice, waits
+      behind the one in the way, small behind large, a file that cannot be understood, no file
+      until something is claimed).
+- [x] **A3** The check of process id plus start time (the liveness part of `TaskLock.Driver` and
       `StartOf`) is moved out of `TaskLock` to a type both use; `TaskLock` still reads `task.owner`
       itself and its own tests are unchanged and passing. A test of the new type covers an
       exited process, a live one, and an id with a different start time.
-- [ ] **A4** Crash cleanup, tested with real processes: a child process claims and is killed
+      `src/Salon.Engine/ProcessIdentity.cs` (`IsAlive`, `StartOf`), used by `TaskLock.cs`
+      (`Take`, `Driver`) and `ResourceQueue.cs`; `TaskLock` still reads and writes `task.owner`.
+      `ProcessIdentityTests` in `ResourceQueueTests.cs` covers an exited process, a live one, a
+      different start time, and an id no process has. `tests/Salon.Host.Tests/TaskLockTests.cs`
+      is the lock's own; this edit did not run it and did not compare it with its earlier
+      form, so "unchanged and passing" is for the checks to show.
+- [x] **A4** Crash cleanup, tested with real processes: a child process claims and is killed
       and the next claim in line is granted; a child waits and is killed and is dropped from the
       line; a claim naming a process id that is now another process (a different start time) is dropped.
-- [ ] **A4a** Orphaned commands (Open (k)): the claim takes the command's process id and start
+      `A_claimer_that_is_killed_hands_its_place_to_the_next_in_line`,
+      `A_waiter_that_is_killed_leaves_the_line` and
+      `A_claim_whose_process_id_is_now_another_process_is_dropped`, with the child process in
+      `tests/QueueProbe` (`Program.cs`) started by `QueueProbes` in `ResourceQueueTests.cs`.
+- [x] **A4a** Orphaned commands (Open (k)): the claim takes the command's process id and start
       time once it has started (`Attach`). Tested with real processes: a driver process is killed while
       its command lives, and the claim is kept until the command ends (on Windows the job object ends
       the command with the driver, so the test there shows the claim dropped at once; the test
       states which it expects by platform); a claim whose command and owner are both gone is dropped.
-- [ ] **A5** Real processes in contention: two child processes each claim more than half of the
+      `ResourceClaim.Attach` and `ResourceQueue.Wanted`. Tests:
+      `A_held_claim_outlives_a_killed_owner_while_its_command_runs_and_is_dropped_when_the_command_ends`
+      (the driver is not in a job, so the claim stays on every platform),
+      `A_driver_in_a_job_object_takes_its_command_with_it_on_windows_and_not_elsewhere` (expects
+      the claim dropped on Windows, kept elsewhere), `A_claim_with_no_command_recorded_is_dropped_when_its_owner_is_gone`
+      and `Attach_is_ignored_once_the_claim_is_let_go`. Nothing in salon yet calls `Attach` with
+      a real command: that is C1.
+- [x] **A5** Real processes in contention: two child processes each claim more than half of the
       budget and each holds for a time; the intervals in which they hold never overlap, and the
       first to ask holds first. A waiter cancelled by its token leaves the line.
-- [ ] **A6** The budget's size is read from the budget file in the data folder, else is three quarters
+      `Two_processes_that_each_claim_more_than_half_hold_in_turn_and_the_first_to_ask_holds_first`
+      and `A_waiter_cancelled_by_its_token_leaves_the_line`.
+- [x] **A6** The budget's size is read from the budget file in the data folder, else is three quarters
       of the memory and processors the machine reports. A test gives a file that overrides each, and
       one that is malformed and is refused with a message.
+      `src/Salon.Engine/MachineBudget.cs`: the file is `budget.json` with `memoryMb` and `cpus`,
+      each a whole number above zero; a key that is neither is refused. `MachineBudgetTests` in
+      `ResourceQueueTests.cs` (override of each, a file giving more than the machine reports,
+      malformed files refused with a message naming the file). Nothing yet reads the budget
+      for a real queue: no caller outside the tests (C6).
 
 ### B. Costs in `salon.json`
 
