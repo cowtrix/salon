@@ -16,6 +16,16 @@ from scratch, depending only on the suitability to the task at hand."
   made of, and for each task either takes a template or constructs a workflow, by what
   suits the task. This replaces "build A first, design the data model for B, treat C as an
   experiment" in design.md section 1.
+- 2026-11-28, the human, asked whether the Desk may write the reviewer's role: "Yes, I think
+  what each step is defined as should be these hard logic gates, i.e. build and test
+  passing, human required for mergeback, etc. The Desk only assembles them, and for most
+  tasks the templates should be sufficient." So what a step is belongs to salon, and the
+  Desk assembles steps and does not define them. The author's reading, open to correction:
+  - a role is salon's text for that kind of step, the reviewer's included; what is asked of
+    the task stays in its description, which the Desk writes;
+  - "from scratch" in the first decision means assembled from salon's steps with no
+    template under it, not steps of the Desk's own making;
+  - a template is the usual answer, and the Desk says why when it does not take one.
 
 ## What the code shows
 
@@ -43,8 +53,11 @@ from scratch, depending only on the suitability to the task at hand."
 
 ## Proposed shape (the author's, open to the human)
 
-- **The Desk is told the parts.** Its standing text gives the step kinds and what each
-  field means, the model levels and check names of this repository's `salon.json`, the
+- **Salon keeps a library of steps**, each with its kind and its role text fixed: the
+  templates' own steps to begin with (implement, write, check, review, approve). A
+  workflow names steps from it; a role is not a field the Desk can set.
+- **The Desk is told the parts.** Its standing text gives the library and what the Desk
+  may set on a step, the model levels and check names of this repository's `salon.json`, the
   protected paths, the validator's rules in plain words, and the templates in full as
   examples.
 - **`propose_task` takes a workflow name or a workflow.** Given one inline, salon validates
@@ -60,13 +73,15 @@ from scratch, depending only on the suitability to the task at hand."
 
 ## Open
 
-1. **May the Desk write the reviewer's role?** A Desk that writes both what the author is
-   to do and what counts as passing review has taken the verifier's independence in all but
-   name. Ways: salon fixes a verifier's role and the Desk may only add what to look for;
-   or the Desk writes it freely and the preview is the guard.
-2. **What must a Check step hold?** At least one check; and for an author that writes
-   outside `docs/`, every check `salon.json` marks as required, or the Desk's choice?
-3. **Bounds.** A most for steps, for a loop's limit, for the breadth of a write scope.
+1. **May the Desk write the reviewer's role?** Answered 2026-11-28: no. See Decided.
+2. **What must a Check step hold?** The human's words name "build and test passing" as a
+   gate that is not the Desk's to loosen. The author's lean: a Check after an author that
+   writes outside `docs/` runs every check in `salon.json`, and the Desk cannot choose
+   fewer.
+3. **What may the Desk set on a step?** The author's lean: which steps and in what order,
+   the write scope, the model level, and a loop's limit within a bound. Whether a write
+   scope is any pattern outside the protected paths, or one of a set of areas the
+   repository names in `salon.json`, is the part that matters most.
 4. **Does the person approve the shape each time,** or only when it is not a template's?
    The decided rule is that large work is previewed; the shape is part of the preview
    either way. The question is how much of it is drawn when nothing is unusual.

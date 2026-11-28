@@ -78,6 +78,9 @@ through the same validator, so the level can rise without touching the driver.
 human: "the desk should be aware of the workflow components and seek to construct them either
 from that set of templates, or from scratch, depending only on the suitability to the task at
 hand." The validator's rules are what holds, so they are completed first.
+And of the steps themselves: "what each step is defined as should be these hard logic gates
+[...] The Desk only assembles them, and for most tasks the templates should be sufficient."
+This is level B: the steps are salon's, the assembly is the Desk's.
 
 ## 2. Plan documents
 
