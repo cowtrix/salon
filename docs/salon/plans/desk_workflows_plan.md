@@ -26,6 +26,19 @@ from scratch, depending only on the suitability to the task at hand."
   - "from scratch" in the first decision means assembled from salon's steps with no
     template under it, not steps of the Desk's own making;
   - a template is the usual answer, and the Desk says why when it does not take one.
+- 2026-11-28, the human, offered a step's write scope as one of the areas a repository
+  names, not any pattern: "Yes, this scoping sounds reasonable - though refer to existing
+  patterns around scope (i.e. the idea that the desk is itself a kind of scoped persistent
+  agent)". So a write scope is chosen from territories a person has named, and those are
+  the territories of `scopes_plan.md`, not a second list. The author's reading, open to
+  correction:
+  - a Desk gives a step only territory inside its own. The repository's Desk has the whole
+    repository less the protected paths; a narrower scope's Desk has its own territory and
+    what is named beneath it;
+  - a territory may be named without a Desk of its own, so "code" and "docs" can be picked
+    before any Specialist exists;
+  - the built-in templates' scopes (`src/**` and `tests/**`; the `docs` paths) become the
+    first named territories of salon's own repository.
 
 ## What the code shows
 
@@ -78,10 +91,9 @@ from scratch, depending only on the suitability to the task at hand."
    gate that is not the Desk's to loosen. The author's lean: a Check after an author that
    writes outside `docs/` runs every check in `salon.json`, and the Desk cannot choose
    fewer.
-3. **What may the Desk set on a step?** The author's lean: which steps and in what order,
-   the write scope, the model level, and a loop's limit within a bound. Whether a write
-   scope is any pattern outside the protected paths, or one of a set of areas the
-   repository names in `salon.json`, is the part that matters most.
+3. **What may the Desk set on a step?** The write scope is answered 2026-11-28: named
+   territories, see Decided. Still the author's lean for the rest: which steps and in what
+   order, the model level, and a loop's limit within a bound.
 4. **Does the person approve the shape each time,** or only when it is not a template's?
    The decided rule is that large work is previewed; the shape is part of the preview
    either way. The question is how much of it is drawn when nothing is unusual.
@@ -89,7 +101,11 @@ from scratch, depending only on the suitability to the task at hand."
 6. **Step kinds beyond the four.** Constructing from scratch is bounded by what a step can
    be. Plan steps, a gate that goes to the Desk mid-task, and spawned work (design.md
    section 10) are what a Desk would reach for first.
-7. **What a routine or a scope's Desk may construct**, when those exist
-   (`desk_and_dogfooding_plan.md` section D, `scopes_plan.md`).
+7. **What a routine may construct**, when routines exist
+   (`desk_and_dogfooding_plan.md` section D). A scope's Desk constructs as the
+   repository's does, within its territory.
+9. **Where territories are written.** `scopes_plan.md` leaves open where a scope's
+   definition lives. This plan needs the names and patterns before it needs the Desks, so
+   that point is now first in line there.
 8. **An author that writes its own tests** is allowed by every template. Left as it is, or
    closed now that workflows are no longer all written by people?

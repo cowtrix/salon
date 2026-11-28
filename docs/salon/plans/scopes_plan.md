@@ -28,6 +28,12 @@ graphics, and another for control systems."
   allocate a portion of its own budget to the subagent, not conjure token budget from thin
   air."
 
+- **A territory is also what a Desk gives a task to write in.** 2026-11-28, in
+  `desk_workflows_plan.md`: a Desk that assembles a workflow picks each step's write scope
+  from named territories within its own, and writes no patterns itself. The human: "refer
+  to existing patterns around scope (i.e. the idea that the desk is itself a kind of scoped
+  persistent agent)".
+
 ## What the code shows
 
 - A Desk is one conversation per repository: `DeskRoom` builds its settings from
