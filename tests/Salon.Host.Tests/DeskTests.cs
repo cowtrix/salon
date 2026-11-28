@@ -1278,7 +1278,7 @@ public sealed class DeskPageTests : IDisposable
         Assert.Contains(">Decline</button>", html);
         Assert.Contains("Proposed task: Tidy", html);
         Assert.Contains("aria-label=\"A message to Desk, or a command", html);
-        Assert.Contains("<span class=\"tag unavailable\">not available yet: runs now, in its own worktree</span>", html);
+        Assert.Contains("<span class=\"tag unavailable\">Not available yet</span>", html);
     }
 
     [Fact]

@@ -129,10 +129,10 @@ public class TaskLockTests
         held.Driver.Kill();
         held.Driver.WaitForExit();
         string? abandoned = null;
-        HeldTask.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}").Result).Contains("Nothing is working on this task."), "the page to notice the driver has gone");
+        HeldTask.WaitFor(() => (abandoned = http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}").Result).Contains("No process is driving this task"), "the page to notice the driver has gone");
 
         Assert.Contains($"<dt>Process</dt><dd><code>{held.Driver.Id}</code></dd>", driven);
-        Assert.DoesNotContain("Nothing is working on", driven);
+        Assert.DoesNotContain("No process is driving", driven);
         Assert.DoesNotContain("<dt>Process</dt>", abandoned);
         Assert.Contains($"<dt>Worktree</dt><dd><code>{new TaskArchive(held.Repo.Root).Worktree(HeldTask.Id)}</code></dd>", driven);
         Assert.DoesNotContain("<dt>Worktree</dt>", abandoned);

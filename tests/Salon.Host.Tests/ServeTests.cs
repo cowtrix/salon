@@ -47,7 +47,7 @@ public class ServeCommandTests
             var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Equal(["repositories 0"], before);
-            Assert.Contains("Salon works on git repositories. Add one to begin.", html);
+            Assert.Contains("No repositories yet.", html);
             Assert.Contains("class=\"primary\">Add repository</button>", html);
             Assert.Contains("class=\"side-add\">&#x2B; Add repository</button>", html);
             Assert.DoesNotContain("New task", html);
