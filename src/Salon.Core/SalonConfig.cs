@@ -32,6 +32,14 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, string?> CheckReaders { get; init; } = new Dictionary<string, string?>();
 
+    /// <summary>
+    /// What a check claims of the machine while it runs, by check name, for the checks given as an object with a
+    /// <c>claims</c>. An empty map is a check that says it claims nothing. A check not in here has declared nothing.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> CheckClaims { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, int>>();
+
     /// <summary>The reader that a check's output is for, or null.</summary>
     public ICommandReader? ReaderOf(string check) =>
         CheckReaders.TryGetValue(check, out var name) ? CommandReaders.Find(name) : null;

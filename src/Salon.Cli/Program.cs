@@ -435,6 +435,11 @@ public static class Program
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
+        foreach (var warning in ClaimWarnings.For(SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root).Root, SalonHome.Root))
+        {
+            Console.Error.WriteLine($"warning: {warning}");
+        }
+
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
     }
 

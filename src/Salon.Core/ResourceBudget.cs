@@ -5,6 +5,9 @@ public static class ResourceNames
 {
     public const string Memory = "memoryMb";
     public const string Processors = "cpus";
+
+    /// <summary>Every name a claim may use.</summary>
+    public static IReadOnlyList<string> All { get; } = [Memory, Processors];
 }
 
 /// <summary>

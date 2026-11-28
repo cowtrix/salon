@@ -14,6 +14,10 @@ public sealed record ToolCommand
 
     /// <summary>What goes between selected names.</summary>
     public string Join { get; init; } = " ";
+
+    /// <summary>What a call claims of the machine. Null uses the claims of the check of the tool's name.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? Claims { get; init; }
 }
 
 public sealed record ToolsConfig
@@ -100,6 +104,17 @@ public static class ToolCommands
         var quoted = windowsShell ? $"\"{selection}\"" : $"'{selection}'";
         return new ToolPlan(settings.Selected.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal), null);
     }
+
+    /// <summary>
+    /// What a call to the tool would claim of the machine: the tool's own claims, else those of the check of the
+    /// same name, else nothing. It does not change what a call runs.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> Claims(SalonConfig config, string tool) =>
+        tool is Build or Test
+            ? Settings(config, tool).Claims ?? config.CheckClaims.GetValueOrDefault(tool) ?? NoClaims
+            : NoClaims;
+
+    private static readonly IReadOnlyDictionary<string, int> NoClaims = new Dictionary<string, int>();
 
     public static bool CanSelect(SalonConfig config) => config.Tools.Test.Selected is not null;
 
