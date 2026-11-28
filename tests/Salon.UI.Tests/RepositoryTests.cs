@@ -338,7 +338,7 @@ public class RepositoryPageTests : BunitContext
         Assert.Equal(Other, page.Find("h1").TextContent);
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
         Assert.Equal("Remove repository", Remove(page).TextContent);
-        Assert.Equal("Nothing in the repository is touched.", Remove(page).GetAttribute("data-tip"));
+        Assert.Equal("Leaves the folder untouched", Remove(page).GetAttribute("data-tip"));
     }
 
     [Fact]

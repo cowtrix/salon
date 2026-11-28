@@ -97,8 +97,8 @@
     private static string? WhereNote(string where) => where switch
     {
         Desk.Alongside => "Runs beside other tasks in a worktree of its own, merged back when approved",
-        Desk.MainTree => "Not available yet: runs in a worktree of its own",
-        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Not available yet: starts as soon as you approve",
+        Desk.MainTree => "Runs in a worktree of its own",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Starts as soon as you approve",
         _ => null,
     };
 

@@ -82,7 +82,7 @@ public class TaskDetailAddressTests : BunitContext
     {
         var cut = Detail(Samples.AtGate("t-1") with { Address = "SAL-TK-7" });
 
-        Assert.Equal(["Address", "Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], Facts(cut));
+        Assert.Equal(["Address", "Id", "Folder", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], Facts(cut));
         Assert.Equal("SAL-TK-7", cut.Find("details.about dl.facts div:first-child dd").TextContent);
         Assert.Equal("t-1", cut.FindAll("details.about dl.facts div")[1].QuerySelector("dd")!.TextContent);
     }
@@ -92,7 +92,7 @@ public class TaskDetailAddressTests : BunitContext
     {
         var cut = Detail(Samples.AtGate("t-1") with { Address = null });
 
-        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], Facts(cut));
+        Assert.Equal(["Id", "Folder", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], Facts(cut));
     }
 }
 

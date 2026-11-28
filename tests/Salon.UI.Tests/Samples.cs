@@ -143,13 +143,13 @@ internal static class Samples
     public static TaskView Escalated(string taskId = "20261125-0600-reviewed") => Build(taskId,
     [
         .. ToTheGate(taskId)[..17],
-        new Escalated { StepId = "check", Reason = "Loop limit of 3 used up." },
+        new Escalated { StepId = "check", Reason = "Loop limit of 3 used up" },
     ]);
 
     public static TaskView EscalatedAndEnded(string taskId = "20261125-0610-reviewed") => Build(taskId,
     [
         .. ToTheGate(taskId)[..17],
-        new Escalated { StepId = "check", Reason = "Loop limit of 3 used up." },
+        new Escalated { StepId = "check", Reason = "Loop limit of 3 used up" },
         new GivenUp { By = "Sean" },
         new TaskFinished { Outcome = TaskOutcome.Escalated },
     ]);

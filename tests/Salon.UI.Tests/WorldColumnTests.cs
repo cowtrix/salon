@@ -398,7 +398,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal("Link", Head(cut));
         Assert.Equal(WorldSession.KindName(link.Kind), Name(cut));
-        Assert.Equal($"{link.Count} of {link.Limit}", Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Sent back").QuerySelector("dd")!.TextContent);
+        Assert.Equal($"{link.Count} of {link.Limit}", Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Count").QuerySelector("dd")!.TextContent);
         var ends = Column(cut).QuerySelectorAll(".facts button.as-link").ToList();
         Assert.Equal(2, ends.Count);
 

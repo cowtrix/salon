@@ -16,7 +16,7 @@
         }
         @if (Step.Step.RunsOnProvider)
         {
-            <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue) <span class="muted">(@Step.Step.Model)</span></dd></div>
+            <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue)@if (Step.Model != Step.Step.Model) { <span class="muted"> (@Step.Step.Model)</span> }</dd></div>
             <div><dt>Role</dt><dd>@Step.Step.Role</dd></div>
             <div><dt>Write scope</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "None" : string.Join(", ", Step.Step.WriteScope))</dd></div>
         }

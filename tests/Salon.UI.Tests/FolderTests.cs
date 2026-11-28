@@ -103,8 +103,8 @@ public class FolderPickerTests : BunitContext
         picker.WaitForAssertion(() => Assert.Equal(FakeFolders.Home, Box(picker)));
         Assert.Equal([null], _folders.Asked);
         Assert.Equal(["code", Samples.Markup], Names(picker));
-        Assert.Equal("Add a repository", picker.Find("[role=dialog] h2").TextContent);
-        Assert.Equal("Add a repository", picker.Find("[role=dialog]").GetAttribute("aria-label"));
+        Assert.Equal("Add repository", picker.Find("[role=dialog] h2").TextContent);
+        Assert.Equal("Add repository", picker.Find("[role=dialog]").GetAttribute("aria-label"));
         Assert.Equal([Remembered], JSInterop.Invocations.Single(i => i.Identifier == "localStorage.getItem").Arguments);
         Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
     }
@@ -157,7 +157,7 @@ public class FolderPickerTests : BunitContext
     {
         var picker = Open(FakeFolders.Salon);
 
-        picker.WaitForAssertion(() => Assert.Equal("No folders here.", picker.Find(".folder-list .none").TextContent));
+        picker.WaitForAssertion(() => Assert.Equal("No folders.", picker.Find(".folder-list .none").TextContent));
         Assert.Empty(Names(picker));
 
         picker.Find("button.up").Click();

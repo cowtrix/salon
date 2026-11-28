@@ -1,7 +1,8 @@
 @namespace Salon.UI.World
+@inject IServiceProvider Services
 
 @* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
-<div class="outline" role="tree" tabindex="0" aria-label="salon as a list. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
+<div class="outline" role="tree" tabindex="0" aria-label="Tasks" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
      aria-activedescendant="@(Session.Focus is { } focus ? RowId(focus) : null)" @onkeydown="e => Session.Press(e.Key)">
     @foreach (var root in Roots)
     {
@@ -37,9 +38,11 @@
         var inside = Session.Children(node.Id);
         var links = node.Kind == NodeKind.Repository ? [] : World.Links.Where(l => l.From == node.Id).ToList();
         var open = Open(node);
-        var css = Format.Css(node.State);
+        var task = node is { Kind: NodeKind.Task, Repository: { } inRepository, TaskId: { } withId }
+            ? (Services.GetService(typeof(ITaskFeed)) as ITaskFeed)?.Find(inRepository, withId) : null;
+        var css = task is null ? Format.Css(node.State) : Format.Css(task);
         var group = Group(node);
-        var state = WorldSession.StateName(node);
+        var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
         <div class="branch" @key="node.Id">
             <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id ? "focused" : "")"
                  role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"

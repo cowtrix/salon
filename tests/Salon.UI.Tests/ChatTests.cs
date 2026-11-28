@@ -620,12 +620,12 @@ public class ChatTests : PlaneContext
         var labels = cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent).ToList();
 
         Assert.Equal(
-            open.Select(i => i.Widget is AskWidget a ? $"Question: {Format.Cut(a.Question, 40)}" : $"Choice: {Format.Cut(((ChooseWidget)i.Widget!).Fork, 40)}"),
+            open.Select(i => i.Widget is AskWidget a ? $"Question · {Format.Cut(a.Question, 40)}" : $"Choice · {Format.Cut(((ChooseWidget)i.Widget!).Fork, 40)}"),
             labels);
         Assert.Equal(["w2", "w4"], open.Select(i => i.Id));
-        Assert.StartsWith("Question: When a row of the import", labels[0]);
+        Assert.StartsWith("Question · When a row of the import", labels[0]);
         Assert.EndsWith("…", labels[0]);
-        Assert.Equal("Choice: How should a retried charge be stored?", labels[1]);
+        Assert.Equal("Choice · How should a retried charge be stored?", labels[1]);
         Assert.Empty(View(Desk).FindAll("nav.waiting-strip"));
     }
 
@@ -880,7 +880,7 @@ public class WidgetSeamTests : PlaneContext
         var drawn = cut.Find("li[data-item=v1] .vote-view");
         Assert.Equal("yes", drawn.GetAttribute("data-can-answer"));
         Assert.Empty(cut.FindAll("li[data-item=v1] article"));
-        Assert.Contains("Vote: Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
         Assert.Equal(3, cut.FindAll("nav.waiting-strip button").Count);
 
         cut.Find("li[data-item=v1] .vote-view button").Click();
@@ -896,7 +896,7 @@ public class WidgetSeamTests : PlaneContext
         Assert.Empty(cut.FindAll(".vote-view"));
         Assert.Equal("vote", cut.Find("li[data-item=v1] article.widget.other .tool").TextContent);
         Assert.Empty(cut.FindAll("li[data-item=v1] button, li[data-item=v1] textarea"));
-        Assert.Contains("Vote: Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -1133,10 +1133,10 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".column-head h2")!.TextContent);
         Assert.Equal(Format.Label(task), detail.QuerySelector(".column-head .badge")!.TextContent);
         Assert.Equal("Details", detail.QuerySelector("details.about summary")!.TextContent);
-        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
+        Assert.Equal(["Id", "Folder", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
         var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal(task.TaskId, facts["Id"]);
-        Assert.Equal(FakeFeed.DemoPath, facts["Repository"]);
+        Assert.Equal(FakeFeed.DemoPath, facts["Folder"]);
         Assert.Equal("reviewed", facts["Workflow"]);
         Assert.Equal($"salon/{task.TaskId}", facts["Branch"]);
         Assert.StartsWith("aaaaaaaa to ", facts["Commits"]);
@@ -1166,7 +1166,7 @@ public class TaskDetailParityTests : BunitContext
         var escalated = Column(Samples.Escalated()).Find("aside.column .column-detail .banner.escalated").TextContent;
 
         Assert.Contains("At check", escalated);
-        Assert.Contains("Loop limit of 3 used up.", escalated);
+        Assert.Contains("Loop limit of 3 used up", escalated);
     }
 
     [Fact]

@@ -74,7 +74,7 @@
                 <span class="muted">Waiting on you</span>
                 @foreach (var item in waiting)
                 {
-                    <button type="button" @onclick="() => GoToAsync(item.Id)">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" @onclick="() => GoToAsync(item.Id)">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </nav>
         }

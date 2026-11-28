@@ -35,7 +35,7 @@ budget: 1000
 
 ## Escalations
 
-- implement: Failed with no loop.
+- implement: No loop to retry
 
 ## Files reported changed
 

@@ -15,13 +15,13 @@
 <details class="about">
 <summary>Details</summary>
 <dl class="facts wide">
-    @if (task.Address is { } address)
+    @if (Head && task.Address is { } address)
     {
         <div><dt>Address</dt><dd><code>@address</code></dd></div>
     }
 
     <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
-    <div><dt>Repository</dt><dd><code>@folder</code></dd></div>
+    <div><dt>Folder</dt><dd><code>@folder</code></dd></div>
     <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
     <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
     @if (!task.Finished && task.DrivenBy is { } process)
@@ -92,7 +92,7 @@ else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
 else if (task.MergeWaits)
 {
     <div class="banner awaiting">
-        <b>Approved</b> @task.Merge!.Problem
+        @task.Merge!.Problem
         <InterveneCommands @key="@($"merge {task.TaskId}")" Task="task" Folder="@folder" />
     </div>
 }
@@ -150,7 +150,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     else
     {
         <div class="banner failed" role="alert">
-            <b data-tip="No process is driving this task">Stalled@(task.CurrentStep is null ? "" : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+            <b data-tip="No driving process">Stalled@(task.CurrentStep is null ? "" : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
             <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
         </div>
     }

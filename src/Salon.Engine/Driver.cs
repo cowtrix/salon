@@ -668,7 +668,7 @@ public sealed class Driver
                 }
                 else if (conflicts.Count > 0)
                 {
-                    Append(new MergeHeld { Into = into, Reason = $"It conflicts with {into} in {string.Join(", ", conflicts)}." });
+                    Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
                 else if (Git.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
                 {

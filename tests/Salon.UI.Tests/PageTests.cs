@@ -63,7 +63,7 @@ public class TasksPageTests : BunitContext
             ],
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
-        Assert.Equal(["", "Escalated", "Escalated", "", "Passed", "Failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
+        Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Rejected"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
         Assert.Equal("Add a greeting", TaskRows(page)[0].QuerySelector(".what")!.TextContent);
     }
 
@@ -237,11 +237,11 @@ public class TaskPageTests : BunitContext
         var nodes = page.FindAll("svg g.node");
         Assert.Equal(["implement", "check", "review", "approve"], nodes.Select(n => n.QuerySelector("text.id")!.TextContent));
         Assert.Equal(["Author", "Check", "Review", "Gate"], nodes.Select(n => n.QuerySelector("text.kind")!.TextContent));
-        Assert.Equal(["model-strong", "build, test", "model-verifier", "decided by you"], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
+        Assert.Equal(["model-strong", "build, test", "model-verifier", ""], nodes.Select(n => n.QuerySelector("text.model")!.TextContent));
         Assert.Equal(["Passed", "Passed", "Passed", "Waiting on you"], nodes.Select(n => n.QuerySelector("text.status")!.TextContent));
         Assert.Equal(["×3", "×2", "×1", "×1"], nodes.Select(n => n.QuerySelector("text.times")!.TextContent));
         Assert.Equal(
-            ["Step implement, Passed. 3 attempts", "Step check, Passed. 2 attempts", "Step review, Passed. 1 attempt", "Step approve, Waiting on you. 1 attempt"],
+            ["implement, Passed, 3 attempts", "check, Passed, 2 attempts", "review, Passed, 1 attempt", "approve, Waiting on you, 1 attempt"],
             nodes.Select(n => n.GetAttribute("aria-label")));
         Assert.Equal(["passed", "passed", "passed", "awaiting"], nodes.Select(n => n.ClassList.First(c => c is not ("node" or "selected"))));
         Assert.Equal(["back 1 of 2", "back 0 of 3"], page.FindAll("svg g.loop text").Select(t => t.ChildNodes.Last().TextContent.Trim()));
@@ -358,7 +358,7 @@ public class TaskPageTests : BunitContext
     [Fact]
     public void Escalated_over_budget_and_unreadable_tasks_say_why()
     {
-        Assert.Contains("Loop limit of 3 used up.", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
+        Assert.Contains("Loop limit of 3 used up", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
         Assert.Contains("575 of 500", Open(Samples.OverBudget()).Find(".banner.escalated").TextContent);
         Assert.Contains("line 9 is damaged", Open(Samples.Running() with { Problem = "line 9 is damaged" }).Find(".banner.failed").TextContent);
     }

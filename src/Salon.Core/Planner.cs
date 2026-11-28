@@ -74,8 +74,8 @@ public static class Planner
                 }
 
                 return new Escalate(state.CurrentStep!, loop is null
-                    ? "Failed with no loop."
-                    : $"Loop limit of {loop.Limit} used up.");
+                    ? "No loop to retry"
+                    : $"Loop limit of {loop.Limit} used up");
         }
     }
 

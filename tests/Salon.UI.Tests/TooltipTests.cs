@@ -150,7 +150,7 @@ public class TooltipComponentTests : BunitContext
         var side = Render<Sidebar>();
 
         var toggle = side.Find(".side-toggle");
-        Assert.Equal("Hide the sidebar", toggle.GetAttribute("data-tip"));
+        Assert.Equal("Hide sidebar", toggle.GetAttribute("data-tip"));
         Assert.False(toggle.HasAttribute("title"));
         Assert.Empty(side.FindAll("[title]"));
     }

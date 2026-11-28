@@ -68,8 +68,8 @@ public class ProposalViewTests : BunitContext
     }
 
     [Theory]
-    [InlineData("main", "Main tree", "Not available yet: runs in a worktree of its own")]
-    [InlineData("after:t-1", "After t-1", "Not available yet: starts as soon as you approve")]
+    [InlineData("main", "Main tree", "Runs in a worktree of its own")]
+    [InlineData("after:t-1", "After t-1", "Starts as soon as you approve")]
     [InlineData("alongside", "Own worktree", "Runs beside other tasks in a worktree of its own, merged back when approved")]
     [InlineData("somewhere else", "somewhere else", null)]
     public void Where_it_would_run_is_short_and_its_caveat_is_the_title(string where, string shown, string? caveat)
@@ -349,7 +349,7 @@ public class ProposalInConversationTests : PlaneContext
             new ConversationItem("P2", Widget: Proposal("Already done", ProposalState.Approved)),
         ]));
 
-        Assert.Equal(["Proposed task: Fix the login"], cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Equal(["Proposed task · Fix the login"], cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
         Assert.Equal(2, cut.FindAll("li.holds-widget").Count);
         Assert.NotNull(cut.Find("li[data-item=P1] article.widget.proposal.open"));
         Assert.NotNull(cut.Find("li[data-item=P2] article.widget.proposal.approved"));
@@ -362,7 +362,7 @@ public class ProposalInConversationTests : PlaneContext
 
         var text = cut.Find("nav.waiting-strip button").TextContent;
 
-        Assert.StartsWith("Proposed task: ", text);
+        Assert.StartsWith("Proposed task · ", text);
         Assert.True(text.Length < "Proposed task: ".Length + 80);
     }
 

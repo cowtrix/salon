@@ -269,7 +269,7 @@ internal static class Scripts
             Add(beats, step, i, !fails);
             if (step.Id == escalatesAt)
             {
-                beats[^1] += task => task.Escalate(step, "Loop limit used up.");
+                beats[^1] += task => task.Escalate(step, "Loop limit used up");
                 break;
             }
 

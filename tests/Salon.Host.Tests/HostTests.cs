@@ -55,7 +55,7 @@ public sealed class HostTests : IAsyncLifetime
     {
         var html = await Page("/list");
 
-        Assert.Contains("<title>Tasks · salon</title>", html);
+        Assert.Contains("<title>All tasks · salon</title>", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
         Assert.Contains("Waiting on you", html);

@@ -5,7 +5,7 @@
 @inject NavigationManager Navigation
 
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
-<div class="plane" @ref="_element" tabindex="0" role="application" aria-label="salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
+<div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Plane" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
      aria-activedescendant="@Standing()"
      @onkeydown="OnKey">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">

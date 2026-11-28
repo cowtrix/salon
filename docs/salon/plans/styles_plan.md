@@ -245,6 +245,31 @@ Words:
   against rule 26; the usage page names no time zone (rule 25); a list row says "Agent"
   where the column says Author or Review; a task ended before `9deba37` keeps the old
   reason sentence.
+  Checked again 2026-11-28 by a second Opus agent, read-only, at `1bbcfb1`: L3 DOES NOT
+  HOLD (a task's state in the list by one word and in the column by another, "Passed"
+  beside "Merged"; a decided gate badged "Passed" over "Approved by …"; names and
+  addresses still said twice) and L4 DOES NOT HOLD (no paragraph that explains was found;
+  the verdict rests on the keys read out as the list's and plane's spoken names, "decided
+  by you" on the graph, a refusal that explains, and the engine's sentences). Mended
+  after it, not read by another: the list words a task's state as the column does; a
+  step's badge in the column is the step's own word; the keys are a description, the
+  names "Tasks" and "Plane"; the gate's graph text is gone; "No loop to retry" and "Loop
+  limit of 3 used up" without stops; a merge held reads "Conflicts with main in …" under
+  "Not merged"; Details says Folder for a path and leaves out the address the column's
+  head shows; the widen and sidebar buttons have spoken names; smaller words in the
+  widgets, the picker and the page title.
+  Left from the second check: the plane's hover and the spoken names still say a task's
+  state the old way ("passed" for Merged); a stalled task is badged "Running" over a
+  "Stalled" banner; on a task's own page the graph, the banner and the step view each
+  name the selected step; a selected attempt has two heads and its tab; the Budget and
+  Change tabs open panels headed the same; a link's From repeats its last crumb; a task
+  declined while running or at a gate reads "By Sean · Stopped at … · Stopped while it
+  ran, by Sean." (the engine's words, `Driver.cs`); "back 0 of 3" on the graph; a bare
+  "By Sean" where no reason was given; `DecideCommands.Step` is no longer used in its
+  question; the collapsed "+" has no spoken name; a repository's page names it in its
+  heading and its first row.
+  Neither step is ticked. Two reads each found a further layer; what is left is mostly
+  where one view nests in another, and where the engine writes a sentence the page shows.
 - [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
   terms table rules out.
 

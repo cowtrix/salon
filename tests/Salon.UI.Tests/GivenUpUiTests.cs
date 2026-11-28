@@ -21,7 +21,7 @@ public class GivenUpUiTests : BunitContext
         Samples.Build("20261125-0620-reviewed",
         [
             .. Samples.ToTheGate("20261125-0620-reviewed")[..17],
-            new Escalated { StepId = "check", Reason = "Loop limit of 3 used up." },
+            new Escalated { StepId = "check", Reason = "Loop limit of 3 used up" },
             new GivenUp { By = "Sean", Reason = reason },
             new TaskFinished { Outcome = TaskOutcome.Escalated },
         ]);
@@ -50,7 +50,7 @@ public class GivenUpUiTests : BunitContext
         var banner = page.Find(".banner.failed");
         Assert.Contains("By Sean", banner.TextContent);
         Assert.Contains("no longer wanted", banner.TextContent);
-        Assert.Contains("Stopped at check · Loop limit of 3 used up.", banner.TextContent);
+        Assert.Contains("Stopped at check · Loop limit of 3 used up", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
         Assert.Empty(banner.QuerySelectorAll("button, input"));
     }
@@ -71,7 +71,7 @@ public class GivenUpUiTests : BunitContext
     {
         var page = Open(GivenUp());
 
-        var check = page.FindAll("g.node").Single(n => n.GetAttribute("aria-label")!.StartsWith("Step check,", StringComparison.Ordinal));
+        var check = page.FindAll("g.node").Single(n => n.GetAttribute("aria-label")!.StartsWith("check,", StringComparison.Ordinal));
         Assert.Contains("failed", check.ClassList);
         Assert.Empty(page.FindAll("g.node.escalated"));
     }
@@ -116,7 +116,7 @@ public class GivenUpUiTests : BunitContext
         var page = Render<TasksPage>();
 
         Assert.Equal("Declined", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
-        Assert.Equal("Failed", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
+        Assert.Equal("Rejected", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
         Assert.Equal("Escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
     }
 

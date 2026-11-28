@@ -114,13 +114,13 @@ public class SidebarTests : BunitContext
         _feed.With(Samples.AtGate());
         var side = Render<Sidebar>();
         Assert.False(side.Find("aside.side").ClassList.Contains("collapsed"));
-        Assert.Equal(("true", "Hide the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
+        Assert.Equal(("true", "Hide sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
         Assert.Equal("+ Add repository", side.Find("button.side-add").TextContent);
 
         side.Find(".side-toggle").Click();
 
         Assert.True(side.Find("aside.side").ClassList.Contains("collapsed"));
-        Assert.Equal(("false", "Show the sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
+        Assert.Equal(("false", "Show sidebar"), (side.Find(".side-toggle").GetAttribute("aria-expanded"), side.Find(".side-toggle").GetAttribute("data-tip")));
         Assert.Equal("+", side.Find("button.side-add").TextContent);
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));

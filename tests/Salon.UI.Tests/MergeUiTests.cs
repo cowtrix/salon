@@ -93,7 +93,7 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(MergeSamples.Held());
 
         var banner = cut.Find(".banner.awaiting");
-        Assert.Contains("Approved", banner.TextContent);
+        Assert.Null(banner.QuerySelector("b"));
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
         Assert.Equal(["Merge", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
@@ -130,7 +130,7 @@ public class MergeDetailTests : BunitContext
 
         Assert.Empty(cut.FindAll(".banner.awaiting"));
         Assert.DoesNotContain("not merged", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Merged", "Commits", "Started", "Events", "Tokens"], Facts(cut).Where(f => f != "Address"));
+        Assert.Equal(["Id", "Folder", "Workflow", "Branch", "Merged", "Commits", "Started", "Events", "Tokens"], Facts(cut).Where(f => f != "Address"));
         var merged = cut.FindAll("details.about dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Merged").QuerySelector("dd")!;
         Assert.Equal("main", merged.QuerySelector("code")!.TextContent);
         Assert.Contains(Format.Commit("ffffffff55555555"), merged.TextContent);

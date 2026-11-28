@@ -28,7 +28,7 @@
                 <StartTask Commands="commands" Repositories="[repository]" />
             }
 
-            <button type="button" class="danger" disabled="@_busy" data-tip="Nothing in the repository is touched." @onclick="() => RemoveAsync(commands)">Remove repository</button>
+            <button type="button" class="danger" disabled="@_busy" data-tip="Leaves the folder untouched" @onclick="() => RemoveAsync(commands)">Remove repository</button>
         </div>
     }
 

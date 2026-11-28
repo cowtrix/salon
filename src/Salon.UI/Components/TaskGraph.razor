@@ -41,9 +41,9 @@
             var y = Top(i);
             var selected = step.Step.Id == Selected;
             <g class="node @Format.Css(step.Status) @(selected ? "selected" : "")" tabindex="0" role="button" aria-pressed="@(selected ? "true" : "false")"
-               aria-label="@($"Step {step.Step.Id}, {Format.Label(step)}. {Times(step)}")"
+               aria-label="@($"{step.Step.Id}, {Format.Label(step)}{(step.Attempts.Count == 0 ? "" : $", {Times(step)}")}")"
                @key="step.Step.Id" @onclick="() => OnSelect.InvokeAsync(step.Step.Id)" @onkeydown="e => OnKey(e, step.Step.Id)">
-                <title>@step.Step.Id: @Detail(step). @Times(step)</title>
+                <title>@string.Join(" · ", new[] { step.Step.Id, Detail(step), Times(step) }.Where(part => part.Length > 0))</title>
                 <rect class="box" x="@Side" y="@y" width="@NodeWidth" height="@NodeHeight" rx="8" />
                 <rect class="bar" x="@Side" y="@(y + 8)" width="4" height="@(NodeHeight - 16)" rx="2" />
                 <text class="id" x="@(Side + 16)" y="@(y + 25)">@Format.Cut(step.Step.Id, 20)</text>
@@ -108,7 +108,7 @@
     private static string Detail(StepView step) => step.Step.Kind switch
     {
         StepKind.Check => string.Join(", ", step.Step.Checks),
-        StepKind.HumanGate => "decided by you",
+        StepKind.HumanGate => "",
         _ => step.Model ?? step.Step.Model,
     };
 

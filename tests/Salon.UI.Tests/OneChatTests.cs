@@ -790,7 +790,7 @@ public class OneChatColumnTests : PlaneContext
         Assert.Equal(World.Conversation(Agent)!.OpenWidgets.Count(), waits.Count);
         Assert.Equal(2, waits.Count);
         Assert.All(waits, w => Assert.Equal("button", w.GetAttribute("type")));
-        Assert.All(waits, w => Assert.Contains(": ", w.TextContent));
+        Assert.All(waits, w => Assert.Contains(" · ", w.TextContent));
         Assert.Empty(column.FindAll("section.conversation, form.say, textarea, li[data-item], nav.waiting-strip"));
     }
 

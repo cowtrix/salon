@@ -22,7 +22,7 @@
 
 <aside class="column" aria-label="What is selected">
     <div class="column-detail">
-    <button type="button" class="widen" data-tip="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
+    <button type="button" class="widen" data-tip="@(Wide ? "Narrow" : "Widen")" aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
     @if (Session.Selected is not null)
     {
         <button type="button" class="close" data-tip="Close" aria-label="Close" @onclick="Session.Clear">×</button>
@@ -55,7 +55,7 @@
             <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
             @if (link.Kind == LinkKind.SendsBack)
             {
-                <div><dt>Sent back</dt><dd>@link.Count@(link.Limit is { } limit ? $" of {limit}" : "")</dd></div>
+                <div><dt>Count</dt><dd>@link.Count@(link.Limit is { } limit ? $" of {limit}" : "")</dd></div>
             }
             else if (link.Kind == LinkKind.Reviews && link.Count > 0)
             {
@@ -71,9 +71,10 @@
     else
     {
         <header class="column-head">
-            @if (!string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase))
+            @if ((step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind)) is var kind
+                && !string.Equals(kind, node.Label, StringComparison.OrdinalIgnoreCase))
             {
-                <p class="kind">@(step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind))</p>
+                <p class="kind">@kind</p>
             }
 
             <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
@@ -92,6 +93,10 @@
                 @if (node.Kind == NodeKind.Task && task is not null)
                 {
                     <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+                }
+                else if (step is not null && node.Kind != NodeKind.Attempt)
+                {
+                    <StatusBadge Kind="@Format.Css(step.Status)" Text="@Format.Label(step)" />
                 }
                 else if (!WorldSession.Idle(node))
                 {
@@ -118,7 +123,7 @@
                 <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {speaker.Label}")</button>
                 @foreach (var item in open)
                 {
-                    <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label: @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </div>
         }

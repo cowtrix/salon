@@ -15,7 +15,7 @@
 }
 
 <aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
-    <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" data-tip="@(_collapsed ? "Show the sidebar" : "Hide the sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
+    <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" data-tip="@(_collapsed ? "Show sidebar" : "Hide sidebar")" aria-label="@(_collapsed ? "Show sidebar" : "Hide sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
     <nav class="side-nav">
         <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" data-tip="Every repository, in the view last opened">
             <span class="repo-icon all" aria-hidden="true">◎</span>

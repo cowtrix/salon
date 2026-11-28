@@ -489,7 +489,7 @@ public class DisclosureTests : PlaneContext
         Assert.Equal(["Workflow", "Budget", "Run location"], facts.Keys);
         Assert.Equal("Default", facts["Budget"].TextContent);
         Assert.Equal("Main tree", facts["Run location"].FirstChild!.TextContent);
-        Assert.Equal("Not available yet: runs in a worktree of its own", facts["Run location"].GetAttribute("data-tip"));
+        Assert.Equal("Runs in a worktree of its own", facts["Run location"].GetAttribute("data-tip"));
         var note = Assert.Single(facts["Run location"].QuerySelectorAll("span.tag.unavailable"));
         Assert.Equal("Not available yet", note.TextContent);
         Assert.Empty(facts["Budget"].QuerySelectorAll("span.tag.unavailable"));
@@ -545,7 +545,7 @@ public class DisclosureTests : PlaneContext
         var odd = Proposal(Widget(where: "<b>elsewhere</b>")).FindAll("dl.facts dd")[2];
 
         Assert.Equal("After t-7", after.FirstChild!.TextContent);
-        Assert.StartsWith("Not available yet", after.GetAttribute("data-tip"));
+        Assert.Equal("Starts as soon as you approve", after.GetAttribute("data-tip"));
         Assert.Equal("<b>elsewhere</b>", odd.FirstChild!.TextContent);
         Assert.Empty(odd.QuerySelectorAll("b"));
         Assert.False(odd.HasAttribute("data-tip"));
