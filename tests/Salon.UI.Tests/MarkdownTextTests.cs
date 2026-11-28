@@ -300,10 +300,10 @@ public class MarkdownInConversationTests : PlaneContext
         ]));
 
         var items = cut.FindAll("ol.said > li");
-        Assert.Empty(items[0].QuerySelectorAll("ul"));
-        Assert.Equal("- mine", items[0].QuerySelector("p")!.TextContent);
+        Assert.Empty(items[2].QuerySelectorAll("ul"));
+        Assert.Equal("- mine", items[2].QuerySelector("p")!.TextContent);
         Assert.Equal("theirs", items[1].QuerySelector("ul > li")!.TextContent);
-        Assert.Equal("note", items[2].QuerySelector("ul > li")!.TextContent);
+        Assert.Equal("note", items[0].QuerySelector("ul > li")!.TextContent);
     }
 
     [Fact]
@@ -316,7 +316,7 @@ public class MarkdownInConversationTests : PlaneContext
         ]));
 
         Assert.Empty(cut.FindAll("script, b"));
-        Assert.Equal(Samples.Markup, cut.FindAll("ol.said > li")[0].QuerySelector("p")!.TextContent);
+        Assert.Equal(Samples.Markup, cut.FindAll("ol.said > li")[2].QuerySelector("p")!.TextContent);
         Assert.Equal(Samples.Markup, cut.FindAll("ol.said > li")[1].QuerySelector("pre > code")!.TextContent);
     }
 

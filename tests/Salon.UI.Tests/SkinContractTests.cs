@@ -248,7 +248,7 @@ public abstract class SkinContract : PlaneContext
         Assert.Equal("Watching one task.", Column.QuerySelector(".doing")!.TextContent);
 
         await ClickAt(board.Id);
-        Assert.Equal(World.Board(board.Id)!.Messages.Select(m => m.Text), Column.QuerySelectorAll("ol.said li p").Select(p => p.TextContent));
+        Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Column.QuerySelectorAll("ol.said li p").Select(p => p.TextContent));
     }
 
     [Fact]

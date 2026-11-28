@@ -17,12 +17,35 @@
 @if (said is not null || mayWrite)
 {
     <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Board ? "Messages on the board" : Node is null ? "Conversation" : $"Conversation with {Node.Label}")">
-        @* The list is anchored at its end by the stylesheet: the newest is at the bottom and stays in view. *@
+        @if (mayWrite && Writes)
+        {
+            <form class="say" @onsubmit="SendAsync">
+                <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" data-tip="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+            </form>
+            @if (_refusal is not null)
+            {
+                <p class="banner failed" role="alert">@_refusal</p>
+            }
+        }
         <div class="said-scroll" role="log">
+            @if (conversation is { Answering: true })
+            {
+                <p class="answering" role="status"><span class="who">@(Node?.Label ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+            }
+            else if (conversation?.Problem is { } problem)
+            {
+                <p class="banner failed turn-failed" role="alert"><b>No answer.</b> @problem</p>
+            }
+            else if (conversation is { Unanswered: true })
+            {
+                <p class="unanswered" role="status" data-tip="Send a message to retry">Not answered yet.</p>
+            }
+
             @if (said is { Count: > 0 })
             {
-                <ol class="said">
-                    @foreach (var item in said)
+                <ol class="said" reversed>
+                    @foreach (var item in said.Reverse())
                     {
                         @if (item.Message is { } message)
                         {
@@ -52,21 +75,8 @@
             {
                 <p class="muted none">Nothing said yet.</p>
             }
-
-            @if (conversation is { Answering: true })
-            {
-                <p class="answering" role="status"><span class="who">@(Node?.Label ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
-            }
-            else if (conversation?.Problem is { } problem)
-            {
-                <p class="banner failed turn-failed" role="alert"><b>No answer.</b> @problem</p>
-            }
-            else if (conversation is { Unanswered: true })
-            {
-                <p class="unanswered" role="status" data-tip="Send a message to retry">Not answered yet.</p>
-            }
         </div>
-        <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↓</button>
+        <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
 
         @if (waiting.Count > 0)
         {
@@ -79,17 +89,6 @@
             </nav>
         }
 
-        @if (mayWrite && Writes)
-        {
-            <form class="say" @onsubmit="SendAsync">
-                <textarea rows="2" data-enter-sends aria-label="Message to @Node!.Label" placeholder="Message @Node.Label" data-tip="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
-                <button type="submit" class="primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
-            </form>
-            @if (_refusal is not null)
-            {
-                <p class="banner failed" role="alert">@_refusal</p>
-            }
-        }
     </section>
 }
 

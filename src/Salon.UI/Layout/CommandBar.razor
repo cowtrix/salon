@@ -16,6 +16,7 @@
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
+    var answering = !line.IsCommand && conversation is { Answering: true };
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
 }
 
@@ -36,7 +37,7 @@
             <text>To <b>@listener.Label</b>@(listener.Repository is { } repository && listener.Label != repository ? $" in {repository}" : "")</text>
         }
     </span>
-    @if (!line.IsCommand && conversation is { Answering: true })
+    @if (answering)
     {
         <span class="bar-state answering" role="status">Answering</span>
     }
@@ -47,17 +48,38 @@
     }
 
     <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
-              placeholder="@(listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
+              placeholder="@(answering ? $"{listener!.Label} is answering" : listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
               data-tip="Enter sends. Shift+Enter makes a new line." aria-controls="bar-panel" @ref="_box"
-              @bind="_text" @bind:event="oninput" @bind:after="() => _said = null"></textarea>
-    <button type="submit" class="bar-send" aria-label="Send" data-tip="Send">↵</button>
+              @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
+    <button type="submit" class="bar-send" aria-label="Send" data-tip="Send" disabled="@answering">↵</button>
 </form>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <header class="bar-panel-head">
-        <span class="muted">@(line.IsCommand ? "Commands" : listener is null ? "" : listener.Label)</span>
-        <button type="button" class="pin" aria-pressed="@(_pinned ? "true" : "false")" data-tip="Keep this open" @onclick="() => _pinned = !_pinned">Pin</button>
-        <button type="button" class="shut" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false">×</button>
+        <nav class="bar-target" aria-label="Who this is with">
+            @if (line.IsCommand)
+            {
+                <span class="muted">Commands</span>
+            }
+            else if (listener is not null)
+            {
+                <ol>
+                    @foreach (var above in Session.PathTo(listener.Id).SkipLast(1))
+                    {
+                        <li @key="above.Id"><button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(above.Label.Length > 0 ? above.Label : above.Id, 24)</button></li>
+                    }
+                    <li aria-current="true"><b>@listener.Label</b></li>
+                </ol>
+            }
+        </nav>
+        <div class="bar-chips" role="group" aria-label="Commands that apply">
+            @foreach (var command in Bar.Offered(task, Session.Selected is not null))
+            {
+                <button type="button" @key="command.Name" data-tip="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
+            }
+        </div>
+        <button type="button" class="pin icon-button" aria-pressed="@(_pinned ? "true" : "false")" aria-label="Pin" data-tip="Keep this open" @onclick="() => _pinned = !_pinned"><Icon Name="pin" /></button>
+        <button type="button" class="shut icon-button" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false"><Icon Name="x" /></button>
     </header>
 
     @if (offered.Count > 0)
@@ -95,16 +117,6 @@
     @if (_said is not null)
     {
         <p class="bar-said @(_failed ? "failed" : "")" role="status">@_said</p>
-    }
-
-    @if (_text.Length == 0)
-    {
-        <div class="bar-chips" role="group" aria-label="Commands that apply">
-            @foreach (var command in Bar.Offered(task, Session.Selected is not null))
-            {
-                <button type="button" @key="command.Name" data-tip="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
-            }
-        </div>
     }
 </div>
 </div>
@@ -262,6 +274,11 @@
         if (Session.Listener is not { } listener)
         {
             return new CommandOutcome(false, "There is no one to talk to here. Select an agent or a Desk first, or begin with / for a command.");
+        }
+
+        if (_feed?.Conversation(listener.Id) is { Answering: true })
+        {
+            return new CommandOutcome(false, $"{listener.Label} is still answering. Send again when it has.");
         }
 
         if (Commands is not { } commands)

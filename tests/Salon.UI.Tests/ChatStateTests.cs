@@ -31,7 +31,7 @@ public class AnsweringInConversationTests : PlaneContext
     }
 
     [Fact]
-    public void While_answering_the_history_ends_with_the_agent_is_answering_as_a_status()
+    public void While_answering_the_history_begins_with_the_agent_is_answering_as_a_status()
     {
         var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Answering = true });
 
@@ -40,8 +40,8 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Equal("Desk", answering.QuerySelector(".who")!.TextContent);
         Assert.Equal("true", answering.QuerySelector(".dots")!.GetAttribute("aria-hidden"));
         Assert.Empty(cut.FindAll(".turn-failed"));
-        Assert.Equal(["OL", "P"], cut.Find("div.said-scroll").Children.Select(c => c.TagName));
-        Assert.Equal("answering", cut.Find("div.said-scroll").LastElementChild!.ClassName);
+        Assert.Equal(["P", "OL"], cut.Find("div.said-scroll").Children.Select(c => c.TagName));
+        Assert.Equal("answering", cut.Find("div.said-scroll").FirstElementChild!.ClassName);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Equal("No answer. the provider fell over", failed.TextContent);
         Assert.Equal("No answer.", failed.QuerySelector("b")!.TextContent);
         Assert.Empty(cut.FindAll("p.answering"));
-        Assert.Contains("turn-failed", cut.Find("div.said-scroll").LastElementChild!.ClassName);
+        Assert.Contains("turn-failed", cut.Find("div.said-scroll").FirstElementChild!.ClassName);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Equal("Not answered yet.", line.TextContent);
         Assert.Empty(cut.FindAll(".turn-failed"));
         Assert.DoesNotContain("is answering", cut.Markup, StringComparison.Ordinal);
-        Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll").LastElementChild!.OuterHtml);
+        Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll").FirstElementChild!.OuterHtml);
     }
 
     [Fact]

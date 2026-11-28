@@ -374,7 +374,7 @@ public class WorldColumnTests : PlaneContext
         await Select(cut, board.Id);
 
         Assert.Equal("Board", Head(cut));
-        Assert.Equal(World.Board(board.Id)!.Messages.Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
+        Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
         Assert.Empty(Column(cut).QuerySelectorAll("form.say, textarea"));
     }
 
@@ -472,7 +472,7 @@ public class WorldColumnTests : PlaneContext
         Say(bar, "Please keep going");
 
         cut.WaitForAssertion(() => Assert.Equal(before + 1, BarSaid(bar).Count));
-        var mine = BarSaid(bar).Last();
+        var mine = BarSaid(bar).First();
         Assert.Contains("mine", mine.ClassList);
         Assert.Equal("Please keep going", mine.QuerySelector("p")!.TextContent);
         Assert.Equal("", bar.Find("textarea.bar-input").GetAttribute("value") ?? "");
@@ -481,8 +481,8 @@ public class WorldColumnTests : PlaneContext
         World.Advance(MockWorld.Start + TimeSpan.FromSeconds(30));
 
         cut.WaitForAssertion(() => Assert.Equal(before + 2, BarSaid(bar).Count));
-        Assert.Equal("Understood. This agent is made up, so nothing changes.", BarSaid(bar).Last().QuerySelector("p")!.TextContent);
-        Assert.DoesNotContain("mine", BarSaid(bar).Last().ClassList);
+        Assert.Equal("Understood. This agent is made up, so nothing changes.", BarSaid(bar).First().QuerySelector("p")!.TextContent);
+        Assert.DoesNotContain("mine", BarSaid(bar).First().ClassList);
 
         await Select(cut, desk.Id);
         Assert.Empty(BarSaid(bar));

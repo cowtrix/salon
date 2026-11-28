@@ -190,12 +190,12 @@ public class ChatTests : PlaneContext
     // B2
 
     [Fact]
-    public void Items_are_in_the_order_of_the_feed_with_the_newest_last()
+    public void Items_are_in_the_reverse_order_of_the_feed_with_the_newest_first()
     {
         var cut = View(Agent);
 
         string[] Shown() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? $"m:{li.QuerySelector("p")!.TextContent}")];
-        string[] Expected() => [.. World.Conversation(Agent)!.Items.Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
+        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
         Assert.Equal(Expected(), Shown());
         Assert.Equal(4, Shown().Length);
 
@@ -205,16 +205,16 @@ public class ChatTests : PlaneContext
 
         Assert.Equal(Expected(), Shown());
         Assert.Equal(5, Shown().Length);
-        Assert.Equal("w5", Shown()[^1]);
+        Assert.Equal("w5", Shown()[0]);
     }
 
     [Fact]
-    public void The_stylesheet_anchors_the_list_at_its_end_and_gives_the_docked_list_its_own_scroll()
+    public void The_stylesheet_lays_the_list_from_its_start_and_gives_the_docked_list_its_own_scroll()
     {
         var css = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "salon.css"));
-        var part = css[css.IndexOf("/* The conversation: newest at the bottom", StringComparison.Ordinal)..];
+        var part = css[css.IndexOf("/* The conversation: newest at the top", StringComparison.Ordinal)..];
 
-        Assert.Matches(new Regex(@"\.conversation \.said-scroll \{[^}]*flex-direction: column-reverse"), part);
+        Assert.Matches(new Regex(@"\.conversation \.said-scroll \{[^}]*flex-direction: column;"), part);
         Assert.Matches(new Regex(@"\.conversation\.docked \.said-scroll \{[^}]*overflow-y: auto"), part);
     }
 
@@ -233,7 +233,7 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public void The_script_sends_on_enter_without_shift_or_composing_and_tells_when_the_list_is_scrolled_up()
+    public void The_script_sends_on_enter_without_shift_or_composing_and_tells_when_the_list_is_scrolled_away()
     {
         var js = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "chat.js"));
 
@@ -241,18 +241,18 @@ public class ChatTests : PlaneContext
         Assert.Contains("box.hasAttribute('data-enter-sends')", js);
         Assert.Contains("e.preventDefault()", js);
         Assert.Contains("box.form?.requestSubmit()", js);
-        Assert.Contains("classList.toggle('scrolled-up'", js);
+        Assert.Contains("classList.toggle('scrolled-away'", js);
         Assert.Contains("closest('[data-jump]')", js);
         Assert.Contains("list.scrollTop = 0", js);
     }
 
     [Fact]
-    public void The_script_tells_scrolled_up_by_a_negative_position_starts_a_section_once_and_sends_only_what_is_not_blank()
+    public void The_script_tells_scrolled_away_by_a_positive_position_starts_a_section_once_and_sends_only_what_is_not_blank()
     {
         var js = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "chat.js"));
 
-        Assert.Contains("list.scrollTop < -40", js);
-        Assert.DoesNotContain("scrollTop >", js);
+        Assert.Contains("list.scrollTop > 40", js);
+        Assert.DoesNotContain("scrollTop <", js);
         Assert.Matches(new Regex(@"if \(!section \|\| started\.has\(section\)\) \{\s*return;\s*\}\s*started\.add\(section\);"), js);
         Assert.Matches(new Regex(@"if \(box\.value\.trim\(\)\.length > 0\) \{\s*box\.form\?\.requestSubmit\(\);\s*\}"), js);
     }

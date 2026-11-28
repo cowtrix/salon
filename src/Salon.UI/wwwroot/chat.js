@@ -1,4 +1,4 @@
-// What a conversation needs that markup cannot do: Enter sends, and a way back to the newest once scrolled up.
+// What a conversation needs that markup cannot do: Enter sends, and a way back to the newest once scrolled away from it.
 
 const started = new WeakSet();
 
@@ -19,10 +19,10 @@ export function start(section) {
         }
     });
 
-    // The list is laid out from its end, so its end is at scroll position zero.
+    // The newest is first, at scroll position zero.
     const list = section.querySelector('.said-scroll');
     if (list) {
-        list.addEventListener('scroll', () => section.classList.toggle('scrolled-up', list.scrollTop < -40), { passive: true });
+        list.addEventListener('scroll', () => section.classList.toggle('scrolled-away', list.scrollTop > 40), { passive: true });
     }
 
     section.addEventListener('click', (e) => {

@@ -122,7 +122,8 @@ public class OneChatBarTests : BunitContext
         Assert.Equal("log", section.QuerySelector(".said-scroll")!.GetAttribute("role"));
         Assert.Contains("desk words", section.TextContent);
         Assert.Empty(cut.FindAll("form.say"));
-        Assert.Equal("Desk", cut.Find(".bar-panel-head .muted").TextContent);
+        Assert.Equal("Desk", cut.Find(".bar-panel-head .bar-target li[aria-current]").TextContent);
+        Assert.Single(cut.FindAll(".bar-panel-head .bar-target button"));
     }
 
     [Fact]
@@ -137,7 +138,8 @@ public class OneChatBarTests : BunitContext
         Assert.Contains("agent words", Panel(cut));
         Assert.DoesNotContain("desk words", Panel(cut));
         Assert.Equal(2, cut.FindAll(".bar-panel ol.said li").Count);
-        Assert.Equal("a", cut.Find(".bar-panel-head .muted").TextContent);
+        Assert.Equal("a", cut.Find(".bar-panel-head .bar-target li[aria-current]").TextContent);
+        Assert.Equal(2, cut.FindAll(".bar-panel-head .bar-target button").Count);
 
         _session.Select("r/@desk");
 
@@ -153,7 +155,7 @@ public class OneChatBarTests : BunitContext
 
         Assert.Equal("Select an agent or a Desk", cut.Find("form.bar > .bar-to").GetAttribute("data-tip"));
         Assert.Empty(cut.FindAll(".bar-panel section.conversation"));
-        Assert.Equal("", cut.Find(".bar-panel-head .muted").TextContent);
+        Assert.Equal("", cut.Find(".bar-panel-head .bar-target").TextContent.Trim());
     }
 
     [Fact]
@@ -185,7 +187,7 @@ public class OneChatBarTests : BunitContext
         Assert.Empty(cut.FindAll(".bar-panel section.conversation"));
         Assert.NotEmpty(cut.FindAll(".bar-panel ul.commands-offered li"));
         Assert.Empty(cut.FindAll("form.bar ul"));
-        Assert.Equal("Commands", cut.Find(".bar-panel-head .muted").TextContent);
+        Assert.Equal("Commands", cut.Find(".bar-panel-head .bar-target").TextContent.Trim());
 
         Type(cut, "");
 
@@ -254,7 +256,6 @@ public class OneChatBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("Not now.", cut.Find(".bar-panel .bar-said.failed").TextContent));
         Assert.Equal("again", Box(cut));
-        Assert.Empty(cut.FindAll(".bar-chips"));
     }
 
     // A2
@@ -314,15 +315,16 @@ public class OneChatBarTests : BunitContext
     // A3
 
     [Fact]
-    public void With_the_box_empty_the_commands_that_apply_are_buttons_and_with_text_in_it_they_are_not()
+    public void The_commands_that_apply_are_buttons_in_the_panels_toolbar_whatever_is_in_the_box()
     {
         var cut = Open();
 
         Assert.Equal(["/find", "/unarchive", "/view"], Chips(cut));
         Assert.All(cut.FindAll(".bar-chips button"), b => Assert.Equal("button", b.GetAttribute("type")));
+        Assert.NotNull(cut.Find(".bar-panel > .bar-panel-head > .bar-chips"));
 
         Type(cut, "hello");
-        Assert.Empty(cut.FindAll(".bar-chips"));
+        Assert.Equal(["/find", "/unarchive", "/view"], Chips(cut));
 
         Type(cut, "");
         Assert.Equal(["/find", "/unarchive", "/view"], Chips(cut));
@@ -370,28 +372,8 @@ public class OneChatBarTests : BunitContext
 
             Assert.Equal($"/{name} ", Box(cut));
             Assert.Empty(_commands.Sent);
-            Assert.Empty(cut.FindAll(".bar-chips"));
             Assert.Equal("r/t1", _session.Selected);
         }
-    }
-
-    [Fact]
-    public void The_chips_come_back_after_a_send_is_done_and_not_after_one_that_is_refused()
-    {
-        var cut = Open();
-        Type(cut, "hello");
-        Assert.Empty(cut.FindAll(".bar-chips"));
-
-        Submit(cut);
-
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".bar-chips")));
-        Assert.Equal("", Box(cut));
-
-        _commands.Answer = new CommandOutcome(false, "No.");
-        Type(cut, "again");
-        Submit(cut);
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".bar-said")));
-        Assert.Empty(cut.FindAll(".bar-chips"));
     }
 
     [Theory]
@@ -407,7 +389,7 @@ public class OneChatBarTests : BunitContext
     // A4
 
     [Fact]
-    public void The_box_is_a_textarea_that_sends_on_enter_has_a_send_button_and_is_never_disabled()
+    public void The_box_is_a_textarea_that_sends_on_enter_has_a_send_button_and_is_enabled_while_no_one_answers()
     {
         var cut = Open();
 
@@ -460,7 +442,6 @@ public class OneChatBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "first")], _commands.Sent));
         Assert.Equal("newer", Box(cut));
-        Assert.Empty(cut.FindAll(".bar-chips"));
 
         _commands.Pending = new TaskCompletionSource<CommandOutcome>();
         Type(cut, "second");
@@ -468,7 +449,6 @@ public class OneChatBarTests : BunitContext
         _commands.Pending.SetResult(new CommandOutcome(true, ""));
 
         cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
-        Assert.NotEmpty(cut.FindAll(".bar-chips"));
     }
 
     [Fact]
@@ -600,6 +580,56 @@ public class OneChatBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".bar-state")));
         Assert.Empty(cut.FindAll(".bar-panel p.answering"));
+    }
+
+    [Fact]
+    public void While_the_listener_answers_the_box_and_send_are_disabled_and_a_command_line_is_not()
+    {
+        var cut = Open();
+        Type(cut, "hello");
+
+        _feed.Conversations["r/@desk"] = OneChat.Said("desk words") with { Answering = true };
+        _feed.Raise();
+
+        cut.WaitForAssertion(() => Assert.True(cut.Find("textarea.bar-input").HasAttribute("disabled")));
+        Assert.True(cut.Find("button.bar-send").HasAttribute("disabled"));
+        Assert.Equal("Desk is answering", cut.Find("textarea.bar-input").GetAttribute("placeholder"));
+        Assert.Equal("hello", Box(cut));
+
+        cut.FindAll(".bar-chips button")[0].Click();
+
+        Assert.False(cut.Find("textarea.bar-input").HasAttribute("disabled"));
+        Assert.False(cut.Find("button.bar-send").HasAttribute("disabled"));
+
+        _feed.Conversations["r/@desk"] = OneChat.Said("desk words", "reply");
+        Type(cut, "hello");
+        _feed.Raise();
+
+        cut.WaitForAssertion(() => Assert.False(cut.Find("textarea.bar-input").HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public void A_message_sent_while_the_listener_answers_is_refused_and_kept()
+    {
+        _feed.Conversations["r/@desk"] = OneChat.Said("desk words") with { Answering = true };
+        var cut = Open();
+        cut.Find("textarea.bar-input").Input("hello");
+        Submit(cut);
+
+        Assert.Empty(_commands.Sent);
+        Assert.Contains("still answering", cut.Find(".bar-said.failed").TextContent);
+        Assert.Equal("hello", Box(cut));
+    }
+
+    [Fact]
+    public void A_crumb_in_the_toolbar_selects_what_the_listener_sits_inside()
+    {
+        _session.Select("r/t1/a");
+        var cut = Open();
+
+        cut.FindAll(".bar-target button")[^1].Click();
+
+        Assert.Equal("r/t1", _session.Selected);
     }
 
     [Fact]
