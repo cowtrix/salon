@@ -125,7 +125,7 @@ public sealed class Driver
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
         var config = ConfigLoader.Load(_git.Root);
-        ConfigLoader.Require(workflow, config);
+        ConfigLoader.RequireAtStart(workflow, config);
         if (Limit.Refusal(config) is { } refusal)
         {
             throw new SalonSetupException(SetupError.LimitReached, refusal);

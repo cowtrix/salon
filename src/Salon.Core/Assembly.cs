@@ -43,24 +43,63 @@ public static class Assembly
             return new(null, [$"The workflow could not be read: {e.Message}"]);
         }
 
-        var problems = new List<string>();
-        if (parsed.Steps.Count > MostSteps)
+        var known = Territories(config);
+
+        // Territories are put in the names the repository uses, and the scope and checks filled in as the rules say they must be.
+        // A non-author keeps what it named so that Hold can refuse it; with no problem it names none.
+        var steps = parsed.Steps.Select(step =>
         {
-            problems.Add($"The workflow has {parsed.Steps.Count} steps. The most is {MostSteps}.");
+            IReadOnlyList<string> territories = [.. (step.Territories ?? [])
+                .Select(t => known.FirstOrDefault(k => string.Equals(k, t, StringComparison.OrdinalIgnoreCase)) ?? t)
+                .Distinct(StringComparer.Ordinal)];
+            return step with
+            {
+                Territories = territories,
+                WriteScope = ScopeOf(territories, config, step.Kind),
+                Checks = step.Kind == StepKind.Check ? [.. config.Checks.Keys] : [],
+            };
+        }).ToList();
+
+        var problems = Hold(parsed with { Steps = steps, Assembled = true }, config).ToList();
+        var workflow = parsed with
+        {
+            Assembled = true,
+            Steps = [.. steps.Select(s => s with { Territories = s.Kind == StepKind.Author ? s.Territories : null })],
+        };
+        if (problems.Count == 0)
+        {
+            problems.AddRange(Validator.Validate(workflow, Policy.ProtectedPaths(config)).Select(v => v.Message));
         }
 
-        foreach (var loop in parsed.Loops.Where(l => l.Limit > HighestLoopLimit))
+        if (problems.Count == 0)
+        {
+            problems.AddRange(Preflight.Check(workflow, config).Select(e => e.Message));
+        }
+
+        return new(problems.Count == 0 ? workflow : null, problems);
+    }
+
+    /// <summary>
+    /// The rules only an assembled workflow is held to, against the repository's configuration as it is now. Build holds what it
+    /// builds to them, and a task that starts from an assembled workflow is held to them again. Empty when none is broken.
+    /// </summary>
+    public static IReadOnlyList<string> Hold(Workflow workflow, SalonConfig config)
+    {
+        var problems = new List<string>();
+        if (workflow.Steps.Count > MostSteps)
+        {
+            problems.Add($"The workflow has {workflow.Steps.Count} steps. The most is {MostSteps}.");
+        }
+
+        foreach (var loop in workflow.Loops.Where(l => l.Limit > HighestLoopLimit))
         {
             problems.Add($"The loop from '{loop.From}' has a limit of {loop.Limit}. The highest is {HighestLoopLimit}.");
         }
 
         var known = Territories(config);
-        var steps = new List<Step>();
-        foreach (var step in parsed.Steps)
+        foreach (var step in workflow.Steps)
         {
-            IReadOnlyList<string> territories = [.. (step.Territories ?? [])
-                .Select(t => known.FirstOrDefault(k => string.Equals(k, t, StringComparison.OrdinalIgnoreCase)) ?? t)
-                .Distinct(StringComparer.Ordinal)];
+            var territories = step.Territories ?? [];
             if (territories.Count > 0 && step.Kind != StepKind.Author)
             {
                 problems.Add($"Step '{step.Id}' writes nothing, and may not be given territories.");
@@ -82,27 +121,28 @@ public static class Assembly
                 problems.Add($"Step '{step.Id}' is a check, and the repository has no checks.");
             }
 
-            steps.Add(step with
+            if (!SameSet(step.WriteScope, ScopeOf(territories, config, step.Kind)))
             {
-                Territories = step.Kind == StepKind.Author ? territories : null,
-                WriteScope = [.. territories.SelectMany(t => config.PathsOf(t) ?? []).Distinct(StringComparer.Ordinal)],
-                Checks = step.Kind == StepKind.Check ? [.. config.Checks.Keys] : [],
-            });
+                problems.Add($"Step '{step.Id}' has a write scope that is not what its territories say: "
+                    + $"[{string.Join(", ", step.WriteScope)}], where the repository's territories give [{string.Join(", ", ScopeOf(territories, config, step.Kind))}].");
+            }
+
+            var checks = step.Kind == StepKind.Check ? config.Checks.Keys.ToList() : [];
+            if (!SameSet(step.Checks, checks))
+            {
+                problems.Add($"Step '{step.Id}' has checks [{string.Join(", ", step.Checks)}], which are not exactly the repository's"
+                    + (step.Kind == StepKind.Check ? $" [{string.Join(", ", checks)}]." : "; only a check step has any."));
+            }
         }
 
-        var workflow = parsed with { Steps = steps };
-        if (problems.Count == 0)
-        {
-            problems.AddRange(Validator.Validate(workflow, Policy.ProtectedPaths(config)).Select(v => v.Message));
-        }
-
-        if (problems.Count == 0)
-        {
-            problems.AddRange(Preflight.Check(workflow, config).Select(e => e.Message));
-        }
-
-        return new(problems.Count == 0 ? workflow : null, problems);
+        return problems;
     }
+
+    private static IReadOnlyList<string> ScopeOf(IReadOnlyList<string> territories, SalonConfig config, StepKind kind) =>
+        kind == StepKind.Author ? [.. territories.SelectMany(t => config.PathsOf(t) ?? []).Distinct(StringComparer.Ordinal)] : [];
+
+    private static bool SameSet(IReadOnlyList<string> a, IReadOnlyList<string> b) =>
+        a.ToHashSet(StringComparer.Ordinal).SetEquals(b);
 
     private static IEnumerable<string> Names(IReadOnlyDictionary<string, ScopeConfig> scopes) =>
         scopes.SelectMany(s => Names(s.Value.Scopes).Prepend(s.Key));
