@@ -97,6 +97,9 @@ public sealed class Driver
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
+    /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
+    public IResourceQueue? Resources { get; set; }
+
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
 
@@ -783,7 +786,9 @@ public sealed class Driver
                 Append,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
-                ToolCommands.OfferedTo(step, workflow));
+                ToolCommands.OfferedTo(step, workflow),
+                driver.Resources,
+                taskId);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

@@ -320,7 +320,21 @@ public static class Program
         {
             Driving = _detachedAs is null ? null : Detach,
             Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
+            Resources = NewQueue(SalonHome.Root),
         };
+    }
+
+    /// <summary>The machine's queue for memory and processors, kept in the data folder. A budget that cannot be understood is a setup error naming the file.</summary>
+    internal static ResourceQueue NewQueue(string dataFolder)
+    {
+        try
+        {
+            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder));
+        }
+        catch (ResourceQueueException e)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
+        }
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
