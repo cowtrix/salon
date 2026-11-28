@@ -194,12 +194,18 @@ public static class Desk
         return sb.ToString();
     }
 
-    /// <summary>The last failed check of the task that has a report; null when the views carry none (no configuration, no reader, or text no reader knows).</summary>
+    /// <summary>
+    /// The failed check the task escalated on: a failed check, with a report, of the escalated step's last attempt.
+    /// Null when the task did not escalate at a step that ran checks, or the views carry no report.
+    /// </summary>
     private static CheckView? FailedCheck(TaskView task) =>
-        task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.CheckReports)
-            .Where(c => c.Result.ExitCode != 0 && c.Report is not null)
-            .OrderBy(c => c.Result.Seq)
-            .LastOrDefault();
+        task.EscalatedStep is { } escalated
+            && task.Steps.FirstOrDefault(s => s.Step.Id == escalated)?.Attempts.LastOrDefault() is { } attempt
+            ? attempt.CheckReports
+                .Where(c => c.Result.StepId == escalated && c.Result.ExitCode != 0 && c.Report is not null)
+                .OrderBy(c => c.Result.Seq)
+                .LastOrDefault()
+            : null;
 
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task) =>
