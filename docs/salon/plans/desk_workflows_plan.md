@@ -146,14 +146,21 @@ can do; T4 on is where it gains the ability.
   - Nothing in `src/` calls `ParseAssembled` yet.
   - A key written twice in a workflow document may now be refused where the last used to
     win. Not run to see.
-- [ ] **T3. Assembling holds what only habit held** (`Assembly.Build`, in `Salon.Core`).
+- [x] **T3. Assembling holds what only habit held** (`Assembly.Build`, in `Salon.Core`).
   Given a document that only names library steps, and the repository's `salon.json`: an
   author's write scope is the paths of the territories it names and nothing else; a check
   step runs every check the repository has and names none itself; a workflow has at most 12
   steps and a loop at most 5 turns; and the result passes the validator and the preflight,
   or is not given. A write scope as patterns, a choice of checks, a kind or a role is
   refused. The answer is the workflow or the list of what is wrong with it. The built-in
-  templates and workflow files written by people are read as before.
+  templates and workflow files written by people are read as before. Checked twice by Opus,
+  read-only: at `840a02d` the rules held and unreadable text made it throw; mended in
+  `01eafd6`, where it holds. Left, as the checks found them:
+  - The workflow's own id is free, so an assembled one may call itself `reviewed`. T4 gives
+    it its id; T5 does not go by id to say a template was taken.
+  - A library step may be given a territory its role does not fit (`write` given `code`).
+  - `"territories": [null]` and a root key in another case (`"Steps"`) are refused with
+    messages that do not name the mistake.
 - [ ] **T4. `propose_task` takes a workflow.** Either a template's name or steps and loops
   given inline, with territories by name. An inline one is validated at the call and the
   violations returned; one that passes is kept with the proposal.
