@@ -28,6 +28,9 @@ internal readonly record struct FileMark(long Length, long WrittenTicks)
 /// <summary>Files a tool call left changed in the worktree, as they were when it ended.</summary>
 internal sealed record LeftBehind(long Call, string Tool, IReadOnlyDictionary<string, FileMark?> Paths);
 
+/// <summary>A carried-out call to build or test, kept for the attempt so that <c>report</c> can be asked about it. Numbered from 1.</summary>
+internal sealed record RecordedCall(int Number, string Tool, string Output, CommandReport? Report);
+
 /// <summary>Carries out the tool calls of one attempt of a step, one at a time, in that attempt's worktree.</summary>
 internal sealed class StepTools : IStepTools, IAsyncDisposable
 {
@@ -43,6 +46,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly List<LeftBehind> _leftBehind = [];
+    private readonly List<RecordedCall> _calls = [];
     private Dictionary<string, FileMark?> _ignored;
     private bool _closed;
 
@@ -124,6 +128,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refused(select);
             }
 
+            if (tool == ToolCommands.Report && Names.Contains(ToolCommands.Report))
+            {
+                return Report(select);
+            }
+
             var plan = ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows());
             if (plan.CommandLine is null)
             {
@@ -158,7 +167,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     ToolProcessEnd.Stopped => ToolCallFinished.Stopped,
                     _ => ToolCallFinished.Completed,
                 }) with { DurationMs = (long)result.Duration.TotalMilliseconds, ChangedPaths = changed });
-                return new ToolCallResult(Describe(tool, result, changed), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+
+                var report = ReportOf(tool, result);
+                var number = _calls.Count + 1;
+                _calls.Add(new RecordedCall(number, tool, result.Output, report));
+                return new ToolCallResult(Describe(tool, result, changed, report, number), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (Exception e) when (e is not DriverInterruptedException)
             {
@@ -204,7 +217,103 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             .ToList();
     }
 
-    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed)
+    /// <summary>
+    /// A completed call is read with its check's reader. One that timed out or was stopped has a report only when the
+    /// reader says the run was broken off (the same rule as the task's view).
+    /// </summary>
+    private CommandReport? ReportOf(string tool, ToolProcessResult result)
+    {
+        if (tool is not (ToolCommands.Build or ToolCommands.Test) || !_config.Checks.ContainsKey(tool))
+        {
+            return null;
+        }
+
+        var report = ReportText.Of(_config, tool, result.Output);
+        return result.End == ToolProcessEnd.Completed || report?.End == ReportEnd.BrokenOff ? report : null;
+    }
+
+    private ToolCallResult Report(IReadOnlyList<string> given)
+    {
+        var test = given.Count > 0 ? (given[0] ?? "").Trim() : "";
+        var callText = given.Count > 1 ? (given[1] ?? "").Trim() : "";
+        var log = given.Count > 2 && string.Equals((given[2] ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+        RecordedCall? call;
+        if (callText.Length > 0)
+        {
+            if (!int.TryParse(callText, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                return Refuse(ToolCommands.Report, given, $"'{callText}' is not the number of a call.");
+            }
+
+            call = _calls.FirstOrDefault(c => c.Number == number);
+            if (call is null)
+            {
+                return Refuse(ToolCommands.Report, given, _calls.Count == 0
+                    ? "No build or test call has been made in this attempt."
+                    : $"There is no call {number} in this attempt. Calls to build and test are numbered 1 to {_calls.Count}.");
+            }
+        }
+        else
+        {
+            call = _calls.LastOrDefault(c => log || c.Report is not null);
+            if (call is null)
+            {
+                return Refuse(ToolCommands.Report, given, log
+                    ? "No build or test call has been made in this attempt."
+                    : "No build or test call has been made in this attempt that has a report.");
+            }
+        }
+
+        string text;
+        if (log)
+        {
+            text = $"The tail of the log of call {call.Number} ({call.Tool}):\n\n{Clip.Tail(call.Output, PromptBuilder.CheckOutputLimit)}";
+        }
+        else
+        {
+            var names = call.Report?.FailedTests.Select(t => t.Name).ToList() ?? [];
+            if (call.Report is null)
+            {
+                return Refuse(ToolCommands.Report, given, $"Call {call.Number} ({call.Tool}) has no report. Give log as true for the tail of its log.");
+            }
+
+            if (test.Length == 0)
+            {
+                return Refuse(ToolCommands.Report, given, $"Give the name of a failed test. {NamesIn(names)} Give log as true for the tail of the log.");
+            }
+
+            var name = names.FirstOrDefault(n => n == test)
+                ?? names.FirstOrDefault(n => string.Equals(n, test, StringComparison.OrdinalIgnoreCase))
+                ?? (names.Where(n => n.Contains(test, StringComparison.OrdinalIgnoreCase)).ToList() is [var only] ? only : null);
+            if (name is null)
+            {
+                return Refuse(ToolCommands.Report, given, $"'{Short(test)}' is not a failed test of call {call.Number} ({call.Tool}). {NamesIn(names)}");
+            }
+
+            var detail = ReportText.DetailOf(_config, call.Tool, call.Output, name);
+            if (detail is null)
+            {
+                return Refuse(ToolCommands.Report, given, $"The reader of {call.Tool} cannot give more about '{Short(name)}'. Give log as true for the tail of the log.");
+            }
+
+            text = $"From call {call.Number} ({call.Tool}).\n{ReportText.Detail(detail)}";
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = ToolCommands.Report, Select = Shown(given) });
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
+    private static string NamesIn(IReadOnlyList<string> names) =>
+        names.Count == 0
+            ? "That call's report lists no failed tests."
+            : $"Failed tests it lists include: {string.Join("; ", names.Take(5).Select(Short))}{(names.Count > 5 ? $" and {names.Count - 5} more" : "")}.";
+
+    private static List<string> Shown(IReadOnlyList<string> given) =>
+        given.Take(ToolCommands.MostNames + 1).Select(g => g is null ? "" : g.Length <= ToolCommands.LongestName ? g : g[..ToolCommands.LongestName]).ToList();
+
+    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed, CommandReport? report, int number)
     {
         var seconds = result.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
         var head = result.End switch
@@ -216,7 +325,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var left = changed.Count == 0
             ? ""
             : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";
-        return $"{head}{left}\n\n{result.Output}";
+        if (report is null)
+        {
+            return $"{head}{left}\n\n{result.Output}";
+        }
+
+        var text = $"{head}{left}\n\n{ReportText.Full(report)}\n\nThis is call {number}. Ask `{ToolCommands.Report}` for one failed test's whole message, trace and output, or for the tail of the log.";
+        var cutShort = result.End != ToolProcessEnd.Completed || report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason);
+        return cutShort ? $"{text}\n\nThe end of the log:\n{Clip.Tail(result.Output, PromptBuilder.CheckOutputLimit)}" : text;
     }
 
     private ToolCallResult Name(IReadOnlyList<string> given)

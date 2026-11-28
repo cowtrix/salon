@@ -105,17 +105,27 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
 internal sealed class StepToolCalls
 {
     [McpServerTool(Name = "build")]
-    [Description("Builds the project in your working directory and returns the exit code and the output. Takes no arguments.")]
+    [Description("Builds the project in your working directory and returns the exit code and a report of what failed and where when one can be made from the output, otherwise the whole output. Takes no arguments.")]
     public static Task<string> Build(IHttpContextAccessor accessor, CancellationToken cancellationToken) =>
         Call(accessor, "build", [], cancellationToken);
 
     [McpServerTool(Name = "test")]
-    [Description("Runs the project's tests in your working directory and returns the exit code and the output.")]
+    [Description("Runs the project's tests in your working directory and returns the exit code and a report of what failed when one can be made from the output, otherwise the whole output. Ask `report` for more about a failed test.")]
     public static Task<string> Test(
         IHttpContextAccessor accessor,
         [Description("Names of test classes or methods to run, made of letters, digits, '.' and '_'. Leave out to run every test.")] string[]? select = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, "test", select ?? [], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.Report)]
+    [Description("Gives more about a call you made to build or test: one failed test's whole message, whole stack trace and what it wrote to output, or the tail of the call's log. Runs nothing.")]
+    public static Task<string> Report(
+        IHttpContextAccessor accessor,
+        [Description("The name of a failed test, as the report of the call lists it. Leave out when asking for the log.")] string? test = null,
+        [Description("The number of the build or test call in this attempt, counting from 1 (the number the call's result gives). Leave out for the latest call that has a report, or for the latest call when asking for the log.")] int? call = null,
+        [Description("True for the tail of the call's log instead of a test's detail: the way to see a run that has no report or broke off.")] bool log = false,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.Report, [test ?? "", call?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", log ? "true" : ""], cancellationToken);
 
     [McpServerTool(Name = TaskNames.Tool)]
     [Description("Names the task you are working on, so that people can find it among many others. Only the step whose instructions say to name the task may call it; from any other it is refused.")]

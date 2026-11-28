@@ -104,7 +104,7 @@ public class NamingTests
         var result = await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
 
         var review = Assert.Single(provider.Requests, r => r.StepId == "review");
-        Assert.Equal(["build", "test"], review.Tools!.Names);
+        Assert.Equal(["build", "test", "report"], review.Tools!.Names);
         Assert.DoesNotContain("name_task", review.Prompt);
         var events = repo.Events(result.TaskId);
         Assert.Empty(events.OfType<TaskNamed>());

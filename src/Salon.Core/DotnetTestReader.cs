@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Salon.Core;
 
 /// <summary>Reads the text of <c>dotnet test</c> (the VSTest console logger): projects, failed tests, and a run broken off.</summary>
-public sealed partial class DotnetTestReader : ICommandReader
+public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailReader
 {
     public const string ReaderName = "dotnet-test";
 
@@ -38,6 +38,84 @@ public sealed partial class DotnetTestReader : ICommandReader
             return null;
         }
     }
+
+    public FailedTestDetail? ReadFailure(string? output, string name)
+    {
+        try
+        {
+            return ReadDetail(output, name);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The first failed test of that name, its message, its whole trace and what it wrote to output.</summary>
+    private static FailedTestDetail? ReadDetail(string? output, string name)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var header = FailedHeader().Match(lines[i]);
+            if (!header.Success || header.Groups["name"].Value != name)
+            {
+                continue;
+            }
+
+            var message = new List<string>();
+            var trace = new List<string>();
+            var written = new List<string>();
+            var mode = 0; // 0 before, 1 message, 2 trace, 3 output
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var next = lines[j];
+                var trimmed = next.Trim();
+                if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next)
+                    || trimmed.StartsWith("The active test run was aborted", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("Test Run Aborted", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("The test running when the crash occurred", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("Passed ", StringComparison.Ordinal) && next.StartsWith(' ')
+                    || trimmed.StartsWith("Skipped ", StringComparison.Ordinal) && next.StartsWith(' '))
+                {
+                    break;
+                }
+
+                if (trimmed == "Error Message:")
+                {
+                    mode = 1;
+                }
+                else if (trimmed == "Stack Trace:")
+                {
+                    mode = 2;
+                }
+                else if (trimmed.StartsWith("Standard Output", StringComparison.Ordinal))
+                {
+                    mode = 3;
+                }
+                else if (mode == 0 && trimmed.Length == 0)
+                {
+                    break;
+                }
+                else
+                {
+                    var text = next.StartsWith("   ", StringComparison.Ordinal) ? next[3..] : next;
+                    (mode switch { 1 => message, 2 => trace, 3 => written, _ => message }).Add(text);
+                }
+            }
+
+            return new FailedTestDetail(name, Joined(message), Joined(trace), Joined(written));
+        }
+
+        return null;
+    }
+
+    private static string Joined(List<string> lines) => string.Join('\n', lines).Trim();
 
     private static CommandReport? ReadText(string? output)
     {

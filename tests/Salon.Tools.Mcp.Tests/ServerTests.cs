@@ -67,7 +67,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["build", "cannot_do", "list_tasks", "name_task", "propose_task", "task_status", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["build", "cannot_do", "list_tasks", "name_task", "propose_task", "report", "task_status", "test"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -86,6 +86,21 @@ public sealed class ServerTests : IAsyncLifetime
         var tool = Assert.Single(tools, t => t.Name == "name_task");
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
+    }
+
+    [Fact]
+    public async Task The_report_tool_takes_a_test_a_call_and_log_all_optional_and_passes_them_on_in_order()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var asked = await client.CallToolAsync("report", new Dictionary<string, object?> { ["test"] = "A.B", ["call"] = 2, ["log"] = true });
+
+        Assert.Equal("ran report A.B,2,true", Text(asked));
+        var tool = Assert.Single(tools, t => t.Name == "report");
+        Assert.Equal(["call", "log", "test"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.False(tool.JsonSchema.TryGetProperty("required", out var required) && required.GetArrayLength() > 0);
+        Assert.Contains("Runs nothing", tool.Description);
     }
 
     [Fact]

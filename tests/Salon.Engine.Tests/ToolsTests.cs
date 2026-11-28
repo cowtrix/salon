@@ -68,7 +68,7 @@ public class ToolsTests
 
         Assert.All(provider.Requests, request =>
         {
-            Assert.Equal(request.StepId == "implement" ? ["build", "test", "name_task", "cannot_do"] : ["build", "test"], request.Tools!.Names);
+            Assert.Equal(request.StepId == "implement" ? ["build", "test", "report", "name_task", "cannot_do"] : ["build", "test", "report"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
             Assert.Contains("You have no shell. Salon gives you these tools", request.Prompt);
             Assert.Contains("- `build` builds the project.", request.Prompt);

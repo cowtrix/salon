@@ -39,6 +39,50 @@ public static class ReportText
         }
     }
 
+    /// <summary>The most characters of each of one test's message, trace and output in <see cref="Detail"/>.</summary>
+    public const int DetailPartLimit = 6_000;
+
+    /// <summary>One failed test's detail, by the reader the configuration names; null when that reader cannot give one or the output has no such test.</summary>
+    public static FailedTestDetail? DetailOf(SalonConfig? config, string check, string? output, string name)
+    {
+        try
+        {
+            return (config?.ReaderOf(check) as IFailureDetailReader)?.ReadFailure(output, name);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>One failed test's whole message, trace and output, each cut to <see cref="DetailPartLimit"/> from the end it matters least.</summary>
+    public static string Detail(FailedTestDetail detail)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"Failed test: {detail.Name}\n");
+        Part(sb, "Message", detail.Message, head: true);
+        Part(sb, "Stack trace", detail.Trace, head: true);
+        Part(sb, "Output", detail.Output, head: false);
+        return sb.ToString().TrimEnd('\n');
+    }
+
+    private static void Part(StringBuilder sb, string title, string text, bool head)
+    {
+        sb.Append($"\n{title}:\n");
+        if (text.Length == 0)
+        {
+            sb.Append("(none)\n");
+            return;
+        }
+
+        var shown = text.Length <= DetailPartLimit
+            ? text
+            : head
+                ? $"{text[..DetailPartLimit]}\n[{text.Length - DetailPartLimit} more characters left out]"
+                : Clip.Tail(text, DetailPartLimit);
+        sb.Append(shown).Append('\n');
+    }
+
     /// <summary>The report in full: how it ended, each project, each failure and each diagnostic, clipped with "and N more".</summary>
     public static string Full(CommandReport report)
     {

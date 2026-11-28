@@ -30,6 +30,9 @@ public static class ToolCommands
 {
     public const string Build = "build";
     public const string Test = "test";
+
+    /// <summary>Asks for more about a call to <c>build</c> or <c>test</c>. It runs nothing.</summary>
+    public const string Report = "report";
     public const string NamePlaceholder = "{name}";
     public const string SelectionPlaceholder = "{selection}";
     public const int LongestName = 200;
@@ -39,8 +42,16 @@ public static class ToolCommands
     private const string TemplatePunctuation = " ._~=|&!(),-";
 
     /// <summary>The tools this project can carry out, in a fixed order.</summary>
-    public static IReadOnlyList<string> Available(SalonConfig config) =>
-        new[] { Build, Test }.Where(tool => Command(config, tool) is not null).ToList();
+    public static IReadOnlyList<string> Available(SalonConfig config)
+    {
+        var tools = new[] { Build, Test }.Where(tool => Command(config, tool) is not null).ToList();
+        if (tools.Count > 0)
+        {
+            tools.Add(Report);
+        }
+
+        return tools;
+    }
 
     public static ToolPlan Plan(SalonConfig config, string tool, IReadOnlyList<string> select, bool windowsShell)
     {

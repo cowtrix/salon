@@ -60,6 +60,16 @@ public interface ICommandReader
     CommandReport? Read(string? output);
 }
 
+/// <summary>One failed test as the output gave it, whole: what the report keeps only the start of.</summary>
+public sealed record FailedTestDetail(string Name, string Message, string Trace, string Output);
+
+/// <summary>A reader that can be asked again, of the same text, for one failed test's whole message, trace and output. Pure like <see cref="ICommandReader"/>.</summary>
+public interface IFailureDetailReader
+{
+    /// <summary>The named test's detail, or null when the text has no failed test of that name. Never an exception.</summary>
+    FailedTestDetail? ReadFailure(string? output, string name);
+}
+
 /// <summary>The readers there are, by name. Another toolchain is one more reader and one more entry here.</summary>
 public static class CommandReaders
 {

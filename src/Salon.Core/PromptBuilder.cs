@@ -131,9 +131,10 @@ public static class PromptBuilder
         {
             sb.Append(tool switch
             {
-                ToolCommands.Build => "- `build` builds the project.\n",
-                ToolCommands.Test when selectTests => "- `test` runs the project's tests. Give `select` a list of test class or method names to run only those.\n",
-                ToolCommands.Test => "- `test` runs all of the project's tests. It cannot be narrowed to some of them.\n",
+                ToolCommands.Build => "- `build` builds the project. It returns a report of what failed and where, where one can be made from its output, and the whole output where not.\n",
+                ToolCommands.Test when selectTests => "- `test` runs the project's tests. Give `select` a list of test class or method names to run only those. It returns a report of what failed, where one can be made from its output, and the whole output where not.\n",
+                ToolCommands.Test => "- `test` runs all of the project's tests. It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not.\n",
+                ToolCommands.Report => "- `report` gives one failed test's whole message, trace and output from a `build` or `test` call you have made. Give `test` the name of a failed test as the report lists it, and optionally `call`, the number of the call in this attempt (the latest by default). Give `log` as true for the tail of that call's log instead, which is how to see the log of a run that has no report or broke off. It runs nothing.\n",
                 _ => $"- `{tool}`\n",
             });
         }

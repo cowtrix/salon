@@ -21,7 +21,7 @@ public class ToolCommandTests
     {
         var config = Config("""{ "checks": { "build": "make", "test": "make check" } }""");
 
-        Assert.Equal(["build", "test"], ToolCommands.Available(config));
+        Assert.Equal(["build", "test", "report"], ToolCommands.Available(config));
         Assert.Equal(new ToolPlan("make", null), Plan(config, "build"));
         Assert.Equal(new ToolPlan("make check", null), Plan(config, "test"));
         Assert.Equal(10, config.ToolTimeoutMinutes);
@@ -32,7 +32,7 @@ public class ToolCommandTests
     {
         var config = Config("""{ "checks": { "test": "dotnet test --no-build" }, "tools": { "test": { "command": "dotnet test" } } }""");
 
-        Assert.Equal(["test"], ToolCommands.Available(config));
+        Assert.Equal(["test", "report"], ToolCommands.Available(config));
         Assert.Equal("dotnet test", Plan(config, "test").CommandLine);
         Assert.Equal("There is no tool called 'build'.", Plan(config, "build").Refusal);
         Assert.Equal("There is no tool called 'shell'.", Plan(config, "shell").Refusal);
