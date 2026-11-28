@@ -82,6 +82,24 @@ And of the steps themselves: "what each step is defined as should be these hard 
 [...] The Desk only assembles them, and for most tasks the templates should be sufficient."
 This is level B: the steps are salon's, the assembly is the Desk's.
 
+Built 2026-11-28: an assembled workflow is held to its own rules twice, once when it is
+built and again when a task starts from it, against the repository's configuration as it is
+then. The rules are `Assembly.Hold(Workflow, SalonConfig)`, one definition that `Assembly.Build`
+also uses: at most 12 steps; loop limits at most 5; an author names at least one territory and
+a non-author names none; every territory named exists in the repository's `scopes`; a check
+step only where the repository has checks; each step's write scope is exactly the paths of its
+territories, and its checks exactly the repository's (only a check step has any). A workflow is
+known to be assembled by a flag, `Workflow.Assembled`, set by `Assembly.Build` and kept in
+workflow.json, not by its id. `ConfigLoader.RequireAtStart` runs `Hold` before the validator and
+preflight, and a broken rule refuses the start with a `SalonSetupException` naming every rule
+broken, before any branch or folder is made. The repository's own workflows, the built-in
+templates, and a workflow file given to `salon task` without the flag are not held to these
+rules. A task that has started is not held again: `Driver.Open` applies only the validator and
+preflight, so it keeps the write scope recorded in its workflow.json even if the repository's
+scopes have changed since. Why: the assembler cannot loosen a rule, and what was true when the
+Desk proposed may not be true at start (the territories or checks in salon.json, or the file
+itself, may have changed).
+
 ## 2. Plan documents
 
 ### The convention as practised
