@@ -219,7 +219,8 @@ Changed 2026-11-27, in `plans/cannot_do_plan.md`: **a step can fail without an e
 agent can refuse, and a running task can be stopped.** A task was given a workflow that
 could not write where its work lay; its agent said so, and its step passed.
 
-- An author step with a write scope that ends well and changes nothing has failed.
+- An author step with a write scope that ends well and changes nothing has failed, unless a
+  step of the task has already changed files: then it passes and the next step runs.
 - An author's agent is given a tool, `cannot_do`, for work that cannot be done as asked.
   The step finishes failed and *blocked* (`StepFinished.Blocked`), nothing it wrote is
   kept, and a blocked step escalates at once: no loop runs it again.

@@ -909,7 +909,7 @@ public sealed class Driver
                     Git.AdvanceBranch(State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
-                else if (step is { Kind: StepKind.Author, WriteScope.Count: > 0 })
+                else if (step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
                 {
                     succeeded = false;
                     result = $"The step changed nothing, so there is nothing to check or review. Its agent ended with: {result}";

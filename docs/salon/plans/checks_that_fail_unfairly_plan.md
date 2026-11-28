@@ -57,6 +57,18 @@ through a summarising fetch tool; quotes are as extracted.
   are A, B and F below; the fourth is in `ideation_and_suggestions_plan.md`. How each is
   built is the author's proposal.
 
+- 2026-11-28, after SAL-TK-12 escalated the same way (one Host test, the repository icon in
+  the sidebar, failed under load; the author changed nothing and was failed; a retry would
+  repeat it). The human: "Retrying does not work because of the "no-changes" rule we've
+  defined on implementer agents. The agent sees the work already done in the worktree and
+  tries to just defer on to the check step, but is rejected." And of the rule: "Perhaps a
+  better rule would be if any step has changed files, the rule passes". Built so: an author
+  step that changes nothing fails only while the task's branch is still at the commit it
+  started from (`Driver.cs`, `State.Head == State.BaseCommit`, both read from the task's
+  events). Otherwise it passes with no commit and the next step runs. A check that keeps
+  failing then escalates as the check, at its loop's limit. Tests in `CannotDoTests.cs`.
+  Not yet checked by another model.
+
 ## Proposed shape (the author's, open to the human)
 
 **A. A check has three outcomes: passed, failed, or fault.** A fault is a run that says
@@ -81,8 +93,8 @@ is asked is mistaken or already done), `needs_decision` (a choice that is the hu
 `blocked` (something outside the repository is missing). The kind is in the event and the
 escalation, so a Desk or the page can say what would move the task: another workflow, a
 changed description, an answer, a rerun. `check_not_mine` makes salon do B and A's rerun
-for the named check where it has not already; changing nothing without saying so still
-fails the step.
+for the named check where it has not already. (Changing nothing no longer fails a step once
+the task has changed files: see Decided, 2026-11-28.)
 
 **C. The author can see a long run.** Either the cause of the 300 seconds is found and
 removed, or `test` with no selection returns at once with a handle, and a second tool waits

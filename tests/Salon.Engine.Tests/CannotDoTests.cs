@@ -65,16 +65,35 @@ public class CannotDoTests
     }
 
     [Fact]
-    public async Task A_step_that_changed_nothing_is_run_again_by_a_loop_and_can_pass_the_second_time()
+    public async Task An_author_step_that_changes_nothing_succeeds_where_an_earlier_step_has_changed_files()
     {
         using var repo = new TestRepo();
-        var provider = new FakeProvider(WithPrepScript(Script(new FakeAttempt(), Passing)));
+        var provider = new FakeProvider(WithPrepScript(Script(new FakeAttempt { Result = "prep did it all" })));
 
-        var result = await repo.Driver(provider).StartAsync(WithPrep(2), new TaskOptions { TaskId = "t" });
+        await repo.Driver(provider).StartAsync(WithPrep(2), new TaskOptions { TaskId = "t" });
 
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.False(Finished(repo, "t", "implement").Succeeded);
-        Assert.True(Finished(repo, "t", "implement", 2).Succeeded);
+        var finished = Finished(repo, "t", "implement");
+        Assert.True(finished.Succeeded);
+        Assert.Null(finished.Commit);
+        Assert.Equal("prep did it all", finished.Result);
+        Assert.True(Started(repo, "t", "check"));
+    }
+
+    [Fact]
+    public async Task An_author_sent_back_by_a_failed_check_may_change_nothing_and_the_check_runs_again()
+    {
+        using var repo = new TestRepo();
+        var provider = new FakeProvider(Script(Failing, new FakeAttempt { Result = "the failure is not mine" }));
+
+        var result = await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
+
+        var second = Finished(repo, "t", "implement", 2);
+        Assert.True(second.Succeeded);
+        Assert.Null(second.Commit);
+        Assert.Equal("the failure is not mine", second.Result);
+        Assert.False(Finished(repo, "t", "check", 2).Succeeded);
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Equal("check", repo.Events("t").OfType<Escalated>().Single().StepId);
     }
 
     [Fact]
