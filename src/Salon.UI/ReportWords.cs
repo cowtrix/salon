@@ -4,7 +4,7 @@ using Salon.Core;
 namespace Salon.UI;
 
 /// <summary>The words and signs the page uses for a command report. Knows the report and no tool's output.</summary>
-internal static class ReportText
+internal static class ReportWords
 {
     /// <summary>How many failures or errors are listed before "and N more".</summary>
     public const int Listed = 12;

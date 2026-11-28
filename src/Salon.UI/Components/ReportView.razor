@@ -1,7 +1,7 @@
-<div class="report @ReportText.Css(Report.End)">
+<div class="report @ReportWords.Css(Report.End)">
     @if (Report.End == ReportEnd.BrokenOff)
     {
-        <p class="broken"><span aria-hidden="true">@ReportText.Sign(Report.End)</span> Broken off, not failed: the run did not finish.
+        <p class="broken"><span aria-hidden="true">@ReportWords.Sign(Report.End)</span> Broken off, not failed: the run did not finish.
             @if (!string.IsNullOrWhiteSpace(Report.RunningTest)) { <span> Running: <code>@Report.RunningTest</code></span> }
         </p>
     }
@@ -9,17 +9,17 @@
     @if (Report.FailedTests.Count > 0)
     {
         <ul class="failures">
-            @foreach (var test in Report.FailedTests.Take(ReportText.Listed))
+            @foreach (var test in Report.FailedTests.Take(ReportWords.Listed))
             {
                 @Failure(test)
             }
         </ul>
-        @if (Report.FailedTests.Count > ReportText.Listed)
+        @if (Report.FailedTests.Count > ReportWords.Listed)
         {
             <details class="more">
-                <summary>and @(Report.FailedTests.Count - ReportText.Listed) more</summary>
+                <summary>and @(Report.FailedTests.Count - ReportWords.Listed) more</summary>
                 <ul class="failures">
-                    @foreach (var test in Report.FailedTests.Skip(ReportText.Listed))
+                    @foreach (var test in Report.FailedTests.Skip(ReportWords.Listed))
                     {
                         @Failure(test)
                     }
@@ -31,17 +31,17 @@
     @if (Report.Errors.Count > 0)
     {
         <ul class="failures">
-            @foreach (var error in Report.Errors.Take(ReportText.Listed))
+            @foreach (var error in Report.Errors.Take(ReportWords.Listed))
             {
                 @Diagnostic(error)
             }
         </ul>
-        @if (Report.Errors.Count > ReportText.Listed)
+        @if (Report.Errors.Count > ReportWords.Listed)
         {
             <details class="more">
-                <summary>and @(Report.Errors.Count - ReportText.Listed) more</summary>
+                <summary>and @(Report.Errors.Count - ReportWords.Listed) more</summary>
                 <ul class="failures">
-                    @foreach (var error in Report.Errors.Skip(ReportText.Listed))
+                    @foreach (var error in Report.Errors.Skip(ReportWords.Listed))
                     {
                         @Diagnostic(error)
                     }
@@ -70,18 +70,18 @@
     private RenderFragment Failure(FailedTest test) => @<li>
         <details class="failure">
             <summary><span aria-hidden="true">✗</span> <code>@test.Name</code></summary>
-            <pre class="message">@Format.Cut(test.Message, ReportText.MessageLimit)</pre>
+            <pre class="message">@Format.Cut(test.Message, ReportWords.MessageLimit)</pre>
             @if (test.Frame is { } frame)
             {
-                <p class="frame">at <code>@frame.Method</code> in <code>@ReportText.Where(frame)</code></p>
+                <p class="frame">at <code>@frame.Method</code> in <code>@ReportWords.Where(frame)</code></p>
             }
         </details>
     </li>;
 
     private RenderFragment Diagnostic(BuildDiagnostic error) => @<li>
         <details class="failure">
-            <summary><span aria-hidden="true">✗</span> <code>@error.Code</code> <span class="muted">@ReportText.Where(error)</span></summary>
-            <pre class="message">@Format.Cut(error.Message, ReportText.MessageLimit)</pre>
+            <summary><span aria-hidden="true">✗</span> <code>@error.Code</code> <span class="muted">@ReportWords.Where(error)</span></summary>
+            <pre class="message">@Format.Cut(error.Message, ReportWords.MessageLimit)</pre>
         </details>
     </li>;
 }

@@ -149,7 +149,7 @@ public class CommandReportUiTests : BunitContext
 
         var check = detail.Find("details.check");
         var inline = check.QuerySelectorAll(".report > ul.failures > li");
-        Assert.Equal(ReportText.Listed, inline.Length);
+        Assert.Equal(ReportWords.Listed, inline.Length);
         var more = check.QuerySelector("details.more")!;
         Assert.Equal("and 3 more", more.QuerySelector("summary")!.TextContent);
         Assert.False(more.HasAttribute("open"));
@@ -163,7 +163,7 @@ public class CommandReportUiTests : BunitContext
         var text = "  Failed Billing.Tests.T1 [1 ms]\n  Error Message:\n   " + new string('x', 50_000) + "\n\nFailed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - B.dll (net10.0)";
         var detail = Open(CheckTask("test", text, Config), "check");
 
-        Assert.True(detail.Find("details.failure pre.message").TextContent.Length <= ReportText.MessageLimit);
+        Assert.True(detail.Find("details.failure pre.message").TextContent.Length <= ReportWords.MessageLimit);
     }
 
     [Fact]
