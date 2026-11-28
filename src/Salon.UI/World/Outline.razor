@@ -81,9 +81,14 @@
                         <span class="problem">Stalled</span>
                     }
 
+                    @if (node.Kind == NodeKind.Merge && node.Role.Length > 0)
+                    {
+                        <span class="muted role">@node.Role</span>
+                    }
+
                     @if (node.Problem is { } problem)
                     {
-                        <span class="problem" data-tip="@problem">Log unreadable</span>
+                        <span class="problem" data-tip="@problem">@(node.Kind == NodeKind.Merge ? "Not merged" : "Log unreadable")</span>
                     }
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)

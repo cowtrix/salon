@@ -190,7 +190,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     }
 
     /// <summary>False when the task is not waiting at a gate.</summary>
-    public bool Decide(bool approve, string by, string reason, DateTimeOffset at)
+    public bool Decide(bool approve, string by, string reason, DateTimeOffset at, bool holdMerge = false)
     {
         if (View.Outcome != TaskOutcome.AwaitingGate || View.Steps.FirstOrDefault(s => s.Status == StepStatus.AwaitingDecision)?.Step.Id is not { } gate)
         {
@@ -205,7 +205,11 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         Add(new GateDecided { StepId = gate, Approved = approve, By = by, Reason = reason });
         Add(new TaskFinished { Outcome = approve ? TaskOutcome.Approved : TaskOutcome.Rejected });
         Add(new OutcomeRecorded { Commit = approve ? Commit(_events.Count) : null });
-        if (approve)
+        if (approve && holdMerge)
+        {
+            Add(new MergeHeld { Into = "main", Reason = "The checkout moved after the task ended: main has changes that the branch does not." });
+        }
+        else if (approve)
         {
             Add(new Merged { Into = "main", Commit = Commit(_events.Count) });
         }

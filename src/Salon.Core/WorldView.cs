@@ -10,6 +10,7 @@ public enum NodeKind
     Gate,
     Check,
     Board,
+    Merge,
 }
 
 public enum NodeState
@@ -308,6 +309,13 @@ public sealed class WorldView
             links.Add(new WorldLink(Node(from), Node(to), LinkKind.HandsOverTo, state));
         }
 
+        // A log that could not be read says nothing of a merge: such a task keeps no node for one.
+        var mergeState = MergeState(task);
+        if (!unread)
+        {
+            AddMerge(task, id, mergeState, nodes, links, task.Steps.Count > 0 ? Node(task.Steps[^1]) : null);
+        }
+
         foreach (var step in task.Steps.Where(s => s.Step.Kind == StepKind.Verify))
         {
             var state = step.Status switch
@@ -333,6 +341,77 @@ public sealed class WorldView
 
         string Node(StepView step) => StepNodeId(task.Repository, task.TaskId, step.Step.Id);
     }
+
+    private static void AddMerge(TaskView task, string id, NodeState mergeState, List<WorldNode> nodes, List<WorldLink> links, string? lastStep)
+    {
+        nodes.Add(new WorldNode
+        {
+            Id = MergeNodeId(task.Repository, task.TaskId),
+            Kind = NodeKind.Merge,
+            Address = $"{task.Reference}/merge",
+            Label = "merge",
+            Role = task.Merge?.Into is { Length: > 0 } into ? $"into {into}" : "",
+            State = mergeState,
+            Parent = id,
+            WaitsOnHuman = task.MergeWaits,
+            Problem = task.MergeWaits ? task.Merge?.Problem : null,
+            Repository = task.Repository,
+            TaskId = task.TaskId,
+        });
+
+        if (lastStep is not null)
+        {
+            var linkState = mergeState switch
+            {
+                NodeState.Waiting => LinkState.Waiting,
+                NodeState.AwaitingHuman or NodeState.Running => LinkState.Live,
+                NodeState.Passed => LinkState.Done,
+                _ => LinkState.Refused,
+            };
+            links.Add(new WorldLink(lastStep, MergeNodeId(task.Repository, task.TaskId), LinkKind.HandsOverTo, linkState));
+        }
+    }
+
+    /// <summary>
+    /// Where a task's merge stands. A task begun before merges were recorded has no <see cref="TaskView.Merge"/>:
+    /// its merge is read from its outcome, and is never left waiting once the task has ended.
+    /// </summary>
+    private static NodeState MergeState(TaskView task)
+    {
+        if (task.Outcome == TaskOutcome.Approved)
+        {
+            if (task.GivenUp)
+            {
+                return NodeState.Failed;
+            }
+
+            if (task.Merge is { Done: true })
+            {
+                return NodeState.Passed;
+            }
+
+            if (task.Tag is not null)
+            {
+                return NodeState.Failed;
+            }
+
+            if (task.MergeWaits)
+            {
+                return NodeState.AwaitingHuman;
+            }
+
+            return task.Finished ? NodeState.Passed : NodeState.Waiting;
+        }
+
+        if (task.Outcome == TaskOutcome.Rejected || task.GivenUp || task.Finished)
+        {
+            return NodeState.Failed;
+        }
+
+        return NodeState.Waiting;
+    }
+
+    public static string MergeNodeId(string repository, string taskId) => $"{repository}/{taskId}/@merge";
 
     private static NodeState Of(StepStatus status) => status switch
     {

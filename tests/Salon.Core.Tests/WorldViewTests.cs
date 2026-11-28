@@ -60,11 +60,11 @@ public class WorldViewTests
         Assert.Equal(("demo/r", NodeKind.Task, "r", "do it"), (task.Id, task.Kind, task.Address, task.Label));
         Assert.Equal(("demo", "r", null), (task.Repository, task.TaskId, task.StepId));
         Assert.Equal(
-            [("demo/r/implement", NodeKind.Agent), ("demo/r/check", NodeKind.Check), ("demo/r/review", NodeKind.Agent), ("demo/r/approve", NodeKind.Gate)],
+            [("demo/r/implement", NodeKind.Agent), ("demo/r/check", NodeKind.Check), ("demo/r/review", NodeKind.Agent), ("demo/r/approve", NodeKind.Gate), ("demo/r/@merge", NodeKind.Merge)],
             world.Children("demo/r").Select(n => (n.Id, n.Kind)));
-        Assert.Equal(["author", "build", "verify", ""], world.Children("demo/r").Select(n => n.Role));
-        Assert.Equal(["r/implement", "r/check", "r/review", "r/approve"], world.Children("demo/r").Select(n => n.Address));
-        Assert.All(world.Children("demo/r"), n => Assert.Equal(("demo", "r", n.Label), (n.Repository, n.TaskId, n.StepId)));
+        Assert.Equal(["author", "build", "verify", "", ""], world.Children("demo/r").Select(n => n.Role));
+        Assert.Equal(["r/implement", "r/check", "r/review", "r/approve", "r/merge"], world.Children("demo/r").Select(n => n.Address));
+        Assert.All(world.Children("demo/r").Where(n => n.Kind != NodeKind.Merge), n => Assert.Equal(("demo", "r", n.Label), (n.Repository, n.TaskId, n.StepId)));
         Assert.DoesNotContain(world.Children("gone"), n => n.Kind != NodeKind.Desk);
     }
 
@@ -155,9 +155,9 @@ public class WorldViewTests
         var world = World(In("demo", "at the gate"));
 
         Assert.Equal(
-            [NodeState.Passed, NodeState.Passed, NodeState.Passed, NodeState.AwaitingHuman],
+            [NodeState.Passed, NodeState.Passed, NodeState.Passed, NodeState.AwaitingHuman, NodeState.Waiting],
             world.Children("demo/r").Select(n => n.State));
-        Assert.Equal([false, false, false, true], world.Children("demo/r").Select(n => n.WaitsOnHuman));
+        Assert.Equal([false, false, false, true, false], world.Children("demo/r").Select(n => n.WaitsOnHuman));
         Assert.All(world.Nodes, n => Assert.False(n.MayBeTalkedTo));
     }
 
@@ -174,7 +174,94 @@ public class WorldViewTests
         Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "implement", "check").State);
         Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "check", "review").State);
         Assert.Equal(LinkState.Live, Link(world, LinkKind.HandsOverTo, "review", "approve").State);
-        Assert.Equal(3, world.Links.Count(l => l.Kind == LinkKind.HandsOverTo));
+        Assert.Equal(4, world.Links.Count(l => l.Kind == LinkKind.HandsOverTo));
+    }
+
+    private static WorldNode MergeOf(TaskView view) => World(view).Find("demo/r/@merge")!;
+
+    private static WorldLink MergeLink(TaskView view) =>
+        Assert.Single(World(view).Links, l => l.Kind == LinkKind.HandsOverTo && l.To == "demo/r/@merge");
+
+    [Fact]
+    public void A_running_task_has_a_merge_that_has_not_started_and_the_gate_hands_over_to_it()
+    {
+        var merge = MergeOf(In("demo", "mid-step", drivenBy: 7));
+
+        Assert.Equal((NodeKind.Merge, "demo/r", "r/merge", "merge", "", NodeState.Waiting, false), (merge.Kind, merge.Parent, merge.Address, merge.Label, merge.Role, merge.State, merge.WaitsOnHuman));
+        var link = MergeLink(In("demo", "mid-step", drivenBy: 7));
+        Assert.Equal(("demo/r/approve", LinkState.Waiting), (link.From, link.State));
+    }
+
+    [Fact]
+    public void A_task_at_its_gate_has_a_merge_that_waits_and_the_link_is_still_waiting()
+    {
+        var view = In("demo", "at the gate");
+
+        Assert.Equal((NodeState.Waiting, false), (MergeOf(view).State, MergeOf(view).WaitsOnHuman));
+        Assert.Equal(LinkState.Waiting, MergeLink(view).State);
+    }
+
+    [Fact]
+    public void An_approved_and_merged_task_has_a_passed_merge_into_its_branch()
+    {
+        var view = In("demo", "approved") with { Merge = new MergeStanding("main", "abc123", null) };
+
+        var merge = MergeOf(view);
+        Assert.Equal((NodeState.Passed, "into main", false, null), (merge.State, merge.Role, merge.WaitsOnHuman, merge.Problem));
+        Assert.Equal(LinkState.Done, MergeLink(view).State);
+    }
+
+    [Fact]
+    public void An_approved_task_whose_merge_is_held_waits_on_the_human_with_the_reason()
+    {
+        var view = In("demo", "approved") with { Merge = new MergeStanding("main", null, "The checkout moved.") };
+
+        var merge = MergeOf(view);
+        Assert.Equal((NodeState.AwaitingHuman, "into main", true, "The checkout moved."), (merge.State, merge.Role, merge.WaitsOnHuman, merge.Problem));
+        Assert.Equal(LinkState.Live, MergeLink(view).State);
+    }
+
+    [Fact]
+    public void A_rejected_task_has_a_merge_that_will_never_happen_and_is_drawn_as_failed()
+    {
+        var view = In("demo", "rejected");
+
+        Assert.Equal((NodeState.Failed, false), (MergeOf(view).State, MergeOf(view).WaitsOnHuman));
+        Assert.Equal(LinkState.Refused, MergeLink(view).State);
+    }
+
+    [Fact]
+    public void A_task_given_up_after_its_approval_has_a_failed_merge_even_when_it_was_held()
+    {
+        var view = In("demo", "approved") with { GivenUpBy = "sean", Merge = new MergeStanding("main", null, "The checkout moved.") };
+
+        var merge = MergeOf(view);
+        Assert.Equal((NodeState.Failed, false, null), (merge.State, merge.WaitsOnHuman, merge.Problem));
+    }
+
+    [Fact]
+    public void An_approved_task_whose_branch_is_tagged_not_to_be_merged_has_a_failed_merge()
+    {
+        var view = In("demo", "approved") with { Tag = "salon/declined/sal/tk-1", Merge = new MergeStanding("main", null, "no") };
+
+        Assert.Equal(NodeState.Failed, MergeOf(view).State);
+    }
+
+    [Fact]
+    public void A_task_given_up_before_its_approval_has_a_failed_merge_not_a_waiting_one()
+    {
+        var view = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..12], new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }]) with { Repository = "demo" };
+
+        Assert.Equal(NodeState.Failed, MergeOf(view).State);
+    }
+
+    [Fact]
+    public void An_old_task_with_no_merge_recorded_is_drawn_by_its_outcome_and_never_waits_forever()
+    {
+        var approved = In("demo", "approved");
+        Assert.Null(approved.Merge);
+        Assert.Equal((NodeState.Passed, "", false), (MergeOf(approved).State, MergeOf(approved).Role, MergeOf(approved).WaitsOnHuman));
+        Assert.Equal(NodeState.Failed, MergeOf(In("demo", "escalated")).State);
     }
 
     [Fact]
