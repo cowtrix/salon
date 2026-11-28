@@ -118,6 +118,16 @@ Open to being overruled:
 - Scopes beside one another do not overlap and a nested scope lies within its parent, as
   `scopes_plan.md` proposes; none may take in a protected path.
 
+- **An assembled author must name a territory** (2026-11-28). One with none was accepted
+  and could only fail when run: it may write nowhere, and an author that changes nothing
+  has failed.
+- **A Desk is told of assembling only where its repository names territories.** Without
+  them nothing assembled could write. Salon's own Desk is told nothing until T1b.
+- **The preview is one line a step** (open point 4, the author's lean until the human
+  says): shown every time a workflow was assembled, never for a named one.
+- **The preview shows a gate that goes to the Desk and a step's inputs**, since the Desk
+  may set both and the person approves what they see.
+
 ## Steps
 
 Each is ticked only when another model has checked it. T1 to T3 change nothing the Desk
@@ -161,16 +171,43 @@ can do; T4 on is where it gains the ability.
   - A library step may be given a territory its role does not fit (`write` given `code`).
   - `"territories": [null]` and a root key in another case (`"Steps"`) are refused with
     messages that do not name the mistake.
-- [ ] **T4. `propose_task` takes a workflow.** Either a template's name or steps and loops
-  given inline, with territories by name. An inline one is validated at the call and the
-  violations returned; one that passes is kept with the proposal.
-- [ ] **T5. The preview shows the workflow** as its steps in order with kind, model level,
-  territories and checks, and its loops; a template taken unchanged shows its name.
-- [ ] **T6. On approval the task runs what was shown.** Salon writes the proposal's
-  workflow as the task's `workflow.json`.
-- [ ] **T7. The Desk is told the parts**: the library, what it may set, the repository's
-  territories, levels and checks, and the rules. It is told to take a template unless the
-  task does not fit one, and to say why when it does not.
+- [x] **T4. `propose_task` takes a workflow.** Either a workflow's name or `steps` and
+  `loops` given inline, with territories by name. Inline ones are assembled at the call
+  (`Assembly.Build`) and the problems returned as the refusal; one that passes is kept on
+  the proposal (`TaskProposed.Assembled`). Salon gives it the id `assembled`, whatever the
+  document calls itself. Checked by Opus 2026-11-28: holds; it found no way past the
+  assembler through the tool, and nothing is recorded on a refusal.
+- [x] **T5. The preview shows the workflow** as its steps in order, each with its library
+  step where that differs from its id, model level, territories (the paths on hover),
+  checks, inputs, and a mark on a gate that goes to the Desk; then its loops. A named
+  workflow shows its name. Steps are shown because the proposal carries a workflow, not
+  by its id. Checked by Opus 2026-11-28: holds. `verifies` is shown only where there is
+  more than one author.
+- [x] **T6. On approval the task runs what was shown.** The launcher writes the proposal's
+  workflow to a file beside the description and starts the task from it; the driver
+  validates it again as it does any workflow. Checked by Opus 2026-11-28: holds, and a
+  test approves an assembled proposal through to the task's own `workflow.json`, with the
+  description unchanged and changed.
+- [x] **T7. The Desk is told the parts**, where its repository names territories: the
+  library, the shape of a step, the territories with their paths, the levels with their
+  models, the checks, and the rules. It is told to take a workflow whenever one fits and
+  to say in `why` what none fitted. Checked by Opus three times, 2026-11-28. The first
+  two did not hold (a contradiction with the rule to propose nothing where no workflow
+  reaches; the model rule, `goesTo`, the loop rules and the id's form untold). The third
+  matched every refusal in the assembler, the parser, the validator and the preflight to
+  a sentence, bar two: an id must begin with a letter or digit and is at most 48 long,
+  and a key given as null is refused. Both sentences were then added and held against
+  `Validator.IsValidId` by the author; no fourth read was made of those two.
+  Left from the checks:
+  - What is assembled is held to the assembled-only rules when proposed, and only to the
+    validator and preflight when the task starts. Whoever can write the Desk's
+    conversation log could put any valid workflow in a proposal.
+  - The workflow file stays in the temp folder for up to an hour when the task's process
+    does not answer within a minute.
+  - A tool call's recorded input is cut at 500 characters, and a steps document is often
+    longer. Whether a cut inside a surrogate pair breaks the write was not looked into.
+  - `inputs` on a check or a gate is accepted and does nothing; `confirm` is not held to
+    take its author as an input.
 - [ ] **T8. (human, spends tokens)** A real Desk is asked for a task no template fits, and
   what it assembles is read on the page before it is approved.
 8. **An author that writes its own tests** is allowed by every template. Answered

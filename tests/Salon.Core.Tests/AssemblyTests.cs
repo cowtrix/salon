@@ -317,7 +317,8 @@ public class AssembledForATaskTests
         Assert.Contains("the rule that you propose nothing then applies only when no territory reaches them either", standing);
         Assert.Contains("Every author names at least one, and no other step any.", standing);
         Assert.Contains("Every author must be reviewed by a later step.", standing);
-        Assert.Contains("of letters, digits, `-` and `_`", standing);
+        Assert.Contains("of at most 48 letters, digits, `-` and `_`, beginning with a letter or digit", standing);
+        Assert.Contains("Leave out what a step does not take; do not give it as null.", standing);
         Assert.Contains("A step starts at most one loop, and `approve` none.", standing);
         Assert.Contains("\"goesTo\": ... }`", standing);
         Assert.Contains("`goesTo` is for an `approve` step that is not the last: `desk` gives you a turn", standing);

@@ -137,7 +137,7 @@ public static class Desk
             {{string.Join('\n', StepLibrary.Steps.Select(s => $"- `{s.Name}`: {s.What}"))}}
 
             A step is `{ "id": ..., "step": ..., "model": ..., "territories": [...], "verifies": [...], "inputs": [...], "goesTo": ... }`:
-            - `id` is a name of its own in the workflow, of letters, digits, `-` and `_`, and `step` one of the steps above.
+            - `id` is a name of its own in the workflow, of at most 48 letters, digits, `-` and `_`, beginning with a letter or digit, and `step` one of the steps above. Leave out what a step does not take; do not give it as null.
             - `model` is a level, for every author and reviewer: {{string.Join(", ", config.Models.Select(m => $"`{m.Key}` ({m.Value})"))}}. A reviewer's level must differ from its author's, and so must the model it stands for.
             - `territories` are where an author may write, by name: {{string.Join(", ", territories.Select(t => $"`{t}` ({string.Join(", ", (config.PathsOf(t) ?? []).Select(p => $"`{p}`"))})"))}}. It can write nowhere else. Every author names at least one, and no other step any.
             - `verifies` are the ids of the authors a reviewer reviews. Every author must be reviewed by a later step.
