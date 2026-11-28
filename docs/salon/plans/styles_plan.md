@@ -229,6 +229,22 @@ Words:
   "Idle."; a gate's graph node says "decided by a user"; every list row says "Task";
   `ChooseView`'s two sentences on what work does meanwhile; "In a terminal in …:" where
   the server has no commands; the usage page was not read.
+  Checked 2026-11-28 by an Opus agent, read-only, at `466c233`, every view read in full:
+  L3 DOES NOT HOLD (ruled-out words still on the page; "Waiting" beside "Not started";
+  name and state shown twice in the column for a task, a step, a gate and a link) and L4
+  DOES NOT HOLD (four sentences that explain, in the bar's panel, the choice widget, the
+  change view and the layout's banner). Mended in `9deba37`, not yet read by another:
+  the column shows one head (`TaskDetail` and `StepDetail` take `Head`); a banner says
+  only what the badge does not ("At `approve`", "By Sean", "575 of 500 tokens"); the
+  terms' words for At limit, Over budget, Note, Unarchive, Not started; an idle Desk has
+  no badge; a link is headed by its kind with its state as a badge; the engine's
+  escalation reasons no longer name the step ("Failed with no loop.", "Loop limit of 3
+  used up.", "Cannot be done as asked: …"); the Attempt row is gone, the tab saying it.
+  Left from that check, not mended: `abandon` and `revise` in the terminal hints beside
+  Decline and Send back; "In a terminal in …:" with its colon; `Format.NoValue` is "–"
+  against rule 26; the usage page names no time zone (rule 25); a list row says "Agent"
+  where the column says Author or Review; a task ended before `9deba37` keeps the old
+  reason sentence.
 - [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
   terms table rules out.
 
