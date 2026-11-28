@@ -178,6 +178,11 @@ public static class Desk
             sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", 300).Replace('"', '\'')}\"");
         }
 
+        if (task.Outcome == TaskOutcome.Escalated && FailedCheck(task) is { } failed)
+        {
+            sb.Append($" Its check `{failed.Result.Name}` failed: {ReportText.Line(failed.Report!).Replace('"', '\'')}.");
+        }
+
         var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
         sb.Append(files.Count switch
         {
@@ -189,9 +194,16 @@ public static class Desk
         return sb.ToString();
     }
 
+    /// <summary>The last failed check of the task that has a report; null when the views carry none (no configuration, no reader, or text no reader knows).</summary>
+    private static CheckView? FailedCheck(TaskView task) =>
+        task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.CheckReports)
+            .Where(c => c.Result.ExitCode != 0 && c.Report is not null)
+            .OrderBy(c => c.Result.Seq)
+            .LastOrDefault();
+
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
     public static string Status(TaskView task, Workflow? workflow, bool archived = false)

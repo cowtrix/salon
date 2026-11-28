@@ -24,7 +24,8 @@ public static class PromptBuilder
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
     /// <param name="tools">The tools of salon's that the step can call, the one that names the task among them when this step is to name it. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
-    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false)
+    /// <param name="config">Names the reader of each check's output. Null gives the prompt as it was before reports: the tail of a failed check's output.</param>
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null)
     {
         var sb = new StringBuilder();
         sb.Append(step.Role.Trim()).Append('\n');
@@ -59,7 +60,7 @@ public static class PromptBuilder
 
             if (attempt > 1 && state.SentBackBy is { } from)
             {
-                SentBack(sb, attempt, from, state);
+                SentBack(sb, attempt, from, state, config);
             }
         }
 
@@ -75,6 +76,10 @@ public static class PromptBuilder
                 foreach (var check in state.Checks.Values.OrderBy(c => c.Seq))
                 {
                     sb.Append($"- `{check.Name}` exited with {check.ExitCode}\n");
+                    if (ReportText.Of(config, check.Name, check.Output) is { } report)
+                    {
+                        sb.Append($"  - what its output said: {ReportText.Line(report)}\n");
+                    }
                 }
             }
 
@@ -136,7 +141,7 @@ public static class PromptBuilder
         sb.Append("\nUse them to find out whether the work is right before you finish. Salon runs its own checks afterwards, and those are the ones that count.\n");
     }
 
-    private static void SentBack(StringBuilder sb, int attempt, string from, TaskState state)
+    private static void SentBack(StringBuilder sb, int attempt, string from, TaskState state, SalonConfig? config)
     {
         sb.Append("\n## Why the last attempt was sent back\n\n");
         if (!state.Results.TryGetValue(from, out var result))
@@ -153,6 +158,13 @@ public static class PromptBuilder
         var last = state.FinishedAttempts.GetValueOrDefault(from);
         foreach (var check in state.Checks.Values.Where(c => c.StepId == from && c.Attempt == last && c.ExitCode != 0).OrderBy(c => c.Seq))
         {
+            if (ReportText.Of(config, check.Name, check.Output) is { } report && !(report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason)))
+            {
+                sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. What its output said:\n\n");
+                sb.Append(Fenced(ReportText.Full(report))).Append('\n');
+                continue;
+            }
+
             sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. The end of its output:\n\n");
             sb.Append(Fenced(Clip.Tail(check.Output, CheckOutputLimit))).Append('\n');
         }

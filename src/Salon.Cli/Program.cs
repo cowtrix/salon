@@ -467,7 +467,7 @@ public static class Program
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
-        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model);
+        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model, config);
         var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
         ChildProcesses.EndWithThisProcess();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))

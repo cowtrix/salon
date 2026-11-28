@@ -14,11 +14,13 @@ public sealed class DeskRoom
 
     private readonly TaskArchive _archive;
     private readonly ArchivedTasks _archived;
+    private readonly SalonConfig? _config;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
-    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model)
+    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null)
     {
+        _config = config;
         Repository = repository;
         Workflows = workflows;
         _archive = new TaskArchive(repositoryRoot);
@@ -68,7 +70,7 @@ public sealed class DeskRoom
                 var read = _archive.Events(id).ReadFrom(0);
                 if (read.Problem is null)
                 {
-                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events) with { Repository = Repository });
+                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config) with { Repository = Repository });
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

@@ -117,6 +117,87 @@ public class PromptTests
             """), prompt);
     }
 
+    private const string FailedRun = """
+        Starting test execution, please wait...
+          Failed Salon.Host.Tests.MachineFeedTests.A_folder [41 ms]
+          Error Message:
+           Assert.Equal() Failure: Values differ
+          Stack Trace:
+             at Salon.Host.Tests.MachineFeedTests.A_folder() in C:\repo\tests\MachineFeedTests.cs:line 57
+
+        Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 12 s - Salon.Host.Tests.dll (net10.0)
+        """;
+
+    private static readonly SalonConfig Reading = new() { CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test" } };
+
+    private static TaskState FailedCheck(string output) => State(
+        "Do it.",
+        Finished("implement", true, "done"),
+        Checked("test", 1, output),
+        Finished("check", false, "check failed: test"),
+        new LoopIteration { From = "check", BackTo = "implement", Count = 1 });
+
+    [Fact]
+    public void A_retry_after_a_check_with_a_report_is_given_the_report_and_not_the_tail()
+    {
+        var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(FailedRun), [], config: Reading);
+
+        Assert.Contains("Check `test` exited with 1. What its output said:", prompt);
+        Assert.Contains("Salon.Host.Tests.MachineFeedTests.A_folder", prompt);
+        Assert.Contains("Assert.Equal() Failure: Values differ", prompt);
+        Assert.Contains(@"C:\repo\tests\MachineFeedTests.cs:57", prompt);
+        Assert.DoesNotContain("The end of its output", prompt);
+        Assert.DoesNotContain("Starting test execution", prompt);
+    }
+
+    [Fact]
+    public void A_retry_with_no_reader_or_no_configuration_is_given_the_tail_as_before()
+    {
+        var state = FailedCheck(FailedRun);
+        var plain = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Contains("The end of its output:", plain);
+        Assert.Contains("Starting test execution", plain);
+        Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig()));
+        Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" } }));
+    }
+
+    [Fact]
+    public void A_retry_whose_output_the_reader_does_not_know_is_given_the_tail()
+    {
+        var state = FailedCheck("one\ntwo\n");
+
+        Assert.Equal(PromptBuilder.Build(Implement, 2, state, []), PromptBuilder.Build(Implement, 2, state, [], config: Reading));
+    }
+
+    [Fact]
+    public void A_report_clipped_says_how_many_more()
+    {
+        var many = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"  Failed T.Test{i} [1 ms]\n  Error Message:\n   bad {i}\n"));
+        var output = many + "\nFailed!  - Failed:    40, Passed:    1, Skipped:     0, Total:    41, Duration: 1 s - T.dll (net10.0)";
+
+        var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(output), [], config: Reading);
+
+        Assert.Contains($"and {40 - ReportText.FailedTestsShown} more failed tests", prompt);
+        Assert.DoesNotContain("T.Test40", prompt);
+    }
+
+    [Fact]
+    public void The_verifier_is_given_one_line_of_each_checks_report()
+    {
+        var state = State(
+            "Do it.",
+            Finished("implement", true, "done"),
+            Checked("build", 0),
+            Checked("test", 1, FailedRun),
+            Finished("check", false, "check failed: test"));
+
+        var prompt = PromptBuilder.Build(Review, 1, state, [], "S/change.diff", config: Reading);
+
+        Assert.Contains("- `build` exited with 0\n- `test` exited with 1\n  - what its output said: 1 test failed: `Salon.Host.Tests.MachineFeedTests.A_folder`\n", prompt);
+        Assert.DoesNotContain("what its output said", PromptBuilder.Build(Review, 1, state, [], "S/change.diff"));
+    }
+
     [Fact]
     public void A_retry_after_a_failed_review_carries_the_findings()
     {

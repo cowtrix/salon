@@ -7,7 +7,8 @@ namespace Salon.Engine;
 /// <summary>Builds summary.md from the event log alone. The same log always gives the same text.</summary>
 public static class SummaryWriter
 {
-    public static string Write(IReadOnlyList<TaskEvent> log)
+    /// <param name="config">Names the reader of each check's output, so that a failed check says what failed. Null leaves each check as its exit code alone.</param>
+    public static string Write(IReadOnlyList<TaskEvent> log, SalonConfig? config = null)
     {
         var events = Process(log);
         var state = TaskState.Fold(events);
@@ -56,7 +57,8 @@ public static class SummaryWriter
         }
 
         Section(sb, "Checks", events.OfType<CheckResult>(),
-            c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}");
+            c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
+                + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : ""));
         Section(sb, "Tool calls", ToolCalls(events), line => line);
         Section(sb, "Session compressions", events.OfType<SessionCompressed>().GroupBy(c => (c.StepId, c.Attempt)),
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
