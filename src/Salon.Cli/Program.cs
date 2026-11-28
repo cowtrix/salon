@@ -320,7 +320,22 @@ public static class Program
         {
             Driving = _detachedAs is null ? null : Detach,
             Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
+            Machine = MachineBudgetOrNull(),
+            Warn = warning => Console.Error.WriteLine($"warning: {warning}"),
         };
+    }
+
+    /// <summary>The machine's budget; null when its file cannot be read, as a warning about claims is never worth stopping a task for.</summary>
+    private static ResourceBudget? MachineBudgetOrNull()
+    {
+        try
+        {
+            return MachineBudget.Read(SalonHome.Root);
+        }
+        catch (ResourceQueueException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>

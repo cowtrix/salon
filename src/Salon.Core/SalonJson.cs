@@ -53,9 +53,10 @@ public static class SalonJson
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
-        var readers = CheckForms(document);
+        var readers = CheckForms(document, out var claims);
+        ToolClaims(document);
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, CheckReaders = readers };
+        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -154,9 +155,10 @@ public static class SalonJson
     /// Takes each check given as an object out, leaving its command in its place, and returns the reader each named
     /// (null for none) by check name. A reader the lookup does not know is refused.
     /// </summary>
-    private static Dictionary<string, string?> CheckForms(JsonNode? document)
+    private static Dictionary<string, string?> CheckForms(JsonNode? document, out Dictionary<string, IReadOnlyDictionary<string, int>> claims)
     {
         var readers = new Dictionary<string, string?>();
+        claims = [];
         if (document is not JsonObject root || root["checks"] is not JsonObject checks)
         {
             return readers;
@@ -169,11 +171,16 @@ public static class SalonJson
                 continue;
             }
 
-            if (form.Any(p => p.Key is not ("run" or "reads"))
+            if (form.Any(p => p.Key is not ("run" or "reads" or "claims"))
                 || form["run"] is not JsonValue run || run.GetValueKind() != JsonValueKind.String
                 || form["reads"] is not (null or JsonValue))
             {
-                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads.");
+                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads and claims.");
+            }
+
+            if (form["claims"] is { } givenClaims)
+            {
+                claims[name] = ReadClaims(givenClaims, $"The check '{name}'");
             }
 
             string? reads = null;
@@ -199,9 +206,84 @@ public static class SalonJson
         return readers;
     }
 
+    /// <summary>Checks the <c>claims</c> of tools.build and tools.test, and puts each in its plain form for the reader.</summary>
+    private static void ToolClaims(JsonNode? document)
+    {
+        if (document is not JsonObject root || root["tools"] is not JsonObject tools)
+        {
+            return;
+        }
+
+        foreach (var tool in new[] { ToolCommands.Build, ToolCommands.Test })
+        {
+            if (tools[tool] is not JsonObject settings || !settings.ContainsKey("claims"))
+            {
+                continue;
+            }
+
+            if (settings["claims"] is null)
+            {
+                settings.Remove("claims");
+                continue;
+            }
+
+            var read = ReadClaims(settings["claims"], $"tools.{tool}");
+            var plain = new JsonObject();
+            foreach (var (resource, amount) in read)
+            {
+                plain[resource] = amount;
+            }
+
+            settings["claims"] = plain;
+        }
+    }
+
+    /// <summary>A map of resource name to a whole number, zero or more. Anything else is refused, naming <paramref name="what"/>.</summary>
+    private static Dictionary<string, int> ReadClaims(JsonNode? node, string what)
+    {
+        if (node is not JsonObject map)
+        {
+            throw new JsonException($"{what} has a claims that is not an object of resource names and whole numbers.");
+        }
+
+        var read = new Dictionary<string, int>();
+        foreach (var (resource, value) in map)
+        {
+            if (!ResourceNames.All.Contains(resource))
+            {
+                throw new JsonException($"{what} claims '{resource}', which is not a resource. The resources are: {string.Join(", ", ResourceNames.All)}.");
+            }
+
+            if (value is not JsonValue number || number.GetValueKind() != JsonValueKind.Number)
+            {
+                throw new JsonException($"{what} claims '{resource}' as something that is not a number.");
+            }
+
+            var amount = number.GetValue<double>();
+            if (amount != Math.Floor(amount))
+            {
+                throw new JsonException($"{what} claims '{resource}' as a fraction; a claim is a whole number.");
+            }
+
+            if (amount < 0)
+            {
+                throw new JsonException($"{what} claims '{resource}' as a negative amount; a claim is zero or more.");
+            }
+
+            if (amount > int.MaxValue)
+            {
+                throw new JsonException($"{what} claims '{resource}' as more than {int.MaxValue}.");
+            }
+
+            read[resource] = (int)amount;
+        }
+
+        return read;
+    }
+
     public static string Serialize(SalonConfig config)
     {
-        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0)
+        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
@@ -214,12 +296,23 @@ public static class SalonJson
         }
 
         var checks = document["checks"]!.AsObject();
-        foreach (var (name, reads) in config.CheckReaders.Where(r => config.Checks.ContainsKey(r.Key)))
+        foreach (var name in config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Distinct().Where(config.Checks.ContainsKey))
         {
             var form = new JsonObject { ["run"] = config.Checks[name] };
-            if (reads is not null)
+            if (config.CheckReaders.GetValueOrDefault(name) is { } reads)
             {
                 form["reads"] = reads;
+            }
+
+            if (config.CheckClaims.TryGetValue(name, out var claims))
+            {
+                var written = new JsonObject();
+                foreach (var (resource, amount) in claims)
+                {
+                    written[resource] = amount;
+                }
+
+                form["claims"] = written;
             }
 
             checks[name] = form;

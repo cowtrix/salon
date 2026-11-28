@@ -1,0 +1,42 @@
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// Claims in salon.json that the machine's budget could never grant. Only a warning: the task still starts, and
+/// what a call does when it is refused is the queue's to decide.
+/// </summary>
+public static class ClaimWarnings
+{
+    /// <summary>One warning for each claim of a check, or of a tool of its own, that is larger than the budget.</summary>
+    public static IReadOnlyList<string> Of(SalonConfig config, ResourceBudget budget)
+    {
+        var warnings = new List<string>();
+        foreach (var (name, claim) in config.CheckClaims.OrderBy(c => c.Key, StringComparer.Ordinal))
+        {
+            Add(warnings, $"The check '{name}'", claim, budget);
+        }
+
+        foreach (var tool in new[] { ToolCommands.Build, ToolCommands.Test })
+        {
+            var own = tool == ToolCommands.Build ? config.Tools.Build.Claims : config.Tools.Test.Claims;
+            if (own is not null)
+            {
+                Add(warnings, $"The tool '{tool}'", own, budget);
+            }
+        }
+
+        return warnings;
+    }
+
+    private static void Add(List<string> warnings, string subject, IReadOnlyDictionary<string, int> claim, ResourceBudget budget)
+    {
+        foreach (var (resource, amount) in claim.OrderBy(c => c.Key, StringComparer.Ordinal))
+        {
+            if (budget.Refusal(new Dictionary<string, int> { [resource] = amount }) is { } refusal)
+            {
+                warnings.Add($"{subject}: {refusal}");
+            }
+        }
+    }
+}

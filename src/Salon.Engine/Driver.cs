@@ -97,6 +97,12 @@ public sealed class Driver
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
+    /// <summary>The machine's budget, when the data folder is known. Null (as in tests) makes no warning about claims.</summary>
+    public ResourceBudget? Machine { get; set; }
+
+    /// <summary>Told each warning about the configuration, before a task starts. The task starts all the same.</summary>
+    public Action<string>? Warn { get; set; }
+
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
 
@@ -126,6 +132,14 @@ public sealed class Driver
     {
         var config = ConfigLoader.Load(_git.Root);
         ConfigLoader.Require(workflow, config);
+        if (Machine is { } machine)
+        {
+            foreach (var warning in ClaimWarnings.Of(config, machine))
+            {
+                Warn?.Invoke(warning);
+            }
+        }
+
         if (Limit.Refusal(config) is { } refusal)
         {
             throw new SalonSetupException(SetupError.LimitReached, refusal);
