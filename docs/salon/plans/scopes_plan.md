@@ -34,6 +34,11 @@ graphics, and another for control systems."
   to existing patterns around scope (i.e. the idea that the desk is itself a kind of scoped
   persistent agent)".
 
+- **A Specialist is a planning agent.** The human, 2026-11-28, in
+  `planning_step_plan.md`: "We might consider that a Specialist is a type of planning agent
+  which is capable, like the Desk, of proposing work and is stickier than the single
+  planning session."
+
 ## What the code shows
 
 - A Desk is one conversation per repository: `DeskRoom` builds its settings from
@@ -80,4 +85,6 @@ we are saying we don't care about token cost").
 - Where a scope's document lives. (Its definition: answered 2026-11-28 in
   `desk_workflows_plan.md`, a `scopes` section of `salon.json`.)
 - Whether the Desks above a task's own are told of it.
+- Whether a Specialist writes a plan itself, in its own conversation, or has a `plan` task
+  write it (`planning_step_plan.md`). A Desk writes nothing in the repository.
 - How nested scopes are drawn.
