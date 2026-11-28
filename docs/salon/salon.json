@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "models": { "cheap": "claude-haiku-5-5", "strong": "claude-sonnet-5-5", "verifier": "claude-opus-5-5" },
   "checks": { "build": "dotnet build", "test": "dotnet test" },
+  "scopes": {
+    "code": { "paths": ["src/**", "tests/**"] },
+    "docs": { "paths": ["docs/salon/concepts/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"] }
+  },
   "tools": {
     "test": {
       "selected": "dotnet test --filter {selection}",

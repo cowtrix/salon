@@ -141,8 +141,11 @@ can do; T4 on is where it gains the ability.
   `d55b48a`, where it holds. Left, as the second check found them: a path with `.`
   segments such as `.//./src` passes "within" though it matches no real path; a `scopes`
   or `paths` key written twice in one scope keeps the last without a word.
-- [ ] **T1b. (human) Salon's own `salon.json` names its territories**: `code` (`src/**`,
+- [x] **T1b. (human) Salon's own `salon.json` names its territories**: `code` (`src/**`,
   `tests/**`) and `docs` (the `docs` template's paths). No agent writes `salon.json`.
+  Written 2026-11-28 by the author on the human's word for this one change: "You have my
+  permission to to modify salon.json in this instance". `salon validate` on each built-in
+  workflow is the check that it still loads.
 - [x] **T2. A library of steps.** Eight steps are defined once in code with their kind and
   role text (`StepLibrary`): implement, implement-contained, write, check, review,
   review-docs, confirm, approve. The four templates name them and load as they did. A
