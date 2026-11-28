@@ -1,0 +1,325 @@
+using System.Diagnostics;
+using Salon.Core;
+using Salon.Engine;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class ToolQueueTests
+{
+    private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";
+
+    private static readonly Dictionary<string, int> Small = new() { [ResourceNames.Memory] = 100, [ResourceNames.Processors] = 1 };
+
+    private static SalonConfig WithTest(string command, Dictionary<string, int>? claims) =>
+        DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = command, Claims = claims } } };
+
+    private sealed class FakeClaim(FakeQueue queue) : IResourceClaim
+    {
+        public int Disposed;
+        public Process? Attached;
+        public bool ThrowOnAttach;
+
+        public void Attach(Process command)
+        {
+            Attached = command;
+            if (ThrowOnAttach)
+            {
+                throw new InvalidOperationException("no");
+            }
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Increment(ref Disposed);
+            queue.Released.Release();
+        }
+    }
+
+    private sealed class FakeQueue(ResourceBudget? budget = null) : IResourceQueue
+    {
+        public ResourceBudget Budget { get; } = budget ?? ResourceBudget.Of(1000, 4);
+        public TimeSpan Delay;
+        public bool Throws;
+        public Action? OnClaim;
+        public bool HoldUntilReleased;
+        public readonly List<ResourceRequest> Requests = [];
+        public readonly List<FakeClaim> Claims = [];
+        public readonly SemaphoreSlim Released = new(0);
+        public readonly SemaphoreSlim Free = new(1, 1);
+
+        public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default)
+        {
+            lock (Requests)
+            {
+                Requests.Add(request);
+            }
+
+            if (Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(Delay, cancel);
+            }
+
+            if (HoldUntilReleased)
+            {
+                await Free.WaitAsync(cancel);
+            }
+
+            OnClaim?.Invoke();
+            var claim = new FakeClaim(this) { ThrowOnAttach = Throws };
+            lock (Claims)
+            {
+                Claims.Add(claim);
+            }
+
+            return claim;
+        }
+    }
+
+    private static (StepTools Tools, List<TaskEvent> Log) Tools(TestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null)
+    {
+        var log = new List<TaskEvent>();
+        var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
+        var tools = new StepTools(
+            config, step, 1, new Worktree(repo.Root, Path.Combine(repo.Root, ".git")), timeout ?? TimeSpan.FromMinutes(1),
+            paths => Driver.OutsideScope(step, Policy.ProtectedPaths(config), paths),
+            e =>
+            {
+                lock (log)
+                {
+                    var stamped = e with { Seq = log.Count + 1 };
+                    log.Add(stamped);
+                    return stamped;
+                }
+            },
+            null,
+            false,
+            true,
+            queue,
+            "task-1");
+        return (tools, log);
+    }
+
+    [Fact]
+    public async Task A_call_with_no_claim_does_not_touch_the_queue()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue();
+        var (tools, _) = Tools(repo, DefaultConfig, queue);
+
+        var result = await tools.CallAsync("build", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(queue.Requests);
+    }
+
+    [Fact]
+    public async Task A_claim_is_taken_for_the_command_attached_and_released_after_a_normal_exit()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+        var request = Assert.Single(queue.Requests);
+        Assert.Equal(("task-1", "implement"), (request.Task, request.Step));
+        Assert.Equal(Small, request.Claim);
+        var claim = Assert.Single(queue.Claims);
+        Assert.Equal(1, claim.Disposed);
+        Assert.NotNull(claim.Attached);
+        Assert.Equal([ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task The_claim_is_released_after_a_timeout()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue();
+        var (tools, _) = Tools(repo, WithTest(Slow, Small), queue, TimeSpan.FromMilliseconds(700));
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Contains("was stopped after", result.Text);
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task The_claim_is_released_after_a_stop()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue();
+        var (tools, _) = Tools(repo, WithTest(Slow, Small), queue);
+
+        var running = tools.CallAsync("test", [], CancellationToken.None);
+        await Task.Delay(1000);
+        await tools.DisposeAsync();
+        var result = await running;
+
+        Assert.Contains("stopped before it finished", result.Text);
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task The_claim_is_released_when_telling_the_queue_of_the_command_throws()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { Throws = true };
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task The_claim_is_released_when_starting_the_command_throws()
+    {
+        using var repo = new TestRepo();
+        var moved = repo.Root + "-moved";
+        var queue = new FakeQueue { OnClaim = () => Directory.Move(repo.Root, moved) };
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var running = tools.CallAsync("test", [], CancellationToken.None);
+        try
+        {
+            await running.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            if (Directory.Exists(moved))
+            {
+                Directory.Move(moved, repo.Root);
+            }
+        }
+
+        var result = await running;
+        await tools.DisposeAsync();
+
+        Assert.Contains("could not be carried out", result.Text);
+        Assert.Equal([ToolCallFinished.Failed], log.OfType<ToolCallFinished>().Select(f => f.End));
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task A_second_call_waits_while_the_first_holds_and_starts_when_it_is_released()
+    {
+        using var repo = new TestRepo();
+        using var other = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        var config = WithTest("git --version", Small);
+        var (first, _) = Tools(repo, config, queue);
+        var (second, secondLog) = Tools(other, config, queue);
+
+        await queue.Free.WaitAsync();
+        var waiting = second.CallAsync("test", [], CancellationToken.None);
+        await Task.Delay(500);
+
+        Assert.False(waiting.IsCompleted);
+        Assert.Single(secondLog.OfType<ToolCallStarted>());
+        Assert.Empty(secondLog.OfType<ToolCallFinished>());
+
+        queue.Free.Release();
+        var result = await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        await first.DisposeAsync();
+        await second.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task Stopping_a_step_while_a_call_is_queued_ends_the_wait_and_dispose_completes()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var waiting = tools.CallAsync("test", [], CancellationToken.None);
+        await Task.Delay(300);
+        await tools.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        var result = await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Contains("stopped before it started", result.Text);
+        Assert.Empty(queue.Claims);
+        Assert.Equal([ToolCallFinished.Stopped], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task A_claim_larger_than_the_budget_is_refused_with_both_numbers_and_not_queued()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue(ResourceBudget.Of(1000, 4));
+        var big = new Dictionary<string, int> { [ResourceNames.Memory] = 5000 };
+        var (tools, log) = Tools(repo, WithTest("git --version", big), queue);
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.True(result.Refused);
+        Assert.Contains("5000", result.Text);
+        Assert.Contains("1000", result.Text);
+        Assert.Empty(queue.Requests);
+        Assert.Single(log.OfType<ToolCallRefused>());
+        Assert.Empty(log.OfType<ToolCallStarted>());
+    }
+
+    [Fact]
+    public async Task The_tool_timeout_does_not_run_while_the_call_waits()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { Delay = TimeSpan.FromMilliseconds(1500) };
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue, TimeSpan.FromMilliseconds(1000));
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task The_real_queue_grants_and_lets_go()
+    {
+        using var repo = new TestRepo();
+        var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4));
+            var (tools, _) = Tools(repo, WithTest("git --version", Small), queue);
+
+            var result = await tools.CallAsync("test", [], CancellationToken.None);
+            await tools.DisposeAsync();
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Empty(queue.Read().Claims);
+            Assert.Empty(queue.Read().Waiters);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_driver_with_no_queue_runs_a_claiming_call_at_once()
+    {
+        using var repo = new TestRepo();
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), null);
+
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Null(new Driver(repo.Root, new Salon.Providers.Fake.FakeProvider(Script(Passing))).Resources);
+    }
+}

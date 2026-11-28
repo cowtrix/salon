@@ -44,6 +44,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly Action? _afterStarted;
     private readonly bool _naming;
     private readonly bool _commands;
+    private readonly IResourceQueue? _resources;
+    private readonly string _taskId;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly List<LeftBehind> _leftBehind = [];
@@ -66,8 +68,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<TaskEvent, TaskEvent> append,
         Action? afterStarted = null,
         bool naming = false,
-        bool commands = true)
+        bool commands = true,
+        IResourceQueue? resources = null,
+        string taskId = "")
     {
+        _resources = resources;
+        _taskId = taskId;
         _naming = naming;
         _commands = commands;
         _config = config;
@@ -187,12 +193,27 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
             }
 
+            var claim = ToolCommands.Claims(_config, tool);
+            var queued = _resources is not null && claim.Count > 0;
+            if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
+            {
+                return Refuse(tool, select, tooBig);
+            }
+
             var marks = FileMark.OfAll(_worktree.Path, before);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
+            IResourceClaim? held = null;
             try
             {
                 _afterStarted?.Invoke();
-                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token);
+                if (queued)
+                {
+                    held = await _resources!.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim), stop.Token);
+                }
+
+                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token, held is null ? null : held.Attach);
+                // Let go as soon as the command has ended, not after the work of reading what it changed.
+                Interlocked.Exchange(ref held, null)?.Dispose();
                 var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
                 _ignored = Ignored();
                 if (changed.Count > 0)
@@ -212,10 +233,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _calls.Add(new RecordedCall(number, tool, result.Output, report));
                 return new ToolCallResult(Describe(tool, result, changed, report, number), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
+            catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
+            {
+                // Stopped while waiting in the line: the command never began.
+                _append(Finished(started, -1, "Stopped while waiting for the machine's resources.", ToolCallFinished.Stopped));
+                return new ToolCallResult($"{tool} was stopped before it started.", null);
+            }
             catch (Exception e) when (e is not DriverInterruptedException)
             {
                 _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
                 return new ToolCallResult($"{tool} could not be carried out: {e.Message}", null);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref held, null)?.Dispose();
             }
         }
         finally

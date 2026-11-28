@@ -30,7 +30,7 @@ public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadO
 /// of its own. Strictly first in, first out. A claim or a waiter whose process has gone is dropped by whoever next
 /// reads the file.
 /// </summary>
-public sealed class ResourceQueue
+public sealed class ResourceQueue : IResourceQueue
 {
     public const string FileName = "resource-queue.json";
     public const string LockFileName = "resource-queue.lock";
@@ -142,6 +142,9 @@ public sealed class ResourceQueue
             throw;
         }
     }
+
+    async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel) =>
+        await ClaimAsync(request, cancel).ConfigureAwait(false);
 
     internal void Release(string id) =>
         Change(state => state.Claims.RemoveAll(c => c.Id == id) + state.Waiters.RemoveAll(w => w.Id == id) > 0);
@@ -302,8 +305,24 @@ public sealed class ResourceQueue
     private sealed record Document(List<QueueEntry>? Claims, List<QueueEntry>? Waiters);
 }
 
+/// <summary>What a driver needs of the queue, so that a test may stand in for it.</summary>
+public interface IResourceQueue
+{
+    ResourceBudget Budget { get; }
+
+    /// <summary>Waits for the claim and returns it held. Cancelling leaves the line.</summary>
+    Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default);
+}
+
+/// <summary>A claim held. Disposing lets it go.</summary>
+public interface IResourceClaim : IDisposable
+{
+    /// <summary>Records the command that holds what was claimed.</summary>
+    void Attach(Process command);
+}
+
 /// <summary>A claim held. Disposing lets it go, and is safe to do twice.</summary>
-public sealed class ResourceClaim : IDisposable
+public sealed class ResourceClaim : IResourceClaim
 {
     private readonly ResourceQueue _queue;
     private int _released;
