@@ -247,6 +247,30 @@ started and then finds it needs work merged since.
   either. Whether bringing it up to date should send it back through its checks and
   review is open.
 
+**What SAL-TK-26 showed.** 2026-11-29. The task started at 02:01 from the commit before
+the test tiers; the tiers were committed at 02:04. Its description, written by the Desk,
+said the `test` check takes about 12 seconds. In its worktree `test` was the whole suite.
+The agent finished its change in three minutes, then waited on test runs (two of them
+stopped at the tool's ten minutes) until the step's 30 minutes ran out. Nothing was
+committed and the worktree was removed. A retry would run on the same commit, which is
+F2's case. Two more things, neither planned before; the proposals are the author's and
+the human has not answered them:
+
+- **A step stopped at its limit keeps nothing.** A step's work is committed only when the
+  step ends well, so three minutes of finished code went with the 27 of waiting.
+  Proposed: when a step is stopped by its limit, the driver commits what the worktree
+  holds under a ref of its own (`salon/stopped/<branch>/<step>-<attempt>`), off the
+  task's branch, and records the commit. The task's head does not move, so "changed
+  nothing" and what the task changed read as now. A retry may be told to start from it.
+  Apart from that, the agent is told how long its step has, and a tool call that would
+  outlast what is left says so in its reply.
+- **The Desk describes a tree the task does not get.** The Desk reads the working tree; a
+  task starts from the last commit. The tiers were uncommitted when the description was
+  written. Proposed: salon tells the Desk, when it proposes, which paths differ from the
+  last commit, and the proposal's preview names them, so the person commits first or
+  approves knowing. Not proposed: refusing the proposal, since most uncommitted files
+  have nothing to do with the task.
+
 ## What the Desk does unaided
 
 2026-11-27, the human put the question to salon's own Desk in the words of "Why" above, plus
@@ -300,6 +324,12 @@ say so (open point 7).
 10. **May a step depend on something that is not a step?** A decision of the person's, a
     task, an open point. The author leans to open points being steps marked `human`, so
     that there is one kind of dependency.
+11. **What is kept of a step stopped at its limit?** See "What SAL-TK-26 showed". The
+    author leans to a commit under a ref of its own that a retry may start from. Open
+    besides: whether the same holds for a step that escalates or is abandoned, and
+    whether a retry starts from the kept work unless told not to.
+12. **What is done about uncommitted changes when a task is proposed?** The author leans
+    to telling the Desk and naming the paths in the preview, and against refusing.
 
 ## Known limits
 
