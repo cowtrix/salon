@@ -22,6 +22,11 @@ role of tooltips."
      and "About the Desk".
    - A label is dropped where the value says what it is: a state badge needs no "State".
    - An icon with a hint replaces a word where the icon is one people know.
+   - The selection is the subject. A line about what is selected begins with its state and
+     never with "it" or the thing's name: "Stopped at `implement`", not "It had stopped at
+     step implement." (The person, 2026-11-28: "the context of selection already makes the
+     subject clear".) The same goes for a word the value already carries: "step" before a
+     step's name.
 1. **State and controls first; explanation when asked.** A view carries no sentence that
    says what a thing is or how salon works. That goes behind a hint (`data-tip`), a
    disclosure, or the documentation. (The person, 2026-11-26: a paragraph saying what a
@@ -75,9 +80,7 @@ role of tooltips."
     sentences, the same words for the same refusal. Today: "This cannot be answered here."
     and "That cannot be answered here."
 18. **The reader is "you"**, never "a user" or "the user". Salon does not say "I" or "we".
-    **What is selected is not named again as "it".** The view is about it, so a line
-    begins with the state: "Stopped at `implement`", not "It had stopped at step
-    implement."
+    What is selected is not "it" either: see rule 0, the selection is the subject.
 19. **A placeholder is an example or a short prompt of at most four words**, and never
     the only label a field has.
 20. **What the person typed is quoted in straight single quotes.** (holds)
