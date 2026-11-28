@@ -39,6 +39,10 @@ from scratch, depending only on the suitability to the task at hand."
     before any Specialist exists;
   - the built-in templates' scopes (`src/**` and `tests/**`; the `docs` paths) become the
     first named territories of salon's own repository.
+- 2026-11-28, the human, offered territories as a `scopes` section of
+  `docs/salon/salon.json` (a name and patterns for each, nested for narrower ones) or a
+  file for each under `docs/salon/scopes/`: "Yes, your lean is fine here", the lean being
+  `salon.json`.
 
 ## What the code shows
 
@@ -104,8 +108,47 @@ from scratch, depending only on the suitability to the task at hand."
 7. **What a routine may construct**, when routines exist
    (`desk_and_dogfooding_plan.md` section D). A scope's Desk constructs as the
    repository's does, within its territory.
-9. **Where territories are written.** `scopes_plan.md` leaves open where a scope's
-   definition lives. This plan needs the names and patterns before it needs the Desks, so
-   that point is now first in line there.
+9. **Where territories are written.** Answered 2026-11-28: `salon.json`. See Decided.
+
+## Decisions by the author
+
+Open to being overruled:
+
+- A Check after an author that writes outside `docs/` runs every check in `salon.json`
+  (open point 2).
+- A loop's limit is at most 5 and a workflow has at most 12 steps.
+- Scopes beside one another do not overlap and a nested scope lies within its parent, as
+  `scopes_plan.md` proposes; none may take in a protected path.
+
+## Steps
+
+Each is ticked only when another model has checked it. T1 to T3 change nothing the Desk
+can do; T4 on is where it gains the ability.
+
+- [ ] **T1. Territories in `salon.json`.** `SalonConfig` reads a `scopes` section: a name
+  and patterns for each, nested. Loading refuses, with the reason, a scope that overlaps a
+  sibling, reaches outside its parent, takes in a protected path or repeats a name. Salon's
+  own `salon.json` names `code` (`src/**`, `tests/**`) and `docs` (the `docs` template's
+  paths). Written by the human or by hand in stage 0: no agent writes `salon.json`.
+- [ ] **T2. A library of steps.** The templates' steps (implement, write, check, review,
+  approve) are defined once in code with their kind and role text; the four templates are
+  built from them and run as before. A workflow given from outside may name a library step
+  and may not carry a role.
+- [ ] **T3. The validator holds what only habit held.** A Check names every check in
+  `salon.json` where its author writes outside `docs/`; two levels that resolve to one
+  model do not count as different; the bounds above; an author's write scope is a union of
+  named territories. The built-in templates pass unchanged.
+- [ ] **T4. `propose_task` takes a workflow.** Either a template's name or steps and loops
+  given inline, with territories by name. An inline one is validated at the call and the
+  violations returned; one that passes is kept with the proposal.
+- [ ] **T5. The preview shows the workflow** as its steps in order with kind, model level,
+  territories and checks, and its loops; a template taken unchanged shows its name.
+- [ ] **T6. On approval the task runs what was shown.** Salon writes the proposal's
+  workflow as the task's `workflow.json`.
+- [ ] **T7. The Desk is told the parts**: the library, what it may set, the repository's
+  territories, levels and checks, and the rules. It is told to take a template unless the
+  task does not fit one, and to say why when it does not.
+- [ ] **T8. (human, spends tokens)** A real Desk is asked for a task no template fits, and
+  what it assembles is read on the page before it is approved.
 8. **An author that writes its own tests** is allowed by every template. Left as it is, or
    closed now that workflows are no longer all written by people?

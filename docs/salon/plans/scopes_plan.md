@@ -77,6 +77,7 @@ we are saying we don't care about token cost").
 
 ## Open
 
-- Where a scope's definition and its document live.
+- Where a scope's document lives. (Its definition: answered 2026-11-28 in
+  `desk_workflows_plan.md`, a `scopes` section of `salon.json`.)
 - Whether the Desks above a task's own are told of it.
 - How nested scopes are drawn.
