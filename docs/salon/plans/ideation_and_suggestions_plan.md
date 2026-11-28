@@ -180,6 +180,17 @@ needs no plan addresses, and so could be built first:
   told in a [Salon] line and the person may approve it again or turn it down. While the
   other is sent back at its gate, or approved and not merged, it goes on waiting (open
   point 5's lean).
+- **`after` may name a proposal** (`after:P23`), which stands for the task it becomes.
+  2026-11-28, salon's own Desk put three tasks on the same two files as P23 to P25 and
+  told the person to approve them in order: "I couldn't name the earlier tasks in after:
+  because their ids don't exist yet." The human: "this is a good point, and we should
+  ensure that our dependency work would prevent this requirement." So the person may
+  approve a chain in any order or all at once. A proposal approved before the one it
+  follows waits for that one to be approved, then for its task to merge; if that one is
+  turned down it is not started and the Desk is told. A proposal can only name one made
+  before it, so no circle can be written. The Desk is told a proposal's id by the tool
+  that made it, as now.
+- `after` takes several names, and the task waits for all of them.
 - A waiting task may itself be waited on, and may be turned down while it waits.
 - The Desk's standing text stops saying that `after` is not acted on.
 
