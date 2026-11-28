@@ -253,7 +253,9 @@ public class DeskProposalTests
         { DeskFixture.Propose(where: "after: existing"), "Say where it should run" },
         { ["only", "three", "args"], "That is not how this tool is called." },
         { [], "That is not how this tool is called." },
-        { [.. DeskFixture.Propose(), "seven"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
+        { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
+        { [.. DeskFixture.Propose(), "seven", "eight"], "That is not how this tool is called." },
     };
 
     [Theory]
@@ -620,6 +622,121 @@ public sealed class ConversationHostSmallFixTests : IDisposable
         finally
         {
             Directory.Delete(settings.Directory, recursive: true);
+        }
+    }
+}
+
+public class DeskAssembledProposalTests : IDisposable
+{
+    private static readonly SalonConfig Config = TestRepo.DefaultConfig with
+    {
+        Scopes = new Dictionary<string, ScopeConfig>
+        {
+            ["code"] = new() { Paths = ["src/**", "tests/**"] },
+            ["docs"] = new() { Paths = ["notes/**"] },
+        },
+    };
+
+    private const string Steps = """
+        [
+          { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+          { "id": "approve", "step": "approve" }
+        ]
+        """;
+
+    private readonly TestRepo _repo = new();
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "deska-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly ConversationHost _host = new();
+
+    private DeskRoom Room => new(_data, "atlas", _repo.Root, ["direct", "reviewed"], "model-a", Config);
+
+    private Task<ToolCallResult> Propose(string workflow, string document) =>
+        Room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), document], CancellationToken.None);
+
+    private IReadOnlyList<Proposal> Proposals => ConversationHost.Read(Room.Settings.Directory).Proposals;
+
+    [Fact]
+    public async Task Steps_given_in_place_of_a_name_are_assembled_and_kept_with_the_proposal()
+    {
+        var result = await Propose("", $$"""{ "steps": {{Steps}}, "loops": [ { "from": "check", "backTo": "implement", "limit": 3 } ] }""");
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Contains("proposal P1", result.Text);
+        var asked = Assert.Single(Proposals).Asked;
+        Assert.Equal("assembled", asked.Workflow);
+        Assert.Equal("assembled", asked.Assembled!.Id);
+        Assert.Equal(["implement", "check", "review", "approve"], asked.Assembled.Steps.Select(s => s.Id));
+        Assert.Equal((string[])["src/**", "tests/**"], asked.Assembled.Steps[0].WriteScope);
+        Assert.Equal((string[])["build", "test"], asked.Assembled.Steps[1].Checks);
+        Assert.Equal(new Loop("check", "implement", 3), Assert.Single(asked.Assembled.Loops));
+        Assert.Empty(Validator.Validate(asked.Assembled, Policy.ProtectedPaths(Config)));
+    }
+
+    [Fact]
+    public async Task What_the_document_calls_itself_is_not_its_id()
+    {
+        var result = await Propose("", $$"""{ "id": "reviewed", "steps": {{Steps}} }""");
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal(("assembled", "assembled"), (Proposals[0].Asked.Workflow, Proposals[0].Asked.Assembled!.Id));
+    }
+
+    [Fact]
+    public async Task A_workflow_named_carries_no_assembled_one_and_blank_steps_are_no_steps()
+    {
+        var result = await Propose("direct", "  ");
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal("direct", Proposals[0].Asked.Workflow);
+        Assert.Null(Proposals[0].Asked.Assembled);
+    }
+
+    public static TheoryData<string, string, string> Refusals() => new()
+    {
+        { "direct", $$"""{ "steps": {{Steps}} }""", "Refused: Give a workflow's name or steps of your own, not both." },
+        { "assembled", $$"""{ "steps": {{Steps}} }""", "not both" },
+        { "", "not json", "That workflow cannot be run:\n- The workflow could not be read" },
+        { "", "[]", "The workflow could not be read" },
+        { "", """{ "steps": [] }""", "That workflow cannot be run:" },
+        { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] }, { "id": "approve", "step": "approve" } ] }""", "- Author step 'implement' changes files but no later Verify step verifies it." },
+        { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["elsewhere"] }, { "id": "approve", "step": "approve" } ] }""", "names the territory 'elsewhere', which the repository does not have. It has: code, docs." },
+        { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "writeScope": ["**"] }, { "id": "approve", "step": "approve" } ] }""", "implement" },
+        { "", """{ "steps": [ { "id": "implement", "kind": "Author", "role": "Do as you like.", "model": "strong" }, { "id": "approve", "step": "approve" } ] }""", "implement" },
+        { "", $$"""{ "steps": {{Steps}}, "loops": [ { "from": "check", "backTo": "implement", "limit": 6 } ] }""", "The highest is 5." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public async Task What_cannot_be_assembled_is_refused_with_the_reasons_and_nothing_is_proposed(string workflow, string document, string expected)
+    {
+        var result = await Propose(workflow, document);
+
+        Assert.True(result.Refused);
+        Assert.Contains(expected, result.Text);
+        Assert.Empty(Proposals);
+    }
+
+    [Fact]
+    public async Task The_workflow_named_assembled_is_not_one_that_can_be_asked_for_by_name()
+    {
+        var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: "assembled"), CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Contains("'assembled' is not a workflow of this repository", result.Text);
+    }
+
+    [Fact]
+    public void The_standing_of_a_room_given_territories_tells_the_parts() =>
+        Assert.Contains("`code` (`src/**`, `tests/**`), `docs` (`notes/**`)", Room.Settings.Standing);
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        if (Directory.Exists(_data))
+        {
+            Directory.Delete(_data, recursive: true);
         }
     }
 }

@@ -119,6 +119,28 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_proposal_passes_on_a_workflows_name_or_the_steps_and_loops_as_one_document()
+    {
+        await using var client = await Connect(_endpoint);
+        Dictionary<string, object?> Asked(params (string Name, object? Value)[] more) =>
+            new Dictionary<string, object?>([.. new (string Name, object? Value)[] { ("name", "n"), ("description", "d"), ("budget", 0), ("where", "alongside"), ("why", "w") }.Concat(more).Select(p => KeyValuePair.Create(p.Name, p.Value))]);
+        var steps = System.Text.Json.JsonDocument.Parse("""[{"id":"approve","step":"approve"}]""").RootElement;
+        var loops = System.Text.Json.JsonDocument.Parse("""[{"from":"b","backTo":"a","limit":2}]""").RootElement;
+
+        var named = await client.CallToolAsync("propose_task", Asked(("workflow", "direct")));
+        var blank = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("steps", null), ("loops", " ")));
+        var both = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("loops", loops)));
+        var stepsOnly = await client.CallToolAsync("propose_task", Asked(("steps", steps)));
+        var written = await client.CallToolAsync("propose_task", Asked(("steps", "[{\"id\":\"approve\",\"step\":\"approve\"}]")));
+
+        Assert.Equal("ran propose_task n,d,direct,0,alongside,w", Text(named));
+        Assert.Equal("ran propose_task n,d,direct,0,alongside,w", Text(blank));
+        Assert.Equal("""ran propose_task n,d,,0,alongside,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[{"from":"b","backTo":"a","limit":2}]}""", Text(both));
+        Assert.Equal("""ran propose_task n,d,,0,alongside,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(stepsOnly));
+        Assert.Equal("""ran propose_task n,d,,0,alongside,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(written));
+    }
+
+    [Fact]
     public async Task The_desks_three_tools_are_listed_with_their_parameters_and_say_they_are_refused_from_anything_but_a_desk()
     {
         await using var client = await Connect(_endpoint);
@@ -131,8 +153,8 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Empty(Parameters("list_tasks"));
         Assert.Equal(["task"], Parameters("task_status"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["budget", "description", "name", "where", "why", "workflow"], Parameters("propose_task").Order());
-        Assert.Equal(["budget", "description", "name", "where", "why", "workflow"], Required("propose_task").Order());
+        Assert.Equal(["budget", "description", "loops", "name", "steps", "where", "why", "workflow"], Parameters("propose_task").Order());
+        Assert.Equal(["budget", "description", "name", "where", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.All(new[] { "list_tasks", "task_status", "propose_task" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
         Assert.Contains("starts nothing", tools["propose_task"].Description);

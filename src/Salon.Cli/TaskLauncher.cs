@@ -34,14 +34,15 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         (await LaunchAsync([Detached, "desk", "turn", repository])).Outcome;
 
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "")
+    /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
             return new CommandOutcome(false, "Say what the task is to do.");
         }
 
-        if (!Workflows.Contains(workflow))
+        if (assembled is null && !Workflows.Contains(workflow))
         {
             return new CommandOutcome(false, $"'{workflow}' is not a workflow of this repository.");
         }
@@ -61,7 +62,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             return new CommandOutcome(false, e.Message);
         }
 
-        // The description goes in a file, so that no command line carries its text.
+        // The description goes in a file, so that no command line carries its text; an assembled workflow beside it.
         ClearOldDescriptions();
         var folder = Directory.CreateTempSubdirectory(DescriptionFolderPrefix).FullName;
         var settled = false;
@@ -69,9 +70,15 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         {
             var descriptionFile = Path.Combine(folder, "description.txt");
             File.WriteAllText(descriptionFile, description);
+            var workflowFile = Path.Combine(folder, "workflow.json");
+            if (assembled is not null)
+            {
+                File.WriteAllText(workflowFile, SalonJson.Serialize(assembled));
+            }
+
             List<string> arguments =
             [
-                Detached, "task", Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
+                Detached, "task", assembled is not null ? workflowFile : Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
                 "--provider", config.Provider, "--description-file", descriptionFile,
             ];
             if (budget is { } tokens)

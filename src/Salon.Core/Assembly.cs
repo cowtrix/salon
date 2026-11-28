@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Salon.Core;
 
@@ -15,11 +16,26 @@ public static class Assembly
     public const int MostSteps = 12;
     public const int HighestLoopLimit = 5;
 
-    public static Assembled Build(string json, SalonConfig config)
+    /// <summary>The id of a workflow that was assembled for one task and is no workflow of the repository.</summary>
+    public const string Id = "assembled";
+
+    /// <summary>The repository's territories by name, nested ones after the one they lie in.</summary>
+    public static IReadOnlyList<string> Territories(SalonConfig config) => [.. Names(config.Scopes)];
+
+    /// <param name="id">The id the workflow is given, whatever the document says of its own. Null keeps the document's.</param>
+    public static Assembled Build(string json, SalonConfig config, string? id = null)
     {
         Workflow parsed;
         try
         {
+            if (id is not null)
+            {
+                var document = JsonNode.Parse(json ?? "", documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+                    ?? throw new JsonException("A workflow is an object with steps.");
+                document["id"] = id;
+                json = document.ToJsonString();
+            }
+
             parsed = SalonJson.ParseAssembled(json ?? "");
         }
         catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
@@ -38,7 +54,7 @@ public static class Assembly
             problems.Add($"The loop from '{loop.From}' has a limit of {loop.Limit}. The highest is {HighestLoopLimit}.");
         }
 
-        var known = Names(config.Scopes).ToList();
+        var known = Territories(config);
         var steps = new List<Step>();
         foreach (var step in parsed.Steps)
         {

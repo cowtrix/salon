@@ -375,6 +375,9 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 .facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.8rem; margin: 0.8rem 0; }
 .facts dt { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+.assembled { list-style: none; margin: 0.8rem 0; padding: 0; }
+.assembled li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; overflow-wrap: anywhere; padding: 0.15rem 0; unicode-bidi: isolate; }
+.assembled .step-id { font-weight: 600; }
 
 .whole-description { margin: 0.5rem 0; }
 .whole-description summary, .check summary { cursor: pointer; }

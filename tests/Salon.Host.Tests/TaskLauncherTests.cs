@@ -176,6 +176,43 @@ public class TaskLauncherTests
     }
 
     [Fact]
+    public async Task A_workflow_assembled_for_the_task_is_the_one_the_task_runs_and_its_file_is_not_left_behind()
+    {
+        using var launch = new LaunchRepo();
+        var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
+        var assembled = Assembly.Build("""
+            { "steps": [
+              { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+              { "id": "check", "step": "check" },
+              { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+              { "id": "approve", "step": "approve" } ] }
+            """, config, Assembly.Id).Workflow!;
+
+        var outcome = await launch.Launcher.StartAsync("Do it", Assembly.Id, null, Desk.Dispatcher, assembled);
+
+        Assert.True(outcome.Done, outcome.Message);
+        launch.WaitUntilAtRest(outcome.TaskId!);
+        var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal(("assembled", Desk.Dispatcher), (started.WorkflowId, started.DispatchedBy));
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(launch.Repo.Root).Workflow(outcome.TaskId!)));
+        Assert.Contains(launch.Repo.Events(outcome.TaskId!), e => e is GateOpened);
+        var given = System.Text.RegularExpressions.Regex.Match(launch.DriverOutput(outcome.TaskId!), @": task (?<path>.+?workflow.json) --provider").Groups["path"].Value.Trim();
+        Assert.StartsWith("salon-start-", Path.GetFileName(Path.GetDirectoryName(given)!));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(given)!));
+    }
+
+    [Fact]
+    public async Task The_name_assembled_alone_starts_nothing()
+    {
+        using var launch = new LaunchRepo();
+
+        var outcome = await launch.Launcher.StartAsync("Do it", Assembly.Id, null);
+
+        Assert.False(outcome.Done);
+        Assert.Equal("'assembled' is not a workflow of this repository.", outcome.Message);
+    }
+
+    [Fact]
     public async Task A_workflow_file_of_the_repository_is_offered_and_can_be_started()
     {
         using var launch = new LaunchRepo();

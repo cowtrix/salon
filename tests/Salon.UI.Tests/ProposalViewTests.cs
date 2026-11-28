@@ -431,3 +431,107 @@ public class ProposalInConversationTests : PlaneContext
         }
     }
 }
+
+public class AssembledProposalViewTests : BunitContext
+{
+    private static readonly DateTimeOffset At = new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero);
+
+    private static readonly SalonConfig Config = SalonJson.ParseConfig("""
+        {
+          "models": { "cheap": "m-small", "strong": "m-mid", "verifier": "m-big" },
+          "checks": { "build": "make", "test": "make test" },
+          "scopes": { "code": { "paths": ["src/**", "tests/**"] }, "docs": { "paths": ["notes/**"] } }
+        }
+        """);
+
+    private static Workflow Built(string id = Assembly.Id) => Assembly.Build("""
+        { "steps": [
+          { "id": "make", "step": "implement", "model": "strong", "territories": ["code", "docs"] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["make"] },
+          { "id": "approve", "step": "approve" } ],
+          "loops": [ { "from": "check", "backTo": "make", "limit": 3 } ] }
+        """, Config, id).Workflow!;
+
+    private IRenderedComponent<ProposalView> Render(Workflow? assembled, string workflow = Assembly.Id) =>
+        Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", workflow, 0, "alongside", "", ProposalState.Open, null, "", assembled)))
+            .Add(x => x.CanAnswer, true));
+
+    private static string[] Words(AngleSharp.Dom.IElement element) =>
+        [.. element.Children.Select(c => c.TextContent.Trim())];
+
+    [Fact]
+    public void An_assembled_workflow_is_shown_as_its_steps_in_order_with_level_territories_and_checks()
+    {
+        var cut = Render(Built());
+
+        var steps = cut.FindAll("ol.assembled > li");
+        Assert.Equal(4, steps.Count);
+        Assert.Equal(["make", "implement", "strong", "code, docs"], Words(steps[0]));
+        Assert.Equal(["check", "build", "test"], Words(steps[1]));
+        Assert.Equal(["review", "verifier"], Words(steps[2]));
+        Assert.Equal(["approve"], Words(steps[3]));
+        Assert.Equal("src/**, tests/**, notes/**", steps[0].QuerySelectorAll(".tag")[1].GetAttribute("data-tip"));
+        var loop = Assert.Single(cut.FindAll("ul.loops > li"));
+        Assert.Equal("check → make ×3", loop.TextContent.Trim());
+        Assert.Equal("When check fails, back to make, at most 3 times", loop.GetAttribute("data-tip"));
+        Assert.DoesNotContain(cut.FindAll("dt"), dt => dt.TextContent == "Workflow");
+    }
+
+    [Fact]
+    public void A_named_workflow_shows_its_name_and_no_steps()
+    {
+        var cut = Render(null, "reviewed");
+
+        Assert.Empty(cut.FindAll(".assembled"));
+        Assert.Equal("reviewed", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
+    }
+
+    [Fact]
+    public void What_was_assembled_is_shown_as_steps_whatever_it_is_called()
+    {
+        var cut = Render(Built("reviewed"), "reviewed");
+
+        Assert.Equal(4, cut.FindAll("ol.assembled > li").Count);
+        Assert.DoesNotContain(cut.FindAll("dt"), dt => dt.TextContent == "Workflow");
+    }
+
+    [Fact]
+    public void A_step_that_is_not_the_librarys_as_it_stands_is_shown_by_its_kind_and_its_patterns()
+    {
+        var own = Built() with
+        {
+            Steps =
+            [
+                new Step { Id = "make", Kind = StepKind.Author, Library = "implement", Role = "Do as you like.", Model = "strong", WriteScope = ["lib/**", "bin/**"] },
+                new Step { Id = "second", Kind = StepKind.Author, Role = "x", Model = "strong", WriteScope = ["src/**"] },
+                new Step { Id = "review", Kind = StepKind.Verify, Library = "approve", Role = "", Model = "cheap", Verifies = ["make", "second"] },
+            ],
+            Loops = [],
+        };
+
+        var steps = Render(own).FindAll("ol.assembled > li");
+
+        Assert.Equal(["make", "Author", "strong", "lib/**", "bin/**"], Words(steps[0]));
+        Assert.Equal(["second", "Author", "strong", "src/**"], Words(steps[1]));
+        Assert.Equal(["review", "Verify", "cheap", "of make, second"], Words(steps[2]));
+        Assert.Empty(Render(own).FindAll("ul.loops"));
+    }
+
+    [Fact]
+    public void Nothing_of_an_assembled_workflow_is_drawn_as_markup()
+    {
+        var hostile = Built() with
+        {
+            Steps = [new Step { Id = Samples.Markup, Kind = StepKind.Author, Library = Samples.Markup, Model = Samples.Markup, WriteScope = [Samples.Markup], Territories = [Samples.Markup], Checks = [Samples.Markup], Verifies = [Samples.Markup] }],
+            Loops = [new Loop(Samples.Markup, Samples.Markup, 1)],
+        };
+
+        var cut = Render(hostile);
+
+        Assert.Empty(cut.FindAll(".assembled script, .assembled b, .assembled a, .assembled img"));
+        Assert.Equal(Samples.Markup, cut.Find("ol.assembled .step-id").TextContent);
+        Assert.Contains(Samples.Markup, cut.Find("ul.loops li").TextContent);
+    }
+}

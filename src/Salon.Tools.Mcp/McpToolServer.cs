@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -163,12 +164,25 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("A few plain words that say what the task is.")] string name,
         [Description("What the task is to do, written for an agent that knows nothing of this conversation: what is wanted, where, and how to tell it is done.")] string description,
-        [Description("The workflow to run it with.")] string workflow,
         [Description("The most tokens it may use, or 0 for the repository's own budget.")] long budget,
         [Description("Where it should run: 'alongside' (a worktree of its own), 'after:<task id>' (it builds on that task), or 'main' (short, with nothing else near those files).")] string where,
-        [Description("Why there: the tasks under way that were weighed, and the files they share with this one.")] string why,
-        CancellationToken cancellationToken = default) =>
-        Call(accessor, Desk.ProposeTask, [name, description, workflow, budget.ToString(System.Globalization.CultureInfo.InvariantCulture), where, why], cancellationToken);
+        [Description("Why there: the tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted.")] string why,
+        [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
+        [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\" }, as your instructions describe.")] JsonElement? steps = null,
+        [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
+        CancellationToken cancellationToken = default)
+    {
+        string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), where, why];
+        return Call(accessor, Desk.ProposeTask, Raw(steps) is null && Raw(loops) is null ? select : [.. select, $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}"""], cancellationToken);
+    }
+
+    /// <summary>A value as the JSON it was given as. One given as text is taken to be JSON written out; null where nothing was given.</summary>
+    private static string? Raw(JsonElement? given) => given switch
+    {
+        null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+        { ValueKind: JsonValueKind.String } text => string.IsNullOrWhiteSpace(text.GetString()) ? null : text.GetString(),
+        { } value => value.GetRawText(),
+    };
 
     private static async Task<string> Call(IHttpContextAccessor accessor, string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
     {

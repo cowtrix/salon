@@ -12,10 +12,66 @@
         </header>
         <p class="fork">@proposal.Name</p>
         <dl class="facts">
-            <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
+            @if (proposal.Assembled is null)
+            {
+                <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
+            }
             <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
             <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
+        @if (proposal.Assembled is { } workflow)
+        {
+            var authors = workflow.Steps.Count(s => s.Kind == StepKind.Author);
+            <ol class="assembled" aria-label="Workflow steps">
+                @foreach (var step in workflow.Steps)
+                {
+                    <li>
+                        <span class="step-id">@step.Id</span>
+                        @if (Called(step) != step.Id)
+                        {
+                            <span class="muted">@Called(step)</span>
+                        }
+
+                        @if (step.Model.Length > 0)
+                        {
+                            <span class="tag" data-tip="Model level">@step.Model</span>
+                        }
+
+                        @if (step.Territories is { } territories)
+                        {
+                            <span class="tag" data-tip="@string.Join(", ", step.WriteScope)">@string.Join(", ", territories)</span>
+                        }
+                        else
+                        {
+                            @foreach (var pattern in step.WriteScope)
+                            {
+                                <span class="tag">@pattern</span>
+                            }
+                        }
+
+                        @foreach (var check in step.Checks)
+                        {
+                            <span class="tag">@check</span>
+                        }
+
+                        @if (authors > 1 && step.Verifies.Count > 0)
+                        {
+                            <span class="muted">of @string.Join(", ", step.Verifies)</span>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (workflow.Loops.Count > 0)
+            {
+                <ul class="assembled loops" aria-label="Loops">
+                    @foreach (var loop in workflow.Loops)
+                    {
+                        <li class="muted" data-tip="@($"When {loop.From} fails, back to {loop.BackTo}, at most {loop.Limit} times")">@loop.From → @loop.BackTo ×@(loop.Limit)</li>
+                    }
+                </ul>
+            }
+        }
+
         @if (proposal.Why.Length > 0)
         {
             <details class="why">
@@ -84,6 +140,12 @@
             (_for, _description) = (Item.Id, proposal.Description);
         }
     }
+
+    /// <summary>The library's name for a step that is the library's as it stands, and otherwise the step's kind.</summary>
+    private static string Called(Step step) =>
+        step.Library is { } name && StepLibrary.Find(name) is { } library && library.Kind == step.Kind && library.Role == step.Role
+            ? name
+            : step.Kind.ToString();
 
     private static string Where(string where) => where switch
     {

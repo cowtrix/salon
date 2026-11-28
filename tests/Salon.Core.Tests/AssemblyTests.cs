@@ -218,3 +218,126 @@ public class AssemblyTests
         Assert.Null(Build("{").Workflow);
     }
 }
+
+public class AssembledForATaskTests
+{
+    private static readonly SalonConfig Config = SalonJson.ParseConfig("""
+        {
+          "models": { "cheap": "m-small", "strong": "m-mid", "verifier": "m-big", "desk": "m-big" },
+          "checks": { "build": "make", "test": "make test" },
+          "scopes": {
+            "code": { "paths": ["src/App/**", "tests/**"], "scopes": { "ui": { "paths": ["src/App/Ui/**"] } } },
+            "docs": { "paths": ["docs/guide/**"] }
+          }
+        }
+        """);
+
+    private const string Steps = """
+        "steps": [
+          { "id": "implement", "step": "implement", "model": "strong", "territories": ["ui"] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+          { "id": "approve", "step": "approve" }
+        ]
+        """;
+
+    [Theory]
+    [InlineData("{ ")]
+    [InlineData("""{ "id": "reviewed", """)]
+    [InlineData("""{ "id": 5, """)]
+    [InlineData("""{ "id": null, """)]
+    [InlineData("""{ "Id": "reviewed", """)]
+    public void The_id_given_is_the_workflows_whatever_the_document_calls_itself(string start)
+    {
+        var built = Assembly.Build(start + Steps + " }", Config, "assembled");
+
+        Assert.Empty(built.Problems);
+        Assert.Equal("assembled", built.Workflow!.Id);
+        Assert.Equal("assembled", Assembly.Id);
+    }
+
+    [Fact]
+    public void Without_an_id_given_the_documents_own_is_kept_and_one_is_needed()
+    {
+        Assert.Equal("mine", Assembly.Build("""{ "id": "mine", """ + Steps + " }", Config).Workflow!.Id);
+        Assert.Null(Assembly.Build("{ " + Steps + " }", Config).Workflow);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("5")]
+    [InlineData("\"steps\"")]
+    [InlineData("{")]
+    [InlineData(null)]
+    public void What_is_not_a_document_is_a_problem_with_an_id_given_too(string? json)
+    {
+        var built = Assembly.Build(json!, Config, "assembled");
+
+        Assert.Null(built.Workflow);
+        Assert.StartsWith("The workflow could not be read", Assert.Single(built.Problems));
+    }
+
+    [Fact]
+    public void The_territories_are_listed_by_name_with_nested_ones_after_their_own() =>
+        Assert.Equal(["code", "ui", "docs"], Assembly.Territories(Config));
+
+    [Fact]
+    public void A_proposal_keeps_the_workflow_assembled_for_it_through_the_log()
+    {
+        var workflow = Assembly.Build("{ " + Steps + " }", Config, Assembly.Id).Workflow!;
+        var line = SalonJson.SerializeEvent(new TaskProposed { Id = "P1", Name = "n", Description = "d", Workflow = Assembly.Id, Assembled = workflow });
+
+        var read = Assert.IsType<TaskProposed>(SalonJson.ParseEvent(line)).Assembled!;
+
+        Assert.Equal(SalonJson.Serialize(workflow), SalonJson.Serialize(read));
+        Assert.Equal((string[])["src/App/Ui/**"], read.Steps[0].WriteScope);
+        Assert.Equal((string[])["ui"], read.Steps[0].Territories);
+        Assert.Equal((string[])["build", "test"], read.Steps[1].Checks);
+        Assert.Equal(("implement", StepKind.Author, StepLibrary.Find("implement")!.Role), (read.Steps[0].Library, read.Steps[0].Kind, read.Steps[0].Role));
+    }
+
+    [Fact]
+    public void A_proposal_of_a_named_workflow_carries_none_and_an_old_line_reads_as_one()
+    {
+        var line = SalonJson.SerializeEvent(new TaskProposed { Id = "P1", Name = "n", Description = "d", Workflow = "direct" });
+
+        Assert.DoesNotContain("assembled", line);
+        Assert.Null(Assert.IsType<TaskProposed>(SalonJson.ParseEvent(line)).Assembled);
+    }
+
+    [Fact]
+    public void A_desk_of_a_repository_with_territories_is_told_the_parts_and_to_prefer_a_workflow()
+    {
+        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, Config), @"\s+", " ");
+
+        Assert.Contains("take one whenever it fits. When none does, and only then, assemble one for the task", standing);
+        Assert.Contains("say in `why` what no workflow fitted", standing);
+        Assert.Contains("what a step is and what its agent is told are salon's, and you cannot change them", standing);
+        Assert.All(StepLibrary.Steps, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
+        Assert.Contains("`cheap`, `strong`, `verifier`, `desk`", standing);
+        Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
+        Assert.Contains("A `check` step runs every check of the repository (`build`, `test`); you do not choose among them.", standing);
+        Assert.Contains("at most `limit` times, and 5 at the highest", standing);
+        Assert.Contains("at most 12 steps", standing);
+        Assert.Contains("The last step is `approve`", standing);
+    }
+
+    [Fact]
+    public void A_desk_of_a_repository_with_no_territories_is_told_nothing_of_assembling()
+    {
+        var none = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
+
+        Assert.Equal(Desk.Standing("atlas", "f", ["direct"]), Desk.Standing("atlas", "f", ["direct"], null, none));
+        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"]));
+    }
+
+    [Fact]
+    public void A_repository_with_no_checks_is_told_no_check_step_can_be_used()
+    {
+        var bare = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
+
+        Assert.Contains("The repository has no checks, so no `check` step can be used.", Desk.Standing("atlas", "f", [], null, bare));
+    }
+}

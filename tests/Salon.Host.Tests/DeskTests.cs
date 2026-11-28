@@ -1136,6 +1136,20 @@ public class DeskFeedTests : IDisposable
         var widget = Assert.IsType<ProposalWidget>(items[1].Widget);
         Assert.Equal(("Desk", "Fix it", "original", "direct", 100L, "main", "short", ProposalState.Open, null, ""), (widget.From, widget.Name, widget.Description, widget.Workflow, widget.Budget, widget.Where, widget.Why, widget.State, widget.TaskId, widget.Note));
         Assert.Equal(["P1"], desks.Conversation(WorldView.DeskNodeId(key))!.OpenWidgets.Select(i => i.Id));
+        Assert.Null(widget.Assembled);
+    }
+
+    [Fact]
+    public void A_proposal_with_a_workflow_assembled_for_it_shows_that_workflow()
+    {
+        var (_, desks, key) = Feed();
+        var assembled = Templates.Load("reviewed") with { Id = Assembly.Id };
+        new ConversationHost().Record(Settings(key), new TaskProposed { Id = "P1", Name = "Fix it", Description = "d", Workflow = Assembly.Id, Assembled = assembled });
+        desks.Refresh();
+
+        var widget = Assert.IsType<ProposalWidget>(Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items).Widget);
+
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(widget.Assembled!));
     }
 
     [Fact]

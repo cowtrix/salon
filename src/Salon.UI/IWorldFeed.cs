@@ -87,7 +87,8 @@ public enum ProposalState { Open, Approved, Declined }
 
 /// <summary>
 /// A preview of a task an agent would have started. It starts only when the human approves it, as it is or with
-/// what it asks for changed. <see cref="TaskId"/> is the task that was started.
+/// what it asks for changed. <see cref="TaskId"/> is the task that was started. <see cref="Assembled"/> is the
+/// workflow put together for this task alone, where <see cref="Workflow"/> names none of the repository's.
 /// </summary>
 public sealed record ProposalWidget(
     string From,
@@ -100,7 +101,8 @@ public sealed record ProposalWidget(
     string Why,
     ProposalState State,
     string? TaskId,
-    string Note) : Widget(Widgets.Propose, From, At)
+    string Note,
+    Salon.Core.Workflow? Assembled = null) : Widget(Widgets.Propose, From, At)
 {
     public override bool Open => State == ProposalState.Open;
 

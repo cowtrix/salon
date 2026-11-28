@@ -25,7 +25,7 @@ public sealed class DeskRoom
         Workflows = workflows;
         _archive = new TaskArchive(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, Writes(_archive.Root, workflows)));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, Writes(_archive.Root, workflows), config));
     }
 
     /// <summary>Where each workflow's agents may write. One that cannot be read is left out.</summary>
@@ -177,7 +177,8 @@ public sealed class DeskRoom
             {
                 Desk.ListTasks => List(),
                 Desk.TaskStatus when select is [{ } id] => Status(id),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why] => Propose(name, description, workflow, budget, where, why),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why] => Propose(name, description, workflow, budget, where, why, ""),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why, { } steps] => Propose(name, description, workflow, budget, where, why, steps),
                 Desk.TaskStatus or Desk.ProposeTask => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
@@ -213,7 +214,8 @@ public sealed class DeskRoom
             return Refused($"There is no task '{id.Trim()}' in this repository.");
         }
 
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string where, string why)
+        /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string where, string why, string steps)
         {
             (name, description, workflow, where, why) = (name.Trim(), description.Trim(), workflow.Trim(), where.Trim(), why.Trim());
             if (description.Length == 0)
@@ -226,9 +228,31 @@ public sealed class DeskRoom
                 return Refused($"{unnamed} Give the task a name of a few plain words, at most {TaskNames.Longest} characters.");
             }
 
-            if (!room.Workflows.Contains(workflow))
+            Salon.Core.Workflow? assembled = null;
+            if (string.IsNullOrWhiteSpace(steps))
             {
-                return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
+                if (!room.Workflows.Contains(workflow))
+                {
+                    return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
+                }
+            }
+            else if (workflow.Length > 0)
+            {
+                return Refused("Give a workflow's name or steps of your own, not both.");
+            }
+            else if (room._config is null)
+            {
+                return Refused($"No workflow can be assembled here: the repository's configuration was not read. Name one of: {string.Join(", ", room.Workflows)}.");
+            }
+            else
+            {
+                var built = Assembly.Build(steps, room._config, Assembly.Id);
+                if (built.Workflow is null)
+                {
+                    return Refused($"That workflow cannot be run:\n{string.Join('\n', built.Problems.Select(p => $"- {p}"))}");
+                }
+
+                (assembled, workflow) = (built.Workflow, Assembly.Id);
             }
 
             if (!long.TryParse(budget.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens))
@@ -244,7 +268,7 @@ public sealed class DeskRoom
             }
 
             var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Budget = tokens, Where = where, Why = why });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Budget = tokens, Where = where, Why = why });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
         }
 

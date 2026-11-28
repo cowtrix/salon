@@ -230,7 +230,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _ => ProposalState.Declined,
         },
         proposal.Decided?.TaskId,
-        proposal.Decided?.Note ?? "");
+        proposal.Decided?.Note ?? "",
+        proposal.Asked.Assembled);
 
     private static string Who(string from) => from switch
     {
