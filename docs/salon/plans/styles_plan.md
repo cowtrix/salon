@@ -213,7 +213,22 @@ Words:
   The human, 2026-11-28: "It's also awkward to use the "it" subject - the context of
   selection already makes the subject clear, so we should just say "Stopped at
   `Implement`"". Done for the three lines in `TaskDetail.razor` and written into
-  `styles/language.md`, rule 18. The reason after it is still the engine's sentence.
+  `styles/language.md`, rule 0. The reason after it is still the engine's sentence.
+  A pass of 2026-11-28 over every view (`00139c8` to `466c233`), for L3 and L4 together:
+  banners begin with the state and name the step in code ("Escalated at `check`.",
+  "Waiting on you at `approve`", "Stalled at `implement`" with what it means as a hint);
+  empty records, an unstarted step and a replaced gate attempt say it once; state badges
+  are in sentence case (`StatusBadge`); a link's state and counts are plain values; the
+  Desk's panel lists what waits on you once, the count in the heading; the list leaves out
+  a row's badge where its group heading says the state; reject asks "Reject? This ends the
+  task." with Reject and Cancel; explanations in the widgets, the empty pages and the
+  folder picker are gone or hints; the plane's key uses the terms table's words.
+  Seen on the page in light: the list, a selected Desk, a task at its gate, a running task.
+  Known to be left, the author's list: a task at its gate says "Waiting on you" in its
+  badge, its banner, its graph and its step; a Desk's badge reads "Waiting" beside
+  "Idle."; a gate's graph node says "decided by a user"; every list row says "Task";
+  `ChooseView`'s two sentences on what work does meanwhile; "In a terminal in …:" where
+  the server has no commands; the usage page was not read.
 - [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
   terms table rules out.
 
