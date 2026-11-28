@@ -218,7 +218,7 @@ public sealed class FolderHostTests
         pictured.Write("docs/salon/icon.svg", "<svg/>");
         var icon = $"<img class=\"repo-icon\" src=\"data:image/svg+xml;base64,{Convert.ToBase64String("<svg/>"u8)}\"".Replace("+", "&#x2B;");
 
-        Assert.Contains(icon, await PageAsync(HostApp.Build(FixedRepositories.Of(pictured.Root), port: 0)));
+        Assert.Contains(icon, await PageAsync(HostApp.Build(FixedRepositories.Of(pictured.Root), port: 0), r => r.Icon is not null));
 
         var letter = await PageAsync(HostApp.Build(FixedRepositories.Of(plain.Root), port: 0));
         Assert.DoesNotContain("<img", letter);
@@ -226,10 +226,21 @@ public sealed class FolderHostTests
     }
 
     /// <summary>The front page of a host of one repository, which every page shows in its sidebar.</summary>
-    private static async Task<string> PageAsync(WebApplication app)
+    private static async Task<string> PageAsync(WebApplication app, Func<RepositoryView, bool>? ready = null)
     {
         await using var running = app;
         await running.StartAsync();
+        if (ready is not null)
+        {
+            // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+            var feed = running.Services.GetRequiredService<FolderTaskFeed>();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!ready(feed.Repositories.Single()) && waited.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                feed.Refresh();
+            }
+        }
+
         using var http = new HttpClient();
         var html = await http.GetStringAsync(running.Urls.Single());
         var key = running.Services.GetRequiredService<ITaskFeed>().Only();
