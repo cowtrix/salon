@@ -82,7 +82,8 @@ no limit set, cost is not minded. `plans/budget_plan.md` has the rest.
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
-none before its review. A concept ticket is
+none before its review. Such an author, and the reviewer of nothing but such authors, is
+offered no `build`, `test` or `report`. A concept ticket is
 `docs/salon/concepts/<address>.md`.
 
 ## The server

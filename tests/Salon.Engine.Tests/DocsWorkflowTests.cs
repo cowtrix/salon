@@ -84,6 +84,33 @@ public class DocsWorkflowTests
     }
 
     [Fact]
+    public async Task Neither_step_of_a_docs_task_is_offered_build_or_test_and_a_call_to_one_is_refused()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript("docs/salon/concepts/SAL-CN-1.md");
+        script.Steps["write"] = [script.Steps["write"][0] with { ToolCalls = [new FakeToolCall { Tool = "test", Select = [] }] }];
+        var provider = new FakeProvider(script);
+
+        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(["name_task", "cannot_do"], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
+        Assert.Null(provider.Requests.Single(r => r.StepId == "review").Tools);
+        Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
+        Assert.Contains("is given no build or test", Assert.Single(repo.Events("t").OfType<ToolCallRefused>()).Reason);
+        Assert.Empty(repo.Events("t").OfType<ToolCallStarted>());
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Fact]
+    public void A_step_that_writes_code_or_reviews_it_is_offered_build_and_test()
+    {
+        var reviewed = Templates.Load("reviewed");
+
+        Assert.All(reviewed.Steps, step => Assert.True(ToolCommands.OfferedTo(step, reviewed)));
+        Assert.All(Docs.Steps.Where(s => s.RunsOnProvider), step => Assert.False(ToolCommands.OfferedTo(step, Docs)));
+    }
+
+    [Fact]
     public async Task A_docs_task_that_writes_under_src_has_its_attempt_discarded()
     {
         using var repo = new TestRepo();

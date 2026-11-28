@@ -76,6 +76,12 @@ through a summarising fetch tool; quotes are as extracted.
   and the tag `salon/declined/sal/tk-12` deleted, since the work is in `main`. The task
   shows as Declined with that reason. The missing move is open point 7.
 
+- 2026-11-28, after SAL-TK-18 (open point 10). Offered the points found, the human: "Yes,
+  let's do it", and then: "I think we should pursue this `docs has not build/tool access`
+  idea as there is really no reason the writer should be calling these." Built as G1, G2
+  and C1. The author's reading, open to the human: G2 covers the reviewer of a docs author
+  as well as the author, since neither can change what a build or a test run says.
+
 ## Proposed shape (the author's, open to the human)
 
 **A. A check has three outcomes: passed, failed, or fault.** A fault is a run that says
@@ -114,9 +120,17 @@ continuing.
 
 ## Open
 
-1. **Where do the 300 seconds come from?** To be found before C is designed. A guess, not
-   checked: the HTTP client in Claude Code gives up on a request that has sent nothing back
-   for five minutes, whatever `MCP_TOOL_TIMEOUT` says.
+1. **Where do the 300 seconds come from?** Closed 2026-11-28, by running Claude Code as
+   salon runs it against salon's tool server with a tool that says nothing. Claude Code
+   ends a call to an MCP tool that has sent no response and no progress for 300 seconds,
+   apart from `MCP_TOOL_TIMEOUT`, and tells the agent: "sent no response or progress for
+   300s; aborting. … set a per-server "timeout" (ms) … otherwise set
+   CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT". The server was not told the call had been given up:
+   its cancellation came only when the Claude Code process ended. With `"timeout": 660000`
+   on the server's entry in the MCP configuration, a call of 345 seconds ran whole and its
+   result reached the agent. Built as C1; this is the first branch of C, and with it
+   salon's own cut is the one that ends a call, so D's case no longer arises from this
+   cause.
 2. **Does a test that fails on the base let the task through, or hold it?** B lets it
    through and tells the Desk. Holding every task until the repository is mended is safer
    and would have stopped both tasks here all the same.
@@ -151,7 +165,69 @@ continuing.
    a passed step. Mended in `07bddc8`: a worktree that cannot be deleted is left for the
    next sweep, and the banner says "Stalled after" with the process's last line. D is
    still wanted: the run should have been stopped when the agent was told it had ended.
+10. **A call the agent gave up on took the blame for the agent's own edits.** Seen 2026-11-28
+    on SAL-TK-18, a `docs` task: the author called `test` on four classes, was told after 300
+    seconds that the call gave nothing, and went on to make ten edits to
+    `resource_queue_plan.md`, inside its scope. The call ran on until the step ended (363
+    seconds, `stopped`). A call's files are whatever differs between its start and its end
+    (`StepTools.ChangedBy`), so the plan file was recorded as the call's, the step failed with
+    "files left behind by tool calls", and, `write` having no loop, the task escalated with
+    "No loop to retry". The work was lost with the worktree. The human: "which is more of a
+    failure than an escalation?" Mended as G1 below; D would also have prevented it.
+11. **An escalation's banner does not say it is a failure, nor whose.** The banner shows
+    "At `write`" and the step's result. "Failed at `write`", with salon's reason apart from
+    the agent's, is the shape the author leans to. Open point 6 is the same ground.
+12. **Should the `docs` author be offered `build` and `test`?** Closed: no. See Decided,
+    2026-11-28, and G2.
+13. **Three `dotnet test` runs begun within a minute of each other all hung to their cut**
+    (SAL-TK-16, 17 and 18, 2026-11-28, 05:39 to 05:50 UTC); runs after them took 5 to 100
+    seconds. Not looked into. `resource_queue_plan.md` is the mend if it is contention.
+14. **A task whose work was whole escalated on three different tests in three checks.** Seen
+    2026-11-28 on SAL-TK-17 (`reviewed`, loop limit 2); its branch `sal/tk-17` is at
+    `858bdff` and was never reviewed.
+    - Check 1 failed on `TaskAddressTests`, which was the task's own. The author's second
+      whole `test` run had shown that failure and ended in 483 seconds, but the author had
+      been told at 300 that it gave nothing, and finished without it. C would have saved
+      this turn of the loop.
+    - Checks 1 and 2 failed on `PublishedBuildTests.A_published_build_serves_…`: "Access to
+      the path … is denied" in `PublishedBuild.Dispose`, which deletes the published folder
+      once, straight after the server is killed. 3 failures in this task's 4 whole runs and
+      none in the 40 other whole Host runs in task logs; it passed alone. Why this task and
+      no other was not found.
+    - Check 3 failed on `DeskFeedTests.A_missing_repositorys_desk_…` (expected Failed, got
+      Waiting, 12 seconds): one `tasks.Refresh()`, the same single look that `0975fc3`
+      mended in `MachineTests` and not here.
+    A and B as proposed would have passed checks 2 and 3. Both tests mended in `dc59a13`
+    (the Desk test waits out the look; the delete waits up to 30 seconds), each run alone
+    and not under load.
 
 ## Steps
 
-None yet.
+- [x] **G1** A path the agent's own file tool writes while a call runs is not the call's.
+  The driver tells `StepTools` of each `AgentFileChanged` (`AgentWrote`), and a call leaves
+  out of its changed paths those reported since it began. Test:
+  `ToolsTests.A_file_written_while_a_call_runs_is_the_agents_only_if_the_agent_said_it_wrote_it`.
+  Built 2026-11-28. Checked against the code by Opus, read-only, the same day.
+- [x] **G2** A step whose work is documentation alone is offered no `build`, `test` or
+  `report`: an author whose write scope is all under `docs/`, and a verifier of nothing but
+  such authors (`ToolCommands.OfferedTo`, passed to `StepTools` by the driver). A call to
+  one is refused and runs nothing. Tests:
+  `DocsWorkflowTests.Neither_step_of_a_docs_task_is_offered_build_or_test_and_a_call_to_one_is_refused`
+  and `A_step_that_writes_code_or_reviews_it_is_offered_build_and_test`.
+  Built 2026-11-28. Checked against the code by Opus, read-only, the same day.
+- [x] **C1** The MCP configuration salon writes for Claude Code gives the server a
+  `timeout` of the tool limit and its margin (`ClaudeCommand.McpConfig`), so a call that
+  says nothing is not ended at 300 seconds. Test:
+  `ProviderTests`, the configuration file's text. Seen working with Claude Code itself
+  (open point 1); no test runs Claude Code.
+  Built 2026-11-28. Checked against the code by Opus, read-only, the same day.
+
+Left by that check, none mended:
+
+- G1 compares paths exactly. A path the agent gives in another case than the disk's, or
+  with a `..` in it, is still blamed on the call, as before.
+- G1 goes by what the agent said it would write. An edit that fails, or a file both the
+  agent and the call write during the call, lets the call's write be kept.
+- G2: salon's tool server still lists `build` and `test` to a documentation step's
+  harness. They are not allowed to the agent, and a call is refused.
+- No test has a verifier of both a documentation author and a code author.

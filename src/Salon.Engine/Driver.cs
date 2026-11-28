@@ -782,7 +782,8 @@ public sealed class Driver
                 paths => OutsideScope(step, _protectedPaths, paths),
                 Append,
                 () => Check(DriverPoint.DuringToolCall, action),
-                naming);
+                naming,
+                ToolCommands.OfferedTo(step, workflow));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -824,6 +825,7 @@ public sealed class Driver
                             Append(new AgentOutput { StepId = step.Id, Attempt = action.Attempt, Kind = "toolCall", Text = $"{call.Name} {call.Input}" });
                             break;
                         case AgentFileChanged file:
+                            tools.AgentWrote(Globs.Normalize(file.Path));
                             Append(new FileChanged { StepId = step.Id, Attempt = action.Attempt, Path = Globs.Normalize(file.Path) });
                             break;
                         case AgentUsage usage:

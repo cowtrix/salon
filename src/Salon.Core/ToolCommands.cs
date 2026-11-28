@@ -53,6 +53,18 @@ public static class ToolCommands
         return tools;
     }
 
+    /// <summary>
+    /// False for a step whose work is documentation alone: an author that writes only under docs/, or a verifier
+    /// of nothing but such authors. Nothing it writes can change what a build or a test run says.
+    /// </summary>
+    public static bool OfferedTo(Step step, Workflow workflow) => step.Kind switch
+    {
+        StepKind.Author => !Validator.IsDocumentationScope(step.WriteScope),
+        StepKind.Verify => step.Verifies.Count == 0 || step.Verifies.Any(id =>
+            workflow.Steps.FirstOrDefault(s => s.Id == id) is not { } author || !Validator.IsDocumentationScope(author.WriteScope)),
+        _ => true,
+    };
+
     public static ToolPlan Plan(SalonConfig config, string tool, IReadOnlyList<string> select, bool windowsShell)
     {
         if (tool is not (Build or Test) || Command(config, tool) is not { } command)

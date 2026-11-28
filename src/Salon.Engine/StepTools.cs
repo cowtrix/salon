@@ -43,16 +43,19 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly Func<TaskEvent, TaskEvent> _append;
     private readonly Action? _afterStarted;
     private readonly bool _naming;
+    private readonly bool _commands;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly List<LeftBehind> _leftBehind = [];
     private readonly List<RecordedCall> _calls = [];
+    private readonly List<string> _agentWrote = [];
     private Dictionary<string, FileMark?> _ignored;
     private bool _closed;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     /// <param name="naming">Whether this attempt may name the task.</param>
+    /// <param name="commands">Whether the step is offered the project's build and test.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -62,9 +65,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
         Action? afterStarted = null,
-        bool naming = false)
+        bool naming = false,
+        bool commands = true)
     {
         _naming = naming;
+        _commands = commands;
         _config = config;
         _step = step;
         _attempt = attempt;
@@ -75,7 +80,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _afterStarted = afterStarted;
         Names =
         [
-            .. ToolCommands.Available(config),
+            .. commands ? ToolCommands.Available(config) : [],
             .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
             .. step.Kind == StepKind.Author ? [CannotDo.Tool] : Array.Empty<string>(),
         ];
@@ -98,6 +103,34 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             })
             .Where(call => call.Paths.Count > 0)
             .ToList();
+
+    /// <summary>
+    /// The agent's own file tool is writing this path. An agent is not always waiting on a call it made, so a
+    /// path it writes while a call runs is not taken to be the call's.
+    /// </summary>
+    public void AgentWrote(string path)
+    {
+        lock (_agentWrote)
+        {
+            _agentWrote.Add(path);
+        }
+    }
+
+    private int AgentWrites()
+    {
+        lock (_agentWrote)
+        {
+            return _agentWrote.Count;
+        }
+    }
+
+    private HashSet<string> AgentWroteSince(int count)
+    {
+        lock (_agentWrote)
+        {
+            return _agentWrote.Skip(count).ToHashSet(StringComparer.Ordinal);
+        }
+    }
 
     public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
     {
@@ -128,6 +161,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refused(select);
             }
 
+            if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report)
+            {
+                return Refuse(tool, select, "This step's work is documentation, and it is given no build or test.");
+            }
+
             if (tool == ToolCommands.Report && Names.Contains(ToolCommands.Report))
             {
                 return Report(select);
@@ -139,6 +177,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, plan.Refusal!);
             }
 
+            var agentWrites = AgentWrites();
             var before = Git.ChangedPaths(_worktree);
             var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook()]);
             if (outside.Count > 0)
@@ -154,7 +193,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             {
                 _afterStarted?.Invoke();
                 var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token);
-                var changed = ChangedBy(marks);
+                var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
                 _ignored = Ignored();
                 if (changed.Count > 0)
                 {

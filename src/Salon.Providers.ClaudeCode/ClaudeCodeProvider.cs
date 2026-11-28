@@ -71,8 +71,8 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
         {
             mcpDirectory = Directory.CreateTempSubdirectory("salon-mcp-").FullName;
             mcpConfig = Path.Combine(mcpDirectory, "mcp.json");
-            await File.WriteAllTextAsync(mcpConfig, ClaudeCommand.McpConfig(endpoint), cancellationToken);
             var wait = toolTimeout + ClaudeCommand.ToolTimeoutMargin;
+            await File.WriteAllTextAsync(mcpConfig, ClaudeCommand.McpConfig(endpoint, wait), cancellationToken);
             info.Environment["MCP_TOOL_TIMEOUT"] = ((long)wait.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 

@@ -27,7 +27,8 @@ public static class ClaudeCommand
     public static readonly TimeSpan ToolTimeoutMargin = TimeSpan.FromMinutes(1);
 
     /// <summary>The MCP configuration that points the harness at the step's tools.</summary>
-    public static string McpConfig(ToolEndpoint endpoint) => JsonSerializer.Serialize(new
+    /// <param name="wait">How long the harness waits on a call that has sent nothing. Its own limit is 300 seconds, whatever <c>MCP_TOOL_TIMEOUT</c> says.</param>
+    public static string McpConfig(ToolEndpoint endpoint, TimeSpan wait) => JsonSerializer.Serialize(new
     {
         mcpServers = new
         {
@@ -36,6 +37,7 @@ public static class ClaudeCommand
                 type = "http",
                 url = endpoint.Address.ToString(),
                 headers = new { Authorization = $"Bearer {endpoint.Token}" },
+                timeout = (long)wait.TotalMilliseconds,
             },
         },
     });

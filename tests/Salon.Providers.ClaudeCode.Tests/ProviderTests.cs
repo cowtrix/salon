@@ -66,7 +66,7 @@ public sealed class ProviderTests : IDisposable
         Assert.Contains("--strict-mcp-config", arguments);
         Assert.Equal(ClaudeCommand.AuthorTools, arguments[arguments.IndexOf("--tools") + 1]);
         Assert.Equal(
-            """{"mcpServers":{"salon":{"type":"http","url":"http://127.0.0.1:5999/mcp","headers":{"Authorization":"Bearer token-123"}}}}""",
+            """{"mcpServers":{"salon":{"type":"http","url":"http://127.0.0.1:5999/mcp","headers":{"Authorization":"Bearer token-123"},"timeout":240000}}}""",
             File.ReadAllText(Path.Combine(Scratch, "stub.mcp")));
         Assert.Equal("240000", File.ReadAllText(Path.Combine(Scratch, "stub.tooltimeout")));
         Assert.False(File.Exists(configPath));

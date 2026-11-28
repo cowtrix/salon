@@ -236,6 +236,32 @@ public class ToolsTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_written_while_a_call_runs_is_the_agents_only_if_the_agent_said_it_wrote_it(bool said)
+    {
+        using var repo = new TestRepo(WithTest(Slow));
+        var provider = new Scripted(
+            async (request, cancellationToken) =>
+            {
+                _ = request.Tools!.CallAsync("test", [], CancellationToken.None);
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                File.WriteAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt"), "pass");
+            },
+            reports: said ? ["src/ok.txt"] : []);
+
+        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+
+        var events = repo.Events(result.TaskId);
+        var finished = Assert.Single(events.OfType<ToolCallFinished>());
+        Assert.Equal(ToolCallFinished.Stopped, finished.End);
+        string[] left = said ? [] : ["src/ok.txt"];
+        Assert.Equal(left, finished.ChangedPaths);
+        Assert.Equal(said, events.OfType<StepFinished>().First().Succeeded);
+        Assert.Equal(said, repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
     [Fact]
     public async Task Calls_made_together_are_carried_out_one_after_another()
     {
@@ -548,7 +574,8 @@ public class ToolsTests
     private sealed class Scripted(
         Func<StepRequest, CancellationToken, Task> body,
         int texts = 0,
-        ProviderCapabilities capabilities = ProviderCapabilities.CallsTools) : IAgentProvider
+        ProviderCapabilities capabilities = ProviderCapabilities.CallsTools,
+        string[]? reports = null) : IAgentProvider
     {
         private readonly List<StepRequest> _requests = [];
 
@@ -571,6 +598,10 @@ public class ToolsTests
                 }
 
                 await running;
+                foreach (var path in reports ?? [])
+                {
+                    yield return new AgentFileChanged(path);
+                }
             }
 
             yield return new AgentFinished("done", Succeeded: true);
