@@ -651,7 +651,6 @@ public class DeskColumnTests : PlaneContext
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["Waiting on you"] = held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
                 ["Running"] = held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman).ToString(CultureInfo.InvariantCulture),
                 ["Finished"] = held.Count(n => n.Kind == NodeKind.Task && !n.Live).ToString(CultureInfo.InvariantCulture),
                 ["Boards"] = held.Count(n => n.Kind == NodeKind.Board).ToString(CultureInfo.InvariantCulture),
@@ -694,7 +693,7 @@ public class DeskColumnTests : PlaneContext
         var cut = Selected("swarm", "demo/@desk");
 
         Assert.Empty(Column(cut).QuerySelectorAll("ul.waiting-list"));
-        Assert.Equal("0", Facts(cut)["Waiting on you"]);
+        Assert.DoesNotContain("Waiting on you", Column(cut).TextContent);
     }
 }
 
@@ -719,9 +718,9 @@ public class DeskColumnCountsTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
 
         Assert.Equal(
-            new Dictionary<string, string> { ["Waiting on you"] = "1", ["Running"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
+            new Dictionary<string, string> { ["Running"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
             Facts(cut));
-        Assert.Equal(["Waiting on you"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t == "Waiting on you"));
+        Assert.Equal(["Waiting on you 1"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t.StartsWith("Waiting on you", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -743,7 +742,6 @@ public class DeskColumnCountsTests : PlaneContext
 
         cut.WaitForAssertion(() => Assert.Equal("1", Facts(cut)["Boards"]));
         Assert.True(task.WaitsOnHuman);
-        Assert.Equal("1", Facts(cut)["Waiting on you"]);
         Assert.False(string.IsNullOrEmpty(task.Icon));
         Assert.Equal([$"{task.Icon} {task.Label}"], cut.FindAll("ul.waiting-list > li > button").Select(b => b.TextContent));
     }

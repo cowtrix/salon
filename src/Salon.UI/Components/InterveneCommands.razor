@@ -58,7 +58,7 @@ else if (unmerged)
 else if (escalated)
 {
     <div class="commands">
-        <input type="text" aria-label="A note for the agent" placeholder="What to do differently, if anything" @bind="_note" />
+        <input type="text" aria-label="Note for the agent" placeholder="Note, if any" @bind="_note" />
         <button type="button" disabled="@_busy" data-tip="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>

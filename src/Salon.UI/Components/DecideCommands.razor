@@ -17,9 +17,9 @@ else if (_sent)
 else if (_rejecting)
 {
     <div class="commands" role="alertdialog" aria-label="Confirm rejecting the task">
-        <span><b>Reject this task@(Step is null ? "" : $" at gate {Step}")?</b> This ends it.</span>
-        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject the task</button>
-        <button type="button" disabled="@_busy" @ref="_keep" @onclick="() => _rejecting = false">Keep it open</button>
+        <span><b>Reject?</b> This ends the task.</span>
+        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject</button>
+        <button type="button" disabled="@_busy" @ref="_keep" @onclick="() => _rejecting = false">Cancel</button>
     </div>
 }
 else
@@ -27,7 +27,7 @@ else
     <div class="commands">
         <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
         <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
-        <button type="button" disabled="@_busy" data-tip="Have the work changed: the reason is given to the agent as a note" @onclick="SendBackAsync">Send back</button>
+        <button type="button" disabled="@_busy" data-tip="The reason goes to the agent as a note" @onclick="SendBackAsync">Send back</button>
         <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
 }
@@ -84,7 +84,7 @@ else
 
         if (string.IsNullOrWhiteSpace(_reason))
         {
-            _message = "Say what is to change first: it is given to the agent as a note.";
+            _message = "Give a reason first. It goes to the agent as a note.";
             return;
         }
 

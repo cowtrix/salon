@@ -1,4 +1,4 @@
-<span class="badge @Kind"><span class="dot" aria-hidden="true"></span>@Text</span>
+<span class="badge @Kind"><span class="dot" aria-hidden="true"></span>@Shown</span>
 
 @code {
     /// <summary>One of waiting, running, awaiting, passed, failed, escalated.</summary>
@@ -7,4 +7,6 @@
 
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
+
+    private string Shown => Text.Length == 0 ? Text : char.ToUpperInvariant(Text[0]) + Text[1..];
 }

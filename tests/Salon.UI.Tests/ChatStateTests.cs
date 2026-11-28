@@ -525,8 +525,8 @@ public class DisclosureTests : PlaneContext
         var approved = Proposal(Widget() with { State = ProposalState.Approved, TaskId = "t-9" });
         var declined = Proposal(Widget() with { State = ProposalState.Declined, Note = "later" });
 
-        Assert.Contains("approved", approved.Find("header").TextContent);
-        Assert.Contains("declined", declined.Find("header").TextContent);
+        Assert.Contains("Approved", approved.Find("header").TextContent);
+        Assert.Contains("Declined", declined.Find("header").TextContent);
         Assert.DoesNotContain("turned down", declined.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Task t-9", approved.Find("p.muted").TextContent);
         Assert.DoesNotContain("Started as", approved.Markup);
@@ -535,7 +535,7 @@ public class DisclosureTests : PlaneContext
     [Fact]
     public void A_waiting_proposal_says_waiting_on_you()
     {
-        Assert.Contains("waiting on you", Proposal(Widget()).Find("header").TextContent);
+        Assert.Contains("Waiting on you", Proposal(Widget()).Find("header").TextContent);
     }
 
     [Fact]
@@ -576,7 +576,7 @@ public class ArchivedBannerWordsTests : BunitContext
 
         Assert.Equal(classes, cut.Find("div").ClassName);
         Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
-        Assert.Equal("Left out of every list and view. /find still finds it.", cut.Find("span").GetAttribute("data-tip"));
+        Assert.Equal("Left out of every view. /find still finds it.", cut.Find("span").GetAttribute("data-tip"));
         Assert.Equal(["Unarchive"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.DoesNotContain("every view", cut.Find("div").TextContent);
         Assert.DoesNotContain("Bring back", cut.Markup);

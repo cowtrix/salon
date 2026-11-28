@@ -115,9 +115,9 @@ public class GivenUpUiTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal("declined", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
-        Assert.Equal("failed", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
-        Assert.Equal("escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
+        Assert.Equal("Declined", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
+        Assert.Equal("Failed", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
+        Assert.Equal("Escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class GivenUpUiTests : BunitContext
         var page = Render<TasksPage>();
         var session = Services.GetRequiredService<WorldSession>();
 
-        foreach (var (task, text) in new[] { (given, "declined"), (rejected, "failed"), (waiting, "escalated") })
+        foreach (var (task, text) in new[] { (given, "Declined"), (rejected, "Failed"), (waiting, "Escalated") })
         {
             await page.InvokeAsync(() => session.Select(NodeId(task)));
             page.WaitForAssertion(() => Assert.Equal(text, page.Find("aside.column .column-head .badge").TextContent));

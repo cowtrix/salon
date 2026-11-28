@@ -489,8 +489,8 @@ public class WaitingCountsTests : BunitContext
         var page = Render<TasksPage>();
 
         var badges = page.FindAll(".row.is-task").Select(r => r.QuerySelector(".badge")!.TextContent).ToList();
-        Assert.Equal("escalated", badges[0]);
-        Assert.Equal("running", badges[1]);
+        Assert.Equal("Escalated", badges[0]);
+        Assert.Equal("Running", badges[1]);
         Assert.Equal(4, badges.Count);
     }
 }

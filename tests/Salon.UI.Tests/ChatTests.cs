@@ -313,11 +313,11 @@ public class ChatTests : PlaneContext
         var article = Li(cut, "w2").QuerySelector("article.widget.ask.open")!;
         Assert.Equal(open.Question, article.QuerySelector(".ask-question")!.TextContent);
         Assert.Contains(open.Blocks, article.QuerySelector(".blocks")!.TextContent);
-        Assert.Contains("open", article.QuerySelector("header")!.TextContent);
+        Assert.Contains("Open", article.QuerySelector("header")!.TextContent);
         Assert.Contains("No replies yet", article.QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("1 reply", Li(cut, one).QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("2 replies", Li(cut, "w3").QuerySelector("button.thread-toggle")!.TextContent);
-        Assert.Contains("answered", Li(cut, "w3").QuerySelector("header")!.TextContent);
+        Assert.Contains("Answered", Li(cut, "w3").QuerySelector("header")!.TextContent);
         Assert.NotNull(Li(cut, "w3").QuerySelector("article.widget.ask.answered"));
     }
 
@@ -361,7 +361,7 @@ public class ChatTests : PlaneContext
         Assert.Empty(RenderAsk(this, open with { State = AskState.Withdrawn }).FindAll("form, textarea"));
         Assert.Empty(RenderAsk(this, open with { State = AskState.Answered }).FindAll("form, textarea"));
         Assert.NotNull(RenderAsk(this, open with { State = AskState.Withdrawn }).Find("article.widget.ask.withdrawn"));
-        Assert.Contains("withdrawn", RenderAsk(this, open with { State = AskState.Withdrawn }).Find("header").TextContent);
+        Assert.Contains("Withdrawn", RenderAsk(this, open with { State = AskState.Withdrawn }).Find("header").TextContent);
     }
 
     [Fact]
@@ -509,7 +509,7 @@ public class ChatTests : PlaneContext
         Assert.Equal("taken by you", article.QuerySelector(".tag.taken")!.TextContent);
         Assert.Contains("An event log", article.QuerySelector("li.taken")!.TextContent);
         Assert.Empty(article.QuerySelectorAll("button, textarea, form, details"));
-        Assert.Contains("chosen", article.QuerySelector("header")!.TextContent);
+        Assert.Contains("Chosen", article.QuerySelector("header")!.TextContent);
     }
 
     [Fact]
@@ -995,12 +995,12 @@ public class WaitingOutlineTests : PlaneContext
 
         Assert.Equal(NodeState.Running, task.State);
         Assert.Equal("Waiting on you", GroupOf(cut, task.Id));
-        Assert.Equal([WorldSession.StateName(NodeState.Running), "waiting on you"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
+        Assert.Equal(["Running", "Waiting on you"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
         Assert.Contains("awaiting", row.QuerySelectorAll(".badge").Last().ClassList);
 
         await cut.InvokeAsync(() => Session.Select(task.Id));
 
-        cut.WaitForAssertion(() => Assert.Equal([WorldSession.StateName(NodeState.Running), "waiting on you"], cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent)));
+        cut.WaitForAssertion(() => Assert.Equal(["Running", "Waiting on you"], cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent)));
     }
 
     [Fact]
@@ -1013,7 +1013,7 @@ public class WaitingOutlineTests : PlaneContext
         {
             var badges = cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent).ToList();
             var expected = (node.State == NodeState.AwaitingHuman ? 1 : 0) + (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman ? 1 : 0);
-            Assert.Equal(expected, badges.Count(b => b == "waiting on you"));
+            Assert.Equal(expected, badges.Count(b => b == "Waiting on you"));
         }
     }
 
@@ -1027,7 +1027,7 @@ public class WaitingOutlineTests : PlaneContext
         {
             await cut.InvokeAsync(() => Session.Select(node.Id));
             var badges = cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent).ToList();
-            Assert.Equal(node.WaitsOnHuman ? 1 : 0, badges.Count(b => b == "waiting on you"));
+            Assert.Equal(node.WaitsOnHuman ? 1 : 0, badges.Count(b => b == "Waiting on you"));
         }
 
         Assert.Contains(World.World.Nodes, n => n is { Kind: NodeKind.Task, State: NodeState.AwaitingHuman });

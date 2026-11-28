@@ -318,7 +318,7 @@ public class DecideTests : BunitContext
 
         var focus = Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
         Assert.NotNull(focus.Arguments[0]);
-        Assert.Equal("Keep it open", gate.FindAll("button").Last().TextContent);
+        Assert.Equal("Cancel", gate.FindAll("button").Last().TextContent);
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public class DecideTests : BunitContext
         Button(gate, "Reject…").Click();
 
         Assert.Empty(_commands.Decided);
-        Assert.Contains("Reject this task at gate approve? This ends it.", gate.Find("[role=alertdialog]").TextContent);
+        Assert.Contains("Reject? This ends the task.", gate.Find("[role=alertdialog]").TextContent);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public class DecideTests : BunitContext
         gate.Find("input").Change("wrong approach");
         Button(gate, "Reject…").Click();
 
-        Button(gate, "Reject the task").Click();
+        Button(gate, "Reject").Click();
 
         Assert.Equal([("other", "r1", false, "wrong approach")], _commands.Decided);
     }
@@ -351,7 +351,7 @@ public class DecideTests : BunitContext
         gate.Find("input").Change("not sure");
         Button(gate, "Reject…").Click();
 
-        Button(gate, "Keep it open").Click();
+        Button(gate, "Cancel").Click();
 
         Assert.Empty(_commands.Decided);
         Assert.Equal("not sure", gate.Find("input").GetAttribute("value"));

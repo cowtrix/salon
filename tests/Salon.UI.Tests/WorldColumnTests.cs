@@ -226,7 +226,7 @@ public class WorldColumnTests : PlaneContext
         var agent = Find(n => n.Kind == NodeKind.Agent && n.Id.Contains("0854", StringComparison.Ordinal) && n.Id.EndsWith("/implement", StringComparison.Ordinal));
         await Select(cut, agent.Id);
 
-        Assert.Contains("Work was sent back to it 1 time.", Column(cut).TextContent);
+        Assert.Contains("Sent back 1 time", Column(cut).TextContent);
 
         var other = Find(n => n.Kind == NodeKind.Agent && n.Id.Contains("0854", StringComparison.Ordinal) && n.Id.EndsWith("/review", StringComparison.Ordinal));
         await Select(cut, other.Id);
@@ -398,7 +398,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal("Link", Head(cut));
         Assert.Equal(Session.SpokenName(link), Name(cut));
-        Assert.Equal($"{link.Count} of {link.Limit} times allowed", Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Sent back").QuerySelector("dd")!.TextContent);
+        Assert.Equal($"{link.Count} of {link.Limit}", Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Sent back").QuerySelector("dd")!.TextContent);
         var ends = Column(cut).QuerySelectorAll(".facts button.as-link").ToList();
         Assert.Equal(2, ends.Count);
 
@@ -568,7 +568,7 @@ public class WorldColumnTests : PlaneContext
         Column(cut).QuerySelector(".banner.awaiting input")!.Change("Not wanted");
         Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Reject…").Click();
         Assert.Empty(commands.Decided);
-        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Reject the task").Click();
+        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Reject").Click();
 
         Assert.Equal([(gate.Repository!, gate.TaskId!, false, "Not wanted")], commands.Decided);
     }
@@ -743,12 +743,12 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Theory]
-    [InlineData("thirty-live", LinkKind.Reviews, LinkState.Refused, "refused: the review did not pass")]
-    [InlineData("three-repositories", LinkKind.Reviews, LinkState.Done, "done: the review passed")]
-    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Live, "live")]
-    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Waiting, "waiting")]
-    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Done, "done")]
-    [InlineData("review-loop", LinkKind.SendsBack, LinkState.Live, "live")]
+    [InlineData("thirty-live", LinkKind.Reviews, LinkState.Refused, "Refused")]
+    [InlineData("three-repositories", LinkKind.Reviews, LinkState.Done, "Done")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Live, "Live")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Waiting, "Waiting")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Done, "Done")]
+    [InlineData("review-loop", LinkKind.SendsBack, LinkState.Live, "Live")]
     public async Task A_link_says_what_state_it_is_in_and_a_review_says_what_the_verdict_was(string scene, LinkKind kind, LinkState state, string said)
     {
         var cut = List(scene);

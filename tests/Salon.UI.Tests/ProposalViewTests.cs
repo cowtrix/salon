@@ -54,7 +54,7 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("nothing else is near", cut.Find("details.why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
-        Assert.Contains("waiting on you", cut.Find("header").TextContent);
+        Assert.Contains("Waiting on you", cut.Find("header").TextContent);
         Assert.Empty(cut.FindAll("pre.text"));
     }
 
@@ -218,7 +218,7 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("Changed text", cut.Find("pre.text").TextContent);
         Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
         Assert.Equal("Task 20261126-0900-direct", cut.Find("p.muted").TextContent);
-        Assert.Contains("approved", cut.Find("header").TextContent);
+        Assert.Contains("Approved", cut.Find("header").TextContent);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("form"));
         Assert.Contains("not now", cut.Find("p.muted").TextContent);
         Assert.Empty(cut.FindAll("p.muted code"));
-        Assert.Contains("declined", cut.Find("header").TextContent);
+        Assert.Contains("Declined", cut.Find("header").TextContent);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class ProposalViewTests : BunitContext
 
         Assert.Empty(cut.FindAll("form"));
         Assert.Equal("Do the thing\nin full", cut.Find("pre.text").TextContent);
-        Assert.Contains("waiting on you", cut.Find("header").TextContent);
+        Assert.Contains("Waiting on you", cut.Find("header").TextContent);
     }
 
     [Fact]

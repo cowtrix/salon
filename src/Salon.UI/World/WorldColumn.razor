@@ -52,23 +52,21 @@
         <dl class="facts">
             <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>
             <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
-            <div><dt>State</dt><dd>@(link is { Kind: LinkKind.Reviews, State: LinkState.Refused } ? "refused: the review did not pass"
-                : link is { Kind: LinkKind.Reviews, State: LinkState.Done } ? "done: the review passed"
-                : link.State.ToString().ToLowerInvariant())</dd></div>
+            <div><dt>State</dt><dd>@link.State</dd></div>
             @if (link.Kind == LinkKind.SendsBack)
             {
-                <div><dt>Sent back</dt><dd>@link.Count @(link.Limit is { } limit ? $"of {limit} times allowed" : "times")</dd></div>
+                <div><dt>Sent back</dt><dd>@link.Count@(link.Limit is { } limit ? $" of {limit}" : "")</dd></div>
             }
             else if (link.Kind == LinkKind.Reviews && link.Count > 0)
             {
-                <div><dt>Reviews made</dt><dd>@link.Count</dd></div>
+                <div><dt>Reviews</dt><dd>@link.Count</dd></div>
             }
         </dl>
         <ConversationView Id="@link.Id" />
     }
     else if (node is null)
     {
-        <p class="muted">Nothing is selected, and there is no repository yet.</p>
+        <p class="muted">No repositories yet.</p>
     }
     else
     {
@@ -136,20 +134,22 @@
                 }
 
                 <dl class="facts desk-facts">
-                    <div><dt>Waiting on you</dt><dd>@waiting.Count</dd></div>
                     <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
                     <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
                     <div><dt>Boards</dt><dd>@held.Count(n => n.Kind == NodeKind.Board)</dd></div>
                 </dl>
                 @if (waiting.Count > 0)
                 {
-                    <h3>Waiting on you</h3>
+                    <h3>Waiting on you <span class="count">@waiting.Count</span></h3>
                     <ul class="waiting-list">
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
-                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                                @if (one.State != NodeState.AwaitingHuman)
+                                {
+                                    <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                                }
                             </li>
                         }
                     </ul>
@@ -174,7 +174,7 @@
                 @if (step.Status == StepStatus.AwaitingDecision)
                 {
                     <div class="banner awaiting">
-                        <b>Waiting on you.</b>
+                        <b>Waiting on you</b>
                         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" />
                     </div>
                 }
@@ -190,14 +190,13 @@
             case NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
                 @if (node.Kind == NodeKind.Agent && task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) is > 0 and var back)
                 {
-                    <p class="muted">Work was sent back to it @back @(back == 1 ? "time" : "times").</p>
+                    <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
                 <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
 
                 break;
             default:
-                <p class="muted">Salon holds nothing more about this.</p>
                 break;
         }
     }

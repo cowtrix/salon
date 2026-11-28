@@ -57,7 +57,7 @@ public class SendBackTests : BunitContext
         Button(gate, "Send back").Click();
 
         Assert.Empty(_commands.Intervened);
-        Assert.Contains("Say what is to change first", gate.Find(".banner.failed[role=alert]").TextContent);
+        Assert.Contains("Give a reason first", gate.Find(".banner.failed[role=alert]").TextContent);
         Assert.Equal(["Approve", "Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
     }
 

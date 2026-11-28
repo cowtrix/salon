@@ -145,7 +145,7 @@ public class DeclineAndArchiveTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Empty(_commands.Calls);
-        Assert.Contains("This task waits on you. It will be declined, then archived.", cut.Markup);
+        Assert.Contains("Archiving declines the task first.", cut.Markup);
         Assert.Equal("Decline and archive|Cancel", Buttons(cut));
     }
 
