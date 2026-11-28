@@ -56,7 +56,7 @@ public sealed class TaskLock : IDisposable
         try
         {
             using var process = Process.GetCurrentProcess();
-            var owner = new TaskOwner(process.Id, StartOf(process));
+            var owner = new TaskOwner(process.Id, ProcessIdentity.StartOf(process));
             File.WriteAllText(ownerPath, JsonSerializer.Serialize(owner, Json));
         }
         catch
@@ -76,37 +76,7 @@ public sealed class TaskLock : IDisposable
             return null;
         }
 
-        try
-        {
-            using var process = Process.GetProcessById(owner.ProcessId);
-
-            if (process.HasExited)
-            {
-                return null;
-            }
-
-            // A process id is given out again once its process has ended; the start time tells the two apart.
-            return owner.StartedAt is { } written && StartOf(process) is { } started && (started - written).Duration() >= TimeSpan.FromSeconds(1)
-                ? null
-                : owner;
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Null where the system does not say when a process started.</summary>
-    private static DateTimeOffset? StartOf(Process process)
-    {
-        try
-        {
-            return new DateTimeOffset(process.StartTime.ToUniversalTime());
-        }
-        catch (Exception e) when (e is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
+        return ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt) ? owner : null;
     }
 
     public void Dispose()

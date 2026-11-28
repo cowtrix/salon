@@ -1,0 +1,152 @@
+// A process for the resource queue's tests to start, claim in, and kill. It ends by itself after a minute, so
+// that a test that fails leaves nothing running.
+//
+//   hold   <data> <budgetMb> <budgetCpus> <claimMb> <claimCpus> <signal> <holdMs>
+//          claims, writes <signal>.granted, holds for holdMs (or until <signal>.release when it is below zero),
+//          lets go, writes <signal>.released and ends.
+//   driver <data> <budgetMb> <budgetCpus> <claimMb> <claimCpus> <signal> <job|nojob>
+//          claims, starts a command (this program in `sleep`), attaches it to the claim, writes the command's
+//          process id to <signal>.granted and waits to be killed. With `job` on Windows the command ends with this
+//          process, as it does with a salon driver.
+//   sleep  <signal>   a command: waits for <signal>.release.
+//
+// Times written are UTC ticks.
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Salon.Core;
+using Salon.Engine;
+
+var lifetime = Stopwatch.StartNew();
+
+if (args is ["sleep", var sleepSignal])
+{
+    while (!File.Exists(sleepSignal + ".release") && lifetime.Elapsed < TimeSpan.FromSeconds(60))
+    {
+        Thread.Sleep(25);
+    }
+
+    return 0;
+}
+
+if (args.Length != 8)
+{
+    return 2;
+}
+
+var data = args[1];
+var budget = ResourceBudget.Of(int.Parse(args[2]), int.Parse(args[3]));
+var claim = new Dictionary<string, int> { [ResourceNames.Memory] = int.Parse(args[4]), [ResourceNames.Processors] = int.Parse(args[5]) };
+var signal = args[6];
+var queue = new ResourceQueue(data, budget, poll: TimeSpan.FromMilliseconds(20));
+using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+switch (args[0])
+{
+    case "hold":
+    {
+        var holdMs = int.Parse(args[7]);
+        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "hold", claim), stop.Token);
+        File.WriteAllText(signal + ".granted", DateTime.UtcNow.Ticks.ToString());
+        var hold = Stopwatch.StartNew();
+        while (holdMs < 0 ? !File.Exists(signal + ".release") : hold.ElapsedMilliseconds < holdMs)
+        {
+            if (lifetime.Elapsed > TimeSpan.FromSeconds(60))
+            {
+                return 3;
+            }
+
+            Thread.Sleep(10);
+        }
+
+        File.WriteAllText(signal + ".released", DateTime.UtcNow.Ticks.ToString());
+        return 0;
+    }
+
+    case "driver":
+    {
+        if (args[7] == "job")
+        {
+            Job.EndWithThisProcess();
+        }
+
+        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "driver", claim), stop.Token);
+        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        info.ArgumentList.Add(typeof(Job).Assembly.Location);
+        info.ArgumentList.Add("sleep");
+        info.ArgumentList.Add(signal);
+        using var command = Process.Start(info)!;
+        held.Attach(command);
+        File.WriteAllText(signal + ".granted", command.Id.ToString());
+        while (lifetime.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            Thread.Sleep(50);
+        }
+
+        return 3;
+    }
+
+    default:
+        return 2;
+}
+
+/// <summary>What salon's ChildProcesses does on Windows: the processes this one starts end with it.</summary>
+internal static class Job
+{
+    private static nint _job;
+
+    public static void EndWithThisProcess()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        _job = CreateJobObjectW(0, null);
+        var limits = new ExtendedLimits { Basic = { LimitFlags = 0x2000 } };
+        using var self = Process.GetCurrentProcess();
+        if (_job == 0 || !SetInformationJobObject(_job, 9, ref limits, Marshal.SizeOf<ExtendedLimits>()) || !AssignProcessToJobObject(_job, self.Handle))
+        {
+            throw new InvalidOperationException("The job object could not be made.");
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint CreateJobObjectW(nint attributes, string? name);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetInformationJobObject(nint job, int infoClass, ref ExtendedLimits info, int length);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool AssignProcessToJobObject(nint job, nint process);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicLimits
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public nuint MinimumWorkingSetSize;
+        public nuint MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public nuint Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong A, B, C, D, E, F;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimits
+    {
+        public BasicLimits Basic;
+        public IoCounters Io;
+        public nuint ProcessMemoryLimit;
+        public nuint JobMemoryLimit;
+        public nuint PeakProcessMemoryUsed;
+        public nuint PeakJobMemoryUsed;
+    }
+}

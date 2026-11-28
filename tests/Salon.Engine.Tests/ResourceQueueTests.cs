@@ -1,0 +1,581 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Salon.Core;
+using Salon.Engine;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>
+/// A data folder, and the processes the tests start in it. Every process is ended and every file deleted when the
+/// test ends, whether it passed or not; the processes also end by themselves after a minute.
+/// </summary>
+internal sealed class QueueProbes : IDisposable
+{
+    public const int BudgetMb = 1000;
+    public const int BudgetCpus = 4;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", "queue-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly List<Process> _started = [];
+
+    public QueueProbes()
+    {
+        Directory.CreateDirectory(Signals);
+    }
+
+    public string Data => Path.Combine(_root, "data");
+
+    public string Signals => Path.Combine(_root, "signals");
+
+    public ResourceQueue Queue => new(Data, ResourceBudget.Of(BudgetMb, BudgetCpus), poll: TimeSpan.FromMilliseconds(20));
+
+    public static IReadOnlyDictionary<string, int> Claim(int memoryMb, int cpus = 1) =>
+        new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = cpus };
+
+    public static string ProbePath()
+    {
+        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        var tests = output.Parent!.Parent!.Parent!.Parent!.FullName;
+        return Path.Combine(tests, "QueueProbe", "bin", output.Parent.Name, output.Name, "queue-probe.dll");
+    }
+
+    public string Signal(string name) => Path.Combine(Signals, name);
+
+    /// <summary>Starts the probe with the arguments after its mode, using this folder's data and budget.</summary>
+    public Process Start(string mode, string signal, int claimMb, int holdOrJob, string? job = null)
+    {
+        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        info.ArgumentList.Add(ProbePath());
+        info.ArgumentList.Add(mode);
+        info.ArgumentList.Add(Data);
+        info.ArgumentList.Add(BudgetMb.ToString());
+        info.ArgumentList.Add(BudgetCpus.ToString());
+        info.ArgumentList.Add(claimMb.ToString());
+        info.ArgumentList.Add("1");
+        info.ArgumentList.Add(Signal(signal));
+        info.ArgumentList.Add(job ?? holdOrJob.ToString());
+        return Track(Process.Start(info)!);
+    }
+
+    /// <summary>A process that does nothing but wait, which a test may give an id to.</summary>
+    public Process Sleeper(string signal)
+    {
+        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        info.ArgumentList.Add(ProbePath());
+        info.ArgumentList.Add("sleep");
+        info.ArgumentList.Add(Signal(signal));
+        return Track(Process.Start(info)!);
+    }
+
+    public void LetGo(string signal) => File.WriteAllText(Signal(signal) + ".release", "");
+
+    public long Ticks(string signal, string what) => long.Parse(File.ReadAllText(Signal(signal) + "." + what));
+
+    public static void Kill(Process process)
+    {
+        process.Kill(entireProcessTree: false);
+        process.WaitForExit();
+    }
+
+    public static void WaitFor(Func<bool> condition, string what, int seconds = 30)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(seconds))
+            {
+                throw new TimeoutException($"Waited {seconds} seconds for {what}.");
+            }
+
+            Thread.Sleep(20);
+        }
+    }
+
+    public void WaitForFile(string signal, string what) =>
+        WaitFor(() => File.Exists(Signal(signal) + "." + what), $"{signal}.{what}");
+
+    private Process Track(Process process)
+    {
+        _started.Add(process);
+        return process;
+    }
+
+    public void Dispose()
+    {
+        foreach (var process in _started)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+
+                process.WaitForExit();
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+            }
+
+            process.Dispose();
+        }
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+}
+
+public class ResourceQueueTests
+{
+    [Fact]
+    public async Task A_claim_that_fits_is_held_at_once_and_let_go_by_dispose_which_may_be_called_twice()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+
+        var claim = await queue.ClaimAsync(new ResourceRequest("driver", "SAL-TK-1", "test", QueueProbes.Claim(600, 2)));
+        var held = queue.Read().Claims.Single();
+
+        Assert.Equal("SAL-TK-1", held.Task);
+        Assert.Equal("test", held.Step);
+        Assert.Equal(Environment.ProcessId, held.ProcessId);
+        Assert.NotNull(held.StartedAt);
+        Assert.Equal(600, held.Claim[ResourceNames.Memory]);
+
+        claim.Dispose();
+        claim.Dispose();
+
+        Assert.Empty(queue.Read().Claims);
+        Assert.Empty(queue.Read().Waiters);
+    }
+
+    [Fact]
+    public async Task A_claim_that_does_not_fit_waits_until_the_one_in_the_way_is_let_go()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+
+        var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)));
+        await Task.Delay(300);
+        Assert.False(second.IsCompleted);
+        Assert.Equal(["t2"], queue.Read().Waiters.Select(w => w.Task));
+
+        first.Dispose();
+        using var granted = await second.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(["t2"], queue.Read().Claims.Select(c => c.Task));
+        Assert.Empty(queue.Read().Waiters);
+    }
+
+    [Fact]
+    public async Task A_small_claim_waits_behind_a_large_one_that_is_waiting()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+        var large = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)));
+        QueueProbes.WaitFor(() => queue.Read().Waiters.Count == 1, "the large claim to queue");
+
+        var small = queue.ClaimAsync(new ResourceRequest("c", "t3", "build", QueueProbes.Claim(100)));
+        await Task.Delay(300);
+
+        Assert.False(small.IsCompleted);
+        Assert.False(large.IsCompleted);
+
+        first.Dispose();
+        using var one = await large.WaitAsync(TimeSpan.FromSeconds(10));
+        using var two = await small.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_claim_larger_than_the_whole_budget_is_refused_and_never_joins_the_line()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+
+        var refused = await Assert.ThrowsAsync<ResourceQueueException>(
+            () => queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(6144))));
+
+        Assert.Contains("6144", refused.Message);
+        Assert.Contains("1000", refused.Message);
+        Assert.Empty(queue.Read().Waiters);
+        Assert.Empty(queue.Read().Claims);
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_understood_is_refused_with_a_message_naming_it()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        Directory.CreateDirectory(probes.Data);
+        File.WriteAllText(queue.FilePath, "{ not json");
+
+        var read = Assert.Throws<ResourceQueueException>(() => queue.Read());
+        var claim = await Assert.ThrowsAsync<ResourceQueueException>(
+            () => queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(1))));
+
+        Assert.Contains(queue.FilePath, read.Message);
+        Assert.Contains(queue.FilePath, claim.Message);
+
+        File.WriteAllText(queue.FilePath, "{}");
+        Assert.Contains(queue.FilePath, Assert.Throws<ResourceQueueException>(() => queue.Read()).Message);
+    }
+
+    [Fact]
+    public void There_is_no_queue_until_something_is_claimed()
+    {
+        using var probes = new QueueProbes();
+
+        var state = probes.Queue.Read();
+
+        Assert.Empty(state.Claims);
+        Assert.Empty(state.Waiters);
+        Assert.False(File.Exists(probes.Queue.FilePath));
+    }
+
+    [Fact]
+    public async Task A_waiter_cancelled_by_its_token_leaves_the_line()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var holder = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+        using var cancel = new CancellationTokenSource();
+
+        var waiting = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)), cancel.Token);
+        QueueProbes.WaitFor(() => queue.Read().Waiters.Count == 1, "the waiter to queue");
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.Empty(queue.Read().Waiters);
+        Assert.Single(queue.Read().Claims);
+    }
+
+    // Crash cleanup, with real processes.
+
+    [Fact]
+    public async Task A_claimer_that_is_killed_hands_its_place_to_the_next_in_line()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var claimer = probes.Start("hold", "claimer", 600, -1);
+        probes.WaitForFile("claimer", "granted");
+
+        var next = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)));
+        QueueProbes.WaitFor(() => queue.Read().Waiters.Count == 1, "the next claimer to queue");
+        Assert.False(next.IsCompleted);
+
+        QueueProbes.Kill(claimer);
+
+        using var granted = await next.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(["t2"], queue.Read().Claims.Select(c => c.Task));
+    }
+
+    [Fact]
+    public async Task A_waiter_that_is_killed_leaves_the_line()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var holder = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+        var waiter = probes.Start("hold", "waiter", 600, -1);
+        QueueProbes.WaitFor(() => queue.Read().Waiters.Count == 1, "the waiter to queue");
+        Assert.Equal(waiter.Id, queue.Read().Waiters.Single().ProcessId);
+
+        QueueProbes.Kill(waiter);
+
+        Assert.Empty(queue.Read().Waiters);
+        // And it is no longer in the way of one that asks later.
+        holder.Dispose();
+        using var later = await queue.ClaimAsync(new ResourceRequest("c", "t3", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_claim_whose_process_id_is_now_another_process_is_dropped()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var sleeper = probes.Sleeper("other");
+        QueueProbes.WaitFor(() => ProcessIdentity.StartOf(sleeper.Id) is not null, "the process to be seen");
+        var started = ProcessIdentity.StartOf(sleeper.Id)!.Value;
+
+        Entry(probes, "same", sleeper.Id, started, held: true);
+        Assert.Equal(["same"], queue.Read().Claims.Select(c => c.Id));
+
+        // The same id with the start time of some earlier process that had it.
+        WriteState(queue, claims: [Entry("old-claim", sleeper.Id, started.AddHours(-1))], waiters: [Entry("old-waiter", sleeper.Id, started.AddHours(-1))]);
+        Assert.Empty(queue.Read().Claims);
+        Assert.Empty(queue.Read().Waiters);
+
+        // And the claim is no longer in anyone's way.
+        WriteState(queue, claims: [Entry("old-claim", sleeper.Id, started.AddHours(-1), mb: 1000)], waiters: []);
+        using var granted = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(1000))).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>A command that outlives its driver. Only on Windows does salon tie the two, with a job object.</summary>
+    [Fact]
+    public void A_held_claim_outlives_a_killed_owner_while_its_command_runs_and_is_dropped_when_the_command_ends()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var driver = probes.Start("driver", "orphan", 600, 0, job: "nojob");
+        probes.WaitForFile("orphan", "granted");
+        var command = int.Parse(File.ReadAllText(probes.Signal("orphan") + ".granted"));
+        var held = queue.Read().Claims.Single();
+        Assert.Equal(driver.Id, held.ProcessId);
+        Assert.Equal(command, held.CommandProcessId);
+        Assert.NotNull(held.CommandStartedAt);
+
+        QueueProbes.Kill(driver);
+
+        // The driver was not in a job here, so on every platform the command is left running and keeps the claim.
+        Assert.True(ProcessIdentity.IsAlive(command, held.CommandStartedAt));
+        Assert.Equal([probes.Signal("orphan")], queue.Read().Claims.Select(c => c.Task));
+
+        probes.LetGo("orphan");
+        QueueProbes.WaitFor(() => !ProcessIdentity.IsAlive(command, held.CommandStartedAt), "the command to end");
+
+        Assert.Empty(queue.Read().Claims);
+    }
+
+    [Fact]
+    public void A_driver_in_a_job_object_takes_its_command_with_it_on_windows_and_not_elsewhere()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var driver = probes.Start("driver", "jobbed", 600, 0, job: "job");
+        probes.WaitForFile("jobbed", "granted");
+        var command = int.Parse(File.ReadAllText(probes.Signal("jobbed") + ".granted"));
+        var started = queue.Read().Claims.Single().CommandStartedAt;
+
+        QueueProbes.Kill(driver);
+
+        if (OperatingSystem.IsWindows())
+        {
+            // The job ends the command with the driver, so both are gone and the claim is dropped.
+            QueueProbes.WaitFor(() => !ProcessIdentity.IsAlive(command, started), "the job to end the command");
+            Assert.Empty(queue.Read().Claims);
+        }
+        else
+        {
+            // There is no job: the command runs on, and the claim stays until it ends.
+            Assert.True(ProcessIdentity.IsAlive(command, started));
+            Assert.Single(queue.Read().Claims);
+            probes.LetGo("jobbed");
+            QueueProbes.WaitFor(() => queue.Read().Claims.Count == 0, "the claim to be dropped");
+        }
+    }
+
+    [Fact]
+    public void A_claim_with_no_command_recorded_is_dropped_when_its_owner_is_gone()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var claimer = probes.Start("hold", "plain", 600, -1);
+        probes.WaitForFile("plain", "granted");
+        Assert.Single(queue.Read().Claims);
+
+        QueueProbes.Kill(claimer);
+
+        Assert.Empty(queue.Read().Claims);
+    }
+
+    [Fact]
+    public async Task Attach_is_ignored_once_the_claim_is_let_go()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        var claim = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+        using var self = Process.GetCurrentProcess();
+
+        claim.Attach(self);
+        Assert.Equal(self.Id, queue.Read().Claims.Single().CommandProcessId);
+
+        claim.Dispose();
+        claim.Attach(self);
+
+        Assert.Empty(queue.Read().Claims);
+    }
+
+    // Contention.
+
+    [Fact]
+    public void Two_processes_that_each_claim_more_than_half_hold_in_turn_and_the_first_to_ask_holds_first()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+
+        var first = probes.Start("hold", "first", 600, 400);
+        QueueProbes.WaitFor(() => queue.Read().Claims.Count + queue.Read().Waiters.Count == 1, "the first to ask");
+        var second = probes.Start("hold", "second", 600, 400);
+
+        Assert.True(first.WaitForExit(30_000), "the first process did not end");
+        Assert.True(second.WaitForExit(30_000), "the second process did not end");
+
+        Assert.Equal(0, first.ExitCode);
+        Assert.Equal(0, second.ExitCode);
+        var firstGranted = probes.Ticks("first", "granted");
+        var firstReleased = probes.Ticks("first", "released");
+        var secondGranted = probes.Ticks("second", "granted");
+        var secondReleased = probes.Ticks("second", "released");
+        Assert.True(firstGranted < firstReleased);
+        Assert.True(firstReleased <= secondGranted, "the second held while the first still did");
+        Assert.True(secondGranted < secondReleased);
+        Assert.Empty(queue.Read().Claims);
+    }
+
+    // The queue's file, as a test writes it.
+
+    private static QueueEntry Entry(string id, int processId, DateTimeOffset startedAt, int mb = 600) =>
+        new(id, "test", "t", "s", processId, startedAt, null, null, new Dictionary<string, int> { [ResourceNames.Memory] = mb, [ResourceNames.Processors] = 1 }, DateTimeOffset.UtcNow);
+
+    private static void Entry(QueueProbes probes, string id, int processId, DateTimeOffset startedAt, bool held)
+    {
+        var queue = probes.Queue;
+        WriteState(queue, claims: held ? [Entry(id, processId, startedAt)] : [], waiters: held ? [] : [Entry(id, processId, startedAt)]);
+    }
+
+    private static void WriteState(ResourceQueue queue, QueueEntry[] claims, QueueEntry[] waiters)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(queue.FilePath)!);
+        var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        File.WriteAllText(queue.FilePath, JsonSerializer.Serialize(new { claims, waiters }, json));
+    }
+}
+
+public class ProcessIdentityTests
+{
+    [Fact]
+    public void A_process_that_has_exited_is_not_alive()
+    {
+        using var probes = new QueueProbes();
+        var sleeper = probes.Sleeper("gone");
+        QueueProbes.WaitFor(() => ProcessIdentity.StartOf(sleeper.Id) is not null, "the process to be seen");
+        var started = ProcessIdentity.StartOf(sleeper.Id);
+        probes.LetGo("gone");
+        sleeper.WaitForExit();
+
+        Assert.False(ProcessIdentity.IsAlive(sleeper.Id, started));
+        Assert.False(ProcessIdentity.IsAlive(sleeper.Id, null));
+    }
+
+    [Fact]
+    public void A_live_process_is_alive_with_its_own_start_time_or_none_written()
+    {
+        using var self = Process.GetCurrentProcess();
+        var started = ProcessIdentity.StartOf(self);
+
+        Assert.NotNull(started);
+        Assert.True(ProcessIdentity.IsAlive(self.Id, started));
+        Assert.True(ProcessIdentity.IsAlive(self.Id, started!.Value.AddMilliseconds(500)));
+        Assert.True(ProcessIdentity.IsAlive(self.Id, null));
+    }
+
+    [Fact]
+    public void A_process_id_with_a_different_start_time_is_another_process()
+    {
+        using var self = Process.GetCurrentProcess();
+        var started = ProcessIdentity.StartOf(self)!.Value;
+
+        Assert.False(ProcessIdentity.IsAlive(self.Id, started.AddHours(-1)));
+        Assert.False(ProcessIdentity.IsAlive(self.Id, started.AddSeconds(2)));
+    }
+
+    [Fact]
+    public void An_id_that_no_process_has_is_not_alive()
+    {
+        Assert.False(ProcessIdentity.IsAlive(int.MaxValue, null));
+        Assert.Null(ProcessIdentity.StartOf(int.MaxValue));
+    }
+}
+
+public class MachineBudgetTests : IDisposable
+{
+    private const long Gb = 1024L * 1024 * 1024;
+
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "budget-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public MachineBudgetTests() => Directory.CreateDirectory(_data);
+
+    public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    private string File_ => Path.Combine(_data, MachineBudget.FileName);
+
+    [Fact]
+    public void With_no_file_the_budget_is_three_quarters_of_what_the_machine_reports()
+    {
+        var budget = MachineBudget.Read(_data, memoryBytes: 8 * Gb, processors: 8);
+
+        Assert.Equal(6144, budget.Of(ResourceNames.Memory));
+        Assert.Equal(6, budget.Of(ResourceNames.Processors));
+    }
+
+    [Fact]
+    public void With_no_file_and_no_figures_given_the_machine_is_asked_and_the_budget_is_at_least_one_of_each()
+    {
+        var budget = MachineBudget.Read(_data);
+
+        Assert.True(budget.Of(ResourceNames.Memory) >= 1);
+        Assert.True(budget.Of(ResourceNames.Processors) >= 1);
+        Assert.True(budget.Of(ResourceNames.Processors) <= Environment.ProcessorCount);
+    }
+
+    [Fact]
+    public void A_machine_with_one_processor_is_given_that_one()
+    {
+        Assert.Equal(1, MachineBudget.Read(_data, memoryBytes: Gb, processors: 1).Of(ResourceNames.Processors));
+    }
+
+    [Fact]
+    public void A_file_overrides_the_memory_and_leaves_the_processors_to_the_machine()
+    {
+        File.WriteAllText(File_, """{ "memoryMb": 2048 }""");
+
+        var budget = MachineBudget.Read(_data, memoryBytes: 8 * Gb, processors: 8);
+
+        Assert.Equal(2048, budget.Of(ResourceNames.Memory));
+        Assert.Equal(6, budget.Of(ResourceNames.Processors));
+    }
+
+    [Fact]
+    public void A_file_overrides_the_processors_and_leaves_the_memory_to_the_machine()
+    {
+        File.WriteAllText(File_, """{ "cpus": 2 }""");
+
+        var budget = MachineBudget.Read(_data, memoryBytes: 8 * Gb, processors: 8);
+
+        Assert.Equal(6144, budget.Of(ResourceNames.Memory));
+        Assert.Equal(2, budget.Of(ResourceNames.Processors));
+    }
+
+    [Fact]
+    public void A_file_may_give_more_than_the_machine_reports()
+    {
+        File.WriteAllText(File_, """{ "memoryMb": 65536, "cpus": 32 }""");
+
+        var budget = MachineBudget.Read(_data, memoryBytes: 8 * Gb, processors: 8);
+
+        Assert.Equal(65536, budget.Of(ResourceNames.Memory));
+        Assert.Equal(32, budget.Of(ResourceNames.Processors));
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("[1, 2]")]
+    [InlineData("""{ "memoryMb": "lots" }""")]
+    [InlineData("""{ "memoryMb": 1.5 }""")]
+    [InlineData("""{ "cpus": 0 }""")]
+    [InlineData("""{ "cpus": -2 }""")]
+    [InlineData("""{ "gpus": 1 }""")]
+    public void A_file_that_is_malformed_is_refused_with_a_message_naming_it(string text)
+    {
+        File.WriteAllText(File_, text);
+
+        var refused = Assert.Throws<ResourceQueueException>(() => MachineBudget.Read(_data, memoryBytes: 8 * Gb, processors: 8));
+
+        Assert.Contains(File_, refused.Message);
+    }
+}

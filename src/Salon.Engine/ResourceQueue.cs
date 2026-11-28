@@ -1,0 +1,349 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>What a command asks for, and who is asking.</summary>
+/// <param name="Owner">A name for the caller, as shown to a person.</param>
+public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim);
+
+/// <summary>A claim held or waiting for, as written in the queue's file.</summary>
+public sealed record QueueEntry(
+    string Id,
+    string Owner,
+    string Task,
+    string Step,
+    int ProcessId,
+    DateTimeOffset? StartedAt,
+    int? CommandProcessId,
+    DateTimeOffset? CommandStartedAt,
+    Dictionary<string, int> Claim,
+    DateTimeOffset At);
+
+/// <summary>What the queue's file holds: the claims now held, and the waiters in the order they asked.</summary>
+public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadOnlyList<QueueEntry> Waiters);
+
+/// <summary>
+/// The machine's memory and processors, lent to commands one claim at a time, across every process on the
+/// machine. State is one small file in salon's data folder, beside <c>archived.json</c>, changed under a short lock
+/// of its own. Strictly first in, first out. A claim or a waiter whose process has gone is dropped by whoever next
+/// reads the file.
+/// </summary>
+public sealed class ResourceQueue
+{
+    public const string FileName = "resource-queue.json";
+    public const string LockFileName = "resource-queue.lock";
+
+    /// <summary>How long a change to the file waits for another process's change to end. A change takes a moment.</summary>
+    public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(8);
+
+    /// <summary>How long between tries at the lock.</summary>
+    public static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(25);
+
+    /// <summary>How often a waiter looks again at whether it is first and fits.</summary>
+    public static readonly TimeSpan DefaultPoll = TimeSpan.FromMilliseconds(100);
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
+    private readonly string _dataFolder;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _poll;
+
+    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider? time = null, TimeSpan? poll = null)
+    {
+        _dataFolder = dataFolder;
+        Budget = budget;
+        _time = time ?? TimeProvider.System;
+        _poll = poll ?? DefaultPoll;
+        FilePath = Path.Combine(dataFolder, FileName);
+    }
+
+    public string FilePath { get; }
+
+    public ResourceBudget Budget { get; }
+
+    /// <summary>The claims and the waiters now, without those whose processes have gone. Empty when there is no file yet.</summary>
+    public ResourceQueueState Read() => Clean(ReadState());
+
+    /// <summary>
+    /// Waits for the claim to fit and be first in line, and returns it held; disposing it lets it go.
+    /// A claim larger than the whole budget is refused at once and never waits. Cancelling leaves the line.
+    /// </summary>
+    public async Task<ResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default)
+    {
+        if (Budget.Refusal(request.Claim) is { } refusal)
+        {
+            throw new ResourceQueueException(refusal);
+        }
+
+        cancel.ThrowIfCancellationRequested();
+
+        using var self = Process.GetCurrentProcess();
+        var id = Guid.NewGuid().ToString("N");
+        var entry = new QueueEntry(id, request.Owner, request.Task, request.Step, self.Id, ProcessIdentity.StartOf(self),
+            null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow());
+
+        Change(state =>
+        {
+            state.Waiters.Add(entry);
+            return true;
+        });
+
+        try
+        {
+            while (true)
+            {
+                var granted = Change(state =>
+                {
+                    var place = state.Waiters.FindIndex(w => w.Id == id);
+                    if (place < 0)
+                    {
+                        // Dropped as though its process had gone; it asks again from the back.
+                        state.Waiters.Add(entry);
+                        return false;
+                    }
+
+                    var admitted = Budget.Admitted(state.Claims.Select(c => (IReadOnlyDictionary<string, int>)c.Claim), state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
+                    if (!admitted.Contains(place))
+                    {
+                        return false;
+                    }
+
+                    state.Waiters.RemoveAt(place);
+                    state.Claims.Add(entry with { At = _time.GetUtcNow() });
+                    return true;
+                });
+
+                if (granted)
+                {
+                    return new ResourceClaim(this, id, request.Claim);
+                }
+
+                await Task.Delay(_poll, _time, cancel).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Cancelled, or the file went wrong: either way this caller is not waiting any more.
+            try
+            {
+                Change(state => state.Waiters.RemoveAll(w => w.Id == id) > 0);
+            }
+            catch (ResourceQueueException)
+            {
+                // Its process ending drops it.
+            }
+
+            throw;
+        }
+    }
+
+    internal void Release(string id) =>
+        Change(state => state.Claims.RemoveAll(c => c.Id == id) + state.Waiters.RemoveAll(w => w.Id == id) > 0);
+
+    internal void Attach(string id, int processId, DateTimeOffset? startedAt) =>
+        Change(state =>
+        {
+            var at = state.Claims.FindIndex(c => c.Id == id);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            state.Claims[at] = state.Claims[at] with { CommandProcessId = processId, CommandStartedAt = startedAt };
+            return true;
+        });
+
+    /// <summary>Whether an entry is still wanted: a waiter while its owner lives, a claim while its owner or its command does.</summary>
+    private static bool Wanted(QueueEntry entry, bool held)
+    {
+        if (ProcessIdentity.IsAlive(entry.ProcessId, entry.StartedAt))
+        {
+            return true;
+        }
+
+        // Only on Windows does a killed driver take its command with it; elsewhere the command goes on using what it claimed.
+        return held && entry.CommandProcessId is { } command && ProcessIdentity.IsAlive(command, entry.CommandStartedAt);
+    }
+
+    private static ResourceQueueState Clean(ResourceQueueState state) => new(
+        state.Claims.Where(c => Wanted(c, held: true)).ToList(),
+        state.Waiters.Where(w => Wanted(w, held: false)).ToList());
+
+    private sealed class Working
+    {
+        public required List<QueueEntry> Claims { get; init; }
+
+        public required List<QueueEntry> Waiters { get; init; }
+    }
+
+    /// <summary>Under the lock: reads the file, drops what has gone, lets <paramref name="change"/> alter it, and writes it if it differs.</summary>
+    private T Change<T>(Func<Working, T> change)
+    {
+        try
+        {
+            Directory.CreateDirectory(_dataFolder);
+            using var held = Hold();
+            var before = ReadState();
+            var cleaned = Clean(before);
+            var working = new Working { Claims = [.. cleaned.Claims], Waiters = [.. cleaned.Waiters] };
+            var result = change(working);
+
+            var after = new ResourceQueueState(working.Claims, working.Waiters);
+            var text = Serialize(after);
+            if (text != Serialize(before))
+            {
+                Write(text);
+            }
+
+            return result;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ResourceQueueException($"The resource queue at {FilePath} could not be changed: {e.Message}");
+        }
+    }
+
+    private static string Serialize(ResourceQueueState state) =>
+        JsonSerializer.Serialize(new Document(state.Claims.ToList(), state.Waiters.ToList()), Json) + "\n";
+
+    private ResourceQueueState ReadState()
+    {
+        string text;
+        try
+        {
+            // Another process may be replacing the file at this moment.
+            using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text = reader.ReadToEnd();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new([], []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ResourceQueueException($"The resource queue at {FilePath} could not be read: {e.Message}");
+        }
+
+        try
+        {
+            var document = JsonSerializer.Deserialize<Document>(text, Json);
+            if (document?.Claims is not { } claims || document.Waiters is not { } waiters
+                || claims.Concat(waiters).Any(e => e is not { Id.Length: > 0, Claim: not null, ProcessId: > 0 }))
+            {
+                throw new ResourceQueueException($"The resource queue at {FilePath} cannot be understood. Mend it or delete it.");
+            }
+
+            return new(claims, waiters);
+        }
+        catch (JsonException e)
+        {
+            throw new ResourceQueueException($"The resource queue at {FilePath} cannot be understood: {e.Message} Mend it or delete it.");
+        }
+    }
+
+    private FileStream Hold()
+    {
+        var path = Path.Combine(_dataFolder, LockFileName);
+        for (var waited = TimeSpan.Zero; ; waited += LockRetry)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (waited < LockWait)
+            {
+                Thread.Sleep(LockRetry);
+            }
+            catch (IOException)
+            {
+                throw new ResourceQueueException($"Another salon is changing the resource queue at {FilePath}. Try again.");
+            }
+            catch (UnauthorizedAccessException) when (waited < LockWait)
+            {
+                // On Windows a file being deleted or replaced refuses for a moment.
+                Thread.Sleep(LockRetry);
+            }
+        }
+    }
+
+    private void Write(string text)
+    {
+        var pending = FilePath + "." + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            File.WriteAllText(pending, text);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(pending, FilePath, overwrite: true);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 40)
+                {
+                    // A reader has the file open for a moment.
+                    Thread.Sleep(25);
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(pending);
+        }
+    }
+
+    private sealed record Document(List<QueueEntry>? Claims, List<QueueEntry>? Waiters);
+}
+
+/// <summary>A claim held. Disposing lets it go, and is safe to do twice.</summary>
+public sealed class ResourceClaim : IDisposable
+{
+    private readonly ResourceQueue _queue;
+    private int _released;
+
+    internal ResourceClaim(ResourceQueue queue, string id, IReadOnlyDictionary<string, int> claim)
+    {
+        _queue = queue;
+        Id = id;
+        Claim = claim;
+    }
+
+    public string Id { get; }
+
+    public IReadOnlyDictionary<string, int> Claim { get; }
+
+    /// <summary>Records the command that now holds what was claimed, so the claim outlives a killed owner for as long as the command runs.</summary>
+    public void Attach(Process command) => Attach(command.Id, ProcessIdentity.StartOf(command));
+
+    public void Attach(int processId, DateTimeOffset? startedAt)
+    {
+        if (Volatile.Read(ref _released) == 0)
+        {
+            _queue.Attach(Id, processId, startedAt);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _released, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _queue.Release(Id);
+        }
+        catch (ResourceQueueException)
+        {
+            // The file would not let go of it; the owner's process ending drops it.
+        }
+    }
+}
