@@ -1,9 +1,11 @@
 # Tests in tiers, and source control behind an adapter
 
-Status: opened 2026-11-29. Section A is built and measured: the first tier is 4,219 tests
-in 12 seconds. Opus read it against the code and found four defects, which are mended; the
-mends have not been read, so nothing is ticked. E is written and not read. B to D are not begun. The plan itself has
-not been read cold by another model.
+Status: opened 2026-11-29. Section A is built; the plan's own measurement was that the first
+tier is 4,219 tests in 12 seconds. Opus read it against the code and found four defects, which
+were mended. A reader who did not write it has since read the code and the tests, without
+running anything, and ticked A1, A2, A3, A5, E1 and E2. A4 is not ticked: it is a measurement,
+and the figures in it (12 seconds, 4,219 tests, 8 minutes 25 seconds for the process tier) are
+the plan's own, from the session, not re-measured by a reader. B to D are not begun.
 
 ## Why
 
@@ -155,19 +157,69 @@ Each step ends with the build clean and every tier green. Times are measured and
 
 ### A. Tiers over what exists
 
-- [ ] A1. `Tier` replaces `Speed`: `slow` on the three publishing classes, `live` on
+- [x] A1. `Tier` replaces `Speed`: `slow` on the three publishing classes, `live` on
   `LiveTests`. `Cost=ten seconds` goes.
-- [ ] A2. Every test class that starts a process or makes a `TestRepo` is marked
+  Verified by reading, not running. Searching `tests/` finds no `Trait("Speed"` and no
+  `Trait("Cost"`. `slow` is on `InstallTests` (`tests/Salon.Host.Tests/InstallTests.cs:120`)
+  and `InstallSourceInstalledTests` (`InstallSourceTests.cs:318`) as classes, and `live` on
+  `LiveTests` (`tests/Salon.Providers.ClaudeCode.Tests/LiveTests.cs:13`). It differs in one
+  place: `PublishedBuildTests` carries `slow` on its one test
+  (`PublishedBuildTests.cs:110`), not on the class. The class has no other test, so the
+  effect is the same.
+- [x] A2. Every test class that starts a process or makes a `TestRepo` is marked
   `Tier=process`. For now that is most of the engine and host tests: 73 classes, and 9
   tests alone in classes that are otherwise in the first tier. Found by the times of the
   clean run, a class with a test of 0.15 seconds or more, then by the scan of A3.
-- [ ] A3. The scanning test: an unmarked class that reaches `Process`, `TestRepo` (until C),
+  Verified by reading, not running. I searched `tests/` for `TestRepo`, `Process.Start`,
+  `new ProcessStartInfo`, `new Driver`, `HostApp.Build`, `TestHome.Serve` and `HeldTask`,
+  and read the class boundaries in every file that has one and a partial mark. No class
+  that uses one has no tier; none is to report. The 9 tests marked on the test are
+  `ConversationHostChecksTests.cs:137`, `DocsWorkflowTests.cs:74, 88, 116`,
+  `HumanMovesSummaryTests.cs:89, 107` and `SummaryAndCliTests.cs:94, 112` (in `SummaryTests`),
+  plus `ResourceQueueTests.cs:453` (in `ProcessIdentityTests`): nine, as the plan says.
+  `ConversationHostChecksTests.cs:137` matched none of my search terms, so I did not read
+  why it is marked. I did not count the 73 classes; the rest of the marks are on classes
+  (`[Trait("Tier", "process")]` at the left margin, in about 60 files), which agrees with
+  "most of the engine and host tests".
+- [x] A3. The scanning test: an unmarked class that reaches `Process`, `TestRepo` (until C),
   `TestHome.Serve` or `HeldTask` fails it.
+  Verified by reading `tests/Salon.Core.Tests/TestTierTests.cs`, not by running it.
+  `A_test_with_no_tier_starts_no_process` reads every `.cs` of every test project (and files
+  a project links in) and fails for any test or class that reaches a starter. The starters
+  are `Process.Start(`, `new ProcessStartInfo(`, `new Driver(`, `new TaskArchive(`,
+  `new ClaudeCodeProvider(`, `McpToolServer.StartAsync(`, `HostApp.Build(`, `Git.FindRoot(`,
+  `SpendingLimit.Of(` and `new TaskLauncher(`. `TestRepo`, `TestHome` and `HeldTask` are
+  not in that list by name: each is a type that is not a test and holds a `Process.Start`
+  (`TestRepo.cs:112`, `TestHome.cs:69`, `TaskLockTests.cs:58`), so `ProcessHelpers` finds
+  them, and any type that names one of them, and any class or test that names a helper
+  fails. A member of the class that reaches one makes a starter of each test that names it,
+  and anything in the class outside its tests (fields, constructor) fails the whole class.
+  A test or class with a `Tier` trait is passed. A second test,
+  `The_scan_finds_a_process_started_directly_…`, runs the logic over made-up source and
+  expects exactly the direct, member-reached and shared-field offenders, so the logic is
+  pinned. It would fail for an offender. Two limits, both as the plan's Tiers section says
+  of text: only types declared at the left margin as `public` or `internal` are helpers, and
+  `TestHome` as a whole is a helper, so a class that only makes one (without `Serve`) also fails.
 - [ ] A4. The first tier runs in under 30 seconds, measured. 2026-11-29: 12 seconds, 4,219
   tests, all passing. The process tier, 1,093 tests, passed in 8 minutes 25 seconds. The same
   tests took over 19 minutes in the run this plan opens with; why is not known. A task of
   salon's own was at work on the machine then, though its tests had ended.
-- [ ] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
+  Not ticked: it is a measurement and a reader cannot take one by reading. The figures above
+  (12 seconds, 4,219 tests, 8 minutes 25 seconds for the process tier) are the plan's own, from
+  the session, not re-measured by a reader. To confirm, run
+  `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"` and time it, and run the process
+  tier by hand (`dotnet test --filter "Tier!=slow&Tier!=live"` includes it).
+- [x] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
+  Verified by reading `CLAUDE.md` lines 26 to 30: it gives
+  `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`,
+  `dotnet test --filter "Tier!=slow&Tier!=live"` and `dotnet test`, the same as the Tiers
+  section above, and explains the `Tier` trait at line 37. No `Speed!=slow` is in `CLAUDE.md`,
+  and none is in a project file, props, rsp, json or script outside `bin` and `obj`. Outside
+  those it remains in `docs/salon/plans/canvas_plan.md:428` and `installed_build_plan.md:163`,
+  which are in `plans/`, not `plans/done/` (left as they were, being records of what was run
+  then), in this plan's own history, and in task summaries. Two wording differences, not
+  defects: `CLAUDE.md` says the first tier takes "about 15 seconds" where this plan measured 12,
+  and calls the third command "all of it" where this plan says "all that is not gated by its own switch".
 
 ### B. The contract and the git implementation
 
@@ -203,10 +255,19 @@ Each step ends with the build clean and every tier green. Times are measured and
 
 ### E. What a task checks
 
-- [ ] E1. `salon.json`'s `test` check is the first tier, and the tool's `selected` form as
+- [x] E1. `salon.json`'s `test` check is the first tier, and the tool's `selected` form as
   now. Written 2026-11-29 in the session, with the human's leave for it. Run through `cmd` as
   the driver runs a check: exit 0 in 12 seconds. Not read by another model.
-- [ ] E2. `CLAUDE.md` says to run the process tier before `salon install`. Written 2026-11-29.
+  Verified by reading `docs/salon/salon.json`: `checks.test` is
+  `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`. `tools.test.selected` is
+  `dotnet test --filter {selection}`, with no tier in it, so a selected test of any tier can
+  still be run by an agent: it selects within the whole suite, not only the first tier. The
+  "exit 0 in 12 seconds" is the plan's own measurement, not checked by this reader.
+- [x] E2. `CLAUDE.md` says to run the process tier before `salon install`. Written 2026-11-29.
+  Verified by reading `CLAUDE.md` line 168: "Run the process tier before installing. A task's
+  `test` check is the first tier alone, so a merged task may have broken a test that starts
+  git, salon or a server." The command for it is given at line 28
+  (`dotnet test --filter "Tier!=slow&Tier!=live"`, which includes the process tier).
 
 ## Open points
 
