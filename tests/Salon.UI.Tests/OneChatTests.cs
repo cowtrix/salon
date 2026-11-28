@@ -153,7 +153,7 @@ public class OneChatBarTests : BunitContext
 
         Assert.Equal("Select an agent or a Desk to talk to it.", cut.Find(".bar-panel > p.none").TextContent);
         Assert.Empty(cut.FindAll(".bar-panel section.conversation"));
-        Assert.Equal("No one to talk to here", cut.Find(".bar-panel-head .muted").TextContent);
+        Assert.Equal("", cut.Find(".bar-panel-head .muted").TextContent);
     }
 
     [Fact]
@@ -591,7 +591,7 @@ public class OneChatBarTests : BunitContext
         _feed.Conversations["r/@desk"] = OneChat.Said("desk words") with { Answering = true };
         _feed.Raise();
 
-        cut.WaitForAssertion(() => Assert.Equal("answering", cut.Find("form.bar > .bar-state.answering").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("Answering", cut.Find("form.bar > .bar-state.answering").TextContent));
         Assert.Equal("status", cut.Find(".bar-state.answering").GetAttribute("role"));
         Assert.Single(cut.FindAll(".bar-panel p.answering"));
 

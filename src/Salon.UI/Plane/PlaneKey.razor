@@ -27,8 +27,8 @@
     private static readonly (WorldNode Node, string Means)[] Kinds =
     [
         (Of(NodeKind.Desk), "Desk: the repository's own agent"),
-        (Of(NodeKind.Agent, "author"), "Agent that writes"),
-        (Of(NodeKind.Agent, "verify"), "Agent that reviews"),
+        (Of(NodeKind.Agent, "author"), "Author: an agent that writes"),
+        (Of(NodeKind.Agent, "verify"), "Review: an agent that reviews"),
         (Of(NodeKind.Check), "Check: commands that are run"),
         (Of(NodeKind.Gate), "Gate: a decision of yours"),
         (Of(NodeKind.Attempt), "Attempt: one run of an agent"),
@@ -37,7 +37,7 @@
 
     private static readonly Dictionary<NodeState, string> States = new()
     {
-        [NodeState.Waiting] = "Waiting: not begun",
+        [NodeState.Waiting] = "Not started",
         [NodeState.Running] = "Running",
         [NodeState.AwaitingHuman] = "Waiting on you",
         [NodeState.Passed] = "Passed",

@@ -131,7 +131,7 @@ public class CommandBarTests : BunitContext
         _session.Select("q/t");
         var cut = Bar();
 
-        Assert.Equal("No one to talk to here", To(cut));
+        Assert.Equal("No one to talk to", To(cut));
         Assert.Contains("none", cut.Find(".bar-to").ClassList);
         Assert.Contains("no one", cut.Find("textarea.bar-input").GetAttribute("aria-label"));
     }
@@ -223,7 +223,7 @@ public class CommandBarTests : BunitContext
         Assert.Equal(1, _feed.Listeners);
 
         _session.Select("q/t");
-        cut.WaitForAssertion(() => Assert.Equal("No one to talk to here", To(cut)));
+        cut.WaitForAssertion(() => Assert.Equal("No one to talk to", To(cut)));
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);

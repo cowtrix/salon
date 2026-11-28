@@ -47,10 +47,10 @@
 
     private static string Hint(FolderListing folder) => folder switch
     {
-        { Listed: true } => "This repository is already added.",
-        { Repository: true } => "This folder is a git repository.",
-        { Path.Length: 0 } => "Choose a drive.",
-        _ => "Open the folder of a git repository.",
+        { Listed: true } => "Already added",
+        { Repository: true } => "A git repository",
+        { Path.Length: 0 } => "Choose a drive",
+        _ => "Open a git repository's folder",
     };
 
     private async Task<string?> AddAsync(string path)

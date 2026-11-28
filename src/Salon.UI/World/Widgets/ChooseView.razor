@@ -54,7 +54,7 @@
                 <details class="something-else">
                     <summary>Something else</summary>
                     <form class="say" @onsubmit="SayAsync">
-                        <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="None of these: say what instead. It becomes a question." @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                        <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" data-tip="Becomes a question" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
                         <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
                     </form>
                 </details>

@@ -217,7 +217,7 @@ public class FolderPickerTests : BunitContext
         Assert.Equal([FakeFolders.Drive], Names(picker));
         Assert.True(picker.Find("button.up").HasAttribute("disabled"));
         Assert.True(Add(picker).HasAttribute("disabled"));
-        Assert.Equal("Choose a drive.", Hint(picker));
+        Assert.Equal("Choose a drive", Hint(picker));
 
         picker.Find("button.back").Click();
 
@@ -301,20 +301,20 @@ public class FolderPickerTests : BunitContext
     {
         _folders.At[FakeFeed.DemoPath] = new(FakeFeed.DemoPath, FakeFolders.Code, [], Repository: true, Listed: true);
         var picker = Open();
-        picker.WaitForAssertion(() => Assert.Equal("Open the folder of a git repository.", Hint(picker)));
+        picker.WaitForAssertion(() => Assert.Equal("Open a git repository's folder", Hint(picker)));
         Assert.Equal("Add repository", Add(picker).TextContent);
         Assert.True(Add(picker).HasAttribute("disabled"));
 
         Folder(picker, "code");
         Folder(picker, "salon");
 
-        Assert.Equal("This folder is a git repository.", Hint(picker));
+        Assert.Equal("A git repository", Hint(picker));
         Assert.False(Add(picker).HasAttribute("disabled"));
 
         picker.Find("button.back").Click();
         Folder(picker, "demo");
 
-        Assert.Equal("This repository is already added.", Hint(picker));
+        Assert.Equal("Already added", Hint(picker));
         Assert.True(Add(picker).HasAttribute("disabled"));
         Assert.Empty(_commands.Added);
     }

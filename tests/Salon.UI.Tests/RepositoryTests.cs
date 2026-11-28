@@ -45,7 +45,7 @@ public class RepositoryTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal("Salon works on git repositories. Add one to begin.", page.Find(".empty p").TextContent);
+        Assert.Equal("No repositories yet.", page.Find(".empty p").TextContent);
         Assert.Equal("Add repository", page.Find(".empty button.primary").TextContent);
         Assert.Empty(page.FindAll(".empty code"));
         Assert.Empty(page.FindAll(".new-task"));

@@ -674,7 +674,7 @@ public class WorldColumnTests : PlaneContext
 
         var cut = Render<ConversationView>(p => p.Add(x => x.Id, "demo/@desk").Add(x => x.Node, World.World.Find("demo/@desk")! with { MayBeTalkedTo = false }));
 
-        Assert.Equal("Nothing has been said yet.", cut.Find(".none").TextContent);
+        Assert.Equal("Nothing said yet.", cut.Find(".none").TextContent);
         Assert.Empty(cut.FindAll("form"));
     }
 

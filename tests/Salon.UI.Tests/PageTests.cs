@@ -428,7 +428,7 @@ public class TaskPageTests : BunitContext
         _feed.Changes["20261125-0930-reviewed"] = "";
         var empty = Open(Samples.Running());
         Tab(empty, "Change");
-        empty.WaitForAssertion(() => Assert.Contains("No change yet", empty.Markup));
+        empty.WaitForAssertion(() => Assert.Contains("No changes yet.", empty.Markup));
     }
 
     [Fact]

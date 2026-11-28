@@ -59,7 +59,7 @@ public class AnsweringInConversationTests : PlaneContext
     {
         var cut = View(new Conversation([]));
 
-        Assert.Equal("Nothing has been said yet.", cut.Find("p.none").TextContent);
+        Assert.Equal("Nothing said yet.", cut.Find("p.none").TextContent);
         Assert.Empty(cut.FindAll("p.answering, p.turn-failed"));
     }
 
@@ -491,7 +491,7 @@ public class DisclosureTests : PlaneContext
         Assert.Equal("Main tree", facts["Run location"].FirstChild!.TextContent);
         Assert.Equal("Not available yet: it will run in a worktree of its own.", facts["Run location"].GetAttribute("data-tip"));
         var note = Assert.Single(facts["Run location"].QuerySelectorAll("span.tag.unavailable"));
-        Assert.Equal("not available yet: runs now, in its own worktree", note.TextContent);
+        Assert.Equal("Not available yet", note.TextContent);
         Assert.Empty(facts["Budget"].QuerySelectorAll("span.tag.unavailable"));
         Assert.Empty(facts["Workflow"].QuerySelectorAll("span.tag.unavailable"));
     }
@@ -514,7 +514,7 @@ public class DisclosureTests : PlaneContext
         Assert.DoesNotContain("Change it if it is not right", cut.Markup);
         var box = cut.Find("textarea");
         Assert.Equal("Task description", box.GetAttribute("aria-label"));
-        Assert.Equal("What the task's agent will be asked. Editable before you approve.", box.GetAttribute("data-tip"));
+        Assert.Equal("What the task's agent is asked", box.GetAttribute("data-tip"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Equal(["Start the task", "Start nothing"], cut.FindAll("form button").Select(b => b.GetAttribute("data-tip")));
     }

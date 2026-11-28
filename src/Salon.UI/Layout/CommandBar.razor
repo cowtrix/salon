@@ -29,7 +29,7 @@
         }
         else if (listener is null)
         {
-            <text>No one to talk to here</text>
+            <text>No one to talk to</text>
         }
         else
         {
@@ -38,7 +38,7 @@
     </span>
     @if (!line.IsCommand && conversation is { Answering: true })
     {
-        <span class="bar-state answering" role="status">answering</span>
+        <span class="bar-state answering" role="status">Answering</span>
     }
 
     @if (!line.IsCommand && waiting > 0)
@@ -55,7 +55,7 @@
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <header class="bar-panel-head">
-        <span class="muted">@(line.IsCommand ? "Commands" : listener is null ? "No one to talk to here" : listener.Label)</span>
+        <span class="muted">@(line.IsCommand ? "Commands" : listener is null ? "" : listener.Label)</span>
         <button type="button" class="pin" aria-pressed="@(_pinned ? "true" : "false")" data-tip="Keep this open" @onclick="() => _pinned = !_pinned">Pin</button>
         <button type="button" class="shut" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false">×</button>
     </header>

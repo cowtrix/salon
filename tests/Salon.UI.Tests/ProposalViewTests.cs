@@ -99,7 +99,7 @@ public class ProposalViewTests : BunitContext
         }
 
         var tag = Assert.Single(tags);
-        Assert.Equal("not available yet: runs now, in its own worktree", tag.TextContent);
+        Assert.Equal("Not available yet", tag.TextContent);
         Assert.Same(dd, tag.ParentElement);
         Assert.Same(tag, dd.LastChild);
     }

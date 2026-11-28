@@ -24,7 +24,7 @@
     @if (repositories.Count == 0)
     {
         <div class="empty">
-            <p>Salon works on git repositories. Add one to begin.</p>
+            <p>No repositories yet.</p>
             <AddRepository Class="primary" />
             @if (commands is null || Services.GetService(typeof(IFolders)) is null)
             {

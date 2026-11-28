@@ -14,7 +14,7 @@
         <dl class="facts">
             <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
             <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
-            <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">not available yet: runs now, in its own worktree</span> }</dd></div>
+            <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
         @if (proposal.Why.Length > 0)
         {
@@ -28,7 +28,7 @@
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
                 <label>Description
-                    <textarea rows="8" aria-label="Task description" data-tip="What the task's agent will be asked. Editable before you approve." @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
+                    <textarea rows="8" aria-label="Task description" data-tip="What the task's agent is asked" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
                 </label>
                 <button type="submit" class="primary" data-tip="Start the task" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve</button>
                 <button type="button" data-tip="Start nothing" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
