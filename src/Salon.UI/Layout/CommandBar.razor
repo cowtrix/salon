@@ -17,12 +17,13 @@
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var answering = !line.IsCommand && conversation is { Answering: true };
+    var placeholder = answering ? $"{listener!.Label} is answering" : listener is null ? "/ for commands" : "Message, or / for commands";
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
 }
 
-@* The panel is opened and closed by the script; the server only knows whether it is pinned. *@
+@* The panel is opened and closed by the script; the server only knows whether it is pinned. The box is in the panel; the header holds a stand-in that opens it. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
-<form class="bar" role="search" @onsubmit="SubmitAsync">
+<button type="button" class="bar-fake" data-bar-open aria-controls="bar-panel">
     <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" data-tip="@(line.IsCommand || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")">
         @if (line.IsCommand)
         {
@@ -44,15 +45,11 @@
 
     @if (!line.IsCommand && waiting > 0)
     {
-        <span class="bar-state awaiting" data-tip="Waiting on you" aria-label="@waiting waiting on you">@waiting</span>
+        <span class="bar-state awaiting" aria-label="@waiting waiting on you">@waiting</span>
     }
 
-    <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
-              placeholder="@(answering ? $"{listener!.Label} is answering" : listener is null ? "/ for commands" : "Message, or / for commands")" autocomplete="off" spellcheck="false"
-              data-tip="Enter sends. Shift+Enter makes a new line." aria-controls="bar-panel" @ref="_box"
-              @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
-    <button type="submit" class="bar-send" aria-label="Send" data-tip="Send" disabled="@answering">↵</button>
-</form>
+    <span class="bar-fake-box @(_text.Length == 0 ? "empty" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
+</button>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <header class="bar-panel-head">
@@ -81,6 +78,13 @@
         <button type="button" class="pin icon-button" aria-pressed="@(_pinned ? "true" : "false")" aria-label="Pin" data-tip="Keep this open" @onclick="() => _pinned = !_pinned"><Icon Name="pin" /></button>
         <button type="button" class="shut icon-button" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false"><Icon Name="x" /></button>
     </header>
+    <form class="bar" role="search" @onsubmit="SubmitAsync">
+        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
+                  placeholder="@placeholder" autocomplete="off" spellcheck="false"
+                  data-tip="Enter sends. Shift+Enter makes a new line." @ref="_box"
+                  @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
+        <button type="submit" class="bar-send icon-button" aria-label="Send" data-tip="Send" disabled="@answering"><Icon Name="corner-down-left" /></button>
+    </form>
 
     @if (offered.Count > 0)
     {
@@ -204,6 +208,11 @@
 
         try
         {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("open", _wrap);
+            }
+
             await _box.FocusAsync();
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)

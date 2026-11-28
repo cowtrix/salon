@@ -1,5 +1,5 @@
-// What the bar needs that markup cannot do: its panel opens on focus, closes on leaving or on being dismissed,
-// Enter sends, and a key from anywhere leads to it.
+// What the bar needs that markup cannot do: its panel opens on focus or on the stand-in being pressed, closes on
+// leaving or on being dismissed, Enter sends, and a key from anywhere leads to it.
 
 const started = new WeakMap();
 
@@ -9,6 +9,7 @@ export function start(wrap) {
     }
 
     const box = () => wrap.querySelector('textarea.bar-input');
+    const fake = () => wrap.querySelector('[data-bar-open]');
     const set = (open) => wrap.toggleAttribute('data-open', open);
 
     // Once dismissed, the panel stays shut while focus moves about the bar: typing or a press opens it again.
@@ -26,10 +27,16 @@ export function start(wrap) {
     wrap.addEventListener('input', reopen);
     wrap.addEventListener('pointerdown', reopen);
 
-    // The focus goes to the box first: hidden, the panel would drop a focus inside it to the page.
+    // The box is inside the panel, so the panel is shown before the box can take the focus.
+    const open = () => {
+        reopen();
+        box()?.focus();
+    };
+
+    // The focus goes to the stand-in first: hidden, the panel would drop a focus inside it to the page.
     const dismiss = () => {
         dismissed = true;
-        box()?.focus();
+        fake()?.focus();
         set(false);
     };
 
@@ -46,8 +53,14 @@ export function start(wrap) {
     });
 
     wrap.addEventListener('click', (e) => {
-        if (e.target instanceof Element && e.target.closest('[data-bar-close]')) {
+        if (!(e.target instanceof Element)) {
+            return;
+        }
+
+        if (e.target.closest('[data-bar-close]')) {
             dismiss();
+        } else if (e.target.closest('[data-bar-open]')) {
+            open();
         }
     });
 
@@ -70,7 +83,7 @@ export function start(wrap) {
         }
 
         e.preventDefault();
-        input.focus();
+        open();
         if (stroke && input.value.length === 0) {
             input.value = '/';
             input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -80,7 +93,11 @@ export function start(wrap) {
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     document.addEventListener('keydown', key);
-    started.set(wrap, { outside, key });
+    started.set(wrap, { outside, key, open });
+}
+
+export function open(wrap) {
+    started.get(wrap)?.open();
 }
 
 export function stop(wrap) {

@@ -22,10 +22,10 @@
 
 <aside class="column" aria-label="What is selected">
     <div class="column-detail">
-    <button type="button" class="widen" data-tip="@(Wide ? "Narrow" : "Widen")" aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
+    <button type="button" class="widen icon-button" data-tip="@(Wide ? "Narrow" : "Widen")" aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
     @if (Session.Selected is not null)
     {
-        <button type="button" class="close" data-tip="Close" aria-label="Close" @onclick="Session.Clear">×</button>
+        <button type="button" class="close icon-button" data-tip="Close" aria-label="Close" @onclick="Session.Clear"><Icon Name="x" /></button>
     }
 
     @* What is selected is named by the heading below, so the crumbs hold only what is above it. *@

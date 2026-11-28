@@ -96,14 +96,17 @@ public class OneChatBarTests : BunitContext
     // A1
 
     [Fact]
-    public void The_wrap_holds_the_form_and_a_sibling_panel_and_no_form_is_inside_the_form()
+    public void The_wrap_holds_a_stand_in_and_a_sibling_panel_with_the_form_in_it_and_no_form_is_inside_the_form()
     {
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
         var cut = Open();
 
         var wrap = cut.Find("div.bar-wrap");
-        Assert.Equal(["form", "div"], wrap.Children.Select(c => c.LocalName));
-        Assert.Equal(["bar", "bar-panel"], wrap.Children.Select(c => c.ClassList.First()));
+        Assert.Equal(["button", "div"], wrap.Children.Select(c => c.LocalName));
+        Assert.Equal(["bar-fake", "bar-panel"], wrap.Children.Select(c => c.ClassList.First()));
+        Assert.True(wrap.Children[0].HasAttribute("data-bar-open"));
+        Assert.Equal("button", wrap.Children[0].GetAttribute("type"));
+        Assert.NotNull(cut.Find(".bar-panel > form.bar"));
         Assert.Empty(cut.FindAll("form.bar form"));
         Assert.Empty(cut.FindAll("form.bar .bar-panel"));
         Assert.Empty(cut.FindAll("form.bar form.say"));
@@ -153,7 +156,7 @@ public class OneChatBarTests : BunitContext
         _session.Select("q/t");
         var cut = Open();
 
-        Assert.Equal("Select an agent or a Desk", cut.Find("form.bar > .bar-to").GetAttribute("data-tip"));
+        Assert.Equal("Select an agent or a Desk", cut.Find(".bar-fake > .bar-to").GetAttribute("data-tip"));
         Assert.Empty(cut.FindAll(".bar-panel section.conversation"));
         Assert.Equal("", cut.Find(".bar-panel-head .bar-target").TextContent.Trim());
     }
@@ -471,7 +474,7 @@ public class OneChatBarTests : BunitContext
         var panel = cut.Find("div.bar-wrap > div.bar-panel");
         Assert.Equal("bar-panel", panel.Id);
         Assert.Equal("region", panel.GetAttribute("role"));
-        Assert.Equal("bar-panel", cut.Find("textarea.bar-input").GetAttribute("aria-controls"));
+        Assert.Equal("bar-panel", cut.Find("button.bar-fake").GetAttribute("aria-controls"));
         Assert.Equal("Commands that apply", cut.Find(".bar-chips").GetAttribute("aria-label"));
 
         Type(cut, "/");
@@ -558,7 +561,7 @@ public class OneChatBarTests : BunitContext
     {
         var cut = Open();
 
-        Assert.Equal("To Desk in r", cut.Find("form.bar > .bar-to").TextContent.Trim());
+        Assert.Equal("To Desk in r", cut.Find(".bar-fake > .bar-to").TextContent.Trim());
         Assert.Empty(cut.FindAll(".bar-panel .bar-to"));
     }
 
@@ -571,7 +574,7 @@ public class OneChatBarTests : BunitContext
         _feed.Conversations["r/@desk"] = OneChat.Said("desk words") with { Answering = true };
         _feed.Raise();
 
-        cut.WaitForAssertion(() => Assert.Equal("Answering", cut.Find("form.bar > .bar-state.answering").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("Answering", cut.Find(".bar-fake > .bar-state.answering").TextContent));
         Assert.Equal("status", cut.Find(".bar-state.answering").GetAttribute("role"));
         Assert.Single(cut.FindAll(".bar-panel p.answering"));
 
@@ -660,7 +663,7 @@ public class OneChatBarTests : BunitContext
         ]);
         _feed.Raise();
 
-        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find("form.bar > .bar-state.awaiting").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".bar-fake > .bar-state.awaiting").TextContent));
 
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal() with { State = ProposalState.Declined })]);
         _feed.Raise();
@@ -1268,7 +1271,7 @@ public class OneChatSourceTests
 
         Assert.DoesNotContain("chat-with", css);
         Assert.DoesNotContain("has-chat", css);
-        Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;[^}]*position: relative;", css);
+        Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;", css);
     }
 
     [Fact]
