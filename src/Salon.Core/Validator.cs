@@ -72,10 +72,11 @@ public static partial class Validator
                                 $"Verify step '{step.Id}' uses the same model level as '{authorId}', which it verifies."));
                         }
 
-                        if (!steps.Skip(authorIndex + 1).Take(i - authorIndex - 1).Any(s => s.Kind == StepKind.Check))
+                        if (!IsDocumentationScope(author.WriteScope)
+                            && !steps.Skip(authorIndex + 1).Take(i - authorIndex - 1).Any(s => s.Kind == StepKind.Check))
                         {
                             violations.Add(new(NoCheckBeforeVerify, step.Id,
-                                $"No Check step runs between '{authorId}' and the Verify step '{step.Id}'."));
+                                $"No Check step runs between '{authorId}' and the Verify step '{step.Id}'. A check is not needed where the author writes only under docs/."));
                         }
                     }
 
@@ -100,6 +101,19 @@ public static partial class Validator
 
         return violations;
     }
+
+    /// <summary>
+    /// True when the scope is non-empty and every pattern is a documentation pattern: it begins with the
+    /// literal, case-sensitive text "docs/", and has no ".." segment, backslash, drive letter, leading "/"
+    /// or leading "./".
+    /// </summary>
+    public static bool IsDocumentationScope(IReadOnlyList<string> writeScope) =>
+        writeScope.Count > 0 && writeScope.All(IsDocumentationPattern);
+
+    private static bool IsDocumentationPattern(string pattern) =>
+        pattern.StartsWith("docs/", StringComparison.Ordinal)
+        && !pattern.Contains('\\')
+        && !pattern.Split('/').Contains("..");
 
     /// <summary>Ids become file names and branch names, so they are limited to characters safe in both.</summary>
     public static bool IsValidId(string? id) => id is not null && id.Length <= 48 && IdPattern().IsMatch(id);

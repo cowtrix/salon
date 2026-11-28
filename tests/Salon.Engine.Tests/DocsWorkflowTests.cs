@@ -43,10 +43,16 @@ public class DocsWorkflowTests
     }
 
     [Fact]
-    public void The_docs_workflow_checks_the_build_then_reviews_then_waits_at_a_gate()
+    public void The_docs_workflow_has_no_check_and_is_valid()
     {
-        Assert.Equal(["write", "check", "review", "approve"], Docs.Steps.Select(s => s.Id));
-        Assert.Equal(["build"], Docs.Steps.Single(s => s.Kind == StepKind.Check).Checks);
+        Assert.Empty(Validator.Validate(Docs));
+        Assert.DoesNotContain(Docs.Steps, s => s.Kind == StepKind.Check);
+    }
+
+    [Fact]
+    public void The_docs_workflow_reviews_then_waits_at_a_gate()
+    {
+        Assert.Equal(["write", "review", "approve"], Docs.Steps.Select(s => s.Id));
         Assert.Equal(["write"], Docs.Steps.Single(s => s.Id == "review").Verifies);
         Assert.Equal([new Loop("review", "write", 2)], Docs.Loops);
     }

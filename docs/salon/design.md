@@ -235,7 +235,8 @@ changes.**
 
 - `docs` is a built-in workflow. Its author writes `docs/salon/concepts/**`,
   `docs/salon/plans/**`, `docs/salon/design.md` and `docs/salon/README.md`, and no code.
-  Its check is the build alone. A concept ticket is `docs/salon/concepts/<address>.md`.
+  It has no check: an author whose every write pattern begins `docs/` needs none before its
+  review (`Validator.IsDocumentationScope`). A concept ticket is `docs/salon/concepts/<address>.md`.
 - A task the human gave up is labelled so and drawn as failed, with the step it had
   stopped at. A log from before giving up was recorded, ended where it escalated, is
   still drawn as escalated.
