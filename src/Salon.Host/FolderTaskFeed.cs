@@ -400,7 +400,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
             try
             {
-                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, task.Config) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy };
+                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, task.Config) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id) };
             }
             catch (Exception e)
             {

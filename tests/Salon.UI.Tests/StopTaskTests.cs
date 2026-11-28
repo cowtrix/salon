@@ -144,11 +144,20 @@ public class StopTaskInTheTaskPageTests : BunitContext
     }
 
     [Fact]
+    public void A_driven_task_shows_the_folder_it_works_in()
+    {
+        var page = Open(Samples.Running() with { DrivenBy = 4242, Worktree = "/tmp/w" });
+
+        Assert.Contains("<dt>Worktree</dt><dd><code>/tmp/w</code></dd>", page.Markup);
+    }
+
+    [Fact]
     public void A_task_that_is_being_driven_says_so_and_offers_to_stop_it()
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
         Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
+        Assert.DoesNotContain("<dt>Worktree</dt>", page.Markup);
         Assert.Equal(["Decline"], page.FindAll("button").Where(b => b.TextContent is "Decline" or "Resume").Select(b => b.TextContent));
         Assert.DoesNotContain("Nothing is working on this task.", page.Markup);
     }

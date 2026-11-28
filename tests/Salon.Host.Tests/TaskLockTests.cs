@@ -134,6 +134,8 @@ public class TaskLockTests
         Assert.Contains($"<dt>Process</dt><dd><code>{held.Driver.Id}</code></dd>", driven);
         Assert.DoesNotContain("Nothing is working on", driven);
         Assert.DoesNotContain("<dt>Process</dt>", abandoned);
+        Assert.Contains($"<dt>Worktree</dt><dd><code>{new TaskArchive(held.Repo.Root).Worktree(HeldTask.Id)}</code></dd>", driven);
+        Assert.DoesNotContain("<dt>Worktree</dt>", abandoned);
     }
 
     [Theory]

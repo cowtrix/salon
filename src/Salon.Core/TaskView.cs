@@ -195,6 +195,9 @@ public sealed record TaskView
     /// <summary>Set by the reader: the id of the process driving the task at this moment, when there is one.</summary>
     public int? DrivenBy { get; init; }
 
+    /// <summary>Set by the reader: the folder on this machine the task's steps work in while it is driven.</summary>
+    public string? Worktree { get; init; }
+
     public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
 
     /// <param name="config">

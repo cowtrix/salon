@@ -62,6 +62,9 @@ public sealed class TaskArchive
     /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
     public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
 
+    /// <summary>The folder the task's steps work in while it is driven. Nothing is looked at: it may not be there.</summary>
+    public string Worktree(string taskId) => Driver.WorktreeRootOf(Root, taskId);
+
     /// <summary>
     /// A value that stays the same while a task's log only grows and changes when the log is replaced by another:
     /// a hash of its first line. Empty until that line is complete.

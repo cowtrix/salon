@@ -24,6 +24,10 @@
     @if (!task.Finished && task.DrivenBy is { } process)
     {
         <div><dt>Process</dt><dd><code>@process</code></dd></div>
+        @if (task.Worktree is { } worktree)
+        {
+            <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
+        }
     }
 
     @if (task.Merge is { Done: true } merged)

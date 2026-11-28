@@ -480,6 +480,10 @@ public sealed class Driver
     }
 
     /// <summary>Task ids are only unique within a repository, so worktree folders are keyed by repository too.</summary>
+    /// <summary>The folder a task's worktrees are made under, one for each attempt of a step.</summary>
+    public static string WorktreeRootOf(string repositoryRoot, string taskId) =>
+        Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(repositoryRoot), taskId);
+
     private static string RepositoryKey(string repositoryRoot)
     {
         var normalized = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
@@ -552,7 +556,7 @@ public sealed class Driver
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._git.Root), taskId);
 
-        public string WorktreeRoot { get; } = Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(driver._git.Root), taskId);
+        public string WorktreeRoot { get; } = WorktreeRootOf(driver._git.Root, taskId);
 
         public TaskState State { get; private set; } = TaskState.Initial;
 
