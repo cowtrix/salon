@@ -64,10 +64,59 @@ public class AssemblyTests
     public void Several_territories_are_joined_and_a_narrower_one_may_be_named_alone()
     {
         var joined = Build("""{ "id": "implement", "step": "implement", "model": "strong", "territories": ["code", "ui", "docs"] }, """ + $"{Check}, {Review}, {Approve}");
-        var narrow = Build("""{ "id": "implement", "step": "implement", "model": "strong", "territories": ["UI"] }, """ + $"{Check}, {Review}, {Approve}");
+        var narrow = Build("""{ "id": "implement", "step": "implement", "model": "strong", "territories": ["UI", "ui"] }, """ + $"{Check}, {Review}, {Approve}");
 
         Assert.Equal((string[])["src/App/**", "tests/**", "src/App/Ui/**", "docs/guide/**"], joined.Workflow!.Steps[0].WriteScope);
         Assert.Equal((string[])["src/App/Ui/**"], narrow.Workflow!.Steps[0].WriteScope);
+        Assert.Equal((string[])["ui"], narrow.Workflow.Steps[0].Territories);
+    }
+
+    [Theory]
+    [InlineData("WriteScope")]
+    [InlineData("writescope")]
+    [InlineData("Checks")]
+    [InlineData("Role")]
+    [InlineData("Kind")]
+    [InlineData("Territories")]
+    [InlineData("anything")]
+    public void A_step_may_give_only_what_an_assembled_step_gives(string key)
+    {
+        var problem = Problem($$"""{ "id": "implement", "step": "implement", "model": "strong", "{{key}}": ["src/**"] }, """ + Approve);
+
+        Assert.Contains($"Step 'implement' gives '{key}'. An assembled step may give only: id, step, model, territories, inputs, verifies, goesTo.", problem);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "territories": [null] }""")]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "territories": [""] }""")]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "territories": [["code"]] }""")]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "territories": "code" }""")]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "model": "cheap" }""")]
+    [InlineData("""{ "id": "implement", "step": "implement", "model": "strong", "verifies": ["approve"] }""")]
+    [InlineData("""{ "id": "approve", "step": "implement", "model": "strong" }""")]
+    public void A_step_given_wrongly_is_a_problem_and_no_workflow(string step) =>
+        Assert.NotEqual("", Problem($"{step}, {Approve}"));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void A_loop_must_have_a_turn(int limit) =>
+        Assert.Contains("limit below 1", Problem($"{Implement}, {Check}, {Review}, {Approve}", $$"""{ "from": "check", "backTo": "implement", "limit": {{limit}} }"""));
+
+    [Fact]
+    public void Text_that_is_not_a_document_at_all_is_a_problem_and_nothing_is_thrown()
+    {
+        var loneSurrogate = "{ \"id\": \"w\", \"steps\": [ { \"id\": \"a" + (char)0xD800 + "\", \"step\": \"approve\" } ] }";
+        var escapedSurrogate = "{ \"id\": \"w\", \"steps\": [ { \"id\": \"\\uDC00\", \"step\": \"approve\" } ] }";
+        var escapedInModel = "{ \"id\": \"w\", \"steps\": [ { \"id\": \"a\", \"step\": \"implement\", \"model\": \"\\uDC00\" }, { \"id\": \"b\", \"step\": \"approve\" } ] }";
+
+        foreach (var json in new[] { loneSurrogate, escapedSurrogate, escapedInModel, "", "null", "[]", "5", null! })
+        {
+            var built = Assembly.Build(json, Config);
+
+            Assert.Null(built.Workflow);
+            Assert.NotEmpty(built.Problems);
+        }
     }
 
     [Fact]

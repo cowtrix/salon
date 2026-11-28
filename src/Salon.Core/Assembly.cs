@@ -20,11 +20,11 @@ public static class Assembly
         Workflow parsed;
         try
         {
-            parsed = SalonJson.ParseAssembled(json);
+            parsed = SalonJson.ParseAssembled(json ?? "");
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
         {
-            return new(null, [e.Message]);
+            return new(null, [$"The workflow could not be read: {e.Message}"]);
         }
 
         var problems = new List<string>();
@@ -42,7 +42,9 @@ public static class Assembly
         var steps = new List<Step>();
         foreach (var step in parsed.Steps)
         {
-            var territories = step.Territories ?? [];
+            IReadOnlyList<string> territories = [.. (step.Territories ?? [])
+                .Select(t => known.FirstOrDefault(k => string.Equals(k, t, StringComparison.OrdinalIgnoreCase)) ?? t)
+                .Distinct(StringComparer.Ordinal)];
             if (territories.Count > 0 && step.Kind != StepKind.Author)
             {
                 problems.Add($"Step '{step.Id}' writes nothing, and may not be given territories.");

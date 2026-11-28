@@ -66,6 +66,8 @@ public static class SalonJson
         return workflow;
     }
 
+    private static readonly string[] AssembledStepGives = ["id", "step", "model", "territories", "inputs", "verifies", "goesTo"];
+
     private static void TakeFromLibrary(JsonNode? document, bool assembled)
     {
         if (document is not JsonObject root || root["steps"] is not JsonArray steps)
@@ -102,6 +104,11 @@ public static class SalonJson
             if (assembled && step.ContainsKey("checks"))
             {
                 throw new JsonException($"Step '{id}' may not choose its checks. A check step runs every check the repository has.");
+            }
+
+            if (assembled && step.Select(p => p.Key).FirstOrDefault(k => !AssembledStepGives.Contains(k)) is { } unknown)
+            {
+                throw new JsonException($"Step '{id}' gives '{unknown}'. An assembled step may give only: {string.Join(", ", AssembledStepGives)}.");
             }
 
             if (StepLibrary.Find(name) is not { } library)
