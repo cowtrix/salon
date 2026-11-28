@@ -195,6 +195,9 @@ public sealed record TaskView
     /// <summary>Set by the reader: the id of the process driving the task at this moment, when there is one.</summary>
     public int? DrivenBy { get; init; }
 
+    /// <summary>Set by the reader for a task nothing drives: the last line its process wrote before it stopped, when it left one.</summary>
+    public string? LastWords { get; init; }
+
     /// <summary>Set by the reader: the folder on this machine the task's steps work in while it is driven.</summary>
     public string? Worktree { get; init; }
 

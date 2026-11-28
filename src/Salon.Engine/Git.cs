@@ -305,11 +305,7 @@ internal sealed class Git(string repositoryRoot)
     /// <summary>Deletes the folder here, not with git, which follows a directory link an agent left and deletes what it points at.</summary>
     public void RemoveWorktree(string path)
     {
-        if (Directory.Exists(path))
-        {
-            DeleteDirectory(path);
-        }
-
+        Discard(path);
         Processes.Run("git", ["worktree", "prune"], Root);
     }
 
@@ -322,7 +318,7 @@ internal sealed class Git(string repositoryRoot)
                 RemoveWorktree(path);
             }
 
-            DeleteDirectory(directory);
+            Discard(directory);
         }
 
         Processes.Run("git", ["worktree", "prune"], Root);
@@ -373,6 +369,36 @@ internal sealed class Git(string repositoryRoot)
         }
 
         return result.Output;
+    }
+
+    /// <summary>
+    /// Deletes a directory salon is done with. One a process still holds a file in, such as a test run that outlived
+    /// its step, is left where it is: false is returned, and the next sweep of the task's worktrees takes it.
+    /// </summary>
+    public static bool Discard(string path, TimeSpan? wait = null)
+    {
+        var until = DateTime.UtcNow + (wait ?? TimeSpan.FromSeconds(3));
+        while (true)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    DeleteDirectory(path);
+                }
+
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (DateTime.UtcNow >= until)
+                {
+                    return false;
+                }
+
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>Deletes a directory an agent may have written in. Links are removed, never followed.</summary>

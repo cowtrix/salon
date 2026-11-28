@@ -189,6 +189,17 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
+    public void A_stalled_task_says_whether_its_step_had_finished_and_what_its_process_last_wrote()
+    {
+        var during = Open(Samples.Running()).Find(".banner.failed b").TextContent;
+        var between = Open(Samples.StoppedBetweenSteps("20261125-0931-reviewed") with { LastWords = "Access to the path 'a.dll' is denied." }).Find(".banner.failed");
+
+        Assert.Equal("Stalled at implement", during);
+        Assert.Equal("Stalled after implement", between.QuerySelector("b")!.TextContent);
+        Assert.Contains("Access to the path 'a.dll' is denied.", between.TextContent);
+    }
+
+    [Fact]
     public void A_task_at_its_gate_says_nothing_about_a_driver()
     {
         var page = Open(Samples.AtGate());

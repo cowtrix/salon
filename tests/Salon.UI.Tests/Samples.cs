@@ -122,6 +122,13 @@ internal static class Samples
         .. Enumerable.Range(1, said).Select(i => new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = $"saying {i}" }),
     ]);
 
+    public static TaskView StoppedBetweenSteps(string taskId = "20261125-0930-reviewed") => Build(taskId,
+    [
+        Started(taskId, "Fix the importer", 0),
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },
+        new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "bbbbbbbb11111111", Result = "Done." },
+    ]);
+
     public static TaskView Approved(string taskId = "20261125-0800-reviewed") => Build(taskId,
     [
         .. ToTheGate(taskId),

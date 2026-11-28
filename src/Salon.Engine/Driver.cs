@@ -724,10 +724,7 @@ public sealed class Driver
                 if (!crashed)
                 {
                     Git.RemoveWorktree(worktree.Path);
-                    if (System.IO.Directory.Exists(scratch))
-                    {
-                        Engine.Git.DeleteDirectory(scratch);
-                    }
+                    Engine.Git.Discard(scratch);
                 }
             }
         }

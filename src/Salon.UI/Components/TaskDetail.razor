@@ -150,7 +150,8 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     else
     {
         <div class="banner failed" role="alert">
-            <b data-tip="No driving process">Stalled@(task.CurrentStep is null ? "" : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+            <b data-tip="No driving process">Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+            @task.LastWords
             <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
         </div>
     }
@@ -209,6 +210,9 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     /// <summary>Whether the task's name and state are shown here. Off where what holds this already shows them.</summary>
     [Parameter]
     public bool Head { get; set; } = true;
+
+    private static bool StalledAfter(TaskView task) =>
+        task.Steps.FirstOrDefault(s => s.Step.Id == task.CurrentStep)?.Status is StepStatus.Passed or StepStatus.Failed;
 
     protected override void OnParametersSet()
     {

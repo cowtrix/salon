@@ -62,6 +62,22 @@ public sealed class TaskArchive
     /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
     public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
 
+    /// <summary>The last line the task's process wrote of its own before it stopped, cut to 300 characters; null when it wrote none.</summary>
+    public string? LastWords(string taskId)
+    {
+        try
+        {
+            var last = ReadShared(Path.Combine(Folder(taskId), "driver.out"))
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .LastOrDefault();
+            return last is null || last.StartsWith("--- ", StringComparison.Ordinal) ? null : last.Length <= 300 ? last : last[..300] + "…";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The folder the task's steps work in while it is driven. Nothing is looked at: it may not be there.</summary>
     public string Worktree(string taskId) => Driver.WorktreeRootOf(Root, taskId);
 
