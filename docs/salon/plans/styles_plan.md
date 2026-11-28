@@ -200,6 +200,16 @@ Words:
   for one state, nothing said twice in a view. One step for each view when this is begun.
 - [ ] **L4** No view carries a sentence that explains; each such sentence in the inventory
   is a hint, behind a disclosure, or gone.
+  Noted by the human, 2026-11-28: "some more awkward language, e.g. "It had stopped at step
+  implement. Step 'implement' failed and has no loop." in the task state". Two sentences
+  name the step twice, in the past perfect, and "has no loop" is the engine's word, not the
+  person's. Where it comes from: `TaskDetail.razor` writes "It had stopped at step …" and
+  appends the escalation's reason, which `Planner.cs` writes as a sentence ("Step '…' failed
+  and has no loop." / "… its loop limit of N is used up.") and the driver stores in the
+  task's events. The same shape: "It had been approved and was not merged. …" and "It had
+  stopped for budget: …" in `TaskDetail.razor`. A mend has to show the step and the cause
+  as data (a "Stopped at" row, a cause from a short list), since a task already ended keeps
+  the sentence it was given.
 - [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
   terms table rules out.
 
