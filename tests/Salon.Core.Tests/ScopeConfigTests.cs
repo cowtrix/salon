@@ -84,9 +84,34 @@ public class ScopeConfigTests
     [InlineData("tests/**")]
     [InlineData("sr/**")]
     [InlineData("src2/**")]
+    [InlineData("SRC/**")]
+    [InlineData("src")]
     public void A_narrower_scope_must_lie_within_its_parent(string path) =>
         Assert.Contains("not seen to lie within its parent 'code'",
             Refused($$"""{ "code": { "paths": ["src/**"], "scopes": { "ui": { "paths": ["{{path}}"] } } } }"""));
+
+    [Fact]
+    public void A_narrower_scope_under_a_parent_path_that_is_not_a_whole_folder_is_refused_unless_it_is_that_path()
+    {
+        Assert.Contains("not seen to lie within its parent 'notes'",
+            Refused("""{ "notes": { "paths": ["notes/*.md"], "scopes": { "one": { "paths": ["notes/a.md"] } } } }"""));
+        Assert.Equal((string[])["notes/*.md"], Parse("""{ "notes": { "paths": ["notes/*.md"], "scopes": { "one": { "paths": ["notes/*.md"] } } } }""").PathsOf("one"));
+    }
+
+    [Fact]
+    public void Scopes_beside_one_another_that_differ_only_in_case_overlap() =>
+        Assert.Contains("overlap", Refused("""{ "a": { "paths": ["src/**"] }, "b": { "paths": ["SRC/Ui/**"] } }"""));
+
+    [Fact]
+    public void A_name_written_twice_in_one_object_or_taken_from_an_ancestor_is_refused()
+    {
+        Assert.Contains("'code' is used more than once",
+            Refused("""{ "code": { "paths": ["src/**"] }, "code": { "paths": ["tests/**"] } }"""));
+        Assert.Contains("'ui' is used more than once",
+            Refused("""{ "code": { "paths": ["src/**"], "scopes": { "ui": { "paths": ["src/A/**"] }, "ui": { "paths": ["src/B/**"] } } } }"""));
+        Assert.Contains("'code' is used more than once",
+            Refused("""{ "code": { "paths": ["src/**"], "scopes": { "code": { "paths": ["src/A/**"] } } } }"""));
+    }
 
     [Fact]
     public void A_name_is_used_once_in_the_whole_tree()
@@ -98,7 +123,11 @@ public class ScopeConfigTests
     [Theory]
     [InlineData("src/Salon.UI/**", "src/**", true)]
     [InlineData("src/Salon.UI/Plane/a.cs", "src/**", true)]
-    [InlineData("SRC/x/*.cs", "src/**", true)]
+    [InlineData("SRC/x/*.cs", "src/**", false)]
+    [InlineData("src", "src/**", false)]
+    [InlineData("src/x", "src/x/**", false)]
+    [InlineData("src/*", "src/**", true)]
+    [InlineData("./src\\a/**", "src/**", true)]
     [InlineData("src/**", "src/**", true)]
     [InlineData("docs/design.md", "docs/design.md", true)]
     [InlineData("src/**", "src/Salon.UI/**", false)]

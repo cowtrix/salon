@@ -55,6 +55,14 @@ public static class SalonJson
         var weights = Weights(document);
         var readers = CheckForms(document, out var claims);
         ToolClaims(document);
+        using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
+        {
+            if (raw.RootElement.ValueKind == JsonValueKind.Object && raw.RootElement.TryGetProperty("scopes", out var scopes))
+            {
+                RefuseRepeatedScopes(scopes);
+            }
+        }
+
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
         config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
@@ -112,6 +120,29 @@ public static class SalonJson
 
         CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         return config;
+    }
+
+    /// <summary>A name written twice in one object would otherwise be read as its last value alone.</summary>
+    private static void RefuseRepeatedScopes(JsonElement scopes)
+    {
+        if (scopes.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scope in scopes.EnumerateObject())
+        {
+            if (!names.Add(scope.Name))
+            {
+                throw new JsonException($"The scope name '{scope.Name}' is used more than once.");
+            }
+
+            if (scope.Value.ValueKind == JsonValueKind.Object && scope.Value.TryGetProperty("scopes", out var nested))
+            {
+                RefuseRepeatedScopes(nested);
+            }
+        }
     }
 
     private static void CheckScopes(IReadOnlyDictionary<string, ScopeConfig> scopes, string? parentName, ScopeConfig? parent,
