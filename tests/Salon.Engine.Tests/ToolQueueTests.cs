@@ -41,6 +41,7 @@ public class ToolQueueTests
         public ResourceBudget Budget { get; } = budget ?? ResourceBudget.Of(1000, 4);
         public TimeSpan Delay;
         public bool Throws;
+        public Action? OnClaim;
         public bool HoldUntilReleased;
         public readonly List<ResourceRequest> Requests = [];
         public readonly List<FakeClaim> Claims = [];
@@ -64,6 +65,7 @@ public class ToolQueueTests
                 await Free.WaitAsync(cancel);
             }
 
+            OnClaim?.Invoke();
             var claim = new FakeClaim(this) { ThrowOnAttach = Throws };
             lock (Claims)
             {
@@ -173,6 +175,35 @@ public class ToolQueueTests
         await tools.DisposeAsync();
 
         Assert.Equal(0, result.ExitCode);
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task The_claim_is_released_when_starting_the_command_throws()
+    {
+        using var repo = new TestRepo();
+        var moved = repo.Root + "-moved";
+        var queue = new FakeQueue { OnClaim = () => Directory.Move(repo.Root, moved) };
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var running = tools.CallAsync("test", [], CancellationToken.None);
+        try
+        {
+            await running.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            if (Directory.Exists(moved))
+            {
+                Directory.Move(moved, repo.Root);
+            }
+        }
+
+        var result = await running;
+        await tools.DisposeAsync();
+
+        Assert.Contains("could not be carried out", result.Text);
+        Assert.Equal([ToolCallFinished.Failed], log.OfType<ToolCallFinished>().Select(f => f.End));
         Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
     }
 
