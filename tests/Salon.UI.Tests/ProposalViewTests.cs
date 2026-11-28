@@ -520,6 +520,26 @@ public class AssembledProposalViewTests : BunitContext
     }
 
     [Fact]
+    public void A_steps_inputs_and_a_gate_that_goes_to_the_desk_are_shown()
+    {
+        var built = Assembly.Build("""
+            { "steps": [
+              { "id": "make", "step": "implement-contained", "model": "strong", "territories": ["code"] },
+              { "id": "check", "step": "check" },
+              { "id": "confirm", "step": "confirm", "model": "verifier", "verifies": ["make"], "inputs": ["make"] },
+              { "id": "first", "step": "approve", "goesTo": "desk" },
+              { "id": "approve", "step": "approve", "goesTo": "user" } ] }
+            """, Config, Assembly.Id);
+        Assert.Empty(built.Problems);
+
+        var steps = Render(built.Workflow).FindAll("ol.assembled > li");
+
+        Assert.Equal(["confirm", "verifier", "from make"], Words(steps[2]));
+        Assert.Equal(["first", "approve", "Desk"], Words(steps[3]));
+        Assert.Equal(["approve"], Words(steps[4]));
+    }
+
+    [Fact]
     public void Nothing_of_an_assembled_workflow_is_drawn_as_markup()
     {
         var hostile = Built() with

@@ -180,9 +180,26 @@ internal sealed class StepToolCalls
     private static string? Raw(JsonElement? given) => given switch
     {
         null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
-        { ValueKind: JsonValueKind.String } text => string.IsNullOrWhiteSpace(text.GetString()) ? null : text.GetString(),
+        { ValueKind: JsonValueKind.String } text => Written(text) switch
+        {
+            null => text.GetRawText(),
+            var written => string.IsNullOrWhiteSpace(written) ? null : written,
+        },
         { } value => value.GetRawText(),
     };
+
+    /// <summary>The text of a JSON string, or null where it holds what no text can.</summary>
+    private static string? Written(JsonElement text)
+    {
+        try
+        {
+            return text.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     private static async Task<string> Call(IHttpContextAccessor accessor, string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
     {

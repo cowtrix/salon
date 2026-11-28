@@ -677,10 +677,14 @@ public class DeskAssembledProposalTests : IDisposable
     [Fact]
     public async Task What_the_document_calls_itself_is_not_its_id()
     {
+        var closed = await Propose("", $$"""{ "steps": {{Steps}}, "id": "direct", "loops": [] }""");
+        Assert.Equal("assembled", ConversationHost.Read(Room.Settings.Directory).Proposals[^1].Asked.Assembled!.Id);
+        Assert.False(closed.Refused, closed.Text);
+
         var result = await Propose("", $$"""{ "id": "reviewed", "steps": {{Steps}} }""");
 
         Assert.False(result.Refused, result.Text);
-        Assert.Equal(("assembled", "assembled"), (Proposals[0].Asked.Workflow, Proposals[0].Asked.Assembled!.Id));
+        Assert.Equal(("assembled", "assembled"), (Proposals[1].Asked.Workflow, Proposals[1].Asked.Assembled!.Id));
     }
 
     [Fact]
@@ -699,6 +703,10 @@ public class DeskAssembledProposalTests : IDisposable
         { "assembled", $$"""{ "steps": {{Steps}} }""", "not both" },
         { "", "not json", "That workflow cannot be run:\n- The workflow could not be read" },
         { "", "[]", "The workflow could not be read" },
+        { "", "{\"steps\":\"\\ud800\",\"loops\":[]}", "That workflow cannot be run:" },
+        { "", "{\"steps\":[{\"id\":\"a\\ud800\",\"step\":\"approve\"}]}", "That workflow cannot be run:" },
+        { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": [null] }, { "id": "approve", "step": "approve" } ] }""", "That workflow cannot be run:" },
+        { "", "{\"steps\":" + new string('[', 200) + new string(']', 200) + "}", "That workflow cannot be run:" },
         { "", """{ "steps": [] }""", "That workflow cannot be run:" },
         { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] }, { "id": "approve", "step": "approve" } ] }""", "- Author step 'implement' changes files but no later Verify step verifies it." },
         { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["elsewhere"] }, { "id": "approve", "step": "approve" } ] }""", "names the territory 'elsewhere', which the repository does not have. It has: code, docs." },

@@ -316,7 +316,11 @@ public class AssembledForATaskTests
         Assert.Contains("say in `why` what no workflow fitted", standing);
         Assert.Contains("what a step is and what its agent is told are salon's, and you cannot change them", standing);
         Assert.All(StepLibrary.Steps, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
-        Assert.Contains("`cheap`, `strong`, `verifier`, `desk`", standing);
+        Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big). A reviewer's level must differ from its author's, and so must the model it stands for.", standing);
+        Assert.Contains("the rule that you propose nothing then applies only when no territory reaches them either", standing);
+        Assert.Contains("Every author that may write must be reviewed by a later step.", standing);
+        Assert.Contains("\"goesTo\": ... }`", standing);
+        Assert.Contains("`goesTo` is for an `approve` step that is not the last: `desk` gives you a turn", standing);
         Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
         Assert.Contains("A `check` step runs every check of the repository (`build`, `test`); you do not choose among them.", standing);
         Assert.Contains("at most `limit` times, and 5 at the highest", standing);

@@ -58,6 +58,16 @@
                         {
                             <span class="muted">of @string.Join(", ", step.Verifies)</span>
                         }
+
+                        @if (step.Inputs.Count > 0)
+                        {
+                            <span class="muted" data-tip="Given what these steps said">from @string.Join(", ", step.Inputs)</span>
+                        }
+
+                        @if (step.GoesToDesk)
+                        {
+                            <span class="tag" data-tip="The Desk is given a turn here; you still decide">Desk</span>
+                        }
                     </li>
                 }
             </ol>

@@ -625,6 +625,33 @@ public class DeskMachineCommandsTests
         Assert.True(Assert.Single(world.State.Proposals).Open);
     }
 
+    [Theory]
+    [InlineData(null, "Do the thing")]
+    [InlineData("Do a smaller thing", "Do a smaller thing")]
+    public async Task Approving_a_proposal_with_a_workflow_assembled_for_it_runs_that_workflow(string? text, string asked)
+    {
+        using var world = new DeskWorld();
+        var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
+        var assembled = Assembly.Build("""
+            { "steps": [
+              { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+              { "id": "check", "step": "check" },
+              { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+              { "id": "approve", "step": "approve" } ],
+              "loops": [ { "from": "check", "backTo": "implement", "limit": 4 } ] }
+            """, config, Assembly.Id).Workflow!;
+        new ConversationHost().Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do the thing", Workflow = Assembly.Id, Assembled = assembled });
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", text);
+
+        Assert.True(outcome.Done, outcome.Message);
+        world.Launch.WaitUntilAtRest(outcome.TaskId!);
+        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal(("assembled", "desk", asked), (started.WorkflowId, started.DispatchedBy, started.Description));
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(world.Launch.Repo.Root).Workflow(outcome.TaskId!)));
+        Assert.Equal(outcome.TaskId, Assert.Single(world.State.Proposals).Decided!.TaskId);
+    }
+
     [Fact]
     public async Task Approving_with_changed_text_asks_the_task_the_changed_text_and_the_decision_holds_it()
     {

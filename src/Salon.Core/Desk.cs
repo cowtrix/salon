@@ -129,17 +129,20 @@ public static class Desk
             Most tasks fit one of those workflows: take one whenever it fits. When none does, and only then, assemble
             one for the task: give `{{ProposeTask}}` `steps` (and `loops`) in place of a workflow's name, and say in
             `why` what no workflow fitted. You put salon's steps in order; what a step is and what its agent is told
-            are salon's, and you cannot change them. The person sees the steps before approving.
+            are salon's, and you cannot change them. The person sees the steps before approving. One you assemble
+            may reach files that no workflow above writes, where a territory below holds them: the rule that you
+            propose nothing then applies only when no territory reaches them either.
 
             The steps there are:
             {{string.Join('\n', StepLibrary.Steps.Select(s => $"- `{s.Name}`: {s.What}"))}}
 
-            A step is `{ "id": ..., "step": ..., "model": ..., "territories": [...], "verifies": [...], "inputs": [...] }`:
+            A step is `{ "id": ..., "step": ..., "model": ..., "territories": [...], "verifies": [...], "inputs": [...], "goesTo": ... }`:
             - `id` is a name of its own in the workflow, and `step` one of the steps above.
-            - `model` is a level, for every author and reviewer: {{string.Join(", ", config.Models.Keys.Select(m => $"`{m}`"))}}. A reviewer's level must differ from its author's.
+            - `model` is a level, for every author and reviewer: {{string.Join(", ", config.Models.Select(m => $"`{m.Key}` ({m.Value})"))}}. A reviewer's level must differ from its author's, and so must the model it stands for.
             - `territories` are where an author may write, by name: {{string.Join(", ", territories.Select(t => $"`{t}` ({string.Join(", ", (config.PathsOf(t) ?? []).Select(p => $"`{p}`"))})"))}}. It can write nowhere else, and only an author takes them.
-            - `verifies` are the ids of the authors a reviewer reviews. Every author must be reviewed by a later step.
+            - `verifies` are the ids of the authors a reviewer reviews. Every author that may write must be reviewed by a later step.
             - `inputs` are the ids of earlier steps whose closing account the step is given.
+            - `goesTo` is for an `approve` step that is not the last: `{{GateTo.Desk}}` gives you a turn when the task arrives there. The person still decides it.
 
             {{checks}} One must stand between an author and its reviewer, unless the author writes only under `docs/`.
             The last step is `approve`. A loop is `{ "from": ..., "backTo": ..., "limit": ... }`: when the step `from`

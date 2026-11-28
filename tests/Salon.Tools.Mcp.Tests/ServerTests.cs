@@ -133,6 +133,9 @@ public sealed class ServerTests : IAsyncLifetime
         var stepsOnly = await client.CallToolAsync("propose_task", Asked(("steps", steps)));
         var written = await client.CallToolAsync("propose_task", Asked(("steps", "[{\"id\":\"approve\",\"step\":\"approve\"}]")));
 
+        var closing = await client.CallToolAsync("propose_task", Asked(("steps", "[],\"id\":\"reviewed\"")));
+
+        Assert.Equal("ran propose_task n,d,,0,alongside,w,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
         Assert.Equal("ran propose_task n,d,direct,0,alongside,w", Text(named));
         Assert.Equal("ran propose_task n,d,direct,0,alongside,w", Text(blank));
         Assert.Equal("""ran propose_task n,d,,0,alongside,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[{"from":"b","backTo":"a","limit":2}]}""", Text(both));
