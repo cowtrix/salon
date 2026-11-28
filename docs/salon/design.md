@@ -74,6 +74,11 @@ Three levels, in increasing risk:
 Proposal: build A first, design the data model for B, treat C as an experiment. All three pass
 through the same validator, so the level can rise without touching the driver.
 
+**Decided 2026-11-28** (`plans/desk_workflows_plan.md`): the Desk is not held to templates. The
+human: "the desk should be aware of the workflow components and seek to construct them either
+from that set of templates, or from scratch, depending only on the suitability to the task at
+hand." The validator's rules are what holds, so they are completed first.
+
 ## 2. Plan documents
 
 ### The convention as practised
