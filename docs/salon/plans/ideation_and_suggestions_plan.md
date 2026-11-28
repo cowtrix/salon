@@ -205,6 +205,31 @@ could be built first. The author's proposal of 2026-11-28, but for what the huma
 Not in F1: a task waiting on a plan step (needs H), several proposals in one preview (E),
 a limit on how many run at once (open point 6), and a proposed task as a task in full.
 
+**F2. A started task can be brought up to date (the author's proposal, 2026-11-29).** F1
+keeps a task that follows another from starting early. It does not help one that has
+started and then finds it needs work merged since.
+
+- What happened: SAL-TK-23, 24 and 25 were approved together, each starting from the same
+  commit. 24 and 25 each said at `implement` that the work before theirs was not in their
+  worktree, and escalated having changed nothing. The human, 2026-11-29: "they are now
+  stuck in that worktree snapshot of the project, so they can't retry either."
+- Why they are stuck: a task's base commit is recorded once, when it starts. Every step's
+  worktree is cut from the task's own head, what the task changed is the difference from
+  that base, and "changed nothing" is the head equal to the base. Moving the branch by
+  hand would be read as the task's own work.
+- Proposed: a task that waits after an escalation may be brought up to the branch the
+  repository is on, as an event of its own that moves its base. One that has changed
+  nothing simply takes the new commit as base and head. One that has changed files has
+  that branch merged into its own; a merge that would conflict is not begun and the task
+  goes on waiting.
+- Proposed: `salon retry <task> --after <address>` (and the page's Retry, likewise) leaves
+  the task waiting until that address is merged, brings it up to date, and runs the
+  failed step again. So a dependency nobody wrote down can be given late, to the same
+  waiting F1 builds.
+- A task that shows "Not merged" for a conflict has the same need and no move today
+  either. Whether bringing it up to date should send it back through its checks and
+  review is open.
+
 ## What the Desk does unaided
 
 2026-11-27, the human put the question to salon's own Desk in the words of "Why" above, plus
