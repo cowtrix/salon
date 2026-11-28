@@ -4,10 +4,13 @@
     var selected = task.FindStep(_selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
 }
 
-<div class="task-head">
-    <h1>@Format.Title(task)</h1>
-    <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
-</div>
+@if (Head)
+{
+    <div class="task-head">
+        <h1>@Format.Title(task)</h1>
+        <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+    </div>
+}
 
 <details class="about">
 <summary>Details</summary>
@@ -71,42 +74,50 @@
 @if (task.Outcome == TaskOutcome.AwaitingGate)
 {
     <div class="banner awaiting">
-        <b>Waiting on you at <code>@task.CurrentStep</code></b>
+        <b>At <code>@task.CurrentStep</code></b>
         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
     </div>
 }
 else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
 {
     <div class="banner failed">
-        <b>@(task.GivenUpBy is { Length: > 0 } by ? $"Declined by {by}." : "Declined.")</b> @task.GivenUpReason
-        <p class="muted note">Approved, not merged. @task.Merge?.Problem</p>
+        @if (task.GivenUpBy is { Length: > 0 } by)
+        {
+            <b>By @by</b>
+        }
+        @task.GivenUpReason
+        <p class="muted note">Approved, not merged · @task.Merge?.Problem</p>
     </div>
 }
 else if (task.MergeWaits)
 {
     <div class="banner awaiting">
-        <b>Approved, not merged.</b> @task.Merge!.Problem
+        <b>Approved</b> @task.Merge!.Problem
         <InterveneCommands @key="@($"merge {task.TaskId}")" Task="task" Folder="@folder" />
     </div>
 }
 else if (task.GivenUp)
 {
     <div class="banner failed">
-        <b>@(task.GivenUpBy is { Length: > 0 } who ? $"Declined by {who}." : "Declined.")</b> @task.GivenUpReason
+        @if (task.GivenUpBy is { Length: > 0 } who)
+        {
+            <b>By @who</b>
+        }
+        @task.GivenUpReason
         @if (task.EscalatedStep is not null)
         {
-            <p class="muted note">Stopped at <code>@task.EscalatedStep</code>. @task.EscalationReason</p>
+            <p class="muted note">Stopped at <code>@task.EscalatedStep</code> · @task.EscalationReason</p>
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note">Stopped @(spent.Until is null ? "for budget" : "at the repository's limit"): @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
+            <p class="muted note">@(spent.Until is null ? "Over budget" : "At limit") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
         }
     </div>
 }
 else if (task.Outcome == TaskOutcome.Escalated)
 {
     <div class="banner escalated">
-        <b>Escalated at <code>@task.EscalatedStep</code>.</b> @task.EscalationReason
+        <b>At <code>@task.EscalatedStep</code></b> @task.EscalationReason
         @if (!task.Finished)
         {
             <InterveneCommands @key="@($"escalated {task.TaskId}")" Task="task" Folder="@folder" />
@@ -118,11 +129,11 @@ else if (task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b>Stopped at the repository's limit.</b> @:@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) weighted tokens spent in the period to @Format.Day(until).
+            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
         }
         else
         {
-            <b>Stopped for budget.</b> @:@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
+            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
         }
         @if (!task.Finished)
         {
@@ -194,6 +205,10 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 
     [Parameter]
     public string? Tab { get; set; }
+
+    /// <summary>Whether the task's name and state are shown here. Off where what holds this already shows them.</summary>
+    [Parameter]
+    public bool Head { get; set; } = true;
 
     protected override void OnParametersSet()
     {

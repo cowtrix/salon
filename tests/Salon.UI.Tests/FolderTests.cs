@@ -293,7 +293,7 @@ public class FolderPickerTests : BunitContext
 
         picker.WaitForAssertion(() => Assert.Equal(3, picker.FindAll(".folder-list li").Count));
         var tags = picker.FindAll(".folder-list li").Select(row => row.QuerySelectorAll(".tag").Select(t => (t.TextContent, t.ClassName)).ToArray());
-        Assert.Equal([[("added", "tag")], [], [("git", "tag git")]], tags);
+        Assert.Equal([[("Added", "tag")], [], [("git", "tag git")]], tags);
     }
 
     [Fact]

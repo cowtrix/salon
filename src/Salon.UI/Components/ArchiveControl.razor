@@ -10,7 +10,7 @@
 @if (archived)
 {
     <div class="@(Banner ? "banner archived" : "archive-control")">
-        <span data-tip="Left out of every view. /find still finds it."><b>Archived</b></span>
+        <span data-tip="Hidden from every view; /find still finds it"><b>Archived</b></span>
         @if (commands is not null)
         {
             <button type="button" disabled="@_busy" @onclick="() => SetAsync(commands, false)">Unarchive</button>
@@ -28,7 +28,7 @@ else if (commands is not null && ITaskCommands.MayArchive(Task) && _asking && Fo
 else if (commands is not null && ITaskCommands.MayArchive(Task))
 {
     <p class="archive-control">
-        <button type="button" disabled="@_busy" data-tip="Leaves the task out of every view. /find still finds it." @onclick="() => ArchiveAsync(commands)">Archive</button>
+        <button type="button" disabled="@_busy" data-tip="Hides the task from every view; /find still finds it" @onclick="() => ArchiveAsync(commands)">Archive</button>
     </p>
 }
 

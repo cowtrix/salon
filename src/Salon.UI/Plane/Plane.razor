@@ -5,7 +5,7 @@
 @inject NavigationManager Navigation
 
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
-<div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
+<div class="plane" @ref="_element" tabindex="0" role="application" aria-label="salon as a plane. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
      aria-activedescendant="@Standing()"
      @onkeydown="OnKey">
     <svg class="plane-svg" xmlns="http://www.w3.org/2000/svg">
@@ -29,7 +29,7 @@
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
                             <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
-                            <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(earlier.X))px, @(PlaneIcons.N(earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier tasks in @region.Repository, in the list"
+                            <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(earlier.X))px, @(PlaneIcons.N(earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier @(region.EarlierCount == 1 ? "task" : "tasks") in @region.Repository, in the list"
                                @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
                                 <circle r="@PlaneIcons.N(earlier.R)" />
                                 <PlaneText Text="@($"+{region.EarlierCount}")" />

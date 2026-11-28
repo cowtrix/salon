@@ -35,7 +35,7 @@ budget: 1000
 
 ## Escalations
 
-- implement: Step 'implement' failed and has no loop.
+- implement: Failed with no loop.
 
 ## Files reported changed
 

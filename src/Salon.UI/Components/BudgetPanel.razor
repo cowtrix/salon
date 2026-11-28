@@ -7,11 +7,11 @@
         <b>@Format.Tokens(Task.TokensUsed)</b> tokens used
         @if (Task.Budget > 0)
         {
-            <span> of a limit of <b>@Format.Tokens(Task.Budget)</b></span>
+            <span> of <b>@Format.Tokens(Task.Budget)</b></span>
         }
         else
         {
-            <span class="muted"> · no limit set</span>
+            <span class="muted"> · No budget</span>
         }
     </p>
     @if (Task.Budget > 0)
@@ -56,7 +56,7 @@
                 @foreach (var (model, tokens) in Task.TokensByModel.OrderByDescending(m => m.Value))
                 {
                     <tr>
-                        <td>@(model.Length == 0 ? "(not named)" : model)</td>
+                        <td>@(model.Length == 0 ? "Unnamed" : model)</td>
                         <td class="number">@Format.Tokens(tokens)</td>
                         <td class="share"><div class="meter"><span style="width: @Format.Percent(tokens, Task.TokensUsed)"></span></div></td>
                     </tr>

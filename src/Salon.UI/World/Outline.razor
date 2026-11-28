@@ -1,7 +1,7 @@
 @namespace Salon.UI.World
 
 @* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
-<div class="outline" role="tree" tabindex="0" aria-label="Salon as a list. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
+<div class="outline" role="tree" tabindex="0" aria-label="salon as a list. Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects."
      aria-activedescendant="@(Session.Focus is { } focus ? RowId(focus) : null)" @onkeydown="e => Session.Press(e.Key)">
     @foreach (var root in Roots)
     {
@@ -63,7 +63,15 @@
                 }
                 else
                 {
-                    <span class="kind">@WorldSession.KindName(node.Kind)</span>
+                    @if (!string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <span class="kind">@WorldSession.KindName(node.Kind)</span>
+                    }
+                    else
+                    {
+                        <span class="kind" aria-hidden="true"></span>
+                    }
+
                     <span class="what">@Format.Title(node)</span>
                     @if (node.Stalled)
                     {
@@ -80,7 +88,7 @@
                         <code class="address">@address</code>
                     }
 
-                    @if (!string.Equals(state, group, StringComparison.OrdinalIgnoreCase))
+                    @if (!string.Equals(state, group, StringComparison.OrdinalIgnoreCase) && !WorldSession.Idle(node))
                     {
                         <StatusBadge Kind="@css" Text="@state" />
                     }
@@ -124,7 +132,7 @@
             }
             else if (node.Kind == NodeKind.Repository)
             {
-                <p class="muted none">Nothing here yet.</p>
+                <p class="muted none">No tasks yet.</p>
             }
         </div>
     };

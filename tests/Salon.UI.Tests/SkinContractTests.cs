@@ -81,7 +81,8 @@ public abstract class SkinContract : PlaneContext
             Assert.True(IsSelected(node.Id));
             Assert.All(chosen.Where(n => n.Id != node.Id), other => Assert.False(IsSelected(other.Id)));
             var kind = string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase) ? null : WorldSession.KindName(node.Kind);
-            Assert.Equal((kind, Format.Title(node)), (Head, Name));
+            Assert.Equal(Format.Title(node), Name);
+            Assert.Contains(Head, node.Kind == NodeKind.Agent ? ["Author", "Review"] : new[] { kind });
         }
     }
 
@@ -262,7 +263,7 @@ public abstract class SkinContract : PlaneContext
 
         Assert.Equal(link.Id, Session.Selected);
         Assert.Equal("Link", Head);
-        Assert.Equal(Session.SpokenName(link), Name);
+        Assert.Equal(WorldSession.KindName(link.Kind), Name);
     }
 
     [Fact]
@@ -303,7 +304,7 @@ public abstract class SkinContract : PlaneContext
         bar.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
 
         Page.WaitForAssertion(() => Assert.NotNull(bar.Find("li[data-item=w4] article.widget.choose.chosen")));
-        Assert.Equal("taken by you", bar.Find("li[data-item=w4] .tag.taken").TextContent);
+        Assert.Equal("Taken by you", bar.Find("li[data-item=w4] .tag.taken").TextContent);
         Assert.Single(bar.FindAll("nav.waiting-strip button"));
         Page.WaitForAssertion(() => Assert.Single(Column.QuerySelectorAll(".talk button.waits")));
         Assert.True(HasMessage);

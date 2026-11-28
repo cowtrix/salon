@@ -524,7 +524,7 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         Assert.Empty(_commands.Archives);
-        Assert.Contains("which task", Said(cut));
+        Assert.Contains("Name a task", Said(cut));
         Assert.Contains("failed", cut.Find(".bar-said").ClassList);
         Assert.Equal("/unarchive", Value(cut));
         Assert.Equal(2, cut.FindAll("ul.found li button").Count);

@@ -63,7 +63,7 @@ public static class Planner
             default:
                 if (state.Blocked)
                 {
-                    return new Escalate(state.CurrentStep!, $"Step '{state.CurrentStep}' cannot be done as asked. Its agent says: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
+                    return new Escalate(state.CurrentStep!, $"Cannot be done as asked: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
                 }
 
                 var loop = workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
@@ -74,8 +74,8 @@ public static class Planner
                 }
 
                 return new Escalate(state.CurrentStep!, loop is null
-                    ? $"Step '{state.CurrentStep}' failed and has no loop."
-                    : $"Step '{state.CurrentStep}' failed and its loop limit of {loop.Limit} is used up.");
+                    ? "Failed with no loop."
+                    : $"Loop limit of {loop.Limit} used up.");
         }
     }
 

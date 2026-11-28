@@ -151,7 +151,7 @@ public class OneChatBarTests : BunitContext
         _session.Select("q/t");
         var cut = Open();
 
-        Assert.Equal("Select an agent or a Desk to talk to it.", cut.Find(".bar-panel > p.none").TextContent);
+        Assert.Equal("Select an agent or a Desk", cut.Find("form.bar > .bar-to").GetAttribute("data-tip"));
         Assert.Empty(cut.FindAll(".bar-panel section.conversation"));
         Assert.Equal("", cut.Find(".bar-panel-head .muted").TextContent);
     }
@@ -630,7 +630,7 @@ public class OneChatBarTests : BunitContext
         ]);
         _feed.Raise();
 
-        cut.WaitForAssertion(() => Assert.Equal("2 waiting", cut.Find("form.bar > .bar-state.awaiting").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find("form.bar > .bar-state.awaiting").TextContent));
 
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal() with { State = ProposalState.Declined })]);
         _feed.Raise();
@@ -1210,7 +1210,7 @@ public class OneChatPickTests : BunitContext
         cut.Find("textarea.bar-input").Input("newer");
         _commands.Gate.SetResult(new CommandOutcome(true, ""));
 
-        cut.WaitForAssertion(() => Assert.Contains("Brought back old-2", cut.Find(".bar-said").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Unarchived old-2", cut.Find(".bar-said").TextContent));
         Assert.Equal([("r", "old-2", false)], _commands.Archives);
         Assert.Equal("newer", Box(cut));
     }

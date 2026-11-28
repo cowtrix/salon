@@ -22,7 +22,7 @@
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
 <form class="bar" role="search" @onsubmit="SubmitAsync">
-    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" data-tip="Where what you type goes">
+    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" data-tip="@(line.IsCommand || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")">
         @if (line.IsCommand)
         {
             <text>Command</text>
@@ -43,7 +43,7 @@
 
     @if (!line.IsCommand && waiting > 0)
     {
-        <span class="bar-state awaiting" data-tip="Waiting on you in this conversation">@waiting waiting</span>
+        <span class="bar-state awaiting" data-tip="Waiting on you" aria-label="@waiting waiting on you">@waiting</span>
     }
 
     <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
@@ -86,7 +86,6 @@
     }
     else if (listener is null)
     {
-        <p class="muted none">Select an agent or a Desk to talk to it.</p>
     }
     else if (_feed is not null)
     {
@@ -281,7 +280,7 @@
             case Bar.Names.Help:
                 return new CommandOutcome(false, "");
             case Bar.Names.Unarchive when line.Argument.Length == 0:
-                return new CommandOutcome(false, "Say which task to bring back, or pick one from the list.");
+                return new CommandOutcome(false, "Name a task to unarchive, or pick one from the list.");
             case Bar.Names.Close:
                 Session.Clear();
                 return new CommandOutcome(true, "");
@@ -298,7 +297,7 @@
             case Bar.Names.Find or Bar.Names.Unarchive:
                 return Found(line) is [var first, ..]
                     ? await PickAsync(line, first)
-                    : new CommandOutcome(false, line.Argument.Length == 0 ? "Say what to look for." : $"Nothing matches '{line.Argument}'.");
+                    : new CommandOutcome(false, line.Argument.Length == 0 ? "Type what to find." : $"Nothing matches '{line.Argument}'.");
             default:
                 return new CommandOutcome(false, $"There is no command /{line.Name}. /help lists them.");
         }
@@ -318,7 +317,7 @@
         }
 
         var outcome = await commands.ArchiveAsync(repository, taskId, true);
-        return outcome.Done ? outcome with { Message = $"Archived {task.TaskId}. /unarchive brings it back." } : outcome;
+        return outcome.Done ? outcome with { Message = $"Archived {task.TaskId}. /unarchive undoes it." } : outcome;
     }
 
     /// <summary>Goes to a found thing; under /unarchive, brings the archived task back instead.</summary>
@@ -333,7 +332,7 @@
                 outcome = Commands is { } commands
                     ? await commands.ArchiveAsync(repository, taskId, false)
                     : new CommandOutcome(false, "This server only shows; it archives nothing.");
-                outcome = outcome.Done ? outcome with { Message = $"Brought back {taskId}." } : outcome;
+                outcome = outcome.Done ? outcome with { Message = $"Unarchived {taskId}." } : outcome;
             }
             else
             {

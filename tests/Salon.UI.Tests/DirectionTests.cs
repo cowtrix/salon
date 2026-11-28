@@ -172,7 +172,7 @@ public class DirectionTests : PlaneContext
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
         var heading = column.Find(".column-head h2");
-        Assert.Contains(Isolation.Name, heading.TextContent);
+        Assert.Contains(Isolation.Name, heading.GetAttribute("aria-label"));
         Assert.True(Isolation.IsIsolated(heading));
     }
 

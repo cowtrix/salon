@@ -183,7 +183,7 @@ else
 
     private static string Number(double weighted) => Format.Tokens((long)Math.Round(weighted));
 
-    private static string Named(string name) => name.Length == 0 ? "not recorded" : name;
+    private static string Named(string name) => name.Length == 0 ? "Unnamed" : name;
 
     private static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);

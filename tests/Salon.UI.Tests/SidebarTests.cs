@@ -86,7 +86,7 @@ public class SidebarTests : BunitContext
 
         var side = Render<Sidebar>();
 
-        Assert.Equal(["", "missing"], Links(side).Select(l => l.QuerySelector(".problem")?.TextContent ?? ""));
+        Assert.Equal(["", "Missing"], Links(side).Select(l => l.QuerySelector(".problem")?.TextContent ?? ""));
         Assert.Equal(["", ""], Counts(side));
     }
 

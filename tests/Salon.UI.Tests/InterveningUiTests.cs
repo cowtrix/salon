@@ -54,7 +54,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Retry").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.Retry, note, 0L)], _commands.Intervened);
-        Assert.Contains("Retrying.", cut.Markup);
+        Assert.Contains("Retrying", cut.Markup);
         Assert.Empty(cut.FindAll("button"));
     }
 
@@ -68,7 +68,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "not worth it", 0L)], _commands.Intervened);
-        Assert.Contains("Declined.", cut.Markup);
+        Assert.Contains("Declined", cut.Markup);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Add budget and resume").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.RaiseBudget, "", 750L)], _commands.Intervened);
-        Assert.Contains("Budget raised.", cut.Markup);
+        Assert.Contains("Budget raised", cut.Markup);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Resume").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.Resume, "", 0L)], _commands.Intervened);
-        Assert.Contains("Resumed.", cut.Markup);
+        Assert.Contains("Resumed", cut.Markup);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class InterveneCommandsTests : BunitContext
         Button(cut, "Retry").Click();
 
         Assert.Empty(cut.FindAll(".banner.failed"));
-        Assert.Contains("Retrying.", cut.Markup);
+        Assert.Contains("Retrying", cut.Markup);
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class InterveneCommandsTests : BunitContext
         Assert.Single(_commands.Intervened);
         Assert.All(cut.FindAll("button"), b => Assert.True(b.HasAttribute("disabled")));
         _commands.Pending.SetResult(_commands.Answer);
-        cut.WaitForAssertion(() => Assert.Contains("Retrying.", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Retrying", cut.Markup));
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.Escalated());
 
         var banner = page.Find(".banner.escalated");
-        Assert.Contains("Escalated at check.", banner.TextContent);
+        Assert.Contains("At check", banner.TextContent);
         Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
@@ -282,7 +282,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.OverBudget());
 
         var banner = page.Find(".banner.escalated");
-        Assert.Contains("Stopped for budget. 575 of 500 tokens.", banner.TextContent);
+        Assert.Contains("575 of 500", banner.TextContent);
         Assert.Equal(["Add budget and resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
@@ -294,8 +294,8 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.EscalatedAndEnded(), commands);
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("Stopped at check.", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
+        Assert.Contains("Stopped at check", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input"));
         Assert.Equal(["check"], banner.QuerySelectorAll("code").Select(code => code.TextContent));
         Assert.DoesNotContain("terminal", banner.TextContent);
@@ -309,8 +309,8 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.OverBudgetAndEnded(), commands);
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("Stopped for budget:", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
+        Assert.Contains("Over budget", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
     }
 
@@ -355,7 +355,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var task = Samples.Escalated();
         var page = Open(task);
         page.FindAll(".banner.escalated button").Single(b => b.TextContent == "Retry").Click();
-        Assert.Contains("Retrying.", page.Markup);
+        Assert.Contains("Retrying", page.Markup);
 
         _feed.Publish(Samples.OverBudget(task.TaskId));
 

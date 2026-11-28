@@ -232,7 +232,7 @@ public class CannotDoTests
         Assert.Empty(repo.Events("t").OfType<LoopIteration>());
         var escalated = Assert.Single(repo.Events("t").OfType<Escalated>());
         Assert.Equal("implement", escalated.StepId);
-        Assert.Equal("Step 'implement' cannot be done as asked. Its agent says: cannot", escalated.Reason);
+        Assert.Equal("Cannot be done as asked: cannot", escalated.Reason);
     }
 
     [Fact]

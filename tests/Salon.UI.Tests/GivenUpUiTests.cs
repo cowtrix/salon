@@ -21,7 +21,7 @@ public class GivenUpUiTests : BunitContext
         Samples.Build("20261125-0620-reviewed",
         [
             .. Samples.ToTheGate("20261125-0620-reviewed")[..17],
-            new Escalated { StepId = "check", Reason = "Step 'check' failed and its loop limit is used up." },
+            new Escalated { StepId = "check", Reason = "Loop limit of 3 used up." },
             new GivenUp { By = "Sean", Reason = reason },
             new TaskFinished { Outcome = TaskOutcome.Escalated },
         ]);
@@ -48,9 +48,9 @@ public class GivenUpUiTests : BunitContext
         Assert.Contains("failed", badge.ClassList);
         Assert.Equal("Declined", badge.TextContent);
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
         Assert.Contains("no longer wanted", banner.TextContent);
-        Assert.Contains("Stopped at check. Step 'check' failed and its loop limit is used up.", banner.TextContent);
+        Assert.Contains("Stopped at check · Loop limit of 3 used up.", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
         Assert.Empty(banner.QuerySelectorAll("button, input"));
     }
@@ -61,8 +61,8 @@ public class GivenUpUiTests : BunitContext
         var page = Open(Samples.OverBudgetAndEnded());
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("Stopped for budget:", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
+        Assert.Contains("Over budget", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
     }
 
@@ -83,7 +83,7 @@ public class GivenUpUiTests : BunitContext
 
         Assert.Contains("escalated", page.Find(".task-head .badge").ClassList);
         Assert.Equal("Escalated", page.Find(".task-head .badge").TextContent);
-        Assert.Contains("Escalated at check.", page.Find(".banner.escalated").TextContent);
+        Assert.Contains("At check", page.Find(".banner.escalated").TextContent);
         Assert.Empty(page.FindAll(".banner.failed"));
         Assert.NotEmpty(page.FindAll("g.node.escalated"));
     }
@@ -128,7 +128,7 @@ public class GivenUpUiTests : BunitContext
         var page = Render<TasksPage>();
         var session = Services.GetRequiredService<WorldSession>();
 
-        foreach (var (task, text) in new[] { (given, "Declined"), (rejected, "Failed"), (waiting, "Escalated") })
+        foreach (var (task, text) in new[] { (given, "Declined"), (rejected, "Rejected"), (waiting, "Escalated") })
         {
             await page.InvokeAsync(() => session.Select(NodeId(task)));
             page.WaitForAssertion(() => Assert.Equal(text, page.Find("aside.column .column-head .badge").TextContent));
@@ -176,7 +176,7 @@ public class GivenUpUiTests : BunitContext
 
         var banner = Open(task).Find(".banner.failed");
 
-        Assert.StartsWith("Declined. enough", banner.TextContent.Trim());
-        Assert.DoesNotContain(" by ", banner.QuerySelector("b")!.TextContent);
+        Assert.StartsWith("enough", banner.TextContent.Trim());
+        Assert.Null(banner.QuerySelector("b"));
     }
 }

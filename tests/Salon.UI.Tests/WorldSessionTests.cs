@@ -454,7 +454,7 @@ public class WorldSessionTests
     [InlineData(NodeKind.Task, NodeState.Escalated, true, false, null, "Task fix it, escalated, waiting on you")]
     [InlineData(NodeKind.Task, NodeState.Failed, false, false, "line 1", "Task fix it, failed, has a problem")]
     [InlineData(NodeKind.Agent, NodeState.Passed, false, false, null, "Agent fix it, passed")]
-    [InlineData(NodeKind.Attempt, NodeState.Waiting, false, false, null, "Attempt fix it, waiting")]
+    [InlineData(NodeKind.Attempt, NodeState.Waiting, false, false, null, "Attempt fix it, not started")]
     [InlineData(NodeKind.Repository, NodeState.Waiting, false, false, null, "Repository fix it")]
     [InlineData(NodeKind.Repository, NodeState.Failed, false, false, null, "Repository fix it, folder missing")]
     public void A_node_is_spoken_as_its_kind_label_and_state(NodeKind kind, NodeState state, bool waits, bool stalled, string? problem, string expected)
@@ -480,7 +480,7 @@ public class WorldSessionTests
     public void A_desk_is_spoken_as_the_desk_of_its_repository()
     {
         var world = DeskWorld(true);
-        Assert.Equal("Desk of The Salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
+        Assert.Equal("Desk of The Salon, idle", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
     }
 
     [Fact]
@@ -490,15 +490,15 @@ public class WorldSessionTests
         Assert.Equal("Desk of The Salon, waiting on you", WorldSession.SpokenName(awaiting.Find("salon/@desk")!, awaiting));
 
         var waits = DeskWorld(true, waits: true, stalled: true, problem: "x");
-        Assert.Equal("Desk of The Salon, waiting, waiting on you, stalled, has a problem", WorldSession.SpokenName(waits.Find("salon/@desk")!, waits));
+        Assert.Equal("Desk of The Salon, idle, waiting on you, stalled, has a problem", WorldSession.SpokenName(waits.Find("salon/@desk")!, waits));
     }
 
     [Fact]
     public void A_desk_whose_repository_is_not_known_is_spoken_with_the_repository_key()
     {
         var world = DeskWorld(false);
-        Assert.Equal("Desk of salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
-        Assert.Equal("Desk of salon, waiting", WorldSession.SpokenName(world.Find("salon/@desk")!));
+        Assert.Equal("Desk of salon, idle", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
+        Assert.Equal("Desk of salon, idle", WorldSession.SpokenName(world.Find("salon/@desk")!));
     }
 
     [Fact]
@@ -514,6 +514,6 @@ public class WorldSessionTests
         var session = Session();
 
         Assert.Equal("implement hands over to check, done", session.SpokenName(session.World.Links[0]));
-        Assert.Equal("approve sends work back to implement, 2 of 3, live", session.SpokenName(session.World.Links[1]));
+        Assert.Equal("approve sends work back to implement, 2 of 3, running", session.SpokenName(session.World.Links[1]));
     }
 }

@@ -41,7 +41,7 @@ public class StopTaskCommandsTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
-        Assert.Contains("Declined.", cut.Markup);
+        Assert.Contains("Declined", cut.Markup);
         Assert.Empty(cut.FindAll("button"));
     }
 
@@ -54,7 +54,7 @@ public class StopTaskCommandsTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
-        Assert.Contains("Declined.", cut.Markup);
+        Assert.Contains("Declined", cut.Markup);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class StopTaskCommandsTests : BunitContext
 
         cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
-        Assert.Contains("Declined.", cut.Markup);
+        Assert.Contains("Declined", cut.Markup);
     }
 }
 

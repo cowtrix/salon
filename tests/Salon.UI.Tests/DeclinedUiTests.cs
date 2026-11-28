@@ -62,9 +62,9 @@ public class DeclinedDetailTests : BunitContext
         var cut = Detail(task);
 
         var banner = cut.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
         Assert.Contains("not wanted", banner.TextContent);
-        Assert.Contains("Approved, not merged.", banner.TextContent);
+        Assert.Contains("Approved, not merged", banner.TextContent);
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
         Assert.Empty(cut.FindAll(".banner.awaiting"));
         Assert.Empty(banner.QuerySelectorAll("button"));
@@ -98,8 +98,8 @@ public class DeclinedDetailTests : BunitContext
         var cut = Detail(task);
 
         var banner = cut.Find(".banner.failed");
-        Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("Stopped at approve.", banner.TextContent);
+        Assert.Contains("By Sean", banner.TextContent);
+        Assert.Contains("Stopped at approve", banner.TextContent);
         Assert.Equal("Declined", Format.Label(task));
     }
 }
@@ -235,7 +235,7 @@ public class DeclineControlsTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal(["GiveUp"], _commands.Calls);
-        Assert.Contains("Declined.", cut.Markup);
+        Assert.Contains("Declined", cut.Markup);
     }
 
     [Fact]

@@ -12,7 +12,7 @@
 }
 else if (_sent)
 {
-    <p class="muted">Decision sent.</p>
+    <p class="muted">Decision sent</p>
 }
 else if (_rejecting)
 {
@@ -25,9 +25,9 @@ else if (_rejecting)
 else
 {
     <div class="commands">
-        <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_reason" />
+        <input type="text" aria-label="Note" placeholder="Note, if any" @bind="_reason" />
         <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
-        <button type="button" disabled="@_busy" data-tip="The reason goes to the agent as a note" @onclick="SendBackAsync">Send back</button>
+        <button type="button" disabled="@_busy" data-tip="The note goes to the agent" @onclick="SendBackAsync">Send back</button>
         <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
 }
@@ -84,7 +84,7 @@ else
 
         if (string.IsNullOrWhiteSpace(_reason))
         {
-            _message = "Give a reason first. It goes to the agent as a note.";
+            _message = "Give a note first. It goes to the agent.";
             return;
         }
 

@@ -107,7 +107,7 @@ public class UsagePageTests : BunitContext
             [
                 ["fake", "model-a", "1", "100", "50", "20", "120"],
                 ["fake", "model-b", "4", "10", "0", "5", "60"],
-                ["not recorded", "not recorded", "1", "5", "0", "5", "10"],
+                ["Unnamed", "Unnamed", "1", "5", "0", "5", "10"],
             ],
             Rows(cut, "usage-models"));
         Assert.Equal(["Total", "115", "50", "30", "190"], Footer(cut, "usage-models"));

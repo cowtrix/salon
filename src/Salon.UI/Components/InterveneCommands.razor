@@ -52,7 +52,7 @@ else if (unmerged)
 {
     <div class="commands">
         <button type="button" disabled="@_busy" data-tip="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="Leave it unmerged for good" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="Never merge" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (escalated)
@@ -126,11 +126,11 @@ else
             _message = outcome.Done ? null : outcome.Message;
             _sent = !outcome.Done ? null : what switch
             {
-                Intervention.GiveUp => "Declined.",
-                Intervention.RaiseBudget => "Budget raised.",
-                Intervention.Resume => "Resumed.",
+                Intervention.GiveUp => "Declined",
+                Intervention.RaiseBudget => "Budget raised",
+                Intervention.Resume => "Resumed",
                 Intervention.Merge => null,
-                _ => "Retrying.",
+                _ => "Retrying",
             };
         }
         finally

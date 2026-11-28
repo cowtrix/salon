@@ -289,7 +289,7 @@ public class DecideTests : BunitContext
         Button(gate, "Approve").Click();
 
         Assert.Equal([("other", "r1", true, "looks right")], _commands.Decided);
-        Assert.Contains("Decision sent.", gate.Markup);
+        Assert.Contains("Decision sent", gate.Markup);
         Assert.Empty(gate.FindAll("button"));
     }
 
@@ -306,7 +306,7 @@ public class DecideTests : BunitContext
         Assert.All(gate.FindAll("button"), b => Assert.True(b.HasAttribute("disabled")));
 
         _commands.Pending.SetResult(_commands.Answer);
-        gate.WaitForAssertion(() => Assert.Contains("Decision sent.", gate.Markup));
+        gate.WaitForAssertion(() => Assert.Contains("Decision sent", gate.Markup));
     }
 
     [Fact]

@@ -6,7 +6,7 @@
     <article class="widget ask @ask.State.ToString().ToLowerInvariant()" aria-label="Question from @ask.From: @ask.Question">
         <header>
             <span class="tool">Question</span>
-            <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "open" : ask.State == AskState.Answered ? "answered" : "withdrawn")" />
+            <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")" />
         </header>
         <p class="ask-question">@ask.Question</p>
         @if (ask.Blocks.Length > 0)

@@ -93,7 +93,7 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(MergeSamples.Held());
 
         var banner = cut.Find(".banner.awaiting");
-        Assert.Contains("Approved, not merged.", banner.TextContent);
+        Assert.Contains("Approved", banner.TextContent);
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
         Assert.Equal(["Merge", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }

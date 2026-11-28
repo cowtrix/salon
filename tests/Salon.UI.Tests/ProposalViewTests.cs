@@ -68,9 +68,9 @@ public class ProposalViewTests : BunitContext
     }
 
     [Theory]
-    [InlineData("main", "Main tree", "Not available yet: it will run in a worktree of its own.")]
-    [InlineData("after:t-1", "After t-1", "Not available yet: it will start as soon as you approve it.")]
-    [InlineData("alongside", "Own worktree", "Runs beside other tasks in a worktree of its own, merged back when approved.")]
+    [InlineData("main", "Main tree", "Not available yet: runs in a worktree of its own")]
+    [InlineData("after:t-1", "After t-1", "Not available yet: starts as soon as you approve")]
+    [InlineData("alongside", "Own worktree", "Runs beside other tasks in a worktree of its own, merged back when approved")]
     [InlineData("somewhere else", "somewhere else", null)]
     public void Where_it_would_run_is_short_and_its_caveat_is_the_title(string where, string shown, string? caveat)
     {

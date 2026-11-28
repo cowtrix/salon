@@ -109,7 +109,7 @@ public class AnsweringInConversationTests : PlaneContext
         var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Unanswered = true });
 
         var line = cut.Find("p.unanswered[role=status]");
-        Assert.Equal("Not answered yet. Say something to try again.", line.TextContent);
+        Assert.Equal("Not answered yet.", line.TextContent);
         Assert.Empty(cut.FindAll(".turn-failed"));
         Assert.DoesNotContain("is answering", cut.Markup, StringComparison.Ordinal);
         Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll").LastElementChild!.OuterHtml);
@@ -489,7 +489,7 @@ public class DisclosureTests : PlaneContext
         Assert.Equal(["Workflow", "Budget", "Run location"], facts.Keys);
         Assert.Equal("Default", facts["Budget"].TextContent);
         Assert.Equal("Main tree", facts["Run location"].FirstChild!.TextContent);
-        Assert.Equal("Not available yet: it will run in a worktree of its own.", facts["Run location"].GetAttribute("data-tip"));
+        Assert.Equal("Not available yet: runs in a worktree of its own", facts["Run location"].GetAttribute("data-tip"));
         var note = Assert.Single(facts["Run location"].QuerySelectorAll("span.tag.unavailable"));
         Assert.Equal("Not available yet", note.TextContent);
         Assert.Empty(facts["Budget"].QuerySelectorAll("span.tag.unavailable"));
@@ -576,7 +576,7 @@ public class ArchivedBannerWordsTests : BunitContext
 
         Assert.Equal(classes, cut.Find("div").ClassName);
         Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
-        Assert.Equal("Left out of every view. /find still finds it.", cut.Find("span").GetAttribute("data-tip"));
+        Assert.Equal("Hidden from every view; /find still finds it", cut.Find("span").GetAttribute("data-tip"));
         Assert.Equal(["Unarchive"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.DoesNotContain("every view", cut.Find("div").TextContent);
         Assert.DoesNotContain("Bring back", cut.Markup);

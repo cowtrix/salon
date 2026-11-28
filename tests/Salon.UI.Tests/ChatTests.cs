@@ -313,7 +313,7 @@ public class ChatTests : PlaneContext
         var article = Li(cut, "w2").QuerySelector("article.widget.ask.open")!;
         Assert.Equal(open.Question, article.QuerySelector(".ask-question")!.TextContent);
         Assert.Contains(open.Blocks, article.QuerySelector(".blocks")!.TextContent);
-        Assert.Contains("Open", article.QuerySelector("header")!.TextContent);
+        Assert.Contains("Waiting on you", article.QuerySelector("header")!.TextContent);
         Assert.Contains("No replies yet", article.QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("1 reply", Li(cut, one).QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("2 replies", Li(cut, "w3").QuerySelector("button.thread-toggle")!.TextContent);
@@ -446,14 +446,14 @@ public class ChatTests : PlaneContext
         Assert.Empty(article.QuerySelectorAll(".stake"));
         Assert.Contains(choose.Why, article.QuerySelector(".why")!.TextContent);
         Assert.Contains($"Why {label}", article.QuerySelector(".why")!.TextContent);
-        Assert.Equal($"Work goes on with {label} meanwhile, and can be undone.", article.QuerySelector(".meanwhile")!.TextContent);
+        Assert.Equal($"Work goes on with {label} meanwhile, and can be undone", article.QuerySelector("header [data-tip]")!.GetAttribute("data-tip"));
 
         var staked = RenderChoose(this, choose with { Stake = "A stale index would be wrong.", ProceedsMeanwhile = false });
         Assert.Contains("A stale index would be wrong.", staked.Find(".stake").TextContent);
-        Assert.Equal("Work that depends on this waits.", staked.Find(".meanwhile").TextContent);
+        Assert.Equal("Work that depends on this waits", staked.Find("header [data-tip]").GetAttribute("data-tip"));
 
         var none = RenderChoose(this, choose with { Elevated = null });
-        Assert.Equal("Work that depends on this waits.", none.Find(".meanwhile").TextContent);
+        Assert.Equal("Work that depends on this waits", none.Find("header [data-tip]").GetAttribute("data-tip"));
         Assert.Empty(none.FindAll(".tag.recommended, .why"));
     }
 
@@ -463,12 +463,12 @@ public class ChatTests : PlaneContext
         var commands = new FakeCommands();
         var cut = View(Agent, commands);
         var choose = Widget<ChooseWidget>(Agent, "w4");
-        var take = Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Take this").ToList();
+        var take = Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Choose").ToList();
 
         Assert.Equal(choose.Options.Select(o => $"Take the option {o.Label}"), take.Select(b => b.GetAttribute("aria-label")));
 
         take[1].Click();
-        take = [.. Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Take this")];
+        take = [.. Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Choose")];
         take[2].Click();
 
         Assert.Equal([(Agent, "w4", "row-per-try", (string?)null), (Agent, "w4", "event-log", (string?)null)], commands.Answered);
@@ -506,7 +506,7 @@ public class ChatTests : PlaneContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.chosen")));
         var article = cut.Find("li[data-item=w4] article");
-        Assert.Equal("taken by you", article.QuerySelector(".tag.taken")!.TextContent);
+        Assert.Equal("Taken by you", article.QuerySelector(".tag.taken")!.TextContent);
         Assert.Contains("An event log", article.QuerySelector("li.taken")!.TextContent);
         Assert.Empty(article.QuerySelectorAll("button, textarea, form, details"));
         Assert.Contains("Chosen", article.QuerySelector("header")!.TextContent);
@@ -556,7 +556,7 @@ public class ChatTests : PlaneContext
         var cut = RenderChoose(this, choose, canAnswer: true);
 
         Assert.Empty(cut.FindAll("button, textarea, form, details"));
-        Assert.Equal("taken by you", cut.Find(".tag.taken").TextContent);
+        Assert.Equal("Taken by you", cut.Find(".tag.taken").TextContent);
         Assert.Single(cut.FindAll(".tag.taken"));
         Assert.Empty(cut.FindAll(".meanwhile"));
     }
@@ -1080,6 +1080,8 @@ public class TaskDetailParityTests : BunitContext
         _ => Samples.OverBudget(),
     };
 
+    private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""task-head"">.*?</div>\s*", "", RegexOptions.Singleline);
+
     private static string Plain(string markup) => Regex.Replace(markup, @"blazor:on[a-z]+=""\d+""", "");
 
     [Theory]
@@ -1099,7 +1101,7 @@ public class TaskDetailParityTests : BunitContext
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository).Add(x => x.TaskId, task.TaskId));
         var onPage = Assert.Single(page.FindComponents<TaskDetail>());
 
-        Assert.Equal(Plain(onPage.Markup), Plain(inColumn.Markup));
+        Assert.Equal(Headless(Plain(onPage.Markup)), Plain(inColumn.Markup));
         Assert.NotEmpty(inColumn.Markup);
         Assert.Equal(task, inColumn.Instance.Task);
         Assert.Empty(list.FindAll("aside.column section.conversation, aside.column .docked, aside.column form.say, aside.column textarea"));
@@ -1128,8 +1130,8 @@ public class TaskDetailParityTests : BunitContext
         var task = Sample(name);
         var detail = Column(task).Find("aside.column .column-detail");
 
-        Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".task-head h1")!.TextContent);
-        Assert.Equal(Format.Label(task), detail.QuerySelector(".task-head .badge")!.TextContent);
+        Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".column-head h2")!.TextContent);
+        Assert.Equal(Format.Label(task), detail.QuerySelector(".column-head .badge")!.TextContent);
         Assert.Equal("Details", detail.QuerySelector("details.about summary")!.TextContent);
         Assert.Equal(["Id", "Repository", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
         var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
@@ -1154,7 +1156,7 @@ public class TaskDetailParityTests : BunitContext
         var task = Samples.AtGate();
         var banner = Column(task).Find("aside.column .column-detail .banner.awaiting");
 
-        Assert.Contains("Waiting on you at approve", banner.TextContent);
+        Assert.Contains("At approve", banner.TextContent);
         Assert.Contains($"salon decide {task.TaskId} approve", banner.TextContent);
     }
 
@@ -1163,8 +1165,8 @@ public class TaskDetailParityTests : BunitContext
     {
         var escalated = Column(Samples.Escalated()).Find("aside.column .column-detail .banner.escalated").TextContent;
 
-        Assert.Contains("Escalated at check.", escalated);
-        Assert.Contains("Step 'check' failed and its loop limit is used up.", escalated);
+        Assert.Contains("At check", escalated);
+        Assert.Contains("Loop limit of 3 used up.", escalated);
     }
 
     [Fact]
@@ -1172,7 +1174,7 @@ public class TaskDetailParityTests : BunitContext
     {
         var budget = Column(Samples.OverBudget()).Find("aside.column .column-detail .banner.escalated").TextContent;
 
-        Assert.Contains("Stopped for budget.", budget);
+        Assert.Contains("tokens", budget);
         Assert.Contains("575", budget);
         Assert.Contains("500", budget);
     }
@@ -1202,7 +1204,7 @@ public class TaskDetailParityTests : BunitContext
     {
         var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
 
-        Assert.Equal("First line of it", detail.QuerySelector(".task-head h1")!.TextContent);
+        Assert.Equal("First line of it", detail.QuerySelector(".column-head h2")!.TextContent);
         Assert.Equal("Description",detail.QuerySelector("details.whole-description summary")!.TextContent);
         Assert.Equal("First line of it\nSecond line of it", detail.QuerySelector("details.whole-description pre")!.TextContent);
     }

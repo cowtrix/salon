@@ -478,7 +478,7 @@ public class CommandBarTests : BunitContext
 
         Type(cut, "/find");
         Enter(cut);
-        cut.WaitForAssertion(() => Assert.Equal("Say what to look for.", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Equal("Type what to find.", Said(cut)));
     }
 
     [Fact]
@@ -518,7 +518,7 @@ public class CommandBarTests : BunitContext
         cut.Find("ul.found li button").Click();
 
         cut.WaitForAssertion(() => Assert.Equal([("r", "old-2", false)], _commands.Archives));
-        Assert.Contains("Brought back old-2", Said(cut));
+        Assert.Contains("Unarchived old-2", Said(cut));
         Assert.Equal(before, Navigation.Uri);
         Assert.Equal("", Value(cut));
     }

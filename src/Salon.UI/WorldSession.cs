@@ -327,18 +327,38 @@ public sealed class WorldSession
             _ => "spawned",
         };
         var count = link is { Kind: LinkKind.SendsBack, Limit: { } limit } ? $", {link.Count} of {limit}" : "";
-        return $"{End(link.From)} {verb} {End(link.To)}{count}, {link.State.ToString().ToLowerInvariant()}";
+        return $"{End(link.From)} {verb} {End(link.To)}{count}, {StateName(link.State)}";
 
         string End(string id) => World.Find(id)?.Label ?? id;
     }
 
     public static string KindName(NodeKind kind) => kind.ToString();
 
-    public static string StateName(WorldNode node) => node.GivenUp ? "declined" : StateName(node.State);
+    public static string KindName(LinkKind kind) => kind switch
+    {
+        LinkKind.HandsOverTo => "Hands over",
+        LinkKind.Reviews => "Reviews",
+        LinkKind.SendsBack => "Sends back",
+        LinkKind.TalksTo => "Talks to",
+        _ => "Spawned",
+    };
+
+    public static string StateName(WorldNode node) => node.GivenUp ? "declined" : Idle(node) ? "idle" : StateName(node.State);
+
+    /// <summary>A Desk with nothing to do: it has no state worth a badge.</summary>
+    public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk, State: NodeState.Waiting };
+
+    public static string StateName(LinkState state) => state switch
+    {
+        LinkState.Live => "running",
+        LinkState.Waiting => "not started",
+        _ => state.ToString().ToLowerInvariant(),
+    };
 
     public static string StateName(NodeState state) => state switch
     {
         NodeState.AwaitingHuman => "waiting on you",
+        NodeState.Waiting => "not started",
         _ => state.ToString().ToLowerInvariant(),
     };
 

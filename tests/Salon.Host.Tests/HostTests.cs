@@ -155,7 +155,7 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains("stopped: gate", records);
         Assert.Contains("No outcome yet.", records);
 
-        Assert.Contains("Escalated at <code>check</code>.", escalated);
+        Assert.Contains("At <code>check</code>", escalated);
         Assert.Contains("id=\"step-heading\">check</h2>", escalated);
         Assert.Contains("exit 1", escalated);
     }

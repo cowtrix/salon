@@ -27,7 +27,7 @@ public class SummaryTests
             new FileChanged { StepId = "implement", Attempt = 2, Path = "notes.txt" },
             new ScopeViolation { StepId = "implement", Attempt = 2, Paths = ["notes.txt"] },
             new StepFinished { StepId = "implement", Attempt = 2, Succeeded = false, Result = "scope violation: notes.txt" },
-            new Escalated { StepId = "implement", Reason = "Step 'implement' failed and has no loop." },
+            new Escalated { StepId = "implement", Reason = "Failed with no loop." },
             new TaskFinished { Outcome = TaskOutcome.Escalated },
         ];
         return [.. events.Select((e, i) => e with { Seq = i + 1, At = at.AddSeconds(i * 10) })];

@@ -80,7 +80,7 @@ public class CannotDoTests
         var next = Assert.IsType<Escalate>(Planner.Next(state, SelfLooping));
 
         Assert.Equal("implement", next.StepId);
-        Assert.Equal("Step 'implement' cannot be done as asked. Its agent says: src is read only", next.Reason);
+        Assert.Equal("Cannot be done as asked: src is read only", next.Reason);
     }
 
     [Fact]

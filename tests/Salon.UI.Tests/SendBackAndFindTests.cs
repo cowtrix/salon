@@ -39,7 +39,7 @@ public class SendBackTests : BunitContext
 
         Assert.Equal([("other", "r1", Intervention.SendBack, "make it smaller", 0L)], _commands.Intervened);
         Assert.Empty(_commands.Decided);
-        Assert.Contains("Decision sent.", gate.Markup);
+        Assert.Contains("Decision sent", gate.Markup);
         Assert.Empty(gate.FindAll("button"));
     }
 
@@ -57,7 +57,7 @@ public class SendBackTests : BunitContext
         Button(gate, "Send back").Click();
 
         Assert.Empty(_commands.Intervened);
-        Assert.Contains("Give a reason first", gate.Find(".banner.failed[role=alert]").TextContent);
+        Assert.Contains("Give a note first", gate.Find(".banner.failed[role=alert]").TextContent);
         Assert.Equal(["Approve", "Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
     }
 

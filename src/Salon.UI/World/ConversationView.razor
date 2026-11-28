@@ -63,7 +63,7 @@
             }
             else if (conversation is { Unanswered: true })
             {
-                <p class="unanswered" role="status">Not answered yet. Say something to try again.</p>
+                <p class="unanswered" role="status" data-tip="Send a message to retry">Not answered yet.</p>
             }
         </div>
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↓</button>

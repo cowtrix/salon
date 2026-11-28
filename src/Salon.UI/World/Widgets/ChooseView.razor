@@ -7,7 +7,7 @@
     <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
         <header>
             <span class="tool">Choice</span>
-            <StatusBadge Kind="@(open ? "awaiting" : "passed")" Text="@(open ? "open" : "chosen")" />
+            <span data-tip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")"><StatusBadge Kind="@(open ? "awaiting" : "passed")" Text="@(open ? "Waiting on you" : "Chosen")" /></span>
         </header>
         <p class="fork">@choose.Fork</p>
         <ul class="options">
@@ -19,19 +19,19 @@
                         <b>@option.Label</b>
                         @if (option.Id == choose.Elevated)
                         {
-                            <span class="tag recommended">recommended</span>
+                            <span class="tag recommended">Recommended</span>
                         }
 
                         @if (taken)
                         {
-                            <span class="tag taken">taken by @choose.TakenBy</span>
+                            <span class="tag taken">Taken by @choose.TakenBy</span>
                         }
                     </div>
                     <p><span class="muted">Leads to</span> @option.LeadsTo</p>
                     <p><span class="muted">To undo</span> @option.CostToUndo</p>
                     @if (open && CanAnswer)
                     {
-                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@_busy" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Take this</button>
+                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@_busy" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
                     }
                 </li>
             }
@@ -48,7 +48,6 @@
 
         @if (open)
         {
-            <p class="meanwhile muted">@(choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone." : "Work that depends on this waits.")</p>
             @if (CanAnswer)
             {
                 <details class="something-else">

@@ -1,22 +1,28 @@
 @inject ITaskFeed Feed
 
-<section class="panel step-detail" aria-labelledby="step-heading">
-    <header class="panel-head">
-        <h2 id="step-heading">@Step.Step.Id</h2>
-        <StatusBadge Kind="@Format.Css(Step.Status)" Text="@Format.Label(Step)" />
-    </header>
+<section class="panel step-detail" aria-label="@Step.Step.Id">
+    @if (Head)
+    {
+        <header class="panel-head">
+            <h2 id="step-heading">@Step.Step.Id</h2>
+            <StatusBadge Kind="@Format.Css(Step.Status)" Text="@Format.Label(Step)" />
+        </header>
+    }
 
     <dl class="facts">
-        <div><dt>Kind</dt><dd>@Format.Label(Step.Step.Kind)</dd></div>
+        @if (Head)
+        {
+            <div><dt>Kind</dt><dd>@Format.Label(Step.Step.Kind)</dd></div>
+        }
         @if (Step.Step.RunsOnProvider)
         {
             <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue) <span class="muted">(@Step.Step.Model)</span></dd></div>
             <div><dt>Role</dt><dd>@Step.Step.Role</dd></div>
-            <div><dt>Write scope</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "nothing" : string.Join(", ", Step.Step.WriteScope))</dd></div>
+            <div><dt>Write scope</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "None" : string.Join(", ", Step.Step.WriteScope))</dd></div>
         }
         @if (Step.Step.Verifies.Count > 0)
         {
-            <div><dt>Verifies</dt><dd>@string.Join(", ", Step.Step.Verifies)</dd></div>
+            <div><dt>Reviews</dt><dd>@string.Join(", ", Step.Step.Verifies)</dd></div>
         }
         @if (Step.Step.Inputs.Count > 0)
         {
@@ -47,7 +53,6 @@
 
         <div class="attempt">
             <dl class="facts">
-                <div><dt>Attempt</dt><dd>@(Step.Attempts.ToList().IndexOf(attempt) + 1) of @Step.Attempts.Count · @State(attempt)</dd></div>
                 <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
                 @if (attempt.FinishedAt is { } finished)
                 {
@@ -78,7 +83,7 @@
                 else if (!attempt.Interrupted)
                 {
                     <div class="result awaiting">
-                        <h3>Open since @Format.Time(attempt.StartedAt)</h3>
+                        <h3>Since @Format.Time(attempt.StartedAt)</h3>
                     </div>
                 }
             }
@@ -110,7 +115,7 @@
                 {
                     <details class="check @(check.ExitCode == 0 ? "passed" : "failed")" open="@(check.ExitCode != 0)">
                         <summary><span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span></summary>
-                        <pre class="output">@(check.Output.Length == 0 ? "(no output)" : check.Output)</pre>
+                        <pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre>
                     </details>
                 }
             }
@@ -183,7 +188,7 @@
 
                             <li class="@(item.Kind == "toolCall" ? "tool" : "said")">
                                 <span class="when">@Format.Time(item.At)</span>
-                                <span class="kind">@(item.Kind == "toolCall" ? "tool" : "text")</span>
+                                <span class="kind">@(item.Kind == "toolCall" ? "Tool" : "Text")</span>
                                 <pre class="text">@item.Text</pre>
                             </li>
                         }
@@ -213,19 +218,23 @@
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
 
+    /// <summary>Whether the step's name, state and kind are shown here. Off where what holds this already shows them.</summary>
+    [Parameter]
+    public bool Head { get; set; } = true;
+
     /// <summary>The number of the attempt to open on. The user may still pick another.</summary>
     [Parameter]
     public int? Attempt { get; set; }
 
     private static string CallState(ToolCallView call) => call.State switch
     {
-        ToolCallView.Running => "running",
-        ToolCallView.Refused => "refused",
-        ToolCallView.Interrupted => "interrupted",
-        ToolCallFinished.TimedOut => $"timed out · {Seconds(call)}",
-        ToolCallFinished.Stopped => $"stopped with the attempt · {Seconds(call)}",
-        ToolCallFinished.Failed => "could not be carried out",
-        _ => $"exit {call.ExitCode} · {Seconds(call)}",
+        ToolCallView.Running => "Running",
+        ToolCallView.Refused => "Refused",
+        ToolCallView.Interrupted => "Interrupted",
+        ToolCallFinished.TimedOut => $"Timed out · {Seconds(call)}",
+        ToolCallFinished.Stopped => $"Stopped · {Seconds(call)}",
+        ToolCallFinished.Failed => "Failed",
+        _ => $"Exit {call.ExitCode} · {Seconds(call)}",
     };
 
     private static string Seconds(ToolCallView call) =>
@@ -237,7 +246,7 @@
     private string State(AttemptView attempt) => (Step.Step.Kind, attempt.Decision) switch
     {
         (StepKind.HumanGate, null) when attempt.Interrupted => "Replaced",
-        (StepKind.HumanGate, null) => "Open",
+        (StepKind.HumanGate, null) => "Waiting on you",
         (StepKind.HumanGate, { Approved: true }) => "Approved",
         (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Rejected",

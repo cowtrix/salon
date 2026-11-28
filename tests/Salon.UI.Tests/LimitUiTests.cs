@@ -61,7 +61,7 @@ public class LimitUiTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Resume").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.Resume, "", 0L)], _commands.Intervened);
-        Assert.Contains("Resumed.", cut.Markup);
+        Assert.Contains("Resumed", cut.Markup);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class LimitUiTests : BunitContext
     [Fact]
     public void The_label_tells_a_stop_at_the_limit_from_a_stop_for_budget()
     {
-        Assert.Equal("At the limit", Format.Label(LimitSamples.AtLimit()));
+        Assert.Equal("At limit", Format.Label(LimitSamples.AtLimit()));
         Assert.Equal("Over budget", Format.Label(Samples.OverBudget()));
     }
 
@@ -160,7 +160,7 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(LimitSamples.AtLimit()).Find(".banner.escalated");
 
-        Assert.Contains("Stopped at the repository's limit.", banner.TextContent);
+        Assert.Contains("period to", banner.TextContent);
         Assert.Contains("5,750 of 5,000 weighted tokens", banner.TextContent);
         Assert.DoesNotContain("Stopped for budget.", banner.TextContent);
     }
@@ -170,8 +170,8 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(Samples.OverBudget()).Find(".banner.escalated");
 
-        Assert.Contains("Stopped for budget.", banner.TextContent);
-        Assert.Contains("575 of 500 tokens.", banner.TextContent);
+        Assert.Contains("575 of 500", banner.TextContent);
+        Assert.Contains("tokens", banner.TextContent);
         Assert.DoesNotContain("limit", banner.TextContent);
     }
 
@@ -180,7 +180,7 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(LimitSamples.AtLimitAndEnded()).Find(".banner.failed");
 
-        Assert.Contains("Stopped at the repository's limit", banner.TextContent);
+        Assert.Contains("At limit", banner.TextContent);
     }
 
     [Fact]
@@ -188,6 +188,6 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(Samples.OverBudgetAndEnded()).Find(".banner.failed");
 
-        Assert.Contains("Stopped for budget", banner.TextContent);
+        Assert.Contains("Over budget", banner.TextContent);
     }
 }

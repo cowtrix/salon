@@ -208,7 +208,7 @@ public class WorldColumnTests : PlaneContext
         var worker = Find(n => n.Kind == NodeKind.Agent && !n.MayBeTalkedTo);
 
         await Select(cut, plan.Id);
-        Assert.Equal("Agent", Head(cut));
+        Assert.Contains(Head(cut), new[] { "Author", "Review" });
         Assert.Single(cut.FindComponents<StepDetail>());
         Assert.Equal(World.Conversation(plan.Id)!.Messages.Count, BarSaid(bar).Count);
         Assert.Equal("Message", Column(cut).QuerySelector(".talk button.message")!.TextContent);
@@ -397,7 +397,7 @@ public class WorldColumnTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(link.Id, Session.Selected));
 
         Assert.Equal("Link", Head(cut));
-        Assert.Equal(Session.SpokenName(link), Name(cut));
+        Assert.Equal(WorldSession.KindName(link.Kind), Name(cut));
         Assert.Equal($"{link.Count} of {link.Limit}", Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Sent back").QuerySelector("dd")!.TextContent);
         var ends = Column(cut).QuerySelectorAll(".facts button.as-link").ToList();
         Assert.Equal(2, ends.Count);
@@ -405,7 +405,7 @@ public class WorldColumnTests : PlaneContext
         ends[1].Click();
 
         cut.WaitForAssertion(() => Assert.Equal(link.To, Session.Selected));
-        Assert.Equal("Agent", Head(cut));
+        Assert.Contains(Head(cut), new[] { "Author", "Review" });
     }
 
     [Fact]
@@ -641,7 +641,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);
         Assert.Equal(inColumn.Instance.Folder, onPage.Instance.Folder);
-        Assert.Equal(Plain(inColumn.Markup), Plain(onPage.Markup));
+        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""task-head"">.*?</div>\s*", "", System.Text.RegularExpressions.RegexOptions.Singleline));
     }
 
     [Theory]
@@ -745,10 +745,10 @@ public class WorldColumnTests : PlaneContext
     [Theory]
     [InlineData("thirty-live", LinkKind.Reviews, LinkState.Refused, "Refused")]
     [InlineData("three-repositories", LinkKind.Reviews, LinkState.Done, "Done")]
-    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Live, "Live")]
-    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Waiting, "Waiting")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Live, "Running")]
+    [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Waiting, "Not started")]
     [InlineData("three-repositories", LinkKind.HandsOverTo, LinkState.Done, "Done")]
-    [InlineData("review-loop", LinkKind.SendsBack, LinkState.Live, "Live")]
+    [InlineData("review-loop", LinkKind.SendsBack, LinkState.Live, "Running")]
     public async Task A_link_says_what_state_it_is_in_and_a_review_says_what_the_verdict_was(string scene, LinkKind kind, LinkState state, string said)
     {
         var cut = List(scene);
@@ -757,8 +757,8 @@ public class WorldColumnTests : PlaneContext
         await cut.InvokeAsync(() => Session.Select(link.Id));
         cut.WaitForAssertion(() => Assert.Equal(link.Id, Session.Selected));
 
-        var fact = Column(cut).QuerySelectorAll(".facts div").Single(d => d.QuerySelector("dt")!.TextContent == "State");
-        Assert.Equal(said, fact.QuerySelector("dd")!.TextContent);
+        var fact = Column(cut).QuerySelector(".column-head")!;
+        Assert.Equal(said, fact.QuerySelector(".badge")!.TextContent);
     }
 
     [Fact]

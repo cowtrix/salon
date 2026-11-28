@@ -8,7 +8,7 @@
         <header>
             <span class="tool">Proposed task</span>
             <StatusBadge Kind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                         Text="@(open ? "waiting on you" : proposal.State == ProposalState.Approved ? "approved" : "declined")" />
+                         Text="@(open ? "Waiting on you" : proposal.State == ProposalState.Approved ? "Approved" : "Declined")" />
         </header>
         <p class="fork">@proposal.Name</p>
         <dl class="facts">
@@ -96,9 +96,9 @@
     /// <summary>What the place chosen means, for whoever asks.</summary>
     private static string? WhereNote(string where) => where switch
     {
-        Desk.Alongside => "Runs beside other tasks in a worktree of its own, merged back when approved.",
-        Desk.MainTree => "Not available yet: it will run in a worktree of its own.",
-        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Not available yet: it will start as soon as you approve it.",
+        Desk.Alongside => "Runs beside other tasks in a worktree of its own, merged back when approved",
+        Desk.MainTree => "Not available yet: runs in a worktree of its own",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Not available yet: starts as soon as you approve",
         _ => null,
     };
 

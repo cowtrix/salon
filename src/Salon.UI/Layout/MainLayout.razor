@@ -12,7 +12,7 @@
 <main>
     @if (Feed.Problem is { } problem)
     {
-        <div class="banner failed" role="alert"><b>The list of repositories cannot be read.</b> What is shown is the last list that could be. @problem</div>
+        <div class="banner failed" role="alert"><b>The list of repositories cannot be read.</b> @problem</div>
     }
 
     @Body

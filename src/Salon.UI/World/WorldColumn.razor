@@ -47,12 +47,12 @@
     {
         <header class="column-head">
             <p class="kind">Link</p>
-            <h2>@Session.SpokenName(link)</h2>
+            <h2 aria-label="@Session.SpokenName(link)">@WorldSession.KindName(link.Kind)</h2>
+            <StatusBadge Kind="@(link.State switch { LinkState.Live => "running", LinkState.Done => "passed", LinkState.Refused => "failed", _ => "waiting" })" Text="@WorldSession.StateName(link.State)" />
         </header>
         <dl class="facts">
             <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>
             <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
-            <div><dt>State</dt><dd>@link.State</dd></div>
             @if (link.Kind == LinkKind.SendsBack)
             {
                 <div><dt>Sent back</dt><dd>@link.Count@(link.Limit is { } limit ? $" of {limit}" : "")</dd></div>
@@ -73,7 +73,7 @@
         <header class="column-head">
             @if (!string.Equals(WorldSession.KindName(node.Kind), node.Label, StringComparison.OrdinalIgnoreCase))
             {
-                <p class="kind">@WorldSession.KindName(node.Kind)</p>
+                <p class="kind">@(step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind))</p>
             }
 
             <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
@@ -89,8 +89,16 @@
 
             @if (node.Kind != NodeKind.Repository)
             {
-                <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
-                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
+                @if (node.Kind == NodeKind.Task && task is not null)
+                {
+                    <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+                }
+                else if (!WorldSession.Idle(node))
+                {
+                    <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
+                }
+
+                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && Format.Label(task) == "Waiting on you"))
                 {
                     <StatusBadge Kind="awaiting" Text="waiting on you" />
                 }
@@ -167,19 +175,18 @@
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
                 <ArchiveControl @key="@($"archive {node.Id}")" Task="task" />
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
+                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Head="false" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
                 @if (step.Status == StepStatus.AwaitingDecision)
                 {
                     <div class="banner awaiting">
-                        <b>Waiting on you</b>
                         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" />
                     </div>
                 }
 
-                <StepDetail @key="node.Id" Step="step" />
+                <StepDetail @key="node.Id" Step="step" Head="false" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                 {
@@ -193,7 +200,7 @@
                     <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
 
                 break;
             default:
