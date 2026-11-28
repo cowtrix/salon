@@ -150,6 +150,7 @@ public partial class LayerTests
     [InlineData(".bar-panel")]
     [InlineData(".skins ul")]
     [InlineData(".modal")]
+    [InlineData(".plane-key")]
     public void A_surface_paints_the_colour_of_its_layer(string selector)
     {
         Assert.Equal("var(--panel)", Declared(Body(selector, "background:"), "background"));
@@ -228,6 +229,31 @@ public partial class LayerTests
     public void The_body_paints_layer_zero()
     {
         Assert.Equal("var(--layer-0)", Declared(Body("body"), "background"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_badge_can_be_read_on_its_own_tint_on_every_layer(bool dark)
+    {
+        var (root, layers) = Scheme(dark);
+        var badge = Body(".badge");
+        var ink = Regex.Match(Declared(badge, "color"), @"^color-mix\(in srgb, var\(--status\) (\d+)%, var\(--text\)\)$");
+        var tint = Regex.Match(Declared(badge, "background"), @"^color-mix\(in srgb, var\(--status\) (\d+)%, transparent\)$");
+        Assert.True(ink.Success && tint.Success);
+        var text = Declared(root, "--text");
+
+        foreach (var name in new[] { "--muted", "--waiting", "--running", "--awaiting", "--passed", "--failed", "--escalated" })
+        {
+            var status = Declared(root, name);
+            foreach (var layer in layers)
+            {
+                var contrast = Contrast(Washed(text, status, Share(ink)), Washed(layer, status, Share(tint)));
+                Assert.True(contrast >= 4.5, $"{name} badge on {layer}: {contrast:0.00}");
+            }
+        }
+
+        static double Share(Match match) => double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) / 100;
     }
 
     [Fact]

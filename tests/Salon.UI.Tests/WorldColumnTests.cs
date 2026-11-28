@@ -313,7 +313,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal("button", hint.GetAttribute("type"));
         Assert.Equal(tip, hint.GetAttribute("data-tip"));
-        Assert.Equal("About the Desk", hint.GetAttribute("aria-label"));
+        Assert.Equal("About", hint.GetAttribute("aria-label"));
         Assert.EndsWith("#info", hint.QuerySelector("svg.icon use")!.GetAttribute("href"));
         var described = Column(cut).QuerySelectorAll("#" + hint.GetAttribute("aria-describedby")).Single();
         Assert.Equal(tip, described.TextContent);

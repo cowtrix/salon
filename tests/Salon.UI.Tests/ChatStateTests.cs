@@ -436,7 +436,7 @@ public class DisclosureTests : PlaneContext
         var about = column.QuerySelector(".column-head button.about")!;
         Assert.Equal("button", about.GetAttribute("type"));
         Assert.Equal(tip, about.GetAttribute("data-tip"));
-        Assert.Equal("About the Desk", about.GetAttribute("aria-label"));
+        Assert.Equal("About", about.GetAttribute("aria-label"));
         Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
         var described = column.QuerySelectorAll("#" + about.GetAttribute("aria-describedby")).Single();
         Assert.Equal(tip, described.TextContent);

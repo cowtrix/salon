@@ -25,7 +25,7 @@
     <button type="button" class="widen" data-tip="@(Wide ? "Make this narrower" : "Make this wider, for reading")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden">@(Wide ? "»" : "«")</button>
     @if (Session.Selected is not null)
     {
-        <button type="button" class="close" data-tip="Close: select nothing" aria-label="Close" @onclick="Session.Clear">×</button>
+        <button type="button" class="close" data-tip="Close" aria-label="Close" @onclick="Session.Clear">×</button>
     }
 
     @* What is selected is named by the heading below, so the crumbs hold only what is above it. *@
@@ -36,7 +36,7 @@
                 @foreach (var above in path)
                 {
                     <li @key="above.Id">
-                        <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
                     </li>
                 }
             </ol>
@@ -81,7 +81,7 @@
             <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
             @if (node.Kind == NodeKind.Desk)
             {
-                <button type="button" class="about" aria-label="About the Desk" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
+                <button type="button" class="about" aria-label="About" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
                 <span id="about-desk" hidden>@AboutDesk</span>
                 @if (!node.MayBeTalkedTo)
                 {

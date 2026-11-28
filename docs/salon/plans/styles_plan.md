@@ -151,12 +151,23 @@ yet.
 
 Colour and form:
 
-- [ ] **V1** The stylesheet has four layers, `--layer-0` to `--layer-3`, each lighter than
+- [x] **V1** The stylesheet has four layers, `--layer-0` to `--layer-3`, each lighter than
   the one beneath in both light and dark. The skin and the page's ground are 0; the header,
   the sidebar, the column and a card on the ground are 1; the bar's dropped panel, the skin menu and the plane's
-  key are 2; a dialog is 3. A layer sets `--panel`, `--bg`, `--soft` and `--line` for what
-  is inside it, so no rule inside a layer names a layer.
-  Built (`883a2e1`), seen in light and dark in the list skin, not yet checked by another.
+  key are 2; a dialog is 3. A layer sets `--panel` and `--bg` for what is inside it, so no
+  rule inside a layer names a layer. `--soft` and `--line` are washes of the text colour,
+  set once, so they show on every layer (changed 2026-11-28 from a mix made again in each
+  layer, which left the ground without a hover colour).
+  Checked 2026-11-28 by a read-only Opus agent at `22be4ab`, the third check: the step's
+  terms hold. Steps between layers 1.09 to 1.14 light, 1.13 to 1.17 dark; muted text at
+  least 4.79 on every layer and its hover; `--soft` 1.13 to 1.21 and `--line` 1.30 to 1.48
+  against each layer. Nothing was rendered by the checker; the author saw the list skin in
+  both schemes. Its faults mended after, unchecked by another: a badge's text is now mixed
+  toward the text colour and tested at 4.5 on its tint; the plane's key paints its layer;
+  no mix nests `--line`; markdown code and table heads use `--soft`.
+  Left: a state colour on a hover is below 4.5 in places (4.07 at worst, light ground);
+  an active sidebar link has no hover; `LayerTests` holds no least strength for the washes
+  and lists its surfaces by hand.
 - [ ] **V2** A scheme is a named set of the colour variables. The page follows the system's
   light or dark unless the person chooses a scheme, which this browser remembers; a second
   dark and a second light scheme exist to prove a scheme is only its variables.
@@ -173,11 +184,18 @@ Words:
 - [x] **L1** The person has settled the terms table of `styles/language.md`. 2026-11-28,
   the human: "the L3 language pass all looks good." So the table and the rules stand as
   written, and L3 is done against them.
-- [ ] **L2** The Desk's panel says each thing once: the kind, the name, the crumb and the
+- [x] **L2** The Desk's panel says each thing once: the kind, the name, the crumb and the
   disclosure do not all say "Desk".
   As built: the crumbs hold only what is above the selection, for every kind; the kind's
-  line is left out where it would repeat the name; "About the Desk" is a hint on an icon
+  line is left out where it would repeat the name; what a Desk is, is a hint on an icon
   beside the name; the Repository row is gone, the crumb being it.
+  Checked 2026-11-28 by a read-only Opus agent at `22be4ab`: holds for what is seen, and
+  the hint is not described twice while shown. Its faults mended after, unchecked by
+  another: the icon is spoken as "About", not "About the Desk"; the heading is spoken as
+  kind and name without the state its badge says; a crumb's and the close button's hint
+  equal their spoken names, so neither is read twice.
+  Left for L3: "Waiting on you" is a count's label, a heading and each listed task's badge
+  in the same panel. No test runs `tooltip.js`.
 - [ ] **L3** Every view has had a pass against `styles/language.md`: the terms, one word
   for one state, nothing said twice in a view. One step for each view when this is begun.
 - [ ] **L4** No view carries a sentence that explains; each such sentence in the inventory
