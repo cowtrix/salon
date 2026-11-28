@@ -67,9 +67,10 @@ widget.
 
 Built 2026-11-27 by the author (Fable); tests by a helper (Sonnet) in four rounds with 55
 mutations, none surviving; checked by Opus three times, at 97b3b4d, 2b96f32 and 14d2822.
-Every step is ticked but B3 and C3. B3 was verified at 14d2822 except that a task brought
-back from the archive while its page was open did not take the selection; that is mended
-and tested since, and has not been read by a checker. C3 is the human's.
+Every step is ticked but C3. B3 was verified at 14d2822 except that a task brought back
+from the archive while its page was open did not take the selection; that was mended and
+tested, and on 2026-11-28 B3 was read again against the code and the tests (below) and
+ticked. C3 is the user's.
 
 ## Steps
 
@@ -100,9 +101,23 @@ and tested since, and has not been read by a checker. C3 is the human's.
 - [x] B1. The column docks no conversation and has no box.
 - [x] B2. A subject with a listener of its own has a "Message" button that puts focus in
   the bar; open widgets of that conversation are listed with it.
-- [ ] B3. A task's full-width page selects the task, so the bar writes to its agent, and
+- [x] B3. A task's full-width page selects the task, so the bar writes to its agent, and
   follows the world as it changes; a task the world does not hold leaves its repository
   selected. The conversation drawn there has no box, and a "Message" button leads to the bar.
+  `Salon.UI/Pages/TaskPage.razor`: `OnParametersSet` selects the task, or its repository
+  where the world does not hold it; `OnWorldChanged` takes the new world and, where the
+  repository stands selected and the world now holds the task (one brought back from the
+  archive), selects the task. `World/TaskSubject.razor` draws the agent's
+  `ConversationView` with `Writes="false"` (no box) and a "Message" button that calls
+  `Session.Talk`, shown while the agent is the listener. Tests in
+  `tests/Salon.UI.Tests/OneChatTests.cs`: `OneChatTaskPageTests` (task selected and its
+  agent the listener; no `form.say`; the button asks the session to talk; the bar and the
+  page show one conversation and a message from the bar goes to the agent),
+  `OneChatTaskPageEdgeTests` (a task the world does not hold selects its repository and
+  the Desk listens), `OneChatTaskPageFollowTests` (the listener and button follow a changed
+  world; a world that comes to hold the task takes the selection from the repository, and
+  leaves a selection the user made; handlers are removed on disposal). The return from the
+  archive is tested by a world that comes to hold the task, not by the archive command.
 
 ### C. Record
 
