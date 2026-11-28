@@ -2,9 +2,9 @@
     --bg: var(--layer-0);
     --panel: var(--layer-1);
     --text: #1b2230;
-    --muted: #535e6d;
-    --line: color-mix(in srgb, var(--panel) 86%, var(--text));
-    --soft: color-mix(in srgb, var(--panel) 93%, var(--text));
+    --muted: #4a5463;
+    --line: color-mix(in srgb, var(--text) 14%, transparent);
+    --soft: color-mix(in srgb, var(--text) 7%, transparent);
     --accent: #3451c6;
     --waiting: #566070;
     --running: #175f9e;
@@ -12,13 +12,13 @@
     --passed: #23672f;
     --failed: #b02323;
     --escalated: #8a32a8;
-    --plane: #e4e7ed;
-    --plane-line: #d3d8e1;
+    --plane: #d8dce4;
+    --plane-line: #c9ced8;
     --add-bg: #e3f6e7;
     --del-bg: #fde7e7;
     --layer-0: var(--plane);
-    --layer-1: #eff1f5;
-    --layer-2: #f8f9fb;
+    --layer-1: #e7eaf0;
+    --layer-2: #f3f5f8;
     --layer-3: #ffffff;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
 }
@@ -26,9 +26,9 @@
 @media (prefers-color-scheme: dark) {
     :root {
         --text: #e3e7ee;
-        --muted: #97a2b2;
+        --muted: #a3adbc;
         --accent: #8ea2ff;
-        --waiting: #8b95a5;
+        --waiting: #9aa4b3;
         --running: #4dabf7;
         --awaiting: #ffa94d;
         --passed: #57c96b;
@@ -68,14 +68,11 @@ code { background: var(--soft); border-radius: 4px; padding: 0.1em 0.35em; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Layers. The skin is layer 0. What sits nearer the person is lighter: the frame and a card on the ground are 1, what drops over them 2, a dialog 3.
-   A layer sets the colours its contents read, so a rule inside one names --panel, --bg, --soft and --line as anywhere. */
+   A layer sets the colours its contents read, so a rule inside one names --panel and --bg as anywhere.
+   --soft and --line are washes of the text colour, so they show on every layer. */
 
 .bar-panel, .skins ul, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
 .modal { --panel: var(--layer-3); --bg: var(--layer-2); }
-.bar-panel, .skins ul, .plane-key, .modal {
-    --soft: color-mix(in srgb, var(--panel) 93%, var(--text));
-    --line: color-mix(in srgb, var(--panel) 86%, var(--text));
-}
 
 h1 { font-size: 1.45rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 h1:focus { outline: none; }
@@ -242,13 +239,6 @@ details.about { margin: 0.4rem 0 1rem; }
 .page-head { align-items: center; display: flex; gap: 0.8rem; margin-bottom: 1.2rem; }
 .page-head h1 { margin: 0; }
 .page-head .new-task { margin-left: auto; }
-details.more { position: relative; }
-details.more summary { border-radius: 6px; color: var(--muted); cursor: pointer; list-style: none; padding: 0.1rem 0.5rem; }
-details.more summary::-webkit-details-marker { display: none; }
-details.more summary:hover { background: var(--soft); }
-.more-body { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); display: grid; gap: 0.5rem; left: 0; min-width: 20rem; padding: 0.8rem; position: absolute; top: 2rem; z-index: 5; }
-.more-body p { margin: 0; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
-.more-body button { justify-self: start; }
 .task-list { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; list-style: none; margin: 0; padding: 0; }
 .task-list li + li { border-top: 1px solid var(--line); }
 .task-list a { align-items: center; color: var(--text); display: flex; gap: 0.8rem; padding: 0.6rem 0.9rem; }

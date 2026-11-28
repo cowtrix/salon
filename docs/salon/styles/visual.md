@@ -41,13 +41,17 @@ In the stylesheet, not yet seen on the page by anyone:
 | 2 | what drops over the frame: the bar's panel with the chat, a menu, the plane's key | `--layer-2` |
 | 3 | a dialog | `--layer-3` |
 
-- Each layer is lighter than the one beneath, in light and in dark.
+- Each layer is lighter than the one beneath, in light and in dark, by a contrast of at
+  least 1.08.
 - The frame (header, sidebar, column) and a card on the ground are layer 1 and take the
   page's own variables; layers 2 and 3 set them again.
-- A layer sets `--panel` (its own surface), `--bg` (a well in it: a block of code, the
-  bar's input; the colour of the layer beneath), `--soft` (hover) and `--line`, the last
-  two mixed from its surface and the text colour. A rule inside a
-  layer names those and never a layer.
+- A layer sets `--panel` (its own surface) and `--bg` (a well in it: a block of code, the
+  bar's input; the colour of the layer beneath). A rule inside a layer names those and
+  never a layer.
+- `--soft` (hover, a chip) and `--line` are washes of the text colour, 7% and 14%, set once.
+  They show the same on every layer, the ground included, and are never set again.
+- `--muted` and each state colour read at 4.5 or more on every layer; `--muted` also on a
+  hover. Tests hold the numbers (`LayerTests`).
 - A hint is above everything and is the one inverted surface.
 - A new floating thing takes a layer; it does not take a colour.
 
