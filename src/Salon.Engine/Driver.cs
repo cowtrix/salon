@@ -109,6 +109,9 @@ public sealed class Driver
     /// <summary>Tests shorten the longest a tool call may run, which the configuration gives in whole minutes.</summary>
     internal TimeSpan? ToolTimeout { get; set; }
 
+    /// <summary>Tests shorten the longest a check may run, which the configuration gives in whole minutes.</summary>
+    internal TimeSpan? CheckTimeout { get; set; }
+
     public static string TasksDirectory(string repositoryRoot) => Path.Combine(repositoryRoot, "docs", "salon", "tasks");
 
     /// <summary>Repository-relative path of a task's committed record, such as summary.md.</summary>
@@ -709,7 +712,7 @@ public sealed class Driver
             {
                 if (step.Kind == StepKind.Check)
                 {
-                    RunChecks(step, action.Attempt, worktree.Path);
+                    await RunChecks(step, action.Attempt, worktree.Path, cancellationToken);
                 }
                 else
                 {
@@ -732,18 +735,53 @@ public sealed class Driver
             }
         }
 
-        private void RunChecks(Step step, int attempt, string worktree)
+        private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
         {
             var failed = new List<string>();
             var what = "";
+            var timeout = driver.CheckTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
             foreach (var name in step.Checks)
             {
-                var result = Processes.RunShell(config.Checks[name], worktree);
-                Append(new CheckResult { StepId = step.Id, Attempt = attempt, Name = name, ExitCode = result.ExitCode, Output = result.Output });
-                if (result.ExitCode != 0)
+                var exitCode = -1;
+                string output;
+                var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
+                var queue = driver.Resources is not null && claim.Count > 0 ? driver.Resources : null;
+                if (queue?.Budget.Refusal(claim) is { } tooBig)
+                {
+                    output = tooBig;
+                }
+                else
+                {
+                    IResourceClaim? held = null;
+                    try
+                    {
+                        if (queue is not null)
+                        {
+                            held = await queue.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, step.Id, claim), cancellationToken);
+                        }
+
+                        var result = await ToolProcess.RunShellAsync(config.Checks[name], worktree, timeout, cancellationToken, held is null ? null : held.Attach, int.MaxValue);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        exitCode = result.ExitCode;
+                        output = result.End == ToolProcessEnd.TimedOut
+                            ? $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]"
+                            : result.Output;
+                        if (result.End == ToolProcessEnd.TimedOut)
+                        {
+                            exitCode = -1;
+                        }
+                    }
+                    finally
+                    {
+                        held?.Dispose();
+                    }
+                }
+
+                Append(new CheckResult { StepId = step.Id, Attempt = attempt, Name = name, ExitCode = exitCode, Output = output });
+                if (exitCode != 0)
                 {
                     failed.Add(name);
-                    what = ReportText.Of(config, name, result.Output) is { } report ? $": {ReportText.Line(report)}" : "";
+                    what = ReportText.Of(config, name, output) is { } report ? $": {ReportText.Line(report)}" : "";
                     break;
                 }
             }

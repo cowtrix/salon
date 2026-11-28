@@ -75,6 +75,16 @@ public sealed record SalonConfig
     /// <summary>A tool call still running after this long is stopped.</summary>
     public int ToolTimeoutMinutes { get; init; } = 10;
 
+    /// <summary>A check still running after this many minutes is stopped and fails. Null when not given, which is <see cref="DefaultCheckTimeoutMinutes"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? CheckTimeoutMinutes { get; init; }
+
+    public const int DefaultCheckTimeoutMinutes = 60;
+
+    /// <summary>How long a check may run, in minutes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int CheckTimeoutOrDefault => CheckTimeoutMinutes ?? DefaultCheckTimeoutMinutes;
+
     /// <summary>The provider of a task that is started without one being named, as from the page.</summary>
     public string Provider { get; init; } = "claude-code";
 

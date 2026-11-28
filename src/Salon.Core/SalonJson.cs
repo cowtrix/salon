@@ -172,6 +172,11 @@ public static class SalonJson
             throw new JsonException($"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
+        if (config.CheckTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes)
+        {
+            throw new JsonException($"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
+        }
+
         if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
             || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
         {

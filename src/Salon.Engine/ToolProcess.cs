@@ -21,7 +21,7 @@ internal static class ToolProcess
     /// <summary>How long output is still read after the process has exited, in case a child it left behind holds the pipe open.</summary>
     internal static readonly TimeSpan Drain = TimeSpan.FromSeconds(2);
 
-    public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken, Action<Process>? started = null)
+    public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken, Action<Process>? started = null, int? outputLimit = null)
     {
         var info = Processes.ShellStartInfo(commandLine, workingDirectory);
         var clock = Stopwatch.StartNew();
@@ -36,7 +36,8 @@ internal static class ToolProcess
         }
 
         process.StandardInput.Close();
-        var output = new CutText(OutputHead, OutputLimit - OutputHead);
+        var limit = outputLimit ?? OutputLimit;
+        var output = limit == int.MaxValue ? new CutText(int.MaxValue, 0) : new CutText(Math.Min(OutputHead, limit), Math.Max(0, limit - OutputHead));
         var reading = Task.WhenAll(ReadAsync(process.StandardOutput, output), ReadAsync(process.StandardError, output));
 
         var end = ToolProcessEnd.Completed;
