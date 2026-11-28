@@ -172,7 +172,8 @@ F2, F4), the archive's question (F3) and the documents (C1). Mended after the th
 and not read again: the merge names its strategy, so a person's setting cannot make it an
 empty one; the archive's question keeps hold of the task it was asked about; a start that
 fails for another reason is no longer said to be a branch in the way. The merge as a mark on
-the plane (B4) is not built. The human's step remains.
+the plane (B4) was built by SAL-TK-17 and is merged; it was read against the code on
+2026-11-28 and is ticked. Only the human's step (D1) remains.
 
 ## Steps
 
@@ -191,7 +192,19 @@ the plane (B4) is not built. The human's step remains.
       counts such a task as waiting on the person.
 - [x] **B3** What `salon decide` and `salon merge` print, and the Desk's line, say whether
       it was merged. The summary and `outcome.md` are committed before the merge and do not.
-- [ ] **B4** The merge is drawn as the last mark of every task, after the gate.
+- [x] **B4** The merge is drawn as the last mark of every task, after the gate.
+      `WorldView.cs`: a `NodeKind.Merge` node (`AddMerge`) is added to each task after its
+      last step, with a `HandsOverTo` link from that step (the gate, since a workflow ends at
+      one); its state is read from the task's `Merge` standing (`MergeState`: passed when
+      merged, waiting on the user when held, failed when rejected, declined or tagged, and
+      for a task begun before merges were recorded, read from its outcome). Drawn by
+      `PlaneIcons.cs`, `PlaneKey.razor`, `Outline.razor` ("Not merged" with the reason) and
+      `WorldColumn.razor` (into, commit, the held reason); spoken as "Merge into main, ..."
+      in `WorldSession.SpokenName`; the mock scene `merge-held` shows a merged and a held
+      merge. Tests: `WorldViewTests.cs` (node, link and each state),
+      `tests/Salon.UI.Tests/MergeNodeTests.cs` (plane mark, outline row, key, spoken name,
+      the scene), `MockTests.cs` (lists `merge-held`). Note: a task whose log could not be
+      read has no merge node.
 - [x] **E1** A task's branch is named from its address where it has one. Tasks begun before
       keep the branch they have, which their start event names.
 - [x] **E3** A rejected task's branch head is tagged `salon/rejected/<branch>` and a

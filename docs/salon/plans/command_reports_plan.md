@@ -47,8 +47,9 @@ now; the rest still hold.
   clipped to `PromptBuilder.CheckOutputLimit` (4,000 characters). Now it is given the
   report in full (`ReportText.Full`) where there is one; the tail is still given where
   there is none.
-- An agent's own call still returns the whole output to it (`StepTools`), up to seven
-  minutes of log for the suite. This waits for B4.
+- Before B4: an agent's own call returned the whole output to it (`StepTools`), up to seven
+  minutes of log for the suite. Now it returns the report where there is one, and the
+  agent asks `report` for more.
 - Before A2: `salon.json` gave a check only as a command line. Now a check is a string or
   `{ run, reads }`; a string names no reader. The agents' `test` tool is still a way of
   selecting within the check. Salon's own `docs/salon/salon.json` still gives both checks as
@@ -117,18 +118,19 @@ A check given as a plain string still means what it does today.
 
 ## Open
 
-- How an agent asks for more: another argument to `test` naming a call and a test, or a
-  tool of its own. The author leans to a tool of its own, `report`, so that asking never
-  runs anything.
-- Whether a check whose run broke off should be run once more before the work goes back to
-  the author.
+- Settled by B4: an agent asks for more with a tool of its own, `report`, which runs
+  nothing (`ToolCommands.Report`, `StepTools.Report`).
+- Settled by the code: a check whose run broke off is not run once more; nothing in
+  `Driver.cs` or `StepTools.cs` does so. It stays one of the decisions left to its own plan.
 
 ## Status
 
-Partly built, checked against the code 2026-11-28. A2, B1, B2, B3, C1 and C2 are built and
-ticked. A1 is built but one of its words is not true (below), so it is not ticked. B4 is not
-built: another task is building it now, and an agent's call still returns the whole log.
-D1 (`CLAUDE.md`, `design.md`, `salon.json`) and E1 (the human) are not done.
+Built, checked against the code 2026-11-28, but for what is left. A2, B1, B2, B3, B4, C1
+and C2 are built and ticked; B4 is the agent's call returning the report, with a `report`
+tool for one failed test or the log's tail. A1 is built but one of its words is not true
+(below), so it is not ticked. D1 needs `CLAUDE.md` and `salon.json`, which a documentation
+step cannot write (`salon.json` still names no reader; `CLAUDE.md` does not yet list the
+scene `failing-checks`), and E1 is the human's. Neither is done.
 
 ## Steps
 
@@ -170,10 +172,19 @@ D1 (`CLAUDE.md`, `design.md`, `salon.json`) and E1 (the human) are not done.
       task list in `Desk.cs`; `DeskRoom.ReportTasks` sends `Desk.Report`. Tests in
       `CommandReportWordingTests.cs` and `tests/Salon.Core.Tests/DeskTests.cs`. Note: the
       summary names what failed only where `SummaryWriter` is given the configuration.
-- [ ] **B4** An agent's own call returns the report in place of the log, and the agent can
+- [x] **B4** An agent's own call returns the report in place of the log, and the agent can
       ask for one failed test's whole message, trace and output, or for the log's tail.
-      Not built: `StepTools.cs` and `ToolCommands.cs` hold no use of a report, and there is
-      no `report` tool. Another task is building it now.
+      `StepTools.cs`: `Describe` returns the report (`ReportText.Full`) with the call's
+      number in place of the log, and the end of the log only where the call was cut short
+      or broke off with no reason; with no report it returns the whole output as before.
+      `Report` answers the `report` tool: a failed test's whole message, trace and output
+      (`ReportText.DetailOf`, `IFailureDetailReader`, `DotnetTestReader`), or with `log`
+      the tail of a call's log, even where there is no report. `ToolCommands.Report`,
+      `McpToolServer.Report`, and the tool's text in `PromptBuilder.cs` (line 137).
+      Tests: `tests/Salon.Engine.Tests/ReportToolTests.cs` (report in place of the log, no
+      reader gives the whole output, a stopped call, a test by name and by part of a name,
+      a name not in the report refused, `log`, before any call, offered only with `build`
+      or `test`), `tests/Salon.Core.Tests/FailureDetailTests.cs`.
 - [x] **C1** The page shows a check and a call as a line with its failures, each opening to
       its message, the log behind a disclosure.
       `Salon.UI/Components/ReportView.razor`, `StepDetail.razor` (the check at line 116, the
