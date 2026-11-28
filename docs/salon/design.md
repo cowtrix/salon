@@ -282,6 +282,11 @@ branch the repository is on.**
   merged by hand to be merged.
 - The merge, or why it was held, is an event of the task. `outcome.md` still records the
   decision and not the merge: it is committed to the branch before the merge is made.
+- Built 2026-11-28: on the plane every task ends in a `Merge` node after its gate, joined
+  to the gate by a link, and its state is read from the task's merge standing: waiting
+  until the task is approved, passed when merged, waiting on the user when held, failed
+  when the branch is not to be merged (rejected, or declined). It has a spoken name ("Merge into <branch>"), an icon and an entry
+  in the key.
 - A task approved by a build from before this is not merged when it is approved or
   resumed; `salon merge` merges it.
 - A task's branch is named from its address, `sal/tk-5` for SAL-TK-5, and is kept after it
@@ -573,6 +578,18 @@ compressed session is told to re-read it.
   building and testing as it works.
 - **These calls inform the agent; they do not judge it.** The driver's own Check step still
   runs afterwards and is the only result that counts (invariant 4).
+- **Built 2026-11-28** (`plans/command_reports_plan.md`): **what a check or a call said is
+  read into a report.** A named reader (`dotnet-test`, `dotnet-build`; `CommandReaders`)
+  turns a command's output into a `CommandReport`: projects and failed tests, or errors and
+  warnings, or why a run broke off. In `salon.json` a check is its command line, or
+  `{ "run": ..., "reads": <reader> }`. A report is derived from the output each time and
+  never recorded; the events keep the whole output. The author sent back to is given the
+  report of the check that failed, and the tail of the log where there is none. A failed
+  check's step result, the task summary and the Desk's line say what failed. An agent's
+  `build` or `test` call returns the report; a third tool, `report`, gives one failed
+  test's whole message, trace and output, or the tail of the log. The page shows a check or
+  a call as a line with its failures, and the log behind a disclosure. Not built: a check
+  whose run broke off is not run again.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
 - **To come: `ask` and `choose`,** the conversation tools by which a user-facing agent raises
@@ -777,7 +794,7 @@ written by the driver when the human decides.
 - **Body:**
   - steps in order, each with provider, model, duration, cost and result
   - loop counts against their limits
-  - checks the driver ran, with pass or fail
+  - checks the driver ran, with pass or fail, and what failed
   - verifier findings and which of them led to changes
   - scope violations and promotions to a higher tier
   - human decisions at gates before the final one
@@ -1744,6 +1761,13 @@ the human talks to, and uses the Catalogue as any agent does.
   to it. The human: "this question is best left to the gate definition itself, and to the
   natural escalation chain that arises." A gate's definition says who it goes to, and an
   escalation goes up to whoever dispatched the work.
+- **Built 2026-11-28** (`plans/desk_and_dogfooding_plan.md`, section B): the user is not
+  the only one who gives the Desk a turn. An escalation of a task the Desk dispatched gives
+  it one, once for each escalation. A human-gate step may say who it goes to, `user` (what
+  no word means) or `desk`; the last gate of every workflow is the user's, and the validator
+  refuses one that goes to the Desk (SAL009). A gate that goes to the Desk, on a task the
+  Desk dispatched, gives it a turn when the task arrives there. The Desk decides no gate: it
+  is told that the gate is the user's, looks at the task, and tells the user.
 
 ### Open points
 
