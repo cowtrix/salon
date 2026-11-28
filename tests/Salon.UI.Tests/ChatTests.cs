@@ -995,8 +995,7 @@ public class WaitingOutlineTests : PlaneContext
 
         Assert.Equal(NodeState.Running, task.State);
         Assert.Equal("Waiting on you", GroupOf(cut, task.Id));
-        Assert.Equal(["Running", "Waiting on you"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
-        Assert.Contains("awaiting", row.QuerySelectorAll(".badge").Last().ClassList);
+        Assert.Equal(["Running"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
 
         await cut.InvokeAsync(() => Session.Select(task.Id));
 
@@ -1012,8 +1011,7 @@ public class WaitingOutlineTests : PlaneContext
         foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
         {
             var badges = cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent).ToList();
-            var expected = (node.State == NodeState.AwaitingHuman ? 1 : 0) + (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman ? 1 : 0);
-            Assert.Equal(expected, badges.Count(b => b == "Waiting on you"));
+            Assert.DoesNotContain("Waiting on you", badges);
         }
     }
 

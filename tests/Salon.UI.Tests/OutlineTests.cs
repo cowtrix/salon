@@ -208,7 +208,7 @@ public class OutlineTests : PlaneContext
         var stalled = mock.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Stalled: true }).Select(n => n.Id).ToList();
 
         Assert.NotEmpty(stalled);
-        Assert.Equal(stalled.Order(StringComparer.Ordinal), cut.FindAll(".row.is-task").Where(r => r.QuerySelector(".problem")?.TextContent == "stalled").Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
+        Assert.Equal(stalled.Order(StringComparer.Ordinal), cut.FindAll(".row.is-task").Where(r => r.QuerySelector(".problem")?.TextContent == "Stalled").Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class OutlineTests : PlaneContext
 
         var cut = Render<TasksPage>();
 
-        Assert.Equal(["", "missing"], cut.FindAll(".row.is-repository").Select(r => r.QuerySelector(".problem")?.TextContent ?? ""));
+        Assert.Equal(["", "Missing"], cut.FindAll(".row.is-repository").Select(r => r.QuerySelector(".problem")?.TextContent ?? ""));
     }
 
     [Fact]

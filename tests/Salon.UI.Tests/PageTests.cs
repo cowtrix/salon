@@ -62,8 +62,8 @@ public class TasksPageTests : BunitContext
                 "r/demo/tasks/20261125-0700-reviewed",
             ],
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
-        Assert.Equal(["awaiting", "escalated", "escalated", "running", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")!.ClassList.Last()));
-        Assert.Equal(["Waiting on you", "Escalated", "Escalated", "Running", "Passed", "Failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")!.TextContent));
+        Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
+        Assert.Equal(["", "Escalated", "Escalated", "", "Passed", "Failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
         Assert.Equal("Add a greeting", TaskRows(page)[0].QuerySelector(".what")!.TextContent);
     }
 
@@ -131,7 +131,7 @@ public class TasksPageTests : BunitContext
         _feed.Publish(Samples.AtGate("20261125-0930-reviewed"));
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll(".group-name"), g => g.TextContent == "Waiting on you"));
-        Assert.Equal("Waiting on you", TaskRows(page).Single().QuerySelector(".badge")!.TextContent);
+        Assert.Null(TaskRows(page).Single().QuerySelector(".badge"));
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);
