@@ -3,8 +3,7 @@
   "steps": [
     {
       "id": "write",
-      "kind": "Author",
-      "role": "Write or change the documentation the task asks for. Read the code and the other documents first, and say nothing they do not bear out. Change no code.",
+      "step": "write",
       "model": "strong",
       "writeScope": [
         "docs/salon/concepts/**",
@@ -15,14 +14,15 @@
     },
     {
       "id": "review",
-      "kind": "Verify",
-      "role": "Review the change against the task, and against the code and the other documents. Succeed only if it is correct, complete and agrees with them.",
+      "step": "review-docs",
       "model": "verifier",
-      "verifies": ["write"]
+      "verifies": [
+        "write"
+      ]
     },
     {
       "id": "approve",
-      "kind": "HumanGate"
+      "step": "approve"
     }
   ],
   "loops": [

@@ -21,6 +21,12 @@ public sealed record Step
 {
     public required string Id { get; init; }
     public required StepKind Kind { get; init; }
+
+    /// <summary>The step of <see cref="StepLibrary"/> this one was taken from, when it was. Its kind and role are kept beside it as they were then.</summary>
+    [JsonPropertyName("step")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Library { get; init; }
+
     public string Role { get; init; } = "";
 
     /// <summary>A role level resolved through <see cref="SalonConfig.Models"/>, never a concrete model name.</summary>

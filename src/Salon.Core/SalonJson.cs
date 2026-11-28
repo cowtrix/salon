@@ -27,9 +27,28 @@ public static class SalonJson
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static Workflow ParseWorkflow(string json)
+    /// <summary>
+    /// Reads a workflow. A step that names a step of the library and gives no kind or role of its own takes the
+    /// library's; one that gives them keeps them, since a task's own record holds them as they were when it started.
+    /// </summary>
+    public static Workflow ParseWorkflow(string json) => ParseWorkflow(json, assembled: false);
+
+    /// <summary>Reads a workflow that may only be put together from the library: every step names one of its steps and gives no kind or role.</summary>
+    public static Workflow ParseAssembled(string json) => ParseWorkflow(json, assembled: true);
+
+    private static Workflow ParseWorkflow(string json, bool assembled)
     {
-        var workflow = JsonSerializer.Deserialize<Workflow>(json, Indented) ?? throw new JsonException("The workflow document is empty.");
+        var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        try
+        {
+            TakeFromLibrary(document, assembled);
+        }
+        catch (ArgumentException e)
+        {
+            throw new JsonException($"The workflow document names something twice: {e.Message}");
+        }
+
+        var workflow = document.Deserialize<Workflow>(Indented) ?? throw new JsonException("The workflow document is empty.");
         object?[] values =
         [
             workflow.Id, workflow.Steps, workflow.Loops,
@@ -45,6 +64,56 @@ public static class SalonJson
         }
 
         return workflow;
+    }
+
+    private static void TakeFromLibrary(JsonNode? document, bool assembled)
+    {
+        if (document is not JsonObject root || root["steps"] is not JsonArray steps)
+        {
+            return;
+        }
+
+        var known = string.Join(", ", StepLibrary.Steps.Select(s => s.Name));
+        foreach (var step in steps.OfType<JsonObject>())
+        {
+            var id = step["id"] is JsonValue given && given.GetValueKind() == JsonValueKind.String ? given.GetValue<string>() : "?";
+            var gives = step.ContainsKey("kind") || step.ContainsKey("role");
+            if (step["step"] is not JsonValue named || named.GetValueKind() != JsonValueKind.String)
+            {
+                if (assembled || step.ContainsKey("step"))
+                {
+                    throw new JsonException($"Step '{id}' must name a step of the library. The steps are: {known}.");
+                }
+
+                continue;
+            }
+
+            var name = named.GetValue<string>();
+            if (assembled && gives)
+            {
+                throw new JsonException($"Step '{id}' is the library's '{name}' and may not give a kind or a role of its own.");
+            }
+
+            if (StepLibrary.Find(name) is not { } library)
+            {
+                if (step.ContainsKey("kind"))
+                {
+                    continue;
+                }
+
+                throw new JsonException($"Step '{id}' names '{name}', which is not a step of the library. The steps are: {known}.");
+            }
+
+            if (!step.ContainsKey("kind"))
+            {
+                step["kind"] = library.Kind.ToString();
+            }
+
+            if (!step.ContainsKey("role"))
+            {
+                step["role"] = library.Role;
+            }
+        }
     }
 
     public static string Serialize(Workflow workflow) => JsonSerializer.Serialize(workflow, Indented);

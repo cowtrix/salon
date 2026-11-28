@@ -1,0 +1,30 @@
+namespace Salon.Core;
+
+/// <summary>A step as salon defines it: what kind it is and what its agent is told. A workflow that is assembled names these and sets neither.</summary>
+/// <param name="What">One line for whoever assembles a workflow, on when the step fits.</param>
+public sealed record LibraryStep(string Name, StepKind Kind, string Role, string What);
+
+public static class StepLibrary
+{
+    public static IReadOnlyList<LibraryStep> Steps { get; } =
+    [
+        new("implement", StepKind.Author, "Implement the task.",
+            "An author that changes code."),
+        new("implement-contained", StepKind.Author, "Implement the task. This workflow is for changes with no effect beyond the task itself. End with a short account of what you changed and why nothing else is affected.",
+            "An author for a change with no effect beyond the task itself; it ends with an account that `confirm` reads."),
+        new("write", StepKind.Author, "Write or change the documentation the task asks for. Read the code and the other documents first, and say nothing they do not bear out. Change no code.",
+            "An author that changes documentation and no code."),
+        new("check", StepKind.Check, "",
+            "Salon runs the repository's checks itself. No agent."),
+        new("review", StepKind.Verify, "Review the change against the task. Succeed only if it is correct and complete.",
+            "A reviewer of a change to code."),
+        new("review-docs", StepKind.Verify, "Review the change against the task, and against the code and the other documents. Succeed only if it is correct, complete and agrees with them.",
+            "A reviewer of a change to documentation."),
+        new("confirm", StepKind.Verify, "Confirm that the change does what the task asks and has no effect beyond it. The author's account is below; hold it against the diff. Fail if the change could alter any behaviour the task did not ask for, or if the account does not match the diff.",
+            "A short confirmation of an `implement-contained` step, given that step as an input."),
+        new("approve", StepKind.HumanGate, "",
+            "A gate a person decides."),
+    ];
+
+    public static LibraryStep? Find(string name) => Steps.FirstOrDefault(s => s.Name == name);
+}

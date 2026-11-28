@@ -3,26 +3,32 @@
   "steps": [
     {
       "id": "implement",
-      "kind": "Author",
-      "role": "Implement the task.",
+      "step": "implement",
       "model": "strong",
-      "writeScope": ["src/**", "tests/**"]
+      "writeScope": [
+        "src/**",
+        "tests/**"
+      ]
     },
     {
       "id": "check",
-      "kind": "Check",
-      "checks": ["build", "test"]
+      "step": "check",
+      "checks": [
+        "build",
+        "test"
+      ]
     },
     {
       "id": "review",
-      "kind": "Verify",
-      "role": "Review the change against the task. Succeed only if it is correct and complete.",
+      "step": "review",
       "model": "verifier",
-      "verifies": ["implement"]
+      "verifies": [
+        "implement"
+      ]
     },
     {
       "id": "approve",
-      "kind": "HumanGate"
+      "step": "approve"
     }
   ]
 }
