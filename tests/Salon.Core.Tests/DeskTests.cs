@@ -39,6 +39,57 @@ public class DispatchedByTests
     }
 }
 
+public class DeskFailedCheckTests
+{
+    private static readonly DateTimeOffset At = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
+    private const string Failed = "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll";
+    private const string Passed = "Passed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 1 s - X.dll";
+
+    private static TaskView Build(string escalatedAt, int lastExit)
+    {
+        var config = SalonJson.ParseConfig("""{ "checks": { "test": { "run": "dotnet test", "reads": "dotnet-test" } } }""");
+        var seq = 0;
+        TaskEvent[] events =
+        [
+            new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", DispatchedBy = Desk.Dispatcher, Seq = ++seq, At = At },
+            new StepStarted { StepId = "check", Attempt = 1, BaseCommit = "c0", Seq = ++seq, At = At },
+            new CheckResult { StepId = "check", Attempt = 1, Name = "test", ExitCode = 1, Output = Failed, Seq = ++seq, At = At },
+            new StepFinished { StepId = "check", Attempt = 1, Succeeded = false, Seq = ++seq, At = At },
+            new StepStarted { StepId = "check", Attempt = 2, BaseCommit = "c0", Seq = ++seq, At = At },
+            new CheckResult { StepId = "check", Attempt = 2, Name = "test", ExitCode = lastExit, Output = lastExit == 0 ? Passed : Failed, Seq = ++seq, At = At },
+            new StepFinished { StepId = "check", Attempt = 2, Succeeded = lastExit == 0, Seq = ++seq, At = At },
+            new Escalated { StepId = escalatedAt, Reason = "limit", Seq = ++seq, At = At },
+        ];
+        return TaskView.Build("r", Workflows.WithLoops(), events, config);
+    }
+
+    [Fact]
+    public void A_check_that_passed_on_the_next_attempt_is_not_why_the_task_escalated_elsewhere()
+    {
+        var view = Build("review", 0);
+
+        Assert.DoesNotContain("failed: 1 test failed", Desk.Report(view));
+        Assert.DoesNotContain("check `test`", Desk.Line(view));
+    }
+
+    [Fact]
+    public void A_check_that_failed_in_its_last_attempt_at_the_escalated_step_is_named()
+    {
+        var view = Build("check", 1);
+
+        Assert.Contains("Its check `test` failed: 1 test failed.", Desk.Report(view));
+        Assert.Contains("| check `test` failed: 1 test failed", Desk.Line(view));
+    }
+
+    [Fact]
+    public void A_check_that_failed_at_another_step_than_the_escalated_one_is_not_named()
+    {
+        var view = Build("review", 1);
+
+        Assert.DoesNotContain("1 test failed", Desk.Report(view));
+    }
+}
+
 public class DeskStandingTests
 {
     private static readonly string[] Names = ["mid-step", "at the gate", "approved", "rejected", "escalated", "over budget", "escalated, waiting", "over budget, waiting"];

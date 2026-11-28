@@ -735,6 +735,7 @@ public sealed class Driver
         private void RunChecks(Step step, int attempt, string worktree)
         {
             var failed = new List<string>();
+            var what = "";
             foreach (var name in step.Checks)
             {
                 var result = Processes.RunShell(config.Checks[name], worktree);
@@ -742,6 +743,7 @@ public sealed class Driver
                 if (result.ExitCode != 0)
                 {
                     failed.Add(name);
+                    what = ReportText.Of(config, name, result.Output) is { } report ? $": {ReportText.Line(report)}" : "";
                     break;
                 }
             }
@@ -751,7 +753,7 @@ public sealed class Driver
                 StepId = step.Id,
                 Attempt = attempt,
                 Succeeded = failed.Count == 0,
-                Result = failed.Count == 0 ? "checks passed" : $"check failed: {failed[0]}",
+                Result = failed.Count == 0 ? "checks passed" : $"check failed: {failed[0]}{what}",
             });
         }
 
@@ -803,7 +805,7 @@ public sealed class Driver
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Role = step.Role,
-                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config)),
+                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Path,
@@ -938,7 +940,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll());
+                var text = SummaryWriter.Write(_store.ReadAll(), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -966,7 +968,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 
