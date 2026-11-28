@@ -124,11 +124,16 @@ Open to being overruled:
 Each is ticked only when another model has checked it. T1 to T3 change nothing the Desk
 can do; T4 on is where it gains the ability.
 
-- [ ] **T1. Territories in `salon.json`.** `SalonConfig` reads a `scopes` section: a name
+- [x] **T1. Territories in `salon.json`.** `SalonConfig` reads a `scopes` section: a name
   and patterns for each, nested. Loading refuses, with the reason, a scope that overlaps a
-  sibling, reaches outside its parent, takes in a protected path or repeats a name. Salon's
-  own `salon.json` names `code` (`src/**`, `tests/**`) and `docs` (the `docs` template's
-  paths). Written by the human or by hand in stage 0: no agent writes `salon.json`.
+  sibling, reaches outside its parent, takes in a protected path or repeats a name.
+  Checked twice by Opus, read-only: at `d7d5422` it did not hold (case ignored in "within",
+  the parent's folder counted as inside it, a name written twice in one object); mended in
+  `d55b48a`, where it holds. Left, as the second check found them: a path with `.`
+  segments such as `.//./src` passes "within" though it matches no real path; a `scopes`
+  or `paths` key written twice in one scope keeps the last without a word.
+- [ ] **T1b. (human) Salon's own `salon.json` names its territories**: `code` (`src/**`,
+  `tests/**`) and `docs` (the `docs` template's paths). No agent writes `salon.json`.
 - [ ] **T2. A library of steps.** The templates' steps (implement, write, check, review,
   approve) are defined once in code with their kind and role text; the four templates are
   built from them and run as before. A workflow given from outside may name a library step
