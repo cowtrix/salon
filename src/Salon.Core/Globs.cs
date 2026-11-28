@@ -46,6 +46,31 @@ public static class Globs
         return true;
     }
 
+    /// <summary>
+    /// Conservative: true when every path <paramref name="inner"/> matches is matched by <paramref name="outer"/>,
+    /// which is seen only where the two are the same pattern or the outer is a folder and everything under it.
+    /// May report false where it holds; never the reverse.
+    /// </summary>
+    public static bool Within(string inner, string outer)
+    {
+        var a = Normalize(inner);
+        var b = Normalize(outer);
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var folder = LiteralPrefix(b);
+        if (b != string.Join('/', folder.Append("**")))
+        {
+            return false;
+        }
+
+        var prefix = LiteralPrefix(a);
+        return prefix.Length >= folder.Length
+            && !folder.Where((segment, i) => !string.Equals(segment, prefix[i], StringComparison.OrdinalIgnoreCase)).Any();
+    }
+
     public static string[] LiteralPrefix(string pattern)
     {
         var segments = Normalize(pattern).Split('/', StringSplitOptions.RemoveEmptyEntries);

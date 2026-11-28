@@ -104,7 +104,71 @@ public static class SalonJson
             throw new JsonException($"contextFiles names '{outside}', which is not a path inside the repository.");
         }
 
+        if (config.Scopes is null)
+        {
+            throw new JsonException("scopes is null.");
+        }
+
+        CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         return config;
+    }
+
+    private static void CheckScopes(IReadOnlyDictionary<string, ScopeConfig> scopes, string? parentName, ScopeConfig? parent,
+        IReadOnlyList<string> protectedPaths, HashSet<string> names)
+    {
+        foreach (var (name, scope) in scopes)
+        {
+            if (!Validator.IsValidId(name))
+            {
+                throw new JsonException($"The scope name '{name}' must be letters, digits, hyphens and underscores, beginning with a letter or digit.");
+            }
+
+            if (!names.Add(name))
+            {
+                throw new JsonException($"The scope name '{name}' is used more than once.");
+            }
+
+            if (scope?.Paths is null || scope.Scopes is null || scope.Paths.Count == 0 || scope.Paths.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new JsonException($"The scope '{name}' must have paths, none of them empty.");
+            }
+
+            foreach (var path in scope.Paths)
+            {
+                if (LeavesRepository(path))
+                {
+                    throw new JsonException($"The scope '{name}' names '{path}', which is not a path inside the repository.");
+                }
+
+                if (protectedPaths.FirstOrDefault(p => Globs.Overlaps(path, p)) is { } hit)
+                {
+                    throw new JsonException($"The scope '{name}' names '{path}', which overlaps the protected path '{hit}'.");
+                }
+
+                if (parent is not null && !parent.Paths.Any(outer => Globs.Within(path, outer)))
+                {
+                    throw new JsonException($"The scope '{name}' names '{path}', which is not seen to lie within its parent '{parentName}'. A narrower scope's path is its parent's own, or under a path of its parent's that ends in '/**'.");
+                }
+            }
+        }
+
+        var beside = scopes.ToList();
+        for (var i = 0; i < beside.Count; i++)
+        {
+            for (var j = i + 1; j < beside.Count; j++)
+            {
+                var shared = beside[i].Value.Paths.SelectMany(a => beside[j].Value.Paths.Where(b => Globs.Overlaps(a, b)).Select(b => (a, b))).FirstOrDefault();
+                if (shared.a is not null)
+                {
+                    throw new JsonException($"The scopes '{beside[i].Key}' and '{beside[j].Key}' overlap: '{shared.a}' and '{shared.b}'. What two scopes share belongs to the one above them.");
+                }
+            }
+        }
+
+        foreach (var (name, scope) in scopes)
+        {
+            CheckScopes(scope.Scopes, name, scope, protectedPaths, names);
+        }
     }
 
     private static bool LeavesRepository(string path) =>

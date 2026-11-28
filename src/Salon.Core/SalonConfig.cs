@@ -39,6 +39,19 @@ public sealed record SalonConfig
     /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/>; cannot remove from it.</summary>
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
 
+    /// <summary>
+    /// The repository's named territories, by name: where work may be given to write. Each may hold narrower ones.
+    /// A name is used once in the whole tree.
+    /// </summary>
+    public IReadOnlyDictionary<string, ScopeConfig> Scopes { get; init; } = new Dictionary<string, ScopeConfig>();
+
+    /// <summary>The patterns of the territory of that name, wherever it is nested, or null when there is none.</summary>
+    public IReadOnlyList<string>? PathsOf(string scope) => Find(Scopes, scope)?.Paths;
+
+    private static ScopeConfig? Find(IReadOnlyDictionary<string, ScopeConfig> scopes, string name) =>
+        scopes.FirstOrDefault(s => string.Equals(s.Key, name, StringComparison.OrdinalIgnoreCase)).Value
+        ?? scopes.Values.Select(s => Find(s.Scopes, name)).FirstOrDefault(found => found is not null);
+
     /// <summary>Repository paths whose text is placed in every prompt. A file that does not exist is skipped.</summary>
     public IReadOnlyList<string> ContextFiles { get; init; } = ["CLAUDE.md"];
 
@@ -72,6 +85,14 @@ public sealed record SalonConfig
 
     /// <summary>The start of every address of the project: three capital letters or digits. Null takes it from the repository's name.</summary>
     public string? Prefix { get; init; }
+}
+
+/// <summary>A territory: glob patterns relative to the repository root, and the narrower territories within them.</summary>
+public sealed record ScopeConfig
+{
+    public IReadOnlyList<string> Paths { get; init; } = [];
+
+    public IReadOnlyDictionary<string, ScopeConfig> Scopes { get; init; } = new Dictionary<string, ScopeConfig>();
 }
 
 public static class Policy
