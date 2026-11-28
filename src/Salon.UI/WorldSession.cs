@@ -304,6 +304,7 @@ public sealed class WorldSession
     /// <summary>A node's kind and label alone, for a heading whose state is said beside it.</summary>
     public static string SpokenTitle(WorldNode node, WorldView? world) => node.Kind == NodeKind.Desk
         ? $"{KindName(node.Kind)} of {DeskRepositoryName(node, world)}".TrimEnd()
+        : node.Kind == NodeKind.Merge ? $"Merge {node.Role}".TrimEnd()
         : $"{KindName(node.Kind)} {node.Label}".TrimEnd();
 
     private static string DeskRepositoryName(WorldNode desk, WorldView? world)

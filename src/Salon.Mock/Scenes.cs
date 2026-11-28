@@ -87,6 +87,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
+        (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
     ];
 
     private static readonly string[] Wanted =
@@ -392,6 +393,18 @@ public static class Scenes
         world.AddTask("demo", MockWorkflows.Light, Want(2), Scripts.Of(MockWorkflows.Light, escalatesAt: "check", failingCheck: "test", checkOutput: MockOutput.TestBrokenOff), 100, Minutes(10));
 
         // A fourth task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>
+    private static void HeldMerge(MockWorld world)
+    {
+        world.AddRepository("demo");
+        Finished(world, "demo", MockWorkflows.Reviewed, 1, Minutes(90), approve: true);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(40))
+            .Decide(true, "you", "Looks right.", MockWorld.Start - Minutes(40) + Minutes(20), holdMerge: true);
+
+        // A third task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 

@@ -287,12 +287,12 @@ public class TaskAddressTests
         var task = world.Find("demo/r")!;
         Assert.Equal("SAL-TK-1", task.Address);
         Assert.Equal("r", task.TaskId);
-        Assert.Equal(["SAL-TK-1/implement", "SAL-TK-1/check", "SAL-TK-1/review", "SAL-TK-1/approve"], world.Children("demo/r").Select(n => n.Address));
+        Assert.Equal(["SAL-TK-1/implement", "SAL-TK-1/check", "SAL-TK-1/review", "SAL-TK-1/approve", "SAL-TK-1/merge"], world.Children("demo/r").Select(n => n.Address));
         Assert.Equal(["SAL-TK-1/implement/1", "SAL-TK-1/implement/2"], world.Children("demo/r/implement").Select(n => n.Address));
 
         var oldNode = world.Find("demo/old")!;
         Assert.Equal("old", oldNode.Address);
-        Assert.Equal(["old/implement", "old/check", "old/review", "old/approve"], world.Children("demo/old").Select(n => n.Address));
+        Assert.Equal(["old/implement", "old/check", "old/review", "old/approve", "old/merge"], world.Children("demo/old").Select(n => n.Address));
         Assert.Equal(["old/implement/1", "old/implement/2"], world.Children("demo/old/implement").Select(n => n.Address));
     }
 

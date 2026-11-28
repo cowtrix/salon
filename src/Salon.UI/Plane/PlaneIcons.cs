@@ -17,6 +17,7 @@ internal static class PlaneIcons
         NodeKind.Gate => "M0 -9 L9 0 L0 9 L-9 0 Z",
         NodeKind.Check => "M-8 -8 H8 V8 H-8 Z M-4 0 L-1 3 L5 -4",
         NodeKind.Board => "M-8 -7 H8 V4 H-1 L-5 8 V4 H-8 Z",
+        NodeKind.Merge => "M-6 -8 V8 M-6 2 Q-6 -1 -2 -1 H8 M4 -5 L8 -1 L4 3",
         _ => "",
     };
 

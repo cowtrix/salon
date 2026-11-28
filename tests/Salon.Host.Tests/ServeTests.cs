@@ -106,7 +106,7 @@ public class ServeCommandTests
         var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "no-such-scene");
 
         Assert.Equal(Program.Invalid, exitCode);
-        Assert.Contains("There is no scene 'no-such-scene'. The scenes are: quiet-task, review-loop, swarm, three-repositories, concept, questions, sixty-finished, thirty-live, fifty-live, failing-checks.", output);
+        Assert.Contains("There is no scene 'no-such-scene'. The scenes are: quiet-task, review-loop, swarm, three-repositories, concept, questions, sixty-finished, thirty-live, fifty-live, failing-checks, merge-held.", output);
         Assert.False(File.Exists(home.OwnerFile));
     }
 

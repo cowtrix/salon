@@ -174,6 +174,33 @@
                 }
 
                 break;
+            case NodeKind.Merge:
+                @if (node.Problem is { } held_problem)
+                {
+                    <div class="banner awaiting" role="alert">@held_problem</div>
+                }
+
+                <dl class="facts merge-facts">
+                    @if (task?.Merge?.Into is { Length: > 0 } intoBranch)
+                    {
+                        <div><dt>Into</dt><dd>@intoBranch</dd></div>
+                    }
+                    else if (node.Role.Length > 0)
+                    {
+                        <div><dt>Into</dt><dd>@node.Role.Replace("into ", "")</dd></div>
+                    }
+
+                    @if (task?.Merge?.Commit is { } mergedCommit)
+                    {
+                        <div><dt>Commit</dt><dd><code>@mergedCommit</code></dd></div>
+                    }
+                </dl>
+                @if (task is not null && node.WaitsOnHuman)
+                {
+                    <p class="muted">Merge it from the task's page, or with <code>salon merge @task.Reference</code>.</p>
+                }
+
+                break;
             case NodeKind.Board:
                 <ConversationView Id="@node.Id" Board="true" />
                 break;
