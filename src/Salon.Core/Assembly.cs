@@ -66,6 +66,11 @@ public static class Assembly
                 problems.Add($"Step '{step.Id}' writes nothing, and may not be given territories.");
             }
 
+            if (territories.Count == 0 && step.Kind == StepKind.Author)
+            {
+                problems.Add($"Step '{step.Id}' is an author and names no territory, so it could change nothing.");
+            }
+
             foreach (var name in territories.Where(t => config.PathsOf(t) is null))
             {
                 problems.Add($"Step '{step.Id}' names the territory '{name}', which the repository does not have. "

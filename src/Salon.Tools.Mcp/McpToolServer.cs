@@ -168,7 +168,7 @@ internal sealed class StepToolCalls
         [Description("Where it should run: 'alongside' (a worktree of its own), 'after:<task id>' (it builds on that task), or 'main' (short, with nothing else near those files).")] string where,
         [Description("Why there: the tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted.")] string why,
         [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
-        [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\" }, as your instructions describe.")] JsonElement? steps = null,
+        [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\", \"goesTo\" }, as your instructions describe.")] JsonElement? steps = null,
         [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
         CancellationToken cancellationToken = default)
     {

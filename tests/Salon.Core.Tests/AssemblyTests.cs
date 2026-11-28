@@ -120,13 +120,10 @@ public class AssemblyTests
     }
 
     [Fact]
-    public void An_author_given_no_territory_writes_nothing()
+    public void An_author_given_no_territory_is_refused()
     {
-        var built = Build("""{ "id": "implement", "step": "implement", "model": "strong" }, """ + Approve);
-
-        Assert.Empty(built.Problems);
-        Assert.Empty(built.Workflow!.Steps[0].WriteScope);
-        Assert.Empty(built.Workflow.Steps[0].Territories!);
+        Assert.Equal("Step 'implement' is an author and names no territory, so it could change nothing.", Problem("""{ "id": "implement", "step": "implement", "model": "strong" }, """ + Approve));
+        Assert.Contains("names no territory", Problem("""{ "id": "implement", "step": "implement", "model": "strong", "territories": [] }, """ + $"{Check}, {Review}, {Approve}"));
     }
 
     [Fact]
@@ -195,7 +192,7 @@ public class AssemblyTests
         """{ "id": "approve", "step": "approve", "goesTo": "desk" }""",
         "The last gate of every workflow is the user's")]
     [InlineData("a model level the repository does not map",
-        """{ "id": "implement", "step": "implement", "model": "genius" }, { "id": "approve", "step": "approve" }""",
+        """{ "id": "implement", "step": "implement", "model": "genius", "territories": ["code"] }, { "id": "check", "step": "check" }, { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] }, { "id": "approve", "step": "approve" }""",
         "uses model level 'genius', which salon.json does not map")]
     public void A_rule_every_workflow_is_held_to_refuses_an_assembled_one_too(string what, string steps, string problem)
     {
@@ -318,12 +315,15 @@ public class AssembledForATaskTests
         Assert.All(StepLibrary.Steps, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
         Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big). A reviewer's level must differ from its author's, and so must the model it stands for.", standing);
         Assert.Contains("the rule that you propose nothing then applies only when no territory reaches them either", standing);
-        Assert.Contains("Every author that may write must be reviewed by a later step.", standing);
+        Assert.Contains("Every author names at least one, and no other step any.", standing);
+        Assert.Contains("Every author must be reviewed by a later step.", standing);
+        Assert.Contains("of letters, digits, `-` and `_`", standing);
+        Assert.Contains("A step starts at most one loop, and `approve` none.", standing);
         Assert.Contains("\"goesTo\": ... }`", standing);
         Assert.Contains("`goesTo` is for an `approve` step that is not the last: `desk` gives you a turn", standing);
         Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
         Assert.Contains("A `check` step runs every check of the repository (`build`, `test`); you do not choose among them.", standing);
-        Assert.Contains("at most `limit` times, and 5 at the highest", standing);
+        Assert.Contains("at most `limit` times, from 1 to 5.", standing);
         Assert.Contains("at most 12 steps", standing);
         Assert.Contains("The last step is `approve`", standing);
     }
