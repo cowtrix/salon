@@ -1,0 +1,87 @@
+<div class="report @ReportText.Css(Report.End)">
+    @if (Report.End == ReportEnd.BrokenOff)
+    {
+        <p class="broken"><span aria-hidden="true">@ReportText.Sign(Report.End)</span> Broken off, not failed: the run did not finish.
+            @if (!string.IsNullOrWhiteSpace(Report.RunningTest)) { <span> Running: <code>@Report.RunningTest</code></span> }
+        </p>
+    }
+
+    @if (Report.FailedTests.Count > 0)
+    {
+        <ul class="failures">
+            @foreach (var test in Report.FailedTests.Take(ReportText.Listed))
+            {
+                @Failure(test)
+            }
+        </ul>
+        @if (Report.FailedTests.Count > ReportText.Listed)
+        {
+            <details class="more">
+                <summary>and @(Report.FailedTests.Count - ReportText.Listed) more</summary>
+                <ul class="failures">
+                    @foreach (var test in Report.FailedTests.Skip(ReportText.Listed))
+                    {
+                        @Failure(test)
+                    }
+                </ul>
+            </details>
+        }
+    }
+
+    @if (Report.Errors.Count > 0)
+    {
+        <ul class="failures">
+            @foreach (var error in Report.Errors.Take(ReportText.Listed))
+            {
+                @Diagnostic(error)
+            }
+        </ul>
+        @if (Report.Errors.Count > ReportText.Listed)
+        {
+            <details class="more">
+                <summary>and @(Report.Errors.Count - ReportText.Listed) more</summary>
+                <ul class="failures">
+                    @foreach (var error in Report.Errors.Skip(ReportText.Listed))
+                    {
+                        @Diagnostic(error)
+                    }
+                </ul>
+            </details>
+        }
+    }
+
+    @if (Log.Length > 0)
+    {
+        <details class="log">
+            <summary>Log</summary>
+            <pre class="output">@Log</pre>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CommandReport Report { get; set; } = default!;
+
+    /// <summary>The command's whole output, behind "Log".</summary>
+    [Parameter]
+    public string Log { get; set; } = "";
+
+    private RenderFragment Failure(FailedTest test) => @<li>
+        <details class="failure">
+            <summary><span aria-hidden="true">✗</span> <code>@test.Name</code></summary>
+            <pre class="message">@Format.Cut(test.Message, ReportText.MessageLimit)</pre>
+            @if (test.Frame is { } frame)
+            {
+                <p class="frame">at <code>@frame.Method</code> in <code>@ReportText.Where(frame)</code></p>
+            }
+        </details>
+    </li>;
+
+    private RenderFragment Diagnostic(BuildDiagnostic error) => @<li>
+        <details class="failure">
+            <summary><span aria-hidden="true">✗</span> <code>@error.Code</code> <span class="muted">@ReportText.Where(error)</span></summary>
+            <pre class="message">@Format.Cut(error.Message, ReportText.MessageLimit)</pre>
+        </details>
+    </li>;
+}

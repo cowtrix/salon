@@ -86,6 +86,7 @@ public static class Scenes
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
+        (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
     ];
 
     private static readonly string[] Wanted =
@@ -380,6 +381,18 @@ public static class Scenes
 
             return true;
         });
+    }
+
+    /// <summary>Each task has played to the check that stopped it, the output of which the readers turn into a report.</summary>
+    private static void FailingChecks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddTask("demo", MockWorkflows.Light, Want(0), Scripts.Of(MockWorkflows.Light, escalatesAt: "check", failingCheck: "test", checkOutput: MockOutput.TestFailed), 100, Minutes(30));
+        world.AddTask("demo", MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light, escalatesAt: "check", failingCheck: "build", checkOutput: MockOutput.BuildFailed), 100, Minutes(20));
+        world.AddTask("demo", MockWorkflows.Light, Want(2), Scripts.Of(MockWorkflows.Light, escalatesAt: "check", failingCheck: "test", checkOutput: MockOutput.TestBrokenOff), 100, Minutes(10));
+
+        // A fourth task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
     private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>

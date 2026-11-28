@@ -94,8 +94,9 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     public void Use(Step step, long input, long output) =>
         Add(new UsageReported { StepId = step.Id, Attempt = _attempts[step.Id], InputTokens = input, OutputTokens = output });
 
-    public void Check(Step step, string name, bool passed) =>
-        Add(new CheckResult { StepId = step.Id, Attempt = _attempts[step.Id], Name = name, ExitCode = passed ? 0 : 1, Output = passed ? "" : $"{name} failed (made up)" });
+    /// <summary>A check ends; a failed one writes <paramref name="output"/>, or what a failed check of that name writes.</summary>
+    public void Check(Step step, string name, bool passed, string? output = null) =>
+        Add(new CheckResult { StepId = step.Id, Attempt = _attempts[step.Id], Name = name, ExitCode = passed ? 0 : 1, Output = passed ? "" : output ?? MockOutput.FailureOf(name) });
 
     public void Finish(Step step, bool succeeded, string result) => Add(new StepFinished
     {
@@ -227,7 +228,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
     private TaskView Fold()
     {
-        var view = TaskView.Build(taskId, workflow, _events) with { Repository = repository };
+        var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config) with { Repository = repository };
         return view with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 
@@ -251,7 +252,7 @@ internal static class Scripts
     /// first try fails and is sent back by its loop; <paramref name="escalatesAt"/> one that fails and ends the
     /// task; after <paramref name="overBudgetAt"/> the task is stopped for its budget.
     /// </summary>
-    public static List<Beat> Of(Workflow workflow, string? failsOnce = null, string? escalatesAt = null, string? overBudgetAt = null)
+    public static List<Beat> Of(Workflow workflow, string? failsOnce = null, string? escalatesAt = null, string? overBudgetAt = null, string? failingCheck = null, string? checkOutput = null)
     {
         var beats = new List<Beat> { task => task.Begin() };
         var sentBack = false;
@@ -266,7 +267,7 @@ internal static class Scripts
 
             var loop = step.Id == failsOnce && !sentBack ? workflow.Loops.FirstOrDefault(l => l.From == step.Id) : null;
             var fails = step.Id == escalatesAt || loop is not null;
-            Add(beats, step, i, !fails);
+            Add(beats, step, i, !fails, failingCheck, checkOutput);
             if (step.Id == escalatesAt)
             {
                 beats[^1] += task => task.Escalate(step, "Loop limit used up");
@@ -336,19 +337,29 @@ internal static class Scripts
         return beats;
     }
 
-    private static void Add(List<Beat> beats, Step step, int index, bool succeeds)
+    /// <summary>
+    /// A check step that fails fails at <paramref name="failing"/>, or at its last check; the ones after it do not run.
+    /// What the failing check wrote is <paramref name="output"/>, or what a failed check of its name writes.
+    /// </summary>
+    private static void Add(List<Beat> beats, Step step, int index, bool succeeds, string? failing = null, string? output = null)
     {
         if (step.Kind == StepKind.Check)
         {
+            var failed = failing is not null && step.Checks.Contains(failing) ? failing : step.Checks.LastOrDefault();
             beats.Add(task => task.Start(step));
             beats.Add(task =>
             {
-                for (var c = 0; c < step.Checks.Count; c++)
+                foreach (var name in step.Checks)
                 {
-                    task.Check(step, step.Checks[c], succeeds || c < step.Checks.Count - 1);
+                    var stops = !succeeds && name == failed;
+                    task.Check(step, name, !stops, stops ? output : null);
+                    if (stops)
+                    {
+                        break;
+                    }
                 }
 
-                task.Finish(step, succeeds, succeeds ? "checks passed" : $"check failed: {step.Checks.LastOrDefault()}");
+                task.Finish(step, succeeds, succeeds ? "checks passed" : $"check failed: {failed}");
             });
             return;
         }
