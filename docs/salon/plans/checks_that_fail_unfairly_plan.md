@@ -135,6 +135,22 @@ continuing.
    the repository is on. A shape, the author's: `salon merge` on an escalated task whose
    branch is already in HEAD ends it as merged by hand, with who said so. `merge` runs on
    the build in use, not the task's, so it would reach a task started on an older build.
+8. **Two tasks that each pass can merge into a build that does not compile.** Seen
+   2026-11-28: SAL-TK-13 added `Salon.Core.ReportText` and SAL-TK-14 added
+   `Salon.UI.ReportText`; each was checked on its own branch, neither merge conflicted as
+   text, and the branch the repository is on stopped building (mended by hand, `b628a75`).
+   A task's checks run on its branch, not on what the merge makes. A shape, the author's:
+   when the branch merged into has moved since the task began, run the checks on the merged
+   tree before the merge is made, and hold the task as "Not merged" with the report if they
+   fail.
+9. **A call the agent gave up on held a file and killed the task.** Seen 2026-11-28 on
+   SAL-TK-14: the agent was told its whole `test` run gave nothing after 300 seconds; the
+   run went on to salon's own cut at ten minutes; the step ended half a minute later and
+   deleting its worktree was denied on a test project's `Salon.Core.dll`. What held it was
+   not found. The driver died between steps and the page said "Stalled at implement" over
+   a passed step. Mended in `07bddc8`: a worktree that cannot be deleted is left for the
+   next sweep, and the banner says "Stalled after" with the process's last line. D is
+   still wanted: the run should have been stopped when the agent was told it had ended.
 
 ## Steps
 
