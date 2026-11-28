@@ -150,5 +150,6 @@ can do; T4 on is where it gains the ability.
   task does not fit one, and to say why when it does not.
 - [ ] **T8. (human, spends tokens)** A real Desk is asked for a task no template fits, and
   what it assembles is read on the page before it is approved.
-8. **An author that writes its own tests** is allowed by every template. Left as it is, or
-   closed now that workflows are no longer all written by people?
+8. **An author that writes its own tests** is allowed by every template. Answered
+   2026-11-28: left as it is, `code` being one territory of `src/**` and `tests/**` with
+   review and the gate as the guard. The human, of that lean: "Your lean sounds good".
