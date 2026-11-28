@@ -632,6 +632,7 @@ public class DeskMachineCommandsTests
     {
         using var world = new DeskWorld();
         var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
+        world.Launch.Repo.WriteConfig(ConfigLoader.Load(world.Launch.Repo.Root) with { Scopes = config.Scopes });
         var assembled = Assembly.Build("""
             { "steps": [
               { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },

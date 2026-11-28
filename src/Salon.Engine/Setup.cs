@@ -51,6 +51,26 @@ public static class ConfigLoader
         }
     }
 
+    /// <summary>
+    /// <see cref="Require"/>, and for a workflow the Desk assembled, the rules that only such a workflow is held to, against the
+    /// configuration as it is now. For starting a task only: a task that has started is pinned to what it started with.
+    /// </summary>
+    public static void RequireAtStart(Workflow workflow, SalonConfig config)
+    {
+        if (workflow.Assembled)
+        {
+            var problems = Salon.Core.Assembly.Hold(workflow, config);
+            if (problems.Count > 0)
+            {
+                throw new SalonSetupException(
+                    SetupError.WorkflowInvalid,
+                    $"Workflow '{workflow.Id}' was assembled, and breaks {problems.Count} rule(s) of assembled workflows now: {string.Join(" ", problems)}");
+            }
+        }
+
+        Require(workflow, config);
+    }
+
     /// <summary>Throws unless the workflow passes the validator and fits the configuration.</summary>
     public static void Require(Workflow workflow, SalonConfig config)
     {

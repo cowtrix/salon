@@ -71,6 +71,13 @@ public sealed record Workflow
     public IReadOnlyList<Step> Steps { get; init; } = [];
     public IReadOnlyList<Loop> Loops { get; init; } = [];
 
+    /// <summary>
+    /// Set by <see cref="Assembly.Build"/>: the workflow was put together by the Desk and is held to <see cref="Assembly.Hold"/>
+    /// again when a task starts from it. Written only when true, so older builds read the file as they always did.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Assembled { get; init; }
+
     public Step? FindStep(string id) => Steps.FirstOrDefault(s => s.Id == id);
 
     public int IndexOf(string id)
