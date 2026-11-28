@@ -13,8 +13,10 @@ command had to say when it was done but something had gone wrong, so a task that
 without its record, and a Desk that could not take its turn, were never shown. That is
 mended, and B8 was verified at f2ec02e, with the Markdown the page now draws for agents'
 messages: no markup and no address that is not the web's reached the page from some
-seventy hostile messages and twenty thousand random ones. Not built: `ask`, `choose` and `archive_task` for the
-Desk, B6, B7, and sections C and D.
+seventy hostile messages and twenty thousand random ones. B6 and B7 were built and merged
+later and are checked against the code in the steps below (2026-11-28). Not built: `ask`,
+`choose` and `archive_task` for the Desk (its tools are `list_tasks`, `task_status` and
+`propose_task`: `Desk.Tools`), and sections C and D.
 All three junctures are answered. Section A may be built; section B's steps are written
 below and wait on A.
 
@@ -164,9 +166,17 @@ Design, as a proposal:
     in the main tree is not designed (section 4 leaves it open), and neither is salon
     merging work back or holding a task until another is merged. Until they are, the
     preview says which it would choose and the task runs in a worktree all the same.
-- **When it gets a turn:** when the human says something to it, and when something comes
+- **When it gets a turn:** when the user says something to it, and when something comes
   to it by the rules that already say where things go: a gate whose definition names it,
   and an escalation from a task it dispatched. There is no separate rule for waking it.
+  Built (B6, B7): both are for a task this Desk dispatched only; for a task the user
+  started they give nothing. A task that has finished, that stopped for budget, or that is
+  under way gives no turn.
+- **The Desk cannot decide a gate.** A gate that goes to the Desk still waits on the user.
+  The Desk is given a turn and a `[Salon]` line saying so ("The gate is the user's to
+  decide ... You cannot decide it": `Desk.GateLine`); it may look at the task and tell the
+  user what it makes of it. None of its tools decides a gate, and the last gate of every
+  workflow is the user's (`Validator.LastGateNotTheUsers`, SAL009).
 - **It is told what its tasks did, briefly.** When a task it dispatched completes or
   breaks (escalates, stops for budget, or is given up or rejected), a short summary goes
   into the Desk's conversation as an entry: the
@@ -175,8 +185,13 @@ Design, as a proposal:
   itself give the Desk a turn; the Desk reads what has arrived at its next one. It is
   written when that next turn begins, by the process that holds the turn, and is put
   before what the person said.
-- **Only the person gives the Desk a turn**, in this first slice. What salon alone has to
-  tell, a report or the fate of a proposal, waits until the person next speaks.
+- **The user, and two things salon alone gives a turn for.** Those two are an escalation of
+  a task the Desk dispatched that waits escalated, and a task the Desk dispatched that
+  waits at a gate that goes to the Desk, each once for each arrival
+  (`Desk.EscalationsDue`, `Desk.GatesDue`; `ConversationHost.RunTurnAsync` takes them as
+  `wakes`, and `DeskFeed` in `Salon.Host` gives the turn when it finds the Desk free and
+  untold). What else salon has to tell, a report of a task that completed, or the fate of
+  a proposal, still waits until the user next speaks.
 - **A turn that fails is not tried again by itself.** What was said stays unanswered, the
   page says the last turn failed and why, and the next thing said gives one more try.
 - **Escalation is a chain.** What a step cannot settle goes to its task's loop; what the
@@ -205,10 +220,28 @@ Steps:
   `task_status` gives the Desk each task's description, write scope and changed files.
 - [x] B5. When a task a Desk dispatched completes or breaks, a short summary written by
   code is appended to that Desk's conversation, and no turn is run for it.
-- [ ] B6. An escalation of a task a Desk dispatched gives that Desk a turn. A task the
+- [x] B6. An escalation of a task a Desk dispatched gives that Desk a turn. A task the
   human started escalates to the human as now.
-- [ ] B7. A gate's definition may name the Desk as who it goes to; the last gate of a
+  `Desk.EscalationsDue` (`Desk.cs`), `DeskRoom.EscalationDue` and `ReportTasks`
+  (`DeskRoom.cs`), `wakes` in `ConversationHost.RunTurnAsync`, `DeskFeed.Wake`
+  (`Salon.Host`), and the CLI's `desk turn` passing `room.EscalationDue`
+  (`Salon.Cli/Program.cs`). Tests: `tests/Salon.Engine.Tests/DeskEscalationTests.cs`
+  (a turn that begins with the report; none for a task the user started, for budget, or
+  for a completed task; the same escalation not given twice, even by a new process; one
+  after a send-back is given; an open turn waits; a failed turn is not retried by itself)
+  and `tests/Salon.Host.Tests/DeskWakeTests.cs`.
+- [x] B7. A gate's definition may name the Desk as who it goes to; the last gate of a
   workflow is still the human's. A gate that names the Desk gives it a turn.
+  `Step.GoesTo`, `Step.GoesToDesk` and `GateTo` (`Workflow.cs`); `goesTo` other than
+  `user` or `desk`, or on a step that is not a gate, is refused (`Validator.cs`, Structure);
+  a last gate that goes to the Desk is refused as SAL009, `LastGateNotTheUsers`. A turn is
+  given by `Desk.GateStanding`, `GatesDue` and `GateLine`, told once for each arrival in
+  `DeskRoom.ReportTasks`. The Desk does not decide the gate: it is given a turn and tells
+  the user, and the gate waits on the user. Tests: `tests/Salon.Core.Tests/GateGoesToTests.cs`,
+  `tests/Salon.Engine.Tests/DeskGateTests.cs` (including
+  `The_gate_still_waits_on_the_user_and_the_user_decides_it`) and
+  `tests/Salon.Host.Tests/DeskGateWakeTests.cs`. No built-in workflow names the Desk as who
+  a gate goes to.
 - [x] B8. The server shows a Desk that can be talked to, its conversation, its previews
   and what waits in it; saying something to it starts a turn.
 - [x] B9. The fake provider's scripted Desk drives all of the above in tests.

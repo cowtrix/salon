@@ -13,8 +13,12 @@ after it was refused, which should probably show in the workflow visuals."
 - The validator refuses a write scope that could reach a protected path (SAL003), and
   judges by the pattern's literal start. `docs/**` is refused, because `docs/salon/tasks/**`
   lies under it. A scope must name the folders it means.
-- The validator requires a check between an author and its review (SAL005). A workflow
-  with no check is not valid.
+- The validator requires a check between an author and its review (SAL005), unless the
+  author's write scope is only documentation (`Validator.IsDocumentationScope`: the scope is
+  not empty and every pattern begins with the literal, case-sensitive text `docs/`, with no
+  `..` segment and no backslash). When this plan was first written there was no such
+  exception: a workflow with no check was not valid, and `docs` had a `check` step for that
+  reason alone. See "Change of 2026-11-28".
 - SAL-TK-2's log ends `escalated`, `givenUp`, `taskFinished` with outcome `Escalated`.
   Nothing on the page reads `givenUp`: the task and its step are drawn as escalated, the
   colour and sign that mean "needs you".
@@ -26,9 +30,21 @@ after it was refused, which should probably show in the workflow visuals."
 
 **A. The `docs` workflow.** A fourth built-in: `write` (author, strong) writes
 `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
-`docs/salon/README.md`; `check` runs `build`, because a check is required and the build is
-the cheap one; `review` (verifier) holds the change against the task and the repository;
-`approve` is the gate. `review` sends back to `write`, twice at most.
+`docs/salon/README.md`; `review` (verifier) holds the change against the task and the
+repository; `approve` is the gate. `review` sends back to `write`, twice at most. The
+workflow has no `check` step (`src/Salon.Engine/Templates/docs.json`); it is valid because
+its author's scope is only documentation. (As first built it had `check`, which ran `build`.)
+
+**Change of 2026-11-28.** SAL005 no longer asks for a check between an author and its review
+when the author's write scope is only documentation, and `docs` lost its `check` step. The
+reason, from the user: the build cannot be assumed cheap, and the documentation folders are
+`docs/`. An author with any pattern outside `docs/`, or with an empty scope, still needs the
+check; the rule is judged for each author a Verify step verifies, on its own. Shown by
+`SAL005_is_waived_for_an_author_that_writes_only_documentation`,
+`SAL005_still_applies_to_an_author_of_code_or_a_mixed_scope` and
+`SAL005_is_judged_for_each_verified_author_on_its_own` in
+`tests/Salon.Core.Tests/ValidatorTests.cs`, and by
+`The_docs_workflow_has_no_check_and_is_valid` in `tests/Salon.Engine.Tests/DocsWorkflowTests.cs`.
 
 **B. A given-up task is shown as given up.** `TaskView` carries who gave it up and why.
 The task is labelled "Given up" and drawn as failed; the step it stopped at is drawn as
@@ -59,6 +75,11 @@ replaces the earlier one.
 Built and checked 2026-11-27, at `b631343`. Two checks on another model. The first found
 the standing text sent again as "changed" after a failed turn, and "given up" missing from
 the lists; both mended and read again. D2 is the human's.
+
+Changed 2026-11-28: the `check` step is gone from `docs` and SAL005 is waived for a
+documentation-only author (see "What is built", A). The workflow is now `write`, `review`,
+`approve`. A1 and A2 still hold as written, and the tests that show them are in
+`DocsWorkflowTests.cs`.
 
 ## Known limits
 
