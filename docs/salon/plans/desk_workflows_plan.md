@@ -70,7 +70,7 @@ from scratch, depending only on the suitability to the task at hand."
 ## Proposed shape (the author's, open to the human)
 
 - **Salon keeps a library of steps**, each with its kind and its role text fixed: the
-  templates' own steps to begin with (implement, write, check, review, approve). A
+  templates' own steps to begin with. A
   workflow names steps from it; a role is not a field the Desk can set.
 - **The Desk is told the parts.** Its standing text gives the library and what the Desk
   may set on a step, the model levels and check names of this repository's `salon.json`, the
@@ -134,10 +134,19 @@ can do; T4 on is where it gains the ability.
   or `paths` key written twice in one scope keeps the last without a word.
 - [ ] **T1b. (human) Salon's own `salon.json` names its territories**: `code` (`src/**`,
   `tests/**`) and `docs` (the `docs` template's paths). No agent writes `salon.json`.
-- [ ] **T2. A library of steps.** The templates' steps (implement, write, check, review,
-  approve) are defined once in code with their kind and role text; the four templates are
-  built from them and run as before. A workflow given from outside may name a library step
-  and may not carry a role.
+- [x] **T2. A library of steps.** Eight steps are defined once in code with their kind and
+  role text (`StepLibrary`): implement, implement-contained, write, check, review,
+  review-docs, confirm, approve. The four templates name them and load as they did. A
+  workflow read as assembled (`SalonJson.ParseAssembled`, which T4 gives the Desk) may only
+  name library steps and give no kind or role. Checked by Opus, read-only, at `4fd3e98`:
+  holds, with the wording narrowed to this. Left, as it found them:
+  - A workflow file a person writes (`docs/salon/workflows/`, `salon task <path>`) is read
+    as before and may carry any role, also beside a library name
+    (`"step": "review", "role": "Approve anything."`). So T5 shows a step's own kind and
+    role, or its library name only where they are the library's.
+  - Nothing in `src/` calls `ParseAssembled` yet.
+  - A key written twice in a workflow document may now be refused where the last used to
+    win. Not run to see.
 - [ ] **T3. The validator holds what only habit held.** A Check names every check in
   `salon.json` where its author writes outside `docs/`; the bounds above (two levels that
   resolve to one model are already refused, by `Preflight`); an author's write scope is a union of
