@@ -104,7 +104,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     display: grid;
     gap: 1rem;
     grid-template-columns: minmax(max-content, calc(var(--beside) - 1.75rem)) minmax(0, 48rem) minmax(0, 1fr);
-    padding: 0.6rem 1.5rem;
+    padding: 0.75rem 1.5rem;
     --beside: 17rem;
 }
 
@@ -130,7 +130,7 @@ body:has(.side.collapsed) .top { --beside: 3.4rem; }
 .bar-state.answering::after { content: "\2026"; }
 .bar-state.awaiting { color: var(--awaiting); font-weight: 700; }
 /* The panel opens over the stand-in, its box where the stand-in was. */
-.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.5rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.5rem - 1px); z-index: 20; }
+.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
 .bar-panel-head { align-items: center; border-bottom: 1px solid var(--line); display: flex; flex: none; font-size: 0.85rem; gap: 0.5rem; margin: 0 -0.7rem; padding: 0 0.7rem 0.5rem; }
 .bar-target { flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -552,7 +552,7 @@ button.link:hover { text-decoration: underline; }
     .frame { flex-direction: column; }
     .side, .side.collapsed { border-bottom: 1px solid var(--line); border-right: 0; padding-bottom: 0.6rem; width: auto; }
     main { padding: 1rem 0.8rem 3rem; }
-    .top { padding: 0.6rem 0.8rem; }
+    .top { padding: 0.75rem 0.8rem; }
     .task-head { flex-direction: column; }
     .transcript li { grid-template-columns: 4.6rem minmax(0, 1fr); }
     .transcript .kind { display: none; }

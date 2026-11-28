@@ -19,19 +19,34 @@ export function start(wrap) {
         set(true);
     };
 
-    wrap.addEventListener('focusin', () => {
-        if (!dismissed) {
+    // The box is inside the panel, so the panel is shown before the box can take the focus.
+    const open = () => {
+        reopen();
+        box()?.focus();
+    };
+
+    // Focus coming back to the stand-in from inside the panel is leaving it; from outside, it is arriving.
+    wrap.addEventListener('focusin', (e) => {
+        if (e.target === fake()) {
+            if (e.relatedTarget instanceof Node && wrap.contains(e.relatedTarget)) {
+                set(false);
+            } else if (!dismissed) {
+                open();
+            }
+        } else if (!dismissed) {
             set(true);
         }
     });
     wrap.addEventListener('input', reopen);
     wrap.addEventListener('pointerdown', reopen);
 
-    // The box is inside the panel, so the panel is shown before the box can take the focus.
-    const open = () => {
-        reopen();
-        box()?.focus();
-    };
+    // The open panel covers the stand-in before the press ends, so no click would reach it: open on the press.
+    wrap.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && e.target instanceof Element && e.target.closest('[data-bar-open]')) {
+            e.preventDefault();
+            open();
+        }
+    });
 
     // The focus goes to the stand-in first: hidden, the panel would drop a focus inside it to the page.
     const dismiss = () => {
