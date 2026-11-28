@@ -50,7 +50,7 @@ public class GivenUpUiTests : BunitContext
         var banner = page.Find(".banner.failed");
         Assert.Contains("Declined by Sean.", banner.TextContent);
         Assert.Contains("no longer wanted", banner.TextContent);
-        Assert.Contains("It had stopped at step check. Step 'check' failed and its loop limit is used up.", banner.TextContent);
+        Assert.Contains("Stopped at check. Step 'check' failed and its loop limit is used up.", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
         Assert.Empty(banner.QuerySelectorAll("button, input"));
     }
@@ -62,7 +62,7 @@ public class GivenUpUiTests : BunitContext
 
         var banner = page.Find(".banner.failed");
         Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("It had stopped for budget:", banner.TextContent);
+        Assert.Contains("Stopped for budget:", banner.TextContent);
         Assert.Empty(page.FindAll(".banner.escalated"));
     }
 

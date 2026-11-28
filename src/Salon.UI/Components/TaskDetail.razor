@@ -79,7 +79,7 @@ else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
 {
     <div class="banner failed">
         <b>@(task.GivenUpBy is { Length: > 0 } by ? $"Declined by {by}." : "Declined.")</b> @task.GivenUpReason
-        <p class="muted note">It had been approved and was not merged. @task.Merge?.Problem</p>
+        <p class="muted note">Approved, not merged. @task.Merge?.Problem</p>
     </div>
 }
 else if (task.MergeWaits)
@@ -95,11 +95,11 @@ else if (task.GivenUp)
         <b>@(task.GivenUpBy is { Length: > 0 } who ? $"Declined by {who}." : "Declined.")</b> @task.GivenUpReason
         @if (task.EscalatedStep is not null)
         {
-            <p class="muted note">It had stopped at step @task.EscalatedStep. @task.EscalationReason</p>
+            <p class="muted note">Stopped at <code>@task.EscalatedStep</code>. @task.EscalationReason</p>
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note">It had stopped @(spent.Until is null ? "for budget" : "at the repository's limit"): @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
+            <p class="muted note">Stopped @(spent.Until is null ? "for budget" : "at the repository's limit"): @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens.</p>
         }
     </div>
 }

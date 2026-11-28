@@ -295,8 +295,9 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.failed");
         Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("It had stopped at step check.", banner.TextContent);
-        Assert.Empty(banner.QuerySelectorAll("button, input, code"));
+        Assert.Contains("Stopped at check.", banner.TextContent);
+        Assert.Empty(banner.QuerySelectorAll("button, input"));
+        Assert.Equal(["check"], banner.QuerySelectorAll("code").Select(code => code.TextContent));
         Assert.DoesNotContain("terminal", banner.TextContent);
     }
 
@@ -309,7 +310,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.failed");
         Assert.Contains("Declined by Sean.", banner.TextContent);
-        Assert.Contains("It had stopped for budget:", banner.TextContent);
+        Assert.Contains("Stopped for budget:", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
     }
 

@@ -180,7 +180,7 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(LimitSamples.AtLimitAndEnded()).Find(".banner.failed");
 
-        Assert.Contains("It had stopped at the repository's limit", banner.TextContent);
+        Assert.Contains("Stopped at the repository's limit", banner.TextContent);
     }
 
     [Fact]
@@ -188,6 +188,6 @@ public class LimitBannerTests : BunitContext
     {
         var banner = Detail(Samples.OverBudgetAndEnded()).Find(".banner.failed");
 
-        Assert.Contains("It had stopped for budget", banner.TextContent);
+        Assert.Contains("Stopped for budget", banner.TextContent);
     }
 }

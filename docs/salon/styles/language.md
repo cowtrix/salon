@@ -75,6 +75,9 @@ role of tooltips."
     sentences, the same words for the same refusal. Today: "This cannot be answered here."
     and "That cannot be answered here."
 18. **The reader is "you"**, never "a user" or "the user". Salon does not say "I" or "we".
+    **What is selected is not named again as "it".** The view is about it, so a line
+    begins with the state: "Stopped at `implement`", not "It had stopped at step
+    implement."
 19. **A placeholder is an example or a short prompt of at most four words**, and never
     the only label a field has.
 20. **What the person typed is quoted in straight single quotes.** (holds)

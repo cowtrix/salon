@@ -210,6 +210,10 @@ Words:
   stopped for budget: …" in `TaskDetail.razor`. A mend has to show the step and the cause
   as data (a "Stopped at" row, a cause from a short list), since a task already ended keeps
   the sentence it was given.
+  The human, 2026-11-28: "It's also awkward to use the "it" subject - the context of
+  selection already makes the subject clear, so we should just say "Stopped at
+  `Implement`"". Done for the three lines in `TaskDetail.razor` and written into
+  `styles/language.md`, rule 18. The reason after it is still the engine's sentence.
 - [ ] **L5** A test reads the page's labels and fails on a sentence, a colon, or a word the
   terms table rules out.
 
