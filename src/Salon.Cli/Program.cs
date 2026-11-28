@@ -320,22 +320,7 @@ public static class Program
         {
             Driving = _detachedAs is null ? null : Detach,
             Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
-            Machine = MachineBudgetOrNull(),
-            Warn = warning => Console.Error.WriteLine($"warning: {warning}"),
         };
-    }
-
-    /// <summary>The machine's budget; null when its file cannot be read, as a warning about claims is never worth stopping a task for.</summary>
-    private static ResourceBudget? MachineBudgetOrNull()
-    {
-        try
-        {
-            return MachineBudget.Read(SalonHome.Root);
-        }
-        catch (ResourceQueueException)
-        {
-            return null;
-        }
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
@@ -450,6 +435,11 @@ public static class Program
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
+        foreach (var warning in ClaimWarnings.For(SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root).Root, SalonHome.Root))
+        {
+            Console.Error.WriteLine($"warning: {warning}");
+        }
+
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
     }
 

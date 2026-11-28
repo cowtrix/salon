@@ -8,6 +8,28 @@ namespace Salon.Engine;
 /// </summary>
 public static class ClaimWarnings
 {
+    /// <summary>
+    /// The warnings for a repository's configuration against the machine's budget in <paramref name="dataFolder"/>.
+    /// None where no data folder is given, or where the configuration or the budget cannot be read: a warning is
+    /// never worth stopping a task for, and those faults are reported where they matter.
+    /// </summary>
+    public static IReadOnlyList<string> For(string repositoryRoot, string? dataFolder)
+    {
+        if (string.IsNullOrEmpty(dataFolder))
+        {
+            return [];
+        }
+
+        try
+        {
+            return Of(ConfigLoader.Load(repositoryRoot), MachineBudget.Read(dataFolder));
+        }
+        catch (Exception e) when (e is ResourceQueueException or SalonSetupException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>One warning for each claim of a check, or of a tool of its own, that is larger than the budget.</summary>
     public static IReadOnlyList<string> Of(SalonConfig config, ResourceBudget budget)
     {

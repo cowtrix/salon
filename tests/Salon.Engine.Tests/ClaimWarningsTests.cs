@@ -56,4 +56,71 @@ public class ClaimWarningsTests
         Assert.Empty(ClaimWarnings.Of(fits, Machine));
         Assert.Empty(ClaimWarnings.Of(none, Machine));
     }
+
+    [Fact]
+    public void Where_no_data_folder_is_given_no_warning_is_made()
+    {
+        var repository = Repository("""
+            { "checks": { "test": { "run": "t", "claims": { "memoryMb": 2000000000 } } } }
+            """);
+        try
+        {
+            Assert.Empty(ClaimWarnings.For(repository, null));
+            Assert.Empty(ClaimWarnings.For(repository, ""));
+        }
+        finally
+        {
+            Directory.Delete(repository, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void With_a_data_folder_the_machines_budget_is_read_and_warned_against()
+    {
+        var repository = Repository("""
+            { "checks": { "test": { "run": "t", "claims": { "memoryMb": 5000, "cpus": 1 } } } }
+            """);
+        var data = Directory.CreateTempSubdirectory("salon-claims-data").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(data, MachineBudget.FileName), """{ "memoryMb": 1000, "cpus": 4 }""");
+
+            var warning = Assert.Single(ClaimWarnings.For(repository, data));
+
+            Assert.Contains("'test'", warning);
+            Assert.Contains("5000", warning);
+            Assert.Contains("1000", warning);
+        }
+        finally
+        {
+            Directory.Delete(repository, recursive: true);
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_budget_file_that_cannot_be_understood_gives_no_warning()
+    {
+        var repository = Repository("""{ "checks": { "test": { "run": "t", "claims": { "cpus": 1 } } } }""");
+        var data = Directory.CreateTempSubdirectory("salon-claims-data").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(data, MachineBudget.FileName), "not json");
+
+            Assert.Empty(ClaimWarnings.For(repository, data));
+        }
+        finally
+        {
+            Directory.Delete(repository, recursive: true);
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    private static string Repository(string salonJson)
+    {
+        var root = Directory.CreateTempSubdirectory("salon-claims-repo").FullName;
+        Directory.CreateDirectory(Path.Combine(root, "docs", "salon"));
+        File.WriteAllText(Path.Combine(root, "docs", "salon", "salon.json"), salonJson);
+        return root;
+    }
 }
