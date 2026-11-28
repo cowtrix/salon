@@ -171,7 +171,7 @@ public class LimitBannerTests : BunitContext
         var banner = Detail(Samples.OverBudget()).Find(".banner.escalated");
 
         Assert.Contains("Stopped for budget.", banner.TextContent);
-        Assert.Contains("Used 575 of 500 tokens.", banner.TextContent);
+        Assert.Contains("575 of 500 tokens.", banner.TextContent);
         Assert.DoesNotContain("limit", banner.TextContent);
     }
 

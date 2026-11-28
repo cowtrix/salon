@@ -83,7 +83,7 @@ public class GivenUpUiTests : BunitContext
 
         Assert.Contains("escalated", page.Find(".task-head .badge").ClassList);
         Assert.Equal("Escalated", page.Find(".task-head .badge").TextContent);
-        Assert.Contains("Escalated at step check.", page.Find(".banner.escalated").TextContent);
+        Assert.Contains("Escalated at check.", page.Find(".banner.escalated").TextContent);
         Assert.Empty(page.FindAll(".banner.failed"));
         Assert.NotEmpty(page.FindAll("g.node.escalated"));
     }

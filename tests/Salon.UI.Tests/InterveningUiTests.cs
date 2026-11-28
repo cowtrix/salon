@@ -272,7 +272,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.Escalated());
 
         var banner = page.Find(".banner.escalated");
-        Assert.Contains("Escalated at step check.", banner.TextContent);
+        Assert.Contains("Escalated at check.", banner.TextContent);
         Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
@@ -282,7 +282,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.OverBudget());
 
         var banner = page.Find(".banner.escalated");
-        Assert.Contains("Stopped for budget. Used 575 of 500 tokens.", banner.TextContent);
+        Assert.Contains("Stopped for budget. 575 of 500 tokens.", banner.TextContent);
         Assert.Equal(["Add budget and resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
@@ -326,7 +326,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         var page = Open(Samples.Running());
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains("Nothing is working on this task.", banner.TextContent);
+        Assert.Contains("Stalled", banner.TextContent);
         Assert.Equal(["Resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 

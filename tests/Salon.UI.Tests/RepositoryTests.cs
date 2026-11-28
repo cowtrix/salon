@@ -289,7 +289,7 @@ public class RepositoryTests : BunitContext
 
         var banner = page.Find(".banner.failed");
         Assert.Contains($"In a terminal in {OtherPath}:", banner.TextContent);
-        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], banner.QuerySelectorAll("code").Select(c => c.TextContent));
+        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], banner.QuerySelectorAll(".commands code").Select(c => c.TextContent));
     }
 
 }

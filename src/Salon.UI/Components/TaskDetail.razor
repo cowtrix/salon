@@ -65,13 +65,13 @@
 
 @if (task.Problem is not null)
 {
-    <div class="banner failed" role="alert"><b>The log cannot be read past a point.</b> What is shown stops there. @task.Problem</div>
+    <div class="banner failed" role="alert"><b>The log cannot be read past a point.</b> @task.Problem</div>
 }
 
 @if (task.Outcome == TaskOutcome.AwaitingGate)
 {
     <div class="banner awaiting">
-        <b>Waiting on you at gate @task.CurrentStep.</b>
+        <b>Waiting on you at <code>@task.CurrentStep</code></b>
         <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
     </div>
 }
@@ -106,7 +106,7 @@ else if (task.GivenUp)
 else if (task.Outcome == TaskOutcome.Escalated)
 {
     <div class="banner escalated">
-        <b>Escalated at step @task.EscalatedStep.</b> @task.EscalationReason
+        <b>Escalated at <code>@task.EscalatedStep</code>.</b> @task.EscalationReason
         @if (!task.Finished)
         {
             <InterveneCommands @key="@($"escalated {task.TaskId}")" Task="task" Folder="@folder" />
@@ -122,7 +122,7 @@ else if (task.BudgetStop is { } stop)
         }
         else
         {
-            <b>Stopped for budget.</b> @:Used @Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
+            <b>Stopped for budget.</b> @:@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget) tokens.
         }
         @if (!task.Finished)
         {
@@ -139,7 +139,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     else
     {
         <div class="banner failed" role="alert">
-            <b>Nothing is working on this task.</b> It stopped part way through a step.
+            <b data-tip="No process is driving this task">Stalled@(task.CurrentStep is null ? "" : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
             <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
         </div>
     }

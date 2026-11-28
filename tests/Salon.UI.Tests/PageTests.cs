@@ -184,7 +184,7 @@ public class TaskPageTests : BunitContext
 
         var page = Open(task);
 
-        Assert.Contains("Nothing is working on this task.", page.Find(".banner.failed").TextContent);
+        Assert.Contains("Stalled", page.Find(".banner.failed").TextContent);
         Assert.Contains($"salon resume {task.TaskId}", page.Markup);
     }
 
@@ -358,8 +358,8 @@ public class TaskPageTests : BunitContext
     [Fact]
     public void Escalated_over_budget_and_unreadable_tasks_say_why()
     {
-        Assert.Contains("Escalated at step check. Step 'check' failed and its loop limit is used up.", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
-        Assert.Contains("Stopped for budget. Used 575 of 500 tokens.", Open(Samples.OverBudget()).Find(".banner.escalated").TextContent);
+        Assert.Contains("Escalated at check. Step 'check' failed and its loop limit is used up.", Open(Samples.Escalated()).Find(".banner.escalated").TextContent);
+        Assert.Contains("Stopped for budget. 575 of 500 tokens.", Open(Samples.OverBudget()).Find(".banner.escalated").TextContent);
         Assert.Contains("line 9 is damaged", Open(Samples.Running() with { Problem = "line 9 is damaged" }).Find(".banner.failed").TextContent);
     }
 
@@ -444,8 +444,8 @@ public class TaskPageTests : BunitContext
         Assert.Equal($"# Task\n{Samples.Markup}", page.FindAll("pre.record")[0].TextContent);
         Assert.Equal("decision: rejected", page.FindAll("pre.record")[1].TextContent);
         Assert.Empty(page.FindAll("pre.record script, pre.record b"));
-        Assert.Contains("committed on the task branch at dddddddd", page.FindAll(".panel-head")[0].TextContent);
-        Assert.Contains("in the task folder, not committed", page.FindAll(".panel-head")[1].TextContent);
+        Assert.Contains("Commit dddddddd", page.FindAll(".panel-head")[0].TextContent);
+        Assert.Contains("Not committed", page.FindAll(".panel-head")[1].TextContent);
     }
 
     [Fact]
@@ -507,8 +507,8 @@ public class StepDetailTests : BunitContext
 
         var calls = detail.FindAll(".transcript li.salon-tool");
         Assert.Equal(["test HostTests", "build", "build"], calls.Select(c => c.QuerySelector("code")!.TextContent));
-        Assert.Equal(["exit 1 after 12.3 s", "refused", "running"], calls.Select(c => c.QuerySelector(".call-state")!.TextContent));
-        Assert.Equal("Left changed: TestResults/a.trx", calls[0].QuerySelector(".left-behind")!.TextContent);
+        Assert.Equal(["exit 1 · 12s", "refused", "running"], calls.Select(c => c.QuerySelector(".call-state")!.TextContent));
+        Assert.Equal("Left changed TestResults/a.trx", calls[0].QuerySelector(".left-behind")!.TextContent);
         Assert.Equal("<b>1 failed</b>", calls[0].QuerySelector("details pre")!.TextContent);
         Assert.Equal("Output", calls[0].QuerySelector("summary")!.TextContent);
         Assert.Equal("Reason", calls[1].QuerySelector("summary")!.TextContent);
@@ -637,7 +637,7 @@ public class StepDetailTests : BunitContext
 
         Assert.Equal("1 of 2 · Replaced", Facts(detail, ".attempt > dl.facts")["Attempt"]);
         Assert.Empty(detail.FindAll(".commands"));
-        Assert.Contains("replaced by a later one", detail.Markup);
+        Assert.Empty(detail.FindAll(".result"));
     }
 
     [Fact]
@@ -645,7 +645,8 @@ public class StepDetailTests : BunitContext
     {
         var detail = Open(Samples.Running(), "review");
 
-        Assert.Contains("Not started.", detail.Markup);
+        Assert.Equal("Not started", detail.Find(".panel-head .badge").TextContent.Trim());
+        Assert.DoesNotContain("Not started.", detail.Markup);
         Assert.Empty(detail.FindAll(".attempt"));
     }
 
@@ -657,7 +658,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal(500, detail.FindAll(".transcript li").Count);
         Assert.Equal("saying 121", detail.Find(".transcript li .text").TextContent);
         Assert.Equal("saying 620", detail.FindAll(".transcript li .text").Last().TextContent);
-        Assert.Contains("Showing the latest 500 of 620.", detail.Find("p.muted").TextContent);
+        Assert.Contains("Latest 500 of 620", detail.Find("p.muted").TextContent);
 
         detail.Find("button.link").Click();
 

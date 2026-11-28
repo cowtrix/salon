@@ -159,7 +159,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
         Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
         Assert.DoesNotContain("<dt>Worktree</dt>", page.Markup);
         Assert.Equal(["Decline"], page.FindAll("button").Where(b => b.TextContent is "Decline" or "Resume").Select(b => b.TextContent));
-        Assert.DoesNotContain("Nothing is working on this task.", page.Markup);
+        Assert.DoesNotContain("Stalled", page.Markup);
     }
 
     [Fact]

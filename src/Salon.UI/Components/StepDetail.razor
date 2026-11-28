@@ -28,11 +28,7 @@
         }
     </dl>
 
-    @if (Step.Attempts.Count == 0)
-    {
-        <p class="muted">Not started.</p>
-    }
-    else
+    @if (Step.Attempts.Count > 0)
     {
         var attempt = Chosen;
         @if (Step.Attempts.Count > 1)
@@ -69,11 +65,7 @@
 
             @if (Step.Step.Kind == StepKind.HumanGate)
             {
-                @if (attempt.Interrupted)
-                {
-                    <p class="muted">This opening was replaced by a later one before anyone decided.</p>
-                }
-                else if (attempt.Decision is { } decision)
+                @if (attempt is { Interrupted: false, Decision: { } decision })
                 {
                     <div class="result @(decision.Approved ? "passed" : "failed")">
                         <h3>@(decision.Approved ? "Approved" : decision.SentBack ? "Sent back" : "Rejected")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
@@ -83,7 +75,7 @@
                         }
                     </div>
                 }
-                else
+                else if (!attempt.Interrupted)
                 {
                     <div class="result awaiting">
                         <h3>Open since @Format.Time(attempt.StartedAt)</h3>
@@ -158,7 +150,7 @@
                     @if (hidden > 0)
                     {
                         <p class="muted">
-                            Showing the latest @TranscriptWindow of @attempt.Transcript.Count.
+                            Latest @TranscriptWindow of @attempt.Transcript.Count
                             <button type="button" class="link" @onclick="() => _wholeTranscript = true">Show all</button>
                         </p>
                     }
@@ -175,7 +167,7 @@
                                         <span class="call-state">@CallState(call)</span>
                                         @if (call.ChangedPaths.Count > 0)
                                         {
-                                            <p class="left-behind">Left changed: @string.Join(", ", call.ChangedPaths)</p>
+                                            <p class="left-behind">Left changed <code>@string.Join(", ", call.ChangedPaths)</code></p>
                                         }
                                         @if (call.Output.Length > 0)
                                         {
@@ -230,14 +222,14 @@
         ToolCallView.Running => "running",
         ToolCallView.Refused => "refused",
         ToolCallView.Interrupted => "interrupted",
-        ToolCallFinished.TimedOut => $"stopped at the time limit after {Seconds(call)}",
-        ToolCallFinished.Stopped => $"stopped when the attempt ended, after {Seconds(call)}",
+        ToolCallFinished.TimedOut => $"timed out · {Seconds(call)}",
+        ToolCallFinished.Stopped => $"stopped with the attempt · {Seconds(call)}",
         ToolCallFinished.Failed => "could not be carried out",
-        _ => $"exit {call.ExitCode} after {Seconds(call)}",
+        _ => $"exit {call.ExitCode} · {Seconds(call)}",
     };
 
     private static string Seconds(ToolCallView call) =>
-        $"{(call.DurationMs / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s";
+        Format.Duration(TimeSpan.FromMilliseconds(call.DurationMs));
 
     private string Css(AttemptView attempt) =>
         Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt);

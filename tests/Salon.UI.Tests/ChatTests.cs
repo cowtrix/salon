@@ -1156,7 +1156,7 @@ public class TaskDetailParityTests : BunitContext
         var task = Samples.AtGate();
         var banner = Column(task).Find("aside.column .column-detail .banner.awaiting");
 
-        Assert.Contains("Waiting on you at gate approve.", banner.TextContent);
+        Assert.Contains("Waiting on you at approve", banner.TextContent);
         Assert.Contains($"salon decide {task.TaskId} approve", banner.TextContent);
     }
 
@@ -1165,7 +1165,7 @@ public class TaskDetailParityTests : BunitContext
     {
         var escalated = Column(Samples.Escalated()).Find("aside.column .column-detail .banner.escalated").TextContent;
 
-        Assert.Contains("Escalated at step check.", escalated);
+        Assert.Contains("Escalated at check.", escalated);
         Assert.Contains("Step 'check' failed and its loop limit is used up.", escalated);
     }
 
@@ -1186,7 +1186,7 @@ public class TaskDetailParityTests : BunitContext
 
         var note = Column(idle).Find("aside.column .column-detail .banner.failed[role=alert]").TextContent;
 
-        Assert.Contains("Nothing is working on this task.", note);
+        Assert.Contains("Stalled", note);
         Assert.Contains($"salon resume {idle.TaskId}", note);
     }
 

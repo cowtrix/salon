@@ -18,7 +18,7 @@
     }
     else
     {
-        <p class="muted">No summary yet. It is written when the task reaches its final gate, or ends before it.</p>
+        <p class="muted">No summary yet.</p>
     }
 </section>
 
@@ -40,7 +40,7 @@
     }
     else
     {
-        <p class="muted">No outcome yet. It is written when a user approves or rejects the task.</p>
+        <p class="muted">No outcome yet.</p>
     }
 </section>
 
@@ -73,5 +73,5 @@
     }
 
     private static string Where(string? commit) =>
-        commit is null ? "in the task folder, not committed" : $"committed on the task branch at {Format.Commit(commit)}";
+        commit is null ? "Not committed" : $"Commit {Format.Commit(commit)}";
 }
