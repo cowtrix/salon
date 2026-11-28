@@ -48,10 +48,17 @@
         <span class="bar-state awaiting" aria-label="@waiting waiting on you">@waiting</span>
     }
 
-    <span class="bar-fake-box @(_text.Length == 0 ? "empty" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
+    <span class="bar-fake-box @(_text.Length == 0 ? "blank" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
 </button>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
+    <form class="bar" role="search" @onsubmit="SubmitAsync">
+        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
+                  placeholder="@placeholder" autocomplete="off" spellcheck="false"
+                  data-tip="Enter sends. Shift+Enter makes a new line." @ref="_box"
+                  @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
+        <button type="submit" class="bar-send icon-button" aria-label="Send" data-tip="Send" disabled="@answering"><Icon Name="corner-down-left" /></button>
+    </form>
     <header class="bar-panel-head">
         <nav class="bar-target" aria-label="Who this is with">
             @if (line.IsCommand)
@@ -78,13 +85,6 @@
         <button type="button" class="pin icon-button" aria-pressed="@(_pinned ? "true" : "false")" aria-label="Pin" data-tip="Keep this open" @onclick="() => _pinned = !_pinned"><Icon Name="pin" /></button>
         <button type="button" class="shut icon-button" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false"><Icon Name="x" /></button>
     </header>
-    <form class="bar" role="search" @onsubmit="SubmitAsync">
-        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
-                  placeholder="@placeholder" autocomplete="off" spellcheck="false"
-                  data-tip="Enter sends. Shift+Enter makes a new line." @ref="_box"
-                  @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
-        <button type="submit" class="bar-send icon-button" aria-label="Send" data-tip="Send" disabled="@answering"><Icon Name="corner-down-left" /></button>
-    </form>
 
     @if (offered.Count > 0)
     {
