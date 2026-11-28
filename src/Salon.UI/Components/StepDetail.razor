@@ -113,6 +113,21 @@
                 <h3>Checks</h3>
                 @foreach (var check in attempt.Checks)
                 {
+                    var report = attempt.CheckReports.FirstOrDefault(c => c.Result == check)?.Report;
+                    if (report is not null)
+                    {
+                        <details class="check @ReportText.Css(report.End)" open="@(report.End != ReportEnd.Passed)">
+                            <summary>
+                                <span class="dot" aria-hidden="true"></span><b>@check.Name</b>:
+                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> <span class="word">@ReportText.Word(report.End)</span></span>
+                                <span class="line">@ReportText.Line(report)</span>
+                                <span class="muted">exit @check.ExitCode at @Format.Time(check.At)</span>
+                            </summary>
+                            <ReportView Report="report" Log="@check.Output" />
+                        </details>
+                        continue;
+                    }
+
                     <details class="check @(check.ExitCode == 0 ? "passed" : "failed")" open="@(check.ExitCode != 0)">
                         <summary><span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span></summary>
                         <pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre>
@@ -174,7 +189,15 @@
                                         {
                                             <p class="left-behind">Left changed <code>@string.Join(", ", call.ChangedPaths)</code></p>
                                         }
-                                        @if (call.Output.Length > 0)
+                                        @if (call.Report is { } report)
+                                        {
+                                            <p class="report-line @ReportText.Css(report.End)">
+                                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> <span class="word">@ReportText.Word(report.End)</span></span>
+                                                <span class="line">@ReportText.Line(report)</span>
+                                            </p>
+                                            <ReportView Report="report" Log="@call.Output" />
+                                        }
+                                        else if (call.Output.Length > 0)
                                         {
                                             <details>
                                                 <summary>@(call.State == ToolCallView.Refused ? "Reason" : "Output")</summary>

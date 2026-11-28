@@ -463,6 +463,22 @@ button.link:hover { text-decoration: underline; }
 .check { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.4rem; padding: 0.45rem 0.7rem; }
 .check .output { border-top: 1px solid var(--line); margin-top: 0.45rem; max-height: 24rem; overflow: auto; padding-top: 0.45rem; }
 
+/* A command's report: a line, its failures each opening to a message, the log behind a disclosure. */
+.check .verdict, .report-line .verdict { color: var(--status); font-weight: 700; }
+.check .line, .report-line .line { font-variant-numeric: tabular-nums; margin: 0 0.3rem; }
+.report-line { margin: 0.2rem 0 0; }
+.report { margin-top: 0.45rem; }
+.report p { margin: 0.3rem 0; }
+.report .broken { border-left: 3px solid var(--escalated); color: var(--escalated); font-weight: 600; padding-left: 0.6rem; }
+.report .failures { list-style: none; margin: 0.3rem 0; padding: 0; }
+.report .failure > summary, .report .log > summary, .report .more > summary { cursor: pointer; }
+.report .failure > summary { color: var(--failed); }
+.report .failure > summary:focus-visible, .report .log > summary:focus-visible, .report .more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.report .failure .message { margin: 0.3rem 0 0.3rem 1rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; }
+.report .failure .frame { color: var(--muted); font-size: 0.85rem; margin-left: 1rem; }
+.report .log { margin-top: 0.45rem; }
+.report .log .output { max-height: 24rem; overflow: auto; }
+
 .transcript { list-style: none; margin: 0; padding: 0; }
 
 .transcript li {
