@@ -894,6 +894,15 @@ them:
 
 ### Swarms
 
+**Decided 2026-11-28**, the human, after the first task to run a workflow its Desk had
+assembled (SAL-TK-22) ran two authors one after the other: "I think there is perhaps some
+merit to trying to keep tasks linear, and so parallel work is represented by multiple
+tasks." A task's steps run one at a time. Work that can go side by side is several tasks,
+each with its worktree, branch and gate, and what orders them is a dependency between
+tasks, not a join inside one: "our dependency system is required here I think (e.g. after
+TK task, after PLa plan step)". `plans/ideation_and_suggestions_plan.md` holds it. What
+follows in this section is kept as it was proposed, and is not being built.
+
 A swarm is a group of steps the workflow runs in parallel, each in its own worktree, sharing a
 swarm board.
 

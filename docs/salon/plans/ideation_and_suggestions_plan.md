@@ -32,6 +32,15 @@ run beside what.
   these 4 points sound reasonable, let's work them into the plan." It is I below; the other
   three are in `checks_that_fail_unfairly_plan.md`.
 
+- 2026-11-28, the human, after SAL-TK-22 (the first task run from a workflow its Desk
+  assembled) ran a code author and a docs author in turn: "I think there is perhaps some
+  merit to trying to keep tasks linear, and so parallel work is represented by multiple
+  tasks." Asked whether to record that and plan for honouring `after`: "Yes in general our
+  dependency system is required here I think (e.g. after TK task, after PLa plan step)".
+  So a workflow gains no parallel steps and no joined gate, and F below is wanted. The
+  author's reading, not the human's words: a task may wait on a task as well as on a plan
+  step, both named by address, which answers open point 10 as far as tasks go.
+
 ## What the code shows
 
 Ideation:
@@ -156,6 +165,26 @@ The order to build in, as proposed: I at any time, being small; then H's reading
 checking of a plan, then A and the standing-text rule (ideation works end to end and writes plans salon can read); D
 (suggestions work by conversation, the person starting each task by hand); then C, F, E,
 B2, G.
+
+**F1. A task that waits on a task (the author's proposal, 2026-11-28).** The part of F that
+needs no plan addresses, and so could be built first:
+
+- A proposal's `after:<task>` is held to name a task of the repository that is not ended
+  without a merge. One naming none is refused at the call, as an unknown workflow is.
+- Approving such a proposal starts nothing. It is recorded as approved and waiting, and the
+  page shows it under its Desk with the address it waits on.
+- The server, which already watches each repository's tasks to tell the Desk of them,
+  starts the waiting task when it sees the other merged, from the branch as it then stands.
+  With no server running, it starts when one next runs.
+- If the other task is rejected or declined, the waiting one is not started: the Desk is
+  told in a [Salon] line and the person may approve it again or turn it down. While the
+  other is sent back at its gate, or approved and not merged, it goes on waiting (open
+  point 5's lean).
+- A waiting task may itself be waited on, and may be turned down while it waits.
+- The Desk's standing text stops saying that `after` is not acted on.
+
+Not in F1: a task waiting on a plan step (needs H), several proposals in one preview (E),
+and a limit on how many run at once (open point 6).
 
 ## What the Desk does unaided
 
