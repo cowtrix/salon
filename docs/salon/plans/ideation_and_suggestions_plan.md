@@ -205,7 +205,9 @@ could be built first. The author's proposal of 2026-11-28, but for what the huma
 Not in F1: a task waiting on a plan step (needs H), several proposals in one preview (E),
 a limit on how many run at once (open point 6), and a proposed task as a task in full.
 
-**F2. A started task can be brought up to date (the author's proposal, 2026-11-29).** F1
+**F2. A started task can be brought up to date.** The author's proposal, 2026-11-29; the
+human, the same day, asked whether this or a plain `retry` that picks up new work was
+meant: "Your proposal sounds reasonable." F1
 keeps a task that follows another from starting early. It does not help one that has
 started and then finds it needs work merged since.
 
@@ -295,4 +297,63 @@ say so (open point 7).
 
 ## Steps
 
-None yet. They are written when the open points are closed.
+Written 2026-11-29 for F1 and F2 only, whose shape the human has agreed. The rest have
+none until their open points are closed. Not begun: SAL-TK-22 and SAL-TK-23 are changing
+`Driver.cs`, which F1b and F2 change too.
+
+F1, a task that waits on a task:
+
+- [ ] **F1a. A proposal is made under a task's address.** `propose_task` mints the next
+  `TK` address from the repository's catalogue and records it as the proposal's id; its
+  reply names the address. A refused call mints nothing. A proposal recorded with a `P`
+  id is still read, shown and answered.
+- [ ] **F1b. A task starts under an address it is given.** The driver's start takes an
+  address and then mints none. It refuses one the catalogue has not given, and one a
+  task already has. The launcher passes the proposal's address on approval, and the
+  task's branch and page carry it.
+- [ ] **F1c. `after` names addresses.** A proposal's `where` may be `after:` and one or
+  more addresses. Each is held at the call to be a task or a proposal of the repository
+  that is not rejected, declined or turned down; otherwise the call is refused with the
+  address at fault. The proposal keeps them as a list.
+- [ ] **F1d. Approving what follows something unmerged starts nothing.** The approval is
+  recorded with no task, the Desk is told it waits and on what, and the preview shows
+  "Waiting" with those addresses. With everything it follows merged already, approval
+  starts the task as now.
+- [ ] **F1e. The server starts it.** On its regular reading of the Desks, the server
+  starts an approved, waiting proposal once everything it follows is merged, from the
+  branch as it then stands, records the task, and tells the Desk. It is started once,
+  whatever else answers at the same moment, and a server started later takes up what
+  waits.
+- [ ] **F1f. What it follows did not merge.** When something a waiting proposal follows
+  is rejected, declined or turned down, the proposal is not started and goes back to
+  waiting on the person, who may approve it again or turn it down. The Desk is told
+  once, with the address at fault.
+- [ ] **F1g. A waiting proposal may be turned down**, and what follows it is then treated
+  as in F1f.
+- [ ] **F1h. The Desk is told.** Its standing text says that `after` is acted on, that it
+  names addresses, that a proposal's address is in the tool's reply, and that tasks
+  touching the same files are proposed as a chain. It no longer says every task starts
+  as soon as it is approved.
+- [ ] **F1i. (human, spends tokens)** A real Desk proposes two tasks, the second after the
+  first; both are approved at once, and the second starts from the first's merge.
+
+F2, a started task brought up to date:
+
+- [ ] **F2a. An event moves a task's base.** A task that waits after an escalation and has
+  changed nothing is brought up to the commit the repository's branch is on: its branch
+  is moved, and its base and head are that commit from then on, for the next step's
+  worktree, for what the task is said to have changed, and for "changed nothing".
+- [ ] **F2b. A task with work of its own** has that branch merged into its branch, and
+  its base becomes the commit merged in, so what it changed is still only its own. A
+  merge that would conflict is not begun: the task waits as it did and says why.
+- [ ] **F2c. `salon retry <task> --after <address>`** records that the task waits on that
+  address, which must be a task or proposal of the repository. The task's standing says
+  what it waits on. Run again without `--after`, or with another address, it is
+  replaced.
+- [ ] **F2d. The server retries it.** When the address is merged the server brings the
+  task up to date and runs the failed step again, once. If what it waits on is rejected,
+  declined or turned down, it goes back to waiting on the person and its Desk is told.
+- [ ] **F2e. The page offers it.** Retry on a task that waits after an escalation may name
+  a task to wait for.
+- [ ] **F2f. The Desk is told** that a task which stopped for want of another's work may
+  be retried after it, and to say so to the person in place of proposing it again.
