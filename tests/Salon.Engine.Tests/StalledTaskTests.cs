@@ -1,5 +1,6 @@
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class StalledTaskTests
 {
     [Fact]

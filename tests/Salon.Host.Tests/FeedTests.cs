@@ -23,6 +23,7 @@ internal static class OneRepository
     public static Task<string?> RecordAsync(this FolderTaskFeed feed, string taskId, string fileName) => feed.RecordAsync(feed.Only(), taskId, fileName);
 }
 
+[Trait("Tier", "process")]
 public class FolderTaskFeedTests
 {
     private static Workflow Direct => Templates.Load("direct");

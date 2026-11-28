@@ -5,6 +5,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class AssembledStartTests
 {
     private static SalonConfig WithTerritory() => DefaultConfig with

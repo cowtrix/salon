@@ -87,6 +87,7 @@ internal sealed class DeskWorld : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskCliTests
 {
     [Fact]
@@ -388,6 +389,7 @@ public class DeskCliTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskLauncherTests
 {
     [Fact]
@@ -434,6 +436,7 @@ public class DeskLauncherTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskMachineCommandsTests
 {
     private static async Task<CommandOutcome> SendAndWait(DeskWorld world, string text)
@@ -781,6 +784,7 @@ public class DeskMachineCommandsTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskWholeRunTests
 {
     [Fact]
@@ -846,6 +850,7 @@ public class DeskWholeRunTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskFeedTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "feed-" + Guid.NewGuid().ToString("N")[..12]);
@@ -1288,6 +1293,7 @@ public class DeskFeedTests : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class DeskPageTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "page-" + Guid.NewGuid().ToString("N")[..12]);

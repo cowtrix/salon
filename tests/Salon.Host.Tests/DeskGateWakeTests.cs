@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>The server has a Desk take a turn when a task it dispatched waits at a gate that goes to it, once.</summary>
+[Trait("Tier", "process")]
 public class DeskGateWakeTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "gatewake-" + Guid.NewGuid().ToString("N")[..12]);

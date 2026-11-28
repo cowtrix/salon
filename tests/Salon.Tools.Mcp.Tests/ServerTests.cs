@@ -8,6 +8,7 @@ using Salon.Providers;
 
 namespace Salon.Tools.Mcp.Tests;
 
+[Trait("Tier", "process")]
 public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";

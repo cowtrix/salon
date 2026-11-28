@@ -134,7 +134,7 @@ public sealed class ConversationHostChecksTests : IDisposable
     }
 
     [Fact]
-    [Trait("Cost", "ten seconds")]
+    [Trait("Tier", "process")]
     public void An_append_that_cannot_get_the_log_lock_in_time_is_refused_as_busy()
     {
         var host = new ConversationHost(Fake());

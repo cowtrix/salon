@@ -14,6 +14,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public class ServeCommandTests
 {
     private static async Task<(int ExitCode, string Error)> RefusedAsync(Process server)

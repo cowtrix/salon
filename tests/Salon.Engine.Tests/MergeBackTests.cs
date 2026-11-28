@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>An approved task's branch is merged into the branch the repository is on, or held with a reason and nothing changed.</summary>
+[Trait("Tier", "process")]
 public class MergeBackTests
 {
     private static Workflow Direct => Templates.Load("direct");

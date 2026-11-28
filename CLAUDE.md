@@ -24,14 +24,20 @@ agent-council-spec.md    the original spec. A source of ideas, superseded by des
 
 ```
 dotnet build                 warnings are errors
-dotnet test                  engine tests create throwaway git repositories under the temp directory
-dotnet test --filter "Speed!=slow"    leaves out the tests that publish a build, about a minute each
+dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"    the first tier: starts no process, about 15 seconds
+dotnet test --filter "Tier!=slow&Tier!=live"    with the tests that start git, salon or a server: 8 to 20 minutes
+dotnet test                  all of it; the slow tier publishes a build, about a minute each
 dotnet run --project src/Salon.Cli -- validate direct
 dotnet run --project src/Salon.Cli -- serve    a server from the source tree; needs SALON_HOME, see "The server"
 dotnet run --project src/Salon.Cli -- serve --mock <scene>    a made-up world on the page, see "The page"
 ```
 
 A running `salon serve` from the source tree holds the build output open: stop it before building.
+
+A test is in the first tier unless it carries `[Trait("Tier", …)]`: `process` when it starts a
+process or waits seconds on a real clock, `slow` when it publishes a build, `live` when it spends
+money. `TestTierTests` fails for an unmarked test that reaches a process. `plans/test_tiers_plan.md`
+has the rest.
 
 ## A task that waits
 
@@ -159,6 +165,8 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 - `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
   there by the first install and not replaced after; delete `bin` and install again to replace it.
 - Uncommitted changes are never installed.
+- **Run the process tier before installing.** A task's `test` check is the first tier alone, so a
+  merged task may have broken a test that starts git, salon or a server.
 - **Salon's own tasks use the installed build.** A task on this repository is started with
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
 - A task stays on the build that started it. `decide` and `resume` hand over to that build.

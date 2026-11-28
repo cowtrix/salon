@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>Who gives a conversation a turn, what is told first, and when salon's reports are written.</summary>
+[Trait("Tier", "process")]
 public sealed class DeskTurnRulesTests : IDisposable
 {
     private readonly TempFolder _root = new();
@@ -252,6 +253,7 @@ public sealed class DeskTurnRulesTests : IDisposable
 }
 
 /// <summary>What the Desk is shown of tasks the person has archived.</summary>
+[Trait("Tier", "process")]
 public class DeskArchivedTests
 {
     private static void Archive(DeskFixture desk, string taskId) =>

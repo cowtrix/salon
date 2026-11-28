@@ -71,6 +71,7 @@ public class DocsWorkflowTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task A_docs_task_that_writes_a_concept_reaches_its_gate()
     {
         using var repo = new TestRepo();
@@ -84,6 +85,7 @@ public class DocsWorkflowTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task Neither_step_of_a_docs_task_is_offered_build_or_test_and_a_call_to_one_is_refused()
     {
         using var repo = new TestRepo();
@@ -111,6 +113,7 @@ public class DocsWorkflowTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task A_docs_task_that_writes_under_src_has_its_attempt_discarded()
     {
         using var repo = new TestRepo();

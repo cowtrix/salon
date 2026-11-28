@@ -5,6 +5,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class ToolQueueTests
 {
     private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";

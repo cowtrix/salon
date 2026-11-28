@@ -5,6 +5,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class ResumeTests
 {
     [Theory]

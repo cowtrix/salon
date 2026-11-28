@@ -165,6 +165,7 @@ public sealed class EventReadingTests : IDisposable
 }
 
 /// <summary>The read-only view of a repository's tasks that the web page is built on.</summary>
+[Trait("Tier", "process")]
 public class TaskArchiveTests
 {
     private static Workflow Direct => Templates.Load("direct");

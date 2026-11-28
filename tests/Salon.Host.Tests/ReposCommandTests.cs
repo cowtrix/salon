@@ -4,6 +4,7 @@ using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public sealed class ReposCommandTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);

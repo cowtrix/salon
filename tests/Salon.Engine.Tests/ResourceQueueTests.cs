@@ -129,6 +129,7 @@ internal sealed class QueueProbes : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class ResourceQueueTests
 {
     [Fact]
@@ -449,6 +450,7 @@ public class ResourceQueueTests
 public class ProcessIdentityTests
 {
     [Fact]
+    [Trait("Tier", "process")]
     public void A_process_that_has_exited_is_not_alive()
     {
         using var probes = new QueueProbes();

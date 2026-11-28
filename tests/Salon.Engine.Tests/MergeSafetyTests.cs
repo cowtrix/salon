@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>A merge is held, and the checkout left as it was, when it would trample something of the person's or merge what was not approved.</summary>
+[Trait("Tier", "process")]
 public class MergeSafetyTests
 {
     private static Workflow Direct => Templates.Load("direct");

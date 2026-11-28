@@ -43,6 +43,7 @@ public class InstallSourceArgumentTests
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class InstallSourceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", "source-" + Guid.NewGuid().ToString("N")[..12]);
@@ -314,7 +315,7 @@ public sealed class InstallSourceTests : IDisposable
     }
 }
 
-[Trait("Speed", "slow")]
+[Trait("Tier", "slow")]
 public class InstallSourceInstalledTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
 {
     [Fact]

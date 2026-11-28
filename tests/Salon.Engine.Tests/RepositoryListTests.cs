@@ -3,6 +3,7 @@ using Salon.Engine;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public sealed class RepositoryListTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);

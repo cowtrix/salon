@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>An escalation of a task the Desk dispatched gives the Desk a turn; nothing else salon alone has to tell does.</summary>
+[Trait("Tier", "process")]
 public sealed class DeskEscalationTests : IDisposable
 {
     private readonly DeskFixture _desk = new();

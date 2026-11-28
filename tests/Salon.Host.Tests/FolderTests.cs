@@ -192,6 +192,7 @@ public sealed class MachineFoldersTests : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class FolderHostTests
 {
     [Fact]

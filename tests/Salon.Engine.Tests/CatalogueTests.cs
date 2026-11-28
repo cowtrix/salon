@@ -8,6 +8,7 @@ namespace Salon.Engine.Tests;
 /// The allocator over one folder. There is no command that mints, so parallel <see cref="Catalogue"/> instances
 /// over one folder stand for several processes: they share nothing but the folder and the lock file.
 /// </summary>
+[Trait("Tier", "process")]
 public class CatalogueTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", "cat-" + Guid.NewGuid().ToString("N")[..12]);

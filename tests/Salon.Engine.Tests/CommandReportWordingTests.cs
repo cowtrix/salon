@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>A failed check is worded from its report in the step's result, the summary and the Desk's line.</summary>
+[Trait("Tier", "process")]
 public class CommandReportWordingTests
 {
     private const string FailedRun = "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll";

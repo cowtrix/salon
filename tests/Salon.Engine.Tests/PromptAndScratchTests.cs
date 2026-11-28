@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class PromptAndScratchTests
 {
     /// <summary>Lets a test look at each request while its step is still running.</summary>

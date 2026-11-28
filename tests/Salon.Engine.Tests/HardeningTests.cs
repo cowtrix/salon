@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>Cases found by independent review of the first implementation.</summary>
+[Trait("Tier", "process")]
 public class HardeningTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");

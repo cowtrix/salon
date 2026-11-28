@@ -107,7 +107,7 @@ internal sealed class PublishedBuild : IDisposable
 public class PublishedBuildTests
 {
     [Fact]
-    [Trait("Speed", "slow")]
+    [Trait("Tier", "slow")]
     public async Task A_published_build_serves_the_page_its_stylesheet_and_its_script()
     {
         using var build = new PublishedBuild();

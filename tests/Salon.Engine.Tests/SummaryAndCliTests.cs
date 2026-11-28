@@ -91,6 +91,7 @@ public class SummaryTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task A_started_tasks_written_summary_names_its_address()
     {
         using var repo = new TestRepo();
@@ -108,6 +109,7 @@ public class SummaryTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task A_task_writes_its_summary_from_its_own_log()
     {
         using var repo = new TestRepo();
@@ -120,6 +122,7 @@ public class SummaryTests
     }
 }
 
+[Trait("Tier", "process")]
 public class CliTests
 {
     private static string CliPath()

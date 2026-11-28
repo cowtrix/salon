@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public class StopTaskHostTests
 {
     private static void WaitForEnd(System.Diagnostics.Process process)

@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>A task's branch is named from its address, tagged when it ends unmerged, and may be declined where it waits.</summary>
+[Trait("Tier", "process")]
 public class DeclineAndTagTests
 {
     private static Workflow Direct => Templates.Load("direct");

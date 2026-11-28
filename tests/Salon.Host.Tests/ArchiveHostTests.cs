@@ -97,6 +97,7 @@ public abstract class ArchiveHostContext : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
 {
     [Fact]
@@ -259,6 +260,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class FreshArchiveCommandTests : ArchiveHostContext
 {
     private readonly InnerCommands _inner = new();
@@ -356,6 +358,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class MachineArchiveCommandTests : ArchiveHostContext
 {
     private MachineCommands Commands(bool archive = true) => new(List, null, "dotnet", [HeldTask.Cli], archive ? Archive : null);

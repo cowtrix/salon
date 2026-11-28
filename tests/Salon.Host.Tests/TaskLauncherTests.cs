@@ -84,6 +84,7 @@ internal sealed class LaunchRepo : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class TaskLauncherTests
 {
     private const string AwkwardDescription = "Say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; rm -rf / 'quoted' <tag>\nsecond line";

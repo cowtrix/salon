@@ -208,6 +208,7 @@ public class TurnStreamTests
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class TurnProviderTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);

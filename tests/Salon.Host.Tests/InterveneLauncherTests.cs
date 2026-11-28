@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public class InterveneLauncherTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");

@@ -115,6 +115,7 @@ public class TaskLockNameTests
     }
 }
 
+[Trait("Tier", "process")]
 public class TaskLockTests
 {
     [Fact]

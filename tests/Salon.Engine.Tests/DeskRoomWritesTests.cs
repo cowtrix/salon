@@ -3,6 +3,7 @@ using Salon.Engine;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class DeskRoomWritesTests : IDisposable
 {
     private readonly TestRepo _repo = new();

@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public class DeskFailedTurnTests
 {
     private static readonly FakeReply Fails = new() { When = "first", Say = "never said", Succeeded = false };
@@ -58,6 +59,7 @@ public class DeskFailedTurnTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskReportsAtTurnTests
 {
     /// <summary>A task the Desk dispatched, finished and approved, that has not been reported.</summary>
@@ -106,6 +108,7 @@ public class DeskReportsAtTurnTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskAnswerRaceTests
 {
     private static async Task<DeskWorld> WithOpenProposal()
@@ -169,6 +172,7 @@ public class DeskAnswerRaceTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskCorruptConversationTests
 {
     private static void Corrupt(DeskWorld world)
@@ -225,6 +229,7 @@ public class DeskCorruptConversationTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskWithoutModelTests
 {
     [Fact]

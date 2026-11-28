@@ -86,6 +86,7 @@ public class HumanMovesSummaryTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task The_summary_written_when_a_task_is_given_up_after_a_retry_lists_both_moves()
     {
         using var repo = new TestRepo();
@@ -103,6 +104,7 @@ public class HumanMovesSummaryTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
     public async Task The_summary_written_at_a_gate_after_a_send_back_lists_it()
     {
         using var repo = new TestRepo();

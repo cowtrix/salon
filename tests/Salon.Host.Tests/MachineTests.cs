@@ -37,6 +37,7 @@ internal sealed class HandClock : TimeProvider
     public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
 }
 
+[Trait("Tier", "process")]
 public class MachineFeedTests
 {
     private static Task<TaskResult> RunIn(TestRepo repo, string taskId, string description = "", params string[] extraFiles)
@@ -396,6 +397,7 @@ public class MachineFeedTests
     }
 }
 
+[Trait("Tier", "process")]
 public class MachineCommandsTests
 {
     private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", [HeldTask.Cli]);

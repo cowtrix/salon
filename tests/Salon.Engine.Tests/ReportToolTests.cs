@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>What an agent's own call to build or test returns, and the report tool that asks for more.</summary>
+[Trait("Tier", "process")]
 public class ReportToolTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");

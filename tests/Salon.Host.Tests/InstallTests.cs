@@ -117,7 +117,7 @@ public sealed class InstalledSalon : IDisposable
     }
 }
 
-[Trait("Speed", "slow")]
+[Trait("Tier", "slow")]
 public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
 {
     private (int ExitCode, string Output) Installed(params string[] arguments) =>
@@ -488,6 +488,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 }
 
+[Trait("Tier", "process")]
 public sealed class LauncherTests : IDisposable
 {
     private const string Version = "0123456789ab";

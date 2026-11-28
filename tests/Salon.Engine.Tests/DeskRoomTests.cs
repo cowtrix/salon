@@ -69,6 +69,7 @@ internal sealed class DeskFixture : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskRoomReadingTests
 {
     [Fact]
@@ -195,6 +196,7 @@ public class DeskRoomReadingTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskProposalTests
 {
     [Fact]
@@ -396,6 +398,7 @@ internal sealed class TempFolder : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskReportingTests
 {
     [Fact]
@@ -534,6 +537,7 @@ public class DeskReportingTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DispatchedByEngineTests
 {
     [Fact]
@@ -626,6 +630,7 @@ public sealed class ConversationHostSmallFixTests : IDisposable
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskAssembledProposalTests : IDisposable
 {
     private static readonly SalonConfig Config = TestRepo.DefaultConfig with

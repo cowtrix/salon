@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+[Trait("Tier", "process")]
 public sealed class UsageHostTests : IAsyncLifetime
 {
     private readonly TestRepo _repo = new(DefaultConfig with { Limit = new LimitConfig { Tokens = 1_000_000 } });

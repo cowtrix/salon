@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>The server has a Desk take a turn when a task it dispatched escalates, once, and never while a turn is open.</summary>
+[Trait("Tier", "process")]
 public class DeskWakeTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "wake-" + Guid.NewGuid().ToString("N")[..12]);

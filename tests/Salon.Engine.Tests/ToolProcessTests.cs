@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class ToolProcessTests : IDisposable
 {
     private static readonly TimeSpan Long = TimeSpan.FromMinutes(2);

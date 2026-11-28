@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
+[Trait("Tier", "process")]
 public class TaskAddressStartTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
@@ -310,6 +311,7 @@ public class TaskAddressStartTests
     }
 }
 
+[Trait("Tier", "process")]
 public class TaskAddressCliTests
 {
     private static string CliPath()
@@ -509,6 +511,7 @@ public class TaskAddressCliTests
     }
 }
 
+[Trait("Tier", "process")]
 public class DeskAddressTests
 {
     [Fact]

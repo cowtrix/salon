@@ -10,6 +10,7 @@ namespace Salon.Providers.ClaudeCode.Tests;
 /// Runs the real claude executable, which costs money, so every test here returns at once
 /// unless SALON_LIVE is set. SALON_LIVE_MODEL names the model; a small one is the default.
 /// </summary>
+[Trait("Tier", "live")]
 public sealed class LiveTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);

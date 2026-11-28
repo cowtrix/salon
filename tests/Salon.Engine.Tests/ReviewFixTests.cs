@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>Declining, merging, tagging and starting, where git's own state or configuration gets in the way.</summary>
+[Trait("Tier", "process")]
 public class ReviewFixTests
 {
     private static Workflow Direct => Templates.Load("direct");

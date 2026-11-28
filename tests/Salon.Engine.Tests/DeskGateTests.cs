@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>A task the Desk dispatched that waits at a gate that goes to the Desk gives the Desk a turn. The gate stays the user's to decide.</summary>
+[Trait("Tier", "process")]
 public sealed class DeskGateTests : IDisposable
 {
     private readonly DeskFixture _desk = new();

@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>The two committed records of a task: the summary of its process and the outcome a human gave it.</summary>
+[Trait("Tier", "process")]
 public class RecordsTests
 {
     private static Workflow Direct => Templates.Load("direct");

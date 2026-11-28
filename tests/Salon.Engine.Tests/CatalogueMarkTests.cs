@@ -58,6 +58,7 @@ internal static class CatalogueFixtures
     }
 }
 
+[Trait("Tier", "process")]
 public class CatalogueMarkTests : IDisposable
 {
     private readonly List<string> _folders = [];
