@@ -69,6 +69,13 @@ through a summarising fetch tool; quotes are as extracted.
   failing then escalates as the check, at its loop's limit. Tests in `CannotDoTests.cs`.
   Not yet checked by another model.
 
+- 2026-11-28, SAL-TK-12 still showed as blocked after its branch was merged by hand
+  (`60a8dc6`). The human: "TK-12 still appears as blocked in our view - can we resolve
+  that?" Asked how, with no move that says "taken by hand", the human chose: "I abandon it
+  (Recommended)". Done: `salon abandon SAL-TK-12 --reason "Merged by hand as 60a8dc6"`,
+  and the tag `salon/declined/sal/tk-12` deleted, since the work is in `main`. The task
+  shows as Declined with that reason. The missing move is open point 7.
+
 ## Proposed shape (the author's, open to the human)
 
 **A. A check has three outcomes: passed, failed, or fault.** A fault is a run that says
@@ -122,6 +129,12 @@ continuing.
 6. **Should the escalation of a Desk's task say what would get it moving?** F's kind is a
    start. Here it would have been the note
    to retry with.
+7. **An escalated task whose work was taken by hand has no honest ending.** `salon merge`
+   refuses a task that is not approved, so only `abandon` ends it: it shows as Declined and
+   its branch is tagged as work that must not come back, though the work is in the branch
+   the repository is on. A shape, the author's: `salon merge` on an escalated task whose
+   branch is already in HEAD ends it as merged by hand, with who said so. `merge` runs on
+   the build in use, not the task's, so it would reach a task started on an older build.
 
 ## Steps
 
