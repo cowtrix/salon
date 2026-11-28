@@ -26,7 +26,23 @@ internal sealed class PublishedBuild : IDisposable
 
     public string Executable => Path.Combine(Folder, OperatingSystem.IsWindows() ? "salon.exe" : "salon");
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    /// <summary>Windows can hold a stopped server's files for a moment after its process has ended.</summary>
+    public void Dispose()
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
 
     /// <summary>The sources under test, without what building them left behind.</summary>
     public static void CopySources(string sources)

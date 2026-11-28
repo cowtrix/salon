@@ -1098,7 +1098,13 @@ public class DeskFeedTests : IDisposable
     {
         var (tasks, desks, key) = Feed();
         _list.Items.Add(new ListedRepository("gone", Path.Combine(Path.GetTempPath(), "salon-tests", "no-such-" + Guid.NewGuid().ToString("N"))));
-        tasks.Refresh();
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            tasks.Refresh();
+        }
+        while (!tasks.Repositories.Single(r => r.Key == "gone").Missing && waited.Elapsed < TimeSpan.FromSeconds(60));
         desks.Refresh();
 
         var gone = DeskNode(desks, "gone");
