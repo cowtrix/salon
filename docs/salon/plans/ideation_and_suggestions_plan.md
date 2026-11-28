@@ -166,36 +166,44 @@ checking of a plan, then A and the standing-text rule (ideation works end to end
 (suggestions work by conversation, the person starting each task by hand); then C, F, E,
 B2, G.
 
-**F1. A task that waits on a task (the author's proposal, 2026-11-28).** The part of F that
-needs no plan addresses, and so could be built first:
+**F1. A task that waits on a task.** The part of F that needs no plan addresses, and so
+could be built first. The author's proposal of 2026-11-28, but for what the human decided:
 
-- A proposal's `after:<task>` is held to name a task of the repository that is not ended
-  without a merge. One naming none is refused at the call, as an unknown workflow is.
-- Approving such a proposal starts nothing. It is recorded as approved and waiting, and the
-  page shows it under its Desk with the address it waits on.
+- **A proposal is given a task's address when it is made.** 2026-11-28, salon's own Desk
+  put three tasks on the same two files as P23 to P25 and told the person to approve them
+  in order: "I couldn't name the earlier tasks in after: because their ids don't exist
+  yet." The human: "this is a good point, and we should ensure that our dependency work
+  would prevent this requirement." The author first let `after` name a proposal by its
+  `P` id. The human, 2026-11-29: "What I don't like here is breaking the "entity address
+  shortcode" pattern with something like `P23`, and this somewhat ephemereal entity of
+  "proposal"." Offered two sizes of mend, the address only or a proposed task as a task
+  in full with its folder and a place in the task lists: "Yes I think your first proposal
+  is better."
+  - The address is minted when the Desk proposes, and the tool tells the Desk it. The
+    proposal is still kept in the Desk's log, under that address as its id.
+  - On approval the launcher starts the task under that address and mints no other.
+  - A proposal turned down keeps its address, which is never given again, so task numbers
+    have gaps.
+  - A proposal made before this keeps its `P` id and is read as now.
+- `after` names one or more addresses of tasks, proposed or started. Each is held at the
+  call to be a task of the repository that is not rejected, declined or turned down; one
+  that is not is refused, as an unknown workflow is. A proposal can only name what exists
+  when it is made, so no circle can be written.
+- Approving a proposal that follows something unmerged starts nothing. It is recorded as
+  approved and waiting, and the page shows it under its Desk with the addresses it waits
+  on. So a chain may be approved in any order, or all at once.
 - The server, which already watches each repository's tasks to tell the Desk of them,
-  starts the waiting task when it sees the other merged, from the branch as it then stands.
-  With no server running, it starts when one next runs.
-- If the other task is rejected or declined, the waiting one is not started: the Desk is
-  told in a [Salon] line and the person may approve it again or turn it down. While the
-  other is sent back at its gate, or approved and not merged, it goes on waiting (open
-  point 5's lean).
-- **`after` may name a proposal** (`after:P23`), which stands for the task it becomes.
-  2026-11-28, salon's own Desk put three tasks on the same two files as P23 to P25 and
-  told the person to approve them in order: "I couldn't name the earlier tasks in after:
-  because their ids don't exist yet." The human: "this is a good point, and we should
-  ensure that our dependency work would prevent this requirement." So the person may
-  approve a chain in any order or all at once. A proposal approved before the one it
-  follows waits for that one to be approved, then for its task to merge; if that one is
-  turned down it is not started and the Desk is told. A proposal can only name one made
-  before it, so no circle can be written. The Desk is told a proposal's id by the tool
-  that made it, as now.
-- `after` takes several names, and the task waits for all of them.
+  starts the waiting task when it sees everything it follows merged, from the branch as
+  it then stands. With no server running, it starts when one next runs.
+- If something it follows is rejected, declined or turned down, the waiting one is not
+  started: the Desk is told in a [Salon] line and the person may approve it again or turn
+  it down. While what it follows is not yet approved, is sent back at its gate, or is
+  approved and not merged, it goes on waiting (open point 5's lean).
 - A waiting task may itself be waited on, and may be turned down while it waits.
 - The Desk's standing text stops saying that `after` is not acted on.
 
 Not in F1: a task waiting on a plan step (needs H), several proposals in one preview (E),
-and a limit on how many run at once (open point 6).
+a limit on how many run at once (open point 6), and a proposed task as a task in full.
 
 ## What the Desk does unaided
 
