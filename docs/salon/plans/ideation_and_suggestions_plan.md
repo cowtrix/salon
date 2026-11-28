@@ -189,17 +189,32 @@ could be built first. The author's proposal of 2026-11-28, but for what the huma
   call to be a task of the repository that is not rejected, declined or turned down; one
   that is not is refused, as an unknown workflow is. A proposal can only name what exists
   when it is made, so no circle can be written.
-- Approving a proposal that follows something unmerged starts nothing. It is recorded as
-  approved and waiting, and the page shows it under its Desk with the addresses it waits
-  on. So a chain may be approved in any order, or all at once.
+- **Nothing approved rests on something unapproved.** The human, 2026-11-29: "the Desk
+  should not propose a task that is dependent on another task which has not been
+  approved." Offered the rule at the proposal (the Desk may only name an approved task)
+  or at the approval (a chain may be proposed together, and one link cannot be approved
+  before what it follows): "Yes I lean towards the 2nd as well, but the label copy should
+  be much tighter (refer to language guidelines). Just disabled button state and "Depends
+  on SAL-TK-23" is fine." So a proposal that follows something not yet approved shows
+  Approve disabled and `Depends on SAL-TK-23`, and no more words. A chain is approved in
+  order, in one sitting, with no wait for a merge between.
+- Approving a proposal that follows something approved and unmerged starts nothing. It is
+  recorded as approved and waiting, and the page shows the same `Depends on` line.
 - The server, which already watches each repository's tasks to tell the Desk of them,
   starts the waiting task when it sees everything it follows merged, from the branch as
   it then stands. With no server running, it starts when one next runs.
-- If something it follows is rejected, declined or turned down, the waiting one is not
-  started: the Desk is told in a [Salon] line and the person may approve it again or turn
-  it down. While what it follows is not yet approved, is sent back at its gate, or is
-  approved and not merged, it goes on waiting (open point 5's lean).
-- A waiting task may itself be waited on, and may be turned down while it waits.
+- **What it follows ended without a merge.** The human, 2026-11-29: "we should consider
+  what happens if task A is dependent on task B, but task B is declined." The author's
+  proposal, of which the human said "The sendback recommendation sounds reasonable" (the
+  author reads that as the whole of it):
+  - A proposal not yet started, approved or not, is withdrawn by salon with the address
+    at fault as the reason, and so is everything that follows it. Its description was
+    written for work that will not exist. The Desk is told once and may propose afresh.
+    Addresses are kept and never given again.
+  - Only an ending without a merge counts: rejected at a gate, declined, or turned down as
+    a proposal. While what it follows is sent back at its gate, has escalated, or is
+    approved and not merged, it goes on waiting (open point 5's lean).
+- A waiting proposal may itself be followed, and may be turned down while it waits.
 - The Desk's standing text stops saying that `after` is not acted on.
 
 Not in F1: a task waiting on a plan step (needs H), several proposals in one preview (E),
@@ -315,19 +330,24 @@ F1, a task that waits on a task:
   more addresses. Each is held at the call to be a task or a proposal of the repository
   that is not rejected, declined or turned down; otherwise the call is refused with the
   address at fault. The proposal keeps them as a list.
-- [ ] **F1d. Approving what follows something unmerged starts nothing.** The approval is
-  recorded with no task, the Desk is told it waits and on what, and the preview shows
-  "Waiting" with those addresses. With everything it follows merged already, approval
-  starts the task as now.
+- [ ] **F1d. A proposal is approved only after what it follows.** While anything it
+  follows is a proposal not yet approved, its Approve is disabled and the preview says
+  `Depends on SAL-TK-23`, naming each such address and nothing else. An approval sent
+  anyway is refused.
+- [ ] **F1d2. Approving what follows something unmerged starts nothing.** The approval is
+  recorded with no task, the Desk is told it waits and on what, and the preview keeps its
+  `Depends on` line. With everything it follows merged already, approval starts the task
+  as now.
 - [ ] **F1e. The server starts it.** On its regular reading of the Desks, the server
   starts an approved, waiting proposal once everything it follows is merged, from the
   branch as it then stands, records the task, and tells the Desk. It is started once,
   whatever else answers at the same moment, and a server started later takes up what
   waits.
-- [ ] **F1f. What it follows did not merge.** When something a waiting proposal follows
-  is rejected, declined or turned down, the proposal is not started and goes back to
-  waiting on the person, who may approve it again or turn it down. The Desk is told
-  once, with the address at fault.
+- [ ] **F1f. What it follows ended without a merge.** When something a proposal follows
+  is rejected, declined or turned down, salon withdraws the proposal, approved or not,
+  and every proposal that follows it, each recorded as turned down with the address at
+  fault. None is started. The Desk is told once. A task sent back at its gate, escalated,
+  or approved and not merged withdraws nothing.
 - [ ] **F1g. A waiting proposal may be turned down**, and what follows it is then treated
   as in F1f.
 - [ ] **F1h. The Desk is told.** Its standing text says that `after` is acted on, that it
