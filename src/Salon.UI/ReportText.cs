@@ -12,8 +12,12 @@ internal static class ReportText
     /// <summary>The longest message shown, in characters. A longer one is cut; the log has all of it.</summary>
     public const int MessageLimit = 2_000;
 
-    /// <summary>True for a report of tests: it has projects or failed tests. Otherwise it is read as a build.</summary>
-    public static bool IsTests(CommandReport report) => report.Projects.Count > 0 || report.FailedTests.Count > 0;
+    /// <summary>True for a report of tests, by the reader that made it. Otherwise it is read as a build.</summary>
+    public static bool IsTests(CommandReport report) => report.Reader == "dotnet-test";
+
+    /// <summary>The verdict word to show before the line, or empty where the line already says it.</summary>
+    public static string VerdictWord(CommandReport report) =>
+        report.End == ReportEnd.BrokenOff || IsTests(report) ? "" : Word(report.End);
 
     /// <summary>The css class that gives the report's colour. Broken off is its own colour, apart from failed.</summary>
     public static string Css(ReportEnd end) => end switch

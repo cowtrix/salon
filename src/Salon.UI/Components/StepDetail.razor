@@ -119,7 +119,7 @@
                         <details class="check @ReportText.Css(report.End)" open="@(report.End != ReportEnd.Passed)">
                             <summary>
                                 <span class="dot" aria-hidden="true"></span><b>@check.Name</b>:
-                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> <span class="word">@ReportText.Word(report.End)</span></span>
+                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> @if (ReportText.VerdictWord(report).Length > 0) {<span class="word">@ReportText.VerdictWord(report)</span>}</span>
                                 <span class="line">@ReportText.Line(report)</span>
                                 <span class="muted">exit @check.ExitCode at @Format.Time(check.At)</span>
                             </summary>
@@ -192,7 +192,7 @@
                                         @if (call.Report is { } report)
                                         {
                                             <p class="report-line @ReportText.Css(report.End)">
-                                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> <span class="word">@ReportText.Word(report.End)</span></span>
+                                                <span class="verdict"><span aria-hidden="true">@ReportText.Sign(report.End)</span> @if (ReportText.VerdictWord(report).Length > 0) {<span class="word">@ReportText.VerdictWord(report)</span>}</span>
                                                 <span class="line">@ReportText.Line(report)</span>
                                             </p>
                                             <ReportView Report="report" Log="@call.Output" />
