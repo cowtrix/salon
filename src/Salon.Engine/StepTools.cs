@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Salon.Core;
 using Salon.Providers;
@@ -208,7 +209,26 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _afterStarted?.Invoke();
                 if (queued)
                 {
-                    held = await _resources!.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim), stop.Token);
+                    var waitingSince = 0L;
+                    held = await _resources!.ClaimAsync(
+                        new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim),
+                        stop.Token,
+                        place =>
+                        {
+                            waitingSince = Stopwatch.GetTimestamp();
+                            _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = place.Place, Total = place.Total });
+                        });
+                    if (waitingSince != 0)
+                    {
+                        _append(new ResourceGranted
+                        {
+                            StepId = _step.Id,
+                            Attempt = _attempt,
+                            Call = started.Seq,
+                            Claim = claim,
+                            WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
+                        });
+                    }
                 }
 
                 var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token, held is null ? null : held.Attach);

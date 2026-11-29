@@ -49,7 +49,9 @@ public class ToolQueueTests
         public readonly SemaphoreSlim Released = new(0);
         public readonly SemaphoreSlim Free = new(1, 1);
 
-        public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default)
+        public readonly SemaphoreSlim Waiting = new(0);
+
+        public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
         {
             lock (Requests)
             {
@@ -63,6 +65,12 @@ public class ToolQueueTests
 
             if (HoldUntilReleased)
             {
+                if (Free.CurrentCount == 0)
+                {
+                    queued?.Invoke(new QueuePlace(2, 3));
+                    Waiting.Release();
+                }
+
                 await Free.WaitAsync(cancel);
             }
 
@@ -250,6 +258,92 @@ public class ToolQueueTests
         Assert.Contains("stopped before it started", result.Text);
         Assert.Empty(queue.Claims);
         Assert.Equal([ToolCallFinished.Stopped], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task A_call_that_waits_records_its_place_and_then_the_grant_with_the_wait()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var waiting = tools.CallAsync("test", [], CancellationToken.None);
+        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(300);
+        queue.Free.Release();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        var started = Assert.Single(log.OfType<ToolCallStarted>());
+        var queued = Assert.Single(log.OfType<ResourceQueued>());
+        Assert.Equal((started.Seq, (string?)null, 2, 3), (queued.Call, queued.Check, queued.Place, queued.Total));
+        Assert.Equal(Small, queued.Claim);
+        var granted = Assert.Single(log.OfType<ResourceGranted>());
+        Assert.Equal(started.Seq, granted.Call);
+        Assert.True(granted.WaitedMs >= 200, $"{granted.WaitedMs} ms");
+        Assert.True(queued.Seq < granted.Seq && granted.Seq < Assert.Single(log.OfType<ToolCallFinished>()).Seq);
+    }
+
+    [Fact]
+    public async Task A_call_that_does_not_wait_records_neither_event()
+    {
+        using var repo = new TestRepo();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), new FakeQueue());
+
+        await tools.CallAsync("test", [], CancellationToken.None);
+        await tools.DisposeAsync();
+
+        Assert.Empty(log.OfType<ResourceQueued>());
+        Assert.Empty(log.OfType<ResourceGranted>());
+    }
+
+    [Fact]
+    public async Task A_cancelled_waiting_call_records_no_grant()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue);
+
+        var waiting = tools.CallAsync("test", [], CancellationToken.None);
+        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Single(log.OfType<ResourceQueued>());
+        Assert.Empty(log.OfType<ResourceGranted>());
+    }
+
+    [Fact]
+    public async Task The_real_queue_tells_the_first_time_a_caller_is_found_waiting_and_never_when_granted_at_once()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), poll: TimeSpan.FromMilliseconds(20));
+            var whole = new Dictionary<string, int> { [ResourceNames.Memory] = 1000 };
+            var told = new List<QueuePlace>();
+
+            var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "s", whole), default, told.Add);
+            Assert.Empty(told);
+
+            var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "s", whole), default, told.Add);
+            await Task.Delay(300);
+            Assert.False(second.IsCompleted);
+            Assert.Equal([new QueuePlace(1, 1)], told);
+
+            first.Dispose();
+            (await second.WaitAsync(TimeSpan.FromSeconds(30))).Dispose();
+            Assert.Single(told);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 
     [Fact]

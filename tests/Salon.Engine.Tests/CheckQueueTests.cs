@@ -59,7 +59,9 @@ public class CheckQueueTests
         public readonly SemaphoreSlim Granted = new(0);
         public readonly SemaphoreSlim Free = new(0);
 
-        public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default)
+        public readonly SemaphoreSlim Waiting = new(0);
+
+        public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
         {
             lock (Requests)
             {
@@ -68,6 +70,8 @@ public class CheckQueueTests
 
             if (Hold)
             {
+                queued?.Invoke(new QueuePlace(1, 2));
+                Waiting.Release();
                 await Free.WaitAsync(cancel);
             }
 
@@ -286,6 +290,59 @@ public class CheckQueueTests
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public async Task A_check_that_waits_records_its_place_and_then_the_grant_with_the_wait()
+    {
+        using var repo = new TestRepo(WithBuild("git --version", Small));
+        var queue = new FakeQueue { Hold = true };
+
+        var running = Run(repo, queue);
+        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(60));
+        await Task.Delay(300);
+        queue.Free.Release(10);
+        var (_, events) = await running.WaitAsync(TimeSpan.FromSeconds(60));
+
+        var queued = Assert.Single(events.OfType<ResourceQueued>());
+        Assert.Equal(("check", "build", null), (queued.StepId, queued.Check, queued.Call));
+        Assert.Equal((1, 2), (queued.Place, queued.Total));
+        Assert.Equal(Small, queued.Claim);
+        var granted = Assert.Single(events.OfType<ResourceGranted>());
+        Assert.Equal("build", granted.Check);
+        Assert.True(granted.WaitedMs >= 200, $"{granted.WaitedMs} ms");
+        Assert.True(queued.Seq < granted.Seq);
+        Assert.True(granted.Seq < events.OfType<CheckResult>().First(c => c.Name == "build").Seq);
+    }
+
+    [Fact]
+    public async Task A_check_that_does_not_wait_records_neither_event()
+    {
+        using var repo = new TestRepo(WithBuild("git --version", Small));
+
+        var (_, events) = await Run(repo, new FakeQueue());
+
+        Assert.Empty(events.OfType<ResourceQueued>());
+        Assert.Empty(events.OfType<ResourceGranted>());
+    }
+
+    [Fact]
+    public async Task A_cancelled_waiting_check_records_no_grant()
+    {
+        using var repo = new TestRepo(WithBuild("git --version", Small));
+        var queue = new FakeQueue { Hold = true };
+        using var stop = new CancellationTokenSource();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        driver.Resources = queue;
+
+        var running = driver.StartAsync(Direct, new TaskOptions(), stop.Token);
+        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(60));
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
+        var events = repo.Events(TaskIdOf(repo));
+        Assert.Single(events.OfType<ResourceQueued>());
+        Assert.Empty(events.OfType<ResourceGranted>());
     }
 
     private static string TaskIdOf(TestRepo repo) =>

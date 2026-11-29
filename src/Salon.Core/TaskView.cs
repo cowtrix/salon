@@ -10,10 +10,17 @@ public enum StepStatus
     Escalated,
 }
 
+/// <summary>Waiting in the line for the machine's resources: the place when it began to wait (1 is first), how many waited, and since when.</summary>
+public sealed record QueueWait(int Place, int Total, DateTimeOffset Since);
+
+/// <summary>A check of the attempt that is waiting for resources and has no result yet.</summary>
+public sealed record QueuedCheck(string Name, int Place, int Total, DateTimeOffset Since);
+
 /// <summary>A call to one of salon's tools, as far as the log has it.</summary>
 public sealed record ToolCallView
 {
     public const string Running = "running";
+    public const string Queued = "queued";
     public const string Refused = "refused";
     public const string Interrupted = "interrupted";
 
@@ -22,6 +29,9 @@ public sealed record ToolCallView
 
     /// <summary>Running, refused, interrupted, or how the call ended (see <see cref="ToolCallFinished.End"/>).</summary>
     public string State { get; init; } = Running;
+
+    /// <summary>Set only while <see cref="State"/> is <see cref="Queued"/>.</summary>
+    public QueueWait? Wait { get; init; }
 
     /// <summary>Null unless the command ran to its end.</summary>
     public int? ExitCode { get; init; }
@@ -76,6 +86,9 @@ public sealed record AttemptView
 
     /// <summary>The same checks, in the same order, each with its report. Empty reports when no configuration was given to Build.</summary>
     public IReadOnlyList<CheckView> CheckReports { get; init; } = [];
+
+    /// <summary>The check now waiting for resources, when one is. Null once it has its result or the attempt has ended.</summary>
+    public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
     public GateDecision? Decision { get; init; }
@@ -261,6 +274,7 @@ public sealed record TaskView
                         Call = open.Call! with
                         {
                             State = x.End,
+                            Wait = null,
                             ExitCode = x.End == ToolCallFinished.Completed ? x.ExitCode : null,
                             DurationMs = x.DurationMs,
                             Output = x.Output,
@@ -268,6 +282,39 @@ public sealed record TaskView
                             Report = config is null ? null : CallReport(config, open.Call.Tool, x),
                         },
                     };
+                    break;
+                case ResourceQueued x when Find(x.StepId)?.Latest is { } attempt:
+                    if (x.Call is { } queuedCall)
+                    {
+                        if (attempt.OpenCalls.TryGetValue(queuedCall, out var queuedAt))
+                        {
+                            var item = attempt.Transcript[queuedAt];
+                            attempt.Transcript[queuedAt] = item with
+                            {
+                                Call = item.Call! with { State = ToolCallView.Queued, Wait = new QueueWait(x.Place, x.Total, x.At) },
+                            };
+                        }
+                    }
+                    else if (x.Check is { } queuedName)
+                    {
+                        attempt.QueuedCheck = new QueuedCheck(queuedName, x.Place, x.Total, x.At);
+                    }
+
+                    break;
+                case ResourceGranted x when Find(x.StepId)?.Latest is { } attempt:
+                    if (x.Call is { } grantedCall)
+                    {
+                        if (attempt.OpenCalls.TryGetValue(grantedCall, out var grantedAt)
+                            && attempt.Transcript[grantedAt] is { Call.State: ToolCallView.Queued } granted)
+                        {
+                            attempt.Transcript[grantedAt] = granted with { Call = granted.Call! with { State = ToolCallView.Running, Wait = null } };
+                        }
+                    }
+                    else if (x.Check is not null && attempt.QueuedCheck?.Name == x.Check)
+                    {
+                        attempt.QueuedCheck = null;
+                    }
+
                     break;
                 case ToolCallRefused x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Transcript.Add(CallItem(x.At, new ToolCallView { Tool = x.Tool, Select = x.Select, State = ToolCallView.Refused, Output = x.Reason }));
@@ -294,6 +341,7 @@ public sealed record TaskView
                     break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);
+                    attempt.QueuedCheck = null;
                     if (config is not null)
                     {
                         attempt.CheckReports.Add(new CheckView(x, Read(config.ReaderOf(x.Name), x.Output)));
@@ -332,6 +380,10 @@ public sealed record TaskView
                     if (Find(x.StepId) is { } escalated)
                     {
                         escalated.Status = StepStatus.Escalated;
+                        if (escalated.Latest is { } stopped)
+                        {
+                            stopped.QueuedCheck = null;
+                        }
                     }
 
                     break;
@@ -466,16 +518,19 @@ public sealed record TaskView
         public readonly List<CheckView> CheckReports = [];
         public readonly List<string> ScopeViolations = [];
         public readonly List<SessionCompressed> Compressions = [];
+        public QueuedCheck? QueuedCheck;
 
         public AttemptView Build()
         {
-            // A call cannot still be running once its attempt is over or has been started again.
+            // A call cannot still be running or queued once its attempt is over or has been started again, nor a check queued.
             if (FinishedAt is not null || Interrupted)
             {
                 foreach (var at in OpenCalls.Values)
                 {
-                    Transcript[at] = Transcript[at] with { Call = Transcript[at].Call! with { State = ToolCallView.Interrupted } };
+                    Transcript[at] = Transcript[at] with { Call = Transcript[at].Call! with { State = ToolCallView.Interrupted, Wait = null } };
                 }
+
+                QueuedCheck = null;
             }
 
             return View();
@@ -498,6 +553,7 @@ public sealed record TaskView
             Files = Files,
             Checks = Checks,
             CheckReports = CheckReports,
+            QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
             Compressions = Compressions,
         };
