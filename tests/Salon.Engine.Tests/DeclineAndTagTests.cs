@@ -2,48 +2,48 @@ using System.Text.Json;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>A task's branch is named from its address, tagged when it ends unmerged, and may be declined where it waits.</summary>
-[Trait("Tier", "process")]
 public class DeclineAndTagTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
     private static Workflow Reviewed => Templates.Load("reviewed");
 
-    private static TestRepo RepoWithIgnoreRules()
+    private static SimulatedTestRepo RepoWithIgnoreRules()
     {
-        var repo = new TestRepo();
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "salon.gitignore"), Path.Combine(repo.Root, "docs", "salon", ".gitignore"));
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        // The simulation reads only the top .gitignore and has no negation: the run state docs/salon/.gitignore ignores,
+        // named file by file, with the summary and the outcome left out as that file leaves them.
+        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
         repo.Commit("ignore run state");
         return repo;
     }
 
-    private static string Head(TestRepo repo) => repo.Git("rev-parse", "HEAD");
-
-    private static async Task<(Driver Driver, TaskResult Task)> AtGate(TestRepo repo)
+    private static async Task<(Driver Driver, TaskResult Task)> AtGate(SimulatedTestRepo repo)
     {
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         return (driver, await driver.StartAsync(Direct, new TaskOptions()));
     }
 
-    private static async Task<(Driver Driver, TaskResult Task)> ApprovedHeld(TestRepo repo)
+    private static async Task<(Driver Driver, TaskResult Task)> ApprovedHeld(SimulatedTestRepo repo)
     {
         var (driver, task) = await AtGate(repo);
-        repo.Git("checkout", "--quiet", "--detach");
+        repo.DetachHead();
         await driver.DecideAsync(task.TaskId, approve: true);
-        repo.Git("checkout", "--quiet", "main");
+        repo.CheckOutBranch("main");
         return (driver, task);
     }
 
     [Fact]
     public async Task A_started_task_is_on_a_branch_named_from_its_address_and_so_is_the_next_on_another()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
 
         var first = await driver.StartAsync(Direct, new TaskOptions());
         var second = await driver.StartAsync(Direct, new TaskOptions());
@@ -66,19 +66,19 @@ public class DeclineAndTagTests
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
-        var head = repo.Git("rev-parse", task.TaskBranch);
+        var head = repo.Rev(task.TaskBranch);
 
         await driver.DecideAsync(task.TaskId, approve: false);
 
         var tag = $"salon/rejected/{task.TaskBranch}";
         Assert.Equal([tag], repo.Tags());
-        Assert.Equal(head, repo.Git("rev-parse", $"refs/tags/{tag}"));
+        Assert.Equal(head, repo.TagId(tag));
         var tagged = Assert.Single(repo.Events(task.TaskId).OfType<BranchTagged>());
         Assert.Equal((tag, head), (tagged.Tag, tagged.Commit));
         Assert.Equal(tag, TaskState.Fold(repo.Events(task.TaskId)).Tag);
 
         var events = repo.Events(task.TaskId).Count;
-        await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(events, repo.Events(task.TaskId).Count);
         Assert.Single(repo.Events(task.TaskId).OfType<BranchTagged>());
@@ -88,17 +88,17 @@ public class DeclineAndTagTests
     public async Task Giving_up_an_escalated_task_tags_its_branch_declined()
     {
         using var repo = RepoWithIgnoreRules();
-        var driver = repo.Driver(new FakeProvider(Script(Failing)));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         var task = await driver.StartAsync(Reviewed, new TaskOptions());
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
-        var head = repo.Git("rev-parse", task.TaskBranch);
+        var head = repo.Rev(task.TaskBranch);
         Assert.Empty(repo.Tags());
 
         await driver.GiveUpAsync(task.TaskId);
 
         var tag = $"salon/declined/{task.TaskBranch}";
         Assert.Equal([tag], repo.Tags());
-        Assert.Equal(head, repo.Git("rev-parse", $"refs/tags/{tag}"));
+        Assert.Equal(head, repo.TagId(tag));
         Assert.Equal((tag, head), Assert.Single(repo.Events(task.TaskId).OfType<BranchTagged>()) is { } t ? (t.Tag, t.Commit) : default);
     }
 
@@ -119,8 +119,8 @@ public class DeclineAndTagTests
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
-        var main = Head(repo);
-        var head = repo.Git("rev-parse", task.TaskBranch);
+        var main = repo.Head();
+        var head = repo.Rev(task.TaskBranch);
         var before = repo.Events(task.TaskId).Count;
 
         var result = await driver.GiveUpAsync(task.TaskId, "not wanted");
@@ -137,11 +137,11 @@ public class DeclineAndTagTests
         Assert.True(state.Finished);
         Assert.True(state.GivenUp);
         Assert.Equal($"salon/declined/{task.TaskBranch}", state.Tag);
-        Assert.Equal(head, repo.Git("rev-parse", $"refs/tags/salon/declined/{task.TaskBranch}"));
+        Assert.Equal(head, repo.TagId($"salon/declined/{task.TaskBranch}"));
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(main, Head(repo));
-        Assert.Equal(main, repo.Git("rev-parse", "main"));
+        Assert.Equal(main, repo.Head());
+        Assert.Equal(main, repo.Rev("main"));
     }
 
     [Fact]
@@ -149,8 +149,8 @@ public class DeclineAndTagTests
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await ApprovedHeld(repo);
-        var main = Head(repo);
-        var head = repo.Git("rev-parse", task.TaskBranch);
+        var main = repo.Head();
+        var head = repo.Rev(task.TaskBranch);
         var before = repo.Events(task.TaskId).Count;
 
         var result = await driver.GiveUpAsync(task.TaskId, "not wanted");
@@ -162,14 +162,14 @@ public class DeclineAndTagTests
         Assert.True(state.GivenUp);
         Assert.True(state.Finished);
         Assert.Equal(TaskOutcome.Approved, state.Outcome);
-        Assert.Equal(head, repo.Git("rev-parse", $"refs/tags/salon/declined/{task.TaskBranch}"));
-        Assert.Equal(main, Head(repo));
+        Assert.Equal(head, repo.TagId($"salon/declined/{task.TaskBranch}"));
+        Assert.Equal(main, repo.Head());
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.MergeAsync(task.TaskId));
 
         Assert.Equal(SetupError.NothingToActOn, refused.Error);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
-        Assert.Equal(main, Head(repo));
+        Assert.Equal(main, repo.Head());
     }
 
     [Fact]
