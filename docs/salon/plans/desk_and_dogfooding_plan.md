@@ -744,6 +744,24 @@ working copy.
   uncommitted work in the folder, it names the files and does not ask whether merged work
   is committed.
 
+Juncture, 2026-11-29: who builds H1 to H4. The author put two ways: through the Desk, as
+`reviewed` tasks, which the author would choose; or by hand outside salon. The user: "Yes,
+let's write it into the plan". The author's reading: through the Desk, taken from this
+section.
+
+For the Desk, when it proposes them:
+
+- H1 is a task of its own and comes first: it changes `src/Salon.SourceControl.*` and the
+  contract's suite, and H2 cannot be built until it is merged.
+- H2, H3 and H4 change `Desk.cs`, `DeskRoom.cs` and `McpToolServer.cs`, and so do N2 and N3
+  of `desk_notes_plan.md`. Tasks on those files are proposed one at a time, each after the
+  one before is merged. H2 to H4 come before N2: until they are built the Desk asks the
+  user what it could see for itself.
+- Tests that list the Desk's tools by name must gain the new one: `DeskTests`,
+  `DeskGateTests`, `DeskRoomTests` and the tool server's `ServerTests`. The last three are
+  in the process tier, which a task's `test` check does not run, so the brief names them
+  and says to run them by selection.
+
 Open, for the user:
 
 - (a) Whether the Desk should also read a file as the last commit holds it, where the
