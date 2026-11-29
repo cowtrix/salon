@@ -1,0 +1,227 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Salon.SourceControl.Simulated;
+
+/// <summary>A commit held in memory: its tree is every file's text, by path from the top with forward slashes.</summary>
+internal sealed record Commit(string Id, int Sequence, IReadOnlyList<string> Parents, Signature Author, string Subject, IReadOnlyDictionary<string, string> Tree);
+
+/// <summary>A working copy the repository knows: its folder, the token given back to the caller, and the commit it is at.</summary>
+internal sealed class CopyState(string folder, string token, string commit)
+{
+    public string Folder { get; } = folder;
+    public string Token { get; } = token;
+    public string Commit { get; set; } = commit;
+}
+
+/// <summary>
+/// One repository in memory: commits, branches, tags and the working copies it knows. The main checkout and each
+/// working copy are folders on disk; what is changed in one is the folder set against its commit's tree.
+/// </summary>
+internal sealed class Store(string mainRoot, string sharedFolder)
+{
+    public static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    public object Gate { get; } = new();
+    public string MainRoot { get; } = mainRoot;
+    public string SharedFolder { get; } = sharedFolder;
+    public Dictionary<string, Commit> Commits { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Branches { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Tags { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, CopyState> Copies { get; } = new(PathComparer);
+    public string? CheckedOutBranch { get; set; }
+    public string UserName { get; set; } = "";
+    public string? UnderWay { get; set; }
+
+    public string HeadId => Branches[CheckedOutBranch!];
+
+    public Commit Make(IReadOnlyList<string> parents, Signature author, string message, IReadOnlyDictionary<string, string> tree)
+    {
+        var sequence = Commits.Count + 1;
+        var text = new StringBuilder().Append(sequence).Append('|').AppendJoin(',', parents).Append('|').Append(author.Name).Append('|').Append(author.Email).Append('|').Append(message);
+        foreach (var (path, content) in tree.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            text.Append('\n').Append(path).Append('\0').Append(content);
+        }
+
+        var id = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
+        var commit = new Commit(id, sequence, parents, author, message.Split('\n')[0].TrimEnd('\r'), new Dictionary<string, string>(tree));
+        Commits[id] = commit;
+        return commit;
+    }
+
+    public Commit Find(string id) =>
+        Commits.TryGetValue(id, out var commit) ? commit : throw new SourceControlException($"There is no commit '{id}'.");
+
+    /// <summary>The commit and every one behind it.</summary>
+    public HashSet<string> Ancestry(string id)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>([id]);
+        while (todo.Count > 0)
+        {
+            var next = todo.Pop();
+            if (seen.Add(next))
+            {
+                foreach (var parent in Commits[next].Parents)
+                {
+                    todo.Push(parent);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    /// <summary>The latest commit that both are built on, or null when they share none.</summary>
+    public Commit? MergeBase(Commit ours, Commit theirs)
+    {
+        var common = Ancestry(ours.Id).Intersect(Ancestry(theirs.Id)).Select(Find).ToList();
+        var best = common.Where(c => !common.Any(other => other.Id != c.Id && Ancestry(other.Id).Contains(c.Id)));
+        return best.OrderByDescending(c => c.Sequence).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Merges two trees by whole file against their base. The merged tree is null when there is no shared history;
+    /// the conflicts are the paths changed on both sides to different content.
+    /// </summary>
+    public (Dictionary<string, string>? Tree, List<string> Conflicts) MergeTrees(Commit ours, Commit theirs)
+    {
+        var baseCommit = MergeBase(ours, theirs);
+        if (baseCommit is null)
+        {
+            return (null, []);
+        }
+
+        var merged = new Dictionary<string, string>();
+        var conflicts = new List<string>();
+        var paths = baseCommit.Tree.Keys.Concat(ours.Tree.Keys).Concat(theirs.Tree.Keys).Distinct().Order(StringComparer.Ordinal);
+        foreach (var path in paths)
+        {
+            baseCommit.Tree.TryGetValue(path, out var b);
+            ours.Tree.TryGetValue(path, out var o);
+            theirs.Tree.TryGetValue(path, out var t);
+            string? result;
+            if (o == t || t == b)
+            {
+                result = o;
+            }
+            else if (o == b)
+            {
+                result = t;
+            }
+            else
+            {
+                conflicts.Add(path);
+                continue;
+            }
+
+            if (result is not null)
+            {
+                merged[path] = result;
+            }
+        }
+
+        return (merged, conflicts);
+    }
+
+    public static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    public static bool Within(string folder, string root) =>
+        PathComparer.Equals(folder, root) || folder.StartsWith(root + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>Every regular file under a folder, by path from it with forward slashes. Links are not followed and not counted.</summary>
+    public static Dictionary<string, string> Scan(string folder)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var file in Directory.EnumerateFiles(folder, "*", options))
+        {
+            files[Path.GetRelativePath(folder, file).Replace('\\', '/')] = File.ReadAllText(file);
+        }
+
+        return files;
+    }
+
+    public static void Write(string folder, string path, string content)
+    {
+        var file = Path.Combine(folder, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, content, new UTF8Encoding(false));
+    }
+
+    public static void WriteTree(string folder, IReadOnlyDictionary<string, string> tree)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (var (path, content) in tree)
+        {
+            Write(folder, path, content);
+        }
+    }
+
+    /// <summary>Deletes a file and the folders above it that it leaves empty, up to but not including the top.</summary>
+    public static void Delete(string folder, string path)
+    {
+        var file = Path.Combine(folder, path);
+        File.Delete(file);
+        for (var dir = Path.GetDirectoryName(file); dir is not null && !PathComparer.Equals(dir, folder) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any(); dir = Path.GetDirectoryName(dir))
+        {
+            Directory.Delete(dir);
+        }
+    }
+
+    /// <summary>The paths of a folder that are changed, deleted or new against a tree, ignored files left out.</summary>
+    public static List<string> Changed(string folder, IReadOnlyDictionary<string, string> tree)
+    {
+        var disk = Scan(folder);
+        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
+        var changed = tree.Where(e => !disk.TryGetValue(e.Key, out var now) || now != e.Value).Select(e => e.Key)
+            .Concat(disk.Keys.Where(p => !tree.ContainsKey(p) && !ignore.Covers(p)));
+        return [.. changed.Order(StringComparer.Ordinal)];
+    }
+
+    public static List<string> Ignored(string folder, IReadOnlyDictionary<string, string> tree)
+    {
+        var disk = Scan(folder);
+        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
+        return [.. disk.Keys.Where(p => !tree.ContainsKey(p) && ignore.Covers(p)).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// The simulation's own diff format: for each changed path in order, <c>--- a/path</c> and <c>+++ b/path</c>
+    /// (<c>/dev/null</c> for the side that has no file), an <c>@@ -old +new @@</c> line counting lines, then every line
+    /// of the old text with <c>-</c> and of the new text with <c>+</c>.
+    /// </summary>
+    public static string Diff(IReadOnlyDictionary<string, string> from, IReadOnlyDictionary<string, string> to)
+    {
+        var text = new StringBuilder();
+        foreach (var path in from.Keys.Concat(to.Keys).Distinct().Order(StringComparer.Ordinal))
+        {
+            from.TryGetValue(path, out var before);
+            to.TryGetValue(path, out var after);
+            if (before == after)
+            {
+                continue;
+            }
+
+            var old = before is null ? [] : Lines(before);
+            var now = after is null ? [] : Lines(after);
+            text.Append("--- ").Append(before is null ? "/dev/null" : "a/" + path).Append('\n');
+            text.Append("+++ ").Append(after is null ? "/dev/null" : "b/" + path).Append('\n');
+            text.Append($"@@ -{old.Length} +{now.Length} @@\n");
+            foreach (var line in old)
+            {
+                text.Append('-').Append(line).Append('\n');
+            }
+
+            foreach (var line in now)
+            {
+                text.Append('+').Append(line).Append('\n');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static string[] Lines(string content) => content.Length == 0 ? [] : content.TrimEnd('\n').Split('\n');
+}
