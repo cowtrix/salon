@@ -54,6 +54,9 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Per step, the rights its latest attempt was granted. A step never granted any is not in it.</summary>
+    public ImmutableDictionary<string, IReadOnlyList<StepRight>> Granted { get; init; } = ImmutableDictionary<string, IReadOnlyList<StepRight>>.Empty;
+
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
@@ -113,6 +116,7 @@ public sealed record TaskState
                 CurrentBaseCommit = x.BaseCommit,
                 Head = x.BaseCommit,
             },
+            RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
             StepFinished x => this with
             {

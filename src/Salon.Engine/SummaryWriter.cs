@@ -55,6 +55,8 @@ public static class SummaryWriter
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
+        Section(sb, "Rights granted", events.OfType<RightsGranted>(),
+            r => $"- {r.StepId} attempt {r.Attempt}: {string.Join(", ", r.Rights.Select(Right))}");
         Section(sb, "Checks", events.OfType<CheckResult>(),
             c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
                 + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : ""));
@@ -112,6 +114,11 @@ public static class SummaryWriter
 
         return events;
     }
+
+    private static string Right(StepRight right) =>
+        right.Any ? $"`{right.Name}` (any host)"
+        : right.Hosts is { Count: > 0 } hosts ? $"`{right.Name}` ({string.Join(", ", hosts)})"
+        : $"`{right.Name}`";
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 

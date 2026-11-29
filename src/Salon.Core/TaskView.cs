@@ -91,6 +91,9 @@ public sealed record AttemptView
     public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
+
+    /// <summary>The rights the attempt was granted when it started; empty for a step with none, and in a log from before rights.</summary>
+    public IReadOnlyList<StepRight> Granted { get; init; } = [];
     public GateDecision? Decision { get; init; }
 
     public long Tokens => InputTokens + OutputTokens;
@@ -259,6 +262,9 @@ public sealed record TaskView
                     workHead = x.BaseCommit;
                     step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, Model = x.Model });
                     step.Status = StepStatus.Running;
+                    break;
+                case RightsGranted x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.Granted = x.Rights;
                     break;
                 case AgentOutput x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Transcript.Add(new TranscriptItem(x.At, x.Kind, x.Text));
@@ -526,6 +532,7 @@ public sealed record TaskView
         public readonly List<string> ScopeViolations = [];
         public readonly List<SessionCompressed> Compressions = [];
         public QueuedCheck? QueuedCheck;
+        public IReadOnlyList<StepRight> Granted = [];
 
         public AttemptView Build()
         {
@@ -563,6 +570,7 @@ public sealed record TaskView
             QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
             Compressions = Compressions,
+            Granted = Granted,
         };
     }
 

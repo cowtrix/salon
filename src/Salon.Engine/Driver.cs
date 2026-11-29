@@ -736,6 +736,12 @@ public sealed class Driver
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
             Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
+            if (step.Rights is { Count: > 0 } rights)
+            {
+                // Only what the approved workflow's step carries; a right is never added here.
+                Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
+            }
+
             Check(DriverPoint.AfterStepStarted, action);
 
             var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);

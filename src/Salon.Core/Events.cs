@@ -16,6 +16,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
+[JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
@@ -97,6 +98,17 @@ public sealed record StepStarted : TaskEvent
     public required string BaseCommit { get; init; }
 
     public string? Model { get; init; }
+}
+
+/// <summary>
+/// A step that holds rights started its attempt with them: each with its parameters, as the approved workflow
+/// carries it. Not recorded for a step with none. A log from before rights has none.
+/// </summary>
+public sealed record RightsGranted : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required IReadOnlyList<StepRight> Rights { get; init; }
 }
 
 public sealed record AgentOutput : TaskEvent
