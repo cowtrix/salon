@@ -383,6 +383,30 @@ merge is the Desk's. See `desk_notes_plan.md`.)
 
 ### D. The tests move
 
+Read 2026-11-29, by searching `tests/Salon.Engine.Tests` for `SimulatedTestRepo`, `TestRepo` and
+`Trait("Tier", "process")`; nothing run. **On the simulation now**, each file with
+`using static Salon.Engine.Tests.SimulatedTestRepo` and `new SimulatedTestRepo(...)`, and no `TestRepo`:
+
+- `InterveningTests.cs`, `DeclineAndTagTests.cs` and `RecordsTests.cs`: whole files, no `Tier` mark.
+- `PromptAndScratchTests.cs`: all but four tests, which stay in `process`: the diff file keeping
+  bytes that are not text ("the simulation holds text"; real git), a context path that is a
+  directory or a link (a symlink committed by object id, git's own), a directory link left in a
+  worktree not taking its target (real junctions in a real git worktree), and deleting a scratch
+  directory with read-only entries and a link (makes junctions with `cmd`). Each uses `TestRepo` or
+  a process, and each says why in a comment above its mark.
+- `ReadingTests.cs`: `EventReadingTests` and `TaskArchiveTests` on the simulation, except two
+  `TaskArchiveTests` tests that make a real junction with `cmd` (`Nothing_is_read_through_a_link`,
+  `No_task_is_listed_when_the_tasks_folder_itself_is_a_link`), which keep `process` and `TestRepo`.
+  (There is no `TaskArchiveTests.cs`; the class is in `ReadingTests.cs`.)
+
+**Not moved**, still marked `process` as whole classes: `MergeBackTests`, `MergeSafetyTests`,
+`HardeningTests`, `ReviewFixTests` and `CatalogueMarkTests` (its mark is at line 61), and many
+others in the engine project. The host project was not read.
+
+No D step is ticked: D1 is "a file at a time, the largest first" and files remain; D2 is the host;
+D3 lists what stays "with the reason for each class", and this list is only of the files above;
+D4 and D5 are not begun (`TestRepo` is still used in the files that stay).
+
 - [ ] D1. Engine tests that drive `Driver` move to the simulated `TestRepo` and lose their
   `Tier`, a file at a time, the largest first. A test that was asserting git's own
   behaviour is moved to the contract suite or beside the git implementation, or removed

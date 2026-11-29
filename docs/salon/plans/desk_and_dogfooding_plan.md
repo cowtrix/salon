@@ -726,20 +726,45 @@ Read in the code: `IRepository` gives `Head`, `CheckedOutBranch`, `Describe`, `U
 main checkout are not committed is given by nothing; `ChangedPaths` is for a task's
 working copy.
 
-- [ ] H1. The source control contract lists the main checkout's uncommitted paths (changed,
+- [x] H1. The source control contract lists the main checkout's uncommitted paths (changed,
   deleted, new; ignored files left out), in the git implementation and the simulation, with
   the contract's suite covering both.
+  Read 2026-11-29, not run: `IRepository.UncommittedPaths` (`ISourceControl.cs:121`);
+  `GitSourceControl.UncommittedPaths` (`git status --porcelain=v1 -z --untracked-files=all
+  --no-renames`, so a rename is two paths, sorted ordinally); `SimulatedRepository.UncommittedPaths`
+  (the main root against the head's tree). `SourceControlContractTests` has nine
+  `UncommittedPaths_*` tests (clean, changed, deleted, a new folder's files, rename, ignored
+  left out, sorted, agrees with `HasUncommittedChanges`, empty after a commit), and both
+  `GitSourceControlTests` and `SimulatedSourceControlTests` inherit it.
 - [ ] H2. A Desk tool, `repository_state`, tells it: the branch checked out; the last
   commit by its short hash, its subject and when it was made; what the checkout is in the
   middle of, if anything; and the uncommitted paths, cut at a limit with the count of the
   rest. It runs no command of the Desk's choosing and changes nothing.
-- [ ] H3. `list_tasks` and `task_status` say of a merged task that its work is in the last
+  Not ticked: built but for one thing. Read: `Desk.RepositoryState`, `Desk.RepositoryStateText`
+  (branch or "HEAD is detached", short hash of 12 and subject, what is under way, paths cut at
+  `Desk.PathsLimit` = 50 with "and N more"), `DeskRoom.DeskTools.State`, `McpToolServer.RepositoryState`
+  (no parameters, "Refused from anything else"), and `DeskRepositoryStateToolTests` (clean folder,
+  listed files, the limit, detached and under way, a source control failure refused, a step's
+  tools refuse it, arguments refused, the call logged and nothing changed). **Missing: when the
+  last commit was made.** `CommitInfo` is `(Parents, Author, Subject)` and has no time, so the
+  text gives none.
+- [x] H3. `list_tasks` and `task_status` say of a merged task that its work is in the last
   commit, or that it is not (a merge made and then undone by hand).
-- [ ] H4. The standing text says what a commit, a merge and the working folder are to a
+  Read: `DeskRoom.DeskTools.LastCommitChecker` (for an approved, finished, merged task whose
+  merge has a commit: `IsAncestor(commit, head)`; "unknown" where source control fails),
+  `Desk.Line`, `Desk.Status` and `Desk.LastCommitCheck` wording. Tests: `DeskMergedInLastCommitTests`
+  (in; a merge moved off the branch says "NOT in the last commit"; a failing source control says
+  it could not be checked and not "NOT"; a task not merged asks source control nothing). The
+  tests use the simulation, not git.
+- [x] H4. The standing text says what a commit, a merge and the working folder are to a
   task: a task starts from the last commit; a merged task's work is in it; only what
   `repository_state` lists as uncommitted is missing for a task. It tells the Desk to look
   before it proposes work that rests on recent changes, and to ask the user only to commit
   what it names. The words "you cannot tell which files those are" go.
+  Read: the "How a task runs" lines of `Desk.Standing` (`Desk.cs`), and the tool line for
+  `repository_state`. Test: `DeskTests.The_standing_says_where_a_task_starts_from_and_what_it_cannot_build_on`
+  asserts each sentence and that "cannot tell which files those are" is gone, and the list of
+  tools names `repository_state`.
 - [ ] H5. (human, spends tokens) A real Desk turn is read: asked what is next with
   uncommitted work in the folder, it names the files and does not ask whether merged work
   is committed.
@@ -756,7 +781,7 @@ For the Desk, when it proposes them:
 - H2, H3 and H4 change `Desk.cs`, `DeskRoom.cs` and `McpToolServer.cs`, and so do N2 and N3
   of `desk_notes_plan.md`. Tasks on those files are proposed one at a time, each after the
   one before is merged. H2 to H4 come before N2: until they are built the Desk asks the
-  user what it could see for itself.
+  user what it could see for itself. (Out of date: N2 was built first.)
 - Tests that list the Desk's tools by name must gain the new one: `DeskTests`,
   `DeskGateTests`, `DeskRoomTests` and the tool server's `ServerTests`. The last three are
   in the process tier, which a task's `test` check does not run, so the brief names them
