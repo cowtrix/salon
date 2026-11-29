@@ -5,7 +5,7 @@ namespace Salon.SourceControl.Simulated;
 /// working copy are real folders. No process is started and no socket is opened. See <see cref="IgnoreRules"/> for the
 /// ignore rules it knows; a merge is by whole file. Dispose removes the shared folders it made, and nothing else.
 /// </summary>
-public sealed class SimulatedSourceControl : ISourceControl, IDisposable
+public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
 {
     /// <summary>The branch a repository is made with.</summary>
     public const string FirstBranch = "main";
@@ -113,7 +113,7 @@ public sealed class SimulatedSourceControl : ISourceControl, IDisposable
             var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
             var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
             var made = store.Make([parent.Id], author, message, tree);
-            store.Branches[store.CheckedOutBranch!] = made.Id;
+            store.MoveHead(made.Id);
             return made.Id;
         }
     }

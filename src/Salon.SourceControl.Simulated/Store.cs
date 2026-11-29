@@ -33,7 +33,26 @@ internal sealed class Store(string mainRoot, string sharedFolder)
     public string UserName { get; set; } = "";
     public string? UnderWay { get; set; }
 
-    public string HeadId => Branches[CheckedOutBranch!];
+    /// <summary>The commit the head is at when no branch is checked out; null while a branch is.</summary>
+    public string? DetachedId { get; set; }
+
+    /// <summary>The paths a conflicted merge left unmerged, while <see cref="UnderWay"/> says it is so.</summary>
+    public List<string> Unmerged { get; } = [];
+
+    public string HeadId => DetachedId ?? Branches[CheckedOutBranch!];
+
+    /// <summary>Moves what is checked out to a commit: the checked-out branch, or the head itself when there is none.</summary>
+    public void MoveHead(string id)
+    {
+        if (CheckedOutBranch is null)
+        {
+            DetachedId = id;
+        }
+        else
+        {
+            Branches[CheckedOutBranch] = id;
+        }
+    }
 
     public Commit Make(IReadOnlyList<string> parents, Signature author, string message, IReadOnlyDictionary<string, string> tree)
     {

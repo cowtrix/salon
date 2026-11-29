@@ -201,7 +201,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             }
         }
 
-        store.Branches[store.CheckedOutBranch!] = result.Id;
+        store.MoveHead(result.Id);
         return null;
     });
 
