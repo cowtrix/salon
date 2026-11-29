@@ -7,7 +7,14 @@ running anything, and ticked A1, A2, A3, E1 and E2. A4 is not ticked: it is a me
 and the figures in it (12 seconds, 4,219 tests, 8 minutes 25 seconds for the process tier) are
 the plan's own, from the session, not re-measured by a reader. A5 is not ticked: `CLAUDE.md`
 is right, but `Speed!=slow` remains in the active plans `installed_build_plan.md` and
-`canvas_plan.md`. B to D are not begun.
+`canvas_plan.md`.
+
+Read again 2026-11-30 by a reader who did not write the code, against the code and the tests,
+running nothing. B1, B4, C1, C2 and C3 are built and ticked. B2 and B3 are built in part and not
+ticked: `Git.cs` is still in `Salon.Engine`, beside `Salon.SourceControl.Git` and not moved into
+it, and the CLI and the host do not give git, the engine falls back to it. B5 is not ticked: the
+invariant scan exists in part. D1 to D5 are not begun: a pilot of them is a separate, later task.
+A4 and A5 are as they were.
 
 ## Why
 
@@ -56,25 +63,26 @@ Measured 2026-11-29 at 8ebab54, on a quiet machine of 28 cores, with
 
 ## What the code shows
 
-Read 2026-11-29 at 8ebab54.
+Read 2026-11-29 at 8ebab54. The bullets that say "Before B2:" were true then; what is so now is
+in the notes under B and C, and in the status paragraph at the top.
 
-- **Git is reached in one class and five strays.** `Salon.Engine/Git.cs` holds `Git`, about
+- **Before B2: git is reached in one class and five strays.** `Salon.Engine/Git.cs` holds `Git`, about
   35 operations, each one or more `git` processes through `Processes.Run`. `Driver` calls it
   about 60 times, `StepTools` three, `TaskArchive` once. The strays call `Processes.Run("git", …)`
   themselves: `Catalogue.cs:141`, `RepositoryList.cs:110` and `:149`, `TaskArchive.cs:140`.
-- **Nothing can be given in its place.** `Driver`, `TaskArchive`, `SpendingLimit` and
+- **Before B3: nothing can be given in its place.** `Driver`, `TaskArchive`, `SpendingLimit` and
   `RepositoryList` take a path and call `Git.FindRoot` and `new Git(…)` themselves. Half of
   `Git` is static methods over a `Worktree` record that carries `GIT_DIR` and `GIT_WORK_TREE`.
-- **Checks and tools are processes too.** `Driver.cs:738` runs a check with
+- **Before B4: checks and tools are processes too.** `Driver.cs:738` runs a check with
   `Processes.RunShell`, and `ToolProcess` runs a tool's command. The tests' checks are
   `git --version` and `findstr`.
-- **The tests speak git.** `TestRepo` makes a repository with five `git` processes and gives
+- **Before C3: the tests speak git.** (`TestRepo` still does; `SimulatedTestRepo` is its salon-worded counterpart.) `TestRepo` makes a repository with five `git` processes and gives
   the tests `Git(…)`; engine tests call it about 300 times with raw arguments
   (`rev-parse`, `show`, `cat-file`) to say what they expect.
 - **Two kinds of host test.** Some drive `Driver` in the test's own process over a `TestRepo`.
   Others start `dotnet salon.dll` (`HeldTask`, `TestHome.Serve`), a second and third process
   that could share nothing held in memory.
-- **Only two traits exist.** `Speed=slow` on the three classes that publish a build, and
+- **Before A1: only two traits existed.** `Speed=slow` on the three classes that publish a build, and
   `Cost=ten seconds` on one test. Nothing sets how many threads a test assembly uses.
 - **The design** says "Git through the `git` executable, not a library, so worktree
   behaviour matches what the agents themselves see" (section 9), and "An adapter interface
@@ -91,7 +99,7 @@ As providers are, so source control:
 | Project | Holds |
 |---|---|
 | `Salon.SourceControl.Abstractions` | The contract: a repository, its branches, commits and tags, a working copy apart from the main checkout, a merge |
-| `Salon.SourceControl.Git` | Today's `Git.cs`, through the `git` executable |
+| `Salon.SourceControl.Git` | What `Git.cs` held, through the `git` executable (a second implementation of it, written beside `Git.cs`, which stays in `Salon.Engine`: see B2) |
 | `Salon.SourceControl.Simulated` | The same contract held in memory, for tests |
 
 - **The contract is in salon's words, not git's.** It names what the driver needs: where the
@@ -102,7 +110,7 @@ As providers are, so source control:
   without ever moving a tag; read a file as committed; the difference between two commits.
   No argument or result is a git argument, an environment variable or a line of git's output.
 - **A repository is opened, not found.** One thing opens the repository a folder is in
-  (`ISourceControl.Open(path)`, the name a proposal) and gives its root. `Driver`,
+  (`ISourceControl.Open(folder, author)` as built: the author of salon's commits is given once, there) and gives its root. `Driver`,
   `TaskArchive`, `SpendingLimit`, `RepositoryList` and `Catalogue` are given it or the
   repository, and none calls `git`. The CLI and the host give the git one.
 - **The simulation keeps commits in memory and files on disk.** Commits, trees, branches,
@@ -244,23 +252,130 @@ bound suite for git, B3, B4) must expect to edit that list, and must not be run 
 unless one of them does. (Read by the author of this note in the test; the account of the
 merge is the Desk's. See `desk_notes_plan.md`.)
 
-- [ ] B1. `Salon.SourceControl.Abstractions` with the contract. No git word in it.
+- [x] B1. `Salon.SourceControl.Abstractions` with the contract. No git word in it.
+  Verified by reading, not running. `src/Salon.SourceControl.Abstractions/ISourceControl.cs`
+  (`ISourceControl.Open`, and `IRepository` with branches, tags, `Merge`, `Conflicts`,
+  working copies, `CommitAll`, `CommitFile`, `ReadFileAt`, `ReadDiff`) and `Types.cs`
+  (`SourceControlException`, `Signature`, `CommitInfo`, `WorkingCopy`). No git argument or
+  output line appears in a signature; the comments say "working copy" and "main checkout". The
+  test `No_file_of_the_contract_mentions_git` in
+  `tests/Salon.Core.Tests/SourceControlContractTests.cs` scans the project's `.cs` and `.csproj`
+  files for `git`, `.git`, `GIT_`, `rev-parse`, `refs/`, `worktree`, `porcelain` and `HEAD^`, and
+  `The_word_scan_catches_the_words_and_lets_others_pass` pins the scan. I found none of them by
+  reading. `The_contract_references_no_other_project_of_salon` holds that it has no project reference.
+  One difference from the shape above: `Open` takes the author as well as the folder.
 - [ ] B2. `Salon.SourceControl.Git` holds what `Git.cs` holds, behind the contract. The five
   strays go through it.
+  Not ticked: partly done. What is done: `src/Salon.SourceControl.Git/GitSourceControl.cs` and
+  `GitProcess.cs` implement every member of `IRepository` through the `git` executable
+  (`GitSourceControl.Open` finds the root, main checkout and shared folder). The four strays
+  that were named are free of git: `Catalogue.cs`, `RepositoryList.cs`, `TaskArchive.cs` and
+  `SpendingLimit.cs` have no `Processes.Run("git", …)`; they open a repository through
+  `SourceRepositories` (`src/Salon.Engine/SourceRepositories.cs`). (The fifth stray, counted in
+  the plan as two in `RepositoryList.cs`, also is gone: no `Processes.Run` is in the file.)
+  What differs: `Git.cs` is still in `Salon.Engine` and still holds its `Git` class with the
+  operations (`Processes.Run("git", …)` at about twenty places, `FindRoot`, `AddWorktree`,
+  `CommitAll` and so on). `GitSourceControl` is a second implementation written beside it, not
+  what `Git.cs` held moved: the words "holds what `Git.cs` holds" are true of behaviour, not of
+  where the code is. Nothing in `src/` calls `new Git(` or `Git.FindRoot` now (a search found only
+  `Git.cs`, and a test, `DriverSourceControlSeamTests.cs`, naming them as forbidden); what
+  `Salon.Engine` still takes from `Git` is `Git.AuthorName`, `Git.AuthorEmail`,
+  `Git.CommitPrefix` (`Driver.cs`, `SourceRepositories.cs`, `TaskBranches.cs`) and `Git.Discard`
+  (`Driver.cs:766`), plus `GitException` and `Processes`. The step as written needs `Git.cs` gone,
+  or its operations reduced to what is used; neither is so.
 - [ ] B3. `Driver`, `TaskArchive`, `SpendingLimit`, `RepositoryList` and `Catalogue` are
   given source control; the CLI and the host give git. No behaviour changes: the whole
   suite passes as it stood.
-- [ ] B4. The command runner: checks and tools' commands run through it.
+  Not ticked: the classes are given it, the CLI and the host do not give git. Done, by reading:
+  `Driver` (`Driver.cs:91`, `ISourceControl? sourceControl = null`, opens `IRepository _repo`),
+  `TaskArchive` (`TaskArchive.cs:18`), `SpendingLimit` (`SpendingLimit.cs:14` and `Of`),
+  `RepositoryList` (`RepositoryList.cs:32`, also `FixedRepositories.Of`), `Catalogue`
+  (`Catalogue.cs:19`) and `DeskRoom` (`DeskRoom.cs:21`, which hands it to `TaskArchive`) each take
+  an optional `ISourceControl`. `Driver` and `StepTools` use `Repo.…` and `_repository` for all
+  source control; `DriverSourceControlSourceTests` forbids `new Git(`, `Git.FindRoot`,
+  `AddWorktree` and the like in them. What remains: every parameter defaults to
+  `SourceRepositories.Default()` or `new GitSourceControl()` inside `Salon.Engine`
+  (`SourceRepositories.cs:8`, `Driver.cs:132`), so `Salon.Engine` references the git project. A
+  search of `src/Salon.Cli` and `src/Salon.Host` for `SourceControl` finds nothing: `Program.cs`
+  and `FolderTaskFeed.cs` give nothing, and get git by that default. The invariant ("`Salon.Engine`
+  references nothing specific to any source control") is not met. "The whole suite passes as it
+  stood" I could not run. `Driver` still keeps the `GitException` for a folder in no repository
+  (`Driver.cs:127-138`), which is the same failure for the callers.
+- [x] B4. The command runner: checks and tools' commands run through it.
+  Verified by reading, not running. `src/Salon.Engine/CommandRunner.cs` has `ICommandRunner`,
+  `CommandRequest` and `ShellCommandRunner`, whose `RunAsync` is the only caller of
+  `ToolProcess.RunShellAsync` in `Salon.Engine`. `Driver.RunChecks` calls
+  `driver.Commands.RunAsync(new CommandRequest(config.Checks[name], …))` (`Driver.cs:815`);
+  `Driver.Commands` is `internal` and defaults to `ShellCommandRunner.Instance`, and `Driver`
+  passes it to `StepTools` (`Driver.cs:884`), which runs a tool's command with `_runner.RunAsync`
+  (`StepTools.cs:241`). `CommandRunnerSourceTests` (`CommandRunnerSeamTests.cs`) fails if
+  `Driver.cs` or `StepTools.cs` contains `ToolProcess.RunShellAsync` or `Processes.`.
+  `tests/Salon.Engine.Tests/TableCommandRunner.cs` answers from a table and starts nothing;
+  `TableCommandRunnerTests` pins it, and `CommandRunnerSeamTests` (`Tier=process`, as it makes a
+  `TestRepo`) drives a `Driver` through it: pass, fail, timeout, a claim in the queue, a held check
+  and a stop. The runner is `internal`, set on the driver, not given in its constructor.
 - [ ] B5. The scanning test for the new invariant. `CLAUDE.md` and `design.md` sections 5
   and 9 say what is now so.
+  Not ticked: the scan is only partly there. What exists: `DriverSourceControlSourceTests`
+  (`DriverSourceControlSeamTests.cs`), which forbids `new Git(`, `Git.FindRoot`, `AddWorktree`
+  and a few more in `Driver.cs` and `StepTools.cs`; `DriverSourceControlSeamTests` itself, which
+  records the calls a task makes on the contract; and `CommandRunnerSourceTests` and
+  `CommandRunnerSeamTests`, which forbid `Processes.` and `ToolProcess.RunShellAsync` in the same
+  two files. What it lacks: a scan of the whole of `Salon.Core` and `Salon.Engine` (it reads two
+  files); a check that they reference nothing specific to any source control (`Salon.Engine`
+  does, through `GitSourceControl`); a check that no process is started but through the runner (the
+  engine's `Processes`, in `Git.cs`, is not scanned); and the words of `CLAUDE.md` and `design.md`
+  sections 5 and 9, which I did not find changed.
 
 ### C. The simulation
 
-- [ ] C1. The contract suite, written against the git implementation alone and passing,
+- [x] C1. The contract suite, written against the git implementation alone and passing,
   `Tier=process`.
-- [ ] C2. `Salon.SourceControl.Simulated` passes the same suite, in the first tier.
-- [ ] C3. A `TestRepo` over the simulation, with what the tests ask in salon's words
+  Verified by reading, not running. `tests/Salon.Core.Tests/SourceControl/SourceControlContractTests.cs`
+  is an abstract class with about 98 `[Fact]`s and `[Theory]`s, written against `ISourceControl` and an
+  `ISourceControlFixture`. `GitSourceControlTests` inherits it, gives `GitSourceControlFixture`, and
+  carries `[Trait("Tier", "process")]` on the class (`GitSourceControlTests.cs:10`). It adds two
+  tests of its own, for a link in the file tree. No test in this folder is skipped (a search of
+  `tests/` for `Skip` finds only `Salon.UI.Tests/PlaneStableLayoutTests.cs`). One thing a reader
+  should know: `RemoveWorkingCopy_does_not_follow_a_link_left_in_the_copy` returns early, passing,
+  where a link cannot be made on the machine. That the suite passes I did not run.
+- [x] C2. `Salon.SourceControl.Simulated` passes the same suite, in the first tier.
+  Verified by reading, not running. `SimulatedSourceControlTests` inherits the same
+  `SourceControlContractTests`, gives a `SimulatedFixture` over `SimulatedSourceControl`, and has
+  no `Tier` trait, so it is in the first tier; the fixture uses memory and a temp folder. The
+  base class has none either, so no test in it is held back from the simulation. The two tests
+  that need a link are the ones in `GitSourceControlTests` alone, as its summary says. That it
+  passes I did not run; the status of 2026-11-30 below reports the author's runs.
+- [x] C3. A `TestRepo` over the simulation, with what the tests ask in salon's words
   (`Show`, `BranchHas`, `Tags`, `Head`, `Status`) and no `Git(…)`.
+  Verified by reading, not running. `tests/Salon.Engine.Tests/SimulatedTestRepo.cs` has `Show`,
+  `BranchHas`, `Tags`, `Head`, `Status`, `Tree`, `SalonBranches`, `WorkingCopyCount`, `Events`,
+  `Commit` and `Write`, answered through the contract, and no `Git(…)`; the type is named
+  `SimulatedTestRepo`, not `TestRepo`, as the note below says. `SimulatedTestRepoTests` tests it
+  in the first tier. `SimulatedTestRepoDriverTests` runs a `Driver` over it with a
+  `TableCommandRunner`: four tests (a task reaches the gate, a failing check escalates, an approved
+  task is merged, a rejected task leaves a tag). `SimulatedVersusGitTests` (`Tier=process`) holds it
+  to `TestRepo`. A leftover: `SimulatedTestRepoDriverTests.cs:3` has `using static
+  Salon.Engine.Tests.TestRepo` for `Script`, `Passing` and `FailingCheck`; no process is started by
+  it, and I could not tell from the scan's text how `TestTierTests` treats it.
+
+2026-11-30, what the work so far showed:
+
+- A `Driver` over the simulation with a table command runner runs and passes the four Driver tests
+  of `SimulatedTestRepoDriverTests`, and 270 process-tier tests passed. (The author's report; a
+  reader did not run them.)
+- One gap was mended: `Driver.MergeBack` passed the literal `"HEAD"` to `IsAncestor` and
+  `Conflicts`, which the simulation does not resolve. It now passes `Repo.Head()`
+  (`Driver.cs:696` and `:704`).
+- `Git.cs` still holds direct uses of git: `symbolic-ref HEAD` (`Git.cs:136`), `rev-parse HEAD`
+  (`:352`, `:360`) and `IsAncestor(commit, "HEAD")` (`:253`). The host was said to use them; a search
+  of `src/` found no caller of `Git`'s operations (see B2), so a reader cannot confirm that.
+- `SimulatedTestRepo` is a salon-worded counterpart that must not name `TestRepo`, because the tier
+  scan treats any type naming it as a process starter.
+- `SimulatedSourceControl` gained five public members that are not in the contract: `BranchNames`,
+  `TagNames`, `WorkingCopyFolders`, `ChangedInMainCheckout` and `CommitMainCheckout`
+  (`SimulatedSourceControl.cs:58–101`). `SimulatedTestRepo` uses them for what the contract does not
+  offer, and the git implementation has none of them.
 
 ### D. The tests move
 
