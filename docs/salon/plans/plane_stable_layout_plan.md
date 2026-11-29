@@ -206,6 +206,15 @@ own place.
   (`FinishedShown`, 20, plus the "earlier" mark), not by `smallCount`. Each finished task is
   given, when the plane first sees it finished, the **next finish serial** of its repository, a
   number that only goes up, and its place on the wedge is **the serial modulo `FinishedShown`**.
+  **Which are shown is fixed by the serial, not by the world:** a finished task is drawn on the
+  wedge only while its serial is among the last `FinishedShown` issued (serial at least the next
+  serial less 20); an older one is not drawn and stands for the "earlier" mark. Today the code
+  takes the 20 newest finished tasks in the world (`finished.Take(FinishedShown)`,
+  `PlaneLayout.cs:176`); that is not kept, because after one shown task is archived the 21st
+  newest would be drawn, with a serial 20 below the newest and so the same place modulo 20, and
+  two marks would stand on one place. With the rule here, any 20 consecutive serials have 20
+  different places, so no two shown marks share one, and archiving leaves a gap (fewer than 20
+  shown) that no older task fills.
   The serials are kept with the slots (below), so a place counts no other task: a task
   finishing takes the next serial, and so the place of the one finished twenty before, which
   folds into "earlier"; no other finished mark moves; and **archiving a finished task**, which
@@ -287,8 +296,9 @@ own place.
 
 - **Animate every change (what exists).** The 0.6 s transitions (`salon.css:742`, `:775`,
   `:783`) are why moves are seen at all. They make a jump readable but do not stop it: a user who
-  has looked at a task and then presses an arrow sees every task after it slide away. It also
-  costs the user a mental map. Not enough; kept, for the one move that should be seen.
+  has opened a task (Enter, Space or a click) sees every task after it slide away, and sees it
+  again when the task closes. (Arrow keys alone open nothing, cause 9.) It also costs the user a
+  mental map. Not enough; kept, for the one move that should be seen.
 - **Freeze positions in the session (remember the first place of each node).** Gives continuity
   without changing the layout, by masking the causes: the layout still moves everything when
   something opens or arrives, and the frozen copy hides it. The positions kept would be per node
@@ -371,7 +381,7 @@ of `PlaneLayout.Of` alone.
 | C | yes | no | yes | `PlaneBehaviourTests.cs:355` |
 | D | yes | no | yes | `PlaneStableLayoutTests.cs` |
 | E | yes (`Of`, `Bounds`) | maybe | yes | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) |
-| F | no | maybe | no | `PlaneStableLayoutTests.cs`; `PlaneThirdPassTests.cs` read, not changed |
+| F | yes (the comment at `:181-182` only) | yes (F3: the comment at `:108`; more only if F1 or F2 shows a need) | no | `PlaneStableLayoutTests.cs`; `PlaneThirdPassTests.cs` read, not changed |
 | G | no | no | no | no |
 
 ### A. The invariants as tests
@@ -416,10 +426,15 @@ of `PlaneLayout.Of` alone.
 
 - [ ] C1. The finished wedge is sized from `FinishedShown` and the "earlier" mark, not from
   `smallCount`, and a finished task's place on it is its held finish serial modulo
-  `FinishedShown`; the state function gives the serial when a task is first seen finished.
+  `FinishedShown`; the state function gives the serial when a task is first seen finished. Only
+  tasks whose serial is within the last `FinishedShown` issued are drawn (replacing
+  `finished.Take(FinishedShown)`, `:176`); the "earlier" mark is drawn when a finished task in
+  the world has an older serial.
 - [ ] C2. Tests over a history show a task finishing moves that task and no other mark (the one
   finished twenty before folds into "earlier"), that archiving a finished task, in the middle of
-  the finished ones, moves no other finished mark, and that opening a finished task changes no
+  the finished ones, moves no other finished mark and draws no older task in its place, and
+  that, after such an archive and after further tasks finish, no two finished marks share a
+  place; and that opening a finished task changes no
   mark outside it; (ii) of A1 passes with its skip removed.
 - [ ] C3. A task that goes from live to finished moves once: a test compares three worlds
   (running, finished, one more finished) and finds only that task's place different each time
