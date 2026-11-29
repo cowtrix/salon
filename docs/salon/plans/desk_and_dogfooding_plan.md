@@ -379,8 +379,15 @@ should not be followed, but rather pushed back on)."
 The author's readings, none of them the human's words:
 
 - Pushing back means the Desk does not propose the work and says why and what it would do
-  instead; the user then decides and the Desk does as decided, within its other rules (it
-  still cannot propose where no workflow writes, or on unmerged work).
+  instead; the user then decides, and if they still want it the Desk proposes it, within
+  its other rules (it still cannot propose where no workflow writes, or on unmerged work).
+- Orchestrating is saying what is next, in what order and by which workflow, so that
+  tasks neither wait on nor undo each other.
+- Working through the plans is reading what bears on the question and taking the next
+  work from them.
+- Iterating on the documentation is done by proposing tasks, since the Desk writes
+  nothing: a task that writes a plan where work has none, or mends one that is thin,
+  wrong, unclear or out of date.
 - Pushing back covers what the user asks in conversation as well as a stated plan.
 - The cost to be kept least is counted in steps, in models and in the user's attention,
   and the work is to be done "soundly" rather than only merged.
@@ -388,11 +395,14 @@ The author's readings, none of them the human's words:
   `docs/salon/design.md`. A repository that keeps plans elsewhere is not provided for,
   and concept tickets are not named.
 
-- [ ] E13. After two lines saying what it is, the standing text gives the Desk's goal, the
+- [x] E13. After two lines saying what it is, the standing text gives the Desk's goal, the
   good of the project, before anything it may do, and the four things it does toward it:
   orchestrate, work through the plans, develop the plans and the design (write what is
   missing, mend what is wrong), and push back on a plan or a request that is bad for the
-  project.
+  project. Two readings by another model found it done. The second found the goal's
+  first sentence made the project's good the same as the user's intended work; the
+  sentence was then changed to put the project first, and that last wording has not been
+  read by another model.
 
 ## C. Using it
 
