@@ -15,6 +15,7 @@ public sealed class DeskRoom
     private readonly TaskArchive _archive;
     private readonly ArchivedTasks _archived;
     private readonly SalonConfig? _config;
+    private readonly Salon.SourceControl.ISourceControl _sourceControl;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
@@ -23,7 +24,8 @@ public sealed class DeskRoom
         _config = config;
         Repository = repository;
         Workflows = workflows;
-        _archive = new TaskArchive(repositoryRoot, sourceControl);
+        _sourceControl = sourceControl ?? SourceRepositories.Default();
+        _archive = new TaskArchive(repositoryRoot, _sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
@@ -281,9 +283,28 @@ public sealed class DeskRoom
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
-                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.RepositoryState when select.Count == 0 => State(),
+                Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
+
+        /// <summary>The state of source control, read and not changed.</summary>
+        private ToolCallResult State()
+        {
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var branch = repository.CheckedOutBranch();
+                var id = repository.Head();
+                var head = id.Length > 12 ? id[..12] : id;
+                var subject = repository.Describe(id).Subject;
+                return new ToolCallResult(Desk.RepositoryStateText(branch, head, subject, repository.UnderWay(), repository.UncommittedPaths()), 0);
+            }
+            catch (Salon.SourceControl.SourceControlException e)
+            {
+                return Refused($"The state of source control could not be read: {Desk.Brief(e.Message)}");
+            }
+        }
 
         private ToolCallResult List()
         {

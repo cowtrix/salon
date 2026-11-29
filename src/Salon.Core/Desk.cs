@@ -63,6 +63,48 @@ public static class Desk
     public const string ProposeTask = "propose_task";
     public const string HandOver = "hand_over";
     public const string Note = "note";
+    public const string RepositoryState = "repository_state";
+
+    /// <summary>The most uncommitted paths <c>repository_state</c> names; the rest are counted.</summary>
+    public const int PathsLimit = 50;
+
+    /// <summary>
+    /// What <c>repository_state</c> tells: the branch checked out, the last commit, what the checkout is in the middle
+    /// of, and the uncommitted paths. Pure: the caller reads source control and gives the facts.
+    /// </summary>
+    /// <param name="branch">The branch checked out, or null when HEAD is detached.</param>
+    /// <param name="head">The last commit's short id, or null when there is none yet.</param>
+    /// <param name="subject">The last commit's subject.</param>
+    /// <param name="underWay">What the checkout is in the middle of, or null.</param>
+    /// <param name="uncommitted">The uncommitted paths, sorted.</param>
+    public static string RepositoryStateText(string? branch, string? head, string subject, string? underWay, IReadOnlyList<string> uncommitted)
+    {
+        var lines = new List<string>
+        {
+            branch is { Length: > 0 } ? $"Branch checked out: {branch}." : "HEAD is detached: no branch is checked out.",
+            head is { Length: > 0 } ? $"Last commit: {head} {subject}".TrimEnd() : "There is no commit yet.",
+        };
+        if (!string.IsNullOrWhiteSpace(underWay))
+        {
+            lines.Add($"The checkout is in the middle of: {underWay.Trim()}.");
+        }
+
+        if (uncommitted.Count == 0)
+        {
+            lines.Add("The working folder has no uncommitted changes.");
+        }
+        else
+        {
+            lines.Add($"Uncommitted paths ({uncommitted.Count}), which a task does not see, as it starts from the last commit:");
+            lines.AddRange(uncommitted.Take(PathsLimit).Select(p => $"- {p}"));
+            if (uncommitted.Count > PathsLimit)
+            {
+                lines.Add($"and {uncommitted.Count - PathsLimit} more");
+            }
+        }
+
+        return string.Join('\n', lines);
+    }
 
     /// <summary>The most characters of a note a Desk may hand over to its later sessions.</summary>
     public const int HandoverLimit = 20_000;
@@ -95,7 +137,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note, RepositoryState];
 
     /// <summary>What a Desk is told of its session's size at a turn, or null where the session is small or its size is not known.</summary>
     /// <param name="compressAt">The size at which the provider is to compress the session, where the repository sets one.</param>
@@ -153,6 +195,7 @@ public static class Desk
         - `{HandOver}` ends this session when the turn ends, if it ends well. Your next turn begins a new one, told what you are,
           the note you give, and the end of this conversation. Nothing else of this session stays in your memory.
         - `{Note}` keeps your own notes about workflows and how tasks are shaped, in your own words.
+        - `{RepositoryState}` tells you the branch checked out, the last commit and which paths are not committed.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is
