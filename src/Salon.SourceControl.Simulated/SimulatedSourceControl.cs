@@ -52,6 +52,72 @@ public sealed class SimulatedSourceControl : ISourceControl, IDisposable
     /// </summary>
     public void MarkUnderWay(string folder, string what) => Locate(folder).Store.UnderWay = what;
 
+    // What the contract does not offer and a test of salon wants to ask: listings, and a commit in the main checkout.
+
+    /// <summary>The names of every branch of the repository the folder is in, in order.</summary>
+    public IReadOnlyList<string> BranchNames(string folder)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            return [.. store.Branches.Keys.Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>The names of every tag of the repository the folder is in, in order.</summary>
+    public IReadOnlyList<string> TagNames(string folder)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            return [.. store.Tags.Keys.Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>The folders of the working copies added apart from the main checkout, which is not counted.</summary>
+    public IReadOnlyList<string> WorkingCopyFolders(string folder)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            return [.. store.Copies.Keys];
+        }
+    }
+
+    /// <summary>The paths of the main checkout that are changed, deleted or new against its head, ignored files left out.</summary>
+    public IReadOnlyList<string> ChangedInMainCheckout(string folder)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            return Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree);
+        }
+    }
+
+    /// <summary>
+    /// Commits everything changed in the main checkout (ignored files left out) onto the checked-out branch and returns
+    /// the commit's id. Throws when nothing is changed.
+    /// </summary>
+    public string CommitMainCheckout(string folder, string message, Signature author)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            var parent = store.Find(store.HeadId);
+            if (Store.Changed(store.MainRoot, parent.Tree).Count == 0)
+            {
+                throw new SourceControlException("Nothing to commit.");
+            }
+
+            var disk = Store.Scan(store.MainRoot);
+            var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
+            var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
+            var made = store.Make([parent.Id], author, message, tree);
+            store.Branches[store.CheckedOutBranch!] = made.Id;
+            return made.Id;
+        }
+    }
+
     public IRepository Open(string folder, Signature author)
     {
         var (store, root) = Locate(folder);
