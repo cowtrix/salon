@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Salon.Core;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -38,7 +39,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly SalonConfig _config;
     private readonly Step _step;
     private readonly int _attempt;
-    private readonly Worktree _worktree;
+    private readonly WorkingCopy _worktree;
+    private readonly IRepository _repository;
     private readonly TimeSpan _timeout;
     private readonly Func<IReadOnlyList<string>, IReadOnlyList<string>> _outsideScope;
     private readonly Func<TaskEvent, TaskEvent> _append;
@@ -63,7 +65,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         SalonConfig config,
         Step step,
         int attempt,
-        Worktree worktree,
+        WorkingCopy worktree,
+        IRepository repository,
         TimeSpan timeout,
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
@@ -81,6 +84,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _step = step;
         _attempt = attempt;
         _worktree = worktree;
+        _repository = repository;
         _timeout = timeout;
         _outsideScope = outsideScope;
         _append = append;
@@ -106,7 +110,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _leftBehind
             .Select(call => call with
             {
-                Paths = call.Paths.Where(p => FileMark.Of(_worktree.Path, p.Key) == p.Value).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+                Paths = call.Paths.Where(p => FileMark.Of(_worktree.Folder, p.Key) == p.Value).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
             })
             .Where(call => call.Paths.Count > 0)
             .ToList();
@@ -185,7 +189,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             }
 
             var agentWrites = AgentWrites();
-            var before = Git.ChangedPaths(_worktree);
+            var before = _repository.ChangedPaths(_worktree);
             var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook()]);
             if (outside.Count > 0)
             {
@@ -201,7 +205,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, tooBig);
             }
 
-            var marks = FileMark.OfAll(_worktree.Path, before);
+            var marks = FileMark.OfAll(_worktree.Folder, before);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
             IResourceClaim? held = null;
             try
@@ -231,14 +235,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     }
                 }
 
-                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Path, _timeout, stop.Token, held is null ? null : held.Attach);
+                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Folder, _timeout, stop.Token, held is null ? null : held.Attach);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
                 _ignored = Ignored();
                 if (changed.Count > 0)
                 {
-                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Path, changed)));
+                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, changed)));
                 }
 
                 _append(Finished(started, result.ExitCode, result.Output, result.End switch
@@ -287,7 +291,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private ToolCallFinished Finished(TaskEvent started, int exitCode, string output, string end) =>
         new() { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, ExitCode = exitCode, Output = output, End = end };
 
-    private Dictionary<string, FileMark?> Ignored() => FileMark.OfAll(_worktree.Path, Git.IgnoredFiles(_worktree));
+    private Dictionary<string, FileMark?> Ignored() => FileMark.OfAll(_worktree.Folder, _repository.IgnoredFiles(_worktree));
 
     /// <summary>
     /// Ignored files made or written since the attempt began or the last call ended. Git's status leaves them out,
@@ -299,10 +303,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <summary>Paths the call made dirty, and paths already dirty that it wrote again.</summary>
     private List<string> ChangedBy(Dictionary<string, FileMark?> before)
     {
-        var after = Git.ChangedPaths(_worktree);
+        var after = _repository.ChangedPaths(_worktree);
         return after
-            .Where(path => !before.TryGetValue(path, out var was) || was != FileMark.Of(_worktree.Path, path))
-            .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Path, path)))
+            .Where(path => !before.TryGetValue(path, out var was) || was != FileMark.Of(_worktree.Folder, path))
+            .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Folder, path)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }

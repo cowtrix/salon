@@ -1,0 +1,134 @@
+using System.Reflection;
+using Salon.Core;
+using Salon.Providers.Fake;
+using Salon.SourceControl;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>Wraps <see cref="GitSourceControl"/> and records every call made on the repositories it opens.</summary>
+internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceControl
+{
+    private readonly List<string> _calls = [];
+
+    public RecordingSourceControl() : this(new GitSourceControl())
+    {
+    }
+
+    public List<string> Calls
+    {
+        get
+        {
+            lock (_calls)
+            {
+                return [.. _calls];
+            }
+        }
+    }
+
+    public IRepository Open(string folder, Signature author)
+    {
+        lock (_calls)
+        {
+            _calls.Add("Open");
+        }
+
+        var proxy = DispatchProxy.Create<IRepository, Recorder>();
+        var recorder = (Recorder)(object)proxy;
+        recorder.Target = inner.Open(folder, author);
+        recorder.Record = name =>
+        {
+            lock (_calls)
+            {
+                _calls.Add(name);
+            }
+        };
+        return proxy;
+    }
+
+    public class Recorder : DispatchProxy
+    {
+        public IRepository Target { get; set; } = null!;
+
+        public Action<string> Record { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Record(targetMethod!.Name.StartsWith("get_", StringComparison.Ordinal) ? targetMethod.Name[4..] : targetMethod.Name);
+            try
+            {
+                return targetMethod.Invoke(Target, args);
+            }
+            catch (TargetInvocationException e) when (e.InnerException is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+                throw;
+            }
+        }
+    }
+}
+
+[Trait("Tier", "process")]
+public class DriverSourceControlSeamTests
+{
+    private static readonly Workflow Direct = Templates.Load("direct");
+
+    [Fact]
+    public async Task A_task_reaches_source_control_only_through_the_contract_and_ends_as_it_did_before()
+    {
+        using var repo = new TestRepo();
+        var recording = new RecordingSourceControl();
+        var driver = new Driver(repo.Root, new FakeProvider(Script(Passing)), sourceControl: recording);
+
+        var started = await driver.StartAsync(Direct, new TaskOptions());
+        var decided = await driver.DecideAsync(started.TaskId, approve: true);
+
+        Assert.Equal(TaskOutcome.AwaitingGate, started.Outcome);
+        Assert.Equal(TaskOutcome.Approved, decided.Outcome);
+        Assert.Equal("pass", repo.Show(started.TaskBranch, "src/ok.txt"));
+        Assert.Equal(1, repo.WorktreeCount());
+
+        var calls = recording.Calls;
+        Assert.Contains("Open", calls);
+        Assert.Contains("CreateBranch", calls);
+        Assert.Contains("AddWorkingCopy", calls);
+        Assert.Contains("ChangedPaths", calls);
+        Assert.Contains("CommitAll", calls);
+        Assert.Contains("AdvanceBranch", calls);
+        Assert.Contains("RemoveWorkingCopy", calls);
+        Assert.Contains("CommitFile", calls);
+        Assert.Contains("Conflicts", calls);
+        Assert.True(calls.IndexOf("CreateBranch") < calls.IndexOf("AddWorkingCopy"));
+        Assert.True(calls.IndexOf("AddWorkingCopy") < calls.IndexOf("CommitAll"));
+        Assert.True(calls.IndexOf("CommitAll") < calls.IndexOf("AdvanceBranch"));
+        Assert.True(calls.IndexOf("AdvanceBranch") < calls.IndexOf("RemoveWorkingCopy"));
+        Assert.NotNull(decided.Merge);
+    }
+}
+
+public class DriverSourceControlSourceTests
+{
+    private static readonly string[] Forbidden =
+        ["new Git(", "Git.FindRoot", "Git.CommitAll", "Git.ChangedPaths", "Git.IgnoredFiles", "Git.CommitFile", "AddWorktree", "RemoveWorktree"];
+
+    private static string EngineSource(string file)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return File.ReadAllText(Path.Combine(directory.FullName, "src", "Salon.Engine", file));
+    }
+
+    [Theory]
+    [InlineData("Driver.cs")]
+    [InlineData("StepTools.cs")]
+    public void The_driver_and_the_step_tools_reach_source_control_only_through_the_contract(string file)
+    {
+        var text = EngineSource(file);
+
+        Assert.All(Forbidden, forbidden => Assert.DoesNotContain(forbidden, text));
+    }
+}
