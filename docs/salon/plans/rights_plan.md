@@ -1,6 +1,6 @@
 # Rights: what a step may do beyond its own worktree, granted and never taken
 
-Status: Drafted. Nothing built.
+Status: Drafted; the user's decisions recorded 2026-11-29. Nothing built.
 
 What is said of code below was read in this repository, with the file and member. Nothing
 here has been verified by anyone but its author.
@@ -18,12 +18,42 @@ in a workflow, in `salon.json` or in a proposal could add one.
 
 ## Decided
 
-Only the user's statements above:
+The user's statements above: web access is a specifically granted right, not a default, and
+the web tool is one right on a general system, not a special case.
 
-- Web access is a specifically granted right, not a default.
-- The web tool is to be one right on a general system, not a special case.
+On 2026-11-29 the user accepted the Desk's recommendations, which were the author's leans, with
+(j) and (m) amended:
 
-Everything else here is the author's proposal, open to the user.
+- **(a)** The word is **right**.
+- **(b)** Per step; a task's rights are the union of its steps'.
+- **(c)** No defaults at first; every right is stated.
+- **(d)** Counted only (a limit of the right), not a clock.
+- **(e)** The task page first; the plane later.
+- **(f)** The Desk's own turns get no web right. The Desk may propose a docs task with the right
+  granted, which the user approves at the gate.
+- **(g)** A step that needs a right it was refused calls `cannot_do`.
+- **(h)** No remembered grants yet.
+- **(i)** A fetch logs URL, status, size, duration and the body up to a bound.
+- **(j) amended.** The right's `hosts` parameter is a list of hosts, or `any`. `salon.json`
+  offers; whether `any` can be offered at all is a setting of `salon.json`, off by default. A
+  proposal may narrow what `salon.json` offers and never widen it. When `any` is granted the
+  preview says in plain words that the step can read the whole web.
+- **(k)** A fetch claims nothing from the queue.
+- **(l)** Starting a task without a proposal is the grant; the event is recorded.
+- **(m) amended.** A fetch refuses a URL with a query string, so that the agent builds no URL
+  to carry data out. Open-web questions go through a separate right and tool, `search`: the agent
+  gives a query, salon sends it to the one search provider the user names in `salon.json`, and
+  returns result titles and URLs as untrusted text. Data then leaves only to that provider.
+- **(n)** A verifier holds no right.
+- **Safety for every fetch, whatever the hosts:** refuse localhost, private, link-local and
+  cloud-metadata addresses; check the address again after each redirect; cap size, time and count.
+- **First users** stay docs-writing steps reviewed by a different model; fetched and searched
+  text is marked untrusted.
+- **Build order:** `fetch` with a host list first (`any` in the type, not offered until the user
+  turns it on); `search` later, once a provider is chosen. Until then the research workaround, a
+  snapshot committed under `research_notes/`, stays available.
+
+The shape below is the author's proposal, now bound by these.
 
 ## What the code shows
 
@@ -113,7 +143,7 @@ Everything else here is the author's proposal, open to the user.
 - What `--restricted` does is the provider's, and was not read here; so "what a step can read"
   is stated below only as far as the command line shows.
 - **Added:** `design.md` sections 5 and 10 already have the pattern, so this generalises two
-  decided-but-unbuilt rights. Open (b) is partly answered there.
+  decided-but-unbuilt rights. Decided (b) follows it.
 - **Dropped:** the token budget as a right. It is a task's, not a step's (see above).
 - **Does not fit as sketched:** "tool lists only for what is granted" needs no change in the
   Claude Code adapter for `fetch`, because salon's tools already pass through `tools.Names`.
@@ -132,8 +162,10 @@ configuration, and granted to a step, never taken.
    `Assembly.ScopeOf`); the registry would be the one place, and the first step must show the
    offered tool names are unchanged for every built-in workflow.
 2. **A `rights` section of `salon.json`**, beside `scopes`, naming which rights the repository
-   offers and their limits. For `web-read`: the hosts that may be read, the size and time of a
-   fetch, and how many fetches. Agents cannot write `salon.json`, so a step cannot widen it.
+   offers and their limits. For `web-read` (the `fetch` tool): the hosts, a list or `any`, with a
+   setting, off by default, for whether `any` may be offered; the size and time of a fetch, and how
+   many. For `search`: the one provider and the count of queries. Agents cannot write `salon.json`,
+   so a step cannot widen it.
    `SalonJson.Serialize` serialises the record and patches in forms it does not keep, so the
    section must round-trip as given, as `scopes` does.
 3. **A step carries the rights it is granted**, as `Territories` is carried: in a workflow
@@ -146,7 +178,9 @@ configuration, and granted to a step, never taken.
    the code carries a right yet, so this is a rule for R4 and R5 (the driver grants only what
    the approved workflow carries); whether `revise` can alter a workflow was not read. A named
    workflow shows its name only (`ProposalView.razor:15`), so the preview must show its rights
-   too, or a named workflow may carry none. A task begun by `salon task` has no proposal: Open (l).
+   too, or a named workflow may carry none. A proposal may narrow the hosts and never widen
+   them; for `any` the preview says the step can read the whole web. A task begun by `salon task`
+   has no proposal: starting it is the grant (l).
 5. **Web read is a salon tool, `fetch`,** not the provider's web tool. Salon makes the
    read-only request, within the hosts and limits, records every call as a tool call is
    recorded, and returns the text marked as untrusted content. It is in `StepTools.Names` only
@@ -167,9 +201,19 @@ configuration, and granted to a step, never taken.
    offered only to steps that cannot write code (the `write` step, territory `docs`) and are
    reviewed by another model (`review-docs`), so a page that talks the agent round can change
    documentation, which the reviewer and the user's gate then read. Also limiting the damage:
-   the host list, GET only, no cookies or credentials, a redirect to another host refused, a
-   size limit, and output wrapped and never treated as instructions. What this does not stop:
-   an agent that can fetch can put what it has read into a URL to an allowed host. Open (m).
+   the host list, GET only, no cookies or credentials, no query string (m), the safety rules of
+   item 10, and output wrapped and never treated as instructions. A URL path can still carry a
+   little data to an allowed host; that is why the first users are reviewed docs steps.
+9. **`search` is a second right and tool.** The agent gives a query; salon sends it to the one
+   provider named in `salon.json` and returns titles and URLs, marked untrusted. The agent builds
+   no request, so data leaves only to the user's chosen provider. The provider is Open. Same
+   rules as `fetch`: offered by name only to a step holding it, refused otherwise, recorded as a
+   tool call, claims nothing from the queue, count limited. Its results are not fetched for the
+   agent; reading one is a `fetch`, held separately.
+10. **Rules for every fetch, whatever the hosts:** refuse localhost, private, link-local and
+    cloud-metadata addresses (the address connected to, not only the name); check again after
+    each redirect, whose target must also be on the host list unless the host is `any`; cap size,
+    time and count. These hold for `any` as much as for a list.
 
 ## Cost and fit
 
@@ -189,6 +233,19 @@ configuration, and granted to a step, never taken.
 - **`Events.cs`, `TaskState.cs`, `TaskView.cs`:** a granted event and its fold.
 - **`StepTools.cs`, `McpToolServer.cs`:** `fetch` as a method on `StepToolCalls`, with limits
   and its own tool-call events. **`ClaudeCommand.cs`:** no change; web tools stay off.
+- **The `any` setting** costs a flag in the `rights` section (`SalonConfig.cs`, `SalonJson.cs`,
+  round-tripped) and a refusal in `Assembly.Hold`/`Preflight` of `any` when it is off; the
+  preview in `ProposalView.razor` gains the plain-words line.
+- **Address rules and `fetch`:** the only HTTP client in `src` today is `Salon.Cli/Installer.cs:278`,
+  which has none of this. A fetching class in `Salon.Engine` needs its own handler: resolve,
+  refuse by address, follow redirects itself so each hop is checked, and cap size and time (a
+  tool call already has `ToolTimeoutMinutes`, `SalonConfig.cs:76`). A query-string refusal is
+  there too. No file beyond the fetching class and its tests.
+- **`search`:** a method on `StepToolCalls` (`McpToolServer.cs`, beside `report`), a case in
+  `StepTools.cs` for offering and refusing, a client class in `Salon.Engine` for the provider,
+  a `search` part in the `rights` section (`SalonConfig.cs`, `SalonJson.cs`). Costs a
+  provider's account and key; where a key is kept is not decided (Open). `ClaudeCommand.cs`
+  needs no change, as for `fetch`.
 - **Tests:** first tier, with a fake HTTP handler (a real fetch is `live`); that no built-in
   workflow's offered tools changed; that a step without the right cannot reach `fetch`.
 
@@ -205,32 +262,14 @@ configuration, and granted to a step, never taken.
 
 ## Open
 
-Each with the author's lean.
+Only what is undecided.
 
-- **(a) The word.** "Right", "capability" or "permission". Lean: right. `design.md` sections 5
-  and 10 and the user's own words use it.
-- **(b) Per step or per task.** Lean: per step, as `design.md` section 10 says; a task's
-  rights are the union of its steps'.
-- **(c) A default set for each step kind,** with a proposal stating only what is added.
-  Lean: no defaults at first; every right is stated, so the preview is the whole account.
-- **(d) Time-limited or counted rights.** Lean: counted only, as a limit of the right
-  (fetches), not a clock; the step already has a timeout (`StepTimeoutMinutes`).
-- **(e) How a granted right is shown** on the plane and the page. Lean: the task page first,
-  as a line under each step; the plane later.
-- **(f) The Desk's own turns** (no web today: `ConversationTools`). Lean: none for now; a
-  web right there has no gate behind it.
-- **(g) A step needs a right it was refused.** Lean: `cannot_do`, which already escalates.
-- **(h) Remembering a grant** ("always allow github.com for docs steps"). Lean: not yet; if
-  built, in `salon.json`, so it is reviewed in git.
-- **(i) What is logged of a fetch.** Lean: URL, status, size, duration, and the body up to a
-  bound.
-- **(j) Host list in `salon.json` or in the proposal.** Lean: `salon.json` offers; a proposal
-  may narrow and never widen.
-- **(k) The resource queue.** Lean: a fetch claims nothing (`ToolCommands.Claims`).
-- **(l) A task begun without a proposal** (`salon task`, a workflow file the user wrote).
-  Lean: starting it is the grant, and the event is recorded all the same.
-- **(m) Data leaving by URL.** Lean: refuse a query string; decide before the first user.
-- **(n) Whether a verifier may hold a right.** Lean: no. It judges what the author did.
+- **The search provider** for `search`: not chosen. For the user. Also with it: where its key
+  is kept, since agents cannot write `salon.json` and a key should not be committed there.
+- **How `any` is shown on the plane and page** beyond the preview line: not decided.
+- **Whether a path can carry data out** to an allowed host (a long path). The query-string
+  refusal does not stop it; the plan relies on the reviewed docs step. Whether to cap URL length
+  is not decided.
 
 ## Steps
 
@@ -257,16 +296,30 @@ the other.
   `Desk.cs` (told what it may name), and for a named workflow the same preview. Files:
   `ProposalView.razor`, `Desk.cs`, `DeskRoom.cs` if the launcher must carry anything, tests.
 - [ ] **R6. `fetch`.** `StepToolCalls` gains `fetch`; `StepTools` offers and carries it out
-  with the hosts, size, time and count limits, wraps the text as untrusted, and records the
-  call. Files: `McpToolServer.cs`, `StepTools.cs`, a fetching class in `Salon.Engine`, tests
-  with a fake handler. Done when a test shows that `StepTools.CallAsync` refuses `fetch` to a
-  step without the right (and `StepTools.Names` omits it), a host off
-  the list is refused, a redirect off it is refused, and a body over the limit is cut.
-- [ ] **R7. (human) Offer the right in salon's own `salon.json`** for `docs` steps, with
+  with the host list, size, time and count limits, wraps the text as untrusted, and records the
+  call. `any` is in the type and refused. Files: `McpToolServer.cs`, `StepTools.cs`, a fetching
+  class in `Salon.Engine`, tests with a fake handler. Done when a test shows that
+  `StepTools.CallAsync` refuses `fetch` to a step without the right (and `StepTools.Names` omits
+  it), a host off the list is refused, a URL with a query string is refused, localhost, private,
+  link-local and cloud-metadata addresses are refused (by name and by what a name resolves to),
+  a redirect off the list, or to such an address, is refused, and a body over the size cap, a
+  call over the time cap and a fetch over the count are stopped.
+- [ ] **R7. The `any` setting.** A flag in `rights`, off by default; `Assembly.Hold` and
+  `Preflight` refuse `any` while it is off; the preview says in plain words that the step can read
+  the whole web. Files: `SalonConfig.cs`, `SalonJson.cs`, `Assembly.cs`, `ProposalView.razor`,
+  tests. Done when a test shows `any` refused with the reason while off, accepted when on, never
+  widened by a proposal, and that the address rules of R6 still hold for it.
+- [ ] **R8. `search`.** Blocked until the user chooses a provider. The right and its `rights`
+  part; `StepToolCalls.search`; offered and refused in `StepTools`; a provider client in
+  `Salon.Engine`; results returned as untrusted titles and URLs; recorded as a tool call. Files:
+  `McpToolServer.cs`, `StepTools.cs`, `SalonConfig.cs`, `SalonJson.cs`, a client class, tests with
+  a fake handler. Done when a test shows a step without the right is refused, a query goes only to
+  the named provider, and the count is limited.
+- [ ] **R9. (human) Offer the right in salon's own `salon.json`** for `docs` steps, with
   `github.com` as the host. No agent writes `salon.json`.
-- [ ] **R8. (human, spends tokens)** A `docs` research task is given `web-read` as its first
+- [ ] **R10. (human, spends tokens)** A `docs` research task is given `web-read` as its first
   user: research of https://github.com/OrchestratorInc/agent-orchestrator for lessons. The
   user reads the proposal's preview, then the log of fetches and what the task wrote.
-- [ ] **R9. Documents.** `design.md` section 5 says what a right is and where it is offered,
+- [ ] **R11. Documents.** `design.md` section 5 says what a right is and where it is offered,
   granted and recorded; sections 5 and 10 point at one another. Files: `design.md`.
-- [ ] **R10. (human) `CLAUDE.md`** lists `rights` and `fetch`. No workflow writes it.
+- [ ] **R12. (human) `CLAUDE.md`** lists `rights`, `fetch` and `search`. No workflow writes it.
