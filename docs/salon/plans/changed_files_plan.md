@@ -1,5 +1,7 @@
 # The files a step changed
 
+**Status:** A1 to A3, B1 to B5 and C1 verified in the code. C2 awaits a human or a check run. C3 is the human's.
+
 ## Why
 
 The Desk, 2026-11-29, of SAL-TK-62: "Salon says it 'changed no files', but the work is on
@@ -51,33 +53,63 @@ Task `20261129-2049-direct` (SAL-TK-62), read 2026-11-29:
   undid its own edits): is its recorded list empty, so the live list it made is replaced by
   nothing? Default taken below: yes, since nothing it wrote was kept.
 
+## As built
+
+- `StepFinished.Files` (`src/Salon.Core/Events.cs`): `IReadOnlyList<string>?`, the paths of the
+  attempt's commit; null in a log written before it.
+- `Driver.cs`: the paths come from `Repo.ChangedPaths(worktree)`, read once before the scope check
+  (line 972) and reused for the `StepFinished` after `CommitAll`. Backslashes become `/`, no
+  duplicates, ordinal order; an empty list when the attempt made no commit.
+- `TaskView.cs` (line 357): on `StepFinished` with a recorded list, the attempt's live
+  `fileChanged` list is cleared and replaced. Null keeps the live list. An empty list replaces the
+  live one with nothing (the default for the open point, kept).
+- `ClaudeStream.Relative`: resolves a path against the working directory, drops `.`, resolves
+  `..`, uses forward slashes; refuses a path that leads out by `..`, an absolute path elsewhere
+  (leading `/` or a drive letter), and a path that resolves to nothing.
+
 ## Steps
 
-### A. The engine
+### A. The code
 
-- [ ] A1. `StepFinished` carries `Files`: the paths of the attempt's commit, empty when it made
-  none, and absent in a log written before this. The driver sets it from the attempt's
-  `ChangedPaths` at the moment it commits.
-- [ ] A2. `TaskView` gives an attempt's recorded `Files` once it has finished with them, and
-  its `fileChanged` paths before that or when the log has none recorded.
-- [ ] A3. `ClaudeStream` counts a file tool's path given relative to the working directory,
-  and refuses one that leads out of it (`..`, or rooted elsewhere).
+- [x] **A1.** `StepFinished.Files`, filled by the driver from the paths it read before the commit.
+  Read: `Events.cs:242`, `Driver.cs:972,1009,1022-1025`.
+- [x] **A2.** `TaskView` gives a finished attempt its recorded files; before it finishes, or with
+  none recorded, the `fileChanged` paths. Read: `TaskView.cs:322-328,357-361`.
+- [x] **A3.** `ClaudeStream` counts a relative path and refuses one that leads out.
+  Read: `ClaudeStream.cs:172,188-234`.
 
-### B. Tests
+### B. The tests
 
-- [ ] B1. An attempt whose agent names its files relatively has them in `Desk.Report` and on
-  the attempt.
-- [ ] B2. A file written by no file tool (as by a command) is listed once the attempt has
-  committed it.
-- [ ] B3. An attempt's files are its own commit's only, when the task branch also holds an
-  earlier attempt's commit of other files.
-- [ ] B4. A log written before `Files` was recorded reads as before.
-- [ ] B5. A relative path that leads out of the working directory is not counted.
+- [x] **B1.** An attempt whose agent names its files relatively has them on the attempt and in
+  `Desk.Report`. Covered in two halves, not end to end: `StreamAndCommandTests`
+  `A_path_given_relative_to_the_working_directory_is_reported_relative` (theory: `src/a.txt`,
+  `src\a.txt`, `./src/a.txt`, `src/../b.txt`) for the stream, and `DeskTests`
+  `A_report_lists_the_files_the_attempts_commit_recorded_though_no_file_tool_named_them` for the
+  report. `TaskViewTests` `A_finished_attempt_with_recorded_files_gives_those_in_place_of_the_live_ones` for the attempt.
+- [x] **B2.** A file written by no file tool is listed once the attempt has committed it.
+  `StepFilesTests.A_file_written_by_no_file_tool_is_listed_once_the_attempt_has_committed_it`
+  (uses `FakeAttempt.UnannouncedFiles`); also
+  `A_step_that_made_no_commit_records_an_empty_list_of_files`. The class is
+  `[Trait("Tier","process")]`, so the first tier does not run it.
+- [x] **B3.** An attempt's files are its own commit's only when the branch holds an earlier
+  attempt's commit of other files.
+  `StepFilesTests.An_attempts_files_are_its_own_commits_when_the_branch_holds_an_earlier_attempts_commit`.
+- [x] **B4.** A log written before `Files` existed reads as before. `TaskViewTests`
+  `A_log_written_before_files_were_recorded_keeps_the_live_files_and_reads_as_before` (also asserts
+  `Files` is null on the old event), `An_empty_recorded_list_replaces_the_live_files_with_nothing`,
+  `Files_not_yet_recorded_show_the_live_ones_while_the_attempt_runs`.
+- [x] **B5.** A relative path leading out of the working directory is not counted.
+  `StreamAndCommandTests.A_relative_path_that_leads_out_of_the_working_directory_is_not_counted`
+  (theory: `../x.txt`, `src/../../x.txt`, `/etc/x.txt`, a `D:` path).
 
-### C. Record
+### C. Closing
 
-- [ ] C1. `design.md`, beside the swarm proposal: agents sharing a worktree would each commit
-  only their own scope's paths.
-- [ ] C2. Build with no warnings; the first tier passes; the process tier passes for the
-  files touched.
-- [ ] C3. (human) A task whose agent gives relative paths is told to the Desk with its files.
+- [x] **C1.** design.md notes, beside the swarm proposal (section 'Swarms'), that agents sharing a
+  worktree would each commit only the paths of their own step's scope, and that an attempt's
+  files are those its own commit took.
+- [ ] **C2.** `dotnet build` with no warnings, the first tier, and the process tier for the
+  touched files (`StepFilesTests`, the stream tests, the tests that touch `Driver`). Not ticked:
+  the author of this edit cannot run code. SAL-TK-65's summary says its build gave 0 warnings and
+  the first tier passed, and that its reviewer ran the process-tier selections; that is its
+  account, not an observation here. Awaits a human or a check run.
+- [ ] **C3.** A human reads the result. Left to the human.
