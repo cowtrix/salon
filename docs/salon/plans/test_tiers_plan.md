@@ -229,6 +229,12 @@ Each step ends with the build clean and every tier green. Times are measured and
 
 ### B. The contract and the git implementation
 
+**A new project and `Salon.slnx`.** The built-in workflows write `src/**` and `tests/**`,
+so a task cannot list its new project in `Salon.slnx`; SAL-TK-27 stopped on that. Offered
+`Salon.slnx` in the built-in workflows or a workflow file of the repository's, the human,
+2026-11-29: "For now, explicitly add the project to the solution file." The author reads
+that as: the entry is added by hand around the task, and the workflows stay as they are.
+
 - [ ] B1. `Salon.SourceControl.Abstractions` with the contract. No git word in it.
 - [ ] B2. `Salon.SourceControl.Git` holds what `Git.cs` holds, behind the contract. The five
   strays go through it.
