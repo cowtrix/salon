@@ -17,6 +17,20 @@ public static class GateTo
     public const string Desk = "desk";
 }
 
+/// <summary>A right granted to a step. <c>web-read</c> takes <see cref="Hosts"/>, or <see cref="Any"/> for every host; <c>search</c> takes none.</summary>
+public sealed record StepRight
+{
+    public required string Name { get; init; }
+
+    /// <summary>The hosts the right reaches. Null where it has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Hosts { get; init; }
+
+    /// <summary>Every host, not a list. Written only when true.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Any { get; init; }
+}
+
 public sealed record Step
 {
     public required string Id { get; init; }
@@ -53,6 +67,10 @@ public sealed record Step
     /// <summary>The named territories of <see cref="SalonConfig.Scopes"/> an assembled step's write scope was made from. Null where the scope was written as patterns.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Territories { get; init; }
+
+    /// <summary>The rights the step is granted beyond its baseline, each with its parameters. Written only when set, so older files read as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<StepRight>? Rights { get; init; }
 
     /// <summary>Whether this is a gate that goes to the Desk.</summary>
     [JsonIgnore]

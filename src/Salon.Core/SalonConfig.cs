@@ -211,6 +211,7 @@ public enum PreflightCode
     UnmappedModel,
     UndefinedCheck,
     VerifierSharesModel,
+    RightNotOffered,
 }
 
 public sealed record PreflightError(PreflightCode Code, string StepId, string Message);
@@ -233,6 +234,11 @@ public static class Preflight
             {
                 errors.Add(new(PreflightCode.UndefinedCheck, step.Id,
                     $"Step '{step.Id}' names check '{check}', which salon.json does not define."));
+            }
+
+            foreach (var refusal in Rights.Refusals(step, config))
+            {
+                errors.Add(new(PreflightCode.RightNotOffered, step.Id, refusal));
             }
 
             if (step.Kind != StepKind.Verify || !config.Models.TryGetValue(step.Model, out var verifierModel))

@@ -64,7 +64,11 @@ public static class Assembly
         var workflow = parsed with
         {
             Assembled = true,
-            Steps = [.. steps.Select(s => s with { Territories = s.Kind == StepKind.Author ? s.Territories : null })],
+            Steps = [.. steps.Select(s => s with
+            {
+                Territories = s.Kind == StepKind.Author ? s.Territories : null,
+                Rights = s.Kind == StepKind.Author && s.Rights is { Count: > 0 } ? s.Rights : null,
+            })],
         };
         if (problems.Count == 0)
         {
@@ -115,6 +119,14 @@ public static class Assembly
                 problems.Add($"Step '{step.Id}' names the territory '{name}', which the repository does not have. "
                     + (known.Count == 0 ? "It has none." : $"It has: {string.Join(", ", known)}."));
             }
+
+            // A non-author keeps what it named in Build so that it is refused here, as territories are.
+            if (step.Rights is { Count: > 0 } && step.Kind != StepKind.Author)
+            {
+                problems.Add($"Step '{step.Id}' writes nothing, and may not be granted rights. Only an author may.");
+            }
+
+            problems.AddRange(Rights.Refusals(step, config));
 
             if (step.Kind == StepKind.Check && config.Checks.Count == 0)
             {

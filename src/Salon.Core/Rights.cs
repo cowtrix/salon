@@ -56,6 +56,98 @@ public static class Rights
     public static bool NamingOffered(Step step, Workflow workflow, int attempt, bool taskNamed) =>
         attempt == 1 && !taskNamed && workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == step.Id;
 
+    /// <summary>
+    /// Why the rights a step is granted are not what the repository offers: a right it does not offer, hosts off its list,
+    /// <c>any</c> while it is not offered, or a grant that says nothing of what it reaches. A narrower list is accepted;
+    /// a grant never widens. Empty when none is broken.
+    /// </summary>
+    public static IReadOnlyList<string> Refusals(Step step, SalonConfig config)
+    {
+        var problems = new List<string>();
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var right in step.Rights ?? [])
+        {
+            if (!named.Add(right.Name))
+            {
+                problems.Add($"Step '{step.Id}' is granted the right '{right.Name}' more than once.");
+                continue;
+            }
+
+            switch (right.Name)
+            {
+                case WebRead:
+                    if (config.Rights?.WebRead is not { } offered)
+                    {
+                        problems.Add(NotOffered(step, right.Name, config));
+                        break;
+                    }
+
+                    var hosts = right.Hosts ?? [];
+                    if (right.Any && hosts.Count > 0)
+                    {
+                        problems.Add($"Step '{step.Id}' is granted '{WebRead}' for both a list of hosts and any host. It may have one or the other.");
+                    }
+                    else if (right.Any)
+                    {
+                        if (!offered.Any)
+                        {
+                            problems.Add($"Step '{step.Id}' is granted '{WebRead}' for any host, which the repository does not offer. It offers: "
+                                + (offered.Hosts.Count == 0 ? "no host." : $"{string.Join(", ", offered.Hosts)}."));
+                        }
+                    }
+                    else if (hosts.Count == 0)
+                    {
+                        problems.Add($"Step '{step.Id}' is granted '{WebRead}' with no host, so it could read nothing. Name hosts, or any.");
+                    }
+                    else
+                    {
+                        foreach (var host in hosts.Where(h => h is null || !offered.Hosts.Contains(h, StringComparer.OrdinalIgnoreCase)))
+                        {
+                            problems.Add($"Step '{step.Id}' is granted '{WebRead}' for the host '{host}', which the repository does not offer. It offers: "
+                                + (offered.Hosts.Count == 0 ? "no host." : $"{string.Join(", ", offered.Hosts)}."));
+                        }
+                    }
+
+                    break;
+
+                case Search:
+                    if (config.Rights?.Search is null)
+                    {
+                        problems.Add(NotOffered(step, right.Name, config));
+                    }
+                    else if (right.Any || right.Hosts is not null)
+                    {
+                        problems.Add($"Step '{step.Id}' gives '{Search}' hosts, and it takes none.");
+                    }
+
+                    break;
+
+                default:
+                    problems.Add(NotOffered(step, right.Name, config));
+                    break;
+            }
+        }
+
+        return problems;
+    }
+
+    private static string NotOffered(Step step, string name, SalonConfig config)
+    {
+        var offered = new List<string>();
+        if (config.Rights?.WebRead is not null)
+        {
+            offered.Add(WebRead);
+        }
+
+        if (config.Rights?.Search is not null)
+        {
+            offered.Add(Search);
+        }
+
+        return $"Step '{step.Id}' is granted the right '{name}', which the repository does not offer. "
+            + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
+    }
+
     /// <summary>The rights a step holds, given whether it is offered checks and naming.</summary>
     public static IReadOnlyList<string> Held(Step step, bool checks, bool naming)
     {

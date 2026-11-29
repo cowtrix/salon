@@ -90,6 +90,7 @@ public static class ConfigLoader
             {
                 PreflightCode.UnmappedModel => SetupError.UnmappedModel,
                 PreflightCode.UndefinedCheck => SetupError.UndefinedCheck,
+                PreflightCode.RightNotOffered => SetupError.WorkflowInvalid,
                 _ => SetupError.VerifierSharesModel,
             };
             throw new SalonSetupException(kind, string.Join(" ", errors.Select(e => e.Message)));

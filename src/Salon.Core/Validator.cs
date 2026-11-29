@@ -15,6 +15,7 @@ public static partial class Validator
     public const string NoFinalHumanGate = "SAL007";
     public const string Structure = "SAL008";
     public const string LastGateNotTheUsers = "SAL009";
+    public const string RightOnNonProviderStep = "SAL010";
 
     /// <summary>
     /// Structural violations are returned alone: the other rules assume references resolve.
@@ -35,6 +36,12 @@ public static partial class Validator
         for (var i = 0; i < steps.Count; i++)
         {
             var step = steps[i];
+            if (!step.RunsOnProvider && step.Rights is { Count: > 0 })
+            {
+                violations.Add(new(RightOnNonProviderStep, step.Id,
+                    $"Step '{step.Id}' is not a provider step, and holds no right."));
+            }
+
             switch (step.Kind)
             {
                 case StepKind.Author:

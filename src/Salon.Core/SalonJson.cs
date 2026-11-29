@@ -58,7 +58,8 @@ public static class SalonJson
             .. workflow.Loops?.SelectMany(l => l is null ? [null] : new object?[] { l.From, l.BackTo }) ?? [],
         ];
         if (values.Contains(null)
-            || workflow.Steps!.Any(s => s.Inputs.Concat(s.WriteScope).Concat(s.Verifies).Concat(s.Checks).Contains(null)))
+            || workflow.Steps!.Any(s => s.Inputs.Concat(s.WriteScope).Concat(s.Verifies).Concat(s.Checks).Contains(null)
+                || (s.Rights is not null && s.Rights.Any(r => r is null || r.Name is null || (r.Hosts is not null && r.Hosts.Contains(null!))))))
         {
             throw new JsonException("The workflow document contains a null where a value is required.");
         }
@@ -66,7 +67,7 @@ public static class SalonJson
         return workflow;
     }
 
-    private static readonly string[] AssembledStepGives = ["id", "step", "model", "territories", "inputs", "verifies", "goesTo"];
+    private static readonly string[] AssembledStepGives = ["id", "step", "model", "territories", "rights", "inputs", "verifies", "goesTo"];
 
     private static void TakeFromLibrary(JsonNode? document, bool assembled)
     {

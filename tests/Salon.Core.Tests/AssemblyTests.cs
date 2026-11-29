@@ -163,7 +163,7 @@ public class AssemblyTests
     {
         var problem = Problem($$"""{ "id": "implement", "step": "implement", "model": "strong", "{{key}}": ["src/**"] }, """ + Approve);
 
-        Assert.Contains($"Step 'implement' gives '{key}'. An assembled step may give only: id, step, model, territories, inputs, verifies, goesTo.", problem);
+        Assert.Contains($"Step 'implement' gives '{key}'. An assembled step may give only: id, step, model, territories, rights, inputs, verifies, goesTo.", problem);
     }
 
     [Theory]
