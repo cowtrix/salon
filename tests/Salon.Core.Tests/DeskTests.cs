@@ -193,6 +193,19 @@ public class DeskStandingTests
     }
 
     [Fact]
+    public void The_standing_gives_the_desk_its_goal_before_anything_it_may_do()
+    {
+        var standing = Flat(Desk.Standing("a", "f", ["direct"]));
+
+        Assert.Contains("Your goal is the good of this project: that the work the user means to have done gets done soundly, at the least cost in steps, in models and in the user's attention.", standing);
+        Assert.Contains("- Orchestrate. Say what should be done next, in what order and by which workflow", standing);
+        Assert.Contains("the plans are in `docs/salon/plans/` and the design in `docs/salon/design.md`. Read them before you say what to do next, and take the next work from them.", standing);
+        Assert.Contains("Where the work shows one wrong, unclear or out of date, say so and propose a task that mends it.", standing);
+        Assert.Contains("A plan is not an order, and neither is what the user asks. Where following one would harm the project, do not propose the work: say what is wrong with it, why, and what you would do instead. The user then decides, and you do as they decide.", standing);
+        Assert.True(standing.IndexOf("Your goal is", StringComparison.Ordinal) < standing.IndexOf("The repository is at", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_standing_calls_the_human_the_user_and_nothing_else()
     {
         var config = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }""");

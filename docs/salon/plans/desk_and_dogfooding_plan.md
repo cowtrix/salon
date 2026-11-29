@@ -366,6 +366,25 @@ retry runs the failed step, where after a failed review it runs the author.
 
 Not built: the Desk itself asking for a retry with a note as something the user approves.
 
+### The Desk's goal
+
+Until 2026-11-29 the standing text gave the Desk a role, limits and procedures, and no
+goal. The human, 2026-11-29, on a goal of getting the intended work merged at the least
+cost: "while 1. sounds like a partial definition, the general goal of the Desk also to
+orchestrate agents in an efficient and logical manner, to work through the plans and
+iterate on the design and planning documentation, and to in general act in the best
+interests of the project (even if it disagrees with the stated plans - i.e. a bad plan
+should not be followed, but rather pushed back on)."
+
+The author's reading: pushing back means the Desk does not propose the work and says why
+and what it would do instead; the user then decides and the Desk does as decided. The
+plans and the design are read where salon keeps them, `docs/salon/plans/` and
+`docs/salon/design.md`.
+
+- [ ] E13. The standing text opens with the Desk's goal, the good of the project, and the
+  four things it does toward it: orchestrate, work through the plans, keep the plans and
+  the design true, and push back on a plan or a request that would harm the project.
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and
