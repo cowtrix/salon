@@ -37,6 +37,7 @@ public static class Program
         salon merge <task-id>
         salon allow <tokens>
         salon plan check
+        salon plan approve <address> --budget <tokens> --territory <glob>[,<glob>...]
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -116,7 +117,8 @@ public static class Program
                 ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
-                ["plan", "check"] => PlanCheck.Run(Directory.GetCurrentDirectory(), Console.Out),
+                ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
+                ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };

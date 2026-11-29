@@ -612,6 +612,11 @@ public static class SalonJson
     /// <summary>One line, no trailing newline.</summary>
     public static string SerializeEvent(TaskEvent e) => JsonSerializer.Serialize(e, Line);
 
+    public static string SerializePlanEvent(PlanEvent e) => JsonSerializer.Serialize(e, Line);
+
+    public static PlanEvent ParsePlanEvent(string line) =>
+        JsonSerializer.Deserialize<PlanEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+
     public static TaskEvent ParseEvent(string line) =>
         JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
 }

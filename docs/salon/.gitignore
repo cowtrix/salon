@@ -1,4 +1,6 @@
 tasks/*/*
 !tasks/*/summary.md
 !tasks/*/outcome.md
+plan-runs/*/*
+!plan-runs/*/summary.md
 boards/

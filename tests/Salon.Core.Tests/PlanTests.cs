@@ -358,8 +358,6 @@ public class PlanCheckTests
     [InlineData("SAL-PL-9", PlanProblemCode.UnknownPlan)]
     [InlineData("SAL-PL-2k", PlanProblemCode.UnknownStep)]
     [InlineData("SAL-PL-2c", PlanProblemCode.DroppedStep)]
-    [InlineData("SAL-PL-2d", PlanProblemCode.NoGateAfter)]
-    [InlineData("SAL-PL-3", PlanProblemCode.NoGateAfter)]
     public void Together_a_plan_is_refused_for_coming_after(string after, PlanProblemCode code)
     {
         var one = Plan($"- [ ] **a** (after {after}) One.\n- [ ] **b** (gate) Land.");
@@ -372,6 +370,69 @@ public class PlanCheckTests
         Assert.Equal("a", problem.Letter);
         Assert.Equal(new Address("SAL", "PL", 1), problem.Plan);
     }
+
+    [Theory]
+    [InlineData("SAL-PL-2d", 2, "d")]
+    [InlineData("SAL-PL-3", 3, null)]
+    public void A_plan_another_comes_after_is_refused_where_no_gate_of_its_own_lands_what_is_waited_on(string after, int refused, string? letter)
+    {
+        var one = Plan($"- [ ] **a** (after {after}) One.\n- [ ] **b** (gate) Land.");
+
+        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] **a** One.", 3)]);
+
+        var problem = Assert.Single(together.Problems);
+        Assert.Equal((PlanProblemCode.NoGateAfter, new Address("SAL", "PL", refused), letter), (problem.Code, problem.Plan, problem.Letter));
+        Assert.Contains("SAL-PL-1a", problem.Message);
+        Assert.Empty(together.Edges);
+    }
+
+    [Fact]
+    public void The_gate_that_carries_a_step_is_one_that_waits_on_it_and_not_one_merely_written_after_it()
+    {
+        var plan = Plan("- [ ] **a** One.\n- [ ] **c** Two.\n- [ ] **b** (after a; gate) Land.\n- [ ] **d** (after c) Three.\n- [ ] **e** (human) Ask.\n- [ ] **f** (after d; gate) Land.");
+
+        Assert.Equal("b", plan.GateCarrying("a")!.Letter);
+        Assert.Equal("b", plan.GateCarrying("b")!.Letter);
+        Assert.Equal("f", plan.GateCarrying("c")!.Letter);
+        Assert.Equal("f", plan.GateCarrying("d")!.Letter);
+        Assert.Null(plan.GateCarrying("e"));
+        Assert.Null(plan.GateCarrying("k"));
+    }
+
+    [Fact]
+    public void A_circle_through_a_landing_that_a_middle_gate_does_not_carry_is_found()
+    {
+        // 2c lands at 2f, not at 2b; 2f waits on 2d, which waits on plan 1's landing, which waits on 1a.
+        var two = Plan("- [ ] **a** One.\n- [ ] **c** Two.\n- [ ] **b** (after a; gate) Land.\n- [ ] **d** (after SAL-PL-1a) Three.\n- [ ] **f** (gate) Land.", 2);
+        var one = Plan("- [ ] **a** (after SAL-PL-2c) One.\n- [ ] **g** (gate) Land.");
+
+        Assert.Contains(PlanProblemCode.Circle, Plans.CheckTogether([one, two]).Problems.Select(p => p.Code));
+
+        var clear = Plan("- [ ] **a** (after SAL-PL-2a) One.\n- [ ] **g** (gate) Land.");
+        Assert.Empty(Plans.CheckTogether([clear, two]).Problems);
+    }
+
+    [Fact]
+    public void Steps_of_two_plans_that_come_after_each_others_are_counted_together()
+    {
+        var one = Plan("- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** (after SAL-PL-2a) Two.\n- [ ] **d** (gate) Land.");
+        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
+
+        var together = Plans.CheckTogether([one, two]);
+
+        Assert.Empty(together.Problems);
+        Assert.Equal([new PlanEdges(new("SAL", "PL", 1), new("SAL", "PL", 2), 2)], together.Edges);
+    }
+
+    [Theory]
+    [InlineData("- [ ] **a** One.\n- [ ] **b** (gate) Land.\n- [ ] **c** (dropped) No.")]
+    [InlineData("- [ ] **a** One.\n- [ ] **b** (gate; dropped) No.\n- [ ] **c** (gate) Land.")]
+    [InlineData("- [ ] **a** (plan; dropped) No.\n- [ ] **b** (gate) Land.")]
+    public void Dropped_steps_stand_in_no_ones_way(string text) => Assert.Empty(Codes(text));
+
+    [Fact]
+    public void A_plan_of_nothing_but_dropped_steps_has_no_last_gate() =>
+        Assert.Equal([PlanProblemCode.NoLastGate], Codes("- [ ] **a** (dropped) No.\n- [ ] **b** (gate; dropped) No."));
 
     [Fact]
     public void A_circle_through_two_plans_is_refused_and_one_within_a_plan_is_left_to_that_plans_own_check()

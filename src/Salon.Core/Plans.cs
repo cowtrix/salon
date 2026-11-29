@@ -67,12 +67,16 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
     public PlanStep? LastGate => Steps.LastOrDefault(s => s.Gate && !s.Dropped);
 
-    /// <summary>The gate whose landing carries a step: the first at or after it. Null when none stands there.</summary>
-    public PlanStep? GateCarrying(string letter)
-    {
-        var from = Steps.ToList().FindIndex(s => s.Letter == letter);
-        return from < 0 ? null : Steps.Skip(from).FirstOrDefault(s => s.Gate && !s.Dropped);
-    }
+    /// <summary>
+    /// The gate whose landing carries a step: the first written that is the step or waits on it, by what it is
+    /// written after or through other steps. Null when no gate waits on it.
+    /// </summary>
+    public PlanStep? GateCarrying(string letter) =>
+        Find(letter) is null ? null : Steps.FirstOrDefault(gate => gate.Gate && !gate.Dropped && Reaches(gate, letter, []));
+
+    private bool Reaches(PlanStep from, string letter, HashSet<string> seen) =>
+        from.Letter == letter
+        || (seen.Add(from.Letter) && WaitsOn(from).Select(Find).Any(next => next is not null && Reaches(next, letter, seen)));
 
     /// <summary>
     /// The steps of its own plan a step waits on: those it is written after, and for the plan's last gate every
@@ -440,8 +444,9 @@ public static partial class Plans
                     }
                     else if ((after.Letter is null ? other.LastGate : other.GateCarrying(after.Letter)) is not { } gate)
                     {
-                        problems.Add(new(PlanProblemCode.NoGateAfter, plan.Address, step.Letter, step.Line,
-                            $"Step {step.Letter} comes after {after}, and {other.Address} has no gate at or after it to land it."));
+                        var wanted = after.Letter is null ? null : other.Find(after.Letter);
+                        problems.Add(new(PlanProblemCode.NoGateAfter, other.Address, wanted?.Letter, wanted?.Line ?? 0,
+                            $"{plan.Address}{step.Letter} comes after {after}, and {other.Address} has no gate that waits on it to land it."));
                     }
                     else
                     {

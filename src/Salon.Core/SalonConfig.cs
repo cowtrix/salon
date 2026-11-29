@@ -238,6 +238,7 @@ public static class Policy
         "docs/salon/workflows/**",
         "docs/salon/roles/**",
         "docs/salon/tasks/**",
+        "docs/salon/plan-runs/**",
         ".claude/**",
     ];
 

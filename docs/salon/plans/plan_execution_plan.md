@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
-It records what was asked, what has been decided, a proposed shape, and steps. No step
-here is begun. What it waits on in `ideation_and_suggestions_plan.md` is built.
+It records what was asked, what has been decided, a proposed shape, and steps. P1 is built, and
+most of P2 and P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -331,7 +331,7 @@ the limit on running tasks; B and D here; A and C; E and F; G; the page. Everyth
 
 ## Steps
 
-Written 2026-11-30. Not begun. Each is ticked only when verified against the code.
+Written 2026-11-30. Each is ticked only when verified against the code.
 
 Needed first, from `ideation_and_suggestions_plan.md`: H (a plan salon reads and checks,
 with addresses), C (a task knows its steps), R (a limit on running tasks, and the settings
@@ -348,18 +348,35 @@ Two things the building of H settled, the author's and open to the human:
 
 P, a plan that is approved:
 
-- [ ] **P1. A step may be marked a gate or a planning step**, read with the rest of its
+- [x] **P1. A step may be marked a gate or a planning step**, read with the rest of its
   line. The plan's check refuses a plan whose last step is not a gate, and a plan another
   plan's step depends on where no gate stands at or after the step depended on. It says
   how many edges two plans share.
+  Built with H, mended and verified 2026-11-30. "At or after" is read as: a gate that
+  waits on the step, by what it is written after or through other steps, and not one
+  merely written below it. The refusal is against the plan depended on.
 - [ ] **P2. A plan is approved.** The approval records the steps, their dependencies, the
   gates, a budget and a territory as approved, and cuts `sal/pl-<n>` from the
   repository's branch. A plan not approved starts nothing.
+  Built 2026-11-30, all but the last sentence: `salon plan approve <address> --budget
+  <tokens> --territory <globs>`. Nothing starts a plan's steps until B4, and `salon task
+  --steps` still takes the steps of any plan, approved or not; B4 is where that is
+  settled. A verifier passed the rest and asked for mends, which a second verifier found
+  made. The author's choices, open to the human: the budget and the
+  territory are given with the command and are not in the plan's document; a plan is
+  approved only as it and every plan it waits on are committed, with none of them
+  refused; a territory may not take in a protected path; a plan with no step left to run
+  is not approved.
 - [ ] **P2a. A plan has a log and a summary.** What happens to a plan is appended to a
   log in a folder of its own beside the tasks' folders, ignored by git, written only by
   the server and `salon`'s commands under a lock of the file, and a plan's state is read
   from it. A plan that finishes or is declined has a `summary.md` there, committed. An
   agent's write under the folder is refused as one under `tasks/` is.
+  Built 2026-11-30, all but the summary, which waits on a plan that can finish or be
+  declined (L2, L5): the folder is `docs/salon/plan-runs/<address>/`, the author's name
+  for it. A verifier refused it for how a line cut short was mended, which could lose
+  the log; that was rewritten, and a second verifier passed everything here but the
+  summary. Known and left: the lock rests on Windows refusing a second open of a file.
 - [ ] **P3. A change to an approved plan is put to the user** as its difference from what
   was approved, after the plan's check has passed on it: a step added, dropped or
   reworded, what a step comes after, a gate, the territory, the budget. On approval salon

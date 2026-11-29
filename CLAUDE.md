@@ -16,6 +16,7 @@ docs/salon/plans/        active plans, <feature>_plan.md
 docs/salon/plans/done/   finished plans
 docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
+docs/salon/plan-runs/    one folder per approved plan, its log; ignored by git
 <data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
@@ -52,6 +53,7 @@ salon resume <task-id>                                        a task nothing is 
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 salon plan check                                              reads every plan with an address and says what its steps are refused for
+salon plan approve <address> --budget <tokens> --territory <globs>   approves a plan as committed and cuts its branch
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -94,9 +96,10 @@ first, and shows `waiting to start`.
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] **a** (after b, SAL-PL-2c; human) text`, with the
-marks `human`, `spends`, `gate`, `plan` and `dropped`. Nothing runs a plan yet:
-`plans/plan_execution_plan.md` has what is decided, and `plans/ideation_and_suggestions_plan.md`,
-steps H and R, what is built.
+marks `human`, `spends`, `gate`, `plan` and `dropped`. An approved plan has a branch,
+`sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores. Nothing runs
+a plan yet: `plans/plan_execution_plan.md` has what is decided and, in its steps, what is
+built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
@@ -224,5 +227,6 @@ its own work, that process is followed by hand:
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
   reached only through `Salon.Providers.Abstractions`.
 - Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`, `workflows/`, `roles/`,
-  or anything under `tasks/`. Only the driver writes under `tasks/`, and only salon's allocator
-  writes `catalogue.json`.
+  or anything under `tasks/` or `plan-runs/`. Only the driver writes under `tasks/`, only
+  salon's commands and server under `plan-runs/`, and only salon's allocator writes
+  `catalogue.json`.
