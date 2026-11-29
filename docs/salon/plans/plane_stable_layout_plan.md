@@ -11,6 +11,13 @@ The user, 2026-11-30, of the plane view:
 asks for the other thing: a node that has been seen stays where it is seen, whatever is opened,
 selected, focused or in view. This plan reverses that decision and says what it costs.
 
+It also reverses a decision of `design.md` (`:213-217`): "There are no kept slots", "An opened
+task takes a wider share for its parts and its neighbours move aside", and "The layout is still
+worked out, never simulated, and keeps no history: things move when a task arrives, finishes or
+is opened." Under this plan the plane keeps a small state between renders (slots, finish serials,
+a high-water ring), so it does keep history, though of that state only, and an opened task no
+longer moves its neighbours. Step G2 corrects `design.md` to say so.
+
 ## Decided
 
 Nothing yet beyond the user's statement above. The shape below is the author's and is open to
@@ -83,10 +90,17 @@ The Desk's account was checked point by point; where it is corrected or added to
    sets the focus to the node. Arrow keys only move between siblings (`Move` with Next or
    Previous, `:211-212`; `Press`, `:237-242`), so they cannot land on a part of a closed task and
    moving between tasks opens nothing. What opens a task is **Enter** (`FocusMove.In`, `:213`,
-   `:246-248`: focus goes to its first child), **Space** or a click (`Select`), and what closes it
-   is **Escape** (`FocusMove.Out`, `:214`, `:255-257`, or `Clear`, `:252-254`) or selecting
-   something else. Each is "changing node focus", the user's second case, and each re-lays-out
-   the plane by cause 1. It is as common a cause as zoom, since every selection of a task is one.
+   `:246-248`: focus goes to its first child), **Space** or a click (`Select`). What closes it is
+   **Escape**, in one or two presses: `Clear` (`:135`, `:252-254`, taken while something is
+   selected) only calls `Select(null)`, which empties the selection and leaves the focus where it
+   was. If the focus is on one of the task's parts, `IsOpened` stays true through the focus
+   (`Inside(Focus…)`, `:190`), so the first Escape does not close the task; the next, with
+   nothing selected, is `FocusMove.Out` (`:255-257`), which moves the focus to the parent and
+   closes it. If the focus is on the task itself (as after `Select` of it), clearing the
+   selection closes it at once, since `Inside` is strict. Selecting something else also closes
+   it. Each of these is "changing node focus", the user's second case, and each that changes
+   the opened set re-lays-out the plane by cause 1. It is as common a cause as zoom, since every
+   selection of a task is one.
 
 10. **Zooming reaches the layout in one way only.** `ViewSettled` (`Plane.razor:179-198`) stores
     the view and the zoom, calls `StepOut` only when the zoom fell and the user turned the wheel
@@ -109,14 +123,16 @@ The Desk's account was checked point by point; where it is corrected or added to
 ### What does not move, and what is already as wanted
 
 - Nodes never move because of **selection alone** except by opening, and never because of
-  **the view**: `_view` and `_zoom` are read by `Around` (`:392`), `BringIntoViewAsync` (`:377`)
-  and `StepOut`, not by the layout.
+  **the view**: `_view` is read by `ViewSettled` (`Plane.razor:194`), `StepOut`/`Small` (`:236`)
+  and `BringIntoViewAsync` (`:378`), and `_zoom` by `ViewSettled` (`:187`) and `Small` (`:236`);
+  the layout reads neither.
 - Attempts are already drawn `Over` (`PlaneLayout.cs:339`) and the marks are ordered so that
   `Over` ones are drawn last (`Plane.razor:66`); the cone's width counts them (`:343-348`) but
   they have no ring of their own, and no test of theirs asserts that neighbours do not move.
-- `Reach` (`:96-115`) and `Around` (`Plane.razor:392-416`) work from `Find` and the world's
-  children, not from where anything is drawn, so a change of where marks stand does not break
-  them.
+- `Reach` (`PlaneLayout.cs:96-115`) and `Around` (`Plane.razor:392-416`) read the current layout
+  (`Around` reads `World` and `_layout`, and calls `_layout.Reach` and `RegionOf`), so they
+  follow any change of where marks stand and need no change for it. What they return for an
+  opened task includes its fan, which under the proposal crosses neighbours (open point f).
 
 ### What the tests say now
 
@@ -127,7 +143,10 @@ The Desk's account was checked point by point; where it is corrected or added to
 `An_opened_task_stays_in_the_order_round_the_centre_when_it_stands_on_the_first_ring` (`:642`),
 `An_opened_finished_task_stands_at_the_far_end_of_the_circle_where_the_finished_share_begins`
 (`:732`), `The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_no_other_task_stands_in_its_share`
-(`:365`) and `Tasks_step_out_over_more_rings_when_one_ring_is_too_tight_for_all` (`:276`). Their
+(`:365`) and `Tasks_step_out_over_more_rings_when_one_ring_is_too_tight_for_all` (`:276`), and
+`A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest` (`:196`), which
+asserts the region sizing that step E replaces (a region as large as what is in it) and is
+rewritten there. Their
 bodies were not read for this plan; each is read before it is rewritten. The no-overlap tests
 (`:294`, `:304`, `:317`, `:671` to `:720`) assert that opened fans overlap nothing, which the
 proposal below gives up for opened fans (open point b).
@@ -172,10 +191,10 @@ own place.
   worked out from the world: a node of the world has no creation time (`WorldNode`,
   `WorldView.cs:89`, has `ChangedAt`, which is `task.LastEventAt` at `:242` and moves with every
   event of a live task), so which slots were free when a task began is not in it. The slots are
-  therefore **an input to the layout**: `Of(world, opened, slots)` stays pure, given the slots,
-  and the slots are kept by the plane (the `Plane` component, or `WorldSession`) as a map from a
-  task's id to a number, which is added to as tasks appear and dropped from as they finish
-  (with the finish serials and high-water ring described below, together "the state"). On a
+  therefore **an input to the layout**: `Of(world, opened, state)` stays pure, given the state,
+  and the state is kept by the plane (the `Plane` component, or `WorldSession`). It holds a map
+  from a live task's id to a slot number, added to as tasks appear and dropped from as they
+  finish, with the finish serials and high-water ring described below ("the state"). On a
   fresh page, with a world that arrives whole, the slots are given oldest first from the lowest,
   which is compact; two pages may differ in which slot a task has if their histories differ
   (cost, below).
@@ -248,9 +267,9 @@ own place.
 - **A task going from live to finished moves once,** from its slot to its place on the wedge, and
   nothing else moves; the transition slides it. Its old slot is then free and the next task to
   start takes it, which is a new mark appearing, not a move.
-- **Purity.** `Of(world, opened, slots)` is a pure function of its arguments, so it is as easy to
+- **Purity.** `Of(world, opened, state)` is a pure function of its arguments, so it is as easy to
   test as before, but "the same world with the same things opened is always drawn the same"
-  (`PlaneLayout.cs`) no longer holds of the world alone: it holds of the world and the slots.
+  (`PlaneLayout.cs`) no longer holds of the world alone: it holds of the world and the state.
   Two pages with different histories can place the same live task differently, and a test needs
   a history (a list of worlds) to state an invariant of a task being added. The pure form, a
   slot from creation order, is the alternative in open point (a) and was set aside for the
@@ -271,10 +290,19 @@ own place.
   has looked at a task and then presses an arrow sees every task after it slide away. It also
   costs the user a mental map. Not enough; kept, for the one move that should be seen.
 - **Freeze positions in the session (remember the first place of each node).** Gives continuity
-  without changing the layout. It makes the layout a function of history, not of the world:
-  reloading, a second tab or a restart draws the same tasks somewhere else, tests need to
-  replay a history, and a world arriving all at once (the real feed does) gets no help. It also
-  leaves the cause in place. Not enough alone; it is the fallback for open point (a).
+  without changing the layout, by masking the causes: the layout still moves everything when
+  something opens or arrives, and the frozen copy hides it. The positions kept would be per node
+  and unbounded, would go stale when the layout's rules change (a frozen place can overlap a
+  later one that the layout would have kept apart), and a world arriving all at once (the real
+  feed does) gets no help, since there is no first place to remember. Not enough.
+
+  This is not what the Proposed shape does, though it shares the cost that two pages with
+  different histories can differ and that tests need a history. The proposal removes the causes
+  (nothing in a place reads what is opened or how many tasks there are) and keeps only the state
+  that the layout cannot work out from the world: which slot a task was given, the serial it
+  finished under, and the highest ring reached. That is a few numbers per task, dropped when the
+  task finishes or is archived (the high-water ring excepted), and the places are still worked
+  out from it by the layout, not stored.
 - **A force layout.** Gives continuity by relaxing from the last picture, and spreads
   neighbours when something opens. It is simulated, so it needs state across renders, is hard to
   test and to make identical, and moves things all the time; the user asked for position that
@@ -287,12 +315,13 @@ Each with the author's lean.
 
 - **(a) A pure function of the world, or remembered positions?** The pure form (a slot from
   creation order over all tasks) breaks the rule that a place does not depend on how many other
-  tasks there are, and wastes space without bound. Lean: remembered **state** only (live slots,
-  finish serials, the high-water ring; not positions of every node), kept by the
-  plane and given to a pure `Of`, not remembered positions of every node: the layout stays a
-  pure function of the world and the slots, and only which free slot a new task takes is
-  history. The cost is that two pages can differ and tests need a history. If the user prefers
-  the pure form, its unbounded waste is what is accepted.
+  tasks there are, and wastes space without bound. The two options are that and remembered
+  state. Lean: remembered **state** only (live slots, finish serials, the high-water ring; not
+  the position of every node, which the Alternatives reject), kept by the plane and given to a
+  pure `Of(world, opened, state)`: the layout stays a pure function of the world and the state,
+  and only which free slot a new task takes is history. The cost is that two pages can differ and
+  tests need a history. If the user prefers the pure form, its unbounded waste is what is
+  accepted.
 - **(b) Overlap allowed for opened fans, or space reserved for every task?** Lean: overlap. To
   reserve a fan's room for every task would make the plane several times larger to keep room
   for something that is rarely open, and attempts already overlap by the same rule.
@@ -311,8 +340,8 @@ Each with the author's lean.
   second pass lets a user zoom out of a task, and with the layout stable the only visible effect
   is a fan closing. If the user finds that closing is itself a shift, the alternative is to open
   fans only for the selection and not the focus, which is a change to `IsOpened`, not the layout.
-- **(f) Keyboard navigation, "Around" and "Reach".** They stay correct, since they read `Find`
-  and the world's children (above). What changes is that `Around` for an opened task is its fan,
+- **(f) Keyboard navigation, "Around" and "Reach".** They stay correct, since they read the
+  current layout and the world (above) and so follow any change of places. What changes is that `Around` for an opened task is its fan,
   which now crosses neighbours, so the view fits more than the task alone. Lean: leave as is.
   A test (step A) holds them to the layout.
 
@@ -412,7 +441,8 @@ of `PlaneLayout.Of` alone.
 
 - [ ] E1. A region's half-size is worked out from the repository's high-water ring in the state
   (never lowered), a fixed fan reach and `RegionMargin`, and takes whole steps; `Bounds` follows
-  (this step changes `PlaneLayout.Bounds`).
+  (this step changes `PlaneLayout.Bounds`). `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest`
+  (`PlaneLayoutTests.cs:196`) asserts the old sizing and is rewritten here to the new one.
 - [ ] E2. Tests over a history show opening a task, adding a task to a ring already reached, a
   task finishing and a task archived do not change any region's box, nor the place of any region;
   adding a task that is first given a slot on a ring beyond the high-water changes that region's
@@ -426,7 +456,8 @@ of `PlaneLayout.Of` alone.
   that a wheel zoom-out that steps the selection out changes no mark's place that was in place
   before; (iv) of A1 passes with its skip removed. The tests of `PlaneStepOutTests` still pass unchanged.
 - [ ] F2. A test shows that `Session.Press("Enter")` onto a closed task's parts, `Select` of a
-  task, and `Press("Escape")` back out change no mark's place but add or remove the fan's marks,
+  task, and `Press("Escape")` back out (two presses from a part: the first clears the selection
+  and the task stays opened by the focus, the second moves the focus out and closes it) change no mark's place but add or remove the fan's marks,
   and that arrow keys between tasks change no mark at all.
 - [ ] F3. `Plane.razor` `OnParametersSet` (`:106-122`) still lays out again when the opened set
   changes, since the fans are marks; the comment at `PlaneLayout.cs:181-182` and `:108` in
@@ -440,8 +471,11 @@ of `PlaneLayout.Of` alone.
   (Escape) a task and
   a task finishing leave every other node where it was, and the overlap of an opened fan reads
   as acceptable.
-- [ ] G2. `design.md` section 3 and `CLAUDE.md` are corrected to say the plane's places are
-  stable and that opened parts are drawn over the picture (the second pass says "its neighbours
-  move aside"); `plane_second_pass_plan.md`'s Decisions are left as the record, with a note
+- [ ] G2. `design.md` (`:213-217`) is corrected: "There are no kept slots", "its neighbours
+  move aside" and "keeps no history: things move when a task arrives, finishes or is opened" are
+  replaced by what is true: live tasks hold slots, finished ones a serial, regions follow a
+  high-water ring, opened parts are drawn over the picture, and the plane keeps that state (and
+  so some history) between renders, though it is still never simulated. `CLAUDE.md` is
+  corrected to say the same if it says otherwise; `plane_second_pass_plan.md`'s Decisions are left as the record, with a note
   pointing here. (`CLAUDE.md` is not written by this plan's task; it is for whoever builds G2.)
 - [ ] G3. A task summary with Friction.
