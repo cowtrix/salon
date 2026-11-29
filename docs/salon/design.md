@@ -219,9 +219,14 @@ detailed view should be gated on selection, not on zoom distance."
   inside what; they are not links of the world.
 - There are no kept slots and no limit on live tasks. Each thing takes a share of the
   circle, tasks step out over as many rings as it takes, and a region is as large as what
-  is in it. An opened task takes a wider share for its parts and its neighbours move aside.
-  The layout is still worked out, never simulated, and keeps no history: things move when a
-  task arrives, finishes or is opened.
+  is in it and the largest fan its tasks could open to. An opened task's parts are drawn over
+  the picture, from the task's own place, and take no share of the circle: no neighbour
+  moves aside, and no region changes size, for what is opened. The layout is still worked
+  out, never simulated, and keeps no history: things move when a task arrives or finishes.
+  (Changed 2026-12-01, `plans/plane_stable_layout_plan.md`, stage 1: this replaces "An opened
+  task takes a wider share for its parts and its neighbours move aside" and "or is opened".
+  A task starting or finishing can still move other tasks, since stage 2, kept slots, is not
+  built and not decided; the plan says where it stands.)
 - Zoom changes nothing but whether labels are drawn. A task shows its parts when it is
   selected, holds the selection or the focus, or is opened with Enter, and the view glides
   to fit it.

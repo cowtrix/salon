@@ -409,10 +409,28 @@ Each with the author's lean.
 
 ## Status
 
-Stage 1 is decided (see "Decided"). Built: S1-A only, the invariant tests, in
-`tests/Salon.UI.Tests/PlaneStableLayoutTests.cs`, seven of them skipped until S1-B and S1-C land.
-Nothing of the layout is changed yet: `PlaneLayout.cs` still has `Cone`, the `1.15` loop and the
-`opened`-dependent wedge. Stage 2 is optional and not decided; none of it is built.
+Stage 1 is decided (see "Decided"). Its layout is built, by one task (SAL-TK-53, after this plan's
+amendment, SAL-TK-54), and was checked against the code by reading on 2026-12-01 by someone other
+than its author; no test was run for the check.
+
+- **Built and verified:** S1-A (the invariant tests, no skip left), the code of S1-B and its two
+  comments (S1-B1, S1-B2), and S1-C. In `PlaneLayout.cs` `Of` and `Place` work out every ring, the
+  finished wedge and every angle from the world alone: an opened task stays on its ring, `Cone`, the
+  `first *= 1.15` loop, `blocks` and `Angle` are gone, and nothing is kept between renders (`Of` is
+  static and builds a new layout from the world and `opened`; `Plane.razor` keeps only the last world
+  and opened list, to skip laying out again when neither changed). `Fan` draws the parts of an opened
+  task, and the attempts of an opened agent, `Over: true`; a first version of SAL-TK-53, by its
+  own account, left only attempts `Over`, but the code as it stands draws parts `Over` too. A
+  region's `Half` is the closed layout's furthest mark, or a task's distance from the centre plus its
+  `FanExtent`, whichever is further, plus `RegionMargin`: nothing opened changes it.
+- **What a later attempt of SAL-TK-53 changed, which the plan did not say:** in `Fan` the turn
+  between the attempts of one agent has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`, so
+  that two attempts of one agent never overlap however many there are (the turn is otherwise
+  `1.75 / (n - 1)`, and at most 0.58).
+- **Not done as written:** S1-B3 (its tests) and S1-D, each with what differs under it. S1-E is a
+  user's step, and S1-F (`design.md`) is not ticked: the passage was corrected on 2026-12-01 and
+  has yet to be verified by someone other than its author.
+- **Stage 2** is optional and not decided; none of it is built.
 
 ## Steps
 
@@ -442,9 +460,9 @@ context, and holds the tests of `PlaneLayout.Of` alone.
 | Stage 1 step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
 |---|---|---|---|---|
 | S1-A (built) | no | no | no | `PlaneStableLayoutTests.cs` (new, built) |
-| S1-B | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or rewritten, see the fates (including `:610`) | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone |
-| S1-C | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed |
-| S1-D | no | no | yes | `PlaneStableLayoutTests.cs` |
+| S1-B (code and comments built; tests partly) | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or rewritten, see the fates (including `:610`) | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone (not written) |
+| S1-C (built) | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten (not: a test beside it was added) | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed (done) |
+| S1-D (partly) | no | no | yes | `PlaneStableLayoutTests.cs` |
 | S1-E | no | no | no | no |
 | S1-F | no | no | no | no |
 
@@ -490,13 +508,13 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
     (iii) an agent. (iv), the zoom, is the component test
     `PlaneStableZoomTests.A_wheel_zoom_out_that_steps_the_selection_out_of_a_task_moves_no_mark_that_stood_before`,
     which drives `ViewSettled` with a wheel zoom-out on `Plane`. (These are in `PlaneStableLayoutTests.cs`,
-    not `PlaneLayoutTests.cs`, which the first draft of S1-A said.) **Seven tests carry a `Skip`**,
-    each naming "plane_stable_layout_plan step ..." and the figures of how far marks move today:
-    six theories (live task, finished task, live task of a scene, finished task of a scene, agent at
-    the end of a fan, agents of scenes that have attempts) and the zoom test. Three tests carry no
-    skip and are meant to pass today (an agent in the middle of a fan; an agent of `thirty-live`, whose
-    agents have no attempts; a wheel zoom-out with nothing selected); they were not run for this plan.
-    The stage-2 invariants (a task added, a task finishing, an archive, a repository growing) are not
+    not `PlaneLayoutTests.cs`, which the first draft of S1-A said.) **No test in the file carries a
+    `Skip` now** (read 2026-12-01 after SAL-TK-53: the file has none): the six theories (live task,
+    finished task, live task of a scene, finished task of a scene, agent at the end of a fan, agents
+    of scenes that have attempts), the two that were never skipped (an agent in the middle of a fan; an
+    agent of `thirty-live`) and the two zoom tests, `A_wheel_zoom_out_that_steps_the_selection_out_of_a_task_moves_no_mark_that_stood_before`
+    and `A_wheel_zoom_out_with_nothing_selected_moves_no_mark`, all run as written. The tick holds by
+    reading: the verifier could not run tests. The stage-2 invariants (a task added, a task finishing, an archive, a repository growing) are not
     in S1-A, since they need a history; stage 2 writes them.
   - [x] S1-A2. The old-behaviour tests and their fates are listed above ("The tests of old behaviour
     and their fates"), from reading `PlaneLayoutTests.cs`. Whether `PlaneThirdPassTests.cs` or
@@ -516,7 +534,51 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   mark that is not a part of an opened node stands, **relative to the repository's mark**, where it
   stands with nothing opened. This makes the live-task, finished-task and agent tests
   of S1-A pass only together with S1-C (plane coordinates also include the region's centre).
-- [ ] S1-C. A region's size depends only on the world: the half-size (`Local.Half`, `:273`) is the
+
+  Verified by reading, 2026-12-01, in three parts; the step as a whole is not ticked because of B3.
+  - [x] S1-B1. The layout. `PlaneLayout.cs`: `Of` passes `opened` to `Place`, which reads it
+    only at the last loop, `marks.AddRange(Fan(...))` for each closed task that is opened. `first` is
+    `FirstRing` and is never changed; `Cone`, the growth loop, `blocks` and `Angle` are not in the
+    file. `Wedge(smallCount, first)` takes `smallCount` from `shown` (the 20 newest finished) and the
+    "earlier" mark, never from `opened`; the finished marks, live tasks, rings and angles are
+    worked out before the fan and from the world alone, so an opened task, live or finished, keeps
+    its mark. `Fan` places the parts from the task's mark along its bearing from the centre
+    (`Math.Atan2(at.Y, at.X)`), with `Over: true` on every part (`Out(..., PartRadius, true)`) and
+    on every attempt (`Out(..., AttemptRadius, true)`): parts **are** drawn `Over` in the code as it
+    stands; the account of SAL-TK-53 that a first version made only attempts `Over` describes an
+    earlier state of the work. A fan takes no share of the circle, and may cover a neighbour.
+    Shown by `PlaneLayoutTests.cs`: `The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_every_other_task_stands_where_it_stood_closed`,
+    `The_parts_of_an_opened_task_are_fanned_out_along_the_tasks_own_bearing_from_the_centre`,
+    `A_fan_may_cover_another_tasks_mark_and_that_mark_stays_where_it_stood_closed`,
+    `Parts_and_attempts_of_what_is_opened_are_drawn_over_the_picture_and_no_closed_mark_is`, and
+    `An_opened_finished_task_keeps_its_place_in_the_finished_share_and_the_live_tasks_theirs`.
+    What a later attempt of SAL-TK-53 added: in `Fan`, the turn between the attempts of an agent
+    has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`, so attempts of one agent never overlap
+    (`Marks_do_not_overlap_when_an_agent_with_attempts_is_opened_too` and
+    `No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts`, through
+    `AssertSeparate`, which compares the parts of one parent with each other).
+  - [x] S1-B2. The comments. `PlaneLayout.cs` has, above the ring loop, "Every task stands where it
+    stands with nothing opened ... Opening a task only adds its fan, over the picture", and the type
+    comment says only marks are added; `Plane.razor:122` says "The layout follows the session only to
+    add or remove the fan of what is opened; no other mark moves." `Plane.razor` changes in nothing
+    else, and `OnParametersSet` still lays out again when the opened list differs (`:123-131`).
+  - [ ] S1-B3. The tests. Done: `Opening_a_task_moves_the_others...` is gone and
+    `Opening_a_task_moves_no_other_task_and_keeps_their_order_round_the_centre` (`:434`) stands in
+    its place; `An_opened_finished_task_stands_at_the_far_end...` is rewritten as
+    `An_opened_finished_task_keeps_its_place_in_the_finished_share_and_the_live_tasks_theirs` (`:723`);
+    the parts test is rewritten (`:376`, share assertion dropped); the 60-degree test is
+    strengthened to equality of the mark (`:466`); the `Over` test is rewritten (`:575`);
+    `AssertSeparate` (`:133`) now compares the parts of one fan with each other and says a fan may
+    cover another task's mark, and `A_fan_may_cover_another_tasks_mark_...` (`:653`) states it.
+    **Differs:** (1) no test states, "relative to the repository's mark", that every mark that is not
+    a part of an opened node stands where it stands with nothing opened; the tests that exist
+    (`:376`, `:478`, `:496`, and S1-A) state it in plane coordinates, which also needs S1-C. (2) The
+    no-overlap tests keep their names (`No_marks_overlap_with_an_opened_task_of_many_parts`,
+    `No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts`,
+    `No_marks_overlap_when_several_tasks_are_opened_at_once`,
+    `No_marks_overlap_when_several_tasks_are_opened_at_nine_live`, `No_two_marks_of_a_region_overlap_...`),
+    though what they now check is closed marks, parts of one fan and the region's bounds.
+- [x] S1-C. A region's size depends only on the world: the half-size (`Local.Half`, `:273`) is the
   closed layout's furthest mark plus the allowance for the largest fan any task in the region could
   open to (its `FanReach` and `PartRadius` for the task with most parts, and the `AttemptReach` of an
   agent's attempts, plus `RegionMargin`), never read from what is opened. `Bounds` follows.
@@ -524,6 +586,27 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   (i), (ii), (iii) and (iv). `PlaneRegionCircleTests` (`PlaneThirdPassTests.cs:11`) still passes (every
   mark in its region's circle, with tasks opened, `:76`, `:91`, `:100`). The cost to state in the summary: a
   region is larger than the closed layout needs, by the allowance.
+
+  Verified by reading, 2026-12-01, tests not run. `PlaneLayout.Place` takes `extent` as the furthest
+  closed mark (`marks`, and the "earlier" mark), then raises it, for every closed task, to the
+  task's distance from the centre plus `FanExtent(world, task)`, which is worked out from the world:
+  `TaskRadius` for a task with no parts, else `FanDistance(parts) + far`, where `far` is `PartRadius`,
+  or `AttemptReach + AttemptRadius` when any part has children, and `FanDistance` is
+  `Max(FanReach, PartPitch * (parts - 1) / WidestFan)`. The fan's marks are added after `extent` is
+  settled, and `Half` is `Max(SmallestRegion / 2, Ceiling(extent + RegionMargin))`. **As built, not
+  as the step words it:** the allowance is per task and grows with that task's own number of parts
+  (not `FanReach` alone), and is measured from the task, so a task far out takes a bigger region
+  than one near the centre; it is the region's furthest such reach, not the largest fan placed at the
+  region's edge. `Bounds` reads `Regions`, so it follows. The bound holds for a task, opened or not,
+  every part and every attempt. Shown by `PlaneLayoutTests.cs`: `A_regions_box_is_the_same_with_and_without_a_task_opened`
+  (`:745`, regions and `Bounds` equal with a task and a part opened), `An_opened_task_of_twelve_parts_stays_inside_its_region`
+  (`:766`), `Opening_any_one_live_task_leaves_every_other_mark_and_every_region_where_it_was` (`:480`),
+  `Opening_several_at_once_leaves_every_closed_task_where_it_was` (`:496`);
+  `PlaneThirdPassTests.cs` `PlaneRegionCircleTests` (`:11`, with tasks opened at `:76`, `:91`, `:100`);
+  and, for the page, `PlaneStableLayoutTests.cs` (no `Skip` left; zoom tests `:252`, `:269`).
+  `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest` (`:207`) is unchanged,
+  the new test beside it carrying the new assertion. The cost is real: a region is as large as its
+  largest possible fan needs, even closed.
 - [ ] S1-D. The stage-1 tests of old behaviour are rewritten as in the fates table that S1-B and S1-C
   did not do: the three that are deleted, the no-overlap tests renamed, and a test that `Reach` and
   `Around` still hold a task and its parts (the first by `PlaneLayout.Reach`, the second as a component).
@@ -532,6 +615,25 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   first clears the selection and the task stays opened by the focus, the second moves the focus out
   and closes it) change no mark's place but add or remove the fan's marks, and that arrow keys
   between tasks change no mark at all.
+
+  Not ticked; read 2026-12-01, and it is partly done, differently:
+  - The three tests to be deleted were not deleted. `Opening_any_one_live_task_leaves_every_other_...`
+    and `Opening_several_at_once_...` are rewritten, as `Opening_any_one_live_task_leaves_every_other_mark_and_every_region_where_it_was`
+    (`:480`) and `Opening_several_at_once_leaves_every_closed_task_where_it_was` (`:496`), over
+    `AssertOpeningMovesNothing`, the helpers `Shift` and `Opening` being gone;
+    `An_opened_task_stays_in_the_order_round_the_centre_when_it_stands_on_the_first_ring` (`:611`) is
+    still there, unchanged in kind.
+  - The no-overlap tests are not renamed (see S1-B3).
+  - `Reach`: `Reach_boxes_a_node_and_what_is_inside_it_...` (`PlaneLayoutTests.cs:555`) holds a
+    task and its parts, and `Keys_that_open_a_task_ask_for_the_box_of_the_new_layout_...`
+    (`PlaneSecondPassTests.cs:804`) checks the box asked for a component's task and its parts, but no
+    test was written for this step, and none exercises `Plane.Around` for it beyond that.
+  - `PlaneBehaviourTests.cs:358`, the finishing test, is still there (its comment was updated about
+    regions); it was not run by the verifier.
+  - No test was found that Enter, `Select` and Escape change no mark's place but the fan's, or that
+    arrow keys between tasks change no mark. `PlaneBehaviourTests.cs:424`, `:459` and `:489` check
+    focus and selection, not marks, and the only component tests of marks standing are the two wheel
+    zoom tests of S1-A.
 - [ ] S1-E. (human) Used in a browser on a real set of tasks, including one with thirty live tasks
   and a finished one: zooming in and out, arrowing across tasks, opening (Enter) and closing
   (Escape) a task, and opening a finished one, leave every other node where it was; the overlap of
@@ -547,6 +649,9 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   this unless it is written otherwise by then. `plane_second_pass_plan.md`'s Decisions (it says, at
   `:38`, that a neighbour moves aside) are left as the record, with a note pointing here. (`CLAUDE.md`
   and `design.md` are not written by the task that amends this plan; they are for whoever builds S1-F.)
+
+  Not ticked. The passage of `design.md` (now `:220-229`) was corrected on 2026-12-01 by the task
+  that also verified S1-A to S1-D, so it has no verifier other than its author yet.
 
 ## Stage 2 (optional, not decided)
 
