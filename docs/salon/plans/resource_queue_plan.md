@@ -26,19 +26,26 @@ Each item was read from the code. Where the task's description was not borne out
   `TaskLauncher` starts the driver process (`src/Salon.Cli/TaskLauncher.cs:170-188`). A queue
   that only lived in one process would see one task. It has to work across processes, and
   across the host being stopped and started.
-- **Checks run through `Driver.RunChecks`.** `src/Salon.Engine/Driver.cs:731-737` loops over
-  the step's checks and calls `Processes.RunShell(config.Checks[name], worktree)`. `Processes`
-  is in `src/Salon.Engine/Git.cs:10`, not a file of its own. Two things about it are not what the
-  description implied: it is **synchronous** (`Process.Start`, `ReadToEnd`, `WaitForExit`,
-  `Git.cs:81-90`), and it has **no timeout and nothing to stop it**. Only an agent's call has
-  a time limit. So a wait before a check cannot simply be added to `RunChecks` as it is: the
-  method is not async and has no token.
+- **Checks run through `Driver.RunChecks`.** Before C4: `src/Salon.Engine/Driver.cs:731-737` looped over
+  the step's checks and called `Processes.RunShell(config.Checks[name], worktree)`. `Processes`
+  is in `src/Salon.Engine/Git.cs:10`, not a file of its own. Two things about it were not what the
+  description implied: it was **synchronous** (`Process.Start`, `ReadToEnd`, `WaitForExit`,
+  `Git.cs:81-90`), and it had **no timeout and nothing to stop it**. Only an agent's call had
+  a time limit. So a wait before a check could not simply be added to `RunChecks` as it was: the
+  method was not async and had no token. Now (C4, built outside a salon task): `RunChecks`
+  (`Driver.cs:738`) is async and takes the task's token, runs each check through
+  `ToolProcess.RunShellAsync` with a timeout of `SalonConfig.CheckTimeoutOrDefault` (the key
+  `checkTimeoutMinutes`, default 60; `Driver.CheckTimeout` shortens it for tests), records a check that
+  timed out as exit code -1 with a note in its output, passes `int.MaxValue` as the output limit so a
+  check's output is still not clipped (a tool call's is, at `ToolProcess.OutputLimit`), and claims
+  before it runs when the check declares `claims` and the driver has a queue. `Processes.RunShell`
+  still exists (`Git.cs:32`); nothing in `src` calls it now.
 - **An agent's `build` or `test` runs through `ToolProcess.RunShellAsync`**
-  (`src/Salon.Engine/StepTools.cs:147`, `src/Salon.Engine/ToolProcess.cs:24`). Its clock starts
+  (`src/Salon.Engine/StepTools.cs:214`, `src/Salon.Engine/ToolProcess.cs:24`). Its clock starts
   at `Stopwatch.StartNew()` inside that method and `deadline.CancelAfter(timeout)` is set there,
   so a claim taken *before* the call to it is outside the tool's own timeout. The timeout is
   `SalonConfig.ToolTimeoutMinutes` (`src/Salon.Core/SalonConfig.cs:55`, default 10), turned into a
-  `TimeSpan` at `Driver.cs:772`.
+  `TimeSpan` at `Driver.cs:816`.
 - **A call is serial within a task.** `StepTools` takes a semaphore (`_turn`) for each call, and
   `DisposeAsync` waits for it. A wait for resources inside a call therefore has to end when the
   call is stopped (`stop.Token`), or the step cannot close. Between tasks, calls are
@@ -71,23 +78,26 @@ Each item was read from the code. Where the task's description was not borne out
   `SALON_HOME`, else `salon` under the local application data folder. `archived.json`,
   `allowed.json` and the repository list are in it. `Salon.Engine` is not given it directly. The
   CLI passes it in, as in `NewDriver`, which sets `Limit = SpendingLimit.Of(..., SalonHome.Root)`
-  (`src/Salon.Cli/Program.cs:319-322`). `Driver` itself defaults to a limit that knows no data folder
-  (`Driver.cs:94`). A budget would be handed in the same way, and one made without it must
-  not queue.
+  (`src/Salon.Cli/Program.cs:319-324`). `Driver` itself defaults to a limit that knows no data folder
+  (`Driver.cs:94`). The queue is handed in the same way (C6, built): `NewDriver` sets
+  `Resources = NewQueue(SalonHome.Root)`, and a `Driver` made without it has `Resources` null and
+  does not queue.
 - **`salon.json` already gives a check as a string or as `{ run, reads }`.**
-  `SalonJson.cs:172-195` reads the object form and refuses any key but `run` and `reads`;
-  `SalonConfig.Checks` holds the command lines and `CheckReaders` the readers; `SalonJson.cs:217-222`
-  writes the object form back. The agents' tools are `tools.build` and `tools.test`
-  (`ToolCommands.cs`, `ToolsConfig`), each with a command or, when left out, the check of the same
-  name (`ToolCommands.Command`, line 148). A cost for a tool and for a check of the same name
-  would be one cost; see Proposed shape.
+  Before B: `SalonJson.cs:172-195` read the object form and refused any key but `run` and `reads`;
+  `SalonConfig.Checks` held the command lines and `CheckReaders` the readers; `SalonJson.cs:217-222`
+  wrote the object form back. Now (B1 to B3, built) `CheckForms` in `SalonJson.cs` also accepts
+  `claims`, and `SalonConfig.CheckClaims` holds them by check name. The agents' tools are
+  `tools.build` and `tools.test` (`ToolCommands.cs`, `ToolsConfig`), each with a command or, when left
+  out, the check of the same name (`ToolCommands.Command`), and now each with `claims`, or, when left
+  out, those of the check of the same name (`ToolCommands.Claims`).
 - **Nothing limits parallel work.** There is no cap on tasks running and nothing in
   `Driver.cs` that runs steps in parallel within a task (no `Task.Run`, `WhenAll` or `Parallel`).
   `ideation_and_suggestions_plan.md` open point 6 asks how many tasks may run at once, and leans to
   a limit per repository in `salon.json`.
 - **A call's record has no waiting state.** `ToolCallStarted` is appended before the command
-  runs (`StepTools.cs:143`) and `ToolCallView.State` is `running`, `refused`, `interrupted` or the
-  end of the call (`src/Salon.Core/TaskView.cs:13-31`). A call that waits would read as running.
+  runs (`StepTools.cs:204`, before the claim is waited for) and `ToolCallView.State` is `running`,
+  `refused`, `interrupted` or the end of the call (`src/Salon.Core/TaskView.cs:13-31`; there is
+  no `queued` state). A call that waits therefore reads as running; D is not built.
 - **Children end with the process only on Windows.** `ChildProcesses.EndWithThisProcess` is
   called when a driver is made (`Program.cs:313`), but it returns at once unless the system is
   Windows (`src/Salon.Cli/ChildProcesses.cs:18-23`); there it puts the driver in a job object
@@ -249,7 +259,11 @@ Each has the author's leaning, then the alternatives.
   clock itself. The author leans to a longest wait (so no wait is unbounded) added to the step's
   timeout, as the cheapest honest course; the alternative is a pausable timeout in
   `Salon.Providers.Abstractions`, which changes the provider interface.
-- **(g) Checks have no timeout and no stop.** `Processes.RunShell` cannot be cancelled, so a check
+- **(g) Checks have no timeout and no stop.** *Decided as built (C4), outside a salon task:* checks run
+  through the async path (`ToolProcess.RunShellAsync`) with a timeout, `checkTimeoutMinutes` (default 60);
+  a check that times out is recorded as exit code -1, and stopping the task kills a running check and
+  ends a queued one without starting it (`Driver.cs:738`, `CheckQueueTests`). This was the author's
+  leaning below. Before C4: `Processes.RunShell` cannot be cancelled, so a check
   that waits for a claim cannot be given up when the task is abandoned, except by ending the
   process, which `abandon` already does. The author leans to make the check run through the async
   path that tools use (`ToolProcess`), which also gives it a timeout. That changes what a hung
@@ -257,8 +271,9 @@ Each has the author's leaning, then the alternatives.
   synchronously in `RunChecks` and to leave checks as they are.
 - **(h) What a claim is of the commands that start others.** *Partly in the built code (A4a),
   2026-11-28:* a claim can record one command process (`ResourceClaim.Attach`), and is kept
-  while that process lives. Nothing yet runs a command under a claim, so the claim being of the
-  whole shell and its tree rests on C1. `dotnet test` starts a host per project,
+  while that process lives. Update 2026-11-29: `StepTools` and `Driver.RunChecks` now pass
+  `held.Attach` to `ToolProcess.RunShellAsync`, which calls it with the shell's process, so the claim
+  is of the shell. Still open to the user. `dotnet test` starts a host per project,
   and `cmd.exe` is the process salon sees. The claim is of the whole command, held until the
   shell exits, which `Kill(entireProcessTree: true)` in `ToolProcess` already treats as the unit.
   The author leans to this. The alternative, per child, is not something salon can see.
@@ -279,7 +294,7 @@ Each has the author's leaning, then the alternatives.
   2026-11-28, as the author leaned:* a held claim is kept while its owner or its recorded
   command lives (`ResourceQueue.Wanted`), and is dropped when both are gone; a waiter is
   dropped when its owner is. `A_held_claim_outlives_a_killed_owner_while_its_command_runs_and_is_dropped_when_the_command_ends`
-  shows it. Nothing yet records a real command on a claim (C1). The author leans to key a held claim
+  shows it. Update 2026-11-29: a tool call and a check now record their command on the claim (C1, C4). The author leans to key a held claim
   to the command's process as well as the driver's (Crash safety), so the claim outlives a killed
   driver for as long as the command runs. The alternatives: give the command its own process
   group or session so that it can be ended with the driver (a change to how `ToolProcess` and
@@ -289,23 +304,39 @@ Each has the author's leaning, then the alternatives.
 
 ## Status
 
-Section A is built and merged, checked against the code 2026-11-28 (A1 to A6, with the
-differences noted under the steps). Nothing from B onward is built: no check or tool takes
-`claims`, and nothing in `Driver.cs` or `StepTools.cs` uses `ResourceQueue`, so no command
-waits yet. `ResourceBudget`, `ResourceQueue` and `MachineBudget` are used only by their tests.
+Built and verified: A (checked against the code 2026-11-28), B1 to B3, C1, C2, C4, C5 and C6
+(read against the code and tests 2026-11-29 by a reader other than their authors). A check or tool
+takes `claims`, a tool call and a check each claim before they run and release when they end, and a
+driver started by `salon` is given the queue.
+
+Built but not ticked: B4. A claim larger than the budget is a warning naming the check, but it is
+printed only when `salon task` starts, not by `validate` or `Preflight`; see under B4.
+
+Not built: C3 (the step's timeout and `MCP_TOOL_TIMEOUT` still run while a call waits), C7 (no test
+runs two real driver processes), all of D, all of E and the Stretch.
+
+The check path (C4, C5 for checks, and the check timeout) was built outside a salon task, so no task
+record describes it. It was verified here by a reader of the code and the tests, and the tests were
+not run by that reader.
 
 ## Order of work
 
 Done: SAL-TK-9, SAL-TK-10, SAL-TK-13 and SAL-TK-14 are merged, and section A is built on
 them. A edited `src/Salon.Engine/TaskLock.cs` (A3) and added `ResourceBudget.cs`,
-`ResourceQueue.cs`, `MachineBudget.cs` and `ProcessIdentity.cs`.
+`ResourceQueue.cs`, `MachineBudget.cs` and `ProcessIdentity.cs`. B, C1, C2, C4, C5 and C6 are
+built after that.
 
-Waiting: steps B and C change `ToolCommands`, `SalonConfig`, `SalonJson`, `StepTools` and
-`Driver.cs`, and the command reports task is changing code in those now (B4 of
-`command_reports_plan.md`: an agent's call returns the report). B (`SalonConfig`,
-`SalonJson`, `ToolCommands`) and C (`StepTools`, `Driver.cs`) should begin after that task is
-merged. D waits for C, because the log events and the view are of what C does, and E waits
-for what it records. The reading of the budget (A6) and the queue are ready to be used.
+Still waiting:
+
+- **B4** waits for the warning to be shown where the step says (`Preflight` or `validate`); today it
+  is printed only at `salon task` (`Program.cs:452`).
+- **C3** waits for the user's answers to Open (e) and (f), which are open.
+- **C7** waits for a test that starts two real driver processes (not two drivers in one process, and
+  not `QueueProbe`).
+- **D** waits for C, as before: the log events and the view are of what C does. C1 and C4 are now
+  built, so D1 can begin; D5 needs the user.
+- **E** waits for what D records. E2 names `CLAUDE.md` and `salon.json`, which the `docs` workflow
+  may not write.
 
 ## Steps
 
@@ -365,7 +396,7 @@ for what it records. The reading of the budget (A6) and the queue are ready to b
       `A_driver_in_a_job_object_takes_its_command_with_it_on_windows_and_not_elsewhere` (expects
       the claim dropped on Windows, kept elsewhere), `A_claim_with_no_command_recorded_is_dropped_when_its_owner_is_gone`
       and `Attach_is_ignored_once_the_claim_is_let_go`. Nothing in salon yet calls `Attach` with
-      a real command: that is C1.
+      a real command: that is C1. (Now done: `StepTools` and `Driver.RunChecks` pass `held.Attach`.)
 - [x] **A5** Real processes in contention: two child processes each claim more than half of the
       budget and each holds for a time; the intervals in which they hold never overlap, and the
       first to ask holds first. A waiter cancelled by its token leaves the line.
@@ -378,40 +409,104 @@ for what it records. The reading of the budget (A6) and the queue are ready to b
       each a whole number above zero; a key that is neither is refused. `MachineBudgetTests` in
       `ResourceQueueTests.cs` (override of each, a file giving more than the machine reports,
       malformed files refused with a message naming the file). Nothing yet reads the budget
-      for a real queue: no caller outside the tests (C6).
+      for a real queue: no caller outside the tests (C6). (Now done: `Program.NewQueue` reads it.)
 
 ### B. Costs in `salon.json`
 
-- [ ] **B1** A check takes `claims` in its object form; `SalonJson` refuses a name that is not
+- [x] **B1** A check takes `claims` in its object form; `SalonJson` refuses a name that is not
       known, a negative or non-integer amount, and any other key still. `SalonConfig` holds them by
       check. A check given as a plain string means what it does today (nothing claimed).
-- [ ] **B2** `tools.build` and `tools.test` take `claims`; a tool without its own uses its check's;
+      `SalonJson.CheckForms` and `ReadClaims` (`src/Salon.Core/SalonJson.cs`) refuse an unknown
+      resource name, a negative, a fractional, a non-number, a value over `int.MaxValue`, and any key
+      but `run`, `reads`, `claims`; `SalonConfig.CheckClaims` holds them by check name.
+      `tests/Salon.Core.Tests/ClaimsConfigTests.cs`: `A_check_claim_that_is_wrong_is_refused_naming_the_check_and_the_key`,
+      `A_check_object_still_refuses_other_keys`, `A_plain_string_claims_nothing`. Beyond the step: `{}` and
+      zero are allowed.
+- [x] **B2** `tools.build` and `tools.test` take `claims`; a tool without its own uses its check's;
       `ToolCommands` gives what a call would claim. A test covers each fall-back.
-- [ ] **B3** The config is written back in the form it was given, with `claims` kept (as
+      `ToolCommand.Claims` (`src/Salon.Core/ToolCommands.cs`) and `ToolCommands.Claims`: the tool's own,
+      else the check's, else nothing (and nothing for `report`). `ClaimsConfigTests`:
+      `A_tool_with_claims_uses_them_over_the_checks`, `A_tool_without_claims_uses_those_of_the_check_of_its_name`,
+      `A_tool_with_no_claims_anywhere_claims_nothing`; a wrong tool claim is refused naming `tools.build`.
+- [x] **B3** The config is written back in the form it was given, with `claims` kept (as
       `SalonJson` does for `reads`), tested by a round trip.
+      `SalonJson.Serialize(SalonConfig)` writes the object form for a check with readers or claims, and a
+      tool's `claims` is written by its own property. `ClaimsConfigTests.Claims_are_kept_when_the_configuration_is_written_back`
+      (round trip, and a plain string stays a string) and
+      `A_config_with_no_claims_is_written_as_it_was_before_claims_existed`.
 - [ ] **B4** `Preflight` or `validate` reports a claim larger than the machine's budget as a warning
       that names the check, so that it is seen before a task is started.
+      Not ticked: partly done, and done elsewhere. `src/Salon.Engine/ClaimWarnings.cs` gives one warning
+      for each claim of a check, or of a tool's own, larger than the budget, naming the check or tool and
+      carrying `ResourceBudget.Refusal`'s message; `ClaimWarningsTests` covers it. But it is called only
+      from `salon task` (`src/Salon.Cli/Program.cs:452`), which prints it to standard error just before
+      the task starts. `Preflight` (`SalonConfig.cs`) and `validate` do not report it, and nothing shows it
+      on the page. It is also a warning for the tool's own claims only, not for a claim a tool takes from its
+      check (that one is the check's). It gives none where there is no data folder or the budget cannot
+      be read.
 
 ### C. Using the queue
 
-- [ ] **C1** `StepTools.CallAsync` claims before `ToolProcess.RunShellAsync` and releases in a
+- [x] **C1** `StepTools.CallAsync` claims before `ToolProcess.RunShellAsync` and releases in a
       `finally`, so the claim ends when the process ends, whether it exited, timed out or
       was stopped, and records the command's process on the claim (A4a) once it has started. The wait takes `stop.Token`, so `DisposeAsync` is not held by a queued call.
       Tested with a fake queue: released on exit, timeout, stop and a throw.
-- [ ] **C2** The tool's timeout begins when the command does: a test with a queue that grants
+      `src/Salon.Engine/StepTools.cs:196-250`: `ClaimAsync(..., stop.Token)`, then `RunShellAsync(...,
+      held.Attach)`, `Dispose` as soon as the command has ended and again in the `finally`; a stop while
+      queued is caught and logged as stopped. `tests/Salon.Engine.Tests/ToolQueueTests.cs`:
+      `A_claim_is_taken_for_the_command_attached_and_released_after_a_normal_exit`, `The_claim_is_released_after_a_timeout`,
+      `The_claim_is_released_after_a_stop`, `The_claim_is_released_when_telling_the_queue_of_the_command_throws`,
+      `The_claim_is_released_when_starting_the_command_throws`,
+      `Stopping_a_step_while_a_call_is_queued_ends_the_wait_and_dispose_completes`,
+      `A_second_call_waits_while_the_first_holds_and_starts_when_it_is_released`. These are
+      `Tier=process` tests.
+- [x] **C2** The tool's timeout begins when the command does: a test with a queue that grants
       after a delay longer than the timeout shows the call is not timed out in the wait.
+      `ToolProcess.RunShellAsync` starts its clock and `CancelAfter` inside, after the claim;
+      `ToolQueueTests.The_tool_timeout_does_not_run_while_the_call_waits` (grant after 1.5 s, timeout 1 s,
+      the call completes).
 - [ ] **C3** The step's timeout does not run out in a wait, as decided in Open (f), tested with the
       fake provider; and a queued call that would pass `MCP_TOOL_TIMEOUT` is answered as decided in
       Open (e) and keeps its place.
-- [ ] **C4** `Driver.RunChecks` claims for each check before it runs, as decided in Open (g), and
+      Not built: Open (e) and (f) are undecided, and `StepTools` has no handling of either.
+- [x] **C4** `Driver.RunChecks` claims for each check before it runs, as decided in Open (g), and
       releases when it ends; a check with no claim runs at once. A test shows a second driver's
       check waits for the first's.
-- [ ] **C5** A claim larger than the whole budget fails the call or the check with the message
+      Built outside a salon task; verified by reading. `Driver.cs:738-796`: a check with `claims`
+      and a queue is claimed with the task's token, run with `RunShellAsync(..., held.Attach, int.MaxValue)`
+      and released in a `finally`; with no claim or no queue the queue is not touched. A timeout is
+      exit code -1 with "[The check was stopped after N minutes.]"; stopping the task kills a running check
+      and throws, so no `CheckResult` or `StepFinished` is written and the claim is released; a queued
+      check ends without starting. Output is not clipped (`int.MaxValue`). `CheckQueueTests`:
+      `A_check_claims_attaches_and_releases_after_it_exits`, `A_check_with_no_claim_does_not_touch_the_queue`,
+      `A_check_past_its_timeout_is_recorded_as_minus_one_with_the_reason_and_releases`,
+      `Stopping_the_task_ends_a_running_check_as_interrupted_and_releases`,
+      `Stopping_the_task_ends_a_queued_check_without_starting_it`, `A_check_keeps_all_its_output_and_a_tool_call_clips_it`,
+      and for the second driver `A_second_check_waits_for_the_first_to_release` (fake queue) and
+      `Two_drivers_sharing_the_queue_file_run_whole_budget_checks_one_after_the_other` (two drivers in one
+      process over one real queue file). The timeout's setting is in
+      `tests/Salon.Core.Tests/CheckTimeoutConfigTests.cs`.
+- [x] **C5** A claim larger than the whole budget fails the call or the check with the message
       from A1 and not a wait, in a test of each.
-- [ ] **C6** A driver made without a data folder (`Driver`'s default) does not queue, and the
+      Both halves are done and tested. Tool call: `StepTools.cs:196-201` refuses before it logs a start or
+      queues, with `ResourceBudget.Refusal`'s message; `ToolQueueTests.A_claim_larger_than_the_budget_is_refused_with_both_numbers_and_not_queued`.
+      Check: `Driver.cs:748-752` records the same message as the check's output with exit code -1, and the
+      task escalates; `CheckQueueTests.A_claim_larger_than_the_budget_fails_the_check_at_once_with_both_numbers`.
+      Both tests use a fake queue with its own budget.
+- [x] **C6** A driver made without a data folder (`Driver`'s default) does not queue, and the
       existing driver tests pass unchanged. `Program.NewDriver` hands the queue in beside `Limit`.
+      `Driver.Resources` is null unless set (`Driver.cs:101`), and a null queue means no claim in
+      `StepTools` and `RunChecks`: `ToolQueueTests.A_driver_with_no_queue_runs_a_claiming_call_at_once` (also
+      asserts a new `Driver`'s `Resources` is null) and `CheckQueueTests.A_driver_with_no_queue_runs_a_claiming_check_at_once`.
+      `Program.NewDriver` (`Program.cs:319-324`) sets `Resources = NewQueue(SalonHome.Root)` beside `Limit`;
+      `ResourceQueueWiringTests` covers `NewQueue`, not `NewDriver` itself. "Existing driver tests pass
+      unchanged" is for the test run to show; it was not run or compared here.
 - [ ] **C7** Two real driver processes on a throwaway repository, each running a check that claims
       the whole budget, run one after the other, not together.
+      Not ticked: no test does this. The nearest is `CheckQueueTests.Two_drivers_sharing_the_queue_file_run_whole_budget_checks_one_after_the_other`,
+      which says in a comment that it uses two drivers in one process over one queue file, "not two
+      processes". `tests/QueueProbe` is a probe that holds a claim and starts a command; it is not a driver, and
+      no test starts `salon` driver processes with a check that claims.
 
 ### D. The view and the page
 
