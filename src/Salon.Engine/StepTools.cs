@@ -328,7 +328,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             offered.MaxBytesOrDefault,
             TimeSpan.FromSeconds(offered.TimeoutSecondsOrDefault),
             Any: grant.Any,
-            AllowAny: false);
+            AllowAny: offered.Any);
 
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.FetchTool, Select = Shown(given) });
         var watch = Stopwatch.StartNew();

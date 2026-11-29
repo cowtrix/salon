@@ -17,9 +17,13 @@ public sealed class FetchToolTests
     {
         public int Calls { get; private set; }
 
+        public string? RedirectTo { get; init; }
+
         public Task<WebTransportResponse> GetAsync(Uri url, IPAddress address, CancellationToken cancellation)
         {
             Calls++;
+            if (RedirectTo is not null && Calls == 1)
+                return Task.FromResult(new WebTransportResponse(302, RedirectTo, new MemoryStream()));
             return Task.FromResult(new WebTransportResponse(200, null, new MemoryStream(Encoding.UTF8.GetBytes("page text"))));
         }
     }
@@ -34,10 +38,10 @@ public sealed class FetchToolTests
 
     private static StepRight Web(params string[] hosts) => new() { Name = Rights.WebRead, Hosts = hosts };
 
-    private static (StepTools Tools, List<TaskEvent> Log, FakeTransport Transport) Make(SimulatedTestRepo repo, SalonConfig config, Step step)
+    private static (StepTools Tools, List<TaskEvent> Log, FakeTransport Transport) Make(SimulatedTestRepo repo, SalonConfig config, Step step, string? redirectTo = null)
     {
         var log = new List<TaskEvent>();
-        var transport = new FakeTransport();
+        var transport = new FakeTransport { RedirectTo = redirectTo };
         var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
         var folder = Directory.CreateTempSubdirectory("salon-fetch-").FullName;
         var tools = new StepTools(
@@ -167,6 +171,72 @@ public sealed class FetchToolTests
         Assert.Equal(2, transport.Calls);
         Assert.Equal(2, log.OfType<ToolCallFinished>().Count());
         Assert.Single(log.OfType<ToolCallRefused>());
+    }
+
+    private static SalonConfig AnyConfig() => SimulatedTestRepo.DefaultConfig with
+    {
+        Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["docs.example.com"], Any = true } },
+    };
+
+    private static StepRight AnyHost() => new() { Name = Rights.WebRead, Any = true };
+
+    [Fact]
+    public async Task Any_fetches_an_arbitrary_public_host_when_the_repository_offers_it()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, AnyConfig(), Author(AnyHost()));
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(Rights.FetchTool, ["https://anywhere.example.org/a"], CancellationToken.None);
+
+        Assert.False(result.Refused);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("page text", result.Text, StringComparison.Ordinal);
+        Assert.Equal(1, transport.Calls);
+    }
+
+    [Fact]
+    public async Task A_grant_of_a_host_the_repository_does_not_offer_is_not_widened_by_any_being_offered_elsewhere()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, Config(), Author(Web("anywhere.example.org")));
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(Rights.FetchTool, ["https://anywhere.example.org/a"], CancellationToken.None);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("http://10.0.0.5/a")]
+    [InlineData("http://127.0.0.1/a")]
+    [InlineData("http://169.254.169.254/latest")]
+    [InlineData("http://localhost/a")]
+    public async Task Any_still_refuses_private_addresses(string url)
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, AnyConfig(), Author(AnyHost()));
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(Rights.FetchTool, [url], CancellationToken.None);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, transport.Calls);
+    }
+
+    [Fact]
+    public async Task Any_still_refuses_a_redirect_to_a_private_address()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, AnyConfig(), Author(AnyHost()), redirectTo: "http://192.168.1.10/inside");
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(Rights.FetchTool, ["https://anywhere.example.org/a"], CancellationToken.None);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("private", result.Text, StringComparison.Ordinal);
+        Assert.Equal(1, transport.Calls);
     }
 
     [Fact]
