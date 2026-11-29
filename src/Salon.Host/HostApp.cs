@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Engine;
 using Salon.Host.Components;
 using Salon.UI;
@@ -103,11 +104,23 @@ public static class HostApp
     }
 
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
-    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null) =>
+    /// <param name="machine">The machine's budget as the page shows it, when the caller has one to give.</param>
+    /// <param name="clock">The time the page reckons elapsed times by, when the caller keeps its own.</param>
+    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null) =>
         Build(port, services =>
         {
             services.AddSingleton(feed);
             services.AddSingleton(world);
+            if (machine is not null)
+            {
+                services.AddSingleton(machine);
+            }
+
+            if (clock is not null)
+            {
+                services.AddSingleton(clock);
+            }
+
             if (commands is not null)
             {
                 services.AddSingleton(commands);
@@ -146,6 +159,7 @@ public static class HostApp
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<TooltipService>();
         register(builder.Services);
+        builder.Services.TryAddSingleton<IPageClock, SystemPageClock>();
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
         app.UseStatusCodePagesWithReExecute("/not-found");

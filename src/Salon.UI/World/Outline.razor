@@ -81,6 +81,11 @@
                         <span class="problem">Stalled</span>
                     }
 
+                    @if (node.WaitingFor is { } waitingFor)
+                    {
+                        <span class="muted role"><span aria-hidden="true">⏳</span> @waitingFor</span>
+                    }
+
                     @if (node.Kind == NodeKind.Merge && node.Role.Length > 0)
                     {
                         <span class="muted role">@node.Role</span>

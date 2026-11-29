@@ -88,6 +88,14 @@ public sealed record WorldNode
 
     public DateTimeOffset? ChangedAt { get; init; }
 
+    /// <summary>
+    /// For a check or agent step: what a call or check of its latest attempt is queued for, when one is
+    /// ("waiting for resources"). The step is still running; this is not a failure and waits on no one.
+    /// </summary>
+    public string? WaitingFor { get; init; }
+
+    public const string WaitingForResources = "waiting for resources";
+
     /// <summary>What is wrong with what salon holds about the thing, such as a log that cannot be read.</summary>
     public string? Problem { get; init; }
 
@@ -259,6 +267,8 @@ public sealed class WorldView
                     _ => "",
                 },
                 State = Of(step.Status),
+                WaitingFor = step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
+                    ? WorldNode.WaitingForResources : null,
                 Parent = id,
                 WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished),
                 ChangedAt = step.Attempts.Count > 0 ? step.Attempts[^1].FinishedAt ?? step.Attempts[^1].StartedAt : null,
@@ -412,6 +422,10 @@ public sealed class WorldView
     }
 
     public static string MergeNodeId(string repository, string taskId) => $"{repository}/{taskId}/@merge";
+
+    private static bool IsQueued(AttemptView attempt) =>
+        attempt.FinishedAt is null && (attempt.QueuedCheck is not null
+            || attempt.Transcript.Any(t => t.Call is { State: ToolCallView.Queued }));
 
     private static NodeState Of(StepStatus status) => status switch
     {

@@ -278,6 +278,7 @@
         NodeKind.Repository => node.Id,
         NodeKind.Desk => "Desk",
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
+        _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => Format.Cut(node.Label, 14),
     };
 

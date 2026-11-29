@@ -288,6 +288,11 @@ public sealed class WorldSession
         }
 
         name = $"{name}, {StateName(node)}";
+        if (node.WaitingFor is { Length: > 0 } waitingFor)
+        {
+            name += $", {waitingFor}";
+        }
+
         if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
         {
             name += ", waiting on you";
