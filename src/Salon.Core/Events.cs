@@ -25,6 +25,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
 [JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
 [JsonDerivedType(typeof(ToolCallRefused), "toolCallRefused")]
+[JsonDerivedType(typeof(ResourceQueued), "resourceQueued")]
+[JsonDerivedType(typeof(ResourceGranted), "resourceGranted")]
 [JsonDerivedType(typeof(StepFinished), "stepFinished")]
 [JsonDerivedType(typeof(LoopIteration), "loopIteration")]
 [JsonDerivedType(typeof(Escalated), "escalated")]
@@ -162,6 +164,44 @@ public sealed record ToolCallRefused : TaskEvent
     public required string Tool { get; init; }
     public IReadOnlyList<string> Select { get; init; } = [];
     public required string Reason { get; init; }
+}
+
+/// <summary>
+/// A tool call or a check could not have its claim on the machine's resources at once, and waits in the line.
+/// For a tool call <see cref="Call"/> is the sequence number of its <see cref="ToolCallStarted"/>; for a check
+/// <see cref="Check"/> is its name. Not recorded for a claim granted at the first try.
+/// </summary>
+public sealed record ResourceQueued : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>The call's sequence number, or null for a check.</summary>
+    public long? Call { get; init; }
+
+    /// <summary>The check's name, or null for a tool call.</summary>
+    public string? Check { get; init; }
+
+    public IReadOnlyDictionary<string, int> Claim { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>The caller's place in the line when it was found waiting: 1 for first.</summary>
+    public int Place { get; init; }
+
+    /// <summary>How many waited in all, the caller among them.</summary>
+    public int Total { get; init; }
+}
+
+/// <summary>The claim a <see cref="ResourceQueued"/> waited for was granted.</summary>
+public sealed record ResourceGranted : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public long? Call { get; init; }
+    public string? Check { get; init; }
+    public IReadOnlyDictionary<string, int> Claim { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>How long the caller waited, in milliseconds.</summary>
+    public long WaitedMs { get; init; }
 }
 
 public sealed record ScopeViolation : TaskEvent

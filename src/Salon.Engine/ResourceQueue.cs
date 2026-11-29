@@ -84,7 +84,7 @@ public sealed class ResourceQueue : IResourceQueue
     /// Waits for the claim to fit and be first in line, and returns it held; disposing it lets it go.
     /// A claim larger than the whole budget is refused at once and never waits. Cancelling leaves the line.
     /// </summary>
-    public async Task<ResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default)
+    public async Task<ResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
     {
         if (Budget.Refusal(request.Claim) is { } refusal)
         {
@@ -104,12 +104,15 @@ public sealed class ResourceQueue : IResourceQueue
             return true;
         });
 
+        var told = queued is null;
         try
         {
             while (true)
             {
+                var seen = default(QueuePlace);
                 var granted = Change(state =>
                 {
+                    seen = default;
                     var place = state.Waiters.FindIndex(w => w.Id == id);
                     if (place < 0)
                     {
@@ -121,6 +124,7 @@ public sealed class ResourceQueue : IResourceQueue
                     var admitted = Budget.Admitted(state.Claims.Select(c => (IReadOnlyDictionary<string, int>)c.Claim), state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
                     if (!admitted.Contains(place))
                     {
+                        seen = new QueuePlace(place + 1, state.Waiters.Count);
                         return false;
                     }
 
@@ -132,6 +136,12 @@ public sealed class ResourceQueue : IResourceQueue
                 if (granted)
                 {
                     return new ResourceClaim(this, id, request.Claim);
+                }
+
+                if (!told && seen.Place > 0)
+                {
+                    told = true;
+                    queued!(seen);
                 }
 
                 await Task.Delay(_poll, _time, cancel).ConfigureAwait(false);
@@ -153,8 +163,8 @@ public sealed class ResourceQueue : IResourceQueue
         }
     }
 
-    async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel) =>
-        await ClaimAsync(request, cancel).ConfigureAwait(false);
+    async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel, Action<QueuePlace>? queued) =>
+        await ClaimAsync(request, cancel, queued).ConfigureAwait(false);
 
     internal void Release(string id) =>
         Change(state => state.Claims.RemoveAll(c => c.Id == id) + state.Waiters.RemoveAll(w => w.Id == id) > 0);
@@ -320,9 +330,15 @@ public interface IResourceQueue
 {
     ResourceBudget Budget { get; }
 
-    /// <summary>Waits for the claim and returns it held. Cancelling leaves the line.</summary>
-    Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default);
+    /// <summary>
+    /// Waits for the claim and returns it held. Cancelling leaves the line. <paramref name="queued"/>, when given, is
+    /// called once, when the caller is first found waiting; a claim granted at the first try never calls it.
+    /// </summary>
+    Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null);
 }
+
+/// <summary>A waiter's place in the line: 1 for first, and how many wait in all.</summary>
+public readonly record struct QueuePlace(int Place, int Total);
 
 /// <summary>A claim held. Disposing lets it go.</summary>
 public interface IResourceClaim : IDisposable

@@ -179,7 +179,7 @@
                         {
                             @if (item.Call is { } call)
                             {
-                                <li class="tool salon-tool @call.State">
+                                <li class="tool salon-tool @(call.State == ToolCallView.Queued ? ToolCallView.Running : call.State)">
                                     <span class="when">@Format.Time(item.At)</span>
                                     <span class="kind">salon</span>
                                     <div class="text">
@@ -251,7 +251,7 @@
 
     private static string CallState(ToolCallView call) => call.State switch
     {
-        ToolCallView.Running => "Running",
+        ToolCallView.Running or ToolCallView.Queued => "Running",
         ToolCallView.Refused => "Refused",
         ToolCallView.Interrupted => "Interrupted",
         ToolCallFinished.TimedOut => $"Timed out · {Seconds(call)}",

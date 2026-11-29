@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -757,7 +758,26 @@ public sealed class Driver
                     {
                         if (queue is not null)
                         {
-                            held = await queue.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, step.Id, claim), cancellationToken);
+                            var waitingSince = 0L;
+                            held = await queue.ClaimAsync(
+                                new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, step.Id, claim),
+                                cancellationToken,
+                                place =>
+                                {
+                                    waitingSince = Stopwatch.GetTimestamp();
+                                    Append(new ResourceQueued { StepId = step.Id, Attempt = attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
+                                });
+                            if (waitingSince != 0)
+                            {
+                                Append(new ResourceGranted
+                                {
+                                    StepId = step.Id,
+                                    Attempt = attempt,
+                                    Check = name,
+                                    Claim = claim,
+                                    WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
+                                });
+                            }
                         }
 
                         var result = await ToolProcess.RunShellAsync(config.Checks[name], worktree, timeout, cancellationToken, held is null ? null : held.Attach, int.MaxValue);
