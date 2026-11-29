@@ -185,6 +185,14 @@ internal sealed class StepToolCalls
         return Call(accessor, Desk.ProposeTask, Raw(steps) is null && Raw(loops) is null ? select : [.. select, $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}"""], cancellationToken);
     }
 
+    [McpServerTool(Name = Desk.HandOver)]
+    [Description("For a repository's Desk: ends this session when the turn ends, so that the next turn begins a new one that is told the note given here. Refused from anything else.")]
+    public static Task<string> HandOver(
+        IHttpContextAccessor accessor,
+        [Description("What the next session is to be told: what it cannot read for itself.")] string note,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.HandOver, [note], cancellationToken);
+
     /// <summary>A value as the JSON it was given as. One given as text is taken to be JSON written out; null where nothing was given.</summary>
     private static string? Raw(JsonElement? given) => given switch
     {

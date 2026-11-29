@@ -61,6 +61,13 @@ public static class Desk
     public const string TaskStatus = "task_status";
     public const string TaskChanges = "task_changes";
     public const string ProposeTask = "propose_task";
+    public const string HandOver = "hand_over";
+
+    /// <summary>The most characters of a note a Desk may hand over to its later sessions.</summary>
+    public const int HandoverLimit = 20_000;
+
+    /// <summary>The session size, in tokens, from which a Desk is told it at every turn, where half the size it is compressed at is not smaller.</summary>
+    public const long SessionWorthShortening = 100_000;
 
     /// <summary>Where every task runs: a worktree of its own. The other two are in logs written when a Desk could ask for them.</summary>
     public const string Alongside = "alongside";
@@ -87,7 +94,17 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver];
+
+    /// <summary>What a Desk is told of its session's size at a turn, or null where the session is small or its size is not known.</summary>
+    /// <param name="compressAt">The size at which the provider is to compress the session, where the repository sets one.</param>
+    public static string? SizeTold(long sessionTokens, long? compressAt)
+    {
+        var from = compressAt is { } at ? Math.Min(SessionWorthShortening, at / 2) : SessionWorthShortening;
+        return sessionTokens > 0 && sessionTokens >= from
+            ? $"This session now holds about {sessionTokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} tokens, and all of it is read again at each step you take. When the work in hand has closed, shorten it with `{HandOver}`."
+            : null;
+    }
 
     /// <summary>What a Desk is and how it is to behave, told once to each of its sessions.</summary>
     /// <param name="writes">Per workflow, where its agents may write; a workflow left out is one whose reach is not known.</param>
@@ -132,6 +149,8 @@ public static class Desk
           until it is merged, and are not among the files you read.
         - `{ProposeTask}` puts a task to the user as a preview. It starts nothing. The user approves it, changes
           it or turns it down, and you are told which at your next turn. You have no other way to start work.
+        - `{HandOver}` ends this session when the turn ends, if it ends well. Your next turn begins a new one, told what you are,
+          the note you give, and the end of this conversation. Nothing else of this session stays in your memory.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is
@@ -172,6 +191,14 @@ public static class Desk
         check on the same files, and the note is read by no one. Read why the task stopped with `{TaskStatus}` and
         what was written with `{TaskChanges}`, then tell the user which of the two you would do and why. If it is
         to go on, give the note in the words the agent that gets it should read.
+
+        A session grows with every turn, and all of it is read again at each step you take, so a long one is slow
+        and dear. Salon tells you its size once it is large. Hand over where work has closed, such as a task merged
+        or a question settled, and not in the middle of working something out. In the note, write what the next
+        session cannot read for itself: what the user has decided and asked of you, how they want the work done,
+        what is under way and what you meant to do next, and what you have learned about shaping tasks here.
+        Leave out what the repository, the plans or `{TaskStatus}` will tell it. Tell the user that you have handed
+        over.
 
         Talking costs little and needs no one's leave. Starting work is the user's call. Be brief and plain. Lines
         marked [Salon] are from salon itself, telling you what happened; they are not the user speaking, and

@@ -54,6 +54,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ProposalDecided), "proposalDecided")]
 [JsonDerivedType(typeof(TaskReported), "taskReported")]
 [JsonDerivedType(typeof(TurnCompressed), "turnCompressed")]
+[JsonDerivedType(typeof(HandedOver), "handedOver")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }

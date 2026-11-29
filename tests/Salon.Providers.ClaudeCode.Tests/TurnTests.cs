@@ -189,6 +189,29 @@ public class TurnStreamTests
     }
 
     [Fact]
+    public void The_sessions_size_is_what_its_own_last_model_call_read_and_a_subagents_call_is_not_counted()
+    {
+        var events = Replay(0,
+            """{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"one"}],"usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":3,"output_tokens":9}}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"two"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":9}}}""",
+            """{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"text","text":"sub"}],"usage":{"input_tokens":1000,"output_tokens":9}}}""",
+            """{"type":"result","subtype":"success","is_error":false,"result":"two","usage":{"input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5}}""");
+
+        Assert.Equal(new AgentUsage(7, 5, 4, SessionTokens: 60), events.OfType<AgentUsage>().Single());
+    }
+
+    [Fact]
+    public void A_session_compressed_after_its_last_model_call_has_no_size_known()
+    {
+        var events = Replay(0,
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"one"}],"usage":{"input_tokens":10,"cache_read_input_tokens":30,"output_tokens":9}}}""",
+            """{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":40}}""",
+            """{"type":"result","subtype":"success","is_error":false,"result":"one","usage":{"input_tokens":3,"output_tokens":5}}""");
+
+        Assert.Equal(0, events.OfType<AgentUsage>().Single().SessionTokens);
+    }
+
+    [Fact]
     public void A_turn_that_goes_well_ends_with_what_was_said_and_is_never_read_as_a_verdict()
     {
         var events = Replay(0,

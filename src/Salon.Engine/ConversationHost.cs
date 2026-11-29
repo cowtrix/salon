@@ -8,7 +8,8 @@ namespace Salon.Engine;
 /// <param name="WorkingDirectory">Where the agent may read.</param>
 /// <param name="Standing">What the agent is and how it is to behave, told once to each session.</param>
 /// <param name="CompressAt">Session size in tokens at which the provider is to compress. Null leaves it to the provider.</param>
-public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null);
+/// <param name="Aside">Given the conversation as a turn begins: what salon tells the agent at that turn only, or null.</param>
+public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null, Func<ConversationState, string?>? Aside = null);
 
 /// <summary>
 /// Holds a conversation that outlives the processes that run its turns. Everything said and every turn is in
@@ -120,7 +121,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         var session = state.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(settings.Standing)))[..16];
-        var message = state.Message(first, settings.Standing, again: state.StandingMark != mark);
+        var message = state.Message(first, settings.Standing, again: state.StandingMark != mark, aside: settings.Aside?.Invoke(state));
         state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark, Provider = provider!.Name, Model = settings.Model });
 
         ToolEndpoint? endpoint = null;
@@ -151,7 +152,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
                         state = Append(store, new Said { From = ConversationState.Agent, Text = text.Text });
                         break;
                     case AgentUsage usage:
-                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens });
+                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens });
                         break;
                     case AgentToolCall call:
                         state = Append(store, new TurnToolCall { Turn = turn, Name = call.Name, Input = call.Input });

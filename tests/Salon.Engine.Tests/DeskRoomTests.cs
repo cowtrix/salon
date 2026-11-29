@@ -132,7 +132,7 @@ public class DeskRoomReadingTests
         await desk.Start("t", Passing);
         var before = desk.Repo.Status();
 
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task"], desk.Tools.Names);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over"], desk.Tools.Names);
         foreach (var tool in new[] { "build", "test", TaskNames.Tool, "start_task", "archive_task", "ask", "choose", "Write" })
         {
             var result = await desk.Result(tool, "x");
@@ -404,6 +404,110 @@ public class DeskProposalTests
         Assert.Equal("x y", calls[1].Input);
         Assert.Equal("Turn two", Assert.Single(desk.State.Proposals).Asked.Name);
         Assert.Contains(desk.State.Lines, l => l.From == ConversationState.Agent && l.Text.Contains("There is no task 'x y'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_desk_that_hands_over_begins_its_next_turn_in_a_new_session_told_the_note_and_a_step_agent_is_refused_the_tool()
+    {
+        using var desk = new DeskFixture();
+        using var sessions = new TempFolder();
+        var provider = new FakeProvider(new FakeScript
+        {
+            Sessions = sessions.Path,
+            Replies =
+            [
+                new FakeReply { When = "kumquat" },
+                new FakeReply { When = "zyzzyva", ToolCalls = [new FakeToolCall { Tool = Desk.HandOver, Select = [" the user wants small tasks\n"] }] },
+            ],
+        });
+        var host = new ConversationHost(provider);
+
+        host.Say(desk.Room.Settings, ConversationState.Human, "zyzzyva");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+        var handed = desk.State;
+        host.Say(desk.Room.Settings, ConversationState.Human, "kumquat");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+        Assert.Contains("## What you kept", provider.Turns[1].Message);
+        Assert.Contains("the user wants small tasks", provider.Turns[1].Message);
+        Assert.True(provider.Turns[1].First);
+
+        var over = Assert.Single(desk.Log.OfType<HandedOver>());
+        Assert.Equal((1, "the user wants small tasks"), (over.Turn, over.Note));
+        Assert.Null(handed.SessionId);
+        Assert.Equal("the user wants small tasks", handed.Handover);
+        var started = desk.Log.OfType<TurnStarted>().ToList();
+        Assert.Equal([true, true], started.Select(s => s.Fresh));
+        Assert.NotEqual(started[0].SessionId, started[1].SessionId);
+        Assert.Contains(desk.State.Lines, l => l.From == ConversationState.Agent && l.Text.Contains("Kept. This session ends when this turn does", StringComparison.Ordinal));
+
+        using var repo = new TestRepo();
+        var attempt = Passing with { ToolCalls = [new FakeToolCall { Tool = Desk.HandOver, Select = ["a note"] }] };
+        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        Assert.Contains(repo.Events(result.TaskId).OfType<AgentOutput>(), o => o.Text.Contains("There is no tool called 'hand_over'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_note_that_is_empty_or_too_long_or_given_outside_a_turn_is_refused_and_one_of_the_longest_length_is_kept()
+    {
+        using var desk = new DeskFixture();
+        using var sessions = new TempFolder();
+        var provider = new FakeProvider(new FakeScript
+        {
+            Sessions = sessions.Path,
+            Replies =
+            [
+                new FakeReply { When = "kumquat", ToolCalls = [new FakeToolCall { Tool = Desk.HandOver, Select = [new string('n', Desk.HandoverLimit)] }] },
+                new FakeReply
+                {
+                    When = "zyzzyva",
+                    ToolCalls =
+                    [
+                        new FakeToolCall { Tool = Desk.HandOver, Select = ["  "] },
+                        new FakeToolCall { Tool = Desk.HandOver, Select = [new string('n', Desk.HandoverLimit + 1)] },
+                        new FakeToolCall { Tool = Desk.HandOver },
+                    ],
+                },
+            ],
+        });
+        var host = new ConversationHost(provider);
+
+        var outside = await desk.Result(Desk.HandOver, "a note");
+        Assert.Equal("Refused: No turn is under way.", outside.Text);
+
+        host.Say(desk.Room.Settings, ConversationState.Human, "zyzzyva");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+
+        var said = desk.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text).ToList();
+        Assert.Contains(said, t => t.Contains("Refused: Say what the next session is to be told.", StringComparison.Ordinal));
+        Assert.Contains(said, t => t.Contains($"Refused: That is {Desk.HandoverLimit + 1} characters, and a note may be at most {Desk.HandoverLimit}.", StringComparison.Ordinal));
+        Assert.Contains(said, t => t.Contains("Refused: That is not how this tool is called.", StringComparison.Ordinal));
+        Assert.Empty(desk.Log.OfType<HandedOver>());
+        Assert.NotNull(desk.State.SessionId);
+
+        host.Say(desk.Room.Settings, ConversationState.Human, "kumquat");
+        await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
+
+        Assert.Equal(Desk.HandoverLimit, desk.State.Handover!.Length);
+    }
+
+    [Fact]
+    public void The_size_at_which_the_desk_is_told_follows_the_repositorys_compressAt()
+    {
+        using var desk = new DeskFixture();
+        var at = ConversationState.Initial with { SessionTokens = 80_000 };
+
+        Assert.Null(desk.Room.Settings.Aside!(at));
+        Assert.NotNull(new DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }).Settings.Aside!(at));
+    }
+
+    [Fact]
+    public void The_desk_is_told_its_sessions_size_as_an_aside_once_it_is_large()
+    {
+        using var desk = new DeskFixture();
+        var aside = desk.Room.Settings.Aside!;
+
+        Assert.Null(aside(ConversationState.Initial));
+        Assert.Contains("about 250,000 tokens", aside(ConversationState.Initial with { SessionTokens = 250_000 }));
     }
 
     [Fact]

@@ -607,9 +607,10 @@ it".
 - [ ] G4. (human) `salon.json` sets `compressAt`, the build is installed, and the Desk's
   next turn is read: that the log holds the compression and the turn after begins with the
   standing text. `compressAt` is one setting for the Desk and for every task's steps, so a
-  size is chosen that a step seldom reaches.
-- [ ] G5. The Desk may ask for its session to be shortened. Not begun: a juncture is open
-  on its form, below.
+  size is chosen that a step seldom reaches. Then the Desk is asked to hand over, and the
+  turn after is read: that it begins a new session with the note.
+- [x] G5. The Desk may ask for its session to be shortened: steps G5a to G5d below, after
+  the juncture on its form.
 
 ### The Desk asking for its own compression
 
@@ -647,22 +648,44 @@ granted. Today the only long-running agent is the Desk, so the grant is the Desk
 tools, and a task's step is refused it as it is refused the Desk's other tools. A
 Specialist, when there is one, is granted it the same way. Steps:
 
-- [ ] G5a. `hand_over` is one of the Desk's tools. It takes a note, refuses an empty one
-  and one over `Desk.HandoverLimit`, and writes a `handedOver` event with the turn. A
+- [x] G5a. `hand_over` is one of the Desk's tools. It takes a note, refuses an empty one,
+  one over `Desk.HandoverLimit` and one given outside a turn, and writes a `handedOver` event with the turn. A
   step's agent is not offered it.
-- [ ] G5b. When the turn it was called in ends well, the session ends: the next turn
+- [x] G5b. When the turn it was called in ends well, the session ends: the next turn
   begins a new one, told the standing text, the note under a heading of its own, and the
   end of what was said. A turn that fails hands nothing over. The last note is given to
   every session begun after it, a lost one's successor too, until another replaces it.
-- [ ] G5c. A provider says how many tokens the session held at its last model call, where
+- [x] G5c. A provider says how many tokens the session held at its last model call, where
   it can; Claude Code's adapter reads it from the stream. It is kept with the turn's usage.
-- [ ] G5d. Once that passes a size (half of `compressAt`, and at most 100,000), each turn
+- [x] G5d. Once that passes a size (half of `compressAt`, and at most 100,000), each turn
   of the Desk is told the size and that `hand_over` is the way to shorten it, at a point
   where the work in hand has closed. The standing text says what the tool is for and what
   a note should hold.
 
 Not in these steps: the note shown on the page, and a command by which the user has the
 Desk hand over.
+
+G5a to G5d were read twice by a second model on 2026-11-29. The first reading found them
+to hold in the code and found six defects, among them a test that would have failed, two
+that proved nothing, a size told as zero, and a size from before a compression told after
+it. The second reading found the six mended. Known limits of G5a to G5d:
+
+- The Desk is told "Kept", and may tell the user it has handed over, in a turn that then
+  fails. Nothing is then handed over and the note is not kept. If that turn failed because
+  the session was lost, the new session's recap may hold the Desk's own claim.
+- The line that tells the Desk its size is in no log and on no page, and neither a
+  hand-over nor its note is shown on the page.
+- The size is what the turn before last read at its last model call. A turn that is
+  compressed after that leaves the size unknown, and the Desk is told nothing until a
+  later turn gives one.
+- The size told from is half of `compressAt` as `salon.json` gives it. Claude Code
+  compresses at no less than 100,000 whatever is set, which the engine does not know.
+- The last note is given to every later session however long ago it was written.
+- Proposals still open are kept by salon, and the new session knows of them only by the
+  note and the end of the conversation.
+- The fake provider gives no session size, so no mock scene shows the Desk being told it.
+- A build older than this one cannot read a conversation's log once it holds a
+  `handedOver` line, as with any new kind of event.
 
 G1 to G3 were read by a second model on 2026-11-29, which found them to hold and found
 the second limit below. Known limits of G1 to G3:
@@ -824,8 +847,9 @@ Open to being overruled:
 - The recap a new session is given may be a few characters over its limit, and its cut
   may fall inside a character that is written as a pair.
 
-- Compression at a boundary salon chooses is not built: a conversation is compressed when
-  it reaches the size set for it, and the log records that as not asked for.
+- Salon chooses no boundary to compress at. The Desk may choose one and hand over to a new
+  session (section G); short of that a conversation is compressed when it reaches the size
+  set for it, and the log records that as not asked for.
 - The agent's file tools start in the conversation's own folder, where it could read its
   own log; it is told where the repository is.
 

@@ -127,9 +127,9 @@ public class DeskStandingTests
     }
 
     [Fact]
-    public void The_desk_has_exactly_four_tools_and_none_starts_a_task_by_itself()
+    public void The_desk_has_exactly_five_tools_and_none_starts_a_task_by_itself()
     {
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task"], Desk.Tools);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }
 
@@ -595,6 +595,40 @@ public class DeskStatusTests
         Assert.Equal("abc", Desk.Cut("abc", 3));
         Assert.Equal("abc\n[2 more characters left out. Ask again.]\n", Desk.Cut("abcde", 3, "Ask again."));
         Assert.Equal("abc\n[2 more characters left out.]\n", Desk.Cut("abcde", 3));
+    }
+
+    [Theory]
+    [InlineData(99_999, null, false)]
+    [InlineData(100_000, null, true)]
+    [InlineData(0, null, false)]
+    [InlineData(0, 1L, false)]
+    [InlineData(1, 1L, true)]
+    [InlineData(100_000, 400_000L, true)]
+    [InlineData(99_999, 400_000L, false)]
+    [InlineData(74_999, 150_000L, false)]
+    [InlineData(75_000, 150_000L, true)]
+    public void The_desk_is_told_its_sessions_size_from_a_hundred_thousand_tokens_or_half_of_what_it_is_compressed_at(long tokens, long? compressAt, bool told)
+    {
+        Assert.Equal(told, Desk.SizeTold(tokens, compressAt) is not null);
+    }
+
+    [Fact]
+    public void What_the_desk_is_told_of_its_size_gives_the_figure_and_names_the_tool()
+    {
+        Assert.Equal(
+            "This session now holds about 1,234,567 tokens, and all of it is read again at each step you take. When the work in hand has closed, shorten it with `hand_over`.",
+            Desk.SizeTold(1_234_567, null));
+    }
+
+    [Fact]
+    public void The_standing_says_what_handing_over_does_when_to_do_it_and_what_a_note_holds()
+    {
+        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
+
+        Assert.Contains("- `hand_over` ends this session when the turn ends, if it ends well. Your next turn begins a new one, told what you are, the note you give, and the end of this conversation. Nothing else of this session stays in your memory.", standing);
+        Assert.Contains("Salon tells you its size once it is large. Hand over where work has closed, such as a task merged or a question settled, and not in the middle of working something out.", standing);
+        Assert.Contains("In the note, write what the next session cannot read for itself: what the user has decided and asked of you, how they want the work done, what is under way and what you meant to do next, and what you have learned about shaping tasks here.", standing);
+        Assert.Contains("Leave out what the repository, the plans or `task_status` will tell it. Tell the user that you have handed over.", standing);
     }
 
     [Fact]

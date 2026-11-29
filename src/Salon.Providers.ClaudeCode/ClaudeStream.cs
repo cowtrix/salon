@@ -26,6 +26,7 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
     private static readonly string[] FileTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
     private JsonElement? _result;
+    private long _sessionTokens;
 
     /// <summary>Events for one line. A line that is not a JSON object, or is of a kind not known here, gives none.</summary>
     public IReadOnlyList<AgentEvent> Read(string line)
@@ -53,6 +54,7 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
             case "system" when Text(root, "subtype") == "compact_boundary":
                 var metadata = root.TryGetProperty("compact_metadata", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
                 var trigger = Text(metadata, "trigger") == "manual" ? CompressionTrigger.Requested : CompressionTrigger.Auto;
+                _sessionTokens = 0;
                 return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"))];
             case "result":
                 _result = root;
@@ -72,7 +74,8 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
             events.Add(new AgentUsage(
                 Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + cached,
                 Number(usage, "output_tokens"),
-                cached));
+                cached,
+                _sessionTokens));
         }
 
         if (_result is { } ended && ended.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array
@@ -142,6 +145,13 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
             || !message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
         {
             return [];
+        }
+
+        // A model call made for a subagent holds the subagent's session, not this one.
+        if (message.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object
+            && (!root.TryGetProperty("parent_tool_use_id", out var parent) || parent.ValueKind == JsonValueKind.Null))
+        {
+            _sessionTokens = Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + Number(usage, "cache_read_input_tokens");
         }
 
         var events = new List<AgentEvent>();

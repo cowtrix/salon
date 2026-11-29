@@ -130,6 +130,23 @@ public sealed class ConversationHostChecksTests : IDisposable
     }
 
     [Fact]
+    public async Task The_size_a_provider_gives_is_kept_with_the_turns_usage_and_the_aside_is_told_at_the_turn_after()
+    {
+        var provider = new Talk.Scripted(_ => Talk.Events(new AgentText("ok"), new AgentUsage(10, 2, 0, SessionTokens: 4321), new AgentFinished("", true)));
+        var host = new ConversationHost(provider);
+        var settings = Settings with { Aside = state => state.SessionTokens > 0 ? $"it holds {state.SessionTokens}" : null };
+
+        host.Say(settings, ConversationState.Human, "first");
+        await host.RunTurnAsync(settings);
+        host.Say(settings, ConversationState.Human, "second");
+        await host.RunTurnAsync(settings);
+
+        Assert.Equal(4321, Log().OfType<TurnUsage>().First().SessionTokens);
+        Assert.DoesNotContain("it holds", provider.Turns[0].Message);
+        Assert.Equal("[Salon]\n  it holds 4321\n\n[The user]\n  second\n", provider.Turns[1].Message);
+    }
+
+    [Fact]
     public async Task A_second_turn_at_once_is_refused_with_a_message_about_the_conversation()
     {
         var inside = new TaskCompletionSource();

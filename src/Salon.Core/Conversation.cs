@@ -55,6 +55,16 @@ public sealed record TurnUsage : TaskEvent
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public long CachedInputTokens { get; init; }
+
+    /// <summary>The tokens the session held at the turn's last model call. Zero where the provider did not say.</summary>
+    public long SessionTokens { get; init; }
+}
+
+/// <summary>The agent asked that its session end with the turn, and wrote what the sessions after it are to be told.</summary>
+public sealed record HandedOver : TaskEvent
+{
+    public required int Turn { get; init; }
+    public required string Note { get; init; }
 }
 
 /// <summary>The agent used one of its harness's own tools in a turn. Salon's tools record their own calls.</summary>
@@ -123,6 +133,15 @@ public sealed record ConversationState
     /// <summary>The session was compressed since a turn last began, so the standing text it holds may be a summary of it.</summary>
     public bool Shortened { get; init; }
 
+    /// <summary>What the agent last wrote for its later sessions, when it ended one itself. Told to every session begun after.</summary>
+    public string? Handover { get; init; }
+
+    /// <summary>A hand-over asked for in the turn under way, which takes effect if that turn ends well.</summary>
+    private (int Turn, string Note)? HandingOver { get; init; }
+
+    /// <summary>The tokens the session now held was last said to hold. Zero where that is not known.</summary>
+    public long SessionTokens { get; init; }
+
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
 
@@ -162,27 +181,45 @@ public sealed record ConversationState
                 Began = (x.Turn, x.Provider, x.Model),
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
+                SessionTokens = x.Fresh ? 0 : SessionTokens,
+                HandingOver = null,
+            },
+            TurnFinished x when x.Turn == OpenTurn && x.Succeeded && HandingOver is { } over && over.Turn == x.Turn => this with
+            {
+                OpenTurn = null,
+                AnsweredUpTo = Math.Max(AnsweredUpTo, OpenUpTo),
+                LastProblem = null,
+                HandingOver = null,
+                Handover = over.Note,
+                SessionId = null,
+                ToldUpTo = 0,
+                StandingMark = null,
+                Shortened = false,
+                SessionTokens = 0,
             },
             TurnFinished x when x.Turn == OpenTurn => this with
             {
                 OpenTurn = null,
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
+                HandingOver = null,
             },
+            HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
             TurnRefused x => this with { LastProblem = x.Problem },
             TurnUsage x => this with
             {
+                SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
                 TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens,
                 Spending = Spending.Add(x.Turn == Began.Turn
                     ? new Spent(x.At, Began.Provider, Began.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens)
                     : new Spent(x.At, "", "", x.InputTokens, x.OutputTokens, x.CachedInputTokens)),
             },
-            TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true },
+            TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true, SessionTokens = 0 },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
-            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false },
+            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0 },
             _ => this,
         };
 
@@ -194,13 +231,16 @@ public sealed record ConversationState
     /// A session that begins is first told what the agent is, and, where the conversation is older than the
     /// session, the end of what was said before. A session that may already have been told some of it, by a
     /// turn that did not finish, is told so. A session compressed since its last turn began is told what the
-    /// agent is again. Whatever is under a mark of who said it is set in from the
+    /// agent is again. A session that begins after the agent ended one itself is told what it then wrote
+    /// to be kept. Whatever is under a mark of who said it is set in from the
     /// margin, so that nothing said can pass for a mark.
     /// </summary>
     /// <param name="standing">What the agent is and how it is to behave, told once to each session.</param>
     /// <param name="again">The standing text has changed since the session was told it, so a session in being is told it again.</param>
-    public string Message(bool first, string standing, bool again = false)
+    /// <param name="aside">Something salon has to tell a session in being at this turn only, which is not in the log.</param>
+    public string Message(bool first, string standing, bool again = false, string? aside = null)
     {
+        aside = first || string.IsNullOrWhiteSpace(aside) ? null : aside.Trim();
         again &= !first;
         var shortened = Shortened && !first && !again;
         var pending = Pending.ToList();
@@ -208,6 +248,12 @@ public sealed record ConversationState
         if (first)
         {
             sb.Append(standing.Trim()).Append('\n');
+            if (!string.IsNullOrWhiteSpace(Handover))
+            {
+                sb.Append("\n## What you kept\n\nYou ended an earlier session yourself, and wrote this for the sessions after it:\n\n");
+                sb.Append(Fenced(Handover.Trim())).Append('\n');
+            }
+
             // What the agent said comes after what it was answering, so it is never pending and always before.
             var before = Lines.Where(l => l.From == Agent || l.Seq <= AnsweredUpTo).ToList();
             if (before.Count > 0)
@@ -233,6 +279,11 @@ public sealed record ConversationState
             sb.Append(SetIn(standing.Trim())).Append("\n\n");
         }
 
+        if (aside is not null)
+        {
+            sb.Append("[Salon]\n").Append(SetIn(aside)).Append("\n\n");
+        }
+
         var retold = !first && pending.Any(l => l.Seq <= ToldUpTo);
         if (retold)
         {
@@ -240,7 +291,7 @@ public sealed record ConversationState
         }
 
         // What salon has to tell comes first, so that the person's words are read knowing it.
-        var marked = again || shortened || retold || pending.Any(l => l.From == Salon);
+        var marked = again || shortened || aside is not null || retold || pending.Any(l => l.From == Salon);
         foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");

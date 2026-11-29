@@ -26,7 +26,7 @@ public sealed class DeskRoom
         _archive = new TaskArchive(repositoryRoot, sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes), config?.CompressAt);
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
     }
 
     /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>
@@ -185,7 +185,8 @@ public sealed class DeskRoom
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
-                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask => Refused("That is not how this tool is called."),
+                Desk.HandOver when select is [{ } note] => HandOver(note),
+                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -310,6 +311,28 @@ public sealed class DeskRoom
             var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
             host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Budget = tokens, Where = Desk.Alongside, Why = why });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+        }
+
+        private ToolCallResult HandOver(string note)
+        {
+            note = note.Trim();
+            if (note.Length == 0)
+            {
+                return Refused("Say what the next session is to be told.");
+            }
+
+            if (note.Length > Desk.HandoverLimit)
+            {
+                return Refused($"That is {note.Length} characters, and a note may be at most {Desk.HandoverLimit}. Keep what the next session cannot read for itself.");
+            }
+
+            if (ConversationHost.Read(room.Settings.Directory).OpenTurn is not { } turn)
+            {
+                return Refused("No turn is under way.");
+            }
+
+            host.Record(room.Settings, new HandedOver { Turn = turn, Note = note });
+            return new ToolCallResult("Kept. This session ends when this turn does, if the turn ends well. Say now what you have to say to the user.", 0);
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);

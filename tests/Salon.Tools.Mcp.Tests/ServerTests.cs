@@ -68,7 +68,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["build", "cannot_do", "list_tasks", "name_task", "propose_task", "report", "task_changes", "task_status", "test"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["build", "cannot_do", "hand_over", "list_tasks", "name_task", "propose_task", "report", "task_changes", "task_status", "test"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -162,7 +162,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["budget", "description", "loops", "name", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
-        Assert.All(new[] { "list_tasks", "task_status", "task_changes", "propose_task" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
+        Assert.All(new[] { "list_tasks", "task_status", "task_changes", "propose_task", "hand_over" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
         Assert.Contains("starts nothing", tools["propose_task"].Description);
     }
 

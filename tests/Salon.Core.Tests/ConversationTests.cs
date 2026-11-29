@@ -17,6 +17,8 @@ public class ConversationEventTests
         { new TurnToolCall { Turn = 3, Name = "Read", Input = "{\"path\":\"a\nb\"}" }, "turnToolCall" },
         { new TurnCompressed { Turn = 3, TokensBefore = 123456, Requested = true }, "turnCompressed" },
         { new TurnCompressed { Turn = 4 }, "turnCompressed" },
+        { new HandedOver { Turn = 2, Note = "keep\nthis" }, "handedOver" },
+        { new TurnUsage { Turn = 2, InputTokens = 3, SessionTokens = 9 }, "turnUsage" },
     };
 
     [Theory]
@@ -446,6 +448,77 @@ public class ConversationRetoldTests
 
         var lost = compressed.Apply(new SessionLost { SessionId = S1, Seq = 7 });
         Assert.False(lost.Shortened);
+    }
+
+    private const string Kept = "You are the desk.\n\n## What you kept\n\nYou ended an earlier session yourself, and wrote this for the sessions after it:\n\n~~~\nkeep this\n~~~\n\n## What was said before\n\n";
+
+    private static HandedOver Over(int turn, string note = "keep this") => new() { Turn = turn, Note = note };
+
+    [Fact]
+    public void A_session_handed_over_ends_with_its_turn_and_the_next_begins_with_the_standing_text_the_note_and_the_recap()
+    {
+        var during = Fold(Human("q"), Begin(1, 1, fresh: true), Over(1));
+        Assert.Equal(S1, during.SessionId);
+        Assert.Null(during.Handover);
+
+        var state = Fold(Human("q"), Begin(1, 1, fresh: true), Over(1, "  keep this\n"), Agent("a"), new TurnUsage { Turn = 1, SessionTokens = 700 }, End(1), Human("next"));
+
+        Assert.Null(state.SessionId);
+        Assert.Null(state.StandingMark);
+        Assert.Equal(0, state.SessionTokens);
+        Assert.Equal(["next"], state.Pending.Select(l => l.Text));
+        var message = state.Message(first: true, Standing);
+        Assert.StartsWith(Kept, message);
+        Assert.Contains("The user:\n  q\nYou:\n  a\n", message);
+        Assert.EndsWith("## Now\n\nnext\n", message);
+    }
+
+    [Fact]
+    public void A_turn_that_fails_hands_nothing_over_and_neither_does_a_note_for_a_turn_that_is_not_under_way()
+    {
+        var failed = Fold(Human("q"), Begin(1, 1, fresh: true), Over(1), End(1, ok: false), Begin(2, 1), Agent("a"), End(2));
+        Assert.Equal(S1, failed.SessionId);
+        Assert.Null(failed.Handover);
+
+        var stray = Fold(Human("q"), Begin(1, 1, fresh: true), Over(7), Agent("a"), End(1), Over(1));
+        Assert.Equal(S1, stray.SessionId);
+        Assert.Null(stray.Handover);
+    }
+
+    [Fact]
+    public void The_last_note_is_told_to_every_session_begun_after_it_until_another_replaces_it()
+    {
+        var lost = Fold(
+            Human("q"), Begin(1, 1, fresh: true), Over(1, "first"), Over(1), Agent("a"), End(1),
+            Human("r"), Begin(2, 7, S2, fresh: true), Agent("b"), End(2), new SessionLost { SessionId = S2 }, Human("s"));
+        Assert.Equal("keep this", lost.Handover);
+        Assert.StartsWith(Kept, lost.Message(true, Standing));
+        Assert.DoesNotContain("first", lost.Message(true, Standing));
+
+        var never = Fold(Human("q"), Begin(1, 1, fresh: true), Agent("a"), End(1), new SessionLost { SessionId = S1 }, Human("s"));
+        Assert.DoesNotContain("What you kept", never.Message(true, Standing));
+    }
+
+    [Fact]
+    public void An_aside_is_told_to_a_session_in_being_as_salons_and_never_to_one_that_begins()
+    {
+        var state = Fold(Human("q"));
+
+        Assert.Equal("[Salon]\n  it is large\n\n[The user]\n  q\n", state.Message(false, Standing, aside: " it is large\n"));
+        Assert.Equal("q\n", state.Message(false, Standing, aside: "  "));
+        Assert.DoesNotContain("it is large", state.Message(true, Standing, aside: "it is large"));
+    }
+
+    [Fact]
+    public void The_size_of_the_session_is_the_last_one_said_and_a_session_that_begins_has_none()
+    {
+        var said = Fold(Human("q"), Begin(1, 1, fresh: true), new TurnUsage { Turn = 1, SessionTokens = 500 }, End(1), Human("r"), Begin(2, 5), new TurnUsage { Turn = 2, InputTokens = 4 });
+        Assert.Equal(500, said.SessionTokens);
+
+        Assert.Equal(900, said.Apply(new TurnUsage { Turn = 2, SessionTokens = 900, Seq = 8 }).SessionTokens);
+        Assert.Equal(0, said.Apply(new SessionLost { SessionId = S1, Seq = 8 }).SessionTokens);
+        Assert.Equal(0, said.Apply(new TurnCompressed { Turn = 2, Seq = 8 }).SessionTokens);
+        Assert.Equal(0, said.Apply(Begin(3, 5, S2, fresh: true) with { Seq = 8 }).SessionTokens);
     }
 
     [Fact]
