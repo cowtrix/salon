@@ -435,8 +435,8 @@ public class AssembledForATaskTests
         Assert.Contains("At most 5 fetches", told);
         Assert.DoesNotContain("whole web", told);
         Assert.DoesNotContain("`search`", told);
-        // What came before is unchanged: the offered text only follows it.
-        Assert.StartsWith(Desk.Standing("atlas", "f", ["direct"], null, Config).TrimEnd(), Desk.Standing("atlas", "f", ["direct"], null, offered));
+        // Nothing else changes: without the offered text, the standing text is as it was.
+        Assert.Equal(plain, Desk.Standing("atlas", "f", ["direct"], null, offered).Replace(Desk.OfferedRights(offered), ""));
 
         var anyOffered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com"], Any = true } } };
         Assert.Contains("the step could then read the whole web", Desk.OfferedRights(anyOffered));
