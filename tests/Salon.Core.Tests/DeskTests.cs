@@ -340,6 +340,20 @@ public class DeskReportTests
     }
 
     [Fact]
+    public void A_report_lists_the_files_the_attempts_commit_recorded_though_no_file_tool_named_them()
+    {
+        var report = Desk.Report(TaskViewTests.ViewOf([
+            new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r" },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "c1", Files = ["src/a.cs", "src/b.cs"] },
+            new TaskFinished { Outcome = TaskOutcome.Approved }]));
+
+        Assert.DoesNotContain("changed no files", report);
+        Assert.Contains("src/a.cs", report);
+        Assert.Contains("src/b.cs", report);
+    }
+
+    [Fact]
     public void A_name_and_a_reason_over_several_lines_stay_in_one_line_of_the_report()
     {
         var view = Named("escalated, waiting", "two\nlines") with { EscalationReason = "first\r\nsecond" };

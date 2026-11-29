@@ -129,6 +129,43 @@ public class TaskViewTests
         Assert.Null(view.Steps[1].Model);
     }
 
+    private static TaskEvent[] FilesLog(IReadOnlyList<string>? recorded) =>
+    [
+        Started,
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
+        new FileChanged { StepId = "implement", Attempt = 1, Path = "src/live.cs" },
+        new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "c1", Files = recorded },
+    ];
+
+    [Fact]
+    public void A_finished_attempt_with_recorded_files_gives_those_in_place_of_the_live_ones()
+    {
+        var attempt = ViewOf(FilesLog(["src/b.cs", "src/written-by-shell.cs"])).Steps[0].Attempts.Single();
+
+        Assert.Equal(["src/b.cs", "src/written-by-shell.cs"], attempt.Files);
+    }
+
+    [Fact]
+    public void An_empty_recorded_list_replaces_the_live_files_with_nothing()
+    {
+        Assert.Empty(ViewOf(FilesLog([])).Steps[0].Attempts.Single().Files);
+    }
+
+    [Fact]
+    public void A_log_written_before_files_were_recorded_keeps_the_live_files_and_reads_as_before()
+    {
+        Assert.Equal(["src/live.cs"], ViewOf(FilesLog(null)).Steps[0].Attempts.Single().Files);
+
+        var old = SalonJson.ParseEvent("""{"type":"stepFinished","stepId":"implement","attempt":1,"succeeded":true}""");
+        Assert.Null(Assert.IsType<StepFinished>(old).Files);
+    }
+
+    [Fact]
+    public void Files_not_yet_recorded_show_the_live_ones_while_the_attempt_runs()
+    {
+        Assert.Equal(["src/live.cs"], ViewOf(FilesLog(["x"])[..3]).Steps[0].Attempts.Single().Files);
+    }
+
     [Fact]
     public void A_failed_check_sent_back_by_a_loop_leaves_both_steps_waiting_with_their_attempts_kept()
     {

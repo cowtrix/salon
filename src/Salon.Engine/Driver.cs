@@ -1019,7 +1019,10 @@ public sealed class Driver
                 }
             }
 
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded, Commit = commit, Result = result });
+            var files = commit is null
+                ? []
+                : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()

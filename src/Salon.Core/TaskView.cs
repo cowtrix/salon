@@ -354,6 +354,12 @@ public sealed record TaskView
                     attempt.Succeeded = x.Succeeded;
                     attempt.Result = x.Result;
                     attempt.Commit = x.Commit;
+                    if (x.Files is { } recorded)
+                    {
+                        attempt.Files.Clear();
+                        attempt.Files.AddRange(recorded);
+                    }
+
                     workHead = x.Commit ?? workHead;
                     step.Status = x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
                     break;
