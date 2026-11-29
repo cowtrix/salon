@@ -411,6 +411,10 @@ merge is the Desk's. See `desk_notes_plan.md`.)
 
 ## Open points
 
+- **How long the tests take is kept nowhere.** Raised by the human 2026-11-29: "we should,
+  over time, so we can identify 'this task increased the test command runtime by 2 minutes'".
+  A passing check went from 1.5 to 24.7 minutes in four days unremarked, and the process
+  tier is run by no task. `desk_and_dogfooding_plan.md`, section F, step R5.
 - **(b) Where the simulation lives.** `src/`, as `Salon.Providers.Fake` does, or `tests/`.
   Lean: `src/`, so that `serve --mock` or a dry run of a workflow can use it later; nothing
   ships it into a real task because only tests and the mock construct it.

@@ -101,6 +101,9 @@ daily?"
   Desk or what was allowed for it.
 - The page's "This period" is hidden until something has been spent, shows an eight-hour
   period for a repository with no limit, and lists thirty days at most without saying so.
+- A step that is stopped, times out or is begun again after a restart reports no usage, so
+  what it spent is counted against no limit. Seen in SAL-TK-26, 7 and 8.
+  `desk_and_dogfooding_plan.md`, section F, step R7.
 - Nothing tests `salon allow` itself, the page's command behind "Allow more", or that the
   Desk's turn is refused from the CLI: each is tested one layer in.
 

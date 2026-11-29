@@ -260,6 +260,9 @@ the log, not from a look at the process.
 17. **J's window.** Two minutes is Orchestrator.inc's figure for its reviewers. Under the
     resource queue (`resource_queue_plan.md`), a step waiting for its turn on the machine
     has not started and must not count against the window.
+18. **The tests that fail unfairly since the tiers are UI tests of the first tier.** Six of 32
+    checks on 2026-11-29. They are named in `desk_and_dogfooding_plan.md`, section F, point 9,
+    with step R9 to mend them and R6 to keep count of such tests.
 
 ## Steps
 

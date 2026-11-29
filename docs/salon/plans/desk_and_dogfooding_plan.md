@@ -404,6 +404,173 @@ The author's readings, none of them the human's words:
   sentence was then changed to put the project first, and that last wording has not been
   read by another model.
 
+## F. What the first sixty tasks showed
+
+A review made 2026-11-29, at the human's word:
+
+> Salon has now come up to completing almost 60 tasks. Certainly some blockers in that
+> dogfooding process have been built and fixed, but let's do a top-level review of the
+> process and see if there are any gaps we've missed - places where salon could have
+> functioned better, which are not captured in any planning documentation for future
+> execution.
+
+And, while it was being made:
+
+> Some parts regarding the testing may be improved by our replacement of git, though I
+> don't think we really track those metrics (and we should, over time, so we can identify
+> "this task increased the test command runtime by 2 minutes" or whatever).
+
+What was read: the event logs of the 62 tasks that have one (2026-11-25 to SAL-TK-58), the
+26 hand-written summaries with a Friction section, the Desk's conversation log, and every
+plan and `design.md` for what they record as not done. The logs and the plans were read by
+agents and their reports held against each other by the author. Only points 1 and 2 below
+were then checked in the code. The rest is as the logs were read, and is not checked
+further.
+
+### In numbers
+
+- 62 tasks: 45 approved and merged, 4 approved and not merged by salon, 1 rejected, 9 ended
+  escalated, 3 unfinished. 28 went through with no loop, escalation or retry.
+- The `check` step took 9.2 hours over 79 runs, against 9.5 hours for `implement`. The
+  `test` check failed 21 of 73 times, `build` 1 of 79. Agents' own `test` calls took 8.1
+  hours, and 90 of 279 failed.
+- Tasks sat escalated for 32.6 hours and at gates for 20.9. Of the escalation waits read
+  closely (to SAL-TK-25, about 22 hours), none was caused by the quality of the work.
+- A passing check's median time went from 1.5 minutes on 2026-11-25 to 24.7 minutes on the
+  28th, and nothing said so. After the tiers (`test_tiers_plan.md`) it is 0.6 minutes. These
+  are times on a machine where tasks checked at once, so load is mixed in with suite size.
+- The Desk has had one session for 57 turns: 57 million input tokens, 48 million of them
+  cached. Its latest turn read 3.7 million.
+
+### Recorded elsewhere, and where the time went
+
+Not new. Listed so that the cost is beside the plan that answers it.
+
+| What | Seen | Where it is recorded |
+|---|---|---|
+| A check fails on a test that is not the task's | 16 of about 19 failed checks from SAL-TK-1 on | `checks_that_fail_unfairly_plan.md`, proposals A and B, which have no steps |
+| A task is started without the work it builds on | SAL-TK-24, 25, 26, 27, 28 | `ideation_and_suggestions_plan.md`, F1, not begun; open point 12 |
+| A failed or stopped step keeps nothing | SAL-TK-18 and 26, each done again whole | `checks_that_fail_unfairly_plan.md`, proposal I, no steps |
+| A call the agent gave up on runs on and holds the next | 11 tasks to SAL-TK-25 | the same plan, proposal D, no steps |
+| The Desk hears of a finished task only when spoken to | the user asking "what is next?" after each batch | section B here; Open points, "News that is urgent" |
+| The Desk's session is never compressed | the last figure above | Known limits here, without the cost |
+| No workflow writes `Salon.slnx` or `CLAUDE.md` | SAL-TK-27, 45 | `ideation_and_suggestions_plan.md`; `desk_notes_plan.md`, incident 4 |
+
+### Found by the review and recorded nowhere before
+
+1. **The reviewer is not given the author's account.** The `review` step of `reviewed` and
+   of `docs` has no `inputs`, so its prompt carries the task and the diff alone; only the
+   library's `confirm` step is told "The author's account is below". Reviewers failed work
+   for saying nothing where the author had said it: SAL-TK-27 ("Leaving the item undone
+   without a word is not acceptable"), SAL-TK-36, and SAL-TK-1, 2 and 3 before them.
+   Checked in `PromptBuilder.Build` and `Templates/reviewed.json`.
+2. **An author run again is not given what it said before.** `PromptBuilder.SentBack` gives
+   it why it was sent back, not its own last result. After a check that failed unfairly the
+   author changes nothing and writes a thinner account, and that is the one the summary and
+   the gate carry: "I did not re-read it, so I can't say which of the requested features it
+   has" (SAL-TK-46). Seen in SAL-TK-8, 12, 14, 17, 44, 46 and 56. Checked in `PromptBuilder`.
+3. **What a passing review found goes nowhere.** Five tasks on 2026-11-29 passed with
+   defects their reviewer called minor (SAL-TK-34, 35, 36, 52, 55; in SAL-TK-36 "Possible
+   crash when called from several threads"). They are in the step's result and in no event,
+   list or later task.
+4. **The gate is not a reading of the work.** Of 49 decisions at a gate, 48 approved with no
+   reason given, many within seconds of the gate opening (SAL-TK-19 after 3 seconds) and
+   several together. The author's reading: the gate is where the user is asked, and the
+   review is what is trusted. Nothing says which work needs the user's eye and which does
+   not, so every task waits the same.
+5. **Nothing is measured from one task to the next.** How long a check or a test project
+   takes, which tests fail and then pass, and what a kind of task costs are all in the logs
+   and are read by nothing. The process tier is run by no task, so its time is recorded
+   nowhere.
+6. **Documentation tasks cost more than code tasks.** On 2026-11-29 ten `docs` tasks used
+   20.0 million input tokens, about 2.0 million each, against 1.6 million for each of 23
+   code tasks. Each review reads everything again: four reviews were about 2.4 of
+   SAL-TK-55's 3.6 million, the last of them for a mend made in 18 seconds. Six tasks did
+   nothing but make a plan agree with the code or tick its steps (SAL-TK-28, 29, 32, 51, 52,
+   57), at 1.3 to 2.5 million each where they ran.
+7. **A step that is stopped or begun again reports no usage.** SAL-TK-26 shows 0 tokens for
+   a 30-minute step, and the first runs of `implement` in SAL-TK-7 and 8, lost to a restart,
+   have no usage event. A limit counts what is reported.
+8. **Three things that are built are not in use here, for one reason.**
+   `docs/salon/salon.json` names no report reader (`command_reports_plan.md` D1), no
+   `claims` (`resource_queue_plan.md` E2) and no `limit` (`budget_plan.md` E1). Each is a
+   step of its own plan. That all three wait on one file only the user may write is said in
+   none of them. Meanwhile a summary says "`test` exited 1" and names no test, and nothing
+   keeps two builds apart.
+9. **The tests that fail unfairly now are not named.** Six of 32 checks on 2026-11-29
+   failed on a first-tier UI test that timed out waiting and that the task had not
+   touched: `PlaneModuleTests.Disposing_the_plane_stops_the_module` (three times),
+   `PlaneModuleTests.The_module_is_imported_once_whatever_happens_to_the_plane_afterwards`,
+   `HomePageTests.It_does_not_lead_anywhere_until_it_has_read_the_choice`,
+   `OneChatBarTests.A_send_that_fails_in_the_host_frees_the_bar_for_another` and
+   `FolderPickerTests.While_a_listing_is_awaited_nothing_more_is_asked_or_sent`. Two of the
+   six failed with no other task building or testing. `test_tiers_plan.md` counts the UI
+   tests as in memory and quick.
+10. **Rules that always hold are written into each brief.** The 33 briefs of 2026-11-29 run
+    from 3,000 to 9,600 characters, and each says again what the step may write, not to tick
+    steps and, from SAL-TK-30, how long a call may take. `desk_notes_plan.md` would have the
+    Desk remember them; it does not ask whether the step's own prompt should say them.
+    Four authors reported that the brief's account of the code was wrong (SAL-TK-45, 52, 54,
+    55).
+11. **Small things.**
+    - A new test file failed its first build on an xUnit analyzer rule in four tasks
+      (SAL-TK-27, 30, 34, 44); no agent is told the rules are errors here.
+    - `report`, given a test's name, was refused with "No build or test call has been made
+      in this attempt that has a report" after six such calls (SAL-TK-48).
+    - A warning the provider wrote to its error stream is kept as a step's result
+      (SAL-TK-26).
+    - A driver that dies leaves no event: SAL-TK-14 shows 37 minutes of nothing between two
+      steps, and only `driver.out` says why.
+    - The summary of a declined task, and `catalogue.json`, are committed by hand.
+
+### Steps
+
+None is begun. R1 and R2 come first: each is a change to what a prompt carries, and each
+bears on every review loop.
+
+- [ ] R1. The `review` step of `reviewed` and of `docs`, and of any assembled workflow, is
+  given the result of each step it verifies. A test builds the reviewer's prompt and finds
+  the author's last result in it.
+- [ ] R2. An author step that is run again is given its own last result beside why it was
+  sent back, and is told that its account is to stand whole and not only say what changed.
+  A test builds the prompt of a second attempt and finds the first attempt's result in it.
+- [ ] R3. What a passing review found is kept as something that can be listed: an event,
+  with the task and the step. The Desk's `task_status` gives it. To settle first, with the
+  user: whether such findings also show at the gate.
+- [ ] R4. To settle with the user, as a juncture: what the gate is for now that most
+  approvals are given unread, and which work may be merged on its review alone. No code
+  until then. Juncture 1's "a size under which a task may start unasked" is the same
+  question at the other end of a task.
+- [ ] R5. Salon keeps how long each check took and, where a report reader names them, each
+  test project, for every task, in the machine's data folder. The task's page and the Desk's
+  `task_status` say when a task's check took longer than the checks before it by more than a
+  margin. To settle first: whether the time is measured again alone on the merged commit, so
+  that load is not counted.
+- [ ] R6. The same store keeps each test that failed a check and passed the next one with
+  no change to the files between. `/usage` or a page of its own lists them with how often.
+- [ ] R7. Usage of a step that was stopped, timed out or begun again is recorded, or the
+  log says that it is not known. A test stops a step of the made-up provider part way and
+  finds one or the other.
+- [ ] R8. (human) `docs/salon/salon.json` is given a report reader, `claims` and a `limit`,
+  in one sitting. This is D1 of `command_reports_plan.md`, E2 of `resource_queue_plan.md`
+  and E1 of `budget_plan.md`; each is ticked there.
+- [ ] R9. Each test named in point 9 no longer fails under load, or is marked `process`.
+  Why each one waits, and on what, is found first and written here.
+- [ ] R10. A `docs` review after a send-back is given what changed since the review before
+  it and that review's findings, and is asked first whether each is mended. To settle
+  first: whether it still reads the whole once more before it passes. Bears on point 6.
+- [ ] R11. What a step may write, how long the step and one call may take, and that the
+  build treats analyzer warnings as errors are said by the step's prompt, from the workflow
+  and `salon.json`, and the Desk's standing text tells it not to say them again in a brief.
+- [ ] R12. The small things of point 11, each with a test: `report` given a test's name
+  answers from the latest call that has a report; a provider's error stream is not a step's
+  result; a driver that ends without finishing leaves an event the next one writes on
+  resuming; salon commits a declined task's summary.
+
+Not given a step: point 6's tasks that only tick plans, which proposal C of
+`ideation_and_suggestions_plan.md` (tasks tied to plan steps) answers, and the Desk's
+session, which waits on compression (Known limits).
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and
