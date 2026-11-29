@@ -196,7 +196,7 @@ not their results.
   (`controller/state/control_flags.py` L43-56).
 
 **Salon** checks its budget only before a step starts (`Salon.Core/Planner.cs` L54-57,
-L90-95). `plans/budget_plan.md`, "Known limits", already says a task can end over the limit
+L90-95). `plans/done/budget_plan.md`, "Known limits", already says a task can end over the limit
 by what its last step spent. Salon cannot do better today, because it learns a step's cost
 only at the end. The Claude adapter emits `AgentUsage` once, from the final `result` message
 (`ClaudeStream.Finish`, L66-72), and the driver logs it as `UsageReported` (`Driver.cs`
@@ -431,7 +431,7 @@ None of these has been written into salon's plans. Each is offered to the human.
 5. **Check the budget during a step.** Have the adapter report usage as it arrives, and end
    the step once the budget or the repository's limit is passed. First find out whether
    `stream-json` carries usage on each message.
-   `plans/budget_plan.md`, "Known limits", second item.
+   `plans/done/budget_plan.md`, "Known limits", second item.
 6. **When `spawn` is built:** carve the child's budget out of the parent's remainder at start,
    count child usage as it arrives, give every child its own worktree, and fail closed on any
    approval with no one to ask. `design.md` section 10.
@@ -447,6 +447,6 @@ On 2026-11-29 these were written into salon's planning documents, each as a prop
 
 - Telling a task's step to re-read its brief after a compression: `design.md` section 5, "Session compression".
 - Charging a child's spending to its parent as it is reported, and a child's own worktree: `design.md` section 10, "What others got wrong".
-- Usage reported only when a step ends: `plans/budget_plan.md`, Open, "A limit inside a step".
+- Usage reported only when a step ends: `plans/done/budget_plan.md`, Open, "A limit inside a step".
 - Stuck detection within a step: `plans/checks_that_fail_unfairly_plan.md`, L and open point 19.
 - A rejected task exiting 0: `plans/desk_and_dogfooding_plan.md`, Open points, "Small things found in other projects' code".

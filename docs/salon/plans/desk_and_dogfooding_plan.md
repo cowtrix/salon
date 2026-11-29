@@ -49,7 +49,7 @@ All three are now archived (2026-11-26, at the human's word; the list is the mac
 What stands between here and running salon's work through salon:
 
 1. **A task that got stuck stayed stuck.** Two of three escalated and could only be left.
-   `task_names_and_intervening_plan.md` section B answers this; it is built and not yet
+   `done/task_names_and_intervening_plan.md` section B answers this; it is built and not yet
    checked.
 2. **Nobody to talk to.** Starting a task means writing its whole description up front, and
    there is no one to ask what is going on. That is the Desk, below.
@@ -123,7 +123,7 @@ Steps:
 ## B. The Desk as an agent
 
 What is there: every repository has a Desk on the page, and it cannot be talked to. The
-made-up world has Desks that talk, with threads and choices (`chat_plan.md`). Section 16
+made-up world has Desks that talk, with threads and choices (`done/chat_plan.md`). Section 16
 of the design proposes the Desk as a repository's long-running agent and leaves open how
 that relates to the registrar it also calls a Desk.
 
@@ -144,7 +144,7 @@ Design, as a proposal:
     when the human approves the preview, and they may change it first or turn it down.
     The Desk has no tool that starts a task without that;
   - `ask`, `choose`: raise a thread or choices to the human (the widgets of
-    `chat_plan.md`, whose engine side this would build);
+    `done/chat_plan.md`, whose engine side this would build);
   - `archive_task`.
   It decides no gate and makes none of the human's moves on a task that waits.
 - **It asks, of every task it proposes, whether the task would get in the way of others.**
@@ -454,7 +454,7 @@ Not new. Listed so that the cost is beside the plan that answers it.
 | A call the agent gave up on runs on and holds the next | 11 tasks to SAL-TK-25 | the same plan, proposal D, no steps |
 | The Desk hears of a finished task only when spoken to | the user asking "what is next?" after each batch | section B here; Open points, "News that is urgent" |
 | The Desk's session is never compressed | the last figure above | Known limits here, without the cost |
-| No workflow writes `Salon.slnx` or `CLAUDE.md` | SAL-TK-27, 45 | `ideation_and_suggestions_plan.md`; `desk_notes_plan.md`, incident 4 |
+| No workflow writes `Salon.slnx` or `CLAUDE.md` | SAL-TK-27, 45 | `ideation_and_suggestions_plan.md`; `done/desk_notes_plan.md`, incident 4 |
 
 ### Found by the review and recorded nowhere before
 
@@ -493,7 +493,7 @@ Not new. Listed so that the cost is beside the plan that answers it.
    have no usage event. A limit counts what is reported.
 8. **Three things that are built are not in use here, for one reason.**
    `docs/salon/salon.json` names no report reader (`command_reports_plan.md` D1), no
-   `claims` (`resource_queue_plan.md` E2) and no `limit` (`budget_plan.md` E1). Each is a
+   `claims` (`resource_queue_plan.md` E2) and no `limit` (`done/budget_plan.md` E1). Each is a
    step of its own plan. That all three wait on one file only the user may write is said in
    none of them. Meanwhile a summary says "`test` exited 1" and names no test, and nothing
    keeps two builds apart.
@@ -508,7 +508,7 @@ Not new. Listed so that the cost is beside the plan that answers it.
    tests as in memory and quick.
 10. **Rules that always hold are written into each brief.** The 33 briefs of 2026-11-29 run
     from 3,000 to 9,600 characters, and each says again what the step may write, not to tick
-    steps and, from SAL-TK-30, how long a call may take. `desk_notes_plan.md` would have the
+    steps and, from SAL-TK-30, how long a call may take. `done/desk_notes_plan.md` would have the
     Desk remember them; it does not ask whether the step's own prompt should say them.
     Four authors reported that the brief's account of the code was wrong (SAL-TK-45, 52, 54,
     55).
@@ -553,7 +553,7 @@ bears on every review loop.
   finds one or the other.
 - [ ] R8. (human) `docs/salon/salon.json` is given a report reader, `claims` and a `limit`,
   in one sitting. This is D1 of `command_reports_plan.md`, E2 of `resource_queue_plan.md`
-  and E1 of `budget_plan.md`; each is ticked there.
+  and E1 of `done/budget_plan.md`; each is ticked there.
 - [ ] R9. Each test named in point 9 no longer fails under load, or is marked `process`.
   Why each one waits, and on what, is found first and written here.
 - [ ] R10. A `docs` review after a send-back is given what changed since the review before
@@ -588,7 +588,7 @@ Read in the code that day:
   the window's limit.
 - The standing text is given in a session's first message, and a compression did not have
   it given again. After one, the Desk would hold of its instructions what the summary kept.
-- Of the checklist in `desk_notes_plan.md`, the standing text already said all but what
+- Of the checklist in `done/desk_notes_plan.md`, the standing text already said all but what
   makes two tasks independent (a shared guarding test), not forbidding a change to a test
   that cannot be avoided, and naming which task loosens a test that holds only for now.
 
@@ -633,7 +633,7 @@ section 5 of the design, chosen by the agent salon runs. Two forms, the author's
 2. **The Desk hands over to itself.** A tool takes what the Desk wants kept, in its own
    words. Salon keeps that in its log, and the next turn begins a new session: the standing
    text, the note, and the end of what was said. No provider needs to compress anything,
-   the note can be read on the page, and it is the first piece of `desk_notes_plan.md`.
+   the note can be read on the page, and it is the first piece of `done/desk_notes_plan.md`.
    What the Desk leaves out of the note is gone from its memory, though never from the log.
 
 The author would build the second, and with it have salon tell the Desk how large its
@@ -779,7 +779,7 @@ For the Desk, when it proposes them:
 - H1 is a task of its own and comes first: it changes `src/Salon.SourceControl.*` and the
   contract's suite, and H2 cannot be built until it is merged.
 - H2, H3 and H4 change `Desk.cs`, `DeskRoom.cs` and `McpToolServer.cs`, and so do N2 and N3
-  of `desk_notes_plan.md`. Tasks on those files are proposed one at a time, each after the
+  of `done/desk_notes_plan.md`. Tasks on those files are proposed one at a time, each after the
   one before is merged. H2 to H4 come before N2: until they are built the Desk asks the
   user what it could see for itself. (Out of date: N2 was built first.)
 - Tests that list the Desk's tools by name must gain the new one: `DeskTests`,

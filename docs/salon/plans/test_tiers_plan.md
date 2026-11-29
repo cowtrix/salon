@@ -6,8 +6,8 @@ were mended. A reader who did not write it has since read the code and the tests
 running anything, and ticked A1, A2, A3, E1 and E2. A4 is not ticked: it is a measurement,
 and the figures in it (12 seconds, 4,219 tests, 8 minutes 25 seconds for the process tier) are
 the plan's own, from the session, not re-measured by a reader. A5 is not ticked: `CLAUDE.md`
-is right, but `Speed!=slow` remains in the active plans `installed_build_plan.md` and
-`canvas_plan.md`.
+is right, but `Speed!=slow` remains in the active plans `done/installed_build_plan.md` and
+`done/canvas_plan.md`.
 
 Read again 2026-11-30 by a reader who did not write the code, against the code and the tests,
 running nothing. B1, B4, C1, C2 and C3 are built and ticked. B2 and B3 are built in part and not
@@ -222,9 +222,9 @@ Each step ends with the build clean and every tier green. Times are measured and
   tier by hand (`dotnet test --filter "Tier!=slow&Tier!=live"` includes it).
 - [ ] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
   Not ticked: partly done. `CLAUDE.md` is right, but `Speed!=slow` remains in two active plans.
-  `docs/salon/plans/installed_build_plan.md:163` is standing guidance, not a record: it says the
+  `docs/salon/plans/done/installed_build_plan.md:163` is standing guidance, not a record: it says the
   publishing tests "carry the trait `Speed=slow`, so `dotnet test --filter "Speed!=slow"` leaves
-  them out", which is now false because the trait is gone. `docs/salon/plans/canvas_plan.md:428-429`
+  them out", which is now false because the trait is gone. `docs/salon/plans/done/canvas_plan.md:428-429`
   (`Speed!=slow` and `Speed=slow`) is in a plan with open steps. Both want correcting, in a
   step of their own. What the reader did verify: `CLAUDE.md` lines 26 to 30 give
   `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`,
@@ -251,7 +251,7 @@ allowed list now names `Salon.SourceControl.Simulated`, `Salon.Core.Tests` and
 `Salon.SourceControl.Git`. The next steps that add a project referencing the contract (the
 bound suite for git, B3, B4) must expect to edit that list, and must not be run together
 unless one of them does. (Read by the author of this note in the test; the account of the
-merge is the Desk's. See `desk_notes_plan.md`.)
+merge is the Desk's. See `done/desk_notes_plan.md`.)
 
 - [x] B1. `Salon.SourceControl.Abstractions` with the contract. No git word in it.
   Verified by reading, not running. `src/Salon.SourceControl.Abstractions/ISourceControl.cs`

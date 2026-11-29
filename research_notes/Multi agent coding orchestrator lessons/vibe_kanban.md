@@ -372,10 +372,10 @@ to the human.
    findings". `design.md` section 3, and section 5, "What the author is given of a review".
 2. A Stop hook on author steps that refuses once when nothing in the write scope changed,
    pointing the agent to `cannot_do`. Saves a retry round where the after-the-fact failure
-   spends one. `plans/cannot_do_plan.md`.
+   spends one. `plans/done/cannot_do_plan.md`.
 3. Say at the gate when the base branch has moved since the task began, and that checks did not
    run on the combination. Later, run `test` on the `merge-tree` result before merging.
-   `plans/where_work_is_plan.md`.
+   `plans/done/where_work_is_plan.md`.
 4. A `prepare` command, and optionally a copy list, in `salon.json`, run by the driver in each
    new step worktree before the agent. Needed by the first repository that is not salon.
 5. When a merge is held for conflicts, offer "resolve with an agent": a new author step on the
@@ -383,7 +383,7 @@ to the human.
 6. Write down that a gate holds no process, so that `ask` and `choose` end the step and resume.
    `design.md` section 3 (chat widgets) and section 11.
 7. Interrupt or close stdin before killing a step, so its final usage is counted. Check first
-   whether a killed step's tokens are lost today. `plans/budget_plan.md`.
+   whether a killed step's tokens are lost today. `plans/done/budget_plan.md`.
 8. Cite Vibe Kanban's self-review and server-owned agents beside the AO evidence in `design.md`
    sections 1 and 11.
 9. An unread mark per task in the page's interaction layer, browser-local, for movement since

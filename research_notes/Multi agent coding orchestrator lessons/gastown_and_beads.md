@@ -436,6 +436,6 @@ On 2026-11-29 these were written into salon's planning documents, each as a prop
 - The merge given to an agent, as evidence for the driver merging: `design.md` section 1.
 - Checks never run on the merge result: `plans/checks_that_fail_unfairly_plan.md`, open point 8.
 - A cap on running tasks that is on unless set otherwise: `plans/ideation_and_suggestions_plan.md`, open point 6.
-- Usage-limit patterns: `plans/budget_plan.md`, Open, "The provider's own limit".
+- Usage-limit patterns: `plans/done/budget_plan.md`, Open, "The provider's own limit".
 - Hash IDs and the allocator: `design.md` section 15, Open points, "Branches".
 - Expiry that names its exceptions: `design.md` section 9, Open points.

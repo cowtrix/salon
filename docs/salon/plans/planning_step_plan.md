@@ -71,7 +71,7 @@ Read 2026-11-28 at 282a024, and checked there by the cold read.
   `IStepTools.CallAsync` takes a list of strings, so a tool with a form packs it as
   `propose_task` does. `StepTools` keeps what an attempt's calls left behind in memory, and
   the scope check, the left-behind check and the commit run once, when the provider ends.
-- **The page draws both widgets, for the made-up world.** `chat_plan.md` built `ask` and
+- **The page draws both widgets, for the made-up world.** `done/chat_plan.md` built `ask` and
   `choose`; the `questions` scene raises them on an agent's node. The real
   `MachineCommands.AnswerAsync` answers a Desk's proposals and nothing else, and
   `AskWidget` has nowhere to show an answer as the agent understood it.

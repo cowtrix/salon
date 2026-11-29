@@ -85,7 +85,7 @@ Three levels, in increasing risk:
 Proposal: build A first, design the data model for B, treat C as an experiment. All three pass
 through the same validator, so the level can rise without touching the driver.
 
-**Decided 2026-11-28** (`plans/desk_workflows_plan.md`): the Desk is not held to templates. The
+**Decided 2026-11-28** (`plans/done/desk_workflows_plan.md`): the Desk is not held to templates. The
 human: "the desk should be aware of the workflow components and seek to construct them either
 from that set of templates, or from scratch, depending only on the suitability to the task at
 hand." The validator's rules are what holds, so they are completed first.
@@ -191,7 +191,7 @@ Form options:
 Proposal: local web UI first, desktop shell later if wanted. The engine exposes the event
 stream over a local socket; the UI is one client of it, the CLI another.
 
-Changed 2026-11-25 and 26, in `plans/canvas_plan.md`: **the page shows salon as a world, and
+Changed 2026-11-25 and 26, in `plans/done/canvas_plan.md`: **the page shows salon as a world, and
 the task graph is one part of it.** The human: "an infinite scrollable canvas with a graph
 network drawn representing the state of salon", "core to the value of the project".
 
@@ -213,7 +213,7 @@ network drawn representing the state of salon", "core to the value of the projec
   message to it will carry the power to start work in that repository, which a message to
   a task's agent does not.
 
-Changed 2026-11-26, in `plans/plane_second_pass_plan.md`: **the plane is a tree about each
+Changed 2026-11-26, in `plans/done/plane_second_pass_plan.md`: **the plane is a tree about each
 Desk, and detail follows selection.** The human: "a more elastic and conneceted placement
 model (i.e. each task has a link to the desk, the hierarchy is shown)", and "this more
 detailed view should be gated on selection, not on zoom distance."
@@ -237,7 +237,7 @@ detailed view should be gated on selection, not on zoom distance."
 - The Desk's mark is labelled, and selecting it says what a Desk is and what its repository
   holds.
 
-Changed 2026-11-26, in `plans/task_names_and_intervening_plan.md`: **a task has a name, and
+Changed 2026-11-26, in `plans/done/task_names_and_intervening_plan.md`: **a task has a name, and
 a task that waits can be acted on.** The human: "Agents should be instructed to name tasks
 succinctly, and to choose a representative icon", and "Currently "waiting on you" provides
 no actual way to retry, iterate or intervene that I can see".
@@ -257,7 +257,7 @@ no actual way to retry, iterate or intervene that I can see".
 - A log written before this, where a task was finished the moment it escalated, reads as
   it did, and such a task no longer shows as waiting.
 
-Changed 2026-11-27, in `plans/cannot_do_plan.md`: **a step can fail without an error, an
+Changed 2026-11-27, in `plans/done/cannot_do_plan.md`: **a step can fail without an error, an
 agent can refuse, and a running task can be stopped.** A task was given a workflow that
 could not write where its work lay; its agent said so, and its step passed.
 
@@ -271,7 +271,7 @@ could not write where its work lay; its agent said so, and its step passed.
 - The Desk is told where each workflow writes and what a blocked task means. It learns of
   an escalation at its next turn, as before.
 
-Changed 2026-11-27, in `plans/docs_workflow_plan.md`: **a workflow that writes
+Changed 2026-11-27, in `plans/done/docs_workflow_plan.md`: **a workflow that writes
 documentation, a given-up task shown as given up, and a Desk told when its standing text
 changes.**
 
@@ -285,7 +285,7 @@ changes.**
 - Each turn records a mark of the standing text. A session last given the text under another
   mark, or under none, is given it again, as salon's words.
 
-Changed 2026-11-27, in `plans/budget_plan.md`: **a repository's limit for a period, in
+Changed 2026-11-27, in `plans/done/budget_plan.md`: **a repository's limit for a period, in
 weighted tokens, and a page of spending.**
 
 - A model in `salon.json` may carry a weight, what each of its tokens counts for beside the
@@ -301,7 +301,7 @@ weighted tokens, and a page of spending.**
   repository and by day. It shows what this machine's logs hold.
 - `plans/scopes_plan.md` rests on this: a Desk hands work down out of a budget.
 
-Changed 2026-11-27, in `plans/where_work_is_plan.md`: **an approved task is merged into the
+Changed 2026-11-27, in `plans/done/where_work_is_plan.md`: **an approved task is merged into the
 branch the repository is on.**
 
 - Every workflow ends at a human gate, so the merge follows a person's approval. Once the
@@ -334,7 +334,7 @@ branch the repository is on.**
   budget, at a gate, or approved with its merge held. Archiving a task that waits asks
   first, declines it, and then archives it.
 
-Changed 2026-11-26, in `plans/bar_and_archive_plan.md`: **one bar for messages and commands,
+Changed 2026-11-26, in `plans/done/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't
 deselect the current node - that should be done by zooming out, or by a "Close" control",
@@ -361,7 +361,7 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   archived ones out and says how many; `task_status` opens one by its id and says it is
   archived (changed 2026-11-27: a Desk told of a task it dispatched could not open it).
 
-Changed 2026-11-26, in `plans/chat_plan.md`: **a conversation holds widgets as well as
+Changed 2026-11-26, in `plans/done/chat_plan.md`: **a conversation holds widgets as well as
 messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to
 be capable of rendering mcp-driven widgets like threads and choices."
 
@@ -642,7 +642,7 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
 - **To come: `ask` and `choose`,** the conversation tools by which a user-facing agent raises
-  a thread or offers choices to the human (section 3, `plans/chat_plan.md`). Their shape is
+  a thread or offers choices to the human (section 3, `plans/done/chat_plan.md`). Their shape is
   fixed by what the page already draws for a made-up agent; the engine does not serve them
   yet. Like `build` and `test`, each call is an event, and its result is the human's answer.
 
@@ -1049,7 +1049,7 @@ swarm board.
 - Agents sharing a worktree would each commit only the paths of their own step's scope, and an
   attempt's files are those its own commit took (`StepFinished.Files`), not what the worktree
   held when it ended. Today one attempt runs at a time, so its commit takes the whole worktree's
-  changes; `plans/changed_files_plan.md` has the record.
+  changes; `plans/done/changed_files_plan.md` has the record.
 
 The evidence here is cautionary. Two cooperating coding agents reached about half the success
 of one working alone, and the practitioner consensus favoured single-threaded writes
@@ -1363,7 +1363,7 @@ that in its own process.
 - The page was read-only at first. It showed the `salon decide` command for a gate and did
   not run it. Nothing then stopped two processes driving one task, so a decide button needed
   a task lock first. That, and starting tasks from the page, came with
-  `plans/installed_build_plan.md`.
+  `plans/done/installed_build_plan.md`.
 - Deferred with it: the host as the one engine process, the HTTP API and hub for the CLI,
   and the MCP endpoint. `ITaskFeed` is the seam: an in-process feed can replace
   `FolderTaskFeed` without touching a component.
@@ -1372,7 +1372,7 @@ that in its own process.
 - `Salon.UI` references `Salon.Core` only. A test scans it for file, process, network and
   clock APIs, as one does for `Salon.Core`.
 
-Changed 2026-11-25, in `plans/machine_service_plan.md`: **`salon serve` is the machine's one
+Changed 2026-11-25, in `plans/done/machine_service_plan.md`: **`salon serve` is the machine's one
 server, not a repository's.** Salon is an orchestrator for a computer (human, 2026-11-25),
 which is what "Installing and updating" above already said of the service.
 
@@ -1387,7 +1387,7 @@ which is what "Installing and updating" above already said of the service.
 - A repository whose folder has gone stays listed and is shown as missing.
 - `salon task`, `decide` and `resume` in a terminal are unchanged and need no server.
 
-Changed 2026-11-25 and 26, in `plans/canvas_plan.md`: **two feeds, one source, and a made-up
+Changed 2026-11-25 and 26, in `plans/done/canvas_plan.md`: **two feeds, one source, and a made-up
 world.**
 
 - `ITaskFeed` stays as the seam for tasks. `IWorldFeed` is added beside it for the picture
@@ -1408,7 +1408,7 @@ if it calls `UseStaticWebAssets()` and names the host assembly as the applicatio
 serves the Blazor script as a static web asset, so without that call the script is empty.
 `dotnet publish` of the CLI does not carry those assets yet.
 
-Decided 2026-11-25, in `plans/installed_build_plan.md`: **salon assumes a machine with one
+Decided 2026-11-25, in `plans/done/installed_build_plan.md`: **salon assumes a machine with one
 user.** The origin rule stops another site's page in a browser. It does not stop a program on
 the machine that sends no `Origin` header, which can open the page's connection and do
 whatever the page can: read tasks, and once the page drives tasks, start them and decide gates
@@ -1747,9 +1747,9 @@ but whether agents and the human need one name for it that cannot be mistaken. A
 one, `TK`, beside its dated id. A part of a task is addressed beneath its task
 (`SAL-TK-42/implement`, `SAL-TK-42/implement/2`). Files and symbols keep their paths
 and names, which are already single. The page shows a node's address wherever it shows the
-node (`plans/canvas_plan.md`).
+node (`plans/done/canvas_plan.md`).
 
-**Built 2026-11-26** (`plans/catalogue_plan.md`): the Catalogue's allocator, and tasks as
+**Built 2026-11-26** (`plans/done/catalogue_plan.md`): the Catalogue's allocator, and tasks as
 the first kind to use it. The human: "we'd prefer a solution which is catalogue-type
 agnostic (i.e. gives a unique index for every ABC-XX-0001 pattern, not just TK)", and
 "Let's maybe drop the padded zeroes from our naming system". One allocator gives the next
@@ -1809,7 +1809,7 @@ Mechanics:
 
 Proposal, not decided. Raised 2026-11-24.
 
-**Built 2026-11-26** (`plans/catalogue_plan.md`): the registrar's allocator, and nothing
+**Built 2026-11-26** (`plans/done/catalogue_plan.md`): the registrar's allocator, and nothing
 else of the Catalogue yet. It gives the next address of any kind from
 `docs/salon/catalogue.json`, under a lock, and tasks are the first kind to ask it. "One
 allocator means no colliding numbers" holds within one clone of a repository; two clones
@@ -1926,7 +1926,7 @@ Proposed: build the concept Catalogue first, and only then decide whether to rec
 
 ### The Desk as a repository's agent
 
-Proposal, raised by the human 2026-11-25 while planning the page (`plans/canvas_plan.md`,
+Proposal, raised by the human 2026-11-25 while planning the page (`plans/done/canvas_plan.md`,
 question 8): "We want long-running singleton orchestration agents for each repo, and
 thinking about it, the Desk is sort of a repo-centric concept. But we don't want the
 orchestrator to be the middle-man between user and specific task QA, plan refinement, etc -
@@ -1980,7 +1980,7 @@ execute on a plan basis, not a task basis." Not built.
 - An escalation gives each agent above it a turn in order, which "can either solve (if
   within rights) or escalate further", and reaches the user last.
 
-**Built 2026-11-29** (`plans/desk_notes_plan.md`): the Desk keeps notes about its own
+**Built 2026-11-29** (`plans/done/desk_notes_plan.md`): the Desk keeps notes about its own
 workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's folder in the
 machine's data folder, beside its conversation log, never in the repository. They are edited
 only through the Desk's `note` tool (add, replace, remove) or by hand, each entry and the

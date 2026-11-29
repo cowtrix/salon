@@ -29,7 +29,7 @@ graphics, and another for control systems."
   air."
 
 - **A territory is also what a Desk gives a task to write in.** 2026-11-28, in
-  `desk_workflows_plan.md`: a Desk that assembles a workflow picks each step's write scope
+  `done/desk_workflows_plan.md`: a Desk that assembles a workflow picks each step's write scope
   from named territories within its own, and writes no patterns itself. The human: "refer
   to existing patterns around scope (i.e. the idea that the desk is itself a kind of scoped
   persistent agent)".
@@ -82,14 +82,14 @@ graphics, and another for control systems."
 
 ## Budget
 
-In `plans/budget_plan.md`, which this plan rests on. A repository with no budget does not
+In `plans/done/budget_plan.md`, which this plan rests on. A repository with no budget does not
 mind cost, and its Desks hand work down freely (the human, 2026-11-27: "if it is unlimited,
 we are saying we don't care about token cost").
 
 ## Open
 
 - Where a scope's document lives. (Its definition: answered 2026-11-28 in
-  `desk_workflows_plan.md`, a `scopes` section of `salon.json`.)
+  `done/desk_workflows_plan.md`, a `scopes` section of `salon.json`.)
 - Whether the Desks above a task's own are told of it.
 - Whether a Specialist writes a plan itself, in its own conversation, or has a `plan` task
   write it (`planning_step_plan.md`). A Desk writes nothing in the repository.

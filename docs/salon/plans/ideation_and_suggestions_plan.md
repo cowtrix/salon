@@ -76,7 +76,7 @@ Suggestions:
   The standing text tells the Desk so.
 - What a task may touch is known only as its workflow's write scope, which for code is all
   of `src/**` and `tests/**`. Two code tasks always look as though they overlap.
-- Since `plans/where_work_is_plan.md`, an approved task is merged into the checked-out
+- Since `plans/done/where_work_is_plan.md`, an approved task is merged into the checked-out
   branch. A task that should follow another now has a moment to start at: the merge.
 
 Addresses:
@@ -311,7 +311,19 @@ say so (open point 7).
    from the user". A batch shown whole and approved once seems within that.
 5. **What does a following task do when the task before it is sent back at its gate, or
    its merge is held?** The author leans to: it waits, and the page says what it waits on.
-6. **How many tasks may run at once?** Parallel worktrees each run the build and the tests,
+6. **Answered 2026-11-30**, the human, of what follows: "Yes I agree".
+   - The machine's load is the resource queue's (`resource_queue_plan.md`), built and not
+     on: it is switched on by giving `claims` in `salon.json`.
+   - Beside it, a count for each repository: `"running": 3` in `salon.json`, and 3 where
+     nothing is written, not no limit.
+   - A task counts when it is started and not waiting on a person.
+   - Ready steps and approved tasks with no plan wait alike, the oldest first, shown as
+     `Waiting to start`. A mend for a plan's branch that is in conflict or failing its
+     checks goes before them.
+   - No count for each plan, until a real run shows one plan starving another.
+
+   As first asked:
+   **How many tasks may run at once?** Parallel worktrees each run the build and the tests,
    and this machine has shown it cannot bear many. A limit per repository in `salon.json`
    is the author's proposal, with the rest waiting their turn.
    - 2026-11-29, from `research_notes/Multi agent coding orchestrator lessons/gastown_and_beads.md`:
@@ -324,15 +336,50 @@ say so (open point 7).
    friction sections of task summaries are also "pending work". The author leans to plans
    and tasks that wait at first.
 
-8. **How is a step's part written: `SAL-PL-1a`, or `SAL-PL-1/a`?** A part beneath a thing
+8. **Answered 2026-11-30**, the human, of `SAL-PL-1a` with the rules here: "Sounds good".
+   A step is `SAL-PL-1a`, with no slash: it is put where a slash is awkward (`after`, a
+   command, a commit message, `?at=`), and it is told apart from a stage of a task's
+   workflow (`SAL-TK-7/implement`). SAL-CN-1 records it as the one exception. It is
+   written in lower case and read in either. The letters `i`, `l` and `o` are never given,
+   so that `SAL-PL-1l` does not sit beside `SAL-PL-11`; after `z` comes `aa`. Within its
+   own plan a step is its letter alone. As first asked:
+   **How is a step's part written: `SAL-PL-1a`, or `SAL-PL-1/a`?** A part beneath a thing
    is written after a slash everywhere else (`SAL-TK-7/implement`). The human's form is
    shorter and reads well aloud; the slash keeps one rule for parts. The author leans to
    the human's form for steps, recorded in SAL-CN-1 as the one exception, because a step is
    said and typed far more often than any other part.
-9. **Do the twenty plans that exist get addresses?** The author leans to no for finished
+9. **Answered 2026-11-30.** No plan written before addresses is given one or read by
+   salon. Its unticked steps, when they are wanted, are carried into a new plan with an
+   address by a planning task, which marks each in the old plan as carried and to where;
+   the new plan names where it came from and is reviewed and approved as any plan. Until
+   then they may be run as tasks with no plan. The human: "Yes this sounds good. Let's not
+   bother with converting plans only waiting on the user to test something themselves, and
+   call those almost done plans finished. We can have a "stretch goals" plan document
+   where we put any stragglers, and move those to done". So a plan whose only unticked
+   steps are the person's to test is finished and moved to `done/`, and steps left over
+   that are not worth a plan are gathered in one document of stretch goals. As first
+   asked:
+   **Do the twenty plans that exist get addresses?** The author leans to no for finished
    ones, and to giving an address to an unfinished plan when it is next worked on, its
    steps keeping their old names beside the letters until it is done.
-10. **May a step depend on something that is not a step?** A decision of the person's, a
+10. **Answered 2026-11-30**, the human, of what follows: "I agree".
+    - There is one kind of dependency, `after` and an address, which may name: a step of
+      the same plan, met when it is ticked on the plan's branch; a step of another plan,
+      met when the landing that carries it is merged; a task with no plan, met when it is
+      merged; a whole plan, met when its last landing is merged.
+    - A step does not depend on a concept or an interface: citing one says what a step
+      means, not when it may start.
+    - A decision or a question of the person's is a step marked `human`, and what needs it
+      comes after it. The answer is written under the step with the date and the person's
+      words, and the step is ticked. A `human` step is not a gate.
+    - A `human` step that nothing comes after does not hold a plan open: it is shown as
+      the person's to do, and the plan finishes at its last landing.
+    - No circle may be written across plans: the check is run over every approved plan
+      when one is approved or changed. A dependency that can no longer be met is an
+      escalation to the owner (`plan_execution_plan.md`).
+
+    As first asked:
+    **May a step depend on something that is not a step?** A decision of the person's, a
     task, an open point. The author leans to open points being steps marked `human`, so
     that there is one kind of dependency.
 11. **What is kept of a step stopped at its limit?** See "What SAL-TK-26 showed". The

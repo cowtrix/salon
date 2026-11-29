@@ -11,7 +11,7 @@ component in a dialog, opened from a new left sidebar.
   `tasks/20261125-2200-fast-ux-pass/summary.md`.
 - What was built is stated as steps that can be checked in `plans/page_pass_plan.md`.
 - Closing that work (tests, and a check by another model) is section A of
-  `plans/canvas_plan.md`.
+  `plans/done/canvas_plan.md`.
 
 What carried over from this plan:
 

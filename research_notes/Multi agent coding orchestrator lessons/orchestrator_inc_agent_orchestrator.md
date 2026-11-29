@@ -209,7 +209,7 @@ Each was written into salon's planning documents on 2026-11-29, as a proposal op
    repeats. `plans/checks_that_fail_unfairly_plan.md`, H and open point 15.
 2. Keep a failed step's diff before discarding its worktree. Same plan, I and open point 16.
 3. A first-activity window on agent steps. Same plan, J and open point 17.
-4. Wait out a provider usage-limit reset instead of failing. `plans/budget_plan.md`, Open.
+4. Wait out a provider usage-limit reset instead of failing. `plans/done/budget_plan.md`, Open.
 5. Give the author only the located findings; try withholding the summary. `design.md`
    section 5, "What the author is given of a review".
 6. Batch the Desk's news. Salon already gives no turn for a finished task. What is left is

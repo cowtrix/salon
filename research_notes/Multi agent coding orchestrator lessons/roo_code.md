@@ -341,7 +341,7 @@ None of these has been written into salon's planning documents.
    "How a spawn happens".
 3. When `spawn` is built: charge a child's `UsageReported` to the parent's task as it
    arrives, and add a test that a parent cannot start children whose combined budget is more
-   than its own. `plans/budget_plan.md` and design.md section 10.
+   than its own. `plans/done/budget_plan.md` and design.md section 10.
 4. Write into design.md section 10: no tool lets a step change its own role or rights (no
    `switch_mode`), and a spawned role kind holds no right its parent lacks.
 5. Write into design.md section 5: a step holding the shell right has no write scope before

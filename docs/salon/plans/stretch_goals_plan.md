@@ -1,0 +1,68 @@
+# Stretch goals: what finished plans left over
+
+Not a plan of work. It gathers what was left when a plan was called finished, so that the
+plan could be moved to `done/`.
+
+## Why
+
+The human, 2026-11-30, when it was decided that no plan written before addresses is
+carried over whole (`ideation_and_suggestions_plan.md`, open point 9): "Let's not bother
+with converting plans only waiting on the user to test something themselves, and call
+those almost done plans finished. We can have a "stretch goals" plan document where we put
+any stragglers, and move those to done".
+
+Eighteen plans were moved that day. Nothing here is owed. A step taken up from here goes
+into a plan with an address, or is run as a task with no plan.
+
+## Left over, an agent's or a session's
+
+- `done/agent_tools_plan.md`, A1: the `SALON_LIVE` test of `claude` under the adapter's
+  present flags. Spends tokens.
+- `done/changed_files_plan.md`, C2: the build with no warnings, the first tier and the
+  process tier, run and recorded. C3, a human reading the result, follows it.
+- `done/task_names_and_intervening_plan.md`, B9: `design.md` and `CLAUDE.md` say what
+  changed.
+- `done/desk_notes_plan.md`, N5: the `CLAUDE.md` half of its documents.
+
+## Left over, the person's to try
+
+Each is a step marked for the human in the plan named, and is still unticked there.
+
+- `done/bar_and_archive_plan.md`, E3
+- `done/budget_plan.md`, E1
+- `done/cannot_do_plan.md`, C3
+- `done/canvas_plan.md`, C14, C15, E3, E4
+- `done/catalogue_plan.md`, C3
+- `done/chat_plan.md`, B4
+- `done/desk_notes_plan.md`, N6 (seed the notes with the checklist in that plan), N7
+- `done/desk_workflows_plan.md`, T8
+- `done/docs_workflow_plan.md`, D2
+- `done/installed_build_plan.md`, C7
+- `done/machine_service_plan.md`, E1
+- `done/one_chat_plan.md`, C3
+- `done/plane_second_pass_plan.md`, B6
+- `done/task_names_and_intervening_plan.md`, B10
+- `done/where_work_is_plan.md`, D1
+
+## Open points and proposals in finished plans
+
+These plans have a section of points never answered or proposals never given steps. They
+were not read through when the plans were moved; what in them still matters is not known.
+
+- `done/agent_tools_plan.md`: Stretch, Open questions
+- `done/budget_plan.md`: Decisions taken by the author, Open (the research notes cite "The
+  provider's own limit" and "A limit inside a step")
+- `done/cannot_do_plan.md`: Open
+- `done/changed_files_plan.md`: Open
+- `done/desk_notes_plan.md`: Proposed shape, Open
+- `done/desk_workflows_plan.md`: Proposed shape, Open
+- `done/docs_workflow_plan.md`: Decisions taken by the author, Open
+- `done/installed_build_plan.md`: Open questions
+- `done/machine_service_plan.md`: Open questions
+- `done/where_work_is_plan.md`: Proposed shape, Open
+
+## Not moved
+
+- `checks_that_fail_unfairly_plan.md` has no unticked step, and most of it is proposals
+  with no steps yet (its Proposed shape and Open), which the research notes point to. It
+  stays among the plans.

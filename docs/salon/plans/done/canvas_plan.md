@@ -96,7 +96,7 @@ time, which page tests and a human reviewer can both check.
   page per repository, and the rename of run to task throughout. That work was unverified
   when this plan was written, and left 51 page tests failing because they describe the old layout
   (46 in `Salon.UI.Tests`, 5 in `Salon.Host.Tests`). Its summary is
-  `tasks/20261125-2200-fast-ux-pass/summary.md`. `plans/repository_picker_plan.md`
+  `tasks/20261125-2200-fast-ux-pass/summary.md`. `plans/done/repository_picker_plan.md`
   describes a design that was replaced during it.
 - The page carries no script file of its own today; the folder picker calls the browser's
   storage directly. Scroll and zoom will be the first script module. `design.md` section 13
@@ -420,7 +420,7 @@ agent reading code.
 - [x] A2. `plans/page_pass_plan.md` states what the fast period built as steps that can be
   checked: the sidebar, repository icons, the folder picker, the two dialogs, the
   repository page, and the rename with its moved and rewritten files.
-  `plans/repository_picker_plan.md` points to it.
+  `plans/done/repository_picker_plan.md` points to it.
 - [x] A3. Tests describe what is kept as it now is: the sidebar, repository icons, the
   folder picker, the two dialogs, the lists and the repository page.
 - [x] A4. The task page's tests pass against the present page. Tests of things that are

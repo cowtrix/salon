@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
-Not yet a plan of work. It records what was asked, what has been decided and a proposed
-shape; steps are written once the open points are closed.
+It records what was asked, what has been decided, a proposed shape, and steps. Nothing is
+begun. It waits on parts of `ideation_and_suggestions_plan.md` that are not built.
 
 ## Why
 
@@ -42,6 +42,178 @@ All 2026-11-30, the human.
   owner cannot settle goes straight to the user with the Desk only told: "I think the
   escalation should ping each agent in the hierarchy on the way up and take a turn, which
   can either solve (if within rights) or escalate further."
+
+- **A task of a plan is merged into the plan's branch with no gate of the user's.** Put
+  to the human with three conditions: "Yes I agree here".
+  - Only a workflow with an independent review of its own may be merged so. Inside a plan
+    salon refuses one without, or adds the review.
+  - Gates are what the planner sets against one weak task being built on: a landing after
+    a step much rests on. The plan's review checks where they stand, and the user may add
+    or move them when approving. There is one kind of gate, and it lands.
+  - The user may open any task of a running plan and send it back unasked. One already
+    merged is not unmerged: the owner is told, with the note, and dispatches a mend.
+    Nothing waits on the user unless they act.
+  - A step is ticked when its task is merged into the plan's branch.
+
+- **An agent acts once on a step's escalations, and always has its turn.** Put to the
+  human as below: "Sounds good."
+  - The count is for each step and each agent. A step that fails again after an agent
+    has acted still gives that agent a turn, in which it can only pass the escalation up
+    with what it tried.
+  - The user acting on the step sets the count back for every agent.
+  - A turn that fails or runs out passes the escalation up by itself, and says so. No
+    agent holds one by being broken.
+  - The count is a setting in `salon.json`, 1 unless set.
+  - On a `cannot_do` the owner may act, by writing the brief again.
+  - The checks failing on the plan's branch after a merge is an escalation about the
+    branch: the owner may dispatch one mend, and after that it goes up.
+  - While agents act, the node shows the escalation and who has it. Nothing waits on the
+    user.
+
+- **No plan lies within a plan. A step may be a planning step.** Put to the human as
+  below: "Yes I think that sounds good."
+  - A plan within a plan would need a branch cut from a plan's branch, which is the
+    stacking ruled out above, and a gate that does not land in the repository's branch.
+  - A step marked as a planning step has a task that writes a plan. What it writes is a
+    plan in full, beside the first: its own address, branch and owner, approved by the
+    user.
+  - The new plan records the step it came from, and the page draws it beneath that step.
+  - Steps of the first plan that need its work name its steps, and wait on its landing as
+    on any other plan's.
+  - When a landing that a plan waits on is merged, that plan's branch is brought up to
+    the repository's branch before the waiting step starts.
+
+- **A landing's gate has a task gate's three moves, and a rejected landing does not end
+  the plan.** Put to the human as below: "Yes I agree".
+  - Approve merges the stretch into the repository's branch.
+  - Revise keeps the work: the owner is given the note and dispatches mends within the
+    approved steps, and the gate opens again when they are merged. A note that needs
+    other steps is answered by a proposed change to the plan.
+  - Reject discards the stretch. The plan's branch is tagged where it stood,
+    `salon/rejected/sal/pl-<n>`, and set back to the repository's branch. The owner is
+    told the reason and may make one proposal, the same steps or changed ones. The plan
+    waits until the user approves that or declines the plan. Only declining ends it.
+  - A tick is a change to the plan's document on the plan's branch, so it reaches the
+    repository's branch only with its landing. A rejected stretch leaves its steps
+    unticked there with nothing undone.
+  - Plans that wait on a plan that waits go on waiting. When a plan is declined, each
+    plan with a step that can no longer be met has an escalation of it to its owner,
+    who can only propose a change to its own plan.
+
+- **A plan's branch takes the repository's branch in at three moments, and a conflict is
+  mended by a task.** Put to the human as below: "Yes sounds good".
+  - The moments: when a landing it waits on is merged; before a step is dispatched, if
+    the repository's branch has moved; before a landing's gate is shown. The server does
+    it, with no agent, where the merge is clean. The checks are run after, as after any
+    merge. A commit on the repository's branch brings nothing about by itself.
+  - If the repository's branch moves after a gate is shown, approving takes it in again
+    and runs the checks. Clean and passing, the landing is merged without asking twice.
+    Otherwise the gate is withdrawn and it is an escalation.
+  - A merge that conflicts, or is clean and fails the checks, is an escalation about the
+    branch. For a conflict salon begins the merge in the mend task's worktree and leaves
+    the marks; the author resolves them as changes to files, and the task is reviewed and
+    checked as any other. No agent runs git.
+  - While the branch is in conflict the plan's other steps do not start.
+  - A task running when the repository's branch is taken in is merged afterwards as
+    usual, and brought up to date as F2 has it if that conflicts. So F2 comes before this
+    plan, not after.
+
+- **A repository names the checks run before a landing.** Put to the human as below:
+  "Yes sounds good."
+  - `salon.json` gains a list, `"landing": ["build", "test", "process"]` for salon, of
+    checks defined beside `build` and `test`. They are run once before a landing's gate is
+    shown. A repository that names none runs its ordinary checks there.
+  - A task, and a merge into the plan's branch, keep the ordinary checks.
+  - A failure shows no gate and is an escalation about the branch. The mend's brief names
+    the failing tests, for the author to run by name.
+  - Not in this plan: the same checks for a task that has no plan.
+
+- **The owner begins as a new session, from a hand-over.** Offered the planner's own
+  session compressed by the provider, or a new session begun from its standing text, the
+  plan and a note the planner wrote: "Yes this is effectively a handover from the spawning
+  agent".
+  - The note is bounded as the Desk's notes are, an excess refused. It holds what an owner
+    needs and a plan should not: what was considered and dropped, where trouble is
+    expected, which code matters most. What a step depends on belongs in the plan.
+  - The planner writes it at the end of each attempt, so the one kept is the approved
+    plan's. It is kept on the machine beside the owner's conversation and shown read-only
+    on the plan's node. It is not reviewed.
+  - An owner whose session is lost begins again the same way, with the summaries of the
+    plan's tasks.
+
+- **The user approves steps, not briefs.** Put to the human as A below has it: "Yes".
+  What is approved is each step's line, what it comes after, the gates, a budget and a
+  territory. A brief is written by the owner when its step is ready, and may be read on
+  its task from then. So a step's line must say what will be true when it is done, and
+  the plan's review checks that each does.
+
+- **What the owner and the Desk may do on an escalation.** Put to the human as below:
+  "Yes this sounds correct".
+  - The owner, within its plan: retry a task with a note; retry it after another is
+    merged; bring it up to date with the plan's branch; write a brief again after a
+    `cannot_do`; dispatch one mend for a branch in conflict or failing its checks; add to
+    a task's budget out of the plan's; propose a change to the plan.
+  - The Desk: add to a plan's budget once for each plan, by at most a quarter of what the
+    user approved and never past the repository's limit, the fraction a setting; say in
+    its turn what cause lies outside the plan; propose a task or a plan, as it may today.
+    It has no other power over a plan.
+  - Neither may decide a review or a gate, change the approved steps, gates or territory,
+    spend past the repository's limit, act on another plan's tasks, or write in the
+    repository.
+
+- **What change to a plan needs the user's approval.** Put to the human as below: "Yes
+  sounds good".
+  - The owner's without asking: which steps share a task, whether a step takes more than
+    one task, every brief, and mends within their bounds. A step done by several tasks is
+    ticked when the last is merged.
+  - The user's to approve: a step added or dropped, what a step comes after, the words of
+    a step's line, a gate added, moved or removed, the territory, and a budget raised
+    beyond the Desk's one addition.
+  - The owner proposes a change through a tool, as step lines. Salon runs the plan's
+    check on the result, shows the user its difference from what was approved, and on
+    approval writes the lines into the plan's document on the plan's branch, as it writes
+    ticks. No model reviews a change. A large one is a planning step, whose plan is
+    reviewed in full, and the user may reject a change and ask for that.
+  - While a change waits, the steps it would drop or alter do not start. Every other
+    ready step does, and running tasks go on.
+  - A ticked step is not changed or dropped. A dropped step stays in the document, marked
+    so, and its letter is not given again.
+  - The user changes a plan the same way, by telling the owner. The plan's document is
+    not edited by hand on the repository's branch while the plan runs.
+
+- **The page.** Put to the human as below: "Yes sounds reasonable".
+  - A plan is a node under its Desk, and its children are its steps, which exist from the
+    start, so the tree keeps its shape as the plan runs. A task hangs beneath the first
+    step it covers, and any other step it covers links to it. A gate is a step and a node;
+    a landing waits there. A plan from a planning step is beneath that step.
+  - A plan shows its name, address, steps done of all, and one of `Proposed`, `Running`,
+    `Landing`, `Rejected`, `Escalated`, `Finished`, `Declined`. A step shows its letter,
+    its line and one of `Pending`, `Waiting to start`, `Running`, `Done`, `Held`,
+    `Dropped`. A pending step shows `Depends on` and the addresses. A `human` step is
+    marked the person's and has a place for the answer.
+  - A dependency is a link: a line on the plane, the `Depends on` line in the list.
+  - The moves are at the plan's node. A proposed plan: `Approve`, `Decline`. A landing:
+    `Approve`, `Revise`, `Reject`. A change: `Approve`, `Reject`, with the difference. A
+    running plan: `Decline`.
+  - An escalation is shown where it began, with `With owner`, `With Desk` or `Waits on
+    you`; what each agent said is behind a disclosure. The count of what waits on the
+    person takes in plans to approve, landings, changes, escalations that reached them,
+    and `human` steps something comes after.
+  - The owner is the listener for what is selected within its plan.
+  - The list is built first, the plane after: how a tree within a tree is laid out is
+    open in `scopes_plan.md` and rests on `plane_stable_layout_plan.md`.
+
+- **Where a plan's record is kept.** Put to the human as below: "Sounds good".
+  - The plan's log of what happened is in a folder of its own in the repository, beside
+    the tasks' folders and ignored by git as theirs are. What the page shows of a plan is
+    read from it; no status is stored.
+  - A summary is written there when the plan finishes or is declined, and committed: the
+    steps and the tasks that did each, the landings and what was decided, each escalation
+    and how far up it went, the budget used against the budget approved, and Friction.
+  - The owner's conversation and its note are in the machine's data folder, as the Desk's
+    are.
+  - Only salon's server and commands write the plan's folder, under a short lock of the
+    file. No agent does.
 
 ## What is there today
 
@@ -110,10 +282,8 @@ and either settles it or passes it up with a line saying why it could not.
   date, add to a task's budget out of the plan's.
 - The Desk's rights: add to a plan's budget out of its own, and anything that is between
   plans.
-- Only the user's: a change to the approved steps or gates, a `cannot_do` that no retry
-  answers, the repository's limit.
-- A bound, so that invariant 5 holds: an agent acts once on an escalation. The same step
-  failing again goes past that agent without a turn.
+- Only the user's: a change to the approved steps or gates, the repository's limit.
+- The bound, so that invariant 5 holds, is under Decided.
 - What reaches the user is shown at the node where it began, with what each agent above it
   said, and not as a line in a conversation.
 
@@ -144,19 +314,143 @@ the limit on running tasks; B and D here; A and C; E and F; G; the page. Everyth
 
 ## Open
 
-1. **Does a task of a plan pass into the plan's branch with no gate of the user's?** B
-   assumes so. The human agreed to the branch and to landings, and was not asked this in
-   so many words.
-2. **Is one turn per escalation the right bound for an agent?** F proposes it.
-3. **May a step open a plan beneath it?** The author leans to one level at first.
-4. **What does the planner's note hold**, and is the owner a new session or the planner's
-   own after a compression?
-5. **A landing that would conflict with the repository's branch.** The author leans to
-   bringing the plan's branch up to date as F2 would a task, and running the checks again
-   before the gate is shown.
-6. **A rejected landing.** Whether the plan ends, or the owner is told why and may propose
-   a change to it.
+1. Answered 2026-11-30: see Decided.
+2. Answered 2026-11-30: see Decided.
+3. Answered 2026-11-30: see Decided.
+4. Answered 2026-11-30: see Decided.
+5. Answered 2026-11-30: see Decided.
+6. Answered 2026-11-30: see Decided.
 7. **Does a Specialist own the plans in its territory**, in place of an owner for each?
    Left until scopes are built.
-8. **What the process tier is run on.** A task's `test` is the first tier alone; a landing
-   may be where the process tier belongs.
+9. Answered 2026-11-30: see Decided. A, the rights in F, G and H were each put to the
+   human.
+10. Answered 2026-11-30: see Decided.
+
+## Steps
+
+Written 2026-11-30. Not begun. Each is ticked only when verified against the code.
+
+Needed first, from `ideation_and_suggestions_plan.md`, and with no steps there yet but
+F2's: H (a plan salon reads and checks, with addresses), C (a task knows its steps), a
+limit on running tasks (open point 6), F2a and F2b (a task brought up to date).
+
+P, a plan that is approved:
+
+- [ ] **P1. A step may be marked a gate or a planning step**, read with the rest of its
+  line. The plan's check refuses a plan whose last step is not a gate, and a plan another
+  plan's step depends on where no gate stands at or after the step depended on. It says
+  how many edges two plans share.
+- [ ] **P2. A plan is approved.** The approval records the steps, their dependencies, the
+  gates, a budget and a territory as approved, and cuts `sal/pl-<n>` from the
+  repository's branch. A plan not approved starts nothing.
+- [ ] **P2a. A plan has a log and a summary.** What happens to a plan is appended to a
+  log in a folder of its own beside the tasks' folders, ignored by git, written only by
+  the server and `salon`'s commands under a lock of the file, and a plan's state is read
+  from it. A plan that finishes or is declined has a `summary.md` there, committed. An
+  agent's write under the folder is refused as one under `tasks/` is.
+- [ ] **P3. A change to an approved plan is put to the user** as its difference from what
+  was approved, after the plan's check has passed on it: a step added, dropped or
+  reworded, what a step comes after, a gate, the territory, the budget. On approval salon
+  writes it into the plan's document on the plan's branch. While it waits, the steps it
+  touches do not start and the rest run. A change to a ticked step is refused. Which
+  steps share a task needs no approval.
+- [ ] **P4. A planning step's task writes a plan beside its own**, which records the step
+  it came from and is approved as any plan.
+
+B, the plan's branch:
+
+- [ ] **B1. A task of a plan starts from the plan's branch**, under an address minted
+  when it is dispatched, and its log names the plan and the steps it is for.
+- [ ] **B2. Inside a plan a workflow ends without a gate of the user's.** The validator
+  allows it only for a task of a plan, and only for a workflow with an independent review
+  of its own; one without is refused. Outside a plan SAL009 holds as now.
+- [ ] **B3. A task whose review passed is merged into the plan's branch by the server**,
+  its steps are ticked in the plan's document on that branch, and the repository's checks
+  are run on the branch. A failure there is an escalation about the branch.
+- [ ] **B4. The server starts what is ready.** A step is ready when the steps it depends
+  on are ticked on the plan's branch, or, for another plan's, landed. Ready steps are
+  given to the owner for a brief and started within the limit on running tasks, each
+  once, whatever else happens at the same moment. A server started later takes up what
+  waits.
+- [ ] **B5. The plan's branch takes the repository's branch in** when a landing it waits
+  on is merged, before a step is dispatched if that branch has moved, and before a
+  landing's gate is shown; the checks are run after. A commit on the repository's branch
+  starts nothing by itself.
+- [ ] **B6. A merge that conflicts** is an escalation about the branch, and no other step
+  of the plan starts until it is mended. The mend's worktree is given with the merge
+  begun and the marks left in the files.
+
+L, landings:
+
+- [ ] **L1. `salon.json` names the checks run before a landing**, `landing`, each defined
+  among `checks`; with none named, the ordinary checks. They are run once before the gate
+  is shown, and a failure shows no gate and is an escalation about the branch.
+- [ ] **L2. Approving a landing merges it.** The gate shows what the plan's branch holds
+  beyond the repository's. On approval the repository's branch is taken in again if it
+  has moved and the checks run; clean and passing, the plan's branch is merged; otherwise
+  the gate is withdrawn and it is an escalation.
+- [ ] **L3. Revising a landing** gives the owner the note, keeps the work, and opens the
+  gate again when the mends it dispatches are merged.
+- [ ] **L4. Rejecting a landing** tags the plan's branch `salon/rejected/sal/pl-<n>`, sets
+  it back to the repository's branch, and gives the owner the reason and one proposal.
+  The plan waits until that is approved or the plan declined. The steps of the stretch
+  are unticked on the branch.
+- [ ] **L5. Declining a plan ends it**, tagged `salon/declined/sal/pl-<n>`, its running
+  tasks ended as `abandon` ends one. Every plan with a step that can no longer be met has
+  an escalation of it.
+- [ ] **L6. A step that depends on another plan's step** starts only when the landing
+  that carries that step is merged and its own plan's branch has taken it in.
+- [ ] **L7. The user may send back a merged task of a running plan.** The owner is given
+  the note and dispatches a mend; nothing is unmerged, and nothing waits on the user.
+
+O, the owner:
+
+- [ ] **O1. The planner leaves a note** through a tool of its own, bounded, an excess
+  refused, written again at each attempt. It is kept on the machine.
+- [ ] **O2. The owner begins when the plan is approved**, a new session given its
+  standing text, the plan and the note, and ends when the plan's last landing is merged
+  or the plan is declined. A session that is lost begins again the same way, with the
+  summaries of the plan's tasks.
+- [ ] **O3. The owner is given a turn only by events**: a step ready for a brief, a task
+  of its plan finished, an escalation, a landing decided, something the user says to it.
+- [ ] **O4. The owner's tools**: brief a ready step, retry a task with a note or after
+  another, bring a task up to date, add to a task's budget, propose a change to the plan.
+  It has none that decides a review or a gate, and a test holds that.
+- [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
+  budget comes out of the plan's, and the plan's running out is an escalation.
+
+E, escalation:
+
+- [ ] **E1. An escalation gives each agent above it a turn in order**: the plan's owner,
+  then the Desk, then the user. An agent that does not settle it passes it up with a
+  line.
+- [ ] **E2. An agent acts once on a step.** A further escalation of that step still gives
+  it a turn, in which its tools for acting are refused. The number is `salon.json`'s, 1
+  unless set, and the user acting on the step sets the count back.
+- [ ] **E3. A turn that fails or runs out passes the escalation up**, recorded as that.
+- [ ] **E4. On a `cannot_do` the owner may write the brief again**; on an escalation
+  about the branch it may dispatch one mend.
+- [ ] **E5. The Desk may add to a plan's budget once**, by at most the fraction
+  `salon.json` gives, a quarter unless set, and never past the repository's limit. A
+  second call, or one over the fraction, is refused. It is told in one line
+  when a plan lands, waits, is declined or asks for more.
+- [ ] **E6. What reaches the user is shown where it began**, with what each agent above
+  said, and offers the user's moves there.
+
+G, the page and the commands:
+
+- [ ] **G1. `WorldView` has a plan**: a node under its Desk, with its owner, whose
+  children are its steps, each with its state. A task is beneath the first step it
+  covers and linked from the others. A pending step carries what it depends on. A plan
+  that came from a planning step is beneath that step. The list draws it; the plane
+  follows `plane_stable_layout_plan.md`.
+- [ ] **G2. The plan's node offers its moves**: approve the plan, decide a landing,
+  approve a change, decline. `salon` has a command for each.
+- [ ] **G3. The owner may be talked to** from the plan's node, and its note is shown
+  read-only there.
+- [ ] **G4. A mock scene** shows a plan part-way: steps ticked, running, pending, a
+  landing waiting and an escalation on its way up.
+- [ ] **G5. The repository's instructions and the design say all this** as built.
+- [ ] **G6. (human, spends tokens)** A real plan of several steps with two landings is
+  approved once and runs to its last landing, a second plan waiting on its first.
+8. Answered 2026-11-30: see Decided.

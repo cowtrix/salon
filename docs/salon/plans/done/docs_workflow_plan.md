@@ -3,7 +3,7 @@
 ## Why
 
 SAL-TK-2 asked for a concept ticket and no workflow could write it
-(`plans/cannot_do_plan.md`). The human, 2026-11-27, asked where a concept ticket lives
+(`plans/done/cannot_do_plan.md`). The human, 2026-11-27, asked where a concept ticket lives
 (`docs/salon/concepts/<address>.md`, written by a `docs` workflow): "Yes, that location
 makes sense. Let's also note that our failed TK-2 task stayed in an "escalated" state even
 after it was refused, which should probably show in the workflow visuals."

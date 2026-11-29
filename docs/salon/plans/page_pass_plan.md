@@ -19,14 +19,14 @@ On 2026-11-25 the human asked for a fast period without the process, to work on 
 turn by turn. `tasks/20261125-2200-fast-ux-pass/summary.md` says what happened and why.
 This plan states what was built as steps that can be held against the code, so that a
 fresh agent on another model can check it like any other work. Closing it is section A of
-`plans/canvas_plan.md`.
+`plans/done/canvas_plan.md`.
 
-It replaces `plans/repository_picker_plan.md`, which described a picker that was built and
+It replaces `plans/done/repository_picker_plan.md`, which described a picker that was built and
 then replaced within the same day.
 
 ## Not in this plan
 
-- The task page beyond its wording: it is about to be taken apart by `canvas_plan.md`.
+- The task page beyond its wording: it is about to be taken apart by `done/canvas_plan.md`.
 - Keeping the sidebar's collapsed state across a reload.
 - Reading anything saved under the old names.
 
@@ -130,7 +130,7 @@ then replaced within the same day.
 
 ### H. Close
 
-- [ ] H1. The tests of `canvas_plan.md` steps A3 to A7 pass.
+- [ ] H1. The tests of `done/canvas_plan.md` steps A3 to A7 pass.
 
 ## Decisions
 
@@ -153,7 +153,7 @@ then replaced within the same day.
   and a folder inside a repository below its root cannot be chosen. `salon repos add`
   takes both.
 - The page can list the folders of the machine to whatever can reach the page
-  (`canvas_plan.md` step A9 records this in `design.md`).
+  (`done/canvas_plan.md` step A9 records this in `design.md`).
 - Task folders under `docs/salon/runs/` in any other repository, and tasks begun by a build
   from before the rename, are not shown or continued.
 - A summary written by the driver before the rename still begins `run:`.

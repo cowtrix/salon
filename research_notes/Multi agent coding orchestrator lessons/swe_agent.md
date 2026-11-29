@@ -432,7 +432,7 @@ written into each limit message.
    the same idea, and the paper's 93% against 69% says such work is evidence, not a result.
 7. **Show the author its diff before it ends.** This is the review-on-submit pattern: the diff,
    paths outside scope, and files left behind, while the session can still act. First check what
-   Claude Code allows headless. `plans/agent_tools_plan.md`, Stretch.
+   Claude Code allows headless. `plans/done/agent_tools_plan.md`, Stretch.
 8. **Longer term: a "best of N with a chooser" step kind** for hard or once-escalated tasks, with
    the chooser on a different model and tests left out of what it sees. `design.md` section 1,
    "Workflow as data".

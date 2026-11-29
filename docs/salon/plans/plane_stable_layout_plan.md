@@ -6,7 +6,7 @@ The user, 2026-11-30, of the plane view:
 
 > "we should review our plane code so that nodes have a continuous position. Currently, zooming in and out and changing node focus can shift the position of nodes, which is a poor pattern."
 
-`plane_second_pass_plan.md` chose the opposite on purpose ("Kept slots and the limit of 48 go",
+`done/plane_second_pass_plan.md` chose the opposite on purpose ("Kept slots and the limit of 48 go",
 "opening a task moves its neighbours") so that the picture would fit what is in it. The user now
 asks for the other thing: a node that has been seen stays where it is seen, whatever is opened,
 selected, focused or in view. This plan reverses that decision and says what it costs.
@@ -361,7 +361,7 @@ those two reasons only, not for opening.
 - **A force layout.** Gives continuity by relaxing from the last picture, and spreads
   neighbours when something opens. It is simulated, so it needs state across renders, is hard to
   test and to make identical, and moves things all the time; the user asked for position that
-  does not shift. `PlaneLayout.cs` states "Worked out, never simulated" and `plane_second_pass_plan.md`
+  does not shift. `PlaneLayout.cs` states "Worked out, never simulated" and `done/plane_second_pass_plan.md`
   repeats it. Not enough, and against what the code says.
 
 ## Open
@@ -663,7 +663,7 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   the picture from its own place and may cover a neighbour; a region's size follows the world and a
   fan allowance; things still move when a task arrives or finishes. `CLAUDE.md` was searched for
   "kept slots", "move aside" and "keeps no history" and says none of them, so it needs no change for
-  this unless it is written otherwise by then. `plane_second_pass_plan.md`'s Decisions (it says, at
+  this unless it is written otherwise by then. `done/plane_second_pass_plan.md`'s Decisions (it says, at
   `:38`, that a neighbour moves aside) are left as the record, with a note pointing here. (`CLAUDE.md`
   and `design.md` are not written by the task that amends this plan; they are for whoever builds S1-F.)
 

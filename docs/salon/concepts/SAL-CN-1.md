@@ -51,7 +51,7 @@ Files and symbols keep their paths and names, which are already single.
   and keeps its dated id as the name of its folder and branch.
 - A task from before the Catalogue has no address, and its id serves.
 - A repository and a board have no address. A link has none and is named by its ends.
-- A Desk's address has the kind `DK` (`plans/canvas_plan.md`).
+- A Desk's address has the kind `DK` (`plans/done/canvas_plan.md`).
 
 ## Terminology
 

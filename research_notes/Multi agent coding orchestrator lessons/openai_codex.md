@@ -263,7 +263,7 @@ the type.** `turn.failed` carries only `{ message }`, and the message ends "or t
 PM.", formatted in local time (`protocol/src/error.rs` L997-1015). No `exec` source mentions rate
 limits.
 
-**Lesson for `plans/budget_plan.md`, Open, "The provider's own limit":** keep "limited until T"
+**Lesson for `plans/done/budget_plan.md`, Open, "The provider's own limit":** keep "limited until T"
 a typed kind across the adapter boundary, as proposed there. Do not settle for parsing a
 localised sentence, which is what an adapter over `codex exec --json` would have to do. Codex
 also shows that a provider can report `used_percent` before the limit. If Claude Code's stream
@@ -329,7 +329,7 @@ sandboxing runner would cover the driver's checks and the agent's tool calls tog
    its Windows setup helper from another (`manager.rs` L33-38). I did not check how Codex builds
    the environment of an ordinary sandboxed command.
 5. Carry the provider's usage limit as a typed kind with its reset time, not text. This was already
-   proposed in `plans/budget_plan.md`; Codex's `exec --json` shows what is lost when it is not.
+   proposed in `plans/done/budget_plan.md`; Codex's `exec --json` shows what is lost when it is not.
 6. Give scripts and check translations example calls that are validated when `salon.json` loads,
    after execpolicy's `match`/`not_match`. Do this when the `script` register is built.
 7. Record the Windows isolation choice in design.md open decision 5: writes-only for commands salon
@@ -342,4 +342,4 @@ On 2026-11-29 these were written into salon's planning documents, each as a prop
 
 - The unseen write outside the worktree, and running salon's git with hooks off: `design.md` section 5, "Enforcement belongs to salon", "Found 2026-11-29".
 - Sandboxing the commands salon runs, not the agent, and the two Windows levels: the same section, and open decision 5.
-- A usage limit's reset time, kept as data: `plans/budget_plan.md`, Open, "The provider's own limit".
+- A usage limit's reset time, kept as data: `plans/done/budget_plan.md`, Open, "The provider's own limit".
