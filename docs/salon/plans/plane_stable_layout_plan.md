@@ -181,12 +181,12 @@ proposal below gives up for opened fans (open point b).
 
 Other plane tests that bear on it are in other files, and are read before S1-A (done) and again by the task that builds S1-B and S1-C:
 
-- `tests/Salon.UI.Tests/PlaneThirdPassTests.cs`: `PlaneStepOutTests : PlaneContext` (from `:446`)
+- `tests/Salon.UI.Tests/PlaneThirdPassTests.cs`: `PlaneStepOutTests : PlaneContext` (from `:435`)
   tests `ViewSettled` and `StepOut` as a component, with `FakeScript` and `PlaneContext` from
   `PlaneTests.cs` (`:17`, `:155`). These assert the selection and focus after a wheel zoom-out
   (`:477` to `:656`). The plan keeps `StepOut`, so they stay as they are, and the component
   tests of this plan are written in that style. `PlaneRegionCircleTests` (`:11`) asserts every
-  mark lies in its region's circle, with opened tasks (`:90`, `:104`), so it is read in S1-C.
+  mark lies in its region's circle, with opened tasks (calls of `Of` with something opened at `:76`, `:91` and `:100`), so it is read in S1-C.
 - `tests/Salon.UI.Tests/PlaneBehaviourTests.cs:355`
   (`A_change_that_moves_nothing_draws_nothing_and_a_task_that_finishes_draws_again_only_what_moved_or_changed`)
   asserts that after a task finishes only the marks that moved or changed are drawn again. It
@@ -442,7 +442,7 @@ context, and holds the tests of `PlaneLayout.Of` alone.
 | Stage 1 step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
 |---|---|---|---|---|
 | S1-A (built) | no | no | no | `PlaneStableLayoutTests.cs` (new, built) |
-| S1-B | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or marked, see the fates | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone |
+| S1-B | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or rewritten, see the fates (including `:610`) | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone |
 | S1-C | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed |
 | S1-D | no | no | yes | `PlaneStableLayoutTests.cs` |
 | S1-E | no | no | no | no |
@@ -471,9 +471,10 @@ is of the code as it stands (`Cone`, the `1.15` loop, an `opened`-dependent wedg
 | `Tasks_step_out_over_more_rings_when_one_ring_is_too_tight_for_all` (`:276`) | rings over closed worlds of 6 and 50 live tasks | Opens nothing, so it is a closed-layout test that stage 1 keeps **unchanged**. (Stage 2 would change it, with capacities.) |
 | `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest` (`:196`) | region widths order by content, a row as high as its largest, closed worlds | S1-C keeps a region sized by its closed layout, so the assertions may hold as they are; **rewritten** in S1-C to add that the size does not change when anything is opened, and kept for the rest |
 | The no-overlap tests: `No_two_marks_of_a_region_overlap_and_none_lies_outside_its_region_or_in_another` (`:294`), `Marks_do_not_overlap_when_an_agent_with_attempts_is_opened_too` (`:304`), `The_marks_of_a_scene_do_not_overlap_and_neither_do_they_when_its_first_live_task_is_opened` (`:317`), `No_marks_overlap_with_an_opened_task_of_many_parts` (`:671`), `No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts` (`:681`), `No_marks_overlap_when_several_tasks_are_opened_at_once` (`:705`), `No_marks_overlap_when_several_tasks_are_opened_at_nine_live` (`:720`) | `AssertSeparate` (`:128`): every drawn mark lies inside its region and in no other region, and the marks that are **not** `Over` are pairwise apart | `AssertSeparate` leaves out `Over` marks from the pairwise check (`:135`), so once fans are `Over` the fan's own marks are not compared and the tests pass **vacuously** as to fans. What stays real is containment in the region, which S1-C's allowance must meet. **Strengthened** in S1-B (D4 of the earlier plan): one test states that no two marks of one fan overlap, and that a fan may cover another task's mark, which is allowed; the names that say "No marks overlap" are changed to say what they now check |
+| `Attempts_of_an_opened_agent_are_drawn_over_the_picture_and_nothing_else_is` (`:610`) | the attempts of an opened agent have `Over == true` (`:618`), and every mark that is not an attempt has `Over == false` (`:619`) | S1-B draws an opened task's parts `Over: true` as well, so `:619` **fails** once S1-B is built, since the task's other parts are not attempts. **Rewritten** in S1-B to say that an opened task's parts and an opened agent's attempts are drawn over the picture and every other mark is not |
 | Direct callers of `Of(world, opened)` (many) | | If a stage-2 step makes a state a required argument they stop compiling: about 57 lines in six files call `PlaneLayout.Of` (`Plane.razor:130`; `PlaneFlowTests.cs`; `PlaneFollowTests.cs`; `PlaneLayoutTests.cs`, 43; `PlaneStableLayoutTests.cs`, 7; `PlaneThirdPassTests.cs`, 4). **Stage 1 keeps the signature and changes none of them.** Stage 2's first step makes the state optional (S2-B1) or updates all |
 
-Tests in `PlaneThirdPassTests.cs` (`PlaneStepOutTests`, from `:446`) and `PlaneBehaviourTests.cs:355`
+Tests in `PlaneThirdPassTests.cs` (`PlaneStepOutTests`, from `:435`) and `PlaneBehaviourTests.cs:355`
 were read for this plan as to what they assert (see "What the tests say now") and are expected to
 stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running them.
 
@@ -521,7 +522,7 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   agent's attempts, plus `RegionMargin`), never read from what is opened. `Bounds` follows.
   The `Skip` of every test of S1-A is removed (or the test is changed to say why not) and they pass:
   (i), (ii), (iii) and (iv). `PlaneRegionCircleTests` (`PlaneThirdPassTests.cs:11`) still passes (every
-  mark in its region's circle, with tasks opened, `:90`, `:104`). The cost to state in the summary: a
+  mark in its region's circle, with tasks opened, `:76`, `:91`, `:100`). The cost to state in the summary: a
   region is larger than the closed layout needs, by the allowance.
 - [ ] S1-D. The stage-1 tests of old behaviour are rewritten as in the fates table that S1-B and S1-C
   did not do: the three that are deleted, the no-overlap tests renamed, and a test that `Reach` and
