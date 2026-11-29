@@ -1,0 +1,122 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>
+/// A command runner that answers from a table and starts no process. Answers are keyed by the exact command line,
+/// or by a pattern when no line matches exactly. Every request is recorded. A command with no answer throws.
+/// </summary>
+internal sealed class TableCommandRunner : ICommandRunner
+{
+    private sealed class Answer(ToolProcessResult result, TaskCompletionSource? gate)
+    {
+        public ToolProcessResult Result { get; } = result;
+
+        public TaskCompletionSource? Gate { get; } = gate;
+    }
+
+    /// <summary>An answer held back until <see cref="Release"/>.</summary>
+    public sealed class Held
+    {
+        internal Held(TaskCompletionSource gate) => Gate = gate;
+
+        internal TaskCompletionSource Gate { get; }
+
+        /// <summary>Lets the held command answer.</summary>
+        public void Release() => Gate.TrySetResult();
+    }
+
+    private readonly object _lock = new();
+    private readonly Dictionary<string, Answer> _exact = new(StringComparer.Ordinal);
+    private readonly List<(Regex Pattern, Answer Answer)> _patterns = [];
+    private readonly List<CommandRequest> _requests = [];
+    private readonly SemaphoreSlim _arrived = new(0);
+
+    /// <summary>Every request given, in order. The started callback of none was ever called.</summary>
+    public IReadOnlyList<CommandRequest> Requests
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _requests];
+            }
+        }
+    }
+
+    /// <summary>The command lines given, in order.</summary>
+    public IReadOnlyList<string> CommandLines => [.. Requests.Select(r => r.CommandLine)];
+
+    /// <summary>Waits until a request has arrived that was not yet waited for; for a test that must queue behind a held answer.</summary>
+    public Task ArrivedAsync(TimeSpan within) => _arrived.WaitAsync(within);
+
+    public TableCommandRunner Answers(string commandLine, int exitCode = 0, string output = "", TimeSpan? duration = null) =>
+        Put(commandLine, Result(exitCode, output, duration, ToolProcessEnd.Completed), null);
+
+    public TableCommandRunner AnswersMatching(string pattern, int exitCode = 0, string output = "", TimeSpan? duration = null) =>
+        PutPattern(pattern, Result(exitCode, output, duration, ToolProcessEnd.Completed), null);
+
+    /// <summary>Answers that the command ran past its timeout, as a real runner ends one.</summary>
+    public TableCommandRunner TimesOut(string commandLine, string output = "", TimeSpan? duration = null) =>
+        Put(commandLine, Result(-1, output, duration, ToolProcessEnd.TimedOut), null);
+
+    /// <summary>Answers that the command was stopped from outside.</summary>
+    public TableCommandRunner Stops(string commandLine, string output = "", TimeSpan? duration = null) =>
+        Put(commandLine, Result(-1, output, duration, ToolProcessEnd.Stopped), null);
+
+    /// <summary>Answers once released; until then the request waits, and a stop of the caller ends the wait.</summary>
+    public Held Holds(string commandLine, int exitCode = 0, string output = "", TimeSpan? duration = null)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Put(commandLine, Result(exitCode, output, duration, ToolProcessEnd.Completed), gate);
+        return new Held(gate);
+    }
+
+    public async Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken)
+    {
+        Answer? answer;
+        lock (_lock)
+        {
+            _requests.Add(request);
+            answer = _exact.GetValueOrDefault(request.CommandLine)
+                ?? _patterns.FirstOrDefault(p => p.Pattern.IsMatch(request.CommandLine)).Answer;
+        }
+
+        _arrived.Release();
+        if (answer is null)
+        {
+            throw new InvalidOperationException($"The command table has no answer for '{request.CommandLine}'.");
+        }
+
+        if (answer.Gate is not null)
+        {
+            await answer.Gate.Task.WaitAsync(cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return answer.Result;
+    }
+
+    private static ToolProcessResult Result(int exitCode, string output, TimeSpan? duration, ToolProcessEnd end) =>
+        new(exitCode, output, duration ?? TimeSpan.Zero, end);
+
+    private TableCommandRunner Put(string commandLine, ToolProcessResult result, TaskCompletionSource? gate)
+    {
+        lock (_lock)
+        {
+            _exact[commandLine] = new Answer(result, gate);
+        }
+
+        return this;
+    }
+
+    private TableCommandRunner PutPattern(string pattern, ToolProcessResult result, TaskCompletionSource? gate)
+    {
+        lock (_lock)
+        {
+            _patterns.Add((new Regex(pattern, RegexOptions.CultureInvariant), new Answer(result, gate)));
+        }
+
+        return this;
+    }
+}
