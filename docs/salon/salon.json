@@ -14,5 +14,6 @@
     }
   },
   "budget": 0,
+  "compressAt": 200000,
   "prefix": "SAL"
 }
