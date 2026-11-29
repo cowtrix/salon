@@ -132,7 +132,7 @@ public class DeskRoomReadingTests
         await desk.Start("t", Passing);
         var before = desk.Repo.Status();
 
-        Assert.Equal(["list_tasks", "task_status", "propose_task"], desk.Tools.Names);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task"], desk.Tools.Names);
         foreach (var tool in new[] { "build", "test", TaskNames.Tool, "start_task", "archive_task", "ask", "choose", "Write" })
         {
             var result = await desk.Result(tool, "x");
@@ -268,6 +268,31 @@ public class DeskProposalTests
         Assert.Contains(why, result.Text);
         Assert.Empty(desk.State.Proposals);
         Assert.Equal(["TurnToolCall"], desk.Log.Select(e => e.GetType().Name));
+    }
+
+    [Fact]
+    public async Task A_tasks_changes_are_given_as_a_diff_or_one_changed_file_whole_and_nothing_else_is_read()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("existing", Passing);
+
+        var diff = await desk.Result(Desk.TaskChanges, "existing");
+        var file = await desk.Result(Desk.TaskChanges, " existing ", " src\\ok.txt ");
+        var other = await desk.Result(Desk.TaskChanges, "existing", "README.md");
+        var option = await desk.Result(Desk.TaskChanges, "existing", "--help");
+        var missing = await desk.Result(Desk.TaskChanges, "nope");
+        var wrong = await desk.Result(Desk.TaskChanges, "existing", "src/ok.txt", "more");
+
+        Assert.False(diff.Refused, diff.Text);
+        Assert.Contains("src/ok.txt", diff.Text);
+        Assert.Contains("+pass", diff.Text);
+        Assert.False(file.Refused, file.Text);
+        Assert.Equal("pass", file.Text.Trim());
+        Assert.True(other.Refused);
+        Assert.Equal("Refused: The task has not changed 'README.md'. It has changed: src/ok.txt.", other.Text);
+        Assert.True(option.Refused);
+        Assert.Equal("Refused: There is no task 'nope' in this repository.", missing.Text);
+        Assert.Equal("Refused: That is not how this tool is called.", wrong.Text);
     }
 
     [Fact]

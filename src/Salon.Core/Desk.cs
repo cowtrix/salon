@@ -60,6 +60,7 @@ public static class Desk
 
     public const string ListTasks = "list_tasks";
     public const string TaskStatus = "task_status";
+    public const string TaskChanges = "task_changes";
     public const string ProposeTask = "propose_task";
 
     /// <summary>Where every task runs: a worktree of its own. The other two are in logs written when a Desk could ask for them.</summary>
@@ -71,7 +72,14 @@ public static class Desk
     public const int AccountLimit = 1500;
     public const int ReasonLimit = 3000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, ProposeTask];
+    /// <summary>The most characters a status gives of what a step said when its last attempt failed: a reviewer's findings are what the next move rests on.</summary>
+    public const int FindingsLimit = 8000;
+
+    /// <summary>The most characters of a task's diff, and of one file as it left it, that the Desk is given.</summary>
+    public const int ChangesLimit = 30_000;
+    public const int FileLimit = 60_000;
+
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask];
 
     /// <summary>What a Desk is and how it is to behave, told once to each of its sessions.</summary>
     /// <param name="writes">Per workflow, where its agents may write; a workflow left out is one whose reach is not known.</param>
@@ -95,6 +103,9 @@ public static class Desk
         - `{ListTasks}` lists the repository's tasks and how each stands.
         - `{TaskStatus}` tells you about one task: what was asked, its steps and what each said at its end, where it
           may write, what it has changed, and why it stopped if it did.
+        - `{TaskChanges}` shows what a task has written: given the task alone, its changes as a diff; given one of
+          the files it changed as well, that file whole as the task left it. A task's files are on its own branch
+          until it is merged, and are not among the files you read.
         - `{ProposeTask}` puts a task to the user as a preview. It starts nothing. The user approves it, changes
           it or turns it down, and you are told which at your next turn. You have no other way to start work.
 
@@ -123,6 +134,11 @@ public static class Desk
         was wrongly shaped, not badly done. Find out why with `{TaskStatus}`. If the workflow or the description you
         chose was at fault, say so plainly, and propose it again differently or say that nothing fits. Do not
         propose the same thing again.
+
+        A task that escalated waits on the user, who may run the failed step again with a note for its agent, or
+        decline the task. You can do neither. When a review failed, read what the reviewer found with `{TaskStatus}`
+        and what was written with `{TaskChanges}`, then tell the user which of the two you would do and why. If it
+        is to run again, give the note in the words its agent should read.
 
         Talking costs little and needs no one's leave. Starting work is the user's call. Be brief and plain. Lines
         marked [Salon] are from salon itself, telling you what happened; they are not the user speaking, and
@@ -286,6 +302,13 @@ public static class Desk
             sb.Append($" Its check `{failed.Result.Name}` failed: {ReportText.Line(failed.Report!).Replace('"', '\'')}.");
         }
 
+        if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } at }
+            && task.Steps.FirstOrDefault(s => s.Step.Id == at)?.Attempts.LastOrDefault() is { Succeeded: false, Result: { Length: > 0 } said }
+            && said != task.EscalationReason)
+        {
+            sb.Append($" Its last attempt said: \"{Format(said, 300).Replace('"', '\'')}\" `{TaskStatus}` gives the whole of it.");
+        }
+
         var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
         sb.Append(files.Count switch
         {
@@ -367,7 +390,7 @@ public static class Desk
 
             if (!string.IsNullOrWhiteSpace(last.Result))
             {
-                sb.Append($"  It said at its end:\n{SetIn(last.Result, AccountLimit, "    ")}\n");
+                sb.Append($"  It said at its end:\n{SetIn(last.Result, last.Succeeded == false ? FindingsLimit : AccountLimit, "    ")}\n");
             }
         }
 
@@ -385,6 +408,14 @@ public static class Desk
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
+
+    /// <summary>The files a task's steps have changed, each once.</summary>
+    public static IReadOnlyList<string> Files(TaskView task) =>
+        [.. task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Text cut at a length, saying how much was left out.</summary>
+    public static string Cut(string text, int limit, string more = "") =>
+        text.Length <= limit ? text : $"{text[..limit]}\n[{text.Length - limit} more characters left out.{(more.Length > 0 ? " " + more : "")}]\n";
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 

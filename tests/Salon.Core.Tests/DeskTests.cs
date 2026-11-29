@@ -127,9 +127,9 @@ public class DeskStandingTests
     }
 
     [Fact]
-    public void The_desk_has_exactly_three_tools_and_none_starts_a_task_by_itself()
+    public void The_desk_has_exactly_four_tools_and_none_starts_a_task_by_itself()
     {
-        Assert.Equal(["list_tasks", "task_status", "propose_task"], Desk.Tools);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }
 
@@ -342,7 +342,7 @@ public class DeskReportTests
 
         var opened = report.IndexOf("as its reason: \"", StringComparison.Ordinal) + "as its reason: \"".Length;
         Assert.True(opened > "as its reason: \"".Length);
-        var sentence = report[opened..];
+        var sentence = report[opened..].Split(" Its last attempt said:")[0];
         Assert.Equal(1, sentence.Count(c => c == '"'));
         Assert.Equal(reason.Replace('"', '\''),sentence[..sentence.IndexOf('"')]);
     }
@@ -353,7 +353,7 @@ public class DeskReportTests
         var report = Desk.Report(Named("escalated, waiting") with { EscalationReason = new string('"', 400) });
 
         var opened = report.IndexOf("as its reason: \"", StringComparison.Ordinal) + "as its reason: \"".Length;
-        Assert.Equal(1, report[opened..].Count(c => c == '"'));
+        Assert.Equal(1, report[opened..].Split(" Its last attempt said:")[0].Count(c => c == '"'));
     }
 
     [Fact]
@@ -463,6 +463,59 @@ public class DeskStatusTests
         Assert.Contains("  Check `test` failed: exit code 3\n", status);
         Assert.DoesNotContain("Check `build` failed", status);
         Assert.Single(status.Split('\n'), l => l == "Steps:");
+    }
+
+    private static TaskView StoppedSaying(string said)
+    {
+        var view = TaskViewTests.View("escalated, waiting");
+        return view with
+        {
+            EscalationReason = "Loop limit of 2 used up",
+            Steps = [.. view.Steps.Select(s => s.Step.Id == view.EscalatedStep ? s with { Attempts = [.. s.Attempts.SkipLast(1), s.Attempts[^1] with { Succeeded = false, Result = said }] } : s)],
+        };
+    }
+
+    [Fact]
+    public void A_status_gives_a_failed_steps_findings_at_greater_length_than_a_passed_steps_account()
+    {
+        var status = Desk.Status(StoppedSaying(new string('f', Desk.FindingsLimit + 5)), Flow);
+
+        Assert.True(Desk.FindingsLimit > Desk.AccountLimit);
+        Assert.Contains(new string('f', Desk.FindingsLimit) + "…", status);
+        Assert.DoesNotContain(new string('f', Desk.FindingsLimit + 1), status);
+    }
+
+    [Fact]
+    public void A_report_of_a_task_stopped_at_a_loops_limit_gives_what_the_failed_step_last_said()
+    {
+        var report = Desk.Report(StoppedSaying("the plan \"contradicts\"\nitself " + new string('z', 400)));
+
+        Assert.Contains("which gave as its reason: \"Loop limit of 2 used up\"", report);
+        Assert.Contains(" Its last attempt said: \"the plan 'contradicts' itself zzz", report);
+        Assert.Contains("…\" `task_status` gives the whole of it.", report);
+        Assert.DoesNotContain(new string('z', 300), report);
+        Assert.DoesNotContain('\n', report);
+        Assert.DoesNotContain("Its last attempt said", Desk.Report(StoppedSaying("Loop limit of 2 used up")));
+        Assert.DoesNotContain("Its last attempt said", Desk.Report(TaskViewTests.View("approved")));
+    }
+
+    [Fact]
+    public void Text_is_cut_at_its_limit_and_says_how_much_was_left_out()
+    {
+        Assert.Equal("abc", Desk.Cut("abc", 3));
+        Assert.Equal("abc\n[2 more characters left out. Ask again.]\n", Desk.Cut("abcde", 3, "Ask again."));
+        Assert.Equal("abc\n[2 more characters left out.]\n", Desk.Cut("abcde", 3));
+    }
+
+    [Fact]
+    public void The_standing_says_what_the_user_may_do_with_an_escalated_task_and_where_a_tasks_files_are()
+    {
+        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
+
+        Assert.Contains("who may run the failed step again with a note for its agent, or decline the task. You can do neither.", standing);
+        Assert.Contains("read what the reviewer found with `task_status` and what was written with `task_changes`", standing);
+        Assert.Contains("give the note in the words its agent should read", standing);
+        Assert.Contains("A task's files are on its own branch until it is merged, and are not among the files you read.", standing);
     }
 
     [Fact]

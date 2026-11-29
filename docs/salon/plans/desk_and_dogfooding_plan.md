@@ -330,6 +330,24 @@ author listed eight gaps; the human: "I think all of these are worth addressing.
 - [ ] E8. The Desk reads "the user" throughout, not "the person" in one place and "the
   user" in another.
 
+**What SAL-TK-45 showed.** 2026-11-29. Its reviewer failed the plan three times and the
+task stopped at the loop's limit. The Desk was told "Loop limit of 2 used up" and nothing
+of what the reviewer found, and the plan itself was on the task's branch, where the Desk
+cannot read. The human: "the Desk could not see the reviewer's findings. This is a gap in
+the desk's ability to orchestrate."
+
+- [ ] E9. The report of an escalated task gives what the failed step last said, cut at 300
+  characters, where that is not the reason itself, and names `task_status` for the rest.
+  `task_status` gives a failed last attempt's words to `Desk.FindingsLimit`.
+- [ ] E10. `task_changes` gives the Desk what a task wrote: its diff, or one of the files
+  it changed, whole, as the task left it. A file the task did not change is refused.
+- [ ] E11. The standing text says what the user may do with an escalated task (run the
+  failed step again with a note, or decline), that the Desk can do neither, and that it
+  reads the findings and the work and recommends one, with the note written out.
+
+Not built: the Desk seeing earlier attempts' findings, and the Desk itself asking for a
+retry with a note as something the user approves.
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and

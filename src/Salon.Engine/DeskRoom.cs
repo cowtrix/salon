@@ -180,9 +180,11 @@ public sealed class DeskRoom
             {
                 Desk.ListTasks => List(),
                 Desk.TaskStatus when select is [{ } id] => Status(id),
+                Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
+                Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
-                Desk.TaskStatus or Desk.ProposeTask => Refused("That is not how this tool is called."),
+                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -215,6 +217,38 @@ public sealed class DeskRoom
             }
 
             return Refused($"There is no task '{id.Trim()}' in this repository.");
+        }
+
+        /// <param name="file">One of the files the task changed, to be given whole, or empty for the task's diff.</param>
+        private ToolCallResult Changes(string id, string file)
+        {
+            if (room.Tasks().FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
+            {
+                return Refused($"There is no task '{id.Trim()}' in this repository.");
+            }
+
+            var files = Desk.Files(task);
+            if (files.Count == 0 || task.BaseCommit is not { } from || (task.WorkHead ?? task.Head) is not { } to || from == to)
+            {
+                return new ToolCallResult("It has changed no files.", 0);
+            }
+
+            var path = file.Trim().Replace('\\', '/');
+            if (path.Length == 0)
+            {
+                return room._archive.Change(from, to) is { } diff
+                    ? new ToolCallResult(Desk.Cut(diff, Desk.ChangesLimit, $"Give `{Desk.TaskChanges}` one of its files to read that file whole: {string.Join(", ", files)}."), 0)
+                    : Refused("Its changes could not be read.");
+            }
+
+            if (!files.Contains(path, StringComparer.Ordinal))
+            {
+                return Refused($"The task has not changed '{(path.Length <= 200 ? path : path[..200])}'. It has changed: {string.Join(", ", files)}.");
+            }
+
+            return room._archive.FileAt(to, path) is { } text
+                ? new ToolCallResult(Desk.Cut(text, Desk.FileLimit), 0)
+                : Refused($"'{path}' is not a file as the task left it: it was removed, or could not be read.");
         }
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>

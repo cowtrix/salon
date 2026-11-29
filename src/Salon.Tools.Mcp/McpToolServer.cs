@@ -158,6 +158,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.TaskStatus, [task], cancellationToken);
 
+    [McpServerTool(Name = Desk.TaskChanges)]
+    [Description("For a repository's Desk: what a task has written. Given the task alone, its changes as a diff; given one of the files it changed as well, that file whole as the task left it. Refused from anything else.")]
+    public static Task<string> TaskChanges(
+        IHttpContextAccessor accessor,
+        [Description("The task's id, as list_tasks gives it.")] string task,
+        [Description("One of the files the task changed, by its path in the repository. Leave out for the diff.")] string? file = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.TaskChanges, string.IsNullOrWhiteSpace(file) ? [task] : [task, file], cancellationToken);
+
     [McpServerTool(Name = Desk.ProposeTask)]
     [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. Refused from anything else.")]
     public static Task<string> ProposeTask(

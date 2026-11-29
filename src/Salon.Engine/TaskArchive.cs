@@ -158,6 +158,9 @@ public sealed class TaskArchive
         return text.Length <= ChangeLimit ? text : $"{text[..ChangeLimit]}\n[{text.Length - ChangeLimit} more characters removed]\n";
     }
 
+    /// <summary>A file as a commit holds it. Null when the commit does not hold it as a plain file.</summary>
+    public string? FileAt(string commit, string path) => IsCommit(commit) ? _source.ReadFileAt(commit, path) : null;
+
     /// <summary>Only a full or short hash reaches git, so nothing read from a log can be taken as an option.</summary>
     private static bool IsCommit(string? text) => text is { Length: >= 7 and <= 64 } && text.All(char.IsAsciiHexDigit);
 
