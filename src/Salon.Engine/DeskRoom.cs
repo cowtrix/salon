@@ -158,6 +158,31 @@ public sealed class DeskRoom
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);
 
+    /// <summary>What the Desk has read of tasks (status and changes) since this room was made, white space squeezed, newest last; held in memory only. Tools of every turn share it.</summary>
+    private readonly List<string> _read = [];
+
+    private const int MaxRead = 40;
+
+    private void Remember(string text)
+    {
+        lock (_read)
+        {
+            _read.Add(text);
+            if (_read.Count > MaxRead)
+            {
+                _read.RemoveAt(0);
+            }
+        }
+    }
+
+    private bool HasRead(string run)
+    {
+        lock (_read)
+        {
+            return _read.Any(r => r.Contains(run, StringComparison.Ordinal));
+        }
+    }
+
     private sealed class DeskTools(DeskRoom room, ConversationHost host) : IStepTools
     {
         public IReadOnlyList<string> Names => Desk.Tools;
@@ -175,14 +200,11 @@ public sealed class DeskRoom
             var result = Carry(tool, select);
             if (tool is Desk.TaskStatus or Desk.TaskChanges && !result.Refused)
             {
-                _read.Add(Squeezed(result.Text));
+                room.Remember(Squeezed(result.Text));
             }
 
             return Task.FromResult(result);
         }
-
-        /// <summary>What this set of tools has given of tasks (status and changes), with runs of white space made one space, to tell a note that copies it.</summary>
-        private readonly List<string> _read = [];
 
         /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
         private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]"];
@@ -236,7 +258,7 @@ public sealed class DeskRoom
             for (var at = 0; at + CopyRun <= squeezed.Length; at++)
             {
                 var run = squeezed.Substring(at, CopyRun);
-                if (_read.Any(r => r.Contains(run, StringComparison.Ordinal)))
+                if (room.HasRead(run))
                 {
                     return true;
                 }
