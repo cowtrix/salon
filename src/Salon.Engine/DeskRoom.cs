@@ -288,6 +288,48 @@ public sealed class DeskRoom
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
+        /// <summary>
+        /// Asks source control, only for a task that is merged, whether its merged commit is in the last commit.
+        /// The repository is opened once, and only when a merged task is asked of.
+        /// </summary>
+        private sealed class LastCommitChecker(DeskRoom room)
+        {
+            private Salon.SourceControl.IRepository? _repository;
+            private string? _head;
+            private bool _failed;
+
+            public Desk.LastCommitCheck Check(TaskView task)
+            {
+                if (task is not { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Merge: { Done: true, Commit: { } commit } })
+                {
+                    return Desk.LastCommitCheck.NotAsked;
+                }
+
+                if (_failed)
+                {
+                    return Desk.LastCommitCheck.Unknown;
+                }
+
+                try
+                {
+                    _repository ??= SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                    _head ??= _repository.Head();
+                    _repository.Describe(commit); // throws when the commit is not there: then it is unknown, not "not in"
+                    return _repository.IsAncestor(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
+                }
+                catch (Salon.SourceControl.SourceControlException)
+                {
+                    // A failure opening or reading the head is the same for every task; a missing commit is only this one's.
+                    if (_repository is null || _head is null)
+                    {
+                        _failed = true;
+                    }
+
+                    return Desk.LastCommitCheck.Unknown;
+                }
+            }
+        }
+
         /// <summary>The state of source control, read and not changed.</summary>
         private ToolCallResult State()
         {
@@ -309,7 +351,8 @@ public sealed class DeskRoom
         private ToolCallResult List()
         {
             var apart = room.Apart();
-            var lines = apart[false].Select(Desk.Line).ToList();
+            var checker = new LastCommitChecker(room);
+            var lines = apart[false].Select(t => Desk.Line(t, checker.Check(t))).ToList();
             if (lines.Count == 0)
             {
                 lines.Add("This repository has no tasks.");
@@ -336,7 +379,7 @@ public sealed class DeskRoom
 
                 if (step.Trim().Length == 0)
                 {
-                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived), 0);
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task)), 0);
                 }
 
                 return Desk.StepStatus(task, step.Trim()) is { } told

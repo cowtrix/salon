@@ -440,14 +440,14 @@ public static class Desk
             : null;
 
     /// <summary>One task in a line, for a list.</summary>
-    public static string Line(TaskView task) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
+    public static string Line(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) =>
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
-    public static string Status(TaskView task, Workflow? workflow, bool archived = false)
+    public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked)
     {
         var sb = new StringBuilder();
-        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task)}.\n");
+        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task, check)}.\n");
         if (archived)
         {
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
@@ -492,9 +492,34 @@ public static class Desk
         return Cut(sb.ToString(), StatusLimit);
     }
 
-    private static string State(TaskView task) => task switch
+    /// <summary>
+    /// What the words say of a merged task's work and the repository's last commit: the engine asks source control
+    /// and gives the answer, since this does no I/O.
+    /// </summary>
+    public enum LastCommitCheck
     {
-        { Finished: true } => $"finished, {StandingOf(task)}",
+        /// <summary>Not asked: the task is not merged, or the caller did not check.</summary>
+        NotAsked,
+        /// <summary>The merged commit is the last commit or lies behind it.</summary>
+        In,
+        /// <summary>The merged commit is not in the last commit.</summary>
+        NotIn,
+        /// <summary>Source control failed, or did not know the commit.</summary>
+        Unknown,
+    }
+
+    private static string InLastCommit(TaskView task, LastCommitCheck check) =>
+        task is { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Merge.Done: true } ? check switch
+        {
+            LastCommitCheck.In => "; its work is in the last commit",
+            LastCommitCheck.NotIn => ", but its work is NOT in the last commit: a task starting now would not have it",
+            LastCommitCheck.Unknown => "; whether its work is in the last commit could not be checked",
+            _ => "",
+        } : "";
+
+    private static string State(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) => task switch
+    {
+        { Finished: true } => $"finished, {StandingOf(task)}{InLastCommit(task, check)}",
         { Outcome: TaskOutcome.AwaitingGate } => "waiting on the user at a gate",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
