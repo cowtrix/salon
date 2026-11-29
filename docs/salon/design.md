@@ -1954,6 +1954,16 @@ the human talks to, and uses the Catalogue as any agent does.
   Desk dispatched, gives it a turn when the task arrives there. The Desk decides no gate: it
   is told that the gate is the user's, looks at the task, and tells the user.
 
+**Built 2026-11-29** (`plans/desk_notes_plan.md`): the Desk keeps notes about its own
+workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's folder in the
+machine's data folder, beside its conversation log, never in the repository. They are edited
+only through the Desk's `note` tool (add, replace, remove) or by hand, each entry and the
+file bounded, an excess refused and not dropped. They are carried at the end of the standing
+text, and shown read-only on the Desk's node. They are the Desk's own words: a note is refused
+if a line begins with a salon line mark or if it shares a long run with what the Desk read of a
+task. A paraphrase, a short copy and a read in another `salon desk` process pass. A change is
+told at the Desk's next run, not at the next turn: the text is built once for each run.
+
 ### Open points
 
 - **How much goes to the human.** Proposed: redefinitions need approval; new concepts are
