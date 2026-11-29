@@ -60,6 +60,10 @@ public sealed record SalonConfig
         scopes.FirstOrDefault(s => string.Equals(s.Key, name, StringComparison.OrdinalIgnoreCase)).Value
         ?? scopes.Values.Select(s => Find(s.Scopes, name)).FirstOrDefault(found => found is not null);
 
+    /// <summary>The rights the repository offers, and their limits. Null when the document has no <c>rights</c>: none is offered.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RightsConfig? Rights { get; init; }
+
     /// <summary>Repository paths whose text is placed in every prompt. A file that does not exist is skipped.</summary>
     public IReadOnlyList<string> ContextFiles { get; init; } = ["CLAUDE.md"];
 
@@ -111,6 +115,76 @@ public sealed record ScopeConfig
     public IReadOnlyList<string> Paths { get; init; } = [];
 
     public IReadOnlyDictionary<string, ScopeConfig> Scopes { get; init; } = new Dictionary<string, ScopeConfig>();
+}
+
+/// <summary>The rights a repository offers. A right left out is not offered.</summary>
+public sealed record RightsConfig
+{
+    [System.Text.Json.Serialization.JsonPropertyName(Rights.WebRead)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WebReadConfig? WebRead { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName(Rights.Search)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SearchConfig? Search { get; init; }
+}
+
+/// <summary>What <c>web-read</c> is offered with. A limit left out takes its default.</summary>
+public sealed record WebReadConfig
+{
+    public const int DefaultMaxBytes = 1_000_000;
+    public const int DefaultTimeoutSeconds = 30;
+    public const int DefaultFetches = 20;
+
+    /// <summary>Plain host names a step may be granted.</summary>
+    public IReadOnlyList<string> Hosts { get; init; } = [];
+
+    /// <summary>Whether a step may be granted <c>any</c> host. Off unless given.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Any { get; init; }
+
+    /// <summary>Most bytes of one fetch's body.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxBytes { get; init; }
+
+    /// <summary>Longest a fetch may take, in seconds.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? TimeoutSeconds { get; init; }
+
+    /// <summary>Most fetches by one step.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Fetches { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MaxBytesOrDefault => MaxBytes ?? DefaultMaxBytes;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int TimeoutSecondsOrDefault => TimeoutSeconds ?? DefaultTimeoutSeconds;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int FetchesOrDefault => Fetches ?? DefaultFetches;
+
+    public bool Equals(WebReadConfig? other) =>
+        other is not null && Any == other.Any && MaxBytes == other.MaxBytes && TimeoutSeconds == other.TimeoutSeconds
+        && Fetches == other.Fetches && Hosts.SequenceEqual(other.Hosts);
+
+    public override int GetHashCode() => HashCode.Combine(Any, MaxBytes, TimeoutSeconds, Fetches, Hosts.Count);
+}
+
+/// <summary>What <c>search</c> is offered with.</summary>
+public sealed record SearchConfig
+{
+    public const int DefaultQueries = 10;
+
+    /// <summary>The one provider queries go to. Its key is not kept here.</summary>
+    public string Provider { get; init; } = "";
+
+    /// <summary>Most queries by one step.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Queries { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int QueriesOrDefault => Queries ?? DefaultQueries;
 }
 
 public static class Policy
