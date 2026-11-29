@@ -173,6 +173,11 @@
                     </ul>
                 }
 
+                @if (World.Notes(node.Id) is { } deskNotes)
+                {
+                    <DeskNotesPanel Notes="deskNotes" />
+                }
+
                 @if (commands is not null && folder is { Missing: false })
                 {
                     <StartTask Commands="commands" Repositories="[folder]" />

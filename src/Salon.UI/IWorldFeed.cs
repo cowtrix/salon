@@ -143,6 +143,18 @@ public sealed record DeskDetail(string Doing);
 
 public sealed record BoardDetail(IReadOnlyList<WorldMessage> Messages);
 
+/// <summary>One note the Desk keeps, with the time it was last written.</summary>
+public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);
+
+/// <summary>One line of the notes' change log: what was done to which entry, and when.</summary>
+public sealed record DeskNoteChange(DateTimeOffset At, string Kind, string Id);
+
+/// <summary>
+/// What the Desk's notes hold, read only. <see cref="Heading"/> says whose words they are. <see cref="Problem"/> is
+/// set, with the entries empty, when the notes file could not be understood. All of it is plain text.
+/// </summary>
+public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, IReadOnlyList<DeskNoteChange> Changes, string? Problem = null);
+
 /// <summary>
 /// The picture of salon's state, and the detail of the things in it that are no part of a task. A task and its
 /// parts are found in <see cref="ITaskFeed"/> by the repository, task and step their nodes name.
@@ -158,6 +170,9 @@ public interface IWorldFeed
     DeskDetail? Desk(string nodeId);
 
     BoardDetail? Board(string nodeId);
+
+    /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
+    DeskNotesView? Notes(string nodeId) => null;
 
     /// <summary>By the id of a node that may be talked to, or of a link between two that talk. Null when there is none.</summary>
     Conversation? Conversation(string id);

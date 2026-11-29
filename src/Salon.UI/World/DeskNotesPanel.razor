@@ -1,0 +1,52 @@
+@namespace Salon.UI.World
+
+@* The Desk's notes, read only. Every text is written as text and so is escaped; nothing here is markup. *@
+<section class="desk-notes" aria-label="The Desk's notes">
+    <h3>Notes</h3>
+    <p class="muted notes-heading">@Notes.Heading</p>
+    @if (Notes.Problem is { } problem)
+    {
+        <div class="banner failed" role="alert">@problem</div>
+    }
+    else if (Notes.Entries.Count == 0)
+    {
+        <p class="muted">The Desk has no notes yet.</p>
+    }
+    else
+    {
+        @foreach (var section in Sections)
+        {
+            <h4 class="notes-section">@section</h4>
+            <ul class="notes-list">
+                @foreach (var note in Notes.Entries.Where(n => n.Section == section))
+                {
+                    <li @key="note.Id">
+                        <code class="note-id">@note.Id</code>
+                        <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
+                        <span class="note-text">@note.Text</span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+
+    @if (Notes.Changes.Count > 0)
+    {
+        <h4 class="notes-section">Latest changes</h4>
+        <ul class="notes-changes">
+            @foreach (var change in Notes.Changes)
+            {
+                <li><span>@change.Kind</span> <code>@change.Id</code> <time class="muted" datetime="@change.At.ToString("o")">@Format.Day(change.At)</time></li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public DeskNotesView Notes { get; set; } = default!;
+
+    // The sections in the order they are shown; one with no entry is left out.
+    private IEnumerable<string> Sections =>
+        new[] { "rules", "incidents", "facts" }.Concat(Notes.Entries.Select(n => n.Section)).Distinct().Where(s => Notes.Entries.Any(n => n.Section == s));
+}

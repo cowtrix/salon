@@ -62,6 +62,84 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     public BoardDetail? Board(string nodeId) => null;
 
+    /// <summary>
+    /// A Desk's notes as the last <see cref="Refresh"/> read them (every <see cref="Interval"/> while the server runs).
+    /// A notes file edited by hand shows at the next refresh, with no restart, and the page is told by <see cref="Changed"/>.
+    /// </summary>
+    public DeskNotesView? Notes(string nodeId) =>
+        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { Missing: false } repository
+            ? _notes.GetValueOrDefault(repository.Key)
+            : null;
+
+    private volatile IReadOnlyDictionary<string, DeskNotesView> _notes = new Dictionary<string, DeskNotesView>();
+
+    /// <summary>The most lines of the change log shown.</summary>
+    public const int ChangesShown = 5;
+
+    internal static DeskNotesView ReadNotes(string folder)
+    {
+        var store = new DeskNotes(folder);
+        IReadOnlyList<DeskNoteEntry> entries;
+        string? problem = null;
+        try
+        {
+            entries = [.. store.Read().Select(n => new DeskNoteEntry(n.Id, n.Section, n.Text, n.At))];
+        }
+        catch (DeskNotesException e)
+        {
+            entries = [];
+            problem = e.Message;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            entries = [];
+            problem = $"The Desk's notes at {store.FilePath} could not be read: {e.Message}";
+        }
+
+        return new DeskNotesView(DeskNotes.Heading, entries, ReadChanges(store.LogPath), problem);
+    }
+
+    /// <summary>The last few lines of the change log, newest first. A line that cannot be read is passed over.</summary>
+    private static IReadOnlyList<DeskNoteChange> ReadChanges(string path)
+    {
+        string[] lines;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        var changes = new List<DeskNoteChange>();
+        foreach (var line in lines.Reverse())
+        {
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(line);
+                var root = document.RootElement;
+                changes.Add(new DeskNoteChange(root.GetProperty("at").GetDateTimeOffset(), root.GetProperty("kind").GetString() ?? "", root.GetProperty("id").GetString() ?? ""));
+            }
+            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            {
+                continue;
+            }
+
+            if (changes.Count == ChangesShown)
+            {
+                break;
+            }
+        }
+
+        return changes;
+    }
+
+    private static string Signature(DeskNotesView view) =>
+        string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}"), "--", .. view.Changes.Select(c => $"{c.At:o}|{c.Kind}|{c.Id}")]);
+
     public Conversation? Conversation(string id)
     {
         if (Of(id) is not { } state)
@@ -92,8 +170,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var before = _desks;
         var desks = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
         var changed = false;
+        var notes = new Dictionary<string, DeskNotesView>(StringComparer.Ordinal);
+        var notesBefore = _notes;
+        var notesChanged = notesBefore.Count != _tasks.Repositories.Count;
         foreach (var repository in _tasks.Repositories)
         {
+            var view = ReadNotes(DeskRoom.Folder(_dataFolder, repository.Key));
+            notes[repository.Key] = view;
+            notesChanged |= !notesBefore.TryGetValue(repository.Key, out var seen) || Signature(seen) != Signature(view);
+
             ConversationState state;
             try
             {
@@ -115,13 +200,22 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         changed |= before.Count != desks.Count;
+        if (notesChanged)
+        {
+            _notes = notes;
+        }
+
         if (changed)
         {
             _desks = desks;
+        }
+
+        if (changed || notesChanged)
+        {
             Raise();
         }
 
-        return changed;
+        return changed || notesChanged;
     }
 
     /// <summary>
