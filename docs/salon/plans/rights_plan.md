@@ -2,8 +2,7 @@
 
 Status: Drafted. Nothing built.
 
-What is said of code below was read in this repository, with the file and member. What the
-Desk reported and the author corrected is under "Corrections to the Desk's account". Nothing
+What is said of code below was read in this repository, with the file and member. Nothing
 here has been verified by anyone but its author.
 
 ## Why
@@ -33,8 +32,7 @@ Everything else here is the author's proposal, open to the user.
   "Read,Glob,Grep,Write" (Write only so a verifier can use its scratch directory), and a
   conversation turn (`TurnArguments`) gets `ConversationTools`, "Read,Glob,Grep". All three
   also pass `--restricted`, `--permission-mode acceptEdits`, `--permission-prompts none`,
-  `--strict-mcp-config` and `--disable-slash-commands`. No web tool is on any list, so the
-  provider's own web tools are off.
+  `--strict-mcp-config` and `--disable-slash-commands`. No web tool is on any list.
 - **Salon's tools reach the agent by name.** When the step has a tool endpoint, `--mcp-config`
   and `--allowedTools` carry `mcp__salon__` plus each of `tools.Names` (`SalonToolPrefix`).
   So a salon tool needs no change to the provider's lists: being in `Names` is enough.
@@ -42,14 +40,15 @@ Everything else here is the author's proposal, open to the user.
   (`StepTools.cs`): `ToolCommands.Available(config)` (`build` and `test`, each if the
   repository has a command for it, and `report` if either) when `commands` is true; the
   naming tool when `naming`; and `CannotDo.Tool` when `step.Kind == StepKind.Author`. The
-  caller is `Driver.RunOnProviderAsync` (`Driver.cs:874-884`): `naming` is true only for the
+  caller is `Driver.RunOnProviderAsync` (`Driver.cs:873-884`): `naming` is true only for the
   first provider step of a task on its first attempt while the task has no name, and
   `commands` is `ToolCommands.OfferedTo(step, workflow)`, false for an author that writes
   only under `docs/` and for a verifier of nothing but such authors. `CallAsync` checks
   again at the call and refuses (`Refuse`, which appends a `ToolCallRefused`).
-- **Every call is an event.** `StepTools.CallAsync` appends `ToolCallStarted` and
-  `ToolCallFinished` (with output, duration and exit code); a refusal is `ToolCallRefused`.
-  A build or test call also claims machine resources through the queue
+- **Not every call is an event.** `build` and `test` (the body of `CallAsync`) and `report`
+  (`Report`) append `ToolCallStarted` and `ToolCallFinished`; a refusal (`Refuse`) appends
+  `ToolCallRefused`. The naming tool (`Name`) appends only `TaskNamed`, and `cannot_do` appends
+  nothing unless it refuses. Only build and test claim machine resources through the queue
   (`ToolCommands.Claims`, which returns none for any other tool).
 - **Where a step writes** is `Step.WriteScope` (`Workflow.cs`). For an assembled step it is
   made from named territories: `Step.Territories`, the `scopes` section of `salon.json`
@@ -65,29 +64,24 @@ Everything else here is the author's proposal, open to the user.
   steps, each with its territories (lines 40-46); a named workflow shows its name only
   (line 15, `proposal.Assembled is null`).
 - **The rules a workflow is held to.** `Validator.Validate` has SAL001 to SAL009, including
-  SAL009, "the last gate of every workflow is the user's" (`LastGateNotTheUsers`). Its
-  signature is `Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null)`
-  (`Validator.cs:22`); `Assembly.Build` (`Assembly.cs:71`) and `Setup` (`Setup.cs:77`) pass it
-  `Policy.ProtectedPaths(config)`, so the only thing it takes from the configuration is the
-  protected paths, not a `SalonConfig`. The checks against the whole configuration are in
-  `Assembly.Hold` and `Preflight.Check(workflow, config)` (`SalonConfig.cs:147`, called at the
-  end of `Assembly.Build`).
-- **The configuration** is `SalonConfig` (`SalonConfig.cs`), read by `SalonJson.ParseConfig`
-  and written by `SalonJson.Serialize(config)`, which serialises the record and then patches
-  in the forms the record does not keep (model weights, check readers and claims). The
-  `scopes` section is checked on load (`RefuseRepeatedScopes`, `CheckScopes`). Agents may
-  not write `docs/salon/salon.json` (CLAUDE.md, invariants).
+  SAL009, "the last gate of every workflow is the user's" (`LastGateNotTheUsers`).
+  `Validate(Workflow, IReadOnlyList<string>? protectedPaths = null)` (`Validator.cs:22`) takes
+  no `SalonConfig`; checks against the configuration are in `Assembly.Hold` and
+  `Preflight.Check(workflow, config)` (`SalonConfig.cs:147`, called at the end of
+  `Assembly.Build`).
+- **The configuration** is `SalonConfig`, read by `SalonJson.ParseConfig` and written by
+  `SalonJson.Serialize(config)`, which serialises the record and patches in the forms it does
+  not keep (model weights, check readers and claims). `scopes` is checked on load
+  (`RefuseRepeatedScopes`, `CheckScopes`). Agents may not write `docs/salon/salon.json`.
 - **Budget and limit are not step abilities.** `SalonConfig.Budget` is a task's number of
   tokens, carried on `TaskStarted.Budget` and `TaskProposed.Budget`; `SalonConfig.Limit` is
   the repository's spending limit.
-- **Events and the page.** Events are registered by `[JsonDerivedType]` in `Events.cs`; the
-  task's state is folded in `TaskState` (for instance `TaskNamed`, `TaskState.cs:107`) and
-  the page's view in `TaskView`. `SummaryWriter` (`Salon.Engine`) writes the task summary;
-  its content was not read for this plan.
+- **Events and the page.** Events are registered by `[JsonDerivedType]` in `Events.cs`; state
+  is folded in `TaskState` (for instance `TaskNamed`, `TaskState.cs:107`), the page's view in
+  `TaskView`. `SummaryWriter` (`Salon.Engine`) was not read for this plan.
 - **The tool server** serves every tool from one class, `StepToolCalls`
-  (`Salon.Tools.Mcp/McpToolServer.cs:106`): a method with `[McpServerTool]` for `build`,
-  `test`, `report`, the naming tool, `cannot_do` and the four Desk tools. Which exist for a
-  caller is the registered `IStepTools`.
+  (`McpToolServer.cs:106`), a `[McpServerTool]` method each; which exist for a caller is the
+  registered `IStepTools`.
 - **`design.md` already speaks of rights.** Section 5, "Tools salon gives agents", says a
   **shell right** is "a specific right of a step, off by default, granted in the workflow
   when the task calls for it ... A step holding it is marked as such in the task summary."
@@ -97,26 +91,23 @@ Everything else here is the author's proposal, open to the user.
   or `spawn` appears in the tool server). "Enforcement belongs to salon, not the provider"
   (section 5) says guarantees are built from write scope, read scope and checks, with
   provider-native controls a second layer.
-- **A task cannot be given a right by the Desk or by its description.** The Desk names a
-  workflow or assembles library steps with territories and models, and nothing else
-  (`Desk.Tools`, `AssembledStepGives`).
+- **The Desk cannot give a task a right.** It names a workflow or assembles library steps
+  with territories and models, nothing else (`AssembledStepGives`).
 
 ## Corrections to the Desk's account
 
 - `naming` is not given "by step kind": it depends on the step being the task's first provider
-  step, on attempt 1, with the task unnamed (`Driver.cs:873`). Only `cannot_do` goes by kind
+  step, on attempt 1, with the task unnamed (`Driver.cs:873-884`). Only `cannot_do` goes by kind
   (author).
 - `build`, `test` and `report` are withheld from documentation-only steps by
   `ToolCommands.OfferedTo`, a rule the Desk's list did not name.
-- The Desk's tools are four, not three: `task_changes` is one (`Desk.Tools`).
 - A step is also started with `--disable-slash-commands`; a conversation differs from a step
   in `--add-dir` (its working directory, where a step gets its scratch directory) and in
   keeping its session.
 - What `--restricted` does is the provider's, and was not read here; so "what a step can read"
   is stated below only as far as the command line shows.
-- **Added:** `design.md` already has the pattern (sections 5 and 10, above), so this plan is
-  to generalise two decided-but-unbuilt rights, not to invent the idea. Open point (b) is
-  therefore partly answered there.
+- **Added:** `design.md` sections 5 and 10 already have the pattern, so this generalises two
+  decided-but-unbuilt rights. Open (b) is partly answered there.
 - **Dropped:** the token budget as a right. It is a task's, not a step's (see above).
 - **Does not fit as sketched:** "tool lists only for what is granted" needs no change in the
   Claude Code adapter for `fetch`, because salon's tools already pass through `tools.Names`.
@@ -131,7 +122,7 @@ configuration, and granted to a step, never taken.
    re-expressed as rights with no change in what they do: `write` (the territories),
    `checks` (`build`, `test`, `report`), `name`, `give-up` (`cannot_do`). Reading and writing
    the step's own worktree stay the baseline and are not rights. Test against the code: these
-   four are today computed in three places (`StepTools` constructor, `Driver.cs:873-881`,
+   four are today computed in three places (`StepTools` constructor, `Driver.cs:873-884`,
    `Assembly.ScopeOf`); the registry would be the one place, and the first step must show the
    offered tool names are unchanged for every built-in workflow.
 2. **A `rights` section of `salon.json`**, beside `scopes`, naming which rights the repository
@@ -146,18 +137,17 @@ configuration, and granted to a step, never taken.
    parameters, and approving the proposal is the grant. A right the user has not seen is not
    granted. **A gate may be given only to rights shown at the proposal:** a gate's decision
    (`approve`, `reject`, `revise`) never adds a right; only a new proposal does. Fit: nothing in
-   the code carries a right yet, so this is a rule to build in R4 and R5 (the driver grants only
-   what the approved workflow carries). Whether `revise` can alter a workflow was not read.
-   Fit: a named workflow shows its name only (`ProposalView.razor:15`), so a right
-   it carries would go unshown; the preview must show rights for a named workflow too, or a
-   named workflow may carry none. A task begun by `salon task` has no proposal: see Open (l).
+   the code carries a right yet, so this is a rule for R4 and R5 (the driver grants only what
+   the approved workflow carries); whether `revise` can alter a workflow was not read. A named
+   workflow shows its name only (`ProposalView.razor:15`), so the preview must show its rights
+   too, or a named workflow may carry none. A task begun by `salon task` has no proposal: Open (l).
 5. **Web read is a salon tool, `fetch`,** not the provider's web tool. Salon makes the
    read-only request, within the hosts and limits, records every call as a tool call is
    recorded, and returns the text marked as untrusted content. It is in `StepTools.Names` only
    for a step holding the right. Fit: the HTTP client belongs in `Salon.Engine`, not
-   `Salon.Core` (CLAUDE.md invariant); the call rides the existing `ToolCallStarted` and
-   `ToolCallFinished` events; `ToolCommands.Claims` already returns none for a tool that is
-   not `build` or `test`, so a fetch claims nothing of the machine.
+   `Salon.Core` (CLAUDE.md invariant); `fetch` must append `ToolCallStarted` and
+   `ToolCallFinished` itself, as `Report` does; `ToolCommands.Claims` returns none for a tool
+   that is not `build` or `test`, so a fetch claims nothing of the machine.
 6. **Every grant is an event on the task's log**, folded in `TaskState` and `TaskView`, shown
    on the task page and named in the summary, as `design.md` section 10 says of a grant.
 7. **Rights compose with scopes.** A narrower scope's Desk may grant a task only rights it
@@ -179,26 +169,19 @@ configuration, and granted to a step, never taken.
   only on authors; the same decision is needed for rights, since a verifier could hold one.
 - **`SalonConfig.cs`, `SalonJson.cs`:** a `rights` section read, validated on load and written
   back; the Desk's step keys.
-- **Validator:** `Validate` takes a workflow and the protected paths, not a `SalonConfig`
-  (`Validator.cs:22`), so "the repository offers this right" belongs in `Assembly.Hold` and
-  `Preflight.Check`, which take the configuration. (Giving `Validate` the offered rights as a
-  second optional argument, as it takes protected paths, is the alternative.) A new numbered
-  rule fits for what needs no configuration: SAL010, a step that is not a provider step holds
-  no right. That the last gate is the user's is SAL009 and already holds.
+- **Validator:** "the repository offers this right" belongs in `Assembly.Hold` and
+  `Preflight.Check` (or as a second optional argument to `Validate`). SAL010, a step that is
+  not a provider step holds no right, needs no configuration. SAL009 already holds.
 - **`Assembly.cs`:** rights named by the Desk, checked against what is offered.
 - **`Desk.cs`:** `Standing`/`Assembling` tell the Desk which rights it may name, only where the
   repository offers any, as it does for territories.
-- **`DeskRoom.cs`:** `Propose` already records the assembled workflow on `TaskProposed`; the
-  rights ride on the steps, so no new field is needed. Preview and approval are as in (4).
-- **`ProposalView.razor`:** one mark a step for each right, with its parameters on hover, as
-  territories are shown.
+- **`DeskRoom.cs`:** `Propose` records the assembled workflow on `TaskProposed`; rights ride
+  on the steps, so no new field. **`ProposalView.razor`:** a mark per right, as territories.
 - **`Events.cs`, `TaskState.cs`, `TaskView.cs`:** a granted event and its fold.
-- **`StepTools.cs`, `McpToolServer.cs`:** `fetch` as a method on `StepToolCalls` and a case in
-  `CallAsync`, with limits and a log entry.
-- **`ClaudeCommand.cs`:** no change for `fetch`. The provider's own web tools stay off.
-- **Tests:** in the first tier, with a fake HTTP handler; a test that fetches for real is
-  `live` (CLAUDE.md, tiers). A test that no built-in workflow's offered tools changed. A test
-  that a step without the right cannot reach `fetch` through the tool server.
+- **`StepTools.cs`, `McpToolServer.cs`:** `fetch` as a method on `StepToolCalls`, with limits
+  and its own tool-call events. **`ClaudeCommand.cs`:** no change; web tools stay off.
+- **Tests:** first tier, with a fake HTTP handler (a real fetch is `live`); that no built-in
+  workflow's offered tools changed; that a step without the right cannot reach `fetch`.
 
 ## Alternatives considered
 
@@ -225,25 +208,19 @@ Each with the author's lean.
   (fetches), not a clock; the step already has a timeout (`StepTimeoutMinutes`).
 - **(e) How a granted right is shown** on the plane and the page. Lean: the task page first,
   as a line under each step; the plane later.
-- **(f) The Desk's own turns.** Whether the Desk has rights (it has no web today:
-  `ConversationTools`), and how one would be given. Lean: none for now; a Desk reads untrusted
-  task output already and proposes, and a web right there has no gate behind it.
-- **(g) A step needs a right it was refused.** Lean: it calls `cannot_do`, which already
-  escalates at once; nothing new.
-- **(h) Remembering a grant** ("always allow github.com for docs steps"). Lean: not yet. If
-  built, in `salon.json`, which only the user writes, and not on the machine, so it is
-  reviewed in git.
-- **(i) What is logged of a fetch.** Lean: URL, status, size and duration, and the body kept
-  in the log up to a bound, since the call's output is kept for `build` and `test`.
-- **(j) Host list in `salon.json` or in the proposal.** Lean: `salon.json` names what is
-  offered; a proposal may narrow it and never widen it.
-- **(k) The resource queue.** Lean: a fetch claims nothing, as `ToolCommands.Claims` gives
-  none for other tools.
-- **(l) A task begun without a proposal** (`salon task <path>`, a workflow file the user
-  wrote). Lean: the user starting it is the grant, and the grant event is recorded all the
-  same.
-- **(m) Data leaving by URL.** Lean: refuse a query string and any URL not on the host list;
-  decide before the first user.
+- **(f) The Desk's own turns** (no web today: `ConversationTools`). Lean: none for now; a
+  web right there has no gate behind it.
+- **(g) A step needs a right it was refused.** Lean: `cannot_do`, which already escalates.
+- **(h) Remembering a grant** ("always allow github.com for docs steps"). Lean: not yet; if
+  built, in `salon.json`, so it is reviewed in git.
+- **(i) What is logged of a fetch.** Lean: URL, status, size, duration, and the body up to a
+  bound.
+- **(j) Host list in `salon.json` or in the proposal.** Lean: `salon.json` offers; a proposal
+  may narrow and never widen.
+- **(k) The resource queue.** Lean: a fetch claims nothing (`ToolCommands.Claims`).
+- **(l) A task begun without a proposal** (`salon task`, a workflow file the user wrote).
+  Lean: starting it is the grant, and the event is recorded all the same.
+- **(m) Data leaving by URL.** Lean: refuse a query string; decide before the first user.
 - **(n) Whether a verifier may hold a right.** Lean: no. It judges what the author did.
 
 ## Steps
@@ -254,7 +231,7 @@ each other: R2 and R3 both edit `SalonJson.cs` and `SalonConfig.cs`, so they run
 the other.
 
 - [ ] **R1. The registry.** `Salon.Core/Rights.cs`: the rights, with `write`, `checks`,
-  `name` and `give-up` expressed in it; `StepTools` constructor and `Driver.cs:873-881` read
+  `name` and `give-up` expressed in it; `StepTools` constructor and `Driver.cs:873-884` read
   it. Files: `Rights.cs` (new), `StepTools.cs`, `Driver.cs`, tests. Done when a test shows the
   tool names offered are the same as before for every built-in workflow and step kind.
 - [ ] **R2. `rights` in `salon.json`.** `SalonConfig` reads, validates (unknown right, a limit
@@ -263,8 +240,7 @@ the other.
 - [ ] **R3. A step carries rights.** `Step.Rights`; `AssembledStepGives`; `Assembly.Hold` and
   `Preflight` refuse a right the repository does not offer; SAL010. Files: `Workflow.cs`,
   `SalonJson.cs`, `SalonConfig.cs` (where `Preflight` is), `Assembly.cs`, `Validator.cs`,
-  tests. Done when a test
-  shows the Desk's document naming an unoffered right is refused with the reason.
+  tests. Done when a test shows an unoffered right named by the Desk is refused with the reason.
 - [ ] **R4. The grant is an event.** `Events.cs`, `TaskState.cs`, `TaskView.cs`, and the
   driver appending it when a step with rights starts; `SummaryWriter` names it. Files as
   listed, `Driver.cs`, `SummaryWriter.cs`.
@@ -282,6 +258,5 @@ the other.
   user: research of https://github.com/OrchestratorInc/agent-orchestrator for lessons. The
   user reads the proposal's preview, then the log of fetches and what the task wrote.
 - [ ] **R9. Documents.** `design.md` section 5 says what a right is and where it is offered,
-  granted and recorded, and sections 5 and 10 point at one another. Files: `design.md`.
-- [ ] **R10. (human) `CLAUDE.md`** lists the `rights` section and `fetch`. No workflow writes
-  it.
+  granted and recorded; sections 5 and 10 point at one another. Files: `design.md`.
+- [ ] **R10. (human) `CLAUDE.md`** lists `rights` and `fetch`. No workflow writes it.
