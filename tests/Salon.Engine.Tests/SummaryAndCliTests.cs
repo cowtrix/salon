@@ -91,12 +91,11 @@ public class SummaryTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task A_started_tasks_written_summary_names_its_address()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
         Assert.Contains($"task: {result.TaskId}\naddress: TST-TK-1\nworkflow: direct", written.ReplaceLineEndings("\n"));
@@ -109,12 +108,11 @@ public class SummaryTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task A_task_writes_its_summary_from_its_own_log()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
-        var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
         Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId)).Trim(), written);

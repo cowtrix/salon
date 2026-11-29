@@ -7,31 +7,40 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class TaskAddressStartTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
 
-    private static Task<TaskResult> Start(TestRepo repo, string? id = null) =>
-        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = id });
+    // The file's other classes use the git-based helper's statics; these name the simulated one's.
+    private static FakeScript Script(params FakeAttempt[] attempts) => SimulatedTestRepo.Script(attempts);
 
-    private static string StartedAddress(TestRepo repo, string taskId) =>
+    private static FakeAttempt Passing => SimulatedTestRepo.Passing;
+
+    private static SalonConfig DefaultConfig => SimulatedTestRepo.DefaultConfig;
+
+    private static Task<TaskResult> Start(SimulatedTestRepo repo, string? id = null) =>
+        repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = id });
+
+    private static Task<TaskResult> StartWith(SimulatedTestRepo repo, FakeAttempt attempt, string? id = null) =>
+        repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions { TaskId = id });
+
+    private static string StartedAddress(SimulatedTestRepo repo, string taskId) =>
         Assert.IsType<TaskStarted>(repo.Events(taskId)[0]).Address!;
 
-    private string CatalogueOf(TestRepo repo) => Path.Combine(repo.Root, "docs", "salon", "catalogue.json");
+    private string CatalogueOf(SimulatedTestRepo repo) => Path.Combine(repo.Root, "docs", "salon", "catalogue.json");
 
     [Fact]
     public async Task A_started_task_has_the_next_TK_address_in_its_task_file_and_its_event()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         var first = await Start(repo);
         var second = await Start(repo, "second");
 
         Assert.Equal("TST-TK-1", StartedAddress(repo, first.TaskId));
         Assert.Equal("TST-TK-2", StartedAddress(repo, "second"));
-        Assert.Equal("TST-TK-1", Driver.ReadTaskInfo(repo.Root, first.TaskId).Address);
-        Assert.Equal("TST-TK-2", Driver.ReadTaskInfo(repo.Root, second.TaskId).Address);
+        Assert.Equal("TST-TK-1", Driver.ReadTaskInfo(repo.Root, first.TaskId, repo.Source).Address);
+        Assert.Equal("TST-TK-2", Driver.ReadTaskInfo(repo.Root, second.TaskId, repo.Source).Address);
         Assert.Contains("\"address\": \"TST-TK-1\"", File.ReadAllText(Path.Combine(repo.TasksDirectory, first.TaskId, "task.json")).Replace("\":\"", "\": \""));
         Assert.Equal("TST-TK-2", TaskState.Fold(repo.Events("second")).Address);
         var catalogue = JsonDocument.Parse(File.ReadAllText(CatalogueOf(repo))).RootElement;
@@ -42,8 +51,8 @@ public class TaskAddressStartTests
     [Fact]
     public async Task The_prefix_comes_from_the_settings_when_set_and_else_from_the_repository_folders_name()
     {
-        using var named = new TestRepo(DefaultConfig with { Prefix = "ABC" });
-        using var unnamed = new TestRepo(DefaultConfig with { Prefix = null });
+        using var named = new SimulatedTestRepo(DefaultConfig with { Prefix = "ABC" });
+        using var unnamed = new SimulatedTestRepo(DefaultConfig with { Prefix = null });
 
         var a = await Start(named);
         var b = await Start(unnamed);
@@ -57,31 +66,31 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_started_task_leaves_the_catalogue_uncommitted_and_nothing_else_new_in_the_repository()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         await Start(repo);
 
         Assert.Contains("?? docs/salon/catalogue.json", repo.Status());
         Assert.All(repo.StatusBesidesCatalogue(), l => Assert.StartsWith("?? docs/salon/tasks/", l));
-        Assert.False(repo.BranchHas("HEAD", "docs/salon/catalogue.json"));
+        Assert.False(repo.HeadHas("docs/salon/catalogue.json"));
     }
 
     [Fact]
     public async Task An_old_task_without_an_address_folds_to_none_and_does_not_hold_the_numbers_back()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var old = await Start(repo, "old");
         File.Delete(CatalogueOf(repo));
-        File.Delete(CatalogueFixtures.MarkOf(repo.Root));
+        repo.DeleteCatalogueMark();
         var taskFile = Path.Combine(repo.TasksDirectory, "old", "task.json");
         File.WriteAllText(taskFile, string.Join('\n', File.ReadAllLines(taskFile).Where(l => !l.Contains("\"address\"", StringComparison.OrdinalIgnoreCase))));
         var log = Path.Combine(repo.TasksDirectory, "old", "events.jsonl");
         File.WriteAllText(log, File.ReadAllText(log).Replace("\"address\":\"TST-TK-1\",", "", StringComparison.Ordinal).Replace("tst/tk-1", "salon/old", StringComparison.Ordinal));
         File.WriteAllText(taskFile, File.ReadAllText(taskFile).Replace("tst/tk-1", "salon/old", StringComparison.Ordinal));
-        repo.Git("branch", "--move", "tst/tk-1", "salon/old");
+        repo.RenameBranch("tst/tk-1", "salon/old");
 
-        var archive = new TaskArchive(repo.Root);
-        var view = TaskView.Build(old.TaskId, archive.Workflow(old.TaskId), archive.Events(old.TaskId).ReadAll());
+        var workflow = SalonJson.ParseWorkflow(File.ReadAllText(Path.Combine(repo.TasksDirectory, old.TaskId, "workflow.json")));
+        var view = TaskView.Build(old.TaskId, workflow, repo.Events(old.TaskId));
         var fresh = await Start(repo, "fresh");
 
         Assert.Null(view.Address);
@@ -92,7 +101,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task Two_tasks_started_at_the_same_moment_get_different_addresses()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         var results = await Task.WhenAll(
             Task.Run(() => Start(repo, "left")),
@@ -106,7 +115,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task Starts_from_separate_drivers_at_once_never_share_an_address()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => Start(repo, $"t{i}"))));
 
@@ -118,7 +127,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task Deleting_the_catalogue_between_two_starts_does_not_reuse_a_number()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "a");
         await Start(repo, "b");
         File.Delete(CatalogueOf(repo));
@@ -131,7 +140,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_catalogue_put_back_to_an_older_state_is_passed_by_the_tasks_own_files()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "a");
         await Start(repo, "b");
         File.WriteAllText(CatalogueOf(repo), """{ "prefix": "TST", "next": { "TK": 2 } }""");
@@ -144,7 +153,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task Tasks_of_another_prefix_do_not_hold_back_the_numbers_of_a_new_one()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "a");
         await Start(repo, "b");
         File.Delete(CatalogueOf(repo));
@@ -158,7 +167,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_task_id_that_is_an_address_is_refused_as_not_usable_and_nothing_is_left()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         foreach (var id in new[] { "TST-TK-9", "TST-TK-0009", "ABC-ZZ-1" })
         {
@@ -175,7 +184,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_task_id_that_only_resembles_an_address_is_still_usable()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
         var result = await Start(repo, "tst-tk-9");
 
@@ -185,7 +194,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_start_of_an_id_that_exists_is_refused_before_a_number_is_given()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "t");
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "t"));
@@ -198,7 +207,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_catalogue_that_cannot_be_read_refuses_the_start_and_leaves_no_folder_branch_worktree_or_lock()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         Directory.CreateDirectory(Path.GetDirectoryName(CatalogueOf(repo))!);
         File.WriteAllText(CatalogueOf(repo), "not json");
 
@@ -207,7 +216,7 @@ public class TaskAddressStartTests
         Assert.Contains("catalogue", e.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "t")));
         Assert.Empty(repo.SalonBranches());
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
         Assert.Equal("not json", File.ReadAllText(CatalogueOf(repo)));
 
         File.WriteAllText(CatalogueOf(repo), """{ "prefix": "TST", "next": { "TK": 5 } }""");
@@ -218,7 +227,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_catalogue_of_another_prefix_refuses_the_start_and_leaves_nothing()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "a");
         repo.WriteConfig(DefaultConfig with { Prefix = "NEW" });
         repo.Commit("new prefix");
@@ -234,14 +243,14 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_start_that_fails_after_a_number_was_given_leaves_nothing_and_does_not_give_the_number_again()
     {
-        using var repo = new TestRepo();
-        repo.Git("branch", "tst/tk-1");
+        using var repo = new SimulatedTestRepo();
+        repo.CreateBranch("tst/tk-1");
 
         await Assert.ThrowsAnyAsync<Exception>(() => Start(repo, "blocked"));
 
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "blocked")));
         Assert.Equal(["tst/tk-1"], repo.SalonBranches());
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
         var next = await Start(repo, "free");
         Assert.Equal("TST-TK-2", StartedAddress(repo, next.TaskId));
     }
@@ -249,7 +258,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_read_only_catalogue_refuses_the_start_and_leaves_nothing()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         await Start(repo, "a");
         File.SetAttributes(CatalogueOf(repo), FileAttributes.ReadOnly);
         try
@@ -269,7 +278,7 @@ public class TaskAddressStartTests
     [Fact]
     public async Task A_repository_with_no_tasks_folder_yet_starts_and_makes_the_catalogue()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         Assert.False(Directory.Exists(Path.Combine(repo.Root, "docs", "salon", "tasks")));
 
         var result = await Start(repo);
@@ -282,27 +291,27 @@ public class TaskAddressStartTests
     [InlineData("docs/salon/salon.json")]
     public async Task A_step_that_changes_a_protected_file_is_refused_as_a_scope_violation(string path)
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [path] = """{ "prefix": "ZZZ", "next": { "TK": 1 } }""" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
+        var result = await StartWith(repo, attempt);
 
         var violation = Assert.Single(repo.Events(result.TaskId).OfType<ScopeViolation>());
         Assert.Equal([path], violation.Paths);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
-        Assert.Equal(repo.Git("rev-parse", "HEAD"), repo.Git("rev-parse", result.TaskBranch));
+        Assert.Equal(repo.Head(), repo.Rev(result.TaskBranch));
     }
 
     [Fact]
     public async Task A_step_that_rewrites_the_catalogue_in_its_worktree_does_not_change_the_one_in_the_main_checkout()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var first = await Start(repo, "a");
         var before = File.ReadAllText(CatalogueOf(repo));
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["docs/salon/catalogue.json"] = "{}" } };
 
-        await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions { TaskId = "b" });
+        await StartWith(repo, attempt, "b");
 
         Assert.Equal("TST-TK-2", StartedAddress(repo, "b"));
         Assert.Contains("\"TK\": 3", File.ReadAllText(CatalogueOf(repo)));
