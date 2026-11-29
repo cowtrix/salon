@@ -414,7 +414,7 @@ public class AssembledForATaskTests
     {
         var none = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
 
-        Assert.Equal(Desk.Standing("atlas", "f", ["direct"]), Desk.Standing("atlas", "f", ["direct"], null, none));
+        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"], null, none));
         Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"]));
     }
 

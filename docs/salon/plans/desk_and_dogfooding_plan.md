@@ -301,6 +301,35 @@ Open points, to be put to the human when A and B are built:
 - Whether a routine is a kind of task on the page, as the human put it, or a kind of
   agent with tasks under it. The proposal above is the second.
 
+## E. What the Desk is told
+
+2026-11-29. A review of the Desk's standing text, its tools' descriptions and the [Salon]
+lines, after SAL-TK-26 and SAL-TK-27 were each lost to something the Desk was not told. The
+author listed eight gaps; the human: "I think all of these are worth addressing."
+
+- [ ] E1. `task_status` says why. It gives the reason a task escalated in full, each step's
+  last account, each failed check's line, what was written outside a scope, each gate's
+  decision, why a task was declined and why a merge waits. Each is cut at a stated length.
+- [ ] E2. The standing text says a task starts from the last commit and the Desk reads the
+  files as they are, and that the Desk asks before resting a task on uncommitted work.
+- [ ] E3. With the repository's configuration read, the standing text gives the step's and
+  the tool call's minutes, that a stopped step keeps nothing, and the checks with their
+  commands. It tells the Desk to state no duration it has not read.
+- [ ] E4. `after:` and `main` are no longer offered: `propose_task` takes no `where`, and
+  the text says a task that needs another's work is proposed once that work is merged.
+  A proposal's `Where` is kept in the log and is always `alongside`. F1 of
+  `ideation_and_suggestions_plan.md` replaces this when it is built.
+- [ ] E5. The standing text gives each workflow's steps, levels and loops, the levels'
+  models, and says to take the least that does the work and to give a budget of 0 unless
+  the user names one.
+- [ ] E6. The standing text says that files at the repository's root count, naming the
+  solution file's kind. Not done: salon refusing a proposal whose description names a path
+  outside the scope, since a description also names files to be read.
+- [ ] E7. The standing text says how large a task is: one step of a plan, finished and
+  checked within a step's time.
+- [ ] E8. The Desk reads "the user" throughout, not "the person" in one place and "the
+  user" in another.
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and

@@ -561,38 +561,6 @@ public class DeskAddressTests
         Assert.Equal($"Refused: There is no task '{given}' in this repository.", result.Text);
     }
 
-    [Theory]
-    [InlineData("after:TST-TK-1")]
-    [InlineData("after:TST-TK-0001")]
-    [InlineData("after:first-task")]
-    public async Task A_proposal_to_run_after_a_task_takes_its_address_or_its_id(string where)
-    {
-        using var desk = new DeskFixture();
-        await desk.Start("first-task", Passing);
-
-        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(where: where));
-
-        Assert.False(result.Refused, result.Text);
-        Assert.Equal(where, Assert.Single(desk.State.Proposals).Asked.Where);
-    }
-
-    [Theory]
-    [InlineData("after:TST-TK-2")]
-    [InlineData("after:OTH-TK-1")]
-    [InlineData("after:tst-tk-1")]
-    [InlineData("after:TST-TK-")]
-    public async Task A_proposal_to_run_after_an_address_no_task_has_is_refused(string where)
-    {
-        using var desk = new DeskFixture();
-        await desk.Start("first-task", Passing);
-
-        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(where: where));
-
-        Assert.True(result.Refused);
-        Assert.Contains("Say where it should run", result.Text);
-        Assert.Empty(desk.State.Proposals);
-    }
-
     [Fact]
     public async Task A_report_of_a_finished_task_names_it_by_its_address()
     {

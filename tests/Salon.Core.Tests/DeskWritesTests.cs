@@ -49,7 +49,7 @@ public class DeskWritesTests
         var standing = Flat(Desk.Standing("a", "f", ["direct"]));
 
         Assert.Contains("A task's agents can change files only where its workflow writes", standing);
-        Assert.Contains("If no workflow writes there, do not propose it: tell the person that no workflow reaches those files, and which files they are.", standing);
+        Assert.Contains("If no workflow writes there, do not propose it: tell the user that no workflow reaches those files, and which files they are.", standing);
     }
 
     [Fact]

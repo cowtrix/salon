@@ -62,11 +62,11 @@ internal sealed class DeskWorld : IDisposable
 
     public string[] Sessioned => Directory.Exists(_sessions) ? Directory.GetFiles(_sessions).SelectMany(File.ReadAllLines).ToArray() : [];
 
-    public static FakeReply Proposes(string when = "propose", string name = "Fix it", string workflow = "direct", string where = "alongside", string description = "Do the thing\nin full") => new()
+    public static FakeReply Proposes(string when = "propose", string name = "Fix it", string workflow = "direct", string description = "Do the thing\nin full") => new()
     {
         When = when,
         Say = "I have proposed it",
-        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", where, "nothing else is near"] }],
+        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near"] }],
     };
 
     public void Dispose()
@@ -519,9 +519,9 @@ public class DeskMachineCommandsTests
         Assert.True(outcome.Done, outcome.Message);
     }
 
-    private static async Task<(DeskWorld World, string Id)> WithOpenProposal(string where = "alongside", string workflow = "direct")
+    private static async Task<(DeskWorld World, string Id)> WithOpenProposal(string workflow = "direct")
     {
-        var world = new DeskWorld(DeskWorld.Proposes(where: where, workflow: workflow));
+        var world = new DeskWorld(DeskWorld.Proposes(workflow: workflow));
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
         HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");

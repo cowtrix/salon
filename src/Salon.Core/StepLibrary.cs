@@ -23,7 +23,7 @@ public static class StepLibrary
         new("confirm", StepKind.Verify, "Confirm that the change does what the task asks and has no effect beyond it. The author's account is below; hold it against the diff. Fail if the change could alter any behaviour the task did not ask for, or if the account does not match the diff.",
             "A short confirmation of an `implement-contained` step, given that step as an input."),
         new("approve", StepKind.HumanGate, "",
-            "A gate a person decides."),
+            "A gate the user decides."),
     ];
 
     public static LibraryStep? Find(string name) => Steps.FirstOrDefault(s => s.Name == name);

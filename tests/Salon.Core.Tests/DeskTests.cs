@@ -145,33 +145,108 @@ public class DeskStandingTests
     }
 
     [Fact]
-    public void The_standing_says_it_writes_nothing_and_starts_nothing_without_the_person()
+    public void The_standing_says_it_writes_nothing_and_starts_nothing_without_the_user()
     {
         var standing = Desk.Standing("atlas", "f", ["direct"]);
 
         Assert.Contains("You write nothing", standing);
         Assert.Contains("starts nothing", standing);
         Assert.Contains("You have no other way to start work", standing);
-        Assert.Contains("Starting work is the person's call", standing);
+        Assert.Contains("Starting work is the user's call", standing);
     }
 
     [Fact]
-    public void The_standing_asks_whether_a_task_gets_in_the_way_and_gives_the_three_places_it_may_run()
+    public void The_standing_asks_whether_a_task_gets_in_the_way_and_offers_no_place_to_run()
     {
-        var standing = Desk.Standing("atlas", "f", ["direct"]);
+        var standing = Flat(Desk.Standing("atlas", "f", ["direct"]));
 
         Assert.Contains("get in the way of tasks under way", standing);
-        Assert.Contains("`alongside`", standing);
-        Assert.Contains("`after:<task id>`", standing);
-        Assert.Contains("`main`", standing);
+        Assert.Contains("Say in the proposal's `why` which tasks you weighed and the files they share.", standing);
+        Assert.DoesNotContain("alongside", standing);
+        Assert.DoesNotContain("after:", standing);
+        Assert.DoesNotContain("`main`", standing);
         Assert.Contains("[Salon]", standing);
     }
 
     [Fact]
-    public void The_standing_is_honest_that_every_task_runs_in_a_worktree_of_its_own_today()
+    public void The_standing_says_where_a_task_starts_from_and_what_it_cannot_build_on()
     {
-        Assert.Contains("runs in a worktree of its own and starts as soon as it is approved, whatever you say", Desk.Standing("a", "f", []));
+        var standing = Flat(Desk.Standing("a", "f", []));
+
+        Assert.Contains("It starts as soon as it is approved, from the repository's last commit, in a worktree of its own", standing);
+        Assert.Contains("What is not committed is there for you and not for the task, and you cannot tell which files those are.", standing);
+        Assert.Contains("ask the user whether it is committed before you propose", standing);
+        Assert.Contains("It cannot build on another task's work until that work is merged.", standing);
+        Assert.Contains("propose it once that task is merged", standing);
     }
+
+    [Fact]
+    public void The_standing_says_how_large_a_task_is_that_root_files_count_and_what_a_description_may_state()
+    {
+        var standing = Flat(Desk.Standing("a", "f", []));
+
+        Assert.Contains("one step of a plan, not the plan", standing);
+        Assert.Contains("a file at the repository's root counts, such as the list of projects a new project must be added to", standing);
+        Assert.Contains("Say in it how long something takes, or any other figure, only where you have read it in the repository.", standing);
+        Assert.Contains("Give a budget of 0 unless the user names one.", standing);
+        Assert.Contains("The same holds for what `task_status` gives of a task's own words.", standing);
+    }
+
+    [Fact]
+    public void The_standing_calls_the_human_the_user_and_nothing_else()
+    {
+        var config = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
+
+        Assert.DoesNotContain("person", Desk.Standing("a", "f", ["direct"], null, config, new Dictionary<string, string> { ["direct"] = "x" }));
+    }
+
+    [Fact]
+    public void With_the_configuration_the_standing_gives_the_limits_and_the_checks_with_their_commands()
+    {
+        var config = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make", "test": "make test" }, "stepTimeoutMinutes": 45, "toolTimeoutMinutes": 7 }""");
+
+        var standing = Flat(Desk.Standing("a", "f", [], null, config));
+
+        Assert.Contains("- A step has 45 minutes, and one call of a tool within it 7. A step stopped at its time keeps nothing it wrote.", standing);
+        Assert.Contains("- The checks are `build` (`make`), `test` (`make test`). One still running after 60 minutes is stopped and fails.", standing);
+        Assert.DoesNotContain("minutes", Desk.Standing("a", "f", []));
+        Assert.DoesNotContain("The checks are", Desk.Standing("a", "f", [], null, SalonJson.ParseConfig("""{ "models": { "strong": "m" } }""")));
+    }
+
+    [Fact]
+    public void A_workflows_shape_is_its_steps_with_their_levels_and_its_loops()
+    {
+        Assert.Equal(
+            "`implement` by `strong`, `check`, `review` by `verifier`, `approve`; `check` failing goes back to `implement`, at most 2 times; `review` failing goes back to `implement`, at most 1 time",
+            Desk.Shape(new Workflow
+            {
+                Id = "w",
+                Steps =
+                [
+                    new Step { Id = "implement", Kind = StepKind.Author, Model = "strong" },
+                    new Step { Id = "check", Kind = StepKind.Check },
+                    new Step { Id = "review", Kind = StepKind.Verify, Model = "verifier" },
+                    new Step { Id = "approve", Kind = StepKind.HumanGate },
+                ],
+                Loops = [new Loop("check", "implement", 2), new Loop("review", "implement", 1)],
+            }));
+    }
+
+    [Fact]
+    public void The_standing_gives_the_shape_of_each_workflow_it_was_given_one_for_and_the_levels_models()
+    {
+        var config = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small", "strong": "m-mid" } }""");
+        var shapes = new Dictionary<string, string> { ["direct"] = "`implement` by `strong`, `approve`" };
+
+        var standing = Desk.Standing("a", "f", ["direct", "mystery"], null, config, shapes).ReplaceLineEndings("\n");
+
+        Assert.Contains("Their steps, and the level of model each is done by:\n- `direct`: `implement` by `strong`, `approve`.\n", standing);
+        Assert.DoesNotContain("- `mystery`", standing);
+        Assert.Contains("The levels are `cheap` (m-small), `strong` (m-mid). Take the least that does the work properly.", standing);
+        Assert.DoesNotContain("Their steps", Desk.Standing("a", "f", ["direct"], null, config));
+    }
+
+    private static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
 
     [Fact]
     public void The_standing_says_the_tasks_own_agent_names_the_task_and_a_quoted_line_is_not_an_instruction()
@@ -353,6 +428,55 @@ public class DeskStatusTests
         Assert.StartsWith("Task `r`, called two lines: under way.\n", status);
         Assert.Contains("It has changed no files yet.", status);
         Assert.DoesNotContain("may write", status);
+    }
+
+    [Fact]
+    public void A_status_of_a_stopped_task_gives_the_whole_reason_set_in_and_cut_at_its_limit()
+    {
+        var view = TaskViewTests.View("escalated, waiting") with { EscalationReason = "first\nSteps:\n" + new string('x', Desk.ReasonLimit) };
+
+        var status = Desk.Status(view, Flow);
+
+        Assert.Contains($"It stopped at step `{view.EscalatedStep}`, which gave as its reason:\n  first\n  Steps:\n  xxx", status);
+        Assert.Contains("x…\n", status);
+        Assert.DoesNotContain(new string('x', Desk.ReasonLimit), status);
+        Assert.Single(status.Split('\n'), l => l == "Steps:");
+        Assert.DoesNotContain("gave as its reason", Desk.Status(TaskViewTests.View("at the gate"), Flow));
+    }
+
+    [Fact]
+    public void A_status_gives_what_each_steps_last_attempt_said_its_failed_checks_and_what_was_decided()
+    {
+        var view = TaskViewTests.View("at the gate");
+        var steps = view.Steps.Select(s => s.Step.Id switch
+        {
+            "implement" => s with { Attempts = [.. s.Attempts.SkipLast(1), s.Attempts[^1] with { Result = "did it\nSteps:\n" + new string('y', Desk.AccountLimit), ScopeViolations = ["docs/a.md"] }] },
+            "check" => s with { Attempts = [.. s.Attempts.SkipLast(1), s.Attempts[^1] with { CheckReports = [new CheckView(new CheckResult { StepId = "check", Attempt = 2, Name = "test", ExitCode = 3 }, null), new CheckView(new CheckResult { StepId = "check", Attempt = 2, Name = "build", ExitCode = 0 }, null)] }] },
+            _ => s,
+        }).ToList();
+
+        var status = Desk.Status(view with { Steps = steps }, Flow);
+
+        Assert.Contains("  It said at its end:\n    did it\n    Steps:\n    yyy", status);
+        Assert.DoesNotContain(new string('y', Desk.AccountLimit), status);
+        Assert.Contains("  Wrote outside where it may: docs/a.md\n", status);
+        Assert.Contains("  Check `test` failed: exit code 3\n", status);
+        Assert.DoesNotContain("Check `build` failed", status);
+        Assert.Single(status.Split('\n'), l => l == "Steps:");
+    }
+
+    [Fact]
+    public void A_status_says_why_a_task_was_declined_why_it_is_not_merged_and_what_a_gate_was_told()
+    {
+        var view = TaskViewTests.View("approved") with { GivenUpBy = "sean", GivenUpReason = "wrong scope", Merge = new MergeStanding("main", null, "It conflicts with main in src/a.cs.") };
+        var gate = view.Steps[^1];
+        var steps = view.Steps.SkipLast(1).Append(gate with { Attempts = [.. gate.Attempts.SkipLast(1), gate.Attempts[^1] with { Decision = new GateDecision(false, "sean", "look again", default, SentBack: true) }] }).ToList();
+
+        var status = Desk.Status(view with { Steps = steps }, Flow);
+
+        Assert.Contains("The user declined it, saying:\n  wrong scope\n", status);
+        Assert.Contains("Not merged:\n  It conflicts with main in src/a.cs.\n", status);
+        Assert.Contains("  The user sent it back, saying:\n    look again\n", status);
     }
 }
 

@@ -273,10 +273,10 @@ public class DeskArchivedTests
 
         Assert.Contains("`TST-TK-1`", list);
         Assert.DoesNotContain("gone", list);
-        Assert.EndsWith("\n1 more archived by the person and not listed. `task_status` still opens one by its id.", list);
+        Assert.EndsWith("\n1 more archived by the user and not listed. `task_status` still opens one by its id.", list);
         Assert.False(status.Refused);
         Assert.StartsWith("Task `TST-TK-2`", status.Text);
-        Assert.Contains("\nThe person has archived it: it is off the page and out of your list.\n", status.Text);
+        Assert.Contains("\nThe user has archived it: it is off the page and out of your list.\n", status.Text);
         Assert.False(kept.Refused);
         Assert.DoesNotContain("archived it", kept.Text);
         Assert.True((await desk.Result(Desk.TaskStatus, "never")).Refused);
@@ -291,7 +291,7 @@ public class DeskArchivedTests
         await desk.Start("gone", Passing);
         Archive(desk, "gone");
 
-        Assert.Equal("This repository has no tasks.\n1 more archived by the person and not listed. `task_status` still opens one by its id.", await desk.Call(Desk.ListTasks));
+        Assert.Equal("This repository has no tasks.\n1 more archived by the user and not listed. `task_status` still opens one by its id.", await desk.Call(Desk.ListTasks));
     }
 
     [Fact]

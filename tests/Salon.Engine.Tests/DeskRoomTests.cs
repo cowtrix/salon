@@ -56,8 +56,8 @@ internal sealed class DeskFixture : IDisposable
 
     public async Task<ToolCallResult> Result(string tool, params string[] select) => await Tools.CallAsync(tool, select, CancellationToken.None);
 
-    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string where = "alongside", string why = "") =>
-        [name, description, workflow, budget, where, why];
+    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string why = "") =>
+        [name, description, workflow, budget, why];
 
     public void Dispose()
     {
@@ -209,15 +209,15 @@ public class DeskProposalTests
         var worktrees = desk.Repo.WorktreeCount();
         var status = desk.Repo.Status();
 
-        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " after:existing ", " it builds on it ");
-        var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second", where: "main"));
+        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " nothing is near it ");
+        var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second"));
 
         Assert.False(first.Refused);
         Assert.Equal("Put to the user as proposal P1. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", first.Text);
         Assert.Contains("proposal P2", second.Text);
         var proposals = desk.State.Proposals;
         Assert.Equal(["P1", "P2"], proposals.Select(p => p.Asked.Id));
-        Assert.Equal(("Fix it", "Do the thing\nin full", "direct", 5000L, "after:existing", "it builds on it"),
+        Assert.Equal(("Fix it", "Do the thing\nin full", "direct", 5000L, "alongside", "nothing is near it"),
             (proposals[0].Asked.Name, proposals[0].Asked.Description, proposals[0].Asked.Workflow, proposals[0].Asked.Budget, proposals[0].Asked.Where, proposals[0].Asked.Why));
         Assert.All(proposals, p => Assert.True(p.Open));
         Assert.Equal(tasksBefore, Directory.GetDirectories(desk.Repo.TasksDirectory).Select(Path.GetFileName));
@@ -247,12 +247,6 @@ public class DeskProposalTests
         { DeskFixture.Propose(budget: "1e3"), "A budget is a whole number of tokens" },
         { DeskFixture.Propose(budget: ""), "A budget is a whole number of tokens" },
         { DeskFixture.Propose(budget: "99999999999999999999"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(where: ""), "Say where it should run" },
-        { DeskFixture.Propose(where: "Main"), "Say where it should run" },
-        { DeskFixture.Propose(where: "elsewhere"), "Say where it should run" },
-        { DeskFixture.Propose(where: "after:"), "Say where it should run" },
-        { DeskFixture.Propose(where: "after:no-such-task"), "Say where it should run" },
-        { DeskFixture.Propose(where: "after: existing"), "Say where it should run" },
         { ["only", "three", "args"], "That is not how this tool is called." },
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
@@ -276,19 +270,17 @@ public class DeskProposalTests
         Assert.Equal(["TurnToolCall"], desk.Log.Select(e => e.GetType().Name));
     }
 
-    [Theory]
-    [InlineData("alongside")]
-    [InlineData("main")]
-    [InlineData("after:existing")]
-    public async Task Each_of_the_three_places_a_task_may_run_is_taken(string where)
+    [Fact]
+    public async Task A_proposal_names_no_place_and_runs_alongside()
     {
         using var desk = new DeskFixture();
         await desk.Start("existing", Passing);
 
-        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(where: where));
+        var named = await desk.Result(Desk.ProposeTask, "Fix it", "Do the thing", "direct", "0", "after:existing", "why");
 
-        Assert.False(result.Refused, result.Text);
-        Assert.Equal(where, Assert.Single(desk.State.Proposals).Asked.Where);
+        Assert.True(named.Refused);
+        Assert.False((await desk.Result(Desk.ProposeTask, DeskFixture.Propose())).Refused);
+        Assert.Equal(Desk.Alongside, Assert.Single(desk.State.Proposals).Asked.Where);
     }
 
     [Theory]

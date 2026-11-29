@@ -25,26 +25,29 @@ public sealed class DeskRoom
         Workflows = workflows;
         _archive = new TaskArchive(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, Writes(_archive.Root, workflows), config));
+        var (writes, shapes) = Known(_archive.Root, workflows);
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes));
     }
 
-    /// <summary>Where each workflow's agents may write. One that cannot be read is left out.</summary>
-    private static Dictionary<string, IReadOnlyList<string>> Writes(string repositoryRoot, IReadOnlyList<string> workflows)
+    /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>
+    private static (Dictionary<string, IReadOnlyList<string>> Writes, Dictionary<string, string> Shapes) Known(string repositoryRoot, IReadOnlyList<string> workflows)
     {
         var writes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in workflows)
         {
             try
             {
                 var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
                 writes[name] = [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
+                shapes[name] = Desk.Shape(workflow);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
             {
             }
         }
 
-        return writes;
+        return (writes, shapes);
     }
 
     public string Repository { get; }
@@ -177,8 +180,8 @@ public sealed class DeskRoom
             {
                 Desk.ListTasks => List(),
                 Desk.TaskStatus when select is [{ } id] => Status(id),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why] => Propose(name, description, workflow, budget, where, why, ""),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } where, { } why, { } steps] => Propose(name, description, workflow, budget, where, why, steps),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.TaskStatus or Desk.ProposeTask => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
@@ -194,7 +197,7 @@ public sealed class DeskRoom
 
             if (apart[true].Count() is > 0 and var hidden)
             {
-                lines.Add($"{hidden} more archived by the person and not listed. `{Desk.TaskStatus}` still opens one by its id.");
+                lines.Add($"{hidden} more archived by the user and not listed. `{Desk.TaskStatus}` still opens one by its id.");
             }
 
             return new ToolCallResult(string.Join('\n', lines), 0);
@@ -215,9 +218,9 @@ public sealed class DeskRoom
         }
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string where, string why, string steps)
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps)
         {
-            (name, description, workflow, where, why) = (name.Trim(), description.Trim(), workflow.Trim(), where.Trim(), why.Trim());
+            (name, description, workflow, why) = (name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
             {
                 return Refused("Say what the task is to do.");
@@ -260,15 +263,8 @@ public sealed class DeskRoom
                 return Refused("A budget is a whole number of tokens, or 0 for the repository's own.");
             }
 
-            var tasks = room.Tasks();
-            if (!(where is Desk.Alongside or Desk.MainTree
-                || (where.StartsWith(Desk.After, StringComparison.Ordinal) && tasks.Any(t => t.Is(where[Desk.After.Length..])))))
-            {
-                return Refused($"Say where it should run: '{Desk.Alongside}', '{Desk.MainTree}', or '{Desk.After}' and the id of a task of this repository.");
-            }
-
             var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Budget = tokens, Where = where, Why = why });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Budget = tokens, Where = Desk.Alongside, Why = why });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
         }
 
