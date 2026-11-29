@@ -54,6 +54,11 @@
                             <span class="tag">@check</span>
                         }
 
+                        @foreach (var right in step.Rights ?? [])
+                        {
+                            <span class="tag right" data-tip="@RightNote(right)">@RightText(right)</span>
+                        }
+
                         @if (authors > 1 && step.Verifies.Count > 0)
                         {
                             <span class="muted">of @string.Join(", ", step.Verifies)</span>
@@ -80,6 +85,27 @@
                     }
                 </ul>
             }
+        }
+
+        @if (proposal.Assembled is null && proposal.Named is { } named)
+        {
+            <ul class="assembled rights" aria-label="Rights this workflow grants">
+                @foreach (var step in named.Steps.Where(s => s.Rights is { Count: > 0 }))
+                {
+                    <li>
+                        <span class="step-id">@step.Id</span>
+                        @foreach (var right in step.Rights!)
+                        {
+                            <span class="tag right" data-tip="@RightNote(right)">@RightText(right)</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (RightsOf(proposal).Any(r => r.Any))
+        {
+            <p class="banner failed" role="alert">A step here can read the whole web. Approving grants that.</p>
         }
 
         @if (proposal.Why.Length > 0)
@@ -156,6 +182,15 @@
         step.Library is { } name && StepLibrary.Find(name) is { } library && library.Kind == step.Kind && library.Role == step.Role
             ? name
             : step.Kind.ToString();
+
+    private static IEnumerable<StepRight> RightsOf(ProposalWidget proposal) =>
+        (proposal.Assembled ?? proposal.Named)?.Steps.SelectMany(s => s.Rights ?? []) ?? [];
+
+    private static string RightText(StepRight right) =>
+        right.Any ? $"{right.Name}: any host" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name}: {string.Join(", ", hosts)}" : right.Name;
+
+    private static string RightNote(StepRight right) =>
+        right.Any ? "Can read the whole web. Approving the task grants this" : $"A right the step would hold; approving the task grants it";
 
     private static string Where(string where) => where switch
     {

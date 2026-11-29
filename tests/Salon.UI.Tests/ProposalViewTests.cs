@@ -488,6 +488,89 @@ public class AssembledProposalViewTests : BunitContext
         Assert.Equal("reviewed", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
     }
 
+    private static Workflow WithRight(string rightJson, bool offerAny = true)
+    {
+        var built = Build(rightJson, offerAny);
+        return built.Workflow ?? throw new InvalidOperationException(string.Join("; ", built.Problems));
+    }
+
+    private static Assembled Build(string rightJson, bool offerAny) => Assembly.Build($$"""
+        { "steps": [
+          { "id": "make", "step": "implement", "model": "strong", "territories": ["docs"], "rights": [ {{rightJson}} ] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["make"] },
+          { "id": "approve", "step": "approve" } ] }
+        """, Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com", "example.org"], Any = offerAny } } }, Assembly.Id);
+
+    private static string Plain(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+
+    [Fact]
+    public void An_assembled_step_shows_each_right_it_would_hold_with_its_hosts()
+    {
+        var cut = Render(WithRight("""{ "name": "web-read", "hosts": ["github.com", "example.org"] }"""));
+
+        var tag = Assert.Single(cut.FindAll("ol.assembled > li")[0].QuerySelectorAll(".tag.right"));
+        Assert.Equal("web-read: github.com, example.org", tag.TextContent.Trim());
+        Assert.Empty(cut.FindAll("ol.assembled > li")[2].QuerySelectorAll(".tag.right"));
+        Assert.DoesNotContain("whole web", Plain(cut.Markup));
+    }
+
+    [Fact]
+    public void A_right_for_any_host_says_in_plain_words_that_the_step_can_read_the_whole_web()
+    {
+        var cut = Render(WithRight("""{ "name": "web-read", "any": true }"""));
+
+        Assert.Equal("web-read: any host", cut.Find("ol.assembled .tag.right").TextContent.Trim());
+        Assert.Equal("A step here can read the whole web. Approving grants that.", Plain(cut.Find("p.banner").TextContent));
+    }
+
+    [Fact]
+    public void A_proposal_with_no_right_has_no_right_mark_and_no_web_line()
+    {
+        var cut = Render(Built());
+
+        Assert.Empty(cut.FindAll(".tag.right"));
+        Assert.Empty(cut.FindAll("p.banner"));
+        Assert.DoesNotContain("whole web", Plain(cut.Markup));
+    }
+
+    [Fact]
+    public void A_named_workflow_shows_the_rights_its_steps_hold_and_the_web_line_for_any()
+    {
+        var named = new Workflow
+        {
+            Id = "research",
+            Steps =
+            [
+                new Step { Id = "read", Kind = StepKind.Author, Role = "x", Model = "strong", WriteScope = ["notes/**"], Rights = [new StepRight { Name = "web-read", Hosts = ["github.com"] }] },
+                new Step { Id = "approve", Kind = StepKind.HumanGate, Role = "" },
+            ],
+        };
+        var widget = new ProposalWidget("Desk", At, "Read", "d", "research", 0, "alongside", "", ProposalState.Open, null, "", null, named);
+
+        var cut = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: widget)).Add(x => x.CanAnswer, true));
+
+        Assert.Equal("research", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
+        var item = Assert.Single(cut.FindAll("ul.rights > li"));
+        Assert.Equal(["read", "web-read: github.com"], [.. item.Children.Select(c => c.TextContent.Trim())]);
+        Assert.Empty(cut.FindAll("p.banner"));
+
+        var open = new ProposalWidget("Desk", At, "Read", "d", "research", 0, "alongside", "", ProposalState.Open, null, "", null,
+            named with { Steps = [named.Steps[0] with { Rights = [new StepRight { Name = "web-read", Any = true }] }, named.Steps[1]] });
+        var wide = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: open)).Add(x => x.CanAnswer, true));
+
+        Assert.Contains("can read the whole web", Plain(wide.Find("p.banner").TextContent));
+    }
+
+    [Fact]
+    public void A_named_workflow_with_no_rights_shows_no_list()
+    {
+        var cut = Render(null, "reviewed");
+
+        Assert.Empty(cut.FindAll("ul.rights"));
+        Assert.Empty(cut.FindAll(".tag.right"));
+    }
+
     [Fact]
     public void What_was_assembled_is_shown_as_steps_whatever_it_is_called()
     {

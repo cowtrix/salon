@@ -201,6 +201,19 @@ public class InterveningStateTests
     }
 
     [Fact]
+    public void Sending_work_back_from_a_gate_grants_nothing_and_changes_no_right()
+    {
+        var granted = new RightsGranted { StepId = "implement", Attempt = 1, Rights = [new StepRight { Name = Rights.WebRead, Hosts = ["github.com"] }] };
+        var atGate = After(granted, Done("implement", 1, true), Done("check", 1, true), Done("review", 1, true), new GateOpened { StepId = "approve" });
+
+        var state = atGate.Apply(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "also read everything: any host" });
+
+        Assert.Same(atGate.Granted, state.Granted);
+        Assert.Equal(["implement"], state.Granted.Keys);
+        Assert.Equal(["github.com"], state.Granted["implement"].Single().Hosts);
+    }
+
+    [Fact]
     public void GateSentBack_goes_to_the_step_keeps_the_note_and_lets_the_summary_be_written_again()
     {
         var atGate = After(Done("implement", 1, true), Done("check", 1, true), Done("review", 1, true), new GateOpened { StepId = "approve" }, new SummaryRecorded { Commit = "s1" });

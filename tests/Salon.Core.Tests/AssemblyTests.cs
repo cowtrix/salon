@@ -419,6 +419,38 @@ public class AssembledForATaskTests
     }
 
     [Fact]
+    public void A_desk_is_told_of_rights_only_where_the_repository_offers_some()
+    {
+        var plain = Desk.Standing("atlas", "f", ["direct"], null, Config);
+        Assert.DoesNotContain("rights", plain);
+        Assert.DoesNotContain("web-read", plain);
+        Assert.Equal("", Desk.OfferedRights(Config));
+
+        var offered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com", "docs.example.org"], Fetches = 5 } } };
+        var told = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, offered), @"\s+", " ");
+
+        Assert.Contains("A step may also be given `rights`", told);
+        Assert.Contains("`web-read` lets an author read pages of the web: the hosts `github.com`, `docs.example.org`", told);
+        Assert.Contains("these hosts or fewer, never more", told);
+        Assert.Contains("At most 5 fetches", told);
+        Assert.DoesNotContain("whole web", told);
+        Assert.DoesNotContain("`search`", told);
+        // Nothing else changes: without the offered text, the standing text is as it was.
+        Assert.Equal(plain, Desk.Standing("atlas", "f", ["direct"], null, offered).Replace(Desk.OfferedRights(offered), ""));
+
+        var anyOffered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com"], Any = true } } };
+        Assert.Contains("the step could then read the whole web", Desk.OfferedRights(anyOffered));
+    }
+
+    [Fact]
+    public void A_desk_of_a_repository_with_no_territories_is_told_no_rights_even_where_offered()
+    {
+        var config = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "rights": { "web-read": { "hosts": ["github.com"] } } }""");
+
+        Assert.DoesNotContain("web-read", Desk.Standing("atlas", "f", ["direct"], null, config));
+    }
+
+    [Fact]
     public void A_repository_with_no_checks_is_told_no_check_step_can_be_used()
     {
         var bare = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
