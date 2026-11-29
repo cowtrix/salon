@@ -39,6 +39,12 @@ graphics, and another for control systems."
   which is capable, like the Desk, of proposing work and is stickier than the single
   planning session."
 
+- **A plan has an owner, which is a scope with a branch and a lifetime.** The human,
+  2026-11-30, in `plan_execution_plan.md`: "we sort of need a persistent agent per-plan,
+  to coordinate (a specialist who owns that branch?)" That plan also answers "Whether the
+  Desks above a task's own are told of it" for escalations: each is given a turn on the
+  way up.
+
 ## What the code shows
 
 - A Desk is one conversation per repository: `DeskRoom` builds its settings from

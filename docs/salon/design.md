@@ -1954,6 +1954,17 @@ the human talks to, and uses the Catalogue as any agent does.
   Desk dispatched, gives it a turn when the task arrives there. The Desk decides no gate: it
   is told that the gate is the user's, looks at the task, and tells the user.
 
+**Decided 2026-11-30** (`plans/plan_execution_plan.md`), the human: "the Desk should
+execute on a plan basis, not a task basis." Not built.
+
+- A plan is approved whole and has a branch of its own. Plans meet only in the
+  repository's branch: a plan lands there in parts, at gates that are steps of it, and a
+  step of another plan waits on the landing that carries what it depends on.
+- A plan has an agent that owns it, the planner kept on, beginning from the plan and a
+  note and not from the whole planning session.
+- An escalation gives each agent above it a turn in order, which "can either solve (if
+  within rights) or escalate further", and reaches the user last.
+
 **Built 2026-11-29** (`plans/desk_notes_plan.md`): the Desk keeps notes about its own
 workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's folder in the
 machine's data folder, beside its conversation log, never in the repository. They are edited

@@ -16,6 +16,7 @@ docs/salon/plans/        active plans, <feature>_plan.md
 docs/salon/plans/done/   finished plans
 docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
+<data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
 ```
@@ -111,6 +112,15 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
+- The Desk keeps notes with its `note` tool (add, replace, remove), bounded, carried at the end 
+  of its standing text and shown read-only on its node; `notes.json` may be edited by hand; the 
+  Desk is told of a change at its next run.
+- **Rights.** `docs/salon/salon.json` may have a rights section naming what a repository offers; a 
+  step is granted a right only in its workflow or proposal and approving the proposal is the 
+  grant. `web-read` gives a step the `fetch` tool: hosts a list or any (offered only if `any: true`
+  is set; off by default), no query strings, no local, private or metadata addresses, caps on 
+  size, time and count. A grant is an event and is named in the task summary. A verifier holds 
+  none. `search` is planned, not built.
 
 ## The page
 

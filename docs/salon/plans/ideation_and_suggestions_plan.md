@@ -41,6 +41,11 @@ run beside what.
   author's reading, not the human's words: a task may wait on a task as well as on a plan
   step, both named by address, which answers open point 10 as far as tasks go.
 
+- 2026-11-30, the human: "really the Desk should execute on a plan basis, not a task
+  basis." `plan_execution_plan.md` holds it. Within a plan, E and F1a to F1d2 below are
+  superseded: the plan is approved, not its tasks. F1e and F1f stay, keyed on steps, and
+  F1 as written may still serve a task that has no plan.
+
 ## What the code shows
 
 Ideation:
