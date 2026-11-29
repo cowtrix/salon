@@ -96,45 +96,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             problem = $"The Desk's notes at {store.FilePath} could not be read: {e.Message}";
         }
 
-        return new DeskNotesView(DeskNotes.Heading, entries, ReadChanges(store.LogPath), problem);
-    }
-
-    /// <summary>The last few lines of the change log, newest first. A line that cannot be read is passed over.</summary>
-    private static IReadOnlyList<DeskNoteChange> ReadChanges(string path)
-    {
-        string[] lines;
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-
-        var changes = new List<DeskNoteChange>();
-        foreach (var line in lines.Reverse())
-        {
-            try
-            {
-                using var document = System.Text.Json.JsonDocument.Parse(line);
-                var root = document.RootElement;
-                changes.Add(new DeskNoteChange(root.GetProperty("at").GetDateTimeOffset(), root.GetProperty("kind").GetString() ?? "", root.GetProperty("id").GetString() ?? ""));
-            }
-            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
-            {
-                continue;
-            }
-
-            if (changes.Count == ChangesShown)
-            {
-                break;
-            }
-        }
-
-        return changes;
+        return new DeskNotesView(DeskNotes.Heading, entries, [.. store.ReadChanges(ChangesShown).Select(c => new DeskNoteChange(c.At, c.Kind, c.Id))], problem);
     }
 
     private static string Signature(DeskNotesView view) =>

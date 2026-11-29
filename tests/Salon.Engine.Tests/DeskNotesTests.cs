@@ -35,6 +35,27 @@ public sealed class DeskNotesTests : IDisposable
     }
 
     [Fact]
+    public void ReadChanges_gives_the_last_lines_newest_first_and_passes_over_a_bad_line()
+    {
+        Assert.Empty(Notes.ReadChanges(3));
+
+        var notes = Notes;
+        var a = notes.Add("rules", "first");
+        _clock.Now = _clock.Now.AddMinutes(1);
+        notes.Replace(a, "again");
+        _clock.Now = _clock.Now.AddMinutes(1);
+        notes.Add("facts", "second");
+        File.AppendAllText(notes.LogPath, "not json\n");
+
+        var changes = notes.ReadChanges(2);
+
+        Assert.Equal(2, changes.Count);
+        Assert.Equal("added", changes[0].Kind);
+        Assert.Equal(new DateTimeOffset(2026, 11, 29, 12, 2, 0, TimeSpan.Zero), changes[0].At);
+        Assert.Equal(a, changes[1].Id);
+    }
+
+    [Fact]
     public void Add_replace_and_remove_round_trip()
     {
         var notes = Notes;

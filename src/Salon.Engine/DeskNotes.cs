@@ -6,6 +6,8 @@ namespace Salon.Engine;
 /// <summary>One note: its id, the section it sits in, its text and when it was last written.</summary>
 public sealed record DeskNote(string Id, string Section, string Text, DateTimeOffset At);
 
+public sealed record DeskNoteLogLine(DateTimeOffset At, string Kind, string Id);
+
 public sealed class DeskNotesException(string message) : Exception(message);
 
 /// <summary>
@@ -341,6 +343,44 @@ public sealed class DeskNotes(string folder, TimeProvider? clock = null)
 
             throw;
         }
+    }
+
+    /// <summary>The last <paramref name="count"/> lines of the change log, newest first. No log, or a line that cannot be read, gives nothing for it.</summary>
+    public IReadOnlyList<DeskNoteLogLine> ReadChanges(int count)
+    {
+        string[] lines;
+        try
+        {
+            using var stream = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        var changes = new List<DeskNoteLogLine>();
+        foreach (var line in lines.Reverse())
+        {
+            if (changes.Count >= count)
+            {
+                break;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<LogLine>(line, LogJson) is { Kind: not null, Id: not null } parsed)
+                {
+                    changes.Add(new DeskNoteLogLine(parsed.At, parsed.Kind, parsed.Id));
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return changes;
     }
 
     private void AppendLog(string kind, DeskNote note)
