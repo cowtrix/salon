@@ -80,8 +80,14 @@ Everything else here is the author's proposal, open to the user.
   is folded in `TaskState` (for instance `TaskNamed`, `TaskState.cs:107`), the page's view in
   `TaskView`. `SummaryWriter` (`Salon.Engine`) was not read for this plan.
 - **The tool server** serves every tool from one class, `StepToolCalls`
-  (`McpToolServer.cs:106`), a `[McpServerTool]` method each; which exist for a caller is the
-  registered `IStepTools`.
+  (`McpToolServer.cs:106`), a `[McpServerTool]` method each, all registered for every caller
+  (`WithTools<StepToolCalls>()`, `McpToolServer.cs:51`); nothing filters them, so every step's
+  agent is offered every tool. The registered `IStepTools` decides only whether a call is
+  carried out or refused (`StepToolCalls.Call`, `McpToolServer.cs:213-217`, through
+  `IStepTools.CallAsync`). What keeps an agent from the tools it is not given is the
+  provider's `--allowedTools` list, built from `StepTools.Names`, and that refusal
+  (`StepTools.CallAsync` refuses `build`, `test` and `report` when not offered,
+  `StepTools.cs:178-181`).
 - **`design.md` already speaks of rights.** Section 5, "Tools salon gives agents", says a
   **shell right** is "a specific right of a step, off by default, granted in the workflow
   when the task calls for it ... A step holding it is marked as such in the task summary."
@@ -144,7 +150,10 @@ configuration, and granted to a step, never taken.
 5. **Web read is a salon tool, `fetch`,** not the provider's web tool. Salon makes the
    read-only request, within the hosts and limits, records every call as a tool call is
    recorded, and returns the text marked as untrusted content. It is in `StepTools.Names` only
-   for a step holding the right. Fit: the HTTP client belongs in `Salon.Engine`, not
+   for a step holding the right, and `StepTools.CallAsync` must refuse `fetch` to a step that
+   does not hold it, as it refuses `build`, `test` and `report` when not offered
+   (`StepTools.cs:178-181`): a new method on `StepToolCalls` is registered for every caller,
+   so the list and the refusal are the only two things that keep it from other steps. Fit: the HTTP client belongs in `Salon.Engine`, not
    `Salon.Core` (CLAUDE.md invariant); `fetch` must append `ToolCallStarted` and
    `ToolCallFinished` itself, as `Report` does; `ToolCommands.Claims` returns none for a tool
    that is not `build` or `test`, so a fetch claims nothing of the machine.
@@ -250,7 +259,8 @@ the other.
 - [ ] **R6. `fetch`.** `StepToolCalls` gains `fetch`; `StepTools` offers and carries it out
   with the hosts, size, time and count limits, wraps the text as untrusted, and records the
   call. Files: `McpToolServer.cs`, `StepTools.cs`, a fetching class in `Salon.Engine`, tests
-  with a fake handler. Done when a test shows a step without the right is refused, a host off
+  with a fake handler. Done when a test shows that `StepTools.CallAsync` refuses `fetch` to a
+  step without the right (and `StepTools.Names` omits it), a host off
   the list is refused, a redirect off it is refused, and a body over the limit is cut.
 - [ ] **R7. (human) Offer the right in salon's own `salon.json`** for `docs` steps, with
   `github.com` as the host. No agent writes `salon.json`.
