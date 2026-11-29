@@ -83,6 +83,7 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 public sealed class Driver
 {
     private readonly IRepository _repo;
+    private readonly ISourceControl? _sourceControl;
     private readonly IAgentProvider _provider;
     private readonly TimeProvider _time;
     private readonly IToolServer? _toolServer;
@@ -90,10 +91,11 @@ public sealed class Driver
     public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null, ISourceControl? sourceControl = null)
     {
         _repo = Open(sourceControl, repositoryPath);
+        _sourceControl = sourceControl;
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time);
+        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl);
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -195,7 +197,7 @@ public sealed class Driver
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
-            address = new Catalogue(_repo.RootFolder, prefix).Mint(Addresses.Task, new TaskArchive(_repo.RootFolder).HighestAddress(prefix, Addresses.Task));
+            address = new Catalogue(_repo.RootFolder, prefix, _sourceControl).Mint(Addresses.Task, new TaskArchive(_repo.RootFolder, _sourceControl).HighestAddress(prefix, Addresses.Task));
         }
         catch (CatalogueException e)
         {
@@ -691,7 +693,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Branch {State.TaskBranch} was moved after the task ended: it is at {tip[..12]}, and what was approved is {State.Head![..12]}." });
                 }
-                else if (Repo.IsAncestor(tip, "HEAD"))
+                else if (Repo.IsAncestor(tip, Repo.Head()))
                 {
                     Append(new Merged { Into = into, Commit = Repo.Head() });
                 }
@@ -699,7 +701,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
                 }
-                else if (Repo.Conflicts("HEAD", tip) is not { } conflicts)
+                else if (Repo.Conflicts(Repo.Head(), tip) is not { } conflicts)
                 {
                     Append(new MergeHeld { Into = into, Reason = "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch." });
                 }

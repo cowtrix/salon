@@ -18,12 +18,12 @@ public sealed class DeskRoom
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
-    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null)
+    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
         _config = config;
         Repository = repository;
         Workflows = workflows;
-        _archive = new TaskArchive(repositoryRoot);
+        _archive = new TaskArchive(repositoryRoot, sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes));
