@@ -157,6 +157,35 @@ public class DeskRoomReadingTests
     }
 
     [Fact]
+    public async Task List_tasks_says_a_task_waits_to_start_only_while_a_process_drives_it()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("made", Passing);
+        var made = Path.Combine(desk.Repo.TasksDirectory, "made");
+        var queued = Path.Combine(desk.Repo.TasksDirectory, "queued");
+        Directory.CreateDirectory(queued);
+        File.Copy(Path.Combine(made, "workflow.json"), Path.Combine(queued, "workflow.json"));
+        var at = new DateTimeOffset(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
+        TaskEvent[] log =
+        [
+            new TaskStarted { TaskId = "queued", WorkflowId = "direct", BaseCommit = "c0", TaskBranch = "tst/tk-9", Description = "later", Address = "TST-TK-9", Seq = 1, At = at },
+            new StartQueued { Running = 3, Limit = 3, Seq = 2, At = at },
+        ];
+        File.WriteAllLines(Path.Combine(queued, "events.jsonl"), log.Select(SalonJson.SerializeEvent));
+
+        string driven;
+        using (TaskLock.Take(queued, "queued"))
+        {
+            driven = await desk.Call(Desk.ListTasks);
+        }
+
+        var undriven = await desk.Call(Desk.ListTasks);
+
+        Assert.Contains("- `TST-TK-9` later | waiting to start", driven);
+        Assert.Contains("- `TST-TK-9` later | under way", undriven);
+    }
+
+    [Fact]
     public async Task List_tasks_says_there_are_none_and_then_gives_a_line_for_each()
     {
         using var desk = new DeskFixture();

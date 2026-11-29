@@ -28,6 +28,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ToolCallRefused), "toolCallRefused")]
 [JsonDerivedType(typeof(ResourceQueued), "resourceQueued")]
 [JsonDerivedType(typeof(ResourceGranted), "resourceGranted")]
+[JsonDerivedType(typeof(StartQueued), "startQueued")]
+[JsonDerivedType(typeof(StartAdmitted), "startAdmitted")]
 [JsonDerivedType(typeof(StepFinished), "stepFinished")]
 [JsonDerivedType(typeof(LoopIteration), "loopIteration")]
 [JsonDerivedType(typeof(Escalated), "escalated")]
@@ -80,6 +82,10 @@ public sealed record TaskStarted : TaskEvent
 
     /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
+
+    /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Steps { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>
@@ -214,6 +220,26 @@ public sealed record ResourceGranted : TaskEvent
     public IReadOnlyDictionary<string, int> Claim { get; init; } = new Dictionary<string, int>();
 
     /// <summary>How long the caller waited, in milliseconds.</summary>
+    public long WaitedMs { get; init; }
+}
+
+/// <summary>
+/// The task had work to run and as many of the repository's tasks were running as may at once, so it waits its
+/// turn. Not recorded for a task that could go on at once.
+/// </summary>
+public sealed record StartQueued : TaskEvent
+{
+    /// <summary>How many of the repository's other tasks were running.</summary>
+    public int Running { get; init; }
+
+    /// <summary>How many may run at once.</summary>
+    public int Limit { get; init; }
+}
+
+/// <summary>The turn a <see cref="StartQueued"/> waited for came.</summary>
+public sealed record StartAdmitted : TaskEvent
+{
+    /// <summary>How long the task waited, in milliseconds.</summary>
     public long WaitedMs { get; init; }
 }
 

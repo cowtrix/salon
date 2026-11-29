@@ -25,6 +25,9 @@ public sealed record TaskState
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The steps of a plan the task is for. Empty for a task that has no plan.</summary>
+    public IReadOnlyList<string> PlanSteps { get; init; } = [];
+
     /// <summary>The task's address. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -75,6 +78,9 @@ public sealed record TaskState
     /// <summary>The step last finished was one its agent said cannot be done.</summary>
     public bool Blocked { get; init; }
 
+    /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
+    public DateTimeOffset? QueuedSince { get; init; }
+
     public long TokensUsed { get; init; }
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
     public bool Finished { get; init; }
@@ -102,6 +108,7 @@ public sealed record TaskState
                 BaseCommit = x.BaseCommit,
                 Description = x.Description,
                 DispatchedBy = x.DispatchedBy,
+                PlanSteps = x.Steps ?? [],
                 Address = x.Address,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
@@ -115,7 +122,10 @@ public sealed record TaskState
                 CurrentAttempt = x.Attempt,
                 CurrentBaseCommit = x.BaseCommit,
                 Head = x.BaseCommit,
+                QueuedSince = null,
             },
+            StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
+            StartAdmitted => this with { QueuedSince = null },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
             StepFinished x => this with

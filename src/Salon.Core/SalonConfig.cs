@@ -93,7 +93,7 @@ public sealed record SalonConfig
     public string Provider { get; init; } = "claude-code";
 
     /// <summary>What a task is told by salon itself, and so never by a provider option of the same name.</summary>
-    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "description", "description-file", "task-id"];
+    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "description", "description-file", "task-id", "steps"];
 
     /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
@@ -107,6 +107,48 @@ public sealed record SalonConfig
 
     /// <summary>The start of every address of the project: three capital letters or digits. Null takes it from the repository's name.</summary>
     public string? Prefix { get; init; }
+
+    public const int DefaultRunning = 3;
+
+    /// <summary>How many of the repository's tasks may run at once. Null when not given, which is <see cref="DefaultRunning"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Running { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RunningOrDefault => Running ?? DefaultRunning;
+
+    /// <summary>The checks run before a plan's landing is shown, by name. Null when not given, which is every check.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Landing { get; init; }
+
+    /// <summary>The names of the checks run before a landing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> LandingChecks => Landing ?? [.. Checks.Keys];
+
+    /// <summary>What the agents above a task may do when it escalates. Null when not given.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EscalationConfig? Escalation { get; init; }
+
+    /// <summary>How many times one agent may act on the escalations of one step.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int EscalationActs => Escalation?.Acts ?? EscalationConfig.DefaultActs;
+
+    /// <summary>The most a Desk may add to a plan's budget, as a part of what was approved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double EscalationTopUp => Escalation?.TopUp ?? EscalationConfig.DefaultTopUp;
+}
+
+/// <summary>The bounds on what agents do about an escalation. One left out takes its default.</summary>
+public sealed record EscalationConfig
+{
+    public const int DefaultActs = 1;
+    public const double DefaultTopUp = 0.25;
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Acts { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? TopUp { get; init; }
 }
 
 /// <summary>A territory: glob patterns relative to the repository root, and the narrower territories within them.</summary>

@@ -141,6 +141,9 @@ public sealed record TaskView
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Empty for a task that has no plan.</summary>
+    public IReadOnlyList<string> PlanSteps { get; init; } = [];
+
     /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
     public string? Address { get; init; }
 
@@ -189,6 +192,12 @@ public sealed record TaskView
 
     /// <summary>Where an approved task's branch stands; null for a task no merge was tried for.</summary>
     public MergeStanding? Merge { get; init; }
+
+    /// <summary>Since when the task has waited its turn to run; null when it does not wait.</summary>
+    public DateTimeOffset? QueuedSince { get; init; }
+
+    /// <summary>It has work to run and waits for fewer of the repository's tasks to be running.</summary>
+    public bool WaitsToStart => QueuedSince is not null && Outcome == TaskOutcome.Running && !Finished;
 
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
@@ -445,6 +454,7 @@ public sealed record TaskView
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
             DispatchedBy = state.DispatchedBy,
+            PlanSteps = state.PlanSteps,
             Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,
@@ -472,6 +482,7 @@ public sealed record TaskView
             OutcomeRecorded = state.OutcomeRecorded,
             OutcomeCommit = outcomeCommit,
             Merge = state.Merge,
+            QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,
             Spending = spending,

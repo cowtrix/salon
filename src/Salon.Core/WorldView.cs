@@ -96,6 +96,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
+    public const string WaitingToStart = "waiting to start";
+
     /// <summary>What is wrong with what salon holds about the thing, such as a log that cannot be read.</summary>
     public string? Problem { get; init; }
 
@@ -233,6 +236,7 @@ public sealed class WorldView
                 _ => NodeState.Escalated,
             },
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
+            WaitingFor = !unread && task.WaitsToStart && task.DrivenBy is not null ? WorldNode.WaitingToStart : null,
             Parent = task.Repository,
             WaitsOnHuman = waits,
             GivenUp = task.GivenUp,

@@ -1,0 +1,530 @@
+using System.Text.Json;
+
+namespace Salon.Core.Tests;
+
+public class StepAddressTests
+{
+    private static readonly Address One = new("SAL", "PL", 1);
+
+    [Theory]
+    [InlineData("SAL-PL-1a", "a")]
+    [InlineData("sal-pl-1a", "a")]
+    [InlineData("SAL-PL-1A", "a")]
+    [InlineData("SAL-PL-001z", "z")]
+    [InlineData("SAL-PL-1aa", "aa")]
+    public void A_step_is_read_in_either_case_and_written_one_way(string text, string letter)
+    {
+        var step = Addresses.ParseStep(text);
+
+        Assert.Equal(new StepAddress(One, letter), step);
+        Assert.Equal($"SAL-PL-1{letter}", step!.Value.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("SAL-PL-1")]
+    [InlineData("SAL-PL-1i")]
+    [InlineData("SAL-PL-1l")]
+    [InlineData("SAL-PL-1o")]
+    [InlineData("SAL-PL-1ai")]
+    [InlineData("SAL-TK-1a")]
+    [InlineData("SAL-PL-a")]
+    [InlineData("SAL-PL-1/a")]
+    [InlineData("SAL-PL-1a ")]
+    [InlineData("SAL-PL-1a1")]
+    [InlineData("SAL-PL-0a")]
+    [InlineData("SAL-PL")]
+    [InlineData("abc")]
+    public void What_is_not_a_step_is_not_read_as_one(string? text) => Assert.Null(Addresses.ParseStep(text));
+
+    [Theory]
+    [InlineData("SAL-PL-1a")]
+    [InlineData("sal-pl-1")]
+    [InlineData("SAL-PL-1A")]
+    public void An_address_is_still_read_strictly_and_never_as_a_step(string text) => Assert.Null(Addresses.Parse(text));
+
+    [Fact]
+    public void What_a_step_may_come_after_is_a_task_a_plan_or_a_step()
+    {
+        Assert.Equal(new After(new("SAL", "TK", 7), null), Addresses.ParseAfter("sal-tk-7"));
+        Assert.Equal(new After(new("SAL", "PL", 2), null), Addresses.ParseAfter("SAL-PL-2"));
+        Assert.Equal(new After(new("SAL", "PL", 2), "c"), Addresses.ParseAfter("SAL-PL-2c"));
+        Assert.Equal("SAL-PL-2c", Addresses.ParseAfter("sal-pl-2C")!.Value.ToString());
+        Assert.Null(Addresses.ParseAfter("SAL-TK-7a"));
+        Assert.Null(Addresses.ParseAfter("b"));
+        Assert.Null(Addresses.ParseAfter("SAL-TK-7/implement"));
+    }
+
+    [Fact]
+    public void The_letters_leave_out_i_l_and_o_and_go_on_to_two()
+    {
+        Assert.Equal(23, StepLetters.Alphabet.Length);
+        Assert.DoesNotContain(StepLetters.Alphabet, c => c is 'i' or 'l' or 'o');
+        Assert.Equal("a", StepLetters.At(1));
+        Assert.Equal("j", StepLetters.At(9));
+        Assert.Equal("z", StepLetters.At(23));
+        Assert.Equal("aa", StepLetters.At(24));
+        Assert.Equal("ab", StepLetters.At(25));
+        Assert.Equal("ba", StepLetters.At(47));
+        for (var i = 1; i < 2000; i++)
+        {
+            Assert.Equal(i, StepLetters.Index(StepLetters.At(i)));
+        }
+
+        Assert.Equal(0, StepLetters.Index("i"));
+        Assert.Equal(0, StepLetters.Index("A"));
+        Assert.Equal(0, StepLetters.Index(""));
+    }
+
+    [Fact]
+    public void The_next_letter_is_after_the_furthest_used_so_none_comes_back()
+    {
+        Assert.Equal("a", StepLetters.Next([]));
+        Assert.Equal("d", StepLetters.Next(["a", "c"]));
+        Assert.Equal("j", StepLetters.Next(["h"]));
+        Assert.Equal("aa", StepLetters.Next(["z", "b"]));
+    }
+}
+
+public class PlanReadingTests
+{
+    private static readonly Address One = new("SAL", "PL", 1);
+    private static readonly Address Two = new("SAL", "PL", 2);
+
+    internal static PlanDocument Plan(string text, int number = 1) => Plans.Read(new("SAL", "PL", number), text.Replace("\r\n", "\n"));
+
+    [Fact]
+    public void A_step_line_gives_its_letter_tick_text_what_it_comes_after_and_its_marks()
+    {
+        var plan = Plan("""
+            # A plan
+
+            Prose that mentions `- [ ] **a** text` is not a step.
+
+            - [x] **a** Addresses are read.
+            - [ ] **b** (after a) The check
+              runs over every plan.
+            - [ ] **c** (after a, SAL-PL-2c, sal-tk-7, SAL-PL-3; human, spends) Decide.
+            - [ ] **d** (plan) Plan the rest.
+            - [ ] **e** (dropped) Not wanted.
+            - [ ] **f** (after b; gate) Land.
+            """);
+
+        Assert.Empty(plan.Problems);
+        Assert.Equal(["a", "b", "c", "d", "e", "f"], plan.Steps.Select(s => s.Letter));
+        Assert.True(plan.Find("a")!.Ticked);
+        Assert.False(plan.Find("b")!.Ticked);
+        Assert.Equal("The check runs over every plan.", plan.Find("b")!.Text);
+        Assert.Equal([new After(One, "a")], plan.Find("b")!.After);
+        var c = plan.Find("c")!;
+        Assert.Equal([new After(One, "a"), new After(Two, "c"), new After(new("SAL", "TK", 7), null), new After(new("SAL", "PL", 3), null)], c.After);
+        Assert.True(c.Human && c.Spends && !c.Gate && !c.Runs);
+        Assert.True(plan.Find("d")!.Planning);
+        Assert.True(plan.Find("e")!.Dropped);
+        Assert.True(plan.Find("f")!.Gate);
+        Assert.Equal(5, plan.Find("a")!.Line);
+    }
+
+    [Fact]
+    public void A_step_of_its_own_plan_named_in_full_is_the_same_as_its_letter()
+    {
+        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after SAL-PL-1a; gate) Land.");
+
+        Assert.Equal([new After(One, "a")], plan.Find("b")!.After);
+        Assert.Empty(Plans.Check(plan));
+    }
+
+    [Fact]
+    public void A_list_item_that_is_a_link_or_has_no_box_is_not_a_checkbox()
+    {
+        var plan = Plan("- [x](http://example.com) a link\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] **a** (gate) Land.");
+
+        Assert.Empty(plan.Problems);
+        Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
+    }
+
+    [Theory]
+    [InlineData("```\n~~~\n- [ ] **a** Inside.\n```")]
+    [InlineData("````\n```\n- [ ] **a** Inside.\n```\n- [ ] **b** Still inside.\n````")]
+    [InlineData("~~~\n```\n- [ ] **a** Inside.\n~~~")]
+    [InlineData("```md\n- [ ] **a** Inside.\n``` not a close\n- [ ] **b** Inside.\n```")]
+    public void A_fence_is_closed_only_by_its_own_mark_as_long_and_alone(string block)
+    {
+        var plan = Plan(block.Replace("\\n", "\n") + "\n- [ ] **z** (gate) Land.");
+
+        Assert.Equal(["z"], plan.Steps.Select(s => s.Letter));
+        Assert.Empty(plan.Problems);
+    }
+
+    [Fact]
+    public void Marks_and_text_may_run_on_over_the_lines_beneath_a_step()
+    {
+        var plan = Plan("- [ ] **a** One.\n- [ ] **c** (after a, SAL-PL-3,\n  SAL-TK-5; human)\n  Ask the person\n  about it.\n\n  Not part of it.\n- [ ] **d** (gate) Land.");
+
+        var c = plan.Find("c")!;
+        Assert.Empty(plan.Problems);
+        Assert.True(c.Human);
+        Assert.Equal(["SAL-PL-1a", "SAL-PL-3", "SAL-TK-5"], c.After.Select(a => a.ToString()));
+        Assert.Equal("Ask the person about it.", c.Text);
+        Assert.Equal(2, c.Line);
+    }
+
+    [Fact]
+    public void Marks_that_are_opened_and_never_closed_are_reported()
+    {
+        var problem = Assert.Single(Plan("- [ ] **a** (after b; human\n- [ ] **b** (gate) Land.").Problems);
+
+        Assert.Equal((PlanProblemCode.UnknownMark, "a", 1), (problem.Code, problem.Letter, problem.Line));
+    }
+
+    [Theory]
+    [InlineData("````\n- [ ] **a** Inside.\n```\n- [ ] **b** (gate) Land.", 1)]
+    [InlineData("- [ ] **a** One.\n~~~\n- [ ] **b** (gate) Land.", 2)]
+    public void A_block_that_is_never_closed_is_reported_with_the_line_it_opened_on(string text, int line)
+    {
+        var problem = Assert.Single(Plan(text).Problems);
+
+        Assert.Equal((PlanProblemCode.OpenFence, line), (problem.Code, problem.Line));
+    }
+
+    [Fact]
+    public void A_line_that_begins_with_a_span_of_code_opens_no_block()
+    {
+        var plan = Plan("```salon plan check``` prints what is refused.\n- [ ] **a** (gate) Land.");
+
+        Assert.Empty(plan.Problems);
+        Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
+    }
+
+    [Theory]
+    [InlineData("- [ ] **a** Land it. (after b; gate)")]
+    [InlineData("- [ ] **a** Ask them (human).")]
+    [InlineData("- [ ] **a** Land it (gate, spends)")]
+    public void Marks_written_after_the_text_are_reported(string line)
+    {
+        var problem = Assert.Single(Plan(line).Problems);
+
+        Assert.Equal((PlanProblemCode.UnknownMark, "a"), (problem.Code, problem.Letter));
+    }
+
+    [Fact]
+    public void Text_that_ends_in_other_brackets_is_only_text() =>
+        Assert.Empty(Plan("- [ ] **a** (gate) Land the plan (the whole of it).\n").Problems);
+
+    [Fact]
+    public void A_reference_link_is_not_a_checkbox() =>
+        Assert.Empty(Plan("- [x][1] see the note\n- [ ] **a** (gate) Land.").Problems);
+
+    [Fact]
+    public void A_line_inside_a_fence_is_not_read()
+    {
+        var plan = Plan("```\n- [ ] **a** An example.\n- [ ] not a step\n```\n- [ ] **b** (gate) Land.");
+
+        Assert.Equal(["b"], plan.Steps.Select(s => s.Letter));
+        Assert.Empty(plan.Problems);
+    }
+
+    [Theory]
+    [InlineData("- [ ] **P1. A step** of the old kind.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ] plain", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ] **A** Capital.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ]**a** No space.", PlanProblemCode.NotAStep)]
+    [InlineData("-  [ ] **a** Two spaces.", PlanProblemCode.NotAStep)]
+    [InlineData("-\t[ ] **a** A tab.", PlanProblemCode.NotAStep)]
+    [InlineData("+ [ ] **a** A plus.", PlanProblemCode.NotAStep)]
+    [InlineData("1. [ ] **a** Numbered.", PlanProblemCode.NotAStep)]
+    [InlineData("- [-] **a** Struck.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ]", PlanProblemCode.NotAStep)]
+    [InlineData("- [] **a** Empty box.", PlanProblemCode.NotAStep)]
+    [InlineData("- [  ] **a** Two spaces in the box.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ x ] **a** A spaced tick.", PlanProblemCode.NotAStep)]
+    [InlineData("> - [ ] **a** Quoted.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ] **i** Never given.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **o** Never given.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **a** (optional) Text.", PlanProblemCode.UnknownMark)]
+    [InlineData("- [ ] **a** (after b, human) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after SAL-PL-1) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after SAL-TK-7/implement) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after l) Text.", PlanProblemCode.BadAfter)]
+    public void What_cannot_be_read_is_reported_with_its_line(string line, PlanProblemCode code)
+    {
+        var plan = Plan("# Plan\n\n" + line);
+
+        var problem = Assert.Single(plan.Problems);
+        Assert.Equal(code, problem.Code);
+        Assert.Equal(3, problem.Line);
+        Assert.Equal(One, problem.Plan);
+    }
+
+    [Theory]
+    [InlineData("SAL-PL-1-plan-execution.md", 1)]
+    [InlineData("SAL-PL-12-x.md", 12)]
+    [InlineData("SAL-PL-3.md", 3)]
+    public void A_plans_address_is_read_from_its_files_name(string name, long number) =>
+        Assert.Equal(new Address("SAL", "PL", number), Plans.AddressOf(name));
+
+    [Theory]
+    [InlineData("plan_execution_plan.md")]
+    [InlineData("SAL-PL-1x.md")]
+    [InlineData("SAL-TK-1-x.md")]
+    [InlineData("SAL-PL-1-x.txt")]
+    [InlineData("SAL-PL-0-x.md")]
+    [InlineData("sal-pl-1-x.md")]
+    public void Another_file_holds_no_plan(string name) => Assert.Null(Plans.AddressOf(name));
+}
+
+public class PlanCheckTests
+{
+    private static PlanDocument Plan(string text, int number = 1) => PlanReadingTests.Plan(text, number);
+
+    private static PlanProblemCode[] Codes(string text) => [.. Plans.Check(Plan(text)).Select(p => p.Code)];
+
+    [Fact]
+    public void A_plan_that_ends_at_a_gate_with_steps_in_order_is_not_refused() =>
+        Assert.Empty(Codes("- [ ] **a** One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b; gate) Land.\n- [ ] **d** (human) Try it."));
+
+    [Theory]
+    [InlineData("- [ ] **a** One.\n- [ ] **a** (gate) Land.", PlanProblemCode.LetterTwice)]
+    [InlineData("- [ ] **a** (after c) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.UnknownStep)]
+    [InlineData("- [ ] **a** (dropped) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", PlanProblemCode.DroppedStep)]
+    [InlineData("- [ ] **a** (after a) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.Itself)]
+    [InlineData("- [x] **a** (dropped) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.TickedAndDropped)]
+    [InlineData("- [ ] **a** (gate, human) Land.\n- [ ] **b** (gate) Land.", PlanProblemCode.GateMarks)]
+    [InlineData("- [ ] **a** (gate; plan) Land.\n- [ ] **b** (gate) Land.", PlanProblemCode.GateMarks)]
+    [InlineData("- [ ] **a** One.", PlanProblemCode.NoLastGate)]
+    [InlineData("", PlanProblemCode.NoLastGate)]
+    [InlineData("- [ ] **a** (gate) Land.\n- [ ] **b** (dropped; gate) Land.\n- [ ] **c** More.", PlanProblemCode.NoLastGate)]
+    [InlineData("- [ ] **a** (after b) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", PlanProblemCode.Circle)]
+    public void A_plan_is_refused_for(string text, PlanProblemCode code) => Assert.Contains(code, Codes(text));
+
+    [Fact]
+    public void A_step_after_itself_is_refused_once() =>
+        Assert.Equal([PlanProblemCode.Itself], Codes("- [ ] **a** (after a) One.\n- [ ] **b** (gate) Land."));
+
+    [Fact]
+    public void A_circle_is_reported_once_naming_its_steps()
+    {
+        var problems = Plans.Check(Plan("- [ ] **a** (after c) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b) Three.\n- [ ] **d** (gate) Land."));
+
+        var circle = Assert.Single(problems);
+        Assert.Equal(PlanProblemCode.Circle, circle.Code);
+        Assert.Contains("a", circle.Message);
+        Assert.Contains("b", circle.Message);
+        Assert.Contains("c", circle.Message);
+    }
+
+    [Fact]
+    public void A_step_written_after_the_last_gate_makes_a_circle_with_it_because_the_last_gate_waits_on_every_step()
+    {
+        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after c) Two.\n- [ ] **c** (gate) Land.");
+
+        Assert.Equal(["a", "b"], plan.WaitsOn(plan.Find("c")!));
+        Assert.Contains(PlanProblemCode.Circle, Plans.Check(plan).Select(p => p.Code));
+    }
+
+    [Fact]
+    public void Only_the_last_gate_waits_on_what_it_does_not_name_and_never_on_the_persons_or_dropped_steps()
+    {
+        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Two.\n- [ ] **d** (human) Ask.\n- [ ] **e** (dropped) No.\n- [ ] **f** (gate) Land.");
+
+        Assert.Equal(["a"], plan.WaitsOn(plan.Find("b")!));
+        Assert.Equal(["a", "b", "c"], plan.WaitsOn(plan.Find("f")!));
+        Assert.Equal("b", plan.GateCarrying("a")!.Letter);
+        Assert.Equal("f", plan.GateCarrying("c")!.Letter);
+        Assert.Equal("f", plan.LastGate!.Letter);
+        Assert.Empty(Plans.Check(plan));
+    }
+
+    [Fact]
+    public void What_could_not_be_read_is_among_what_a_plan_is_refused_for() =>
+        Assert.Contains(PlanProblemCode.NotAStep, Codes("- [ ] loose\n- [ ] **a** (gate) Land."));
+
+    private const string Other = "- [ ] **a** One.\n- [ ] **b** (gate) Land.\n- [ ] **c** (dropped) No.\n- [ ] **d** (human) Ask.";
+
+    [Fact]
+    public void Plans_whose_steps_come_after_one_anothers_are_counted_and_not_refused()
+    {
+        var one = Plan("- [ ] **a** (after SAL-PL-2a, SAL-PL-2) One.\n- [ ] **b** (after SAL-PL-2b; gate) Land.");
+
+        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan(Other, 3)]);
+
+        Assert.Empty(together.Problems);
+        Assert.Equal([new PlanEdges(new("SAL", "PL", 1), new("SAL", "PL", 2), 3)], together.Edges);
+    }
+
+    [Theory]
+    [InlineData("SAL-PL-9a", PlanProblemCode.UnknownPlan)]
+    [InlineData("SAL-PL-9", PlanProblemCode.UnknownPlan)]
+    [InlineData("SAL-PL-2k", PlanProblemCode.UnknownStep)]
+    [InlineData("SAL-PL-2c", PlanProblemCode.DroppedStep)]
+    [InlineData("SAL-PL-2d", PlanProblemCode.NoGateAfter)]
+    [InlineData("SAL-PL-3", PlanProblemCode.NoGateAfter)]
+    public void Together_a_plan_is_refused_for_coming_after(string after, PlanProblemCode code)
+    {
+        var one = Plan($"- [ ] **a** (after {after}) One.\n- [ ] **b** (gate) Land.");
+
+        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] **a** One.", 3)]);
+        var problem = Assert.Single(together.Problems);
+        Assert.Empty(together.Edges);
+
+        Assert.Equal(code, problem.Code);
+        Assert.Equal("a", problem.Letter);
+        Assert.Equal(new Address("SAL", "PL", 1), problem.Plan);
+    }
+
+    [Fact]
+    public void A_circle_through_two_plans_is_refused_and_one_within_a_plan_is_left_to_that_plans_own_check()
+    {
+        var one = Plan("- [ ] **a** (after SAL-PL-2a) One.\n- [ ] **b** (gate) Land.");
+        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
+        var alone = Plan("- [ ] **a** (after b) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", 3);
+
+        var problems = Plans.CheckTogether([one, two, alone]).Problems;
+
+        Assert.NotEmpty(problems);
+        Assert.All(problems, p => Assert.Equal(PlanProblemCode.Circle, p.Code));
+        Assert.All(problems, p => Assert.DoesNotContain("SAL-PL-3", p.Message));
+    }
+
+    [Fact]
+    public void A_step_that_waits_on_a_landing_its_own_plan_must_land_first_for_is_a_circle()
+    {
+        // 2a is carried by 2b, the last gate, which waits on 2a; 1a is needed by 2a and waits on that landing.
+        var one = Plan("- [ ] **a** (after SAL-PL-2) One.\n- [ ] **b** (gate) Land.");
+        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
+
+        Assert.Contains(PlanProblemCode.Circle, Plans.CheckTogether([one, two]).Problems.Select(p => p.Code));
+    }
+
+    [Fact]
+    public void A_task_a_step_comes_after_is_checked_only_when_the_tasks_are_given()
+    {
+        var one = Plan("- [ ] **a** (after SAL-TK-7) One.\n- [ ] **b** (gate) Land.");
+
+        Assert.Empty(Plans.CheckTogether([one]).Problems);
+        Assert.Empty(Plans.CheckTogether([one], new HashSet<Address> { new("SAL", "TK", 7) }).Problems);
+        Assert.Equal(PlanProblemCode.UnknownTask, Assert.Single(Plans.CheckTogether([one], new HashSet<Address>()).Problems).Code);
+    }
+
+    [Fact]
+    public void Two_documents_for_one_plan_are_refused() =>
+        Assert.Contains(PlanProblemCode.PlanTwice, Plans.CheckTogether([Plan(Other), Plan(Other)]).Problems.Select(p => p.Code));
+}
+
+public class PlanSettingsTests
+{
+    [Fact]
+    public void Three_tasks_run_at_once_unless_the_settings_say()
+    {
+        Assert.Equal(3, SalonJson.ParseConfig("{}").RunningOrDefault);
+        Assert.Equal(1, SalonJson.ParseConfig("""{ "running": 1 }""").RunningOrDefault);
+        Assert.Contains("running", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("""{ "running": 0 }""")).Message);
+    }
+
+    [Fact]
+    public void The_checks_before_a_landing_are_those_named_or_else_all()
+    {
+        const string Checks = "\"checks\": { \"build\": \"b\", \"test\": \"t\", \"process\": \"p\" }";
+
+        Assert.Equal(["build", "test", "process"], SalonJson.ParseConfig("{ " + Checks + " }").LandingChecks);
+        Assert.Equal(["process", "build"], SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"process\", \"build\"] }").LandingChecks);
+        Assert.Contains("landing", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"lint\"] }")).Message);
+        Assert.Contains("landing", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [] }")).Message);
+        Assert.Contains("landing", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [null] }")).Message);
+    }
+
+    [Fact]
+    public void An_agent_acts_once_and_a_desk_adds_a_quarter_unless_the_settings_say()
+    {
+        var plain = SalonJson.ParseConfig("{}");
+        var given = SalonJson.ParseConfig("""{ "escalation": { "acts": 2, "topUp": 0.5 } }""");
+
+        Assert.Equal(1, plain.EscalationActs);
+        Assert.Equal(0.25, plain.EscalationTopUp);
+        Assert.Equal(2, given.EscalationActs);
+        Assert.Equal(0.5, given.EscalationTopUp);
+        Assert.Equal(1, SalonJson.ParseConfig("""{ "escalation": { "topUp": 1 } }""").EscalationActs);
+        Assert.Equal(0, SalonJson.ParseConfig("""{ "escalation": { "acts": 0 } }""").EscalationActs);
+    }
+
+    [Theory]
+    [InlineData("""{ "escalation": { "acts": -1 } }""")]
+    [InlineData("""{ "escalation": { "topUp": 0 } }""")]
+    [InlineData("""{ "escalation": { "topUp": 1.5 } }""")]
+    public void Escalation_settings_out_of_range_are_refused(string json) =>
+        Assert.Contains("escalation", Assert.Throws<JsonException>(() => SalonJson.ParseConfig(json)).Message);
+
+    [Fact]
+    public void None_of_these_settings_is_written_unless_given_and_each_given_comes_back()
+    {
+        var plain = SalonJson.Serialize(SalonJson.ParseConfig("{}"));
+        Assert.DoesNotContain("running", plain);
+        Assert.DoesNotContain("landing", plain);
+        Assert.DoesNotContain("escalation", plain);
+
+        var given = SalonJson.ParseConfig("""{ "checks": { "build": "b" }, "running": 5, "landing": ["build"], "escalation": { "acts": 3 } }""");
+        var back = SalonJson.ParseConfig(SalonJson.Serialize(given));
+        Assert.Equal(5, back.Running);
+        Assert.Equal(["build"], back.Landing);
+        Assert.Equal(3, back.EscalationActs);
+        Assert.Equal(0.25, back.EscalationTopUp);
+    }
+}
+
+public class WaitingToStartTests
+{
+    private static readonly DateTimeOffset At = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
+
+    private static TaskEvent[] Log(params TaskEvent[] more) =>
+    [
+        new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "sal/tk-1", Description = "write it", Address = "SAL-TK-1", Seq = 1, At = At },
+        .. more.Select((e, i) => e with { Seq = i + 2, At = At.AddSeconds(i + 1) }),
+    ];
+
+    private static TaskView View(params TaskEvent[] more) => TaskView.Build("r", Workflows.WithLoops(), Log(more)) with { Repository = "demo" };
+
+    [Fact]
+    public void A_task_waits_to_start_from_when_it_was_queued_until_it_is_admitted_or_a_step_starts()
+    {
+        Assert.Null(TaskState.Fold(Log()).QueuedSince);
+        Assert.Equal(At.AddSeconds(1), TaskState.Fold(Log(new StartQueued { Running = 3, Limit = 3 })).QueuedSince);
+        Assert.Equal(At.AddSeconds(1), TaskState.Fold(Log(new StartQueued(), new StartQueued())).QueuedSince);
+        Assert.Null(TaskState.Fold(Log(new StartQueued(), new StartAdmitted { WaitedMs = 5 })).QueuedSince);
+        Assert.Null(TaskState.Fold(Log(new StartQueued(), new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" })).QueuedSince);
+    }
+
+    [Fact]
+    public void The_events_are_written_and_read_back()
+    {
+        var queued = Assert.IsType<StartQueued>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartQueued { Running = 2, Limit = 3, Seq = 4, At = At })));
+        var admitted = Assert.IsType<StartAdmitted>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartAdmitted { WaitedMs = 1500, Seq = 5, At = At })));
+
+        Assert.Equal((2, 3), (queued.Running, queued.Limit));
+        Assert.Equal(1500, admitted.WaitedMs);
+        Assert.Contains("\"type\":\"startQueued\"", SalonJson.SerializeEvent(queued));
+    }
+
+    [Fact]
+    public void The_world_and_the_desk_say_a_queued_task_waits_to_start_and_that_it_waits_on_no_one()
+    {
+        var waiting = View(new StartQueued { Running = 3, Limit = 3 }) with { DrivenBy = 7 };
+        var node = WorldView.Of([new("demo")], [waiting]).Find("demo/r")!;
+
+        Assert.True(waiting.WaitsToStart);
+        Assert.Equal(WorldNode.WaitingToStart, node.WaitingFor);
+        Assert.Equal(NodeState.Running, node.State);
+        Assert.False(node.WaitsOnHuman);
+        Assert.Contains("waiting to start", Desk.Line(waiting));
+        Assert.DoesNotContain("waiting to start", Desk.Line(waiting with { DrivenBy = null }));
+
+        var undriven = WorldView.Of([new("demo")], [waiting with { DrivenBy = null }]).Find("demo/r")!;
+        Assert.Null(undriven.WaitingFor);
+        Assert.True(undriven.Stalled);
+
+        var admitted = View(new StartQueued(), new StartAdmitted()) with { DrivenBy = 7 };
+        Assert.False(admitted.WaitsToStart);
+        Assert.Null(WorldView.Of([new("demo")], [admitted]).Find("demo/r")!.WaitingFor);
+        Assert.DoesNotContain("waiting to start", Desk.Line(admitted));
+    }
+}

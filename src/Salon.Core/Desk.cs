@@ -492,7 +492,7 @@ public static class Desk
 
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
     public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked)
@@ -575,6 +575,7 @@ public static class Desk
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
+        { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
 

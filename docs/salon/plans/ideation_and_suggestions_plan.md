@@ -404,6 +404,75 @@ Written 2026-11-29 for F1 and F2 only, whose shape the human has agreed. The res
 none until their open points are closed. Not begun: SAL-TK-22 and SAL-TK-23 are changing
 `Driver.cs`, which F1b and F2 change too.
 
+H, plans and steps salon can read, written 2026-11-30 once open points 8 and 10 were
+answered. `plan_execution_plan.md` waits on them. The marks `gate`, `plan` and `dropped`
+are that plan's; that they are written among a step's marks is the author's choice.
+
+- [x] **H1. A step has an address.** `SAL-PL-1a` is read as the plan `SAL-PL-1` and the
+  step `a`, in either case, and written in capitals with the letter small. Letters run
+  `a` to `z` without `i`, `l` and `o`, then `aa`; the next letter of a plan is the one
+  after the furthest it has used. `Addresses.Parse` reads no step as an address.
+- [x] **H2. A plan's steps are read from its document.** A line
+  `- [ ] **a** (after b, SAL-PL-2c; human) text` gives the letter, whether it is ticked,
+  what it comes after (a letter of its own plan, a step of another, a task, a whole
+  plan) and its marks: `human`, `spends`, `gate`, `plan`, `dropped`. A checkbox that is
+  not such a line, a mark that is not one of these, marks never closed or written after
+  the text, an `after` that
+  names nothing readable, and a fenced block never closed are each reported with the
+  line. Marks and text may run on over the indented lines beneath. A plan's address is read from its file's
+  name, `SAL-PL-1-<slug>.md` or `SAL-PL-1.md`.
+- [x] **H3. A plan is checked.** Refused, each with the step: a letter used twice or never
+  given; an `after` that names a step the plan has not, a dropped step, or the step
+  itself; a circle; a step both ticked and dropped; a gate that is also `human` or
+  `plan`; a plan whose last step that is not the person's is not a gate.
+- [x] **H4. Plans are checked together.** Given every plan: an `after` naming a plan or a
+  step of another plan that does not exist; a step of another plan with no gate at or
+  after it; a circle through more than one plan. The check gives the number of edges
+  between each two plans.
+- [x] **H5. `salon plan check`** reads every `SAL-PL-*.md` of the repository's plans,
+  prints what H3 and H4 found, and exits 1 if anything was refused.
+
+R, a limit on running tasks (open point 6) and the other settings `plan_execution_plan.md`
+names:
+
+- [x] **R1. `salon.json` gives the settings.** `running`, 3 unless given, 1 or more;
+  `landing`, names of checks, each defined among `checks`; `escalation.acts`, 1 unless
+  given, 0 for agents that only pass an escalation up; `escalation.topUp`, a quarter unless given, above 0 and at most 1. None is
+  written back unless given.
+
+- [x] **R2. A task waits its turn.** Before a task's driver runs an agent step or a check
+  it has not yet been let through for, it counts the repository's other tasks that a
+  process drives and that wait on no person nor for their turn. With `running` of them
+  or more, or with another task that has waited longer, it records `startQueued` once
+  and looks again every two seconds; when let through it records `startAdmitted`. A task
+  that never waited records neither. Two tasks deciding at once do so one at a time,
+  under a lock kept with the repository's own records. A task whose process is gone
+  holds no place, and one resumed keeps the place it had. Another task's log is read
+  without holding it from its driver, and one that cannot be read counts for nothing. A
+  task that cannot have the count goes on.
+- [ ] **R3. The page and the Desk say it.** A task that waits its turn is still running
+  and waits on no one; its node carries `waiting to start` while a process drives it, and
+  the Desk is told the same of it.
+
+C, a task that knows its steps:
+
+- [x] **C1. A task is started for steps.** `salon task … --steps SAL-PL-1b,SAL-PL-1c`
+  records them in the task's first event, each written one way and once. A start is
+  refused, and leaves no task and gives out no address, for what is not a step, steps of
+  two plans, a plan the repository has not, and a step that is not there, is ticked,
+  dropped, the person's, or a gate. The plan is read as it stands in the checkout.
+  `steps` is not a provider option.
+- [x] **C2. The steps are in the task's state and view**, and the Desk's line for the task
+  names them. A task with no plan, and a log from before, has none.
+
+Not in C: ticking a step when its task is merged, and the plan's steps on the page with
+the task doing each. Both are `plan_execution_plan.md`'s (B3, G1), where the plan is read
+from its own branch.
+
+Not in R: a mend for a plan's branch going before the others, which waits on plans; and
+the server holding a ready step back before it asks for a brief (`plan_execution_plan.md`,
+B4), which will count with the same rule.
+
 F1, a task that waits on a task:
 
 - [ ] **F1a. A proposal is made under a task's address.** `propose_task` mints the next

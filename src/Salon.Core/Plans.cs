@@ -1,0 +1,509 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Core;
+
+/// <summary>One step of a plan, as its line in the plan's document gives it.</summary>
+public sealed record PlanStep
+{
+    public required string Letter { get; init; }
+
+    public bool Ticked { get; init; }
+
+    /// <summary>What the step comes after. A step of its own plan carries the plan's address like any other.</summary>
+    public IReadOnlyList<After> After { get; init; } = [];
+
+    /// <summary>Only the person can do it.</summary>
+    public bool Human { get; init; }
+
+    /// <summary>It spends tokens on a real provider.</summary>
+    public bool Spends { get; init; }
+
+    /// <summary>The plan's branch lands in the repository's branch here.</summary>
+    public bool Gate { get; init; }
+
+    /// <summary>Its task writes a plan.</summary>
+    public bool Planning { get; init; }
+
+    public bool Dropped { get; init; }
+
+    public string Text { get; init; } = "";
+
+    /// <summary>The line of the document it is written on, from 1.</summary>
+    public int Line { get; init; }
+
+    /// <summary>Whether salon is to see it done: not the person's, and not dropped.</summary>
+    public bool Runs => !Human && !Dropped;
+}
+
+public enum PlanProblemCode
+{
+    NotAStep,
+    OpenFence,
+    BadLetter,
+    UnknownMark,
+    BadAfter,
+    LetterTwice,
+    UnknownStep,
+    DroppedStep,
+    Itself,
+    Circle,
+    TickedAndDropped,
+    GateMarks,
+    NoLastGate,
+    PlanTwice,
+    UnknownPlan,
+    UnknownTask,
+    NoGateAfter,
+}
+
+/// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
+public sealed record PlanProblem(PlanProblemCode Code, Address Plan, string? Letter, int Line, string Message);
+
+/// <summary>A plan as salon reads it: its steps in the order written, and what could not be read.</summary>
+public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlanProblem> Problems)
+{
+    public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
+
+    /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
+    public PlanStep? LastGate => Steps.LastOrDefault(s => s.Gate && !s.Dropped);
+
+    /// <summary>The gate whose landing carries a step: the first at or after it. Null when none stands there.</summary>
+    public PlanStep? GateCarrying(string letter)
+    {
+        var from = Steps.ToList().FindIndex(s => s.Letter == letter);
+        return from < 0 ? null : Steps.Skip(from).FirstOrDefault(s => s.Gate && !s.Dropped);
+    }
+
+    /// <summary>
+    /// The steps of its own plan a step waits on: those it is written after, and for the plan's last gate every
+    /// other step salon is to see done, so that the plan does not finish with work unrun.
+    /// </summary>
+    public IReadOnlyList<string> WaitsOn(PlanStep step)
+    {
+        var written = step.After.Where(a => a.Thing == Address && a.Letter is not null).Select(a => a.Letter!);
+        var all = ReferenceEquals(step, LastGate) ? Steps.Where(s => s.Runs && !ReferenceEquals(s, step)).Select(s => s.Letter) : [];
+        return [.. written.Concat(all).Distinct()];
+    }
+}
+
+/// <summary>How many times the steps of two plans come after one another's.</summary>
+public sealed record PlanEdges(Address One, Address Other, int Count);
+
+public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnlyList<PlanEdges> Edges);
+
+/// <summary>Reading and checking plans. A plan is checked as a workflow is: by code, before anyone is asked to approve it.</summary>
+public static partial class Plans
+{
+    public const string Folder = "docs/salon/plans";
+
+    public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped"];
+
+    [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^\s*[-*] \[([ xX])\]\s+(.*)$")]
+    private static partial Regex Checkbox();
+
+    /// <summary>Anything that looks like a list item with a box, however it is spaced or marked.</summary>
+    [GeneratedRegex(@"^\s*(?:>\s*)*(?:[-*+]|[0-9]+[.)])\s*\[\s*[xX\-]?\s*\](?![(\[])")]
+    private static partial Regex AnyBox();
+
+    /// <summary>Marks written at the end of a step's text, where they are not read.</summary>
+    [GeneratedRegex(@"\((?:after [^()]*|(?:human|spends|gate|plan|dropped)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped))*)\)[.\s]*$")]
+    private static partial Regex TrailingMarks();
+
+    /// <summary>The line that opens or closes a fenced block: up to three spaces, then three or more of one mark.</summary>
+    [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
+    private static partial Regex Fence();
+
+    [GeneratedRegex(@"^\*\*([a-z]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
+    private static partial Regex StepLine();
+
+    /// <summary>The address of the plan a file holds, from its name: <c>SAL-PL-1-a-slug.md</c>, or <c>SAL-PL-1.md</c>. Null for any other file.</summary>
+    public static Address? AddressOf(string fileName) =>
+        FileName().Match(fileName) is { Success: true } match ? Addresses.Parse(match.Groups[1].Value) : null;
+
+    /// <summary>Reads a plan's steps from its document. A line inside a fenced block is not read.</summary>
+    public static PlanDocument Read(Address address, string text)
+    {
+        var steps = new List<PlanStep>();
+        var problems = new List<PlanProblem>();
+        var lines = text.Split('\n');
+        string? fence = null;
+        var fenceLine = 0;
+
+        // The checkbox being read: a step's marks and text may run on over the indented lines beneath it.
+        (int Line, bool Ticked, string Content)? item = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+
+            // A block is closed only by its own mark, at least as long as the one that opened it, alone on its line.
+            // A line of backticks with more backticks after it is a span of code, and opens nothing.
+            if (Fence().Match(line) is { Success: true } marks && (fence is not null || marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')))
+            {
+                var mark = marks.Groups[1].Value;
+                if (fence is null)
+                {
+                    End();
+                    fence = mark;
+                    fenceLine = i + 1;
+                }
+                else if (mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0)
+                {
+                    fence = null;
+                }
+
+                continue;
+            }
+
+            if (fence is not null)
+            {
+                continue;
+            }
+
+            if (Checkbox().Match(line) is { Success: true } box)
+            {
+                End();
+                item = (i + 1, box.Groups[1].Value != " ", box.Groups[2].Value.Trim());
+            }
+            else if (AnyBox().IsMatch(line))
+            {
+                End();
+                NotAStep(i + 1);
+            }
+            else if (item is { } begun && line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0)
+            {
+                item = begun with { Content = $"{begun.Content} {line.Trim()}" };
+            }
+            else
+            {
+                End();
+            }
+        }
+
+        End();
+        if (fence is not null)
+        {
+            problems.Add(new(PlanProblemCode.OpenFence, address, null, fenceLine,
+                $"The block opened with {fence} on line {fenceLine} is never closed, so nothing after it is read."));
+        }
+
+        return new PlanDocument(address, steps, problems);
+
+        void NotAStep(int at) => problems.Add(new(PlanProblemCode.NotAStep, address, null, at,
+            $"Line {at} is a checkbox that is not a step. A step is written `- [ ] **a** (after b; human) text`."));
+
+        void End()
+        {
+            if (item is not { } read)
+            {
+                return;
+            }
+
+            item = null;
+            if (StepLine().Match(read.Content) is not { Success: true } written)
+            {
+                NotAStep(read.Line);
+                return;
+            }
+
+            var letter = written.Groups[1].Value;
+            if (!StepLetters.IsLetter(letter))
+            {
+                problems.Add(new(PlanProblemCode.BadLetter, address, letter, read.Line,
+                    $"Line {read.Line} has the letter '{letter}', which is never given to a step: the letters are a to z without i, l and o, then aa."));
+                return;
+            }
+
+            var step = new PlanStep { Letter = letter, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line };
+            if (!written.Groups[2].Success && step.Text.StartsWith('('))
+            {
+                problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
+                    $"Step {letter} opens its marks with '(' and never closes them."));
+            }
+            else if (!written.Groups[2].Success && TrailingMarks().IsMatch(step.Text))
+            {
+                problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
+                    $"Step {letter} has its marks after its text, where they are not read. They are written before it: `**{letter}** (after b; gate) text`."));
+            }
+
+            steps.Add(ReadMarks(step, written.Groups[2].Value, address, problems));
+        }
+    }
+
+    private static PlanStep ReadMarks(PlanStep step, string marks, Address plan, List<PlanProblem> problems)
+    {
+        var after = new List<After>();
+        foreach (var part in marks.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("after ", StringComparison.Ordinal))
+            {
+                foreach (var named in part[6..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var read = StepLetters.IsLetter(named) ? new After(plan, named) : Addresses.ParseAfter(named);
+                    if (read is null || read == new After(plan, null))
+                    {
+                        problems.Add(new(PlanProblemCode.BadAfter, plan, step.Letter, step.Line,
+                            $"Step {step.Letter} comes after '{named}', which is not a step's letter, a step, a task or another plan."));
+                    }
+                    else if (!after.Contains(read.Value))
+                    {
+                        after.Add(read.Value);
+                    }
+                }
+
+                continue;
+            }
+
+            foreach (var mark in part.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                switch (mark)
+                {
+                    case "human": step = step with { Human = true }; break;
+                    case "spends": step = step with { Spends = true }; break;
+                    case "gate": step = step with { Gate = true }; break;
+                    case "plan": step = step with { Planning = true }; break;
+                    case "dropped": step = step with { Dropped = true }; break;
+                    default:
+                        problems.Add(new(PlanProblemCode.UnknownMark, plan, step.Letter, step.Line,
+                            $"Step {step.Letter} is marked '{mark}'. The marks are: {string.Join(", ", Marks)}; what it comes after is written `after` and the addresses."));
+                        break;
+                }
+            }
+        }
+
+        return step with { After = after };
+    }
+
+    /// <summary>
+    /// Reads the steps a task is started for, as they were given, and says why it may not be: each must be a step
+    /// of one plan of the repository that salon is still to see done. The steps come back written one way.
+    /// </summary>
+    public static (IReadOnlyList<string> Steps, string? Refusal) ForTask(IReadOnlyList<string> given, string prefix, IReadOnlyList<PlanDocument> plans)
+    {
+        var steps = new List<StepAddress>();
+        foreach (var text in given)
+        {
+            if (Addresses.ParseStep(text) is not { } step)
+            {
+                return ([], $"'{text}' is not a step of a plan. A step is written as SAL-PL-1a.");
+            }
+
+            if (!steps.Contains(step))
+            {
+                steps.Add(step);
+            }
+        }
+
+        if (steps.Count == 0)
+        {
+            return ([], null);
+        }
+
+        var at = steps[0].Plan;
+        if (steps.Any(s => s.Plan != at))
+        {
+            return ([], $"{steps[0]} and {steps.First(s => s.Plan != at)} are steps of two plans. A task is for steps of one.");
+        }
+
+        if (at.Prefix != prefix || plans.FirstOrDefault(p => p.Address == at) is not { } plan)
+        {
+            return ([], $"This repository has no plan {at}.");
+        }
+
+        foreach (var step in steps)
+        {
+            var refusal = plan.Find(step.Letter) switch
+            {
+                null => $"{step} is not a step of {at}.",
+                { Dropped: true } => $"{step} is dropped.",
+                { Ticked: true } => $"{step} is done already.",
+                { Human: true } => $"{step} is the person's to do.",
+                { Gate: true } => $"{step} is a gate, which no task does.",
+                _ => null,
+            };
+            if (refusal is not null)
+            {
+                return ([], refusal);
+            }
+        }
+
+        return ([.. steps.Select(s => s.ToString())], null);
+    }
+
+    /// <summary>What one plan is refused for, by itself: what could not be read, and what its steps say that cannot hold.</summary>
+    public static IReadOnlyList<PlanProblem> Check(PlanDocument plan)
+    {
+        var problems = new List<PlanProblem>(plan.Problems);
+        var at = plan.Address;
+        foreach (var twice in plan.Steps.GroupBy(s => s.Letter).Where(g => g.Count() > 1))
+        {
+            var second = twice.ElementAt(1);
+            problems.Add(new(PlanProblemCode.LetterTwice, at, twice.Key, second.Line, $"The letter {twice.Key} is given to more than one step."));
+        }
+
+        foreach (var step in plan.Steps)
+        {
+            if (step.Ticked && step.Dropped)
+            {
+                problems.Add(new(PlanProblemCode.TickedAndDropped, at, step.Letter, step.Line, $"Step {step.Letter} is ticked and dropped. A ticked step is not dropped."));
+            }
+
+            if (step.Gate && (step.Human || step.Planning))
+            {
+                problems.Add(new(PlanProblemCode.GateMarks, at, step.Letter, step.Line, $"Step {step.Letter} is a gate and also marked human or plan. A gate is neither."));
+            }
+
+            foreach (var letter in step.After.Where(a => a.Thing == at).Select(a => a.Letter!))
+            {
+                if (letter == step.Letter)
+                {
+                    problems.Add(new(PlanProblemCode.Itself, at, step.Letter, step.Line, $"Step {step.Letter} comes after itself."));
+                }
+                else if (plan.Find(letter) is not { } named)
+                {
+                    problems.Add(new(PlanProblemCode.UnknownStep, at, step.Letter, step.Line, $"Step {step.Letter} comes after {letter}, which is not a step of this plan."));
+                }
+                else if (named.Dropped && !step.Dropped)
+                {
+                    problems.Add(new(PlanProblemCode.DroppedStep, at, step.Letter, step.Line, $"Step {step.Letter} comes after {letter}, which is dropped."));
+                }
+            }
+        }
+
+        if (plan.Steps.LastOrDefault(s => s.Runs) is not { Gate: true })
+        {
+            problems.Add(new(PlanProblemCode.NoLastGate, at, null, 0,
+                "The last step of the plan that is not the person's must be a gate, so that everything in it lands."));
+        }
+
+        var steps = plan.Steps.DistinctBy(s => s.Letter).Where(s => !s.Dropped).ToDictionary(s => new StepAddress(at, s.Letter));
+        foreach (var circle in Circles(steps.Keys, s => plan.WaitsOn(steps[s]).Select(l => new StepAddress(at, l)).Where(n => n != s && steps.ContainsKey(n))))
+        {
+            problems.Add(new(PlanProblemCode.Circle, at, circle[0].Letter, steps[circle[0]].Line,
+                $"These steps come after one another in a circle: {string.Join(", ", circle.Select(s => s.Letter))}."));
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// What plans are refused for together, beyond what each is refused for alone: what a step comes after in
+    /// another plan must be there, have a gate to land it, and not come back round. <paramref name="tasks"/> is
+    /// the tasks a step may come after; null leaves them unchecked.
+    /// </summary>
+    public static PlansChecked CheckTogether(IReadOnlyList<PlanDocument> plans, IReadOnlySet<Address>? tasks = null)
+    {
+        var problems = new List<PlanProblem>();
+        var byAddress = new Dictionary<Address, PlanDocument>();
+        foreach (var plan in plans)
+        {
+            if (!byAddress.TryAdd(plan.Address, plan))
+            {
+                problems.Add(new(PlanProblemCode.PlanTwice, plan.Address, null, 0, $"More than one document is the plan {plan.Address}."));
+            }
+        }
+
+        var edges = new Dictionary<(Address, Address), int>();
+        var waits = new Dictionary<StepAddress, List<StepAddress>>();
+        foreach (var plan in byAddress.Values)
+        {
+            foreach (var step in plan.Steps.DistinctBy(s => s.Letter).Where(s => !s.Dropped))
+            {
+                var on = waits[new StepAddress(plan.Address, step.Letter)] = [.. plan.WaitsOn(step).Select(l => new StepAddress(plan.Address, l))];
+                foreach (var after in step.After.Where(a => a.Thing != plan.Address))
+                {
+                    if (after.Thing.Kind != Addresses.Plan)
+                    {
+                        if (tasks is not null && !tasks.Contains(after.Thing))
+                        {
+                            problems.Add(new(PlanProblemCode.UnknownTask, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, which is not a task of the repository."));
+                        }
+
+                        continue;
+                    }
+
+                    if (!byAddress.TryGetValue(after.Thing, out var other))
+                    {
+                        problems.Add(new(PlanProblemCode.UnknownPlan, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, and there is no plan {after.Thing}."));
+                        continue;
+                    }
+
+                    if (after.Letter is { } letter && other.Find(letter) is null)
+                    {
+                        problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, which is not a step of {other.Address}."));
+                    }
+                    else if (after.Letter is not null && other.Find(after.Letter)!.Dropped)
+                    {
+                        problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, which is dropped."));
+                    }
+                    else if ((after.Letter is null ? other.LastGate : other.GateCarrying(after.Letter)) is not { } gate)
+                    {
+                        problems.Add(new(PlanProblemCode.NoGateAfter, plan.Address, step.Letter, step.Line,
+                            $"Step {step.Letter} comes after {after}, and {other.Address} has no gate at or after it to land it."));
+                    }
+                    else
+                    {
+                        var pair = Before(plan.Address, other.Address) ? (plan.Address, other.Address) : (other.Address, plan.Address);
+                        edges[pair] = edges.GetValueOrDefault(pair) + 1;
+                        on.Add(new StepAddress(other.Address, gate.Letter));
+                        if (after.Letter is not null)
+                        {
+                            on.Add(new StepAddress(other.Address, after.Letter));
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach (var circle in Circles(waits.Keys, s => waits[s].Where(waits.ContainsKey)).Where(c => c.Select(s => s.Plan).Distinct().Count() > 1))
+        {
+            var first = circle[0];
+            problems.Add(new(PlanProblemCode.Circle, first.Plan, first.Letter, byAddress[first.Plan].Find(first.Letter)!.Line,
+                $"These steps come after one another in a circle through more than one plan: {string.Join(", ", circle)}."));
+        }
+
+        return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))]);
+    }
+
+    private static bool Before(Address one, Address other) =>
+        string.CompareOrdinal(one.Prefix, other.Prefix) is var prefix && (prefix < 0 || (prefix == 0 && one.Number < other.Number));
+
+    /// <summary>The circles among steps, each given once, as the steps round it.</summary>
+    private static List<List<StepAddress>> Circles(IEnumerable<StepAddress> steps, Func<StepAddress, IEnumerable<StepAddress>> waitsOn)
+    {
+        var found = new List<List<StepAddress>>();
+        var done = new HashSet<StepAddress>();
+        var path = new List<StepAddress>();
+        foreach (var step in steps)
+        {
+            Walk(step);
+        }
+
+        return found;
+
+        void Walk(StepAddress step)
+        {
+            var at = path.IndexOf(step);
+            if (at >= 0)
+            {
+                found.Add(path[at..]);
+                return;
+            }
+
+            if (!done.Add(step))
+            {
+                return;
+            }
+
+            path.Add(step);
+            foreach (var next in waitsOn(step))
+            {
+                Walk(next);
+            }
+
+            path.RemoveAt(path.Count - 1);
+        }
+    }
+}

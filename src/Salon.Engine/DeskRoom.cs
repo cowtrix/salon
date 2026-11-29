@@ -109,7 +109,7 @@ public sealed class DeskRoom
                 var read = _archive.Events(id).ReadFrom(0);
                 if (read.Problem is null)
                 {
-                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config) with { Repository = Repository });
+                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) });
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

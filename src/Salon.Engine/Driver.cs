@@ -21,6 +21,9 @@ public sealed record TaskOptions
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The steps of a plan the task is for, as they were given. Empty for a task that has no plan.</summary>
+    public IReadOnlyList<string> Steps { get; init; } = [];
+
     /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
@@ -116,6 +119,9 @@ public sealed class Driver
     /// <summary>Tests shorten the longest a tool call may run, which the configuration gives in whole minutes.</summary>
     internal TimeSpan? ToolTimeout { get; set; }
 
+    /// <summary>How often a task that waits its turn to run looks again.</summary>
+    internal TimeSpan RunningPoll { get; set; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Tests shorten the longest a check may run, which the configuration gives in whole minutes.</summary>
     internal TimeSpan? CheckTimeout { get; set; }
 
@@ -168,6 +174,12 @@ public sealed class Driver
         if (Limit.Refusal(config) is { } refusal)
         {
             throw new SalonSetupException(SetupError.LimitReached, refusal);
+        }
+
+        var (steps, stepsRefused) = Plans.ForTask(options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), options.Steps.Count > 0 ? PlanFiles.Read(_repo.RootFolder) : []);
+        if (stepsRefused is not null)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, stepsRefused);
         }
 
         var taskId = options.TaskId ?? NewTaskId(workflow.Id);
@@ -249,6 +261,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
+                Steps = steps.Count > 0 ? steps : null,
                 Address = address.ToString(),
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
@@ -640,6 +653,9 @@ public sealed class Driver
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
                         break;
+                    case RunStep when !_admitted:
+                        await AdmitAsync(cancellationToken);
+                        break;
                     case RunStep step:
                         await RunStepAsync(step, cancellationToken);
                         break;
@@ -666,6 +682,67 @@ public sealed class Driver
                 }
             }
         }
+
+        private bool _admitted;
+
+        /// <summary>
+        /// Waits until fewer of the repository's tasks are running than may at once, the task that has waited
+        /// longest going first. A configuration that cannot be read just now keeps the number the task began with.
+        /// </summary>
+        private async Task AdmitAsync(CancellationToken cancellationToken)
+        {
+            var running = new RunningTasks(Repo.RootFolder, driver._sourceControl);
+            while (true)
+            {
+                var limit = config.RunningOrDefault;
+                try
+                {
+                    limit = ConfigLoader.Load(Repo.RootFolder).RunningOrDefault;
+                }
+                catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+                {
+                }
+
+                try
+                {
+                    _admitted = Ask(running, limit);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or GitException)
+                {
+                    // The count could not be had. The task goes on: one too many running is less harm than a task nothing drives.
+                    _admitted = true;
+                }
+
+                if (_admitted)
+                {
+                    return;
+                }
+
+                await Task.Delay(driver.RunningPoll, cancellationToken);
+            }
+        }
+
+        private bool Ask(RunningTasks running, int limit) =>
+            running.Locked(() =>
+                {
+                    var others = running.Others(taskId);
+                    if (!RunningTasks.MayRun(others, taskId, State.QueuedSince, limit))
+                    {
+                        if (State.QueuedSince is null)
+                        {
+                            Append(new StartQueued { Running = others.Running, Limit = limit });
+                        }
+
+                        return false;
+                    }
+
+                    if (State.QueuedSince is { } since)
+                    {
+                        Append(new StartAdmitted { WaitedMs = (long)(driver._time.GetUtcNow() - since).TotalMilliseconds });
+                    }
+
+                    return true;
+                });
 
         public TaskResult Result() => new(taskId, State.Outcome, Directory, State.TaskBranch!)
         {

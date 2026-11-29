@@ -1,7 +1,8 @@
 # Plan execution: a plan is approved and run, not each task
 
-It records what was asked, what has been decided, a proposed shape, and steps. Nothing is
-begun. It waits on parts of `ideation_and_suggestions_plan.md` that are not built.
+It records what was asked, what has been decided, a proposed shape, and steps. No step
+here is begun. Of what it waits on in `ideation_and_suggestions_plan.md`, all but a task
+brought up to date (F2a, F2b) is built.
 
 ## Why
 
@@ -217,9 +218,10 @@ All 2026-11-30, the human.
 
 ## What is there today
 
-- Plan and step addresses, a plan salon can read and check, a task that knows its steps,
-  `list_plans`, and salon honouring the order: `ideation_and_suggestions_plan.md`, H, C,
-  D, F. Proposed, none built.
+- Plan and step addresses, a plan salon can read and check (`salon plan check`), a task
+  that records its steps, and a limit on running tasks: `ideation_and_suggestions_plan.md`,
+  H, C and R, built 2026-11-30. `list_plans` and salon honouring the order (D, F there)
+  are proposed, not built.
 - A task that waits on a task, and a started task brought up to date: the same plan, F1
   and F2. Steps written, none begun.
 - An escalation of a task the Desk dispatched gives the Desk a turn (design, section 16).
@@ -330,9 +332,18 @@ the limit on running tasks; B and D here; A and C; E and F; G; the page. Everyth
 
 Written 2026-11-30. Not begun. Each is ticked only when verified against the code.
 
-Needed first, from `ideation_and_suggestions_plan.md`, and with no steps there yet but
-F2's: H (a plan salon reads and checks, with addresses), C (a task knows its steps), a
-limit on running tasks (open point 6), F2a and F2b (a task brought up to date).
+Needed first, from `ideation_and_suggestions_plan.md`: H (a plan salon reads and checks,
+with addresses), C (a task knows its steps), R (a limit on running tasks, and the settings
+this plan names), F2a and F2b (a task brought up to date). H, C and R were built
+2026-11-30; their steps there say what is verified. F2a and F2b are not begun.
+
+Two things the building of H settled, the author's and open to the human:
+
+- A gate, a planning step and a dropped step are marks on the step's line, beside `human`
+  and `spends`: `(after c; gate)`, `(plan)`, `(dropped)`.
+- A plan's last gate waits on every step of the plan that is not the person's, whether or
+  not it is written after them, so that a plan does not finish with work unrun. A step
+  written after the last gate is therefore a circle, and refused.
 
 P, a plan that is approved:
 

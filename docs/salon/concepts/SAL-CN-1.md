@@ -37,6 +37,12 @@ SAL-TK-7/implement        a step of the task
 SAL-TK-7/implement/2      the second run of that step
 ```
 
+A step of a plan is the one exception, decided 2026-11-30: it is written after the plan's
+address with no slash, `SAL-PL-1a`, because it is put where a slash is awkward (`after`, a
+command, a commit message) and must not be mistaken for a stage of a task's workflow. It
+is written with a small letter and read in either case. The letters `i`, `l` and `o` are
+never given, and after `z` comes `aa`.
+
 Files and symbols keep their paths and names, which are already single.
 
 ## Rules

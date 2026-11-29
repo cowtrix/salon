@@ -190,6 +190,21 @@ public static class SalonJson
             throw new JsonException($"prefix must be three capital letters or digits, and is '{config.Prefix}'.");
         }
 
+        if (config.Running is < 1)
+        {
+            throw new JsonException($"running must be 1 or more, and is {config.Running}.");
+        }
+
+        if (config.Landing is { } landing && (landing.Count == 0 || landing.Any(c => c is null || !config.Checks.ContainsKey(c))))
+        {
+            throw new JsonException("landing must name one or more checks, each defined among checks. Leave it out to run every check.");
+        }
+
+        if (config.Escalation is { Acts: < 0 } or { TopUp: <= 0 or > 1 } || config.Escalation?.TopUp is { } part && double.IsNaN(part))
+        {
+            throw new JsonException("escalation must have acts of 0 or more, and topUp above 0 and at most 1.");
+        }
+
         if (config.ProviderOptions.Keys.FirstOrDefault(SalonConfig.ReservedOptions.Contains) is { } reserved)
         {
             throw new JsonException($"providerOptions names '{reserved}', which salon sets itself.");

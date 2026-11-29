@@ -51,6 +51,7 @@ salon abandon <task-id> [--reason <text>]                     declines a task th
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
+salon plan check                                              reads every plan with an address and says what its steps are refused for
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -85,6 +86,17 @@ each period, the periods being fixed chunks from local midnight. A model given a
 1. At the limit no task starts, a running task stops before its next agent step and waits,
 and no Desk turn is given, until the period ends or `salon allow` lets more be spent. With
 no limit set, cost is not minded. `plans/done/budget_plan.md` has the rest.
+
+`salon.json` may set `"running": N`, how many of the repository's tasks run at once: 3 where
+nothing is written. A task counts while a process drives it and it waits on no person. One
+over the number waits its turn before its next agent step or check, the longest waiting
+first, and shows `waiting to start`.
+
+A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
+`SAL-PL-1a`. A step is one line, `- [ ] **a** (after b, SAL-PL-2c; human) text`, with the
+marks `human`, `spends`, `gate`, `plan` and `dropped`. Nothing runs a plan yet:
+`plans/plan_execution_plan.md` has what is decided, and `plans/ideation_and_suggestions_plan.md`,
+steps H and R, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

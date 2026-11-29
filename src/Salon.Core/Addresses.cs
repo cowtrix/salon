@@ -14,11 +14,69 @@ public readonly record struct Address(string Prefix, string Kind, long Number)
     public string Branch => string.Create(CultureInfo.InvariantCulture, $"{Prefix.ToLowerInvariant()}/{Kind.ToLowerInvariant()}-{Number}");
 }
 
-/// <summary>What is and is not an address. Nothing here knows what any kind is.</summary>
+/// <summary>A step of a plan: the plan's address and the step's letter, written <c>SAL-PL-1a</c>.</summary>
+public readonly record struct StepAddress(Address Plan, string Letter)
+{
+    public override string ToString() => $"{Plan}{Letter}";
+}
+
+/// <summary>What something comes after: a task or a whole plan, or with a letter one step of a plan.</summary>
+public readonly record struct After(Address Thing, string? Letter)
+{
+    public StepAddress? Step => Letter is null ? null : new StepAddress(Thing, Letter);
+
+    public override string ToString() => $"{Thing}{Letter}";
+}
+
+/// <summary>The letters of a plan's steps: <c>a</c> to <c>z</c> without <c>i</c>, <c>l</c> and <c>o</c>, then <c>aa</c>.</summary>
+public static class StepLetters
+{
+    public const string Alphabet = "abcdefghjkmnpqrstuvwxyz";
+
+    public static bool IsLetter(string? text) => text is { Length: > 0 and <= 4 } && text.All(Alphabet.Contains);
+
+    /// <summary>Where a letter stands in the order they are given, from 1. Nought for what is not one.</summary>
+    public static int Index(string? letter)
+    {
+        if (!IsLetter(letter))
+        {
+            return 0;
+        }
+
+        var index = 0;
+        foreach (var c in letter!)
+        {
+            index = (index * Alphabet.Length) + Alphabet.IndexOf(c) + 1;
+        }
+
+        return index;
+    }
+
+    /// <summary>The letter that stands at a place in the order, from 1.</summary>
+    public static string At(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
+        var letters = new Stack<char>();
+        for (; index > 0; index = (index - 1) / Alphabet.Length)
+        {
+            letters.Push(Alphabet[(index - 1) % Alphabet.Length]);
+        }
+
+        return new string([.. letters]);
+    }
+
+    /// <summary>The letter a plan gives next: the one after the furthest of those it has used, so that none comes back.</summary>
+    public static string Next(IEnumerable<string> used) => At(used.Select(Index).DefaultIfEmpty(0).Max() + 1);
+}
+
+/// <summary>What is and is not an address. Nothing here knows what any kind is, but that a plan has steps.</summary>
 public static class Addresses
 {
     /// <summary>The kind of a request made to salon.</summary>
     public const string Task = "TK";
+
+    /// <summary>The kind of a plan.</summary>
+    public const string Plan = "PL";
 
     public const int PrefixLength = 3;
     public const int KindLength = 2;
@@ -43,6 +101,40 @@ public static class Addresses
         }
 
         return new Address(prefix, kind, number);
+    }
+
+    /// <summary>Reads a step of a plan, <c>SAL-PL-1a</c>, written in either case. Null for anything else.</summary>
+    public static StepAddress? ParseStep(string? text) => ParseAfter(text) is { Letter: not null, Thing.Kind: Plan } read ? read.Step : null;
+
+    /// <summary>
+    /// Reads what something may come after, written in either case: an address, or a plan's address with a
+    /// step's letter. Null for anything else, a letter after what is not a plan among it.
+    /// </summary>
+    public static After? ParseAfter(string? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var end = text.Length;
+        while (end > 0 && char.IsAsciiLetter(text[end - 1]))
+        {
+            end--;
+        }
+
+        if (end == 0 || text[end - 1] == '-' || Parse(text[..end].ToUpperInvariant()) is not { } thing)
+        {
+            return null;
+        }
+
+        if (end == text.Length)
+        {
+            return new After(thing, null);
+        }
+
+        var letter = text[end..].ToLowerInvariant();
+        return thing.Kind == Plan && StepLetters.IsLetter(letter) ? new After(thing, letter) : null;
     }
 
     /// <summary>

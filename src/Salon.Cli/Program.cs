@@ -19,14 +19,14 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps"];
 
     private const string Usage = """
         salon validate <workflow>
         salon task <workflow> --provider fake --script <script.json> [--budget <tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>]
+                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step>]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
@@ -36,6 +36,7 @@ public static class Program
         salon resume <task-id>
         salon merge <task-id>
         salon allow <tokens>
+        salon plan check
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -51,6 +52,9 @@ public static class Program
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
         serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.
+        --steps names the steps of one plan a task is for, such as SAL-PL-1a,SAL-PL-1b; they are recorded with the task.
+        plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
+        its steps are refused for.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
         --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
@@ -112,6 +116,7 @@ public static class Program
                 ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
+                ["plan", "check"] => PlanCheck.Run(Directory.GetCurrentDirectory(), Console.Out),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };
@@ -433,7 +438,7 @@ public static class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by")).ToDictionary(f => f.Key, f => f.Value);
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
@@ -445,6 +450,12 @@ public static class Program
             providerOptions["claude-path"] = Path.GetFullPath(claude);
         }
 
+        var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (flags.ContainsKey("steps") && steps.Length == 0)
+        {
+            return Fail(Invalid, "--steps takes the steps of a plan the task is for, such as SAL-PL-1a,SAL-PL-1b.");
+        }
+
         var options = new TaskOptions
         {
             TaskId = flags.GetValueOrDefault("task-id"),
@@ -453,6 +464,7 @@ public static class Program
             Budget = budget,
             Description = description.Trim(),
             DispatchedBy = flags.GetValueOrDefault("dispatched-by", ""),
+            Steps = steps,
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
