@@ -78,6 +78,7 @@ public static class Scenes
     private static readonly (SceneInfo Info, Action<MockWorld> Build)[] Known =
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
+        (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("review-loop", "a review loop", false), ReviewLoop),
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
@@ -138,6 +139,40 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>What each check of the scene claims, and what the machine's budget is.</summary>
+    internal const int ClaimMemoryMb = 4096;
+    internal const int ClaimCpus = 4;
+    internal const int BudgetMemoryMb = 8192;
+    internal const int BudgetCpus = 8;
+
+    /// <summary>
+    /// Three tasks of one repository that build and test. Two hold the machine; the third has a check queued at
+    /// the third place, and is granted when the first of them ends.
+    /// </summary>
+    private static void Queue(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.ShowsMachine = true;
+        var light = MockWorkflows.Light;
+        var check = light.FindStep("check")!;
+
+        // Five beats: the implement step is done and the check has started, holding its claim.
+        var first = world.AddTask("demo", light, Want(0), Scripts.Of(light), 5, Minutes(2));
+        var second = world.AddTask("demo", light, Want(1), Scripts.Of(light), 5, Minutes(2));
+
+        var script = Scripts.Of(light);
+        List<Beat> waiting = [.. script.Take(4)];
+        waiting.Add(script[4] + (task => task.Queue(check, "build", 3, 3, ClaimMemoryMb, ClaimCpus)));
+        waiting.Add(task => task.Grant(check, "build", ClaimMemoryMb, ClaimCpus));
+        waiting.Add(script[5]);
+        waiting.Add(script[6]);
+        var third = world.AddTask("demo", light, Want(2), waiting, 5, Minutes(2));
+
+        world.Play(first, TimeSpan.FromSeconds(12));
+        world.Play(second, TimeSpan.FromSeconds(20));
+        world.Play(third, TimeSpan.FromSeconds(14));
     }
 
     private static void ReviewLoop(MockWorld world)

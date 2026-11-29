@@ -7,6 +7,7 @@ using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Fake;
 using Salon.Tools.Mcp;
+using Salon.UI;
 
 namespace Salon.Cli;
 
@@ -198,7 +199,13 @@ public static class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world);
+    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world));
+
+    /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
+    private sealed class SceneClock(MockWorld world) : IPageClock
+    {
+        public DateTimeOffset Now => world.Moment;
+    }
 
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
     private static async Task<int> ServeMockAsync(string scene, int port)

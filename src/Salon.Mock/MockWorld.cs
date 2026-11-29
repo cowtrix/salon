@@ -45,6 +45,17 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
 
     public event Action? Changed;
 
+    /// <summary>The scene has tasks that wait for the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
+    internal bool ShowsMachine { get; set; }
+
+    private volatile MachineView _machine = MachineView.Empty;
+
+    /// <summary>The machine's budget as the scene plays it. Idle, which hides the page's block, unless the scene has queued work.</summary>
+    public MachineView Machine => _machine;
+
+    /// <summary>The scene's own moment: where its events are dated, for reckoning what the page shows as elapsed.</summary>
+    public DateTimeOffset Moment => Now;
+
     public string Scene { get; }
 
     public string About { get; }
@@ -541,6 +552,28 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IFolders
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _machine = ShowsMachine ? MachineOf(tasks, codes) : MachineView.Empty;
+    }
+
+    /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>
+    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes)
+    {
+        List<MachineEntry> held = [];
+        List<MachineEntry> waiting = [];
+        foreach (var task in tasks)
+        {
+            var code = codes.GetValueOrDefault(WorldView.TaskNodeId(task.Repository, task.TaskId));
+            foreach (var step in task.Steps.Where(s => s.Step.Kind == StepKind.Check && s.Status == StepStatus.Running && s.Attempts.Count > 0))
+            {
+                var attempt = step.Attempts[^1];
+                var queued = attempt.QueuedCheck;
+                (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name));
+            }
+        }
+
+        MachineEntry[] claims = [.. held.OrderBy(e => e.Since)];
+        MachineEntry[] waiters = [.. waiting.OrderBy(e => e.Since)];
+        return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters);
     }
 
     private Task<CommandOutcome> Do(Func<CommandOutcome> command)

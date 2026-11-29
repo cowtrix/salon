@@ -103,6 +103,11 @@
                     <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
                 }
 
+                @if (node.WaitingFor is { } waitingFor)
+                {
+                    <StatusBadge Kind="waiting" Text="@($"⏳ {waitingFor}")" />
+                }
+
                 @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && Format.Label(task) == "Waiting on you"))
                 {
                     <StatusBadge Kind="awaiting" Text="waiting on you" />

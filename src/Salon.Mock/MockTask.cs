@@ -24,6 +24,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     private readonly Dictionary<string, int> _attempts = [];
     private readonly Dictionary<string, int> _loops = [];
     private DateTimeOffset _now;
+    private DateTimeOffset _queuedAt;
     private int _next;
     private TaskView? _view;
 
@@ -97,6 +98,31 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     /// <summary>A check ends; a failed one writes <paramref name="output"/>, or what a failed check of that name writes.</summary>
     public void Check(Step step, string name, bool passed, string? output = null) =>
         Add(new CheckResult { StepId = step.Id, Attempt = _attempts[step.Id], Name = name, ExitCode = passed ? 0 : 1, Output = passed ? "" : output ?? MockOutput.FailureOf(name) });
+
+    /// <summary>A check cannot have its claim yet and waits in the line, as the engine records it.</summary>
+    public void Queue(Step step, string check, int place, int total, int memoryMb, int cpus)
+    {
+        _queuedAt = _now;
+        Add(new ResourceQueued
+        {
+            StepId = step.Id,
+            Attempt = _attempts[step.Id],
+            Check = check,
+            Claim = new Dictionary<string, int> { ["memoryMb"] = memoryMb, ["cpus"] = cpus },
+            Place = place,
+            Total = total,
+        });
+    }
+
+    /// <summary>The claim a check waited for is granted, and the check runs.</summary>
+    public void Grant(Step step, string check, int memoryMb, int cpus) => Add(new ResourceGranted
+    {
+        StepId = step.Id,
+        Attempt = _attempts[step.Id],
+        Check = check,
+        Claim = new Dictionary<string, int> { ["memoryMb"] = memoryMb, ["cpus"] = cpus },
+        WaitedMs = (long)Math.Max(0, (_now - _queuedAt).TotalMilliseconds),
+    });
 
     public void Finish(Step step, bool succeeded, string result) => Add(new StepFinished
     {
