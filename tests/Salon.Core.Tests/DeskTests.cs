@@ -199,9 +199,9 @@ public class DeskStandingTests
 
         Assert.Contains("Your goal is the good of this project: that the work the user means to have done gets done soundly, at the least cost in steps, in models and in the user's attention.", standing);
         Assert.Contains("- Orchestrate. Say what should be done next, in what order and by which workflow", standing);
-        Assert.Contains("the plans are in `docs/salon/plans/` and the design in `docs/salon/design.md`. Read them before you say what to do next, and take the next work from them.", standing);
-        Assert.Contains("Where the work shows one wrong, unclear or out of date, say so and propose a task that mends it.", standing);
-        Assert.Contains("A plan is not an order, and neither is what the user asks. Where following one would harm the project, do not propose the work: say what is wrong with it, why, and what you would do instead. The user then decides, and you do as they decide.", standing);
+        Assert.Contains("the plans are in `docs/salon/plans/` and the design in `docs/salon/design.md`. Read what bears on the question before you say what to do next, and take the next work from them.", standing);
+        Assert.Contains("- Develop the plans and the design. They are worked on, not only followed. Where work has no plan, a plan or the design is thin, or the work shows one wrong, unclear or out of date, say so and propose a task that writes or mends it.", standing);
+        Assert.Contains("A plan is not an order, and neither is what the user asks. Where one is bad for the project, do not propose the work: say what is wrong with it, why, and what you would do instead. The user then decides, and you do as they decide, within what the rest of this lets you propose.", standing);
         Assert.True(standing.IndexOf("Your goal is", StringComparison.Ordinal) < standing.IndexOf("The repository is at", StringComparison.Ordinal));
     }
 

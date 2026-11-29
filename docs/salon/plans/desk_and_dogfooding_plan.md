@@ -376,14 +376,23 @@ iterate on the design and planning documentation, and to in general act in the b
 interests of the project (even if it disagrees with the stated plans - i.e. a bad plan
 should not be followed, but rather pushed back on)."
 
-The author's reading: pushing back means the Desk does not propose the work and says why
-and what it would do instead; the user then decides and the Desk does as decided. The
-plans and the design are read where salon keeps them, `docs/salon/plans/` and
-`docs/salon/design.md`.
+The author's readings, none of them the human's words:
 
-- [ ] E13. The standing text opens with the Desk's goal, the good of the project, and the
-  four things it does toward it: orchestrate, work through the plans, keep the plans and
-  the design true, and push back on a plan or a request that would harm the project.
+- Pushing back means the Desk does not propose the work and says why and what it would do
+  instead; the user then decides and the Desk does as decided, within its other rules (it
+  still cannot propose where no workflow writes, or on unmerged work).
+- Pushing back covers what the user asks in conversation as well as a stated plan.
+- The cost to be kept least is counted in steps, in models and in the user's attention,
+  and the work is to be done "soundly" rather than only merged.
+- The plans and the design are read where salon keeps them, `docs/salon/plans/` and
+  `docs/salon/design.md`. A repository that keeps plans elsewhere is not provided for,
+  and concept tickets are not named.
+
+- [ ] E13. After two lines saying what it is, the standing text gives the Desk's goal, the
+  good of the project, before anything it may do, and the four things it does toward it:
+  orchestrate, work through the plans, develop the plans and the design (write what is
+  missing, mend what is wrong), and push back on a plan or a request that is bad for the
+  project.
 
 ## C. Using it
 
