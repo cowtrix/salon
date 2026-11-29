@@ -1,38 +1,43 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>An approved task's branch is merged into the branch the repository is on, or held with a reason and nothing changed.</summary>
-[Trait("Tier", "process")]
 public class MergeBackTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
-    private static TestRepo RepoWithIgnoreRules()
+    private static SimulatedTestRepo RepoWithIgnoreRules()
     {
-        var repo = new TestRepo();
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "salon.gitignore"), Path.Combine(repo.Root, "docs", "salon", ".gitignore"));
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        // The simulation reads only the top .gitignore and has no negation: the run state docs/salon/.gitignore ignores,
+        // named file by file, with the summary and the outcome left out as that file leaves them.
+        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
         repo.Commit("ignore run state");
         return repo;
     }
 
-    private static async Task<(Driver Driver, TaskResult Task)> AtGate(TestRepo repo)
+    private static async Task<(Driver Driver, TaskResult Task)> AtGate(SimulatedTestRepo repo)
     {
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         return (driver, await driver.StartAsync(Direct, new TaskOptions()));
     }
 
-    private static void CommitFile(TestRepo repo, string path, string content, string message)
+    private static void CommitFile(SimulatedTestRepo repo, string path, string content, string message)
     {
         repo.Write(path, content);
-        repo.Git("add", path);
-        repo.Git("commit", "--quiet", "--message", message);
+        repo.CommitPath(path, message);
     }
 
-    private static string Head(TestRepo repo) => repo.Git("rev-parse", "HEAD");
+    private static string Head(SimulatedTestRepo repo) => repo.Head();
+
+    /// <summary>The tracked files changed in the main checkout, as git's diff lists them.</summary>
+    private static string[] Modified(SimulatedTestRepo repo) =>
+        [.. repo.Status().Where(l => l.StartsWith(" M ", StringComparison.Ordinal)).Select(l => l[3..])];
 
     [Fact]
     public async Task Approving_fast_forwards_the_checked_out_branch_to_the_task_branch()
@@ -42,8 +47,8 @@ public class MergeBackTests
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
 
-        var tip = repo.Git("rev-parse", task.TaskBranch);
-        Assert.Equal(tip, repo.Git("rev-parse", "main"));
+        var tip = repo.Rev(task.TaskBranch);
+        Assert.Equal(tip, repo.Rev("main"));
         var merged = Assert.Single(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Equal("main", merged.Into);
         Assert.Equal(tip, merged.Commit);
@@ -66,8 +71,8 @@ public class MergeBackTests
 
         var head = Head(repo);
         Assert.NotEqual(before, head);
-        Assert.StartsWith("salon: merge", repo.Git("log", "-1", "--format=%s"));
-        Assert.Equal(2, repo.Git("rev-list", "--parents", "-n", "1", "HEAD").Split(' ').Length - 1);
+        Assert.StartsWith("salon: merge", repo.SubjectOf("HEAD"));
+        Assert.Equal(2, repo.Parents("HEAD").Length);
         Assert.Equal(head, Assert.Single(repo.Events(task.TaskId).OfType<Merged>()).Commit);
         Assert.True(result.Merge!.Done);
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
@@ -81,7 +86,6 @@ public class MergeBackTests
         var (driver, task) = await AtGate(repo);
         CommitFile(repo, "src/ok.txt", "something else\n", "write ok.txt on main");
         var head = Head(repo);
-        var tree = repo.Git("write-tree");
         var status = repo.StatusBesidesCatalogue();
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
@@ -91,9 +95,10 @@ public class MergeBackTests
         Assert.Contains("src/ok.txt", held.Reason);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Equal(head, Head(repo));
-        Assert.Equal(tree, repo.Git("write-tree"));
         Assert.Equal(status, repo.StatusBesidesCatalogue());
-        Assert.NotEqual(0, repo.TryGit("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ExitCode);
+        Assert.Equal("main", repo.CheckedOutBranch());
+        Assert.Null(repo.UnderWay());
+        Assert.Empty(repo.UnmergedPaths());
         Assert.Equal("something else", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         Assert.False(result.Merge!.Done);
@@ -118,8 +123,8 @@ public class MergeBackTests
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Equal(head, Head(repo));
         Assert.Equal("my work in progress", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
-        Assert.Equal("src/ok.txt", repo.Git("diff", "--name-only"));
-        Assert.NotEqual(0, repo.TryGit("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ExitCode);
+        Assert.Equal(["src/ok.txt"], Modified(repo));
+        Assert.Null(repo.UnderWay());
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         Assert.False(result.Merge!.Done);
     }
@@ -135,10 +140,10 @@ public class MergeBackTests
 
         Assert.True(result.Merge!.Done);
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(repo.Git("rev-parse", task.TaskBranch), Head(repo));
+        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.Equal("my notes", File.ReadAllText(Path.Combine(repo.Root, "README.md")).Trim());
-        Assert.Equal("README.md", repo.Git("diff", "--name-only"));
+        Assert.Equal(["README.md"], Modified(repo));
     }
 
     [Fact]
@@ -146,7 +151,7 @@ public class MergeBackTests
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
-        repo.Git("checkout", "--quiet", "--detach");
+        repo.DetachHead();
         var head = Head(repo);
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
@@ -172,7 +177,7 @@ public class MergeBackTests
         Assert.Null(result.Merge);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(head, repo.Git("rev-parse", "main"));
+        Assert.Equal(head, repo.Rev("main"));
         Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
     }
 
@@ -185,12 +190,12 @@ public class MergeBackTests
         repo.Write("src/ok.txt", "my work in progress\n");
         await driver.DecideAsync(task.TaskId, approve: true);
         Assert.Single(repo.Events(task.TaskId).OfType<MergeHeld>());
-        repo.Git("checkout", "--quiet", "--", "src/ok.txt");
+        repo.RestoreFromHead("src/ok.txt");
 
         var result = await driver.MergeAsync(task.TaskId);
 
         Assert.True(result.Merge!.Done);
-        var tip = repo.Git("rev-parse", task.TaskBranch);
+        var tip = repo.Rev(task.TaskBranch);
         Assert.Equal(tip, Head(repo));
         Assert.Equal("main", repo.Events(task.TaskId).OfType<Merged>().Single().Into);
         Assert.Equal(tip, repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
@@ -206,8 +211,8 @@ public class MergeBackTests
         var (driver, task) = await AtGate(repo);
         repo.Write("src/ok.txt", "my work in progress\n");
         await driver.DecideAsync(task.TaskId, approve: true);
-        repo.Git("checkout", "--quiet", "--", "src/ok.txt");
-        repo.Git("merge", "--quiet", "--no-edit", task.TaskBranch);
+        repo.RestoreFromHead("src/ok.txt");
+        repo.MergeByHand(task.TaskBranch);
         var head = Head(repo);
 
         var result = await driver.MergeAsync(task.TaskId);
@@ -260,7 +265,7 @@ public class MergeBackTests
         var head = Head(repo);
         var events = repo.Events(task.TaskId).Count;
 
-        await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(head, Head(repo));
         Assert.Equal(events, repo.Events(task.TaskId).Count);
@@ -272,12 +277,12 @@ public class MergeBackTests
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
-        repo.Git("checkout", "--quiet", "--detach");
+        repo.DetachHead();
         await driver.DecideAsync(task.TaskId, approve: true);
-        repo.Git("checkout", "--quiet", "main");
+        repo.CheckOutBranch("main");
         var events = repo.Events(task.TaskId).Count;
 
-        await repo.Driver(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(events, repo.Events(task.TaskId).Count);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
