@@ -201,6 +201,22 @@ public static class Rights
             }
         }
 
+        if (WebReadGrant(config, step) is not null)
+        {
+            tools.Add(FetchTool);
+        }
+
         return tools;
     }
+
+    /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/>.</summary>
+    public const string FetchTool = "fetch";
+
+    /// <summary>
+    /// The <c>web-read</c> grant of an author step, when the repository offers the right. A verifier never holds it.
+    /// </summary>
+    public static StepRight? WebReadGrant(SalonConfig config, Step step) =>
+        step.Kind == StepKind.Author && config.Rights?.WebRead is not null
+            ? step.Rights?.FirstOrDefault(r => r.Name == WebRead)
+            : null;
 }

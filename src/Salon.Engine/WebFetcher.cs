@@ -19,6 +19,9 @@ public sealed record WebFetchRules(
 /// <summary>The outcome of a fetch: the wrapped text, or the reason it was refused or stopped.</summary>
 public sealed record WebFetchResult(bool Ok, string Text, string? Refusal, Uri? FinalUrl = null, int Redirects = 0)
 {
+    /// <summary>The status of the last answer received, or 0 where none was.</summary>
+    public int Status { get; init; }
+
     public static WebFetchResult Refused(string reason) => new(false, "", reason);
 }
 
@@ -188,13 +191,13 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
                 continue;
             }
             if (response.Status is < 200 or >= 300)
-                return WebFetchResult.Refused($"{uri} answered with status {response.Status}.");
+                return WebFetchResult.Refused($"{uri} answered with status {response.Status}.") with { Status = response.Status };
 
             var (bytes, tooBig) = await ReadCappedAsync(response.Body, rules.MaxBytes, token);
             if (tooBig)
                 return WebFetchResult.Refused($"The body of {uri} is over the size cap of {rules.MaxBytes} bytes; stopped.");
 
-            return new WebFetchResult(true, Wrap(uri, Encoding.UTF8.GetString(bytes)), null, uri, hop);
+            return new WebFetchResult(true, Wrap(uri, Encoding.UTF8.GetString(bytes)), null, uri, hop) { Status = response.Status };
         }
     }
 

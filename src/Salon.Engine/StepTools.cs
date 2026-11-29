@@ -57,6 +57,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly List<string> _agentWrote = [];
     private Dictionary<string, FileMark?> _ignored;
     private bool _closed;
+    private WebFetcher? _fetcher;
+    private int _fetches;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
@@ -76,8 +78,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         bool commands = true,
         IResourceQueue? resources = null,
         string taskId = "",
-        ICommandRunner? runner = null)
+        ICommandRunner? runner = null,
+        WebFetcher? fetcher = null)
     {
+        _fetcher = fetcher;
         _runner = runner ?? ShellCommandRunner.Instance;
         _resources = resources;
         _taskId = taskId;
@@ -168,6 +172,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == CannotDo.Tool)
             {
                 return Refused(select);
+            }
+
+            if (tool == Rights.FetchTool)
+            {
+                return await FetchAsync(select, stop.Token);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report)
@@ -286,6 +295,62 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         await _turn.WaitAsync();
         _closed = true;
         _turn.Release();
+    }
+
+    /// <summary>The most of a fetched body that is kept in the log.</summary>
+    internal const int FetchLogLimit = 4000;
+
+    private static string Head(string text, int limit) =>
+        text.Length <= limit ? text : $"{text[..limit]}\n[{text.Length - limit} more characters not kept]";
+
+    private async Task<ToolCallResult> FetchAsync(IReadOnlyList<string> given, CancellationToken token)
+    {
+        var grant = Rights.WebReadGrant(_config, _step);
+        if (!Names.Contains(Rights.FetchTool) || grant is null || _config.Rights?.WebRead is not { } offered)
+        {
+            return Refuse(Rights.FetchTool, given, $"This step does not hold the right '{Rights.WebRead}', and is given no fetch.");
+        }
+
+        if (given.Count != 1 || string.IsNullOrWhiteSpace(given[0]))
+        {
+            return Refuse(Rights.FetchTool, given, "Give one URL.");
+        }
+
+        var url = given[0].Trim();
+        if (_fetches >= offered.FetchesOrDefault)
+        {
+            return Refuse(Rights.FetchTool, given, $"This step has made its {offered.FetchesOrDefault} fetches, the most it may make.");
+        }
+
+        _fetches++;
+        var rules = new WebFetchRules(
+            (grant.Hosts ?? []).Where(h => offered.Hosts.Contains(h, StringComparer.OrdinalIgnoreCase)).ToList(),
+            offered.MaxBytesOrDefault,
+            TimeSpan.FromSeconds(offered.TimeoutSecondsOrDefault),
+            Any: grant.Any,
+            AllowAny: false);
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.FetchTool, Select = Shown(given) });
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var result = await (_fetcher ??= new WebFetcher()).FetchAsync(url, rules, token);
+            var duration = (long)watch.Elapsed.TotalMilliseconds;
+            var size = System.Text.Encoding.UTF8.GetByteCount(result.Text);
+            var body = result.Ok ? result.Text : result.Refusal!;
+            var record = $"URL: {Head(url, 500)}\nStatus: {result.Status}\nSize: {size} bytes\n\n{Head(body, FetchLogLimit)}";
+            _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
+                with { DurationMs = duration });
+            return result.Ok
+                ? new ToolCallResult(result.Text, 0)
+                : new ToolCallResult($"Not fetched: {result.Refusal}", 1);
+        }
+        catch (Exception e) when (e is not DriverInterruptedException)
+        {
+            _append(Finished(started, -1, e.Message, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Failed)
+                with { DurationMs = (long)watch.Elapsed.TotalMilliseconds });
+            return new ToolCallResult($"fetch could not be carried out: {e.Message}", null);
+        }
     }
 
     private ToolCallFinished Finished(TaskEvent started, int exitCode, string output, string end) =>
