@@ -307,8 +307,30 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public void RemoveWorkingCopy(string folder)
     {
-        Folders.Discard(Path.GetFullPath(folder));
+        // A folder that is no working copy of this repository is not salon's to delete.
+        var path = Path.GetFullPath(folder);
+        if (IsWorkingCopy(path))
+        {
+            Folders.Discard(path);
+        }
+
         git.Run(["worktree", "prune"], _main);
+    }
+
+    /// <summary>Whether the repository lists the folder as a linked working copy (the main checkout is not one).</summary>
+    private bool IsWorkingCopy(string path)
+    {
+        var listed = git.Run(["worktree", "list", "--porcelain"], _main);
+        if (listed.ExitCode != 0)
+        {
+            return false;
+        }
+
+        return listed.Stdout.Split('\n')
+            .Where(line => line.StartsWith("worktree ", StringComparison.Ordinal))
+            .Select(line => Path.TrimEndingDirectorySeparator(Path.GetFullPath(line["worktree ".Length..].Trim())))
+            .Where(listedPath => !SamePath(listedPath, Path.TrimEndingDirectorySeparator(main)))
+            .Any(listedPath => SamePath(listedPath, Path.TrimEndingDirectorySeparator(path)));
     }
 
     public void RemoveWorkingCopiesUnder(string folder)

@@ -1,0 +1,207 @@
+using System.Diagnostics;
+using Salon.SourceControl;
+
+namespace Salon.Core.Tests.SourceControl;
+
+/// <summary>
+/// Makes real throwaway git repositories under a temp folder of its own, for the contract suite run against
+/// <see cref="GitSourceControl"/>. Git is kept from the machine's configuration, signing keys and hooks.
+/// </summary>
+internal sealed class GitSourceControlFixture : ISourceControlFixture
+{
+    private static readonly string Isolation = Path.Combine(Path.GetTempPath(), "salon-sc-contract-git-config");
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-sc-contract-git", Guid.NewGuid().ToString("N"));
+    private readonly GitSourceControl _git = new();
+    private int _count;
+
+    static GitSourceControlFixture()
+    {
+        // GitSourceControl starts git with this process's environment, so the isolation is the process's. An empty
+        // configuration file stands for the person's own, and no system one is read.
+        Directory.CreateDirectory(Isolation);
+        var empty = Path.Combine(Isolation, "empty.gitconfig");
+        if (!File.Exists(empty))
+        {
+            File.WriteAllText(empty, "");
+        }
+
+        Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", empty);
+        Environment.SetEnvironmentVariable("GIT_CONFIG_SYSTEM", empty);
+        Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
+        Environment.SetEnvironmentVariable("GIT_TERMINAL_PROMPT", "0");
+        Environment.SetEnvironmentVariable("GIT_OPTIONAL_LOCKS", "0");
+    }
+
+    public ISourceControl SourceControl => _git;
+
+    public string FirstBranch => "main";
+
+    public string NewFolder(string name) => Path.Combine(_root, $"{name}-{++_count}");
+
+    public string MakeRepository(IReadOnlyDictionary<string, string> files, Signature author)
+    {
+        var folder = NewFolder("repo");
+        Directory.CreateDirectory(folder);
+        var hooks = Path.Combine(_root, $"no-hooks-{++_count}");
+        Directory.CreateDirectory(hooks);
+        Git(folder, null, "init", "--quiet", "--initial-branch", FirstBranch);
+        Git(folder, null, "config", "core.autocrlf", "false");
+        Git(folder, null, "config", "core.hooksPath", hooks);
+        Git(folder, null, "config", "commit.gpgsign", "false");
+        Git(folder, null, "config", "tag.gpgsign", "false");
+        foreach (var (path, content) in files)
+        {
+            var full = Path.Combine(folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, content);
+        }
+
+        Git(folder, null, "add", "--all");
+        Git(folder, Identity(author), "commit", "--quiet", "--no-verify", "--message", "First commit");
+        return folder;
+    }
+
+    public void ConfigureUserName(string repositoryFolder, string name) => Git(repositoryFolder, null, "config", "user.name", name);
+
+    /// <summary>
+    /// A merge of a commit that adds a file, stopped before it is committed: the checkout's files other than the new one
+    /// and the branch are as they were, and git has a merge under way.
+    /// </summary>
+    public void LeaveUnderWay(string repositoryFolder)
+    {
+        var who = new Signature("Fixture", "fixture@example.test");
+        var head = Git(repositoryFolder, null, "rev-parse", "HEAD").Trim();
+        var blob = Git(repositoryFolder, null, "hash-object", "-w", "--stdin", "--", "left under way\n").Trim();
+        var index = Path.Combine(_root, $"index-{++_count}");
+        var environment = Identity(who);
+        environment["GIT_INDEX_FILE"] = index;
+        Git(repositoryFolder, environment, "read-tree", head);
+        Git(repositoryFolder, environment, "update-index", "--add", "--cacheinfo", $"100644,{blob},under-way.txt");
+        var tree = Git(repositoryFolder, environment, "write-tree").Trim();
+        File.Delete(index);
+        var side = Git(repositoryFolder, Identity(who), "commit-tree", tree, "-p", head, "-m", "Side").Trim();
+        Git(repositoryFolder, Identity(who), "merge", "--no-commit", "--no-ff", side);
+    }
+
+    /// <summary>Moving a branch leaves git's index as it was; the files were written by hand, so the index is made to match the commit.</summary>
+    public void SettleCheckout(string repositoryFolder) => Git(repositoryFolder, null, "reset", "--quiet");
+
+    /// <summary>Commits a link (a git symbolic link entry) at <paramref name="path"/> on top of <paramref name="parent"/>, without making one on disk. Returns the commit.</summary>
+    public string CommitLink(string repositoryFolder, string parent, string path, string target)
+    {
+        var who = new Signature("Fixture", "fixture@example.test");
+        var blob = Git(repositoryFolder, null, "hash-object", "-w", "--stdin", "--", target).Trim();
+        var index = Path.Combine(_root, $"index-{++_count}");
+        var environment = Identity(who);
+        environment["GIT_INDEX_FILE"] = index;
+        Git(repositoryFolder, environment, "read-tree", parent);
+        Git(repositoryFolder, environment, "update-index", "--add", "--cacheinfo", $"120000,{blob},{path}");
+        var tree = Git(repositoryFolder, environment, "write-tree").Trim();
+        File.Delete(index);
+        return Git(repositoryFolder, Identity(who), "commit-tree", tree, "-p", parent, "-m", "A link").Trim();
+    }
+
+    public void Dispose()
+    {
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Clear(new DirectoryInfo(_root));
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    /// <summary>Git leaves read-only files in its folders. Links are removed and never followed.</summary>
+    private static void Clear(DirectoryInfo directory)
+    {
+        if (!directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                if (entry is DirectoryInfo child)
+                {
+                    Clear(child);
+                }
+                else
+                {
+                    entry.Attributes = FileAttributes.Normal;
+                    entry.Delete();
+                }
+            }
+        }
+
+        directory.Attributes &= ~FileAttributes.ReadOnly;
+        directory.Delete();
+    }
+
+    private static Dictionary<string, string> Identity(Signature who) => new()
+    {
+        ["GIT_AUTHOR_NAME"] = who.Name,
+        ["GIT_AUTHOR_EMAIL"] = who.Email,
+        ["GIT_COMMITTER_NAME"] = who.Name,
+        ["GIT_COMMITTER_EMAIL"] = who.Email,
+    };
+
+    private static Dictionary<string, string> Identity() => Identity(new Signature("Fixture", "fixture@example.test"));
+
+    /// <summary>Runs git in <paramref name="folder"/>; the standard input, when the last argument follows <c>--stdin</c>, is that argument.</summary>
+    private static string Git(string folder, IReadOnlyDictionary<string, string>? environment, params string[] arguments)
+    {
+        var stdin = arguments.Contains("--stdin") && arguments[^2] == "--" ? arguments[^1] : null;
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in stdin is null ? arguments : arguments[..^2])
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        foreach (var name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" })
+        {
+            info.Environment.Remove(name);
+        }
+
+        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        {
+            info.Environment[key] = value;
+        }
+
+        // Every call has an identity to commit with, whoever the person is.
+        foreach (var (key, value) in Identity())
+        {
+            info.Environment.TryAdd(key, value);
+        }
+
+        using var process = Process.Start(info)!;
+        if (stdin is not null)
+        {
+            process.StandardInput.Write(stdin);
+        }
+
+        process.StandardInput.Close();
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0
+            ? output
+            : throw new InvalidOperationException($"git {string.Join(' ', arguments)} in {folder} failed ({process.ExitCode}): {output}{error.Result}");
+    }
+}
