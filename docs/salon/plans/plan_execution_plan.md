@@ -1,8 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. No step
-here is begun. Of what it waits on in `ideation_and_suggestions_plan.md`, all but a task
-brought up to date (F2a, F2b) is built.
+here is begun. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -222,8 +221,10 @@ All 2026-11-30, the human.
   that records its steps, and a limit on running tasks: `ideation_and_suggestions_plan.md`,
   H, C and R, built 2026-11-30. `list_plans` and salon honouring the order (D, F there)
   are proposed, not built.
-- A task that waits on a task, and a started task brought up to date: the same plan, F1
-  and F2. Steps written, none begun.
+- A started task brought up to date: the same plan, F2a and F2b, built 2026-11-30 in the
+  engine, with no command or page for it yet. It brings a task up to the repository's
+  branch; a plan's branch is not yet a thing it can be brought up to.
+- A task that waits on a task: the same plan, F1. Steps written, none begun.
 - An escalation of a task the Desk dispatched gives the Desk a turn (design, section 16).
   The Desk can only tell the user.
 - Every workflow ends at a gate that is the user's, and the validator refuses one that
@@ -334,8 +335,8 @@ Written 2026-11-30. Not begun. Each is ticked only when verified against the cod
 
 Needed first, from `ideation_and_suggestions_plan.md`: H (a plan salon reads and checks,
 with addresses), C (a task knows its steps), R (a limit on running tasks, and the settings
-this plan names), F2a and F2b (a task brought up to date). H, C and R were built
-2026-11-30; their steps there say what is verified. F2a and F2b are not begun.
+this plan names), F2a and F2b (a task brought up to date). All were built
+2026-11-30; their steps there say what is verified.
 
 Two things the building of H settled, the author's and open to the human:
 

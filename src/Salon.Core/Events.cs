@@ -45,6 +45,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 [JsonDerivedType(typeof(Merged), "merged")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
+[JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
+[JsonDerivedType(typeof(UpToDateHeld), "upToDateHeld")]
 [JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
@@ -385,6 +387,28 @@ public sealed record MergeHeld : TaskEvent
 {
     /// <summary>The branch it would have gone to; null when the repository was on none.</summary>
     public string? Into { get; init; }
+    public required string Reason { get; init; }
+}
+
+/// <summary>
+/// The task was brought up to the commit the repository was on. From here that commit is the task's base:
+/// what the task changed is what lies between it and the task's head.
+/// </summary>
+public sealed record BroughtUpToDate : TaskEvent
+{
+    /// <summary>The branch the repository was on; null when it was on none.</summary>
+    public string? With { get; init; }
+    public required string Base { get; init; }
+
+    /// <summary>Where the task's branch is now: <see cref="Base"/>, or a commit that merges it into the task's own work.</summary>
+    public required string Head { get; init; }
+    public string By { get; init; } = "";
+}
+
+/// <summary>The task was not brought up to date, and its branch was left where it was.</summary>
+public sealed record UpToDateHeld : TaskEvent
+{
+    public string? With { get; init; }
     public required string Reason { get; init; }
 }
 

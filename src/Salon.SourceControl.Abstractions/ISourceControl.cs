@@ -129,6 +129,14 @@ public interface IRepository
     /// </summary>
     string? Merge(string commit, string message);
 
+    /// <summary>
+    /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/>, its parents those two in
+    /// that order, and returns its id. No branch moves and no checkout is touched. When one of the two is, or is
+    /// behind, the other, nothing is made and the one ahead is returned. Null, with nothing made, when the two
+    /// would conflict or this repository cannot say. Throws when a commit is not there.
+    /// </summary>
+    string? MergeCommits(string ours, string theirs, string message);
+
     /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
     bool FileExistsAt(string commit, string path);
 

@@ -520,6 +520,11 @@ public static class Desk
             sb.Append($"Not merged:\n{SetIn(problem, AccountLimit)}\n");
         }
 
+        if (task.NotUpToDate is { Length: > 0 } held)
+        {
+            sb.Append($"Not brought up to date:\n{SetIn(held, AccountLimit)}\n");
+        }
+
         sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");
         foreach (var step in task.Steps)
         {

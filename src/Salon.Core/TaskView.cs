@@ -193,6 +193,9 @@ public sealed record TaskView
     /// <summary>Where an approved task's branch stands; null for a task no merge was tried for.</summary>
     public MergeStanding? Merge { get; init; }
 
+    /// <summary>Why the task was last not brought up to date; null when nothing stands in the way.</summary>
+    public string? NotUpToDate { get; init; }
+
     /// <summary>Since when the task has waited its turn to run; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
@@ -425,6 +428,9 @@ public sealed record TaskView
                     }
 
                     break;
+                case BroughtUpToDate x:
+                    workHead = x.Head;
+                    break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
                     Again(x.StepId, x.From);
@@ -482,6 +488,7 @@ public sealed record TaskView
             OutcomeRecorded = state.OutcomeRecorded,
             OutcomeCommit = outcomeCommit,
             Merge = state.Merge,
+            NotUpToDate = state.NotUpToDate,
             QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,

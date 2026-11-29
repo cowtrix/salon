@@ -90,6 +90,9 @@ public sealed record TaskState
     /// <summary>Where an approved task's branch stands; null until a merge was tried.</summary>
     public MergeStanding? Merge { get; init; }
 
+    /// <summary>Why the task was last not brought up to date; null once it was, or once it runs again.</summary>
+    public string? NotUpToDate { get; init; }
+
     /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
     public string? Tag { get; init; }
     public long LastSeq { get; init; }
@@ -176,10 +179,13 @@ public sealed record TaskState
                 SentBackBy = x.From,
                 Notes = Noted(x.StepId, x.Note),
                 GivenUp = false,
+                NotUpToDate = null,
             },
+            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
+            UpToDateHeld x => this with { NotUpToDate = x.Reason },
             BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.
-            Salon.Core.GivenUp => this with { GivenUp = true, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
+            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },

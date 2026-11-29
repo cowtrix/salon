@@ -12,7 +12,6 @@ public static class SummaryWriter
     {
         var events = Process(log);
         var state = TaskState.Fold(events);
-        var started = events.OfType<TaskStarted>().FirstOrDefault();
         var sb = new StringBuilder();
 
         sb.Append("---\n");
@@ -27,7 +26,7 @@ public static class SummaryWriter
         sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.TaskBranch}\n");
-        sb.Append($"base: {started?.BaseCommit}\n");
+        sb.Append($"base: {state.BaseCommit}\n");
         sb.Append($"tokens: {state.TokensUsed}\n");
         sb.Append($"budget: {state.Budget}\n");
         sb.Append("---\n\n");
@@ -71,6 +70,13 @@ public static class SummaryWriter
         Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Until is null
             ? $"- stopped at {b.Used} of {b.Budget} tokens"
             : $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens");
+        Section(sb, "Brought up to date", events.Where(e => e is BroughtUpToDate or UpToDateHeld), e => e switch
+        {
+            BroughtUpToDate x when x.Head == x.Base => $"- to {Short(x.Base)}{On(x.With)}, which is its base from there",
+            BroughtUpToDate x => $"- {Short(x.Base)}{On(x.With)} merged into its work as {Short(x.Head)}, and its base from there",
+            UpToDateHeld x => $"- not done: {OneLine(x.Reason)}",
+            _ => "",
+        });
         Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "rejected")}");
         Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or BudgetRaised or GivenUp), e => e switch
         {
@@ -162,6 +168,8 @@ public static class SummaryWriter
     internal static string Stamp(DateTimeOffset? at) =>
         at?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
 
+    private static string On(string? branch) => branch is null ? "" : $" on {branch}";
+
     private static string Short(string? commit) => commit is null ? "" : commit[..Math.Min(8, commit.Length)];
 
     private static string Cell(string text) => text.Replace("|", "\\|").ReplaceLineEndings(" ");
@@ -175,7 +183,7 @@ public static class OutcomeWriter
         var state = TaskState.Fold(events);
         var decision = events.OfType<GateDecided>().Last();
         var change = TaskState.Fold(SummaryWriter.Process(events)).Head;
-        if (change == events.OfType<TaskStarted>().First().BaseCommit)
+        if (change == state.BaseCommit)
         {
             change = null;
         }

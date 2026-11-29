@@ -516,13 +516,20 @@ F1, a task that waits on a task:
 
 F2, a started task brought up to date:
 
-- [ ] **F2a. An event moves a task's base.** A task that waits after an escalation and has
+- [x] **F2a. An event moves a task's base.** A task that waits after an escalation and has
   changed nothing is brought up to the commit the repository's branch is on: its branch
   is moved, and its base and head are that commit from then on, for the next step's
   worktree, for what the task is said to have changed, and for "changed nothing".
-- [ ] **F2b. A task with work of its own** has that branch merged into its branch, and
+- [x] **F2b. A task with work of its own** has that branch merged into its branch, and
   its base becomes the commit merged in, so what it changed is still only its own. A
   merge that would conflict is not begun: the task waits as it did and says why.
+  Built 2026-11-30 as `Driver.BringUpToDateAsync`. Not in F2a and F2b: no command and
+  nothing on the page calls it, which is F2c to F2e. The author's choices, open to the
+  human: a repository on no branch brings nothing up to date; a task whose work is in the
+  repository's branch already is refused, so its base is not moved past its own work; a
+  task that changed nothing is moved to the repository's commit even where that lies
+  behind it. It was tried on the simulated repository; only the merge itself was run
+  against git.
 - [ ] **F2c. `salon retry <task> --after <address>`** records that the task waits on that
   address, which must be a task or proposal of the repository. The task's standing says
   what it waits on. Run again without `--after`, or with another address, it is

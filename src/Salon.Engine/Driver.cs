@@ -401,6 +401,26 @@ public sealed class Driver
             return new Retried { StepId = back, From = failed, Note = (note ?? "").Trim(), By = _repo.UserName() };
         });
 
+    /// <summary>
+    /// Brings a task that waits after escalating up to the commit the repository is on, which is its base from
+    /// then on. A task that has changed nothing has its branch moved there; one with work of its own has that
+    /// commit merged into its branch, unless that would conflict. The task goes on waiting either way.
+    /// </summary>
+    public Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
+        }
+
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+        task.BringUpToDate();
+        return Task.FromResult(task.Result());
+    }
+
     /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
     public Task<TaskResult> RaiseBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -800,6 +820,78 @@ public sealed class Driver
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
         }
+
+        public void BringUpToDate()
+        {
+            var with = Repo.CheckedOutBranch()
+                ?? throw new SalonSetupException(SetupError.NothingToActOn, "The repository is on no branch, so there is nothing to bring a task up to.");
+            var by = Repo.UserName();
+            try
+            {
+                var branch = State.TaskBranch!;
+                var (head, target, tip) = (State.Head!, Repo.Head(), Repo.ResolveBranch(branch));
+                var unchanged = head == State.BaseCommit;
+                if (tip != head)
+                {
+                    // Cut off between moving the branch and saying so: the branch is already where this would put it.
+                    var merge = Repo.Describe(tip);
+                    if (unchanged && Repo.IsAncestor(tip, target))
+                    {
+                        Append(new BroughtUpToDate { With = with, Base = tip, Head = tip, By = by });
+                    }
+                    else if (merge.Parents.Count == 2 && merge.Parents[0] == head && merge.Subject == UpToDateMessage
+                        && merge.Author.Name == Engine.Git.AuthorName && merge.Author.Email == Engine.Git.AuthorEmail)
+                    {
+                        Append(new BroughtUpToDate { With = with, Base = merge.Parents[1], Head = tip, By = by });
+                    }
+                    else
+                    {
+                        Append(new UpToDateHeld { With = with, Reason = $"Branch {branch} was moved outside salon: it is at {tip[..Math.Min(12, tip.Length)]}, and the task expects {head[..Math.Min(12, head.Length)]}." });
+                    }
+
+                    return;
+                }
+
+                if (unchanged ? target == head : Repo.IsAncestor(target, head))
+                {
+                    throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' already has everything {with} is at.");
+                }
+
+                if (!unchanged && Repo.IsAncestor(head, target))
+                {
+                    throw new SalonSetupException(SetupError.NothingToActOn, $"The work of task '{taskId}' is in {with} already.");
+                }
+
+                if (unchanged)
+                {
+                    Advance(Repo, branch, target, head);
+                    Append(new BroughtUpToDate { With = with, Base = target, Head = target, By = by });
+                }
+                else if (Repo.Conflicts(head, target) is not { } conflicts)
+                {
+                    Append(new UpToDateHeld { With = with, Reason = "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch." });
+                }
+                else if (conflicts.Count > 0)
+                {
+                    Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
+                }
+                else if (Repo.MergeCommits(head, target, UpToDateMessage) is not { } merged)
+                {
+                    Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
+                }
+                else
+                {
+                    Advance(Repo, branch, merged, head);
+                    Append(new BroughtUpToDate { With = with, Base = target, Head = merged, By = by });
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException)
+            {
+                Append(new UpToDateHeld { With = with, Reason = e.Message });
+            }
+        }
+
+        private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";
 
         private async Task RunStepAsync(RunStep action, CancellationToken cancellationToken)
         {

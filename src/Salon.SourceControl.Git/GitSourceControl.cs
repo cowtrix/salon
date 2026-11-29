@@ -228,6 +228,25 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return result.ExitCode == 0 ? "git said it merged, and the commit is not in what is checked out." : result.Output.Trim();
     }
 
+    public string? MergeCommits(string ours, string theirs, string message)
+    {
+        var (a, b) = (Resolve(ours), Resolve(theirs));
+        if (IsAncestor(b, a))
+        {
+            return a;
+        }
+
+        if (IsAncestor(a, b))
+        {
+            return b;
+        }
+
+        var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
+        return tree.ExitCode == 0
+            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", tree.Stdout.Trim(), "-p", a, "-p", b, "-m", message).Trim()
+            : null;
+    }
+
     public bool FileExistsAt(string commit, string path) =>
         TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
 

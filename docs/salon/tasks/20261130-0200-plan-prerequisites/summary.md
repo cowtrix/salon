@@ -33,10 +33,10 @@ None of `plans/plan_execution_plan.md`'s own steps is begun: each needs these fi
 - First tier: all passed on the last run but one UI test,
   `TaskGraphGeometryTests.Ways_back_that_are_nested…`, which failed once inside
   AngleSharp and passed on three reruns. This work changes nothing under `Salon.UI`.
-- Process tier, run once, before the last two rounds of mends: all passed but
+- Process tier, run on the committed code after the last mends: all passed but
   `Salon.Tools.Mcp.Tests.ServerTests.A_client_with_the_token_lists_the_tools_and_calls_each`,
   which expects a list of tools without `fetch`. That is from an earlier merged task, not
-  this one. The process tier was not run again after the mends.
+  this one.
 - Each step was put to a read-only verifier on another model (Opus; the author was
   Fable). The plan says which steps are ticked.
 

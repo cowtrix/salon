@@ -1036,6 +1036,61 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void MergeCommits_makes_a_commit_of_both_with_the_two_as_parents_and_moves_nothing()
+    {
+        var repo = Make();
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("only.txt", "theirs\n"));
+        var branch = repo.R.CheckedOutBranch()!;
+
+        var merged = repo.R.MergeCommits(ours, theirs, "Merge the two");
+
+        Assert.NotNull(merged);
+        var made = repo.R.Describe(merged);
+        Assert.Equal([ours, theirs], made.Parents);
+        Assert.Equal("Merge the two", made.Subject);
+        Assert.Equal(Author, made.Author);
+        Assert.Equal("ours\n", repo.R.ReadFileAt(merged, "a.txt"));
+        Assert.Equal("theirs\n", repo.R.ReadFileAt(merged, "only.txt"));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(branch));
+        Assert.False(repo.R.HasUncommittedChanges());
+        Assert.Null(repo.R.UnderWay());
+    }
+
+    [Fact]
+    public void MergeCommits_makes_nothing_when_the_two_would_conflict()
+    {
+        var repo = Make();
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
+
+        Assert.Null(repo.R.MergeCommits(ours, theirs, "Merge the two"));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.False(repo.R.HasUncommittedChanges());
+    }
+
+    [Fact]
+    public void MergeCommits_gives_the_one_ahead_when_one_is_behind_the_other()
+    {
+        var repo = Make();
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
+
+        Assert.Equal(ahead, repo.R.MergeCommits(ours, ahead, "Merge"));
+        Assert.Equal(ahead, repo.R.MergeCommits(ahead, ours, "Merge"));
+        Assert.Equal(ours, repo.R.MergeCommits(ours, ours, "Merge"));
+    }
+
+    [Fact]
+    public void MergeCommits_throws_for_a_commit_that_is_not_there()
+    {
+        var repo = Make();
+
+        Fails(() => repo.R.MergeCommits(repo.Base, "0000000000000000000000000000000000000000", "Merge"));
+    }
+
+    [Fact]
     public void Conflicts_names_the_paths_changed_on_both_sides_to_different_content()
     {
         var repo = Make();
