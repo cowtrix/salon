@@ -16,6 +16,13 @@ public sealed record TaskProposed : TaskEvent
     /// <summary>The workflow the Desk assembled for this task, as salon made it then. Null where <see cref="Workflow"/> names one of the repository's.</summary>
     public Salon.Core.Workflow? Assembled { get; init; }
 
+    /// <summary>
+    /// The repository's workflow that <see cref="Workflow"/> names, as it stood when proposed, kept only where a step of it holds a right,
+    /// so that the preview can show what approving would grant. Null otherwise. It is shown, not run: the task runs the workflow by name.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Salon.Core.Workflow? Named { get; init; }
+
     public long Budget { get; init; }
     public string Where { get; init; } = Desk.Alongside;
     public string Why { get; init; } = "";
@@ -339,7 +346,41 @@ public static class Desk
             {{checks}} One must stand between an author and its reviewer, unless the author writes only under `docs/`.
             The last step is `approve`. A loop is `{ "from": ..., "backTo": ..., "limit": ... }`: when the step `from`
             fails, the task goes back to the earlier step `backTo`, at most `limit` times, from 1 to {{Assembly.HighestLoopLimit}}. A step starts at most one loop, and `approve` none. A
-            workflow has at most {{Assembly.MostSteps}} steps. If salon refuses what you assembled it says why: mend it and propose again.
+            workflow has at most {{Assembly.MostSteps}} steps. If salon refuses what you assembled it says why: mend it and propose again.{{OfferedRights(config)}}
+            """;
+    }
+
+    /// <summary>
+    /// The rights an assembled step may be granted, with the hosts and limits offered. Empty where the repository offers none,
+    /// so that nothing is added to what the Desk is told.
+    /// </summary>
+    public static string OfferedRights(SalonConfig config)
+    {
+        var lines = new List<string>();
+        if (config.Rights?.WebRead is { } web)
+        {
+            var hosts = web.Hosts.Count == 0 ? "no host by name" : $"the hosts {string.Join(", ", web.Hosts.Select(h => $"`{h}`"))}";
+            var any = web.Any ? " and, as `\"any\": true` in place of hosts, any host: the step could then read the whole web" : "";
+            lines.Add($"- `{Rights.WebRead}` lets an author read pages of the web: {hosts}{any}. A step may be given these hosts or fewer, never more, as `{{ \"name\": \"{Rights.WebRead}\", \"hosts\": [...] }}`. "
+                + $"At most {web.FetchesOrDefault} fetches by a step, {web.MaxBytesOrDefault} bytes and {web.TimeoutSecondsOrDefault} seconds each.");
+        }
+
+        if (config.Rights?.Search is { } search)
+        {
+            lines.Add($"- `{Rights.Search}` lets an author send queries to `{search.Provider}`, at most {search.QueriesOrDefault} by a step, as `{{ \"name\": \"{Rights.Search}\" }}`.");
+        }
+
+        if (lines.Count == 0)
+        {
+            return "";
+        }
+
+        return $"""
+
+
+            A step may also be given `rights`, a list, each naming a right the repository offers. Only an author takes any, and none is given
+            unless the task calls for it. The user sees each right in the preview, and approving the proposal is what grants it. The rights offered:
+            {string.Join('\n', lines)}
             """;
     }
 

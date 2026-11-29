@@ -76,6 +76,20 @@ public sealed class DeskRoom
 
     public IReadOnlyList<string> Workflows { get; }
 
+    /// <summary>The named workflow as the repository has it now, where a step of it holds a right; null where none does or it cannot be read.</summary>
+    internal Workflow? NamedWithRights(string name)
+    {
+        try
+        {
+            var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(_archive.Root, "docs", "salon", "workflows", name));
+            return workflow.Steps.Any(s => s.Rights is { Count: > 0 }) ? workflow : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     public ConversationSettings Settings { get; }
 
     /// <summary>Where the conversation of a repository's Desk is kept.</summary>
@@ -456,12 +470,15 @@ public sealed class DeskRoom
             }
 
             Salon.Core.Workflow? assembled = null;
+            Salon.Core.Workflow? named = null;
             if (string.IsNullOrWhiteSpace(steps))
             {
                 if (!room.Workflows.Contains(workflow))
                 {
                     return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
                 }
+
+                named = room.NamedWithRights(workflow);
             }
             else if (workflow.Length > 0)
             {
@@ -488,7 +505,7 @@ public sealed class DeskRoom
             }
 
             var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Budget = tokens, Where = Desk.Alongside, Why = why });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
         }
 
