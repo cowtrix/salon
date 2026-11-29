@@ -119,7 +119,7 @@
 
     protected override void OnParametersSet()
     {
-        // Opening a task or an agent changes where things stand, so the layout follows the session as well as the world.
+        // The layout follows the session only to add or remove the fan of what is opened; no other mark moves.
         var opened = string.Join('\n', World.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Agent && Session.IsOpened(n.Id)).Select(n => n.Id));
         if (ReferenceEquals(World, _laidOut) && opened == _opened)
         {

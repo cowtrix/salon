@@ -125,20 +125,30 @@ public class PlaneLayoutTests
     private static bool Meets(Box a, Box b) =>
         a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
 
+    /// <summary>
+    /// What remains true when things are opened: no two closed marks overlap, the parts of one fan do not overlap
+    /// each other, and every mark lies in its region's circle box. A fan may cover another task's mark (the accepted
+    /// overlap: a fan takes no share of the circle), and attempts are drawn over and may cover anything.
+    /// </summary>
     private static void AssertSeparate(WorldView world, PlaneLayout layout, string what)
     {
+        bool IsPart(Mark m) => world.Find(m.Id) is { Kind: not (NodeKind.Repository or NodeKind.Desk or NodeKind.Board or NodeKind.Task) };
+
         foreach (var region in layout.Regions)
         {
             var marks = Drawn(world, layout, region);
             Assert.All(marks, m => Assert.True(Inside(region.Box, m), $"{what}: {m.Id} leaves its region"));
 
-            var level = marks.Where(m => !m.Over).ToList();
-            for (var i = 0; i < level.Count; i++)
+            var groups = marks.Where(m => !m.Over).GroupBy(m => IsPart(m) ? world.Find(m.Id)!.Parent : "").ToList();
+            foreach (var level in groups.Select(g => g.ToList()))
             {
-                for (var j = i + 1; j < level.Count; j++)
+                for (var i = 0; i < level.Count; i++)
                 {
-                    var (a, b) = (level[i], level[j]);
-                    Assert.True(Apart(a, b) >= a.R + b.R - Rounding, $"{what}: {a.Id} (r {a.R}) and {b.Id} (r {b.R}) are {Apart(a, b):0.0} apart");
+                    for (var j = i + 1; j < level.Count; j++)
+                    {
+                        var (a, b) = (level[i], level[j]);
+                        Assert.True(Apart(a, b) >= a.R + b.R - Rounding, $"{what}: {a.Id} (r {a.R}) and {b.Id} (r {b.R}) are {Apart(a, b):0.0} apart");
+                    }
                 }
             }
 
@@ -362,10 +372,11 @@ public class PlaneLayoutTests
     [InlineData(30, "first")]
     [InlineData(30, "middle")]
     [InlineData(50, "last")]
-    public void The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_no_other_task_stands_in_its_share(int live, string which)
+    public void The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_every_other_task_stands_where_it_stood_closed(int live, string which)
     {
         var world = Made.World(new Shape("r", live, 25, Parts: 6));
         var task = Named(live, which);
+        var shut = PlaneLayout.Of(world);
         var layout = PlaneLayout.Of(world, Open(task));
         var centre = layout.Find("r")!;
         var mark = layout.Find(task)!;
@@ -373,17 +384,31 @@ public class PlaneLayoutTests
 
         Assert.Equal(6, parts.Count);
         Assert.All(parts, p => Assert.True(Apart(centre, p) > Apart(centre, mark), $"{p.Id} is not beyond {task}"));
+        Assert.All(parts, p => Assert.Equal(PlaneLayout.PartRadius, p.R));
+        Assert.Equal(shut.Find(task), mark);
 
-        double Bearing(Mark m) => Math.Atan2(m.Y - centre.Y, m.X - centre.X);
-        double Half(Mark m) => Math.Asin(Math.Min(1, m.R / Apart(centre, m)));
-        double Turn(double angle) => Math.Abs(Math.IEEERemainder(angle - Bearing(mark), 2 * Math.PI));
+        var others = Tasks(world).Where(n => n.Id != task && layout.Find(n.Id) is not null).Select(n => n.Id).ToList();
+        Assert.Equal(live - 1 + 20, others.Count);
+        Assert.All(others, id => Assert.Equal(shut.Find(id), layout.Find(id)));
+        Assert.Equal(shut.RegionOf("r")!.Earlier, layout.RegionOf("r")!.Earlier);
+    }
 
-        var share = new[] { mark }.Concat(parts).Max(m => Turn(Bearing(m)) + Half(m));
-        var others = Tasks(world).Where(n => n.Id != task && layout.Find(n.Id) is not null).Select(n => layout.Find(n.Id)!)
-            .Append(layout.RegionOf("r")!.Earlier!).ToList();
+    [Fact]
+    public void The_parts_of_an_opened_task_are_fanned_out_along_the_tasks_own_bearing_from_the_centre()
+    {
+        var world = Made.World(new Shape("r", 9, 5, Parts: 5));
+        foreach (var task in Tasks(world).Where(t => t.Live).Concat(Tasks(world).Where(t => !t.Live)).Select(t => t.Id))
+        {
+            var layout = PlaneLayout.Of(world, Open(task));
+            var (centre, mark) = (layout.Find("r")!, layout.Find(task)!);
+            var bearing = Math.Atan2(mark.Y - centre.Y, mark.X - centre.X);
+            var parts = world.Children(task).Select(p => layout.Find(p.Id)!).ToList();
+            var middle = parts[parts.Count / 2];
 
-        Assert.Equal(live - 1 + 20 + 1, others.Count);
-        Assert.All(others, o => Assert.True(Turn(Bearing(o)) - Half(o) >= share, $"{o.Id} stands in the share of {task}"));
+            // The middle part of an odd fan lies straight out from the task, on its bearing.
+            var way = Math.Atan2(middle.Y - mark.Y, middle.X - mark.X);
+            Assert.True(Math.Abs(Math.IEEERemainder(way - bearing, 2 * Math.PI)) < 0.01, $"{task}: the fan does not point away from the centre");
+        }
     }
 
     [Theory]
@@ -405,7 +430,7 @@ public class PlaneLayoutTests
     [InlineData(9, "middle")]
     [InlineData(30, "middle")]
     [InlineData(50, "last")]
-    public void Opening_a_task_moves_the_others_and_keeps_their_order_round_the_centre(int live, string which)
+    public void Opening_a_task_moves_no_other_task_and_keeps_their_order_round_the_centre(int live, string which)
     {
         var world = Made.World(new Shape("r", live, 0));
         var task = Named(live, which);
@@ -415,10 +440,20 @@ public class PlaneLayoutTests
 
         Assert.Equal(others, Round(shut, others));
         Assert.Equal(others, Round(open, others));
-        Assert.Contains(others, id => shut.Find(id) != open.Find(id));
+        Assert.All(others, id => Assert.Equal(shut.Find(id), open.Find(id)));
     }
 
-    private const double MaxDrift = Math.PI / 3;
+    /// <summary>Opening these tasks changes no mark that is not inside them, and not the opened tasks' own marks either.</summary>
+    private static void AssertOpeningMovesNothing(WorldView world, params string[] ids)
+    {
+        var shut = PlaneLayout.Of(world);
+        var open = PlaneLayout.Of(world, Open(ids));
+        var inside = Stable.Inside(world, ids);
+
+        Assert.Null(Stable.Moved(Stable.Places(shut), Stable.Places(open), inside));
+        Assert.Equal(shut.Regions, open.Regions);
+        Assert.Equal(shut.Bounds, open.Bounds);
+    }
 
     [Theory]
     [InlineData(9, 4)]
@@ -427,87 +462,26 @@ public class PlaneLayoutTests
     [InlineData(9, 12)]
     [InlineData(30, 12)]
     [InlineData(50, 12)]
-    public void Opening_a_live_task_keeps_it_near_its_own_bearing_from_the_centre(int live, int parts)
+    public void Opening_a_live_task_keeps_it_on_its_own_place_and_bearing_from_the_centre(int live, int parts)
     {
         var world = Made.World(new Shape("r", live, 8, Parts: parts));
-        var shut = PlaneLayout.Of(world);
-        var worst = (Id: "", Turn: 0d);
         foreach (var i in Enumerable.Range(0, live))
         {
             var id = Made.TaskId("r", $"L{i:00}");
-            var open = PlaneLayout.Of(world, Open(id));
-            var turn = Math.Abs(Math.IEEERemainder(Bearing(open, id) - Bearing(shut, id), 2 * Math.PI));
-            worst = turn > worst.Turn ? (id, turn) : worst;
+            Assert.Equal(PlaneLayout.Of(world).Find(id), PlaneLayout.Of(world, Open(id)).Find(id));
         }
-
-        Assert.True(worst.Turn <= MaxDrift, $"{worst.Id} turned {worst.Turn * 180 / Math.PI:0.0} degrees, the bound is 60 ({live} live, {parts} parts)");
-    }
-
-    private sealed record Shift(int Moved, double WorstNeighbour, double Share, bool SameRings, bool SameOrder, double WorstOpened);
-
-    /// <summary>
-    /// What opening these tasks does to the other live tasks: whether each keeps its ring (by rank of its distance
-    /// from the centre among the others) and its order within the ring, and how far each turns about the centre.
-    /// </summary>
-    private static Shift Opening(WorldView world, int live, params string[] ids)
-    {
-        var shut = PlaneLayout.Of(world);
-        var open = PlaneLayout.Of(world, Open(ids));
-        var centre = open.Find("r")!;
-        var others = Enumerable.Range(0, live).Select(i => Made.TaskId("r", $"L{i:00}")).Where(id => !ids.Contains(id)).ToList();
-
-        Dictionary<string, int> Rings(PlaneLayout layout)
-        {
-            var middle = layout.Find("r")!;
-            var radii = others.Select(id => Math.Round(Apart(middle, layout.Find(id)!))).Distinct().Order().ToList();
-            return others.ToDictionary(id => id, id => radii.IndexOf(Math.Round(Apart(middle, layout.Find(id)!))));
-        }
-
-        List<string> InOrder(PlaneLayout layout)
-        {
-            var rings = Rings(layout);
-            var middle = layout.Find("r")!;
-            return [.. others.OrderBy(id => rings[id]).ThenBy(id =>
-            {
-                var m = layout.Find(id)!;
-                return (Math.Atan2(m.Y - middle.Y, m.X - middle.X) - (Math.PI / 2) + (4 * Math.PI)) % (2 * Math.PI);
-            })];
-        }
-
-        double Turn(string id) => Math.Abs(Math.IEEERemainder(Bearing(open, id) - Bearing(shut, id), 2 * Math.PI));
-
-        var before = Rings(shut);
-        var after = Rings(open);
-        var share = ids.Sum(id =>
-        {
-            var mark = open.Find(id)!;
-            var marks = new[] { mark }.Concat(world.Children(id).Select(c => open.Find(c.Id)!)).ToList();
-            return 2 * marks.Max(m => Math.Abs(Math.IEEERemainder(Math.Atan2(m.Y - centre.Y, m.X - centre.X) - Math.Atan2(mark.Y - centre.Y, mark.X - centre.X), 2 * Math.PI)) + Math.Asin(Math.Min(1, m.R / Apart(centre, m))));
-        });
-        return new Shift(
-            others.Count(id => before[id] != after[id]),
-            others.Max(Turn),
-            share,
-            others.All(id => before[id] == after[id]),
-            InOrder(shut).SequenceEqual(InOrder(open)),
-            ids.Max(Turn));
     }
 
     public static TheoryData<int, int> Worlds() => new() { { 9, 3 }, { 9, 6 }, { 30, 3 }, { 30, 6 }, { 50, 3 }, { 50, 6 } };
 
     [Theory]
     [MemberData(nameof(Worlds))]
-    public void Opening_any_one_live_task_leaves_every_other_on_its_ring_and_in_its_order_and_turns_none_by_more_than_its_share(int live, int parts)
+    public void Opening_any_one_live_task_leaves_every_other_mark_and_every_region_where_it_was(int live, int parts)
     {
         var world = Made.World(new Shape("r", live, 8, Parts: parts));
         foreach (var i in Enumerable.Range(0, live))
         {
-            var id = Made.TaskId("r", $"L{i:00}");
-            var shift = Opening(world, live, id);
-
-            Assert.True(shift.SameRings, $"{id} moved {shift.Moved} other tasks to another ring");
-            Assert.True(shift.SameOrder, $"{id} changed the order of the others");
-            Assert.True(shift.WorstNeighbour <= 2 * shift.Share, $"{id}: a neighbour turned {shift.WorstNeighbour * 180 / Math.PI:0.0} degrees, its share is {shift.Share * 180 / Math.PI:0.0}");
+            AssertOpeningMovesNothing(world, Made.TaskId("r", $"L{i:00}"));
         }
     }
 
@@ -518,7 +492,7 @@ public class PlaneLayoutTests
     [InlineData(30, 6, "L04,L20")]
     [InlineData(50, 6, "L25,L26")]
     [InlineData(50, 3, "L03,L20,L41")]
-    public void Opening_several_at_once_leaves_every_closed_task_on_its_ring(int live, int parts, string set)
+    public void Opening_several_at_once_leaves_every_closed_task_where_it_was(int live, int parts, string set)
     {
         if (live == 9)
         {
@@ -526,18 +500,8 @@ public class PlaneLayoutTests
         }
 
         var world = Made.World(new Shape("r", live, 8, Parts: parts));
-        var ids = set.Split(',').Select(n => Made.TaskId("r", n)).ToArray();
 
-        var shift = Opening(world, live, ids);
-
-        Assert.True(shift.SameRings, $"{shift.Moved} closed tasks changed ring");
-        Assert.True(shift.SameOrder, "the order of the closed tasks changed");
-    }
-
-    private static double Bearing(PlaneLayout layout, string id)
-    {
-        var (centre, m) = (layout.Find("r")!, layout.Find(id)!);
-        return Math.Atan2(m.Y - centre.Y, m.X - centre.X);
+        AssertOpeningMovesNothing(world, set.Split(',').Select(n => Made.TaskId("r", n)).ToArray());
     }
 
     /// <summary>The tasks as they come going round: the innermost ring first, each from the bottom on.</summary>
@@ -648,7 +612,12 @@ public class PlaneLayoutTests
         var inner = all.Where(id => Math.Round(Apart(centre, shut.Find(id)!)) == Math.Round(Apart(centre, shut.Find(all[0])!))).ToList();
 
         Assert.NotEmpty(inner);
-        Assert.All(inner, id => Assert.Equal(all, Round(PlaneLayout.Of(world, Open(id)), all)));
+        Assert.All(inner, id =>
+        {
+            var open = PlaneLayout.Of(world, Open(id));
+            Assert.Equal(all, Round(open, all));
+            Assert.All(all, other => Assert.Equal(shut.Find(other), open.Find(other)));
+        });
     }
 
     public static TheoryData<int, int, string> Fans()
@@ -729,22 +698,77 @@ public class PlaneLayoutTests
     [InlineData(9, 3)]
     [InlineData(30, 0)]
     [InlineData(30, 12)]
-    public void An_opened_finished_task_stands_at_the_far_end_of_the_circle_where_the_finished_share_begins(int live, int which)
+    public void An_opened_finished_task_keeps_its_place_in_the_finished_share_and_the_live_tasks_theirs(int live, int which)
     {
         var world = Made.World(new Shape("r", live, 25, Parts: 5));
         var task = Made.TaskId("r", $"F{which:00}");
+        var shut = PlaneLayout.Of(world);
         var layout = PlaneLayout.Of(world, Open(task));
         var centre = layout.Find("r")!;
-        double Round(string id)
+        double FromBottom(string id)
         {
             var m = layout.Find(id)!;
-            return ((Math.Atan2(m.Y - centre.Y, m.X - centre.X) - (Math.PI / 2) + (4 * Math.PI)) % (2 * Math.PI));
+            return Math.Abs(Math.IEEERemainder(Math.Atan2(m.Y - centre.Y, m.X - centre.X) - (Math.PI / 2), 2 * Math.PI));
         }
 
         var onTheCircle = Enumerable.Range(0, live).Select(i => Made.TaskId("r", $"L{i:00}")).ToList();
 
-        Assert.All(onTheCircle, id => Assert.True(Round(task) > Round(id), $"{id} is further round than the opened finished task"));
-        Assert.True(Round(task) > Math.PI);
-        Assert.Equal(PlaneLayout.TaskRadius, layout.Find(task)!.R);
+        Assert.Equal(shut.Find(task), layout.Find(task));
+        Assert.All(onTheCircle, id => Assert.Equal(shut.Find(id), layout.Find(id)));
+        Assert.All(onTheCircle, id => Assert.True(FromBottom(task) < FromBottom(id), $"{id} is nearer the finished share than the opened finished task"));
+        Assert.Equal(PlaneLayout.FinishedRadius, layout.Find(task)!.R);
+    }
+
+    [Fact]
+    public void A_regions_box_is_the_same_with_and_without_a_task_opened()
+    {
+        var world = Made.World(new Shape("r", 30, 25, Parts: 12, Attempts: 3), new Shape("s", 5, 2, Parts: 4), new Shape("t", 1, 0));
+        var shut = PlaneLayout.Of(world);
+
+        foreach (var id in new[] { "L00", "L15", "L29", "F00", "F19" })
+        {
+            var task = Made.TaskId("r", id);
+            var open = PlaneLayout.Of(world, Open(task, $"{task}/p3"));
+
+            Assert.Equal(shut.Regions, open.Regions);
+            Assert.Equal(shut.Bounds, open.Bounds);
+        }
+    }
+
+    [Theory]
+    [InlineData("L00")]
+    [InlineData("L15")]
+    [InlineData("L29")]
+    [InlineData("F00")]
+    [InlineData("F19")]
+    public void An_opened_task_of_twelve_parts_stays_inside_its_region(string name)
+    {
+        var world = Made.World(new Shape("r", 30, 25, Parts: 12, Attempts: 4), new Shape("s", 9, 3, Parts: 2));
+        var task = Made.TaskId("r", name);
+
+        var layout = PlaneLayout.Of(world, Open(task, $"{task}/p0", $"{task}/p11"));
+
+        var region = layout.RegionOf("r")!;
+        var fan = Stable.Inside(world, task);
+        Assert.Equal(12 + 8, fan.Count(id => layout.Find(id) is not null));
+        Assert.All(fan.Select(id => layout.Find(id)).OfType<Mark>(), m => Assert.True(Inside(region.Box, m), $"{m.Id} leaves its region"));
+        AssertSeparate(world, layout, $"twelve parts of {name}");
+    }
+
+    [Theory]
+    [InlineData(9, 5, "F02")]
+    [InlineData(30, 25, "F00")]
+    [InlineData(30, 25, "F19")]
+    public void Opening_a_finished_task_leaves_the_live_tasks_and_the_finished_wedge_where_they_were(int live, int finished, string name)
+    {
+        var world = Made.World(new Shape("r", live, finished, Parts: 6));
+        var task = Made.TaskId("r", name);
+        var shut = PlaneLayout.Of(world);
+        var open = PlaneLayout.Of(world, Open(task));
+
+        var live_ = Enumerable.Range(0, live).Select(i => Made.TaskId("r", $"L{i:00}"));
+        var wedge = Enumerable.Range(0, Math.Min(finished, PlaneLayout.FinishedShown)).Select(i => Made.TaskId("r", $"F{i:00}"));
+        Assert.All(live_.Concat(wedge), id => Assert.Equal(shut.Find(id), open.Find(id)));
+        Assert.Equal(shut.RegionOf("r")!.Earlier, open.RegionOf("r")!.Earlier);
     }
 }
