@@ -1,0 +1,86 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Core.Tests;
+
+public partial class SourceControlContractTests
+{
+    private const string ProjectName = "Salon.SourceControl.Abstractions";
+
+    // Whole words, so that "digit" and the like pass.
+    [GeneratedRegex(@"(\bgit\b|\.git\b|\bGIT_|rev-parse|\brefs/|\bworktrees?\b|\bporcelain\b|HEAD\^)", RegexOptions.IgnoreCase)]
+    private static partial Regex Forbidden();
+
+    private static string Solution()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory.FullName;
+    }
+
+    private static IEnumerable<string> Own(string folder, string pattern) =>
+        Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories)
+            .Where(file => !Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"));
+
+    [Fact]
+    public void No_file_of_the_contract_mentions_git()
+    {
+        var folder = Path.Combine(Solution(), "src", ProjectName);
+        var files = Own(folder, "*.cs").Concat(Own(folder, "*.csproj")).ToList();
+        Assert.NotEmpty(files);
+
+        var hits = new List<string>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                foreach (Match match in Forbidden().Matches(lines[i]))
+                {
+                    hits.Add($"{Path.GetRelativePath(folder, file)}:{i + 1}: {match.Value}");
+                }
+            }
+        }
+
+        Assert.Empty(hits);
+    }
+
+    [Fact]
+    public void The_word_scan_catches_the_words_and_lets_others_pass()
+    {
+        foreach (var bad in new[] { "uses Git", "a .git folder", "GIT_DIR", "rev-parse x", "refs/heads", "a worktree", "porcelain", "HEAD^1" })
+        {
+            Assert.Matches(Forbidden(), bad);
+        }
+
+        foreach (var good in new[] { "a digit", "digital", "legit", "working copy", "repository folder" })
+        {
+            Assert.DoesNotMatch(Forbidden(), good);
+        }
+    }
+
+    [Fact]
+    public void The_contract_references_no_other_project_of_salon()
+    {
+        var project = Path.Combine(Solution(), "src", ProjectName, ProjectName + ".csproj");
+
+        Assert.DoesNotContain("ProjectReference", File.ReadAllText(project));
+    }
+
+    [Fact]
+    public void No_other_project_references_the_contract_yet()
+    {
+        var root = Solution();
+        var referrers = new[] { "src", "tests" }
+            .SelectMany(top => Own(Path.Combine(root, top), "*.csproj"))
+            .Where(file => Path.GetFileNameWithoutExtension(file) != ProjectName)
+            .Where(file => File.ReadAllText(file).Contains(ProjectName, StringComparison.Ordinal))
+            .Select(file => Path.GetRelativePath(root, file))
+            .ToList();
+
+        Assert.Empty(referrers);
+    }
+}
