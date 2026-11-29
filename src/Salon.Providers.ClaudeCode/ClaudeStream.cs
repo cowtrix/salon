@@ -189,7 +189,48 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
     {
         var root = workingDirectory.Replace('\\', '/').TrimEnd('/') + "/";
         var normalized = path.Replace('\\', '/');
-        return normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? normalized[root.Length..] : null;
+        if (normalized.Length == 0)
+        {
+            return null;
+        }
+
+        string relative;
+        if (normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            relative = normalized[root.Length..];
+        }
+        else if (normalized.StartsWith('/') || (normalized.Length >= 2 && normalized[1] == ':'))
+        {
+            return null;
+        }
+        else
+        {
+            relative = normalized;
+        }
+
+        var kept = new List<string>();
+        foreach (var segment in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+
+            if (segment == "..")
+            {
+                if (kept.Count == 0)
+                {
+                    return null;
+                }
+
+                kept.RemoveAt(kept.Count - 1);
+                continue;
+            }
+
+            kept.Add(segment);
+        }
+
+        return kept.Count == 0 ? null : string.Join('/', kept);
     }
 
     private static string Text(JsonElement element, string name) =>

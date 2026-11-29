@@ -102,6 +102,32 @@ public class StreamTests
         Assert.IsType<AgentToolCall>(Assert.Single(events));
     }
 
+    [Theory]
+    [InlineData("src/a.txt", "src/a.txt")]
+    [InlineData("src\\\\a.txt", "src/a.txt")]
+    [InlineData("./src/a.txt", "src/a.txt")]
+    [InlineData("src/../b.txt", "b.txt")]
+    public void A_path_given_relative_to_the_working_directory_is_reported_relative(string path, string expected)
+    {
+        var events = new ClaudeStream(Requests.Author()).Read(
+            $$$"""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"{{{path}}}"}}]}}""");
+
+        Assert.Equal(expected, events.OfType<AgentFileChanged>().Single().Path);
+    }
+
+    [Theory]
+    [InlineData("../x.txt")]
+    [InlineData("src/../../x.txt")]
+    [InlineData("/etc/x.txt")]
+    [InlineData("D:\\\\elsewhere\\\\x.txt")]
+    public void A_relative_path_that_leads_out_of_the_working_directory_is_not_counted(string path)
+    {
+        var events = new ClaudeStream(Requests.Author()).Read(
+            $$$"""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":"{{{path}}}"}}]}}""");
+
+        Assert.IsType<AgentToolCall>(Assert.Single(events));
+    }
+
     [Fact]
     public void A_recorded_session_that_compressed_five_times_reports_each_one()
     {

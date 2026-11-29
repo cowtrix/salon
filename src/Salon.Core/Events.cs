@@ -234,6 +234,12 @@ public sealed record StepFinished : TaskEvent
 
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
+
+    /// <summary>
+    /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
+    /// Null in a log written before this was recorded.
+    /// </summary>
+    public IReadOnlyList<string>? Files { get; init; }
 }
 
 public sealed record LoopIteration : TaskEvent

@@ -8,6 +8,9 @@ public sealed record FakeAttempt
     /// <summary>Relative path to content, written into the working directory.</summary>
     public Dictionary<string, string> Files { get; init; } = [];
 
+    /// <summary>Relative path to content, written into the working directory without any file-tool event, as a shell command would.</summary>
+    public Dictionary<string, string> UnannouncedFiles { get; init; } = [];
+
     /// <summary>Relative path to content, written into the scratch directory.</summary>
     public Dictionary<string, string> ScratchFiles { get; init; } = [];
 
@@ -155,6 +158,13 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             await File.WriteAllTextAsync(full, content, cancellationToken);
             yield return new AgentFileChanged(relative);
+        }
+
+        foreach (var (relative, content) in attempt.UnannouncedFiles)
+        {
+            var full = Path.Combine(request.WorkingDirectory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllTextAsync(full, content, cancellationToken);
         }
 
         foreach (var (relative, content) in attempt.ScratchFiles)
