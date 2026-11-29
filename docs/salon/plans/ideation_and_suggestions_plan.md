@@ -450,7 +450,7 @@ names:
   holds no place, and one resumed keeps the place it had. Another task's log is read
   without holding it from its driver, and one that cannot be read counts for nothing. A
   task that cannot have the count goes on.
-- [ ] **R3. The page and the Desk say it.** A task that waits its turn is still running
+- [x] **R3. The page and the Desk say it.** A task that waits its turn is still running
   and waits on no one; its node carries `waiting to start` while a process drives it, and
   the Desk is told the same of it.
 
