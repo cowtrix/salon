@@ -1,0 +1,198 @@
+namespace Salon.SourceControl;
+
+/// <summary>
+/// The way salon reaches source control. An implementation is held to what each comment here promises, so that
+/// two of them pass one suite.
+/// </summary>
+public interface ISourceControl
+{
+    /// <summary>
+    /// Opens the repository a folder is in. <paramref name="author"/> is who every commit salon makes through the
+    /// result is by; it is given once here and not with each call.
+    /// Throws <see cref="SourceControlException"/> when the folder does not exist or is in no repository.
+    /// Nothing in the repository is changed.
+    /// </summary>
+    IRepository Open(string folder, Signature author);
+}
+
+/// <summary>
+/// A repository, reached from one folder of it. A commit is named by an id the repository gave it: text that is
+/// the same each time it is asked for. Unless a member says otherwise, a commit, branch or path that is not there
+/// makes it throw <see cref="SourceControlException"/>.
+/// </summary>
+public interface IRepository
+{
+    /// <summary>The top folder of the checkout the opened folder is in, as a full path.</summary>
+    string RootFolder { get; }
+
+    /// <summary>
+    /// The top folder of the main checkout: the one the repository was made in. Equal to <see cref="RootFolder"/>
+    /// when the opened folder is in the main checkout; another folder when it is in a working copy added apart from it.
+    /// Only means something where a repository has working copies apart from its main checkout.
+    /// </summary>
+    string MainRootFolder { get; }
+
+    /// <summary>
+    /// A folder inside the repository's own storage, as a full path, that exists, is shared by every checkout and
+    /// working copy of the repository, and that no checkout can put back or overwrite. Salon keeps small state in it.
+    /// Throws <see cref="SourceControlException"/> when the repository cannot say where that is.
+    /// </summary>
+    string SharedFolder { get; }
+
+    /// <summary>The id of the commit checked out in the main checkout. Throws when there is none yet.</summary>
+    string Head();
+
+    /// <summary>The name of the branch checked out in the main checkout, or null when no branch is (a commit is).</summary>
+    string? CheckedOutBranch();
+
+    /// <summary>The id of the commit a branch is at. Throws when there is no such branch.</summary>
+    string ResolveBranch(string branch);
+
+    /// <summary>Whether a branch of that name exists. Never throws for a missing branch.</summary>
+    bool BranchExists(string branch);
+
+    /// <summary>
+    /// Makes a branch at a commit, only if no branch of that name exists. Throws when it exists, even if at that
+    /// commit, or when the commit is not there. Nothing is changed when it throws.
+    /// </summary>
+    void CreateBranch(string branch, string commit);
+
+    /// <summary>
+    /// Moves a branch to a commit, only if the branch is now at <paramref name="expected"/>.
+    /// Throws, and moves nothing, when the branch is elsewhere or missing, or the commit is not there.
+    /// Only makes sense where branches are moved from an expected commit; a source control without that
+    /// can compare and then move, but cannot promise nothing moved it between.
+    /// </summary>
+    void AdvanceBranch(string branch, string commit, string expected);
+
+    /// <summary>
+    /// Deletes a branch, only if it is at <paramref name="expected"/>. True when deleted. False, with nothing
+    /// changed, when the branch is missing or elsewhere. Never throws for those. Not for the checked-out branch.
+    /// Only makes sense where branches are moved from an expected commit (see <see cref="AdvanceBranch"/>).
+    /// </summary>
+    bool DeleteBranch(string branch, string expected);
+
+    /// <summary>
+    /// Tags a commit and returns the name used. A tag is never moved: if <paramref name="name"/> is already a tag of
+    /// another commit, the name used is the name with <c>-2</c> after it, or <c>-3</c>, and so on to the first free one.
+    /// If a name already tags this very commit, that name is returned and nothing is changed.
+    /// Throws when the commit is not there.
+    /// </summary>
+    string Tag(string name, string commit);
+
+    /// <summary>A commit's parents, author and subject (the first line of its message). Throws when the commit is not there.</summary>
+    CommitInfo Describe(string commit);
+
+    /// <summary>
+    /// Turns what a person might type into a commit id: an id or the start of one, a branch name or a tag name.
+    /// Null when it names no commit. Never throws for that.
+    /// </summary>
+    string? ResolveCommit(string name);
+
+    /// <summary>
+    /// Whether <paramref name="commit"/> is <paramref name="of"/> or lies behind it. False when either is not there;
+    /// it never throws for that.
+    /// </summary>
+    bool IsAncestor(string commit, string of);
+
+    /// <summary>
+    /// The paths in which merging two commits would conflict, empty when they would merge cleanly, null when
+    /// this repository cannot say. Changes nothing. Throws when a commit is not there.
+    /// </summary>
+    IReadOnlyList<string>? Conflicts(string ours, string theirs);
+
+    /// <summary>
+    /// What the main checkout is in the middle of, in plain words: a merge, a rebase, paths left unmerged, and
+    /// the like. Null when it is in the middle of nothing.
+    /// </summary>
+    string? UnderWay();
+
+    /// <summary>
+    /// Whether the main checkout holds changes that are not committed: files changed, deleted or new, ignored files not counted.
+    /// </summary>
+    bool HasUncommittedChanges();
+
+    /// <summary>
+    /// Merges a commit into what the main checkout has checked out, with <paramref name="message"/> when a commit is
+    /// made for it. Returns null when it is done, whether by moving forward or by a commit of the merge, or when the
+    /// commit is already in what is checked out. Otherwise returns the reason it was not done, in words, and leaves the
+    /// checkout and the branch exactly as they were: a merge begun here and not finished is undone, and one that was
+    /// under way before is refused and left alone (<see cref="UnderWay"/>). Never throws for a merge that cannot be made.
+    /// </summary>
+    string? Merge(string commit, string message);
+
+    /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
+    bool FileExistsAt(string commit, string path);
+
+    /// <summary>
+    /// The text of a regular file as committed. Null when the path is missing, is a folder or is a link,
+    /// or when the commit is not there.
+    /// </summary>
+    string? ReadFileAt(string commit, string path);
+
+    /// <summary>The name the person has configured for their own commits here, or an empty string when none is.</summary>
+    string UserName();
+
+    /// <summary>
+    /// Writes the difference from one commit to another into a file, byte for byte as the repository gives it,
+    /// replacing the file if it is there. Throws when a commit is not there or the file cannot be written.
+    /// </summary>
+    void WriteDiff(string from, string to, string file);
+
+    /// <summary>
+    /// The same difference as text, with no external conversion applied. Null when it cannot be produced
+    /// (a commit not there, say). Never throws for that.
+    /// </summary>
+    string? ReadDiff(string from, string to);
+
+    /// <summary>
+    /// Writes the files of a commit into <paramref name="folder"/>, which is made if missing, and registers nothing in
+    /// the repository: no working copy, no branch, no change to the main checkout. Throws when the commit is not there.
+    /// </summary>
+    void Export(string commit, string folder);
+
+    // Working copies. Everything below only makes sense where a repository can have working copies of a commit
+    // in folders of their own, apart from the main checkout, each changed and committed without touching it.
+
+    /// <summary>
+    /// Makes a working copy of a commit in <paramref name="folder"/>, which must not be there or must be empty;
+    /// the folders above it are made. The copy is not on any branch: what is committed in it moves no branch.
+    /// Throws when the commit is not there or the folder is taken.
+    /// </summary>
+    WorkingCopy AddWorkingCopy(string folder, string commit);
+
+    /// <summary>
+    /// Removes a working copy: its folder is deleted by salon, never through a link an agent left in it, and the
+    /// repository forgets it. The folder may already be gone. Never throws for a copy not there; a folder that
+    /// is held open by some process may stay, and the next <see cref="RemoveWorkingCopiesUnder"/> takes it.
+    /// </summary>
+    void RemoveWorkingCopy(string folder);
+
+    /// <summary>
+    /// Removes every working copy that is a folder directly in <paramref name="folder"/>, then the folder itself,
+    /// and has the repository forget any copy whose folder is gone. Nothing happens for a folder that is not there.
+    /// </summary>
+    void RemoveWorkingCopiesUnder(string folder);
+
+    /// <summary>
+    /// Every path in the working copy that is changed, deleted or new, relative to its root, with forward slashes,
+    /// in no particular order. A rename is its two paths. Ignored files are not listed.
+    /// </summary>
+    IReadOnlyList<string> ChangedPaths(WorkingCopy copy);
+
+    /// <summary>Every file in the working copy that an ignore rule covers, relative to its root, with forward slashes.</summary>
+    IReadOnlyList<string> IgnoredFiles(WorkingCopy copy);
+
+    /// <summary>
+    /// Commits everything changed in the working copy, new files and deletions included and ignored files left out,
+    /// with the author given to <see cref="ISourceControl.Open"/>, and returns the new commit's id. Null, with nothing
+    /// made, when nothing changed. Throws when the commit cannot be made.
+    /// </summary>
+    string? CommitAll(WorkingCopy copy, string message);
+
+    /// <summary>
+    /// Commits one file of the working copy (a path from its root, forward slashes), even where an ignore rule covers it,
+    /// and returns the new commit's id. Other changes are not committed. Throws when the file is not there.
+    /// </summary>
+    string CommitFile(WorkingCopy copy, string relativePath, string message);
+}
