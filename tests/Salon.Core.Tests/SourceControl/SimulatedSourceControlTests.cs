@@ -1,0 +1,43 @@
+using Salon.SourceControl;
+using Salon.SourceControl.Simulated;
+
+namespace Salon.Core.Tests.SourceControl;
+
+/// <summary>
+/// The contract suite run against the simulation: first tier, no process, only memory and the temp folder.
+/// A binding for another implementation inherits <see cref="SourceControlContractTests"/> the same way, with its own
+/// <see cref="ISourceControlFixture"/> (and the <c>process</c> tier trait on the class).
+/// </summary>
+public sealed class SimulatedSourceControlTests : SourceControlContractTests
+{
+    protected override ISourceControlFixture CreateFixture() => new SimulatedFixture();
+
+    private sealed class SimulatedFixture : ISourceControlFixture
+    {
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-sc-contract", Guid.NewGuid().ToString("N"));
+        private readonly SimulatedSourceControl _simulation = new();
+        private int _count;
+
+        public ISourceControl SourceControl => _simulation;
+
+        public string FirstBranch => SimulatedSourceControl.FirstBranch;
+
+        public string NewFolder(string name) => Path.Combine(_root, $"{name}-{++_count}");
+
+        public string MakeRepository(IReadOnlyDictionary<string, string> files, Signature author) =>
+            _simulation.AddRepository(NewFolder("repo"), files, author);
+
+        public void ConfigureUserName(string repositoryFolder, string name) => _simulation.ConfigureUserName(repositoryFolder, name);
+
+        public void LeaveUnderWay(string repositoryFolder) => _simulation.MarkUnderWay(repositoryFolder, "a merge is under way");
+
+        public void Dispose()
+        {
+            _simulation.Dispose();
+            if (Directory.Exists(_root))
+            {
+                Directory.Delete(_root, true);
+            }
+        }
+    }
+}

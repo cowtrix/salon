@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Salon.SourceControl.Abstractions\Salon.SourceControl.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

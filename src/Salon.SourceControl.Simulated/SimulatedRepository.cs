@@ -1,0 +1,370 @@
+using System.Text;
+
+namespace Salon.SourceControl.Simulated;
+
+/// <summary>A repository of the simulation, reached from one folder of it. Every member holds the store's lock while it runs.</summary>
+internal sealed class SimulatedRepository(Store store, string root, Signature author) : IRepository
+{
+    public string RootFolder => root;
+
+    public string MainRootFolder => store.MainRoot;
+
+    public string SharedFolder
+    {
+        get
+        {
+            Directory.CreateDirectory(store.SharedFolder);
+            return store.SharedFolder;
+        }
+    }
+
+    public string Head() => Locked(() => store.HeadId);
+
+    public string? CheckedOutBranch() => Locked<string?>(() => store.CheckedOutBranch);
+
+    public string ResolveBranch(string branch) => Locked(() =>
+        store.Branches.TryGetValue(branch, out var id) ? id : throw new SourceControlException($"There is no branch '{branch}'."));
+
+    public bool BranchExists(string branch) => Locked(() => store.Branches.ContainsKey(branch));
+
+    public void CreateBranch(string branch, string commit) => Locked(() =>
+    {
+        if (string.IsNullOrWhiteSpace(branch))
+        {
+            throw new SourceControlException("A branch needs a name.");
+        }
+
+        if (store.Branches.ContainsKey(branch))
+        {
+            throw new SourceControlException($"The branch '{branch}' exists.");
+        }
+
+        store.Branches[branch] = store.Find(commit).Id;
+    });
+
+    public void AdvanceBranch(string branch, string commit, string expected) => Locked(() =>
+    {
+        var target = store.Find(commit);
+        if (!store.Branches.TryGetValue(branch, out var now))
+        {
+            throw new SourceControlException($"There is no branch '{branch}'.");
+        }
+
+        if (now != expected)
+        {
+            throw new SourceControlException($"The branch '{branch}' is not at '{expected}'.");
+        }
+
+        store.Branches[branch] = target.Id;
+    });
+
+    public bool DeleteBranch(string branch, string expected) => Locked(() =>
+    {
+        if (!store.Branches.TryGetValue(branch, out var now) || now != expected)
+        {
+            return false;
+        }
+
+        if (branch == store.CheckedOutBranch)
+        {
+            throw new SourceControlException($"The branch '{branch}' is checked out.");
+        }
+
+        return store.Branches.Remove(branch);
+    });
+
+    public string Tag(string name, string commit) => Locked(() =>
+    {
+        var target = store.Find(commit);
+        for (var n = 1; ; n++)
+        {
+            var candidate = n == 1 ? name : $"{name}-{n}";
+            if (!store.Tags.TryGetValue(candidate, out var tagged))
+            {
+                store.Tags[candidate] = target.Id;
+                return candidate;
+            }
+
+            if (tagged == target.Id)
+            {
+                return candidate;
+            }
+        }
+    });
+
+    public CommitInfo Describe(string commit) => Locked(() =>
+    {
+        var found = store.Find(commit);
+        return new CommitInfo(found.Parents, found.Author, found.Subject);
+    });
+
+    public string? ResolveCommit(string name) => Locked<string?>(() =>
+    {
+        if (store.Commits.ContainsKey(name))
+        {
+            return name;
+        }
+
+        if (store.Tags.TryGetValue(name, out var tagged) || store.Branches.TryGetValue(name, out tagged))
+        {
+            return tagged;
+        }
+
+        if (name == "HEAD")
+        {
+            return store.HeadId;
+        }
+
+        var starting = name.Length >= 4 ? store.Commits.Keys.Where(id => id.StartsWith(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToList() : [];
+        return starting.Count == 1 ? starting[0] : null;
+    });
+
+    public bool IsAncestor(string commit, string of) => Locked(() =>
+        store.Commits.ContainsKey(commit) && store.Commits.ContainsKey(of) && store.Ancestry(of).Contains(commit));
+
+    public IReadOnlyList<string>? Conflicts(string ours, string theirs) => Locked<IReadOnlyList<string>?>(() =>
+    {
+        var a = store.Find(ours);
+        var b = store.Find(theirs);
+        if (store.Ancestry(a.Id).Contains(b.Id) || store.Ancestry(b.Id).Contains(a.Id))
+        {
+            return [];
+        }
+
+        return store.MergeTrees(a, b).Conflicts;
+    });
+
+    public string? UnderWay() => Locked<string?>(() => store.UnderWay);
+
+    public bool HasUncommittedChanges() => Locked(() => Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree).Count > 0);
+
+    public string? Merge(string commit, string message) => Locked<string?>(() =>
+    {
+        if (store.UnderWay is { } under)
+        {
+            return $"Not merged: the checkout is in the middle of something ({under}).";
+        }
+
+        if (!store.Commits.TryGetValue(commit, out var theirs))
+        {
+            return $"Not merged: there is no commit '{commit}'.";
+        }
+
+        var ours = store.Find(store.HeadId);
+        if (store.Ancestry(ours.Id).Contains(theirs.Id))
+        {
+            return null;
+        }
+
+        IReadOnlyDictionary<string, string> tree;
+        if (store.Ancestry(theirs.Id).Contains(ours.Id))
+        {
+            tree = theirs.Tree;
+        }
+        else
+        {
+            var (merged, conflicts) = store.MergeTrees(ours, theirs);
+            if (merged is null)
+            {
+                return "Not merged: the two have no history in common.";
+            }
+
+            if (conflicts.Count > 0)
+            {
+                return $"Not merged: conflicts in {string.Join(", ", conflicts)}.";
+            }
+
+            tree = merged;
+        }
+
+        // What the merge would change in the folder must be as the head left it, or it would be overwritten.
+        var touched = ours.Tree.Keys.Concat(tree.Keys).Distinct().Where(p => ours.Tree.GetValueOrDefault(p) != tree.GetValueOrDefault(p)).ToList();
+        foreach (var path in touched)
+        {
+            var file = Path.Combine(store.MainRoot, path);
+            if ((File.Exists(file) ? File.ReadAllText(file) : null) != ours.Tree.GetValueOrDefault(path))
+            {
+                return $"Not merged: changes in {path} would be overwritten.";
+            }
+        }
+
+        var result = ReferenceEquals(tree, theirs.Tree) ? theirs : store.Make([ours.Id, theirs.Id], author, message, tree);
+        foreach (var path in touched)
+        {
+            if (tree.TryGetValue(path, out var content))
+            {
+                Store.Write(store.MainRoot, path, content);
+            }
+            else
+            {
+                Store.Delete(store.MainRoot, path);
+            }
+        }
+
+        store.Branches[store.CheckedOutBranch!] = result.Id;
+        return null;
+    });
+
+    public bool FileExistsAt(string commit, string path) => Locked(() =>
+    {
+        if (!store.Commits.TryGetValue(commit, out var found))
+        {
+            return false;
+        }
+
+        var clean = path.Trim('/');
+        return found.Tree.ContainsKey(clean) || found.Tree.Keys.Any(p => p.StartsWith(clean + "/", StringComparison.Ordinal));
+    });
+
+    public string? ReadFileAt(string commit, string path) => Locked<string?>(() =>
+        store.Commits.TryGetValue(commit, out var found) ? found.Tree.GetValueOrDefault(path) : null);
+
+    public string UserName() => Locked(() => store.UserName);
+
+    public void WriteDiff(string from, string to, string file) => Locked(() =>
+    {
+        var text = Store.Diff(store.Find(from).Tree, store.Find(to).Tree);
+        try
+        {
+            File.WriteAllText(file, text, new UTF8Encoding(false));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new SourceControlException($"The file '{file}' cannot be written: {e.Message}");
+        }
+    });
+
+    public string? ReadDiff(string from, string to) => Locked<string?>(() =>
+        store.Commits.TryGetValue(from, out var a) && store.Commits.TryGetValue(to, out var b) ? Store.Diff(a.Tree, b.Tree) : null);
+
+    public void Export(string commit, string folder) => Locked(() => Store.WriteTree(Store.Full(folder), store.Find(commit).Tree));
+
+    public WorkingCopy AddWorkingCopy(string folder, string commit) => Locked(() =>
+    {
+        var found = store.Find(commit);
+        var full = Store.Full(folder);
+        if (File.Exists(full) || store.Copies.ContainsKey(full) || (Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any()))
+        {
+            throw new SourceControlException($"The folder '{folder}' is taken.");
+        }
+
+        Store.WriteTree(full, found.Tree);
+        var copy = new CopyState(full, Guid.NewGuid().ToString("N"), found.Id);
+        store.Copies[full] = copy;
+        return new WorkingCopy(full, copy.Token);
+    });
+
+    public void RemoveWorkingCopy(string folder) => Locked(() =>
+    {
+        var full = Store.Full(folder);
+        if (store.Copies.Remove(full))
+        {
+            DeleteFolder(full);
+        }
+    });
+
+    public void RemoveWorkingCopiesUnder(string folder) => Locked(() =>
+    {
+        foreach (var gone in store.Copies.Values.Where(c => !Directory.Exists(c.Folder)).ToList())
+        {
+            store.Copies.Remove(gone.Folder);
+        }
+
+        var full = Store.Full(folder);
+        if (!Directory.Exists(full))
+        {
+            return;
+        }
+
+        foreach (var copy in store.Copies.Values.Where(c => Store.PathComparer.Equals(Path.GetDirectoryName(c.Folder), full)).ToList())
+        {
+            store.Copies.Remove(copy.Folder);
+        }
+
+        DeleteFolder(full);
+    });
+
+    public IReadOnlyList<string> ChangedPaths(WorkingCopy copy) => Locked(() =>
+    {
+        var state = Known(copy);
+        return Store.Changed(state.Folder, store.Find(state.Commit).Tree);
+    });
+
+    public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) => Locked(() =>
+    {
+        var state = Known(copy);
+        return Store.Ignored(state.Folder, store.Find(state.Commit).Tree);
+    });
+
+    public string? CommitAll(WorkingCopy copy, string message) => Locked<string?>(() =>
+    {
+        var state = Known(copy);
+        var parent = store.Find(state.Commit);
+        if (Store.Changed(state.Folder, parent.Tree).Count == 0)
+        {
+            return null;
+        }
+
+        var disk = Store.Scan(state.Folder);
+        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
+        var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
+        state.Commit = store.Make([parent.Id], author, message, tree).Id;
+        return state.Commit;
+    });
+
+    public string CommitFile(WorkingCopy copy, string relativePath, string message) => Locked(() =>
+    {
+        var state = Known(copy);
+        var path = relativePath.Replace('\\', '/').Trim('/');
+        var file = Store.Full(Path.Combine(state.Folder, path));
+        if (!Store.Within(file, state.Folder) || !File.Exists(file))
+        {
+            throw new SourceControlException($"There is no file '{relativePath}' in the working copy.");
+        }
+
+        var parent = store.Find(state.Commit);
+        var tree = new Dictionary<string, string>(parent.Tree) { [path] = File.ReadAllText(file) };
+        if (parent.Tree.GetValueOrDefault(path) == tree[path])
+        {
+            throw new SourceControlException($"The file '{relativePath}' is not changed.");
+        }
+
+        state.Commit = store.Make([parent.Id], author, message, tree).Id;
+        return state.Commit;
+    });
+
+    /// <summary>The copy the token says it is, or an exception: a folder that holds a different copy now does not redirect anything.</summary>
+    private CopyState Known(WorkingCopy copy) =>
+        store.Copies.TryGetValue(Store.Full(copy.Folder), out var state) && state.Token == copy.Token
+            ? state
+            : throw new SourceControlException($"There is no working copy in '{copy.Folder}'.");
+
+    private static void DeleteFolder(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Held open by something: it stays, and the next RemoveWorkingCopiesUnder takes it.
+        }
+    }
+
+    private T Locked<T>(Func<T> action)
+    {
+        lock (store.Gate)
+        {
+            return action();
+        }
+    }
+
+    private void Locked(Action action) => Locked(() =>
+    {
+        action();
+        return 0;
+    });
+}
