@@ -28,7 +28,27 @@ public sealed class DeskRoom
         _archive = new TaskArchive(repositoryRoot, _sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository))), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
+    }
+
+    /// <summary>The bound of the rendered notes in the standing text: every note the file may hold, and the room for the heading, section names, ids and the notice of a cut.</summary>
+    public const int NotesLimit = DeskNotes.MaxTotalLength + 1000;
+
+    /// <summary>
+    /// The Desk's notes as the standing text carries them: empty where there are none, and one plain line where the
+    /// file cannot be read or understood, which does not stop the Desk from starting.
+    /// </summary>
+    private static string NotesText(string folder)
+    {
+        try
+        {
+            var notes = new DeskNotes(folder);
+            return notes.Read().Count == 0 ? "" : notes.Render(NotesLimit);
+        }
+        catch (DeskNotesException e)
+        {
+            return $"Your notes could not be read: {e.Message.ReplaceLineEndings(" ")}";
+        }
     }
 
     /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>
