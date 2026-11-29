@@ -1032,6 +1032,10 @@ swarm board.
 - Good fits: exploring a codebase from several angles, researching options, reviewing from
   different viewpoints, plan steps that touch separate files.
 - Poor fit: several agents writing one tightly coupled change.
+- Agents sharing a worktree would each commit only the paths of their own step's scope, and an
+  attempt's files are those its own commit took (`StepFinished.Files`), not what the worktree
+  held when it ended. Today one attempt runs at a time, so its commit takes the whole worktree's
+  changes; `plans/changed_files_plan.md` has the record.
 
 The evidence here is cautionary. Two cooperating coding agents reached about half the success
 of one working alone, and the practitioner consensus favoured single-threaded writes
