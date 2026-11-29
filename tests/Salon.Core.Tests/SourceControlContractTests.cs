@@ -77,6 +77,8 @@ public partial class SourceControlContractTests
         var referrers = new[] { "src", "tests" }
             .SelectMany(top => Own(Path.Combine(root, top), "*.csproj"))
             .Where(file => Path.GetFileNameWithoutExtension(file) != ProjectName)
+            // The simulation and the suite that holds it to the contract are the contract's first users.
+            .Where(file => Path.GetFileNameWithoutExtension(file) is not ("Salon.SourceControl.Simulated" or "Salon.Core.Tests"))
             .Where(file => File.ReadAllText(file).Contains(ProjectName, StringComparison.Ordinal))
             .Select(file => Path.GetRelativePath(root, file))
             .ToList();
