@@ -1,6 +1,8 @@
 # Rights: what a step may do beyond its own worktree, granted and never taken
 
-Status: Drafted; the user's decisions recorded 2026-11-29. Nothing built.
+Status: Decided 2026-11-29. Built: R1 to R7 (the registry, `rights` in `salon.json`, step rights,
+the grant event, the preview, `fetch`, the `any` setting). Not built: R8 (`search`), blocked on a
+provider. R9, R10 and R12 are the human's. R11 is done.
 
 What is said of code below was read in this repository, with the file and member. Nothing
 here has been verified by anyone but its author.
@@ -299,7 +301,7 @@ the other.
   link-local and cloud-metadata addresses are refused (by name and by what a name resolves to),
   a redirect off the list, or to such an address, is refused, and a body over the size cap, a
   call over the time cap and a fetch over the count are stopped.
-- [ ] **R7. The `any` setting.** A flag in `rights`, off by default; `Assembly.Hold` and
+- [x] **R7. The `any` setting.** A flag in `rights`, off by default; `Assembly.Hold` and
   `Preflight` refuse `any` while it is off; the preview says in plain words that the step can read
   the whole web. Files: `SalonConfig.cs`, `SalonJson.cs`, `Assembly.cs`, `ProposalView.razor`,
   tests. Done when a test shows `any` refused with the reason while off, accepted when on, never
@@ -315,6 +317,6 @@ the other.
 - [ ] **R10. (human, spends tokens)** A `docs` research task is given `web-read` as its first
   user: research of https://github.com/OrchestratorInc/agent-orchestrator for lessons. The
   user reads the proposal's preview, then the log of fetches and what the task wrote.
-- [ ] **R11. Documents.** `design.md` section 5 says what a right is and where it is offered,
+- [x] **R11. Documents.** `design.md` section 5 says what a right is and where it is offered,
   granted and recorded; sections 5 and 10 point at one another. Files: `design.md`.
 - [ ] **R12. (human) `CLAUDE.md`** lists `rights`, `fetch` and `search`. No workflow writes it.
