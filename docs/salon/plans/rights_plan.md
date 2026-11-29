@@ -24,36 +24,28 @@ the web tool is one right on a general system, not a special case.
 On 2026-11-29 the user accepted the Desk's recommendations, which were the author's leans, with
 (j) and (m) amended:
 
-- **(a)** The word is **right**.
-- **(b)** Per step; a task's rights are the union of its steps'.
-- **(c)** No defaults at first; every right is stated.
-- **(d)** Counted only (a limit of the right), not a clock.
-- **(e)** The task page first; the plane later.
+- **(a)** The word is **right**. **(b)** Per step; a task's rights are the union of its steps'.
+  **(c)** No defaults at first; every right is stated. **(d)** Counted only, not a clock.
+  **(e)** The task page first; the plane later. **(h)** No remembered grants yet.
 - **(f)** The Desk's own turns get no web right. The Desk may propose a docs task with the right
   granted, which the user approves at the gate.
-- **(g)** A step that needs a right it was refused calls `cannot_do`.
-- **(h)** No remembered grants yet.
+- **(g)** A step refused a right it needs calls `cannot_do`.
 - **(i)** A fetch logs URL, status, size, duration and the body up to a bound.
-- **(j) amended.** The right's `hosts` parameter is a list of hosts, or `any`. `salon.json`
-  offers; whether `any` can be offered at all is a setting of `salon.json`, off by default. A
-  proposal may narrow what `salon.json` offers and never widen it. When `any` is granted the
-  preview says in plain words that the step can read the whole web.
+- **(j) amended.** `hosts` is a list of hosts, or `any`; `any` can be offered only if a setting
+  of `salon.json` allows it, off by default. A proposal may narrow what `salon.json` offers, never
+  widen it. Granting `any`, the preview says in plain words that the step can read the whole web.
 - **(k)** A fetch claims nothing from the queue.
 - **(l)** Starting a task without a proposal is the grant; the event is recorded.
-- **(m) amended.** A fetch refuses a URL with a query string, so that the agent builds no URL
-  to carry data out. Open-web questions go through a separate right and tool, `search`: the agent
-  gives a query, salon sends it to the one search provider the user names in `salon.json`, and
-  returns result titles and URLs as untrusted text. Data then leaves only to that provider.
+- **(m) amended.** A fetch refuses a URL with a query string. Open-web questions go through a
+  separate right and tool, `search` (Proposed shape 9), to the one provider the user names.
 - **(n)** A verifier holds no right.
-- **Safety for every fetch, whatever the hosts:** refuse localhost, private, link-local and
-  cloud-metadata addresses; check the address again after each redirect; cap size, time and count.
-- **First users** stay docs-writing steps reviewed by a different model; fetched and searched
-  text is marked untrusted.
+- **Safety, every fetch:** Proposed shape 10. **First users:** docs-writing steps reviewed by a
+  different model; fetched and searched text is marked untrusted.
 - **Build order:** `fetch` with a host list first (`any` in the type, not offered until the user
-  turns it on); `search` later, once a provider is chosen. Until then the research workaround, a
-  snapshot committed under `research_notes/`, stays available.
+  turns it on); `search` later, once a provider is chosen. The research workaround, a snapshot
+  committed under `research_notes/`, stays available meanwhile.
 
-The shape below is the author's proposal, now bound by these.
+The shape below was the author's proposal; where it differs from the above, the above rules.
 
 ## What the code shows
 
@@ -88,7 +80,8 @@ The shape below is the author's proposal, now bound by these.
   the Desk gives is read by `SalonJson.ParseAssembled`, whose permitted keys per step are
   `AssembledStepGives` (`SalonJson.cs:69`): id, step, model, territories, inputs, verifies,
   goesTo. The Desk's own tools are `Desk.Tools`: `list_tasks`, `task_status`, `task_changes`,
-  `propose_task` (`Desk.cs:90`). `DeskRoom.DeskTools.Propose` calls `Assembly.Build` and
+  `propose_task`, `hand_over`, `note`, `repository_state` (`Desk.Tools`, `Desk.cs:140`; the
+  server has a method for each). `DeskRoom.DeskTools.Propose` calls `Assembly.Build` and
   records a `TaskProposed` carrying the assembled `Workflow`.
 - **What the user sees of a proposal** is `ProposalView.razor`: an assembled workflow as
   steps, each with its territories (lines 40-46); a named workflow shows its name only
@@ -109,11 +102,11 @@ The shape below is the author's proposal, now bound by these.
 - **Events and the page.** Events are registered by `[JsonDerivedType]` in `Events.cs`; state
   is folded in `TaskState` (for instance `TaskNamed`, `TaskState.cs:107`), the page's view in
   `TaskView`. `SummaryWriter` (`Salon.Engine`) was not read for this plan.
-- **The tool server** serves every tool from one class, `StepToolCalls`
-  (`McpToolServer.cs:106`), a `[McpServerTool]` method each, all registered for every caller
-  (`WithTools<StepToolCalls>()`, `McpToolServer.cs:51`); nothing filters them, so every step's
+- **The tool server** (project `Salon.Tools.Mcp`, not `Salon.Engine`) serves every tool from one
+  class, `StepToolCalls` (`McpToolServer.cs:106`), a `[McpServerTool]` method each, all registered
+  for every caller (`WithTools<StepToolCalls>()`, line 51); nothing filters them, so every step's
   agent is offered every tool. The registered `IStepTools` decides only whether a call is
-  carried out or refused (`StepToolCalls.Call`, `McpToolServer.cs:213-217`, through
+  carried out or refused (the private `Call`, `McpToolServer.cs:243-247`, through
   `IStepTools.CallAsync`). What keeps an agent from the tools it is not given is the
   provider's `--allowedTools` list, built from `StepTools.Names`, and that refusal
   (`StepTools.CallAsync` refuses `build`, `test` and `report` when not offered,
@@ -148,7 +141,7 @@ The shape below is the author's proposal, now bound by these.
 - **Does not fit as sketched:** "tool lists only for what is granted" needs no change in the
   Claude Code adapter for `fetch`, because salon's tools already pass through `tools.Names`.
 
-## Proposed shape (the author's, open to the user)
+## Proposed shape (the author's; bound by the decisions above)
 
 A **right** is a named ability with parameters, defined by salon, offered by a repository's
 configuration, and granted to a step, never taken.
@@ -178,9 +171,8 @@ configuration, and granted to a step, never taken.
    the code carries a right yet, so this is a rule for R4 and R5 (the driver grants only what
    the approved workflow carries); whether `revise` can alter a workflow was not read. A named
    workflow shows its name only (`ProposalView.razor:15`), so the preview must show its rights
-   too, or a named workflow may carry none. A proposal may narrow the hosts and never widen
-   them; for `any` the preview says the step can read the whole web. A task begun by `salon task`
-   has no proposal: starting it is the grant (l).
+   too, or a named workflow may carry none. A proposal may narrow the hosts, never widen them (j).
+   A task begun by `salon task` has no proposal: starting it is the grant (l).
 5. **Web read is a salon tool, `fetch`,** not the provider's web tool. Salon makes the
    read-only request, within the hosts and limits, records every call as a tool call is
    recorded, and returns the text marked as untrusted content. It is in `StepTools.Names` only
@@ -233,21 +225,16 @@ configuration, and granted to a step, never taken.
 - **`Events.cs`, `TaskState.cs`, `TaskView.cs`:** a granted event and its fold.
 - **`StepTools.cs`, `McpToolServer.cs`:** `fetch` as a method on `StepToolCalls`, with limits
   and its own tool-call events. **`ClaudeCommand.cs`:** no change; web tools stay off.
-- **The `any` setting** costs a flag in the `rights` section (`SalonConfig.cs`, `SalonJson.cs`,
-  round-tripped) and a refusal in `Assembly.Hold`/`Preflight` of `any` when it is off; the
-  preview in `ProposalView.razor` gains the plain-words line.
-- **Address rules and `fetch`:** the only HTTP client in `src` today is `Salon.Cli/Installer.cs:278`,
-  which has none of this. A fetching class in `Salon.Engine` needs its own handler: resolve,
-  refuse by address, follow redirects itself so each hop is checked, and cap size and time (a
-  tool call already has `ToolTimeoutMinutes`, `SalonConfig.cs:76`). A query-string refusal is
-  there too. No file beyond the fetching class and its tests.
-- **`search`:** a method on `StepToolCalls` (`McpToolServer.cs`, beside `report`), a case in
-  `StepTools.cs` for offering and refusing, a client class in `Salon.Engine` for the provider,
-  a `search` part in the `rights` section (`SalonConfig.cs`, `SalonJson.cs`). Costs a
-  provider's account and key; where a key is kept is not decided (Open). `ClaudeCommand.cs`
-  needs no change, as for `fetch`.
-- **Tests:** first tier, with a fake HTTP handler (a real fetch is `live`); that no built-in
-  workflow's offered tools changed; that a step without the right cannot reach `fetch`.
+- **The `any` setting:** a flag in `rights` (round-tripped) and the plain-words line in
+  `ProposalView.razor`; its refusal is in `Assembly.Hold`/`Preflight`, above.
+- **Address rules:** the only HTTP client in `src` is `Salon.Cli/Installer.cs:278`, with none of
+  this. The fetching class in `Salon.Engine` needs its own handler: resolve, refuse by address,
+  follow redirects itself so each hop is checked, cap size and time (a tool call already has
+  `ToolTimeoutMinutes`, `SalonConfig.cs:76`). No file beyond that class and its tests.
+- **`search`:** a method on `StepToolCalls` beside `report`, a case in `StepTools.cs`, a provider
+  client in `Salon.Engine`, a `search` part of `rights`. Costs a provider's account and key
+  (Open). `ClaudeCommand.cs` needs no change.
+- **Tests:** first tier, with a fake HTTP handler (a real fetch is `live`).
 
 ## Alternatives considered
 
@@ -286,9 +273,11 @@ the other.
   below 1, a host that is not a host) and `Serialize` writes it back as given. Files:
   `SalonConfig.cs`, `SalonJson.cs`, tests.
 - [ ] **R3. A step carries rights.** `Step.Rights`; `AssembledStepGives`; `Assembly.Hold` and
-  `Preflight` refuse a right the repository does not offer; SAL010. Files: `Workflow.cs`,
+  `Preflight` refuse a right the repository does not offer, and a step's parameters (its
+  `hosts`) that are not a subset of what is offered; SAL010. Files: `Workflow.cs`,
   `SalonJson.cs`, `SalonConfig.cs` (where `Preflight` is), `Assembly.cs`, `Validator.cs`,
-  tests. Done when a test shows an unoffered right named by the Desk is refused with the reason.
+  tests. Done when a test shows an unoffered right, and a host off the offered list, named by the
+  Desk are refused with the reason, and a narrower list is accepted.
 - [ ] **R4. The grant is an event.** `Events.cs`, `TaskState.cs`, `TaskView.cs`, and the
   driver appending it when a step with rights starts; `SummaryWriter` names it. Files as
   listed, `Driver.cs`, `SummaryWriter.cs`.
