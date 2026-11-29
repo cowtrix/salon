@@ -563,8 +563,11 @@ public class DeskStatusTests
         Assert.Null(Desk.StepStatus(view, "nope"));
 
         var many = view.Steps.Select(s => s.Step.Id == "implement" ? s with { Attempts = [.. Enumerable.Repeat(s.Attempts[^1] with { Result = new string('m', Desk.FindingsLimit) }, 12)] } : s).ToList();
-        Assert.EndsWith("more characters left out.]\n", Desk.StepStatus(view with { Steps = many }, "implement")!);
-        Assert.EndsWith("more characters left out.]\n", Desk.Status(view with { Description = new string('d', Desk.StatusLimit + 1) }, Flow));
+        Assert.EndsWith("more characters left out. The latest attempts come first, so the earliest are what is left out.]\n", Desk.StepStatus(view with { Steps = many }, "implement")!);
+        Assert.True(told.IndexOf("Attempt 2: passed", StringComparison.Ordinal) < told.IndexOf("Attempt 1: failed", StringComparison.Ordinal));
+        var long_ = Desk.Status(view with { Description = new string('d', Desk.StatusLimit + 1) }, Flow);
+        Assert.DoesNotContain(new string('d', Desk.DescriptionLimit + 1), long_);
+        Assert.Contains("Files changed so far: src/a.cs", long_);
     }
 
     [Fact]
@@ -587,8 +590,9 @@ public class DeskStatusTests
         var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
 
         Assert.Contains("who may have it go on with a note, or decline it. You can do neither.", standing);
-        Assert.Contains("where that step is a review or a check that sends work back, the step it sends back to runs instead, and the note is given to that step's agent", standing);
-        Assert.Contains("read what the reviewer found with `task_status` and what was written with `task_changes`", standing);
+        Assert.Contains("Going on runs the failed step again, and the note is given to that step's agent; where the workflow sends that step's failures back to an earlier step, the earlier step runs instead and its agent gets the note.", standing);
+        Assert.Contains("A check has no agent: where a failed check sends work back to no step, going on only runs the same check on the same files, and the note is read by no one.", standing);
+        Assert.Contains("Read why the task stopped with `task_status` and what was written with `task_changes`, then tell the user which of the two you would do and why.", standing);
         Assert.Contains("give the note in the words the agent that gets it should read", standing);
         Assert.Contains("A task's files are on its own branch until it is merged, and are not among the files you read.", standing);
     }

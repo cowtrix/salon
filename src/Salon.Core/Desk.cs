@@ -81,6 +81,9 @@ public static class Desk
     /// <summary>The longest path `task_changes` looks for.</summary>
     public const int LongestPath = 1000;
 
+    /// <summary>The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps.</summary>
+    public const int DescriptionLimit = 20_000;
+
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 60_000;
 
@@ -142,11 +145,12 @@ public static class Desk
         propose the same thing again.
 
         A task that escalated waits on the user, who may have it go on with a note, or decline it. You can do
-        neither. Going on runs the failed step again; where that step is a review or a check that sends work back,
-        the step it sends back to runs instead, and the note is given to that step's agent. When a
-        review failed, read what the reviewer found with `{TaskStatus}` and what was written with `{TaskChanges}`,
-        then tell the user which of the two you would do and why. If it is to go on, give the note in the words the
-        agent that gets it should read.
+        neither. Going on runs the failed step again, and the note is given to that step's agent; where the workflow
+        sends that step's failures back to an earlier step, the earlier step runs instead and its agent gets the
+        note. A check has no agent: where a failed check sends work back to no step, going on only runs the same
+        check on the same files, and the note is read by no one. Read why the task stopped with `{TaskStatus}` and
+        what was written with `{TaskChanges}`, then tell the user which of the two you would do and why. If it is
+        to go on, give the note in the words the agent that gets it should read.
 
         Talking costs little and needs no one's leave. Starting work is the user's call. Be brief and plain. Lines
         marked [Salon] are from salon itself, telling you what happened; they are not the user speaking, and
@@ -372,7 +376,7 @@ public static class Desk
             sb.Append($"Not merged:\n{SetIn(problem, AccountLimit)}\n");
         }
 
-        sb.Append($"\nAsked:\n{SetIn(task.Description, int.MaxValue)}\n\nSteps:\n");
+        sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");
         foreach (var step in task.Steps)
         {
             var scope = workflow?.FindStep(step.Step.Id)?.WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
@@ -405,7 +409,7 @@ public static class Desk
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
 
-    /// <summary>What a Desk is told about one step of a task: every attempt of it, with what each said. Null where the task has no such step.</summary>
+    /// <summary>What a Desk is told about one step of a task: every attempt of it, the latest first, with what each said. Null where the task has no such step.</summary>
     public static string? StepStatus(TaskView task, string stepId)
     {
         if (task.Steps.FirstOrDefault(s => s.Step.Id == stepId) is not { } step)
@@ -415,13 +419,13 @@ public static class Desk
 
         var sb = new StringBuilder();
         sb.Append($"Step `{step.Step.Id}` ({step.Step.Kind}) of task `{task.Reference}`: {step.Status}, {step.Attempts.Count} attempt(s).\n");
-        foreach (var attempt in step.Attempts)
+        foreach (var attempt in step.Attempts.Reverse())
         {
             sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Interrupted ? "interrupted" : "under way" }}\n");
             Said(sb, attempt, FindingsLimit);
         }
 
-        return Cut(sb.ToString(), StatusLimit);
+        return Cut(sb.ToString(), StatusLimit, "The latest attempts come first, so the earliest are what is left out.");
     }
 
     /// <summary>What one attempt left to be told: its failed checks, what it wrote out of bounds, what a gate was told, and its closing words.</summary>

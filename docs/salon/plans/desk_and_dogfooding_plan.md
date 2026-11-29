@@ -343,13 +343,16 @@ the desk's ability to orchestrate."
   the task's last commit holds it. Only a plain file of that commit is read, by its exact
   path. Not done: a file that is not text is given as it decodes.
 - [ ] E11. The standing text says what the user may do with an escalated task (have it go
-  on with a note, or decline), which step then runs and whose agent gets the note, that
-  the Desk can do neither, and that it reads the findings and the work and recommends
+  on with a note, or decline), which step then runs and whose agent gets the note, that a
+  failed check with nothing to send back to only runs again, that the Desk can do neither, and that it reads the findings and the work and recommends
   one, with the note written out.
 - [ ] E12. The human, 2026-11-29: "We should probably enable looking into earlier
   attempts". `task_status` given a step tells what every attempt of that step said, to
-  `Desk.FindingsLimit`, with its failed checks and what a gate was told. A status as a
-  whole is cut at `Desk.StatusLimit`.
+  `Desk.FindingsLimit`, with its failed checks and what a gate was told, the latest
+  attempt first. A status as a whole is cut at `Desk.StatusLimit`, which leaves out the
+  earliest attempts, and what a task was asked is cut at `Desk.DescriptionLimit` so that
+  it cannot crowd out the steps. Known: an attempt interrupted and run again shows twice
+  under one number.
 
 A first reading by another model found faults in E1, E3, E5, E6, E9, E10 and E11, since
 mended: paths in a status were an agent's words neither made one line nor cut; only a

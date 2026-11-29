@@ -224,7 +224,7 @@ public sealed class DeskRoom
 
                 return Desk.StepStatus(task, step.Trim()) is { } told
                     ? new ToolCallResult(told, 0)
-                    : Refused($"The task has no step '{(step.Trim().Length <= 60 ? step.Trim() : step.Trim()[..60])}'. Its steps are: {string.Join(", ", task.Steps.Select(s => s.Step.Id))}.");
+                    : Refused($"The task has no step '{Desk.Brief(step)}'. Its steps are: {string.Join(", ", task.Steps.Select(s => s.Step.Id))}.");
             }
 
             return Refused($"There is no task '{Desk.Brief(id)}' in this repository.");
