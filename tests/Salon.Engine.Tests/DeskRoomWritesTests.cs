@@ -28,6 +28,14 @@ public class DeskRoomWritesTests : IDisposable
     private static string VerifyStep(string id, string verifies) =>
         $$"""{"id":"{{id}}","kind":"Verify","role":"r","model":"verifier","verifies":["{{verifies}}"]}""";
 
+    [Fact]
+    public void The_desks_session_is_compressed_at_the_size_the_repository_sets_and_left_to_the_provider_where_it_sets_none()
+    {
+        Assert.Equal(150_000, new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }).Settings.CompressAt);
+        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig()).Settings.CompressAt);
+        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a").Settings.CompressAt);
+    }
+
     [Theory]
     [InlineData("direct")]
     [InlineData("light")]

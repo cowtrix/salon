@@ -420,6 +420,42 @@ public class ConversationRetoldTests
         Assert.Equal(Warning + "[The user]\n  q\n", state.Message(first: false, Standing));
     }
 
+    private const string Again = "[Salon]\n  Your memory of this session was shortened to a summary. What you are and how you are to behave has not changed, and is given again whole:\n\n  You are the desk.\n\n";
+
+    [Fact]
+    public void A_session_compressed_in_its_last_turn_is_told_the_standing_text_again_once()
+    {
+        var compressed = Fold(Human("q"), Begin(1, 1, fresh: true), new TurnCompressed { Turn = 1 }, Agent("a"), End(1), Human("next"));
+        Assert.True(compressed.Shortened);
+        Assert.Equal(Again + "[The user]\n  next\n", compressed.Message(false, Standing));
+
+        var after = compressed.Apply(Begin(2, 6) with { Seq = 7 }).Apply(Agent("b") with { Seq = 8 }).Apply(End(2) with { Seq = 9 }).Apply(Human("third") with { Seq = 10 });
+        Assert.False(after.Shortened);
+        Assert.Equal("third\n", after.Message(false, Standing));
+    }
+
+    [Fact]
+    public void A_compressed_session_whose_standing_text_also_changed_is_told_it_once_as_changed_and_a_lost_one_begins_anew()
+    {
+        var compressed = Fold(Human("q"), Begin(1, 1, fresh: true), new TurnCompressed { Turn = 1 }, Agent("a"), End(1), Human("next"));
+
+        var changed = compressed.Message(false, Standing, again: true);
+        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", changed);
+        Assert.DoesNotContain("shortened", changed);
+        Assert.Equal(1, changed.Split("You are the desk.").Length - 1);
+
+        var lost = compressed.Apply(new SessionLost { SessionId = S1, Seq = 7 });
+        Assert.False(lost.Shortened);
+    }
+
+    [Fact]
+    public void A_turn_that_was_compressed_and_then_failed_is_retold_after_the_standing_text()
+    {
+        var state = Fold(Human("q"), Begin(1, 1, fresh: true), new TurnCompressed { Turn = 1 }, End(1, ok: false));
+
+        Assert.Equal(Again + Warning + "[The user]\n  q\n", state.Message(false, Standing));
+    }
+
     [Fact]
     public void A_failed_turn_is_the_same()
     {

@@ -26,7 +26,7 @@ public sealed class DeskRoom
         _archive = new TaskArchive(repositoryRoot, sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes), config?.CompressAt);
     }
 
     /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>

@@ -149,6 +149,12 @@ public static class Desk
         `{ListTasks}` and `{TaskStatus}`, and compare where they write and what they have changed with what the new
         task would touch. Say in the proposal's `why` which tasks you weighed and the files they share.
 
+        Two tasks are independent only where they share no file and no test that guards what each adds: a test that
+        scans the sources, the references between projects or the marks on tests, or that says nothing does a thing
+        yet. Where both would have to change one such test, give that change to one of them, or say that they
+        conflict. Do not forbid a task to change a test it cannot avoid changing. Where you ask for a test that is
+        to hold only for now, say which later task loosens it.
+
         Write a task's description for the agent that will do it, who knows nothing of this conversation: what is
         wanted, where, and how to tell that it is done. Say how long something takes, or any other figure, in a
         description or to the user, only where you have read it in the repository. Give the proposal a name of a few plain words; the task's own

@@ -120,6 +120,9 @@ public sealed record ConversationState
     /// <summary>The mark of the standing text the session now held was last given. Null or empty when none is known.</summary>
     public string? StandingMark { get; init; }
 
+    /// <summary>The session was compressed since a turn last began, so the standing text it holds may be a summary of it.</summary>
+    public bool Shortened { get; init; }
+
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
 
@@ -155,6 +158,7 @@ public sealed record ConversationState
                 OpenTurn = x.Turn,
                 OpenUpTo = x.UpTo,
                 StandingMark = x.Standing,
+                Shortened = false,
                 Began = (x.Turn, x.Provider, x.Model),
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
@@ -173,12 +177,12 @@ public sealed record ConversationState
                     ? new Spent(x.At, Began.Provider, Began.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens)
                     : new Spent(x.At, "", "", x.InputTokens, x.OutputTokens, x.CachedInputTokens)),
             },
-            TurnCompressed => this with { Compressions = Compressions + 1 },
+            TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
-            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null },
+            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false },
             _ => this,
         };
 
@@ -189,7 +193,8 @@ public sealed record ConversationState
     /// What a turn is told: the pending things said, each marked with who said it when salon said any of them.
     /// A session that begins is first told what the agent is, and, where the conversation is older than the
     /// session, the end of what was said before. A session that may already have been told some of it, by a
-    /// turn that did not finish, is told so. Whatever is under a mark of who said it is set in from the
+    /// turn that did not finish, is told so. A session compressed since its last turn began is told what the
+    /// agent is again. Whatever is under a mark of who said it is set in from the
     /// margin, so that nothing said can pass for a mark.
     /// </summary>
     /// <param name="standing">What the agent is and how it is to behave, told once to each session.</param>
@@ -197,6 +202,7 @@ public sealed record ConversationState
     public string Message(bool first, string standing, bool again = false)
     {
         again &= !first;
+        var shortened = Shortened && !first && !again;
         var pending = Pending.ToList();
         var sb = new StringBuilder();
         if (first)
@@ -221,6 +227,12 @@ public sealed record ConversationState
             sb.Append(SetIn(standing.Trim())).Append("\n\n");
         }
 
+        if (shortened)
+        {
+            sb.Append("[Salon]\n  Your memory of this session was shortened to a summary. What you are and how you are to behave has not changed, and is given again whole:\n\n");
+            sb.Append(SetIn(standing.Trim())).Append("\n\n");
+        }
+
         var retold = !first && pending.Any(l => l.Seq <= ToldUpTo);
         if (retold)
         {
@@ -228,7 +240,7 @@ public sealed record ConversationState
         }
 
         // What salon has to tell comes first, so that the person's words are read knowing it.
-        var marked = again || retold || pending.Any(l => l.From == Salon);
+        var marked = again || shortened || retold || pending.Any(l => l.From == Salon);
         foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");

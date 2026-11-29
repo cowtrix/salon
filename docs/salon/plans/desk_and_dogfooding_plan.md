@@ -568,8 +568,116 @@ bears on every review loop.
   resuming; salon commits a declined task's summary.
 
 Not given a step: point 6's tasks that only tick plans, which proposal C of
-`ideation_and_suggestions_plan.md` (tasks tied to plan steps) answers, and the Desk's
-session, which waits on compression (Known limits).
+`ideation_and_suggestions_plan.md` (tasks tied to plan steps) answers. The Desk's
+session is section G.
+
+## G. The Desk's session is compressed
+
+Written 2026-11-29, before R1 to R12 are put to the Desk.
+
+Read that day, from Claude Code's own transcript of the session and the Desk's log: the
+Desk's one session held about 635,000 tokens after 57 turns and had never been compressed.
+Each model call reads all of it, so a turn took 1.2 to 3.7 million input tokens, mostly
+cached, which is about what a whole task takes. The last twenty turns each added about
+15,000 tokens.
+
+Read in the code that day:
+
+- `DeskRoom` did not pass `compressAt` from `salon.json`, so that setting reached a task's
+  steps and never the Desk. The Desk would be compressed only when Claude Code chose, at
+  the window's limit.
+- The standing text is given in a session's first message, and a compression did not have
+  it given again. After one, the Desk would hold of its instructions what the summary kept.
+- Of the checklist in `desk_notes_plan.md`, the standing text already said all but what
+  makes two tasks independent (a shared guarding test), not forbidding a change to a test
+  that cannot be avoided, and naming which task loosens a test that holds only for now.
+
+The user, 2026-11-29, on mending this by hand before going on through the Desk: "Let's do
+it".
+
+- [x] G1. `DeskRoom` gives its conversation the repository's `compressAt`, and none where
+  the repository sets none.
+- [x] G2. A session compressed since its last turn began is given the standing text again,
+  whole, at its next turn, under a [Salon] line saying its memory was shortened and that
+  the text has not changed; the turn after is not. Where the text has also changed it is
+  given once, as changed. `ConversationState.Shortened` holds it.
+- [x] G3. The standing text says when two tasks are independent, that a brief must not
+  forbid changing a test the task cannot avoid changing, and that a test asked for only
+  for now names the task that loosens it.
+- [ ] G4. (human) `salon.json` sets `compressAt`, the build is installed, and the Desk's
+  next turn is read: that the log holds the compression and the turn after begins with the
+  standing text. `compressAt` is one setting for the Desk and for every task's steps, so a
+  size is chosen that a step seldom reaches.
+- [ ] G5. The Desk may ask for its session to be shortened. Not begun: a juncture is open
+  on its form, below.
+
+### The Desk asking for its own compression
+
+The user, 2026-11-29: "We also have a concept that seems to work of the agent itself
+suggesting good places to compress - we can see that in this conversation so it seems to
+work. In claude code, the agent cannot trigger its own compression, but here we could
+consider allowing such a move?"
+
+The author's reading: a size is a poor boundary, since it is reached in the middle of
+work; the Desk knows when a piece of work has closed (a task merged, a plan step done),
+and salon does not. This is also the "boundary salon chooses" of section A and of
+section 5 of the design, chosen by the agent salon runs. Two forms, the author's:
+
+1. **The harness compresses, on the Desk's say.** A tool marks the turn; when the turn
+   ends, salon asks the provider to compress. The contract of design section 5 has such a
+   request and no adapter builds it. In Claude Code it would be its compress command sent
+   as a turn; salon starts Claude Code with such commands off, and whether the command
+   works in a turn without a person was not tried. The summary is the harness's, and salon
+   neither sees nor keeps it.
+2. **The Desk hands over to itself.** A tool takes what the Desk wants kept, in its own
+   words. Salon keeps that in its log, and the next turn begins a new session: the standing
+   text, the note, and the end of what was said. No provider needs to compress anything,
+   the note can be read on the page, and it is the first piece of `desk_notes_plan.md`.
+   What the Desk leaves out of the note is gone from its memory, though never from the log.
+
+The author would build the second, and with it have salon tell the Desk how large its
+session is once it passes a size, so that it knows when to look for a boundary.
+
+The user, 2026-11-29: "I think this should perhaps be another tool right that is granted
+to an agent - short implementers shouldn't need it, but long running specialists do. Let's
+go with your suggestions otherwise."
+
+The author's reading: the second form, as a tool that an agent has only where it is
+granted. Today the only long-running agent is the Desk, so the grant is the Desk's list of
+tools, and a task's step is refused it as it is refused the Desk's other tools. A
+Specialist, when there is one, is granted it the same way. Steps:
+
+- [ ] G5a. `hand_over` is one of the Desk's tools. It takes a note, refuses an empty one
+  and one over `Desk.HandoverLimit`, and writes a `handedOver` event with the turn. A
+  step's agent is not offered it.
+- [ ] G5b. When the turn it was called in ends well, the session ends: the next turn
+  begins a new one, told the standing text, the note under a heading of its own, and the
+  end of what was said. A turn that fails hands nothing over. The last note is given to
+  every session begun after it, a lost one's successor too, until another replaces it.
+- [ ] G5c. A provider says how many tokens the session held at its last model call, where
+  it can; Claude Code's adapter reads it from the stream. It is kept with the turn's usage.
+- [ ] G5d. Once that passes a size (half of `compressAt`, and at most 100,000), each turn
+  of the Desk is told the size and that `hand_over` is the way to shorten it, at a point
+  where the work in hand has closed. The standing text says what the tool is for and what
+  a note should hold.
+
+Not in these steps: the note shown on the page, and a command by which the user has the
+Desk hand over.
+
+G1 to G3 were read by a second model on 2026-11-29, which found them to hold and found
+the second limit below. Known limits of G1 to G3:
+
+- The turn in which a compression happens is not given the standing text again; the turn
+  after is. What is left of that turn, a proposal it makes too, is done on what the
+  summary kept.
+- The standing text is given again only where the provider says it compressed: for Claude
+  Code, a `compact_boundary` line in its stream. One that compresses without saying so
+  gets nothing again, and nothing shows it.
+- If the turn after a compression fails before the model reads it, the standing text is
+  not given a second time. The same was already so for a standing text that changed.
+- `--autocompact` is in the help of Claude Code 2.1.332 on this machine. That a session of
+  635,000 tokens resumed with a smaller size is compressed at once, and to what size, is
+  not known until G4.
 
 ## C. Using it
 

@@ -109,6 +109,27 @@ public sealed class ConversationHostChecksTests : IDisposable
     }
 
     [Fact]
+    public async Task The_turn_after_a_compression_is_given_the_standing_text_again_and_the_one_after_that_is_not()
+    {
+        var turns = 0;
+        var provider = new Talk.Scripted(_ => ++turns == 1
+            ? Talk.Events(new AgentSessionCompressed(CompressionTrigger.Auto, 200_000), new AgentText("one"), new AgentFinished("", true))
+            : Talk.Events(new AgentText("more"), new AgentFinished("", true)));
+        var host = new ConversationHost(provider);
+
+        foreach (var said in (string[])["first", "second", "third"])
+        {
+            host.Say(Settings, ConversationState.Human, said);
+            await host.RunTurnAsync(Settings);
+        }
+
+        Assert.Equal(3, provider.Turns.Count);
+        Assert.Equal("[Salon]\n  Your memory of this session was shortened to a summary. What you are and how you are to behave has not changed, and is given again whole:\n\n  " + Standing + "\n\n[The user]\n  second\n", provider.Turns[1].Message);
+        Assert.False(provider.Turns[1].First);
+        Assert.Equal("third\n", provider.Turns[2].Message);
+    }
+
+    [Fact]
     public async Task A_second_turn_at_once_is_refused_with_a_message_about_the_conversation()
     {
         var inside = new TaskCompletionSource();

@@ -598,6 +598,17 @@ public class DeskStatusTests
     }
 
     [Fact]
+    public void The_standing_says_that_tasks_sharing_a_guarding_test_are_not_independent()
+    {
+        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
+
+        Assert.Contains("Two tasks are independent only where they share no file and no test that guards what each adds: a test that scans the sources, the references between projects or the marks on tests, or that says nothing does a thing yet.", standing);
+        Assert.Contains("Where both would have to change one such test, give that change to one of them, or say that they conflict.", standing);
+        Assert.Contains("Do not forbid a task to change a test it cannot avoid changing.", standing);
+        Assert.Contains("Where you ask for a test that is to hold only for now, say which later task loosens it.", standing);
+    }
+
+    [Fact]
     public void The_standing_says_what_the_user_may_do_with_an_escalated_task_and_where_a_tasks_files_are()
     {
         var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
