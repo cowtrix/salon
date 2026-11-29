@@ -818,6 +818,27 @@ Open to being overruled:
     turn, not one for each task.
   - A turn salon gives by itself waits while the user is writing in the bar, so that the
     reply to what they are writing is not overtaken by the Desk's reply to an escalation.
+- **Small things found in other projects' code**, 2026-11-29, each the author's and open to
+  the human. They come from the notes in `research_notes/Multi agent coding orchestrator
+  lessons/` named after each:
+  - A task rejected at a gate ends `salon task` with 0, as an approved one does
+    (`Program.cs`, the switch at the end of the run). OpenHands reports success however a
+    run ends, and a script that wraps it cannot tell. A rejected task should exit with a
+    code of its own. (`openhands.md`.)
+  - The log keeps a tool call's raw output (`ToolCallFinished`, `StepTools.cs` about L252),
+    not the text the agent was given (about L261). If a report reader changes, what an agent
+    was shown cannot be rebuilt from the log. SWE-agent records each step's whole prompt.
+    Keeping the returned text beside the output fixes it. (`swe_agent.md`.)
+  - Each limit message a tool returns should name the next move: a cut log points to
+    `report`, a timed-out run to `test` with a selection. SWE-agent's messages all do.
+    (`swe_agent.md`.)
+  - A gate holds no process. vibe-kanban keeps a live `claude` waiting at an approval for
+    up to ten hours, in memory only, and loses it on a restart. Salon's gate ends the
+    driver and resumes on a decision. The planned `ask` and `choose` should keep to that.
+    (`vibe_kanban.md`.)
+  - A Desk tool that changes a repository's settings goes through a gate. vibe-kanban's
+    MCP server lets any agent rewrite the setup scripts that every later workspace runs.
+    (`vibe_kanban.md`.)
 
 ## Known limits
 

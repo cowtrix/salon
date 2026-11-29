@@ -309,6 +309,12 @@ say so (open point 7).
 6. **How many tasks may run at once?** Parallel worktrees each run the build and the tests,
    and this machine has shown it cannot bear many. A limit per repository in `salon.json`
    is the author's proposal, with the rest waiting their turn.
+   - 2026-11-29, from `research_notes/Multi agent coding orchestrator lessons/gastown_and_beads.md`:
+     Gas Town's cap on workers defaults to none (`max_polecats = -1`). A liveness check that
+     looked for a `node` process started 812 refinery sessions in four days. Its cost came
+     from agents that stay resident and from defaults that bound nothing, not from the work.
+     That argues for a limit that is on unless set otherwise, before tasks are proposed in
+     numbers, and for the Desk to be woken by events, never by a timer.
 7. **Where do suggestions come from besides plans?** Escalated tasks, unmerged branches and
    friction sections of task summaries are also "pending work". The author leans to plans
    and tasks that wait at first.

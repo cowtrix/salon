@@ -120,6 +120,18 @@ daily?"
   salon's limit, recording T. The stop does not count against a loop. Unlike salon's own
   stop, the task goes on by itself at T (see "Known limits", first item). Not yet seen in a
   task's log, so what Claude Code says when the limit is reached is to be found first.
+  - 2026-11-29, two more sources, both in the same folder. Gas Town matches Claude Code's
+    usage-limit messages with a list of patterns (`internal/daemon/usage_limit.go`, L15-23
+    in `gastown_and_beads.md`), a place to start. Codex holds a limit as data internally:
+    a reset time and percentages used. Its headless JSON output turns that into a sentence
+    in local time ("try again at 3:15 PM") (`openai_codex.md`). So the adapter should parse
+    T into a time once, and the driver should never read it out of text.
+- **A limit inside a step.** The Claude Code adapter reports a step's usage once, when the
+  step ends (`ClaudeStream.Finish`). So no limit can stop a step part way, a step that is
+  killed reports nothing (`desk_and_dogfooding_plan.md`, R7), and a spawned child could not
+  be charged to its parent as it spends (design section 10, "What others got wrong").
+  OpenHands checks cost after every model call. Whether Claude Code's `stream-json` carries
+  usage on each assistant message is to be found first. (`openhands.md`.)
 
 ## Status
 

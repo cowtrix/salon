@@ -66,6 +66,32 @@ read from the source 2026-11-29 and not run:
   ended only when the runtime and the process are both clearly gone and recent activity
   does not say otherwise. That is A's fault outcome, applied to a process.
 
+From five more notes in the same folder, each read from the source 2026-11-29 and not run
+(`swe_agent.md`, `openhands.md`, `gastown_and_beads.md`, `vibe_kanban.md`, `roo_code.md`):
+
+- SWE-agent **answers a malformed action by asking the same model again**, up to three
+  times, and does not count it against the work. Salon counts a missing or malformed
+  verdict as a fail (`ClaudeStream.Verdict`), so the author is sent back for the reviewer's
+  fault. K below.
+- SWE-agent's linter **reports only the errors an edit introduced**: it lints before and
+  after and takes away what was there already. It is the same idea as B, at a finer grain.
+- OpenHands **watches for an agent that is stuck inside one session**: the same action with
+  the same error three times, among five patterns. It nudges once, then stops. Salon has no
+  such check within a step; H compares checks across attempts. L below.
+- Gas Town's merge is done by an agent, from a prompt, since its Go merge loop was removed
+  in December 2025. The agent merges anyway on a failure it judges "pre-existing", and 46
+  commits since mend pre-existing failures on main. The fixes that held were made in code;
+  those made in prompts did not. Open point 8 is the same gap in salon.
+- vibe-kanban can **refuse once to let Claude Code stop** while its tree is dirty, through a
+  Stop hook, with a flag so that the refusal cannot loop. N below.
+- Roo Code **refuses an out-of-scope edit before it happens** and gives the refusal back as
+  a tool error, so the agent mends it in the same session. Its check matches the path the
+  model wrote and can be got round four ways (a `..` in the path, empty content, a patch's
+  move target, a shell command). Salon's check after the step reads what git says changed,
+  which none of those gets past. M below.
+- vibe-kanban has a setup script for each repository, and copies gitignored files such as
+  `.env` into each new workspace. O below.
+
 ## Decided
 
 - 2026-11-27, the human, of the four points taken from that research (a third outcome for a
@@ -115,7 +141,9 @@ from. A test that fails there too is not the task's: the check counts as passed 
 task, the page says which tests failed on the base, and the Desk is told, since the
 repository is what needs mending. A test that passes on the base is run once more on the
 task's commit; failing again, it goes to the author as now. This needs the report to name
-the failed tests and `test` to run named ones, which it does.
+the failed tests and `test` to run named ones, which it does. Build errors could be treated
+the same way: the errors on the base are taken away from those on the task's commit, as
+SWE-agent's linter does, and what is left is the task's.
 
 **F. Work is handed back with a reason from a fixed list.** `cannot_do` takes a kind beside
 its words: `outside_scope` (the step may not write what the work needs), `task_wrong` (what
@@ -167,6 +195,49 @@ within a short window (proposed: two minutes) is ended as a fault (A): it does n
 against a loop, and it is run once more before it escalates. "No event yet" is read from
 the log, not from a look at the process.
 
+The next five come from the notes added to "What others found" on 2026-11-29. They are the
+author's, and open to the human.
+
+**K. A malformed verdict is the reviewer's fault, not the author's.** Today a verdict that
+is missing, or not `pass` or `fail` with a list of findings, ends the step as failed
+(`ClaudeStream.Verdict`, "which counts as a fail"). The author is then sent back with
+nothing to mend, and a turn of the loop is spent. Proposed: such a step is a fault (A). The
+reviewer is run again, once, and told what was wrong with its verdict; it escalates as a
+fault if it fails again. How often it happens is not known: the logs are to be searched for
+that line first.
+
+**L. An agent going round in a step is told so, then stopped.** Salon logs every `build`,
+`test` and `report` call with its report. When an agent calls the same tool with the same
+selection three times, gets the same report each time, and has changed no file between, the
+third result says so and points to `cannot_do`. A fourth such call ends the step as failed,
+with the calls named. It is H's signature, used inside one attempt.
+
+**M. An out-of-scope write is refused or stopped when it is made.** The driver already
+hears of each file the agent writes, as it writes it (`AgentFileChanged`). Two ways, the
+second where the first cannot be had:
+- the adapter gives Claude Code the step's write scope as permission rules, so that its own
+  `Edit` or `Write` outside it is refused and the agent can mend its course. Nothing in the
+  Claude Code adapter reads the write scope today.
+- the driver ends the step at the first out-of-scope write it hears of, instead of after
+  the step has spent its whole length.
+
+The check after the step stays the one that decides.
+
+**N. An author that changed nothing is asked once before it may stop.** An author step that
+changes nothing fails after it has ended (`Driver.cs`, about L1014), which costs a turn of
+the loop. A Stop hook can refuse a session's first stop. Proposed: where the step must
+change something and nothing has changed, the first stop is refused with "Nothing has
+changed. Make the change, or call `cannot_do` with the reason." The hook's own flag stops it
+asking twice. Salon passes no hooks to `claude` today. A hook fails open, so this saves turns
+and guarantees nothing; the check after the step is unchanged.
+
+**O. A repository says how a new worktree is made ready.** Salon makes each step's worktree
+and runs checks in it, and prepares nothing. A repository that needs `npm ci`, or a
+gitignored `.env`, fails its checks in every task for a reason no agent can mend. Proposed:
+`salon.json` takes a `prepare` command, run by the driver in each new worktree before the
+step, with its output an event, and a list of gitignored files to copy in. A `prepare` that
+fails is a fault (A), not the author's.
+
 ## Open
 
 1. **Where do the 300 seconds come from?** Closed 2026-11-28, by running Claude Code as
@@ -206,6 +277,13 @@ the log, not from a look at the process.
    when the branch merged into has moved since the task began, run the checks on the merged
    tree before the merge is made, and hold the task as "Not merged" with the report if they
    fail.
+   - 2026-11-29: confirmed in the code. `Driver.MergeBack` makes a merge commit onto a branch
+     that has moved, and runs nothing first. Gas Town and vibe-kanban both met this. Gas
+     Town later added a timed test run of its main branch. vibe-kanban refuses to merge onto
+     a branch that has moved, and asks for a rebase first. To do it, the checks' event
+     records the commit of the branch merged into, so that "moved" can be read from the
+     log. Until it is done, the gate could at least say that the base has moved since the
+     checks ran. With tasks run side by side, this case is now the common one.
 9. **A call the agent gave up on held a file and killed the task.** Seen 2026-11-28 on
    SAL-TK-14: the agent was told its whole `test` run gave nothing after 300 seconds; the
    run went on to salon's own cut at ten minutes; the step ended half a minute later and
@@ -263,6 +341,19 @@ the log, not from a look at the process.
 18. **The tests that fail unfairly since the tiers are UI tests of the first tier.** Six of 32
     checks on 2026-11-29. They are named in `desk_and_dogfooding_plan.md`, section F, point 9,
     with step R9 to mend them and R6 to keep count of such tests.
+19. **L's thresholds.** OpenHands uses three repeats; whether a `test` run that takes minutes
+    should use fewer is open. "Changed no file" is read from `AgentFileChanged`, so a change
+    made through a tool salon does not hear of is missed.
+20. **M: permission rules or a stop?** Whether Claude Code's path rules hold under the
+    permission mode salon starts it in has not been tried. Until it has, the stop is the one
+    that can be counted on.
+21. **N and `cannot_do`.** A refused stop must not push an agent into a token change to get
+    past the check. The wording points to `cannot_do` for that reason, and the log would show
+    whether it happens.
+22. **O's trust.** `prepare` runs with the user's rights in every task, so it is
+    configuration that agents may not write, like the rest of `salon.json`. vibe-kanban let
+    any agent with its MCP server rewrite its setup scripts, which then ran in every later
+    workspace.
 
 ## Steps
 

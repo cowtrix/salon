@@ -25,7 +25,11 @@ agent-orchestrator, read 2026-11-29
 (`research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`),
 keeps its conductor from implementing only by prompt text: "Never ever make code changes
 directly in the orchestrator session." Nothing in its code decides how work is split, and
-nothing caps its workers or what they spend.
+nothing caps its workers or what they spend. Gas Town went further and gave its merge to an
+agent: its Go merge loop, with gates and checks, was removed in December 2025 in favour of a
+prompt. That agent merges anyway on a failure it judges "pre-existing", and 46 later commits
+mend pre-existing failures on its main branch. The fixes that held were made in code; those
+made in prompts did not. (`gastown_and_beads.md` in the same folder.)
 
 Proposed resolution: **a model designs the workflow; code validates and runs it.**
 
@@ -593,6 +597,16 @@ and the driver then knows a step on that provider is limited to one context wind
 Compression does not replace the plan document. The plan is still what survives; a
 compressed session is told to re-read it.
 
+As of 2026-11-29 that is built for conversations: the Desk's session is given its standing
+text again at the turn after it was compressed (`desk_and_dogfooding_plan.md`, G). A task's
+step is not told. A `SessionCompressed` event is recorded, and the step's next prompt
+carries nothing new, since a step has no next prompt. Proposed, the author's, open to the
+human: the first `build`, `test` or `report` result after a compression ends with a line
+telling the agent to read its brief and plan again. OpenHands never compresses a session's
+first events, so its first user message survives every compression. Whether Claude Code's
+compression keeps salon's brief, which is the step's first message, word for word is to be
+tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.md`.)
+
 ### Tools salon gives agents
 
 **Decided 2026-11-25.** Agents do not get a shell in order to build and test. Salon offers
@@ -608,6 +622,11 @@ compressed session is told to re-read it.
   building and testing as it works.
 - **These calls inform the agent; they do not judge it.** The driver's own Check step still
   runs afterwards and is the only result that counts (invariant 4).
+- **No check is run when the agent edits.** SWE-agent's linter, which rejected an edit that
+  broke the syntax, was worth about three points in 2024 on an editor that worked by line
+  ranges. Once its default editor became exact-string replacement, as Claude Code's is, its
+  authors made the linter optional and advisory. Not to be proposed again without new
+  evidence. (`research_notes/Multi agent coding orchestrator lessons/swe_agent.md`.)
 - **Built 2026-11-28** (`plans/command_reports_plan.md`): **what a check or a call said is
   read into a report.** A named reader (`dotnet-test`, `dotnet-build`; `CommandReaders`)
   turns a command's output into a `CommandReport`: projects and failed tests, or errors and
@@ -703,6 +722,37 @@ enforced by what the tools return, not by the folder it starts in. That closes t
 for every step that needs no shell, without an OS sandbox. A probe test (above) needs a
 place to be written; one way is a `probe` tool that writes into salon's own copy.
 
+**Found 2026-11-29: a write outside the worktree is not seen.** Step worktrees are under the
+temporary folder (`Driver.cs`, the worktree path), and the write-scope check compares what
+changed inside the worktree. An agent's write to the repository's main checkout, to
+`.git/hooks` or to `.git/config` is compared with nothing. Nothing in `src/` sets
+`core.hooksPath`, so a hook written there runs at salon's next git commit, with the user's
+rights. Whether Claude Code, started as salon starts it, will write to an absolute path
+outside its folder has not been tried. Proposed, the author's, open to the human:
+- salon runs its own git with hooks off (`-c core.hooksPath=` pointed at an empty folder);
+- the driver takes a fingerprint of the main checkout's status, `.git/hooks` and
+  `.git/config` before each step and compares after, and a difference is a scope violation.
+
+**Proposed 2026-11-29, open to the human: sandbox the commands salon runs, not the agent.**
+Codex runs its own process with the user's full rights and puts each command the model
+runs, and each patch it applies, in a sandbox. Wrapping `claude.exe` itself does not work:
+it needs the network and its own settings folder, and a sandbox that allows those allows
+too much. What salon runs for an agent, its checks and the `build` and `test` tools, runs
+code the agent wrote, with the user's rights, environment and network. All of it goes
+through one seam, `ICommandRunner`. On Windows Codex has two levels:
+- **Writes only, no admin.** A restricted token, a capability SID for each folder that may be
+  written, allow-write entries on those folders and deny entries on `.git`. It can be built
+  in C# with P/Invoke. It does not confine reads, and its network block is only proxy
+  variables.
+- **Reads and network too.** That needs a UAC prompt, two local accounts, firewall rules for
+  them, and read entries across the user's profile. Codex's Windows code is about 34,000
+  lines of Rust.
+
+The first level fits salon's checks. A check refused by the sandbox must be told apart from a
+test that failed, or it is the author's fault again (`checks_that_fail_unfairly_plan.md`, A).
+Codex tells them apart by keywords in the output. (`research_notes/Multi agent coding
+orchestrator lessons/openai_codex.md`.)
+
 ### "Check with a different model"
 
 - Make diversity a policy level on the verify step: *different model* as the minimum,
@@ -731,6 +781,13 @@ in section 1):
 - **A verdict names the commit it judged.** Salon's driver already orders review after the
   work, so a stale verdict cannot pass a gate. Recording the commit in the event lets the
   page show which work a verdict was about once the branch has moved on.
+- **The human's send-back can be located too.** vibe-kanban turns comments on lines of the
+  diff into one block of the next prompt: path, line, the quoted line, the comment. Salon's
+  revise and retry take one note. A list of located comments in `GateSentBack` and
+  `Retried`, written from the task's diff on the page, gives the author the same form as a
+  reviewer's findings. vibe-kanban keeps the comments in the browser and loses them on a
+  reload; salon would keep them in the event. (`research_notes/Multi agent coding
+  orchestrator lessons/vibe_kanban.md`.)
 
 ### Build order implication
 
@@ -757,7 +814,9 @@ iteration tests the contract without a second real provider.
 4. **Designer freedom.** Level A first (proposed), or go straight to B.
 5. **Isolation strength on Windows.** Accept the shell-access gap, or require WSL2 or
    containers. For a step with no shell, salon's own read tools would close the gap
-   without either (proposed 2026-11-29, under "Enforcement belongs to salon").
+   without either (proposed 2026-11-29, under "Enforcement belongs to salon"). For the
+   commands salon itself runs, a restricted token that confines writes needs no admin
+   (proposed the same day, from Codex, in the same section).
 6. **Who may edit a plan mid-task.** Proposed: the implementing step may annotate and propose
    ticks but not rewrite the step it is judged against; design changes go through the
    user-facing step.
@@ -1027,6 +1086,11 @@ human.
   headless mode needs checking per adapter (see section 10).
 - **Mid-session delivery** depends on what each provider's headless mode allows, and needs
   checking per adapter.
+- **What expires names its exceptions from the start.** Beads closes stale work by itself,
+  after 7 days in the code where its changelog says 30. Gas Town then had to add a "keep"
+  label to save work from that. If a project board's entries expire, which entries are kept
+  should be part of the rule when it is written. (`research_notes/Multi agent coding
+  orchestrator lessons/gastown_and_beads.md`.)
 
 ## 10. Spawn rights
 
@@ -1083,6 +1147,35 @@ Further rules:
   the workflow consumes, and verification of the parent's output covers the children's work.
 - **Spawns are recorded** in the task summary: who spawned what, under which grant, and any
   refusals.
+
+### What others got wrong
+
+Read from the source 2026-11-29 (`research_notes/Multi agent coding orchestrator
+lessons/roo_code.md` and `openhands.md`). Both break rule 9 in ways the rules above do not
+yet name. Each line below is the author's proposal, open to the human.
+
+- **A child's spending is charged to its parent as it is reported, not when the child
+  ends.** Roo Code counts its request and cost cap per conversation, so each child starts
+  with the whole cap. OpenHands gives a child a copy of the parent's cap and adds the
+  child's cost to the parent only when it finishes. Either way a parent's limit does not
+  bound its children. Salon cannot do this yet. The Claude Code adapter reports a step's
+  usage once, at its end (`ClaudeStream.Finish`), and needs to report it as the step runs.
+- **What the parent is given back is the driver's account, with the child's beside it.**
+  Roo Code's parent gets back only the child's own text, and its prompt calls that "the
+  source of truth". A spawn's result carries the commit, the paths changed, any scope
+  violation and the checks' outcome. The child's words are marked as its own.
+- **No tool lets a step change its own rights.** Roo Code's Orchestrator mode has no edit
+  tools, but any mode can switch itself into one that has them. It can also start a child
+  in any mode, at any depth, with no grant. In salon, rights come from the workflow and the
+  grant, and no tool changes them while a step runs.
+- **Rights are read once, from files no agent writes.** Roo Code reads its mode file again
+  on every tool call. That file is kept from its edit tools but not from its shell. Salon
+  fixes `workflow.json` when a task starts, and agents never write `salon.json`. This is
+  worth stating as an invariant, so that a later change does not wear it away.
+- **Each child has a worktree of its own.** OpenHands' children work in the parent's folder.
+  It has no depth cap, and a child's confirmations are approved automatically when nothing
+  handles them. "How a spawn happens" above already gives each child a worktree. These are
+  the reasons to keep it.
 
 ### Provider-native sub-agents
 
@@ -1683,6 +1776,11 @@ Mechanics:
 - **Branches.** Two branches minting from the same counter collide at merge. On one machine
   the allocator can live in the main checkout, outside any worktree, which avoids it. Several
   machines would need a different scheme (for example a per-task number block).
+  Beads, Gas Town's issue tracker, chose hash IDs so as to need no allocator. The price is
+  IDs that cannot be read or said, a collision chance it accepts at 25%, and IDs as easy
+  for a model to make up as numbers are. One allocator stays the better choice on one
+  machine. For two clones, a block of numbers or a sub-prefix for each clone keeps the IDs
+  readable. (`research_notes/Multi agent coding orchestrator lessons/gastown_and_beads.md`.)
 - **Concepts.** A concept register only earns its keep if something curates it. Section 16
   proposes that something.
 - **Start small.** Proposed first use: steps, decisions and findings, since those are already
