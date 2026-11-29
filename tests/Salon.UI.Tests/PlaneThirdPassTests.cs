@@ -61,16 +61,7 @@ public class PlaneRegionCircleTests
                 Math.Sqrt(Math.Pow(m.X - cx, 2) + Math.Pow(m.Y - cy, 2)) + m.R <= radius + Rounding,
                 $"{what}: {m.Id} leaves the circle of {region.Repository}"));
 
-            // The name is set at 64px, about 0.6em a character, centred on the anchor, with its baseline at the anchor.
-            var (nx, ny) = (cx, region.Box.Y + PlaneLayout.RegionNameDepth);
-            var half = 0.6 * 64 * Math.Min(region.Repository.Length, 16) / 2;
-            Box text = new(nx - half, ny - 64, 2 * half, 64 * 1.2);
-            Assert.All(marks, m =>
-            {
-                var dx = Math.Max(Math.Max(text.X - m.X, m.X - (text.X + text.Width)), 0);
-                var dy = Math.Max(Math.Max(text.Y - m.Y, m.Y - (text.Y + text.Height)), 0);
-                Assert.True(Math.Sqrt((dx * dx) + (dy * dy)) > m.R, $"{what}: the name of {region.Repository} is on {m.Id}");
-            });
+            // The name is set along an arc outside the circle, so no mark inside the circle can lie under it.
         }
     }
 
@@ -132,7 +123,7 @@ public class PlaneRegionDrawingTests : PlaneContext
     }
 
     [Fact]
-    public void A_repository_name_is_written_at_the_middle_of_the_top_of_its_circle()
+    public void A_repository_name_is_written_along_an_arc_over_the_top_of_its_circle()
     {
         Open("three-repositories");
         var cut = RenderPlane();
@@ -140,11 +131,9 @@ public class PlaneRegionDrawingTests : PlaneContext
         foreach (var region in cut.Instance.Layout.Regions)
         {
             var name = cut.Find($"[id='region:{region.Repository}'] .region-name");
-            var text = name.QuerySelector("text") ?? name;
             Assert.Contains(region.Repository, name.TextContent);
-            Assert.Contains(PlaneIcons.N(region.Box.CentreX), name.OuterHtml);
-            Assert.Contains(PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth), name.OuterHtml);
-            Assert.NotNull(text);
+            Assert.Contains(" " + PlaneIcons.N(region.Box.CentreY) + " A", cut.Find($"[id='region:{region.Repository}'] path.region-arc").GetAttribute("d"));
+            Assert.NotNull(name.QuerySelector("textPath"));
         }
     }
 }

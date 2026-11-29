@@ -55,7 +55,11 @@ public class PlaneSpokeTests : PlaneContext
     private static double Number(Match m, string group) => double.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture);
 
     private static Dictionary<string, AngleSharp.Dom.IElement> Spokes(IRenderedComponent<SkinPlane> cut) =>
-        cut.FindAll("path.spoke").Where(s => s.GetAttribute("data-of") is not null).ToDictionary(s => s.GetAttribute("data-of")!);
+        cut.FindAll("path.spoke:not(.out):not(.back)").Where(s => s.GetAttribute("data-of") is not null).ToDictionary(s => s.GetAttribute("data-of")!);
+
+    /// <summary>A step or merge of a task has no line of its own: the flow arrows go out of the task and back into it.</summary>
+    private bool IsFlowPart(WorldNode node) =>
+        node.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Merge && node.Parent is { } p && World.World.Find(p)!.Kind == NodeKind.Task;
 
     private async Task<IRenderedComponent<SkinPlane>> Drawn(string scene, bool everyTaskOpened = false)
     {
@@ -97,6 +101,12 @@ public class PlaneSpokeTests : PlaneContext
                 continue;
             }
 
+            if (IsFlowPart(node))
+            {
+                Assert.DoesNotContain(id, spokes.Keys);
+                continue;
+            }
+
             var line = Spoke.Match(spokes[id].GetAttribute("d")!);
             Assert.True(line.Success, $"{id}: {spokes[id].GetAttribute("d")}");
             var (parent, child) = (layout.Find(node.Parent!)!, layout.Find(id)!);
@@ -105,9 +115,9 @@ public class PlaneSpokeTests : PlaneContext
         }
 
         var earlier = cut.Instance.Layout.Regions.Count(r => r.Earlier is not null);
-        Assert.Equal(marks.Count(m => World.World.Find(m.Key)!.Kind is not (NodeKind.Repository or NodeKind.Desk)), spokes.Count);
+        Assert.Equal(marks.Count(m => World.World.Find(m.Key)!.Kind is not (NodeKind.Repository or NodeKind.Desk) && !IsFlowPart(World.World.Find(m.Key)!)), spokes.Count);
         Assert.DoesNotContain(cut.FindAll("path.spoke"), x => x.GetAttribute("data-of") is { } of && World.World.Find(of)!.Kind == NodeKind.Desk);
-        Assert.Equal(spokes.Count + earlier, cut.FindAll("path.spoke").Count);
+        Assert.Equal(spokes.Count + earlier, cut.FindAll("path.spoke:not(.out):not(.back)").Count);
     }
 
     [Fact]
@@ -122,7 +132,6 @@ public class PlaneSpokeTests : PlaneContext
 
         var spokes = Spokes(cut);
 
-        Assert.Contains(agent.Id, spokes.Keys);
         Assert.Contains(attempt.Id, spokes.Keys);
         var line = Spoke.Match(spokes[attempt.Id].GetAttribute("d")!);
         var from = cut.Instance.Layout.Find(agent.Id)!;

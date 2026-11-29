@@ -21,6 +21,14 @@ public sealed class PlaneText : ComponentBase
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
 
+    /// <summary>The id of a path, in the same svg, that the text is set along, centred on it. The text is then given in a textPath.</summary>
+    [Parameter]
+    public string? Along { get; set; }
+
+    /// <summary>Whether the text is left out of the spoken page.</summary>
+    [Parameter]
+    public bool Hidden { get; set; }
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenElement(0, "text");
@@ -28,7 +36,25 @@ public sealed class PlaneText : ComponentBase
         builder.AddAttribute(2, "x", X);
         builder.AddAttribute(3, "y", Y);
         builder.AddAttribute(4, "style", Style);
-        builder.AddContent(5, Text);
+        if (Hidden)
+        {
+            builder.AddAttribute(5, "aria-hidden", "true");
+        }
+
+        if (Along is null)
+        {
+            builder.AddContent(6, Text);
+        }
+        else
+        {
+            builder.OpenElement(7, "textPath");
+            builder.AddAttribute(8, "href", $"#{Along}");
+            builder.AddAttribute(9, "startOffset", "50%");
+            builder.AddAttribute(10, "text-anchor", "middle");
+            builder.AddContent(11, Text);
+            builder.CloseElement();
+        }
+
         builder.CloseElement();
     }
 }

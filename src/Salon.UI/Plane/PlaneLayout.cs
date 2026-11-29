@@ -41,8 +41,8 @@ public sealed class PlaneLayout
     public const double FirstRing = 380;
     public const double RingStep = 240;
 
-    /// <summary>How far below the top of its region a repository's name is written.</summary>
-    public const double RegionNameDepth = 110;
+    /// <summary>The room kept above the top row of regions, for the names written over their circles.</summary>
+    public const double NameHeader = 100;
 
     private const double SmallestRegion = 1200;
     private const double RegionMargin = 200;
@@ -78,7 +78,7 @@ public sealed class PlaneLayout
     /// <summary>The whole picture, for the furthest the view may zoom out.</summary>
     public Box Bounds => _regions.Count == 0
         ? new Box(0, 0, SmallestRegion, SmallestRegion)
-        : new Box(0, 0, _regions.Max(r => r.Box.X + r.Box.Width), _regions.Max(r => r.Box.Y + r.Box.Height));
+        : new Box(0, -NameHeader, _regions.Max(r => r.Box.X + r.Box.Width), NameHeader + _regions.Max(r => r.Box.Y + r.Box.Height));
 
     /// <summary>
     /// Null for a node that has no place of its own: a finished task behind "earlier", a part of a task that is
