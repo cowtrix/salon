@@ -350,14 +350,8 @@ public class PlaneNavigationTests : PlaneContext
         var since = Script.Calls.Skip(calls).ToList();
         // A region is sized from the world's largest possible fan, not from what stands where, so a task that
         // finishes may leave the whole picture the size it was: the plane is told of a new size only if it changed.
-        if (Skin(cut).Layout.Bounds == boundsBefore)
-            Assert.Empty(since);
-        else
-        {
-            var resize = Assert.Single(since);
-            Assert.Equal("resize", resize.Name);
-            Assert.Equal(Skin(cut).Layout.Bounds, resize.Arguments[1]);
-        }
+        Assert.Equal(boundsBefore, Skin(cut).Layout.Bounds);
+        Assert.Empty(since);
     }
 
     [Fact]

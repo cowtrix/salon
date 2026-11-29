@@ -331,7 +331,7 @@ public sealed class PlaneLayout
             }
 
             var attempts = world.Children(parts[i].Id).ToList();
-            var turn = attempts.Count > 1 ? Math.Min(0.58, 1.75 / (attempts.Count - 1)) : 0;
+            var turn = attempts.Count > 1 ? Math.Min(0.58, Math.Max(1.75 / (attempts.Count - 1), (2 * AttemptRadius + 1) / AttemptReach)) : 0;
             for (var a = 0; a < attempts.Count; a++)
             {
                 var way = bearing + ((a - ((attempts.Count - 1) / 2d)) * turn);

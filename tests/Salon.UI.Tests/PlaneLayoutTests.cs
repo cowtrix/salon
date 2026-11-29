@@ -139,7 +139,8 @@ public class PlaneLayoutTests
             var marks = Drawn(world, layout, region);
             Assert.All(marks, m => Assert.True(Inside(region.Box, m), $"{what}: {m.Id} leaves its region"));
 
-            var groups = marks.Where(m => !m.Over).GroupBy(m => IsPart(m) ? world.Find(m.Id)!.Parent : "").ToList();
+            // Closed marks are one group; the parts of each opened node (Over or not) are a group of their own.
+            var groups = marks.Where(m => IsPart(m) || !m.Over).GroupBy(m => IsPart(m) ? world.Find(m.Id)!.Parent : "").ToList();
             foreach (var level in groups.Select(g => g.ToList()))
             {
                 for (var i = 0; i < level.Count; i++)
@@ -646,6 +647,23 @@ public class PlaneLayoutTests
         var world = Made.World(new Shape("r", live, 5, Parts: parts));
 
         AssertSeparate(world, PlaneLayout.Of(world, Open(Named(live, which))), $"{parts} parts, {which}");
+    }
+
+    [Fact]
+    public void A_fan_may_cover_another_tasks_mark_and_that_mark_stays_where_it_stood_closed()
+    {
+        var world = Made.World(new Shape("r", 30, 5, Parts: 12));
+        var closed = PlaneLayout.Of(world);
+        var layout = PlaneLayout.Of(world, id => world.Find(id) is { Kind: NodeKind.Task, Live: true });
+
+        var parts = layout.Marks.Where(m => world.Find(m.Id) is { Kind: not NodeKind.Task and not NodeKind.Repository and not NodeKind.Desk and not NodeKind.Board }).ToList();
+        var covered = layout.Marks
+            .Where(m => world.Find(m.Id) is { Kind: NodeKind.Task })
+            .Where(t => parts.Any(p => world.Find(p.Id)!.Parent != t.Id && Apart(p, t) < p.R + t.R))
+            .ToList();
+
+        Assert.NotEmpty(covered);
+        Assert.All(covered, t => Assert.Equal(closed.Find(t.Id), t));
     }
 
     [Theory]
