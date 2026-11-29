@@ -62,6 +62,7 @@ public static class Desk
     public const string TaskChanges = "task_changes";
     public const string ProposeTask = "propose_task";
     public const string HandOver = "hand_over";
+    public const string Note = "note";
 
     /// <summary>The most characters of a note a Desk may hand over to its later sessions.</summary>
     public const int HandoverLimit = 20_000;
@@ -94,7 +95,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note];
 
     /// <summary>What a Desk is told of its session's size at a turn, or null where the session is small or its size is not known.</summary>
     /// <param name="compressAt">The size at which the provider is to compress the session, where the repository sets one.</param>
@@ -151,6 +152,7 @@ public static class Desk
           it or turns it down, and you are told which at your next turn. You have no other way to start work.
         - `{HandOver}` ends this session when the turn ends, if it ends well. Your next turn begins a new one, told what you are,
           the note you give, and the end of this conversation. Nothing else of this session stays in your memory.
+        - `{Note}` keeps your own notes about workflows and how tasks are shaped, in your own words.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is

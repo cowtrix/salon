@@ -129,7 +129,7 @@ public class DeskStandingTests
     [Fact]
     public void The_desk_has_exactly_five_tools_and_none_starts_a_task_by_itself()
     {
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over"], Desk.Tools);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }
 
