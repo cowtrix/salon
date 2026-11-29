@@ -571,7 +571,7 @@ public class PlaneLayoutTests
     }
 
     [Fact]
-    public void Attempts_of_an_opened_agent_are_drawn_over_the_picture_and_nothing_else_is()
+    public void Parts_and_attempts_of_what_is_opened_are_drawn_over_the_picture_and_no_closed_mark_is()
     {
         var world = Load("review-loop").World;
         var task = world.Nodes.First(n => n.Kind == NodeKind.Task && n.Live);
@@ -580,7 +580,11 @@ public class PlaneLayoutTests
         var layout = PlaneLayout.Of(world, id => id == task.Id || id == agent.Id || id == agent.Parent);
 
         Assert.All(world.Children(agent.Id), n => Assert.True(layout.Find(n.Id)!.Over));
-        Assert.All(layout.Marks.Where(m => world.Find(m.Id)?.Kind != NodeKind.Attempt), m => Assert.False(m.Over));
+        // A fan overlays its neighbours, so its parts are drawn over them as the attempts are.
+        Assert.All(world.Children(task.Id), n => Assert.True(layout.Find(n.Id)!.Over));
+        Assert.All(layout.Marks.Where(m => world.Find(m.Id) is { } n
+                && n.Kind != NodeKind.Attempt && n.Parent != task.Id),
+            m => Assert.False(m.Over));
     }
 
     [Fact]

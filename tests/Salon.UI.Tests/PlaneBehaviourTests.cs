@@ -335,6 +335,7 @@ public class PlaneNavigationTests : PlaneContext
         var element = cut.FindComponents<PlaneMark>().Single(m => m.Instance.Node.Id == waiting.Id).Instance;
         var style = Marks(cut)[waiting.Id].GetAttribute("style");
         var calls = Script.Calls.Count;
+        var boundsBefore = Skin(cut).Layout.Bounds;
 
         var decided = await World.DecideAsync(waiting.Repository!, waiting.TaskId!, approve: true, "");
 
@@ -348,9 +349,15 @@ public class PlaneNavigationTests : PlaneContext
         Assert.Equal(kept.Id, Session.Selected);
         var since = Script.Calls.Skip(calls).ToList();
         // A region is sized from the world's largest possible fan, not from what stands where, so a task that
-        // finishes usually leaves the whole picture the size it was: the plane is told of a new size only if it changed.
-        Assert.All(since, c => Assert.Equal("resize", c.Name));
-        Assert.All(since, c => Assert.Equal(Skin(cut).Layout.Bounds, c.Arguments[1]));
+        // finishes may leave the whole picture the size it was: the plane is told of a new size only if it changed.
+        if (Skin(cut).Layout.Bounds == boundsBefore)
+            Assert.Empty(since);
+        else
+        {
+            var resize = Assert.Single(since);
+            Assert.Equal("resize", resize.Name);
+            Assert.Equal(Skin(cut).Layout.Bounds, resize.Arguments[1]);
+        }
     }
 
     [Fact]

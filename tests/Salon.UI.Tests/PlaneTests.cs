@@ -265,7 +265,7 @@ public class PlaneDrawingTests : PlaneContext
         var layout = cut.Instance.Layout;
 
         var expected = world.Nodes
-            .Where(n => layout.Find(n.Id) is { Over: false } && !(n.Kind == NodeKind.Repository && world.Find(WorldView.DeskNodeId(n.Id)) is not null))
+            .Where(n => layout.Find(n.Id) is { } placed && (!placed.Over || n.Kind != NodeKind.Attempt) && !(n.Kind == NodeKind.Repository && world.Find(WorldView.DeskNodeId(n.Id)) is not null))
             .Select(n => n.Id).Order(StringComparer.Ordinal).ToList();
         var marks = Marks(cut);
 

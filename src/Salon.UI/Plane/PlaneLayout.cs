@@ -26,8 +26,8 @@ public sealed record Region(string Repository, Box Box, Mark? Earlier, int Earli
 
 /// <summary>
 /// Where everything in a world is drawn on the plane: each repository a tree about its centre, as large as what
-/// is in it. Worked out, never simulated: the same world with the same things opened is always drawn the same. What is opened decides only which marks are added (an opened task's parts, an
-/// opened agent's attempts): every other mark and every region stands where it stands with nothing opened.
+/// is in it. Worked out, never simulated: the same world with the same things opened is always drawn the same.
+/// What is opened decides only which marks are added (an opened task's parts, an opened agent's attempts): every other mark and every region stands where it stands with nothing opened.
 /// </summary>
 public sealed class PlaneLayout
 {
@@ -171,7 +171,6 @@ public sealed class PlaneLayout
         var shown = finished.Take(FinishedShown).ToList();
         var earlierCount = finished.Count - shown.Count;
         var smallCount = shown.Count + (earlierCount > 0 ? 1 : 0);
-        var small = shown;
 
         // Every task stands where it stands with nothing opened: the rings, the wedge and the angles are
         // worked out from the world alone. Opening a task only adds its fan, over the picture.
@@ -211,11 +210,11 @@ public sealed class PlaneLayout
                 for (var place = 0; place < holds; place++, placed++)
                 {
                     var (x, y) = Polar(radius, from + (inner * (place + 0.5) / holds));
-                    if (placed < small.Count)
+                    if (placed < shown.Count)
                     {
-                        var mark = new Mark(small[placed].Id, x, y, FinishedRadius);
+                        var mark = new Mark(shown[placed].Id, x, y, FinishedRadius);
                         marks.Add(mark);
-                        closed.Add((small[placed], mark));
+                        closed.Add((shown[placed], mark));
                     }
                     else
                     {
@@ -325,7 +324,7 @@ public sealed class PlaneLayout
         {
             var bearing = (i - ((parts.Count - 1) / 2d)) * step;
             var (px, py) = (reach * Math.Cos(bearing), reach * Math.Sin(bearing));
-            marks.Add(Out(parts[i].Id, px, py, PartRadius, false));
+            marks.Add(Out(parts[i].Id, px, py, PartRadius, true));
             if (!opened(parts[i].Id))
             {
                 continue;
