@@ -138,14 +138,11 @@ public sealed class Catalogue(string mainCheckout, string prefix)
         string? folder = null;
         try
         {
-            var found = Processes.Run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], mainCheckout);
-            var line = found.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (found.ExitCode == 0 && line is { Length: > 0 } && Directory.Exists(line))
-            {
-                folder = Path.Combine(line, "salon");
-            }
+            folder = new Salon.SourceControl.GitSourceControl()
+                .Open(mainCheckout, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail))
+                .SharedFolder;
         }
-        catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is IOException or InvalidOperationException or Salon.SourceControl.SourceControlException)
         {
         }
 

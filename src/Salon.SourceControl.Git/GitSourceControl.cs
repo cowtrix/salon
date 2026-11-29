@@ -1,0 +1,410 @@
+namespace Salon.SourceControl;
+
+/// <summary>Source control through the <c>git</c> executable.</summary>
+public sealed class GitSourceControl : ISourceControl
+{
+    private readonly GitProcess _git;
+
+    public GitSourceControl() => _git = new GitProcess();
+
+    internal GitSourceControl(Func<IReadOnlyList<string>, GitResult?> intercept) => _git = new GitProcess(intercept);
+
+    public IRepository Open(string folder, Signature author)
+    {
+        if (!Directory.Exists(folder))
+        {
+            throw new SourceControlException($"'{folder}' is not a folder.");
+        }
+
+        var found = _git.Run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], folder);
+        var lines = found.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (found.ExitCode != 0 || lines.Length < 3)
+        {
+            throw new SourceControlException($"'{folder}' is not inside a git repository.");
+        }
+
+        var root = Normalise(lines[0]);
+        var own = Normalise(lines[1]);
+        var shared = Normalise(lines[2]);
+        var main = root;
+        if (!GitRepository.SamePath(own, shared))
+        {
+            main = Path.GetFileName(shared) == ".git" ? Path.GetDirectoryName(shared)! : shared;
+        }
+
+        return new GitRepository(_git, author, root, main, shared);
+    }
+
+    private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+}
+
+internal sealed class GitRepository(GitProcess git, Signature author, string root, string main, string commonDirectory) : IRepository
+{
+    private const string NoCommit = "0000000000000000000000000000000000000000";
+
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>Where main-checkout work is run: the main checkout's folder, or the opened checkout's when that is gone.</summary>
+    private readonly string _main = Directory.Exists(main) ? main : root;
+
+    public string RootFolder => root;
+
+    public string MainRootFolder => main;
+
+    public string SharedFolder
+    {
+        get
+        {
+            try
+            {
+                if (!Directory.Exists(commonDirectory))
+                {
+                    throw new SourceControlException($"Git could not say where the repository at {root} keeps its own files.");
+                }
+
+                var folder = Path.Combine(commonDirectory, "salon");
+                Directory.CreateDirectory(folder);
+                return folder;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new SourceControlException($"The repository at {root} keeps its own files where salon cannot use them: {e.Message}");
+            }
+        }
+    }
+
+    public static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);
+
+    public string Head() => Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim();
+
+    public string? CheckedOutBranch()
+    {
+        var result = git.Run(["symbolic-ref", "--quiet", "--short", "HEAD"], _main);
+        return result.ExitCode == 0 ? result.Stdout.Trim() : null;
+    }
+
+    public string ResolveBranch(string branch)
+    {
+        var result = git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}"], _main);
+        return result.ExitCode == 0 ? result.Stdout.Trim() : throw new SourceControlException($"There is no branch '{branch}'.");
+    }
+
+    public bool BranchExists(string branch) =>
+        git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}"], _main).ExitCode == 0;
+
+    public void CreateBranch(string branch, string commit)
+    {
+        var id = Resolve(commit);
+        Must(_main, null, "update-ref", $"refs/heads/{branch}", id, NoCommit);
+    }
+
+    public void AdvanceBranch(string branch, string commit, string expected)
+    {
+        var id = Resolve(commit);
+        var was = TryResolve(expected) ?? throw new SourceControlException($"There is no commit '{expected}'.");
+        Must(_main, null, "update-ref", $"refs/heads/{branch}", id, was);
+    }
+
+    public bool DeleteBranch(string branch, string expected)
+    {
+        if (TryResolve(expected) is not { } was)
+        {
+            return false;
+        }
+
+        return git.Run(["update-ref", "-d", $"refs/heads/{branch}", was], _main).ExitCode == 0;
+    }
+
+    public string Tag(string name, string commit)
+    {
+        var id = Resolve(commit);
+        for (var n = 1; ; n++)
+        {
+            var tag = n == 1 ? name : $"{name}-{n}";
+            var at = git.Run(["rev-parse", "--verify", "--quiet", $"refs/tags/{tag}^{{commit}}"], _main);
+            if (at.ExitCode == 0 && at.Stdout.Trim() == id)
+            {
+                return tag;
+            }
+
+            if (at.ExitCode != 0)
+            {
+                Must(_main, null, "update-ref", $"refs/tags/{tag}", id, NoCommit);
+                return tag;
+            }
+        }
+    }
+
+    public CommitInfo Describe(string commit)
+    {
+        var id = Resolve(commit);
+        var parts = Must(_main, null, "log", "--max-count=1", "--format=%P%x00%an%x00%ae%x00%s", id, "--").Split('\0');
+        if (parts.Length < 4)
+        {
+            throw new SourceControlException($"Git gave no description of commit '{commit}'.");
+        }
+
+        return new CommitInfo(
+            parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            new Signature(parts[1], parts[2]),
+            parts[3].TrimEnd('\n', '\r'));
+    }
+
+    public string? ResolveCommit(string name) => TryResolve(name);
+
+    public bool IsAncestor(string commit, string of) =>
+        TryResolve(commit) is { } a && TryResolve(of) is { } b
+        && git.Run(["merge-base", "--is-ancestor", a, b], _main).ExitCode == 0;
+
+    public IReadOnlyList<string>? Conflicts(string ours, string theirs)
+    {
+        var (a, b) = (Resolve(ours), Resolve(theirs));
+        var result = git.Run(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", a, b], _main);
+        return result.ExitCode switch
+        {
+            0 => [],
+            1 => [.. result.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).Distinct()],
+            _ => null,
+        };
+    }
+
+    public string? UnderWay()
+    {
+        foreach (var (name, what) in new[]
+        {
+            ("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"), ("sequencer", "a run of picks or reverts"),
+            ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or a run of patches"),
+        })
+        {
+            if (Holds(name))
+            {
+                return what;
+            }
+        }
+
+        return Must(_main, null, "ls-files", "--unmerged").Trim().Length > 0 ? "paths left unmerged" : null;
+    }
+
+    public bool HasUncommittedChanges() =>
+        Must(_main, null, "status", "--porcelain=v1", "--untracked-files=normal").Trim().Length > 0;
+
+    public string? Merge(string commit, string message)
+    {
+        if (UnderWay() is { } already)
+        {
+            return $"The repository has {already} under way.";
+        }
+
+        if (TryResolve(commit) is not { } id)
+        {
+            return $"There is no commit '{commit}' to merge.";
+        }
+
+        // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
+        var result = git.Run(
+            ["-c", "commit.gpgsign=false", "merge", "--strategy=ort", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "-m", message, id],
+            _main,
+            Identity());
+        if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
+        {
+            return null;
+        }
+
+        // Nothing was under way before, so a merge found now is the one begun here.
+        if (Holds("MERGE_HEAD"))
+        {
+            git.Run(["merge", "--abort"], _main);
+        }
+
+        return result.ExitCode == 0 ? "git said it merged, and the commit is not in what is checked out." : result.Output.Trim();
+    }
+
+    public bool FileExistsAt(string commit, string path) =>
+        TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
+
+    public string? ReadFileAt(string commit, string path)
+    {
+        if (TryResolve(commit) is not { } id || path.Length == 0)
+        {
+            return null;
+        }
+
+        var entry = git.Run(["ls-tree", "-z", id, "--", path], _main);
+        if (entry.ExitCode != 0 || !entry.Stdout.StartsWith("100", StringComparison.Ordinal) || !entry.Stdout.TrimEnd('\0').EndsWith($"\t{path}", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var content = git.Run(["cat-file", "blob", $"{id}:{path}"], _main);
+        return content.ExitCode == 0 ? content.Stdout : null;
+    }
+
+    public string UserName()
+    {
+        var result = git.Run(["config", "user.name"], _main);
+        return result.ExitCode == 0 ? result.Stdout.Trim() : "";
+    }
+
+    public void WriteDiff(string from, string to, string file)
+    {
+        var (a, b) = (Resolve(from), Resolve(to));
+        Must(_main, null, "diff", "--no-color", "--no-ext-diff", "--no-textconv", $"--output={Path.GetFullPath(file)}", a, b, "--");
+    }
+
+    public string? ReadDiff(string from, string to)
+    {
+        if (TryResolve(from) is not { } a || TryResolve(to) is not { } b)
+        {
+            return null;
+        }
+
+        var result = git.Run(["diff", "--no-color", "--no-ext-diff", "--no-textconv", a, b, "--"], _main);
+        return result.ExitCode == 0 ? result.Stdout : null;
+    }
+
+    public void Export(string commit, string folder)
+    {
+        var id = Resolve(commit);
+        var target = Path.GetFullPath(folder);
+        try
+        {
+            Directory.CreateDirectory(target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SourceControlException($"The folder '{folder}' cannot be made: {e.Message}");
+        }
+
+        // A temporary index keeps the repository's own, and so the main checkout, as it is.
+        var index = Path.Combine(Path.GetTempPath(), $"salon-export-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
+        try
+        {
+            Must(_main, environment, "read-tree", id);
+            Must(_main, environment, "checkout-index", "--all", "--force", $"--prefix={target.Replace('\\', '/').TrimEnd('/')}/");
+        }
+        finally
+        {
+            File.Delete(index);
+        }
+    }
+
+    public WorkingCopy AddWorkingCopy(string folder, string commit)
+    {
+        var id = Resolve(commit);
+        var path = Path.GetFullPath(folder);
+        if (File.Exists(path) || (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any()))
+        {
+            throw new SourceControlException($"The folder '{folder}' is taken.");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Must(_main, null, "worktree", "add", "--detach", path, id);
+        var gitDirectory = Must(path, null, "rev-parse", "--absolute-git-dir").Trim();
+        return new WorkingCopy(path, Path.GetFullPath(gitDirectory));
+    }
+
+    public void RemoveWorkingCopy(string folder)
+    {
+        Folders.Discard(Path.GetFullPath(folder));
+        git.Run(["worktree", "prune"], _main);
+    }
+
+    public void RemoveWorkingCopiesUnder(string folder)
+    {
+        var path = Path.GetFullPath(folder);
+        if (Directory.Exists(path))
+        {
+            foreach (var copy in Directory.GetDirectories(path))
+            {
+                Folders.Discard(copy);
+            }
+
+            Folders.Discard(path);
+        }
+
+        git.Run(["worktree", "prune"], _main);
+    }
+
+    public IReadOnlyList<string> ChangedPaths(WorkingCopy copy) =>
+        Must(copy.Folder, InCopy(copy), "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => entry.Length > 3)
+            .Select(entry => entry[3..])
+            .ToList();
+
+    public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
+        Must(copy.Folder, InCopy(copy), "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+
+    public string? CommitAll(WorkingCopy copy, string message)
+    {
+        var environment = InCopy(copy);
+        Must(copy.Folder, environment, "add", "--all");
+        if (git.Run(["diff", "--cached", "--quiet"], copy.Folder, environment).ExitCode == 0)
+        {
+            return null;
+        }
+
+        Must(copy.Folder, environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--message", message);
+        return Must(copy.Folder, environment, "rev-parse", "HEAD").Trim();
+    }
+
+    public string CommitFile(WorkingCopy copy, string relativePath, string message)
+    {
+        var environment = InCopy(copy);
+        Must(copy.Folder, environment, "--literal-pathspecs", "add", "--force", "--", relativePath);
+        Must(copy.Folder, environment, "--literal-pathspecs", "-c", "commit.gpgsign=false", "commit", "--no-verify", "--only", "--message", message, "--", relativePath);
+        return Must(copy.Folder, environment, "rev-parse", "HEAD").Trim();
+    }
+
+    private Dictionary<string, string> Identity() => new()
+    {
+        ["GIT_AUTHOR_NAME"] = author.Name,
+        ["GIT_AUTHOR_EMAIL"] = author.Email,
+        ["GIT_COMMITTER_NAME"] = author.Name,
+        ["GIT_COMMITTER_EMAIL"] = author.Email,
+    };
+
+    /// <summary>The git folder is the one recorded when the copy was made, so nothing written into the copy can redirect git.</summary>
+    private Dictionary<string, string> InCopy(WorkingCopy copy)
+    {
+        var environment = Identity();
+        environment["GIT_DIR"] = copy.Token;
+        environment["GIT_WORK_TREE"] = copy.Folder;
+        return environment;
+    }
+
+    private string? TryResolve(string name)
+    {
+        if (name.Length == 0 || name[0] == '-')
+        {
+            return null;
+        }
+
+        var result = git.Run(["rev-parse", "--verify", "--quiet", $"{name}^{{commit}}"], _main);
+        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? id : null;
+    }
+
+    private string Resolve(string commit) =>
+        TryResolve(commit) ?? throw new SourceControlException($"There is no commit '{commit}'.");
+
+    /// <summary>Whether the main checkout's git folder holds the file or folder git names so.</summary>
+    private bool Holds(string name)
+    {
+        var path = Path.GetFullPath(Must(_main, null, "rev-parse", "--git-path", name).Trim(), _main);
+        return File.Exists(path) || Directory.Exists(path);
+    }
+
+    private string Must(string directory, IReadOnlyDictionary<string, string>? environment, params string[] arguments)
+    {
+        var result = git.Run(arguments, directory, environment);
+        if (result.ExitCode != 0)
+        {
+            throw new SourceControlException($"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.Output.Trim()}");
+        }
+
+        return result.Stdout;
+    }
+}

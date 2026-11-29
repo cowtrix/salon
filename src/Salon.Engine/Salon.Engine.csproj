@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Salon.Core\Salon.Core.csproj" />
     <ProjectReference Include="..\Salon.Providers.Abstractions\Salon.Providers.Abstractions.csproj" />
+    <ProjectReference Include="..\Salon.SourceControl.Git\Salon.SourceControl.Git.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Templates\*.json" />
