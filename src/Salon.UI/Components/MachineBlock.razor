@@ -1,0 +1,121 @@
+@implements IDisposable
+@inject IServiceProvider Services
+
+@if (Feed?.Machine is { Idle: false } machine)
+{
+    <section class="machine" aria-label="Machine">
+        <h2 class="side-heading">Machine</h2>
+        @if (machine.Problem is { } problem)
+        {
+            <p class="problem" role="alert">@problem</p>
+        }
+
+        @if (machine.Claims.Count > 0 || machine.Waiters.Count > 0)
+        {
+            <p class="machine-use">@Use(machine)</p>
+        }
+
+        @if (machine.Claims.Count > 0)
+        {
+            <h3 class="machine-heading">Holding</h3>
+            <ul class="machine-list machine-claims">
+                @foreach (var claim in machine.Claims)
+                {
+                    <li>@TaskText(claim)<span class="machine-size">@Size(claim)</span> <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span></li>
+                }
+            </ul>
+        }
+
+        @if (machine.Waiters.Count > 0)
+        {
+            <h3 class="machine-heading">Waiting</h3>
+            <ol class="machine-list machine-waiters">
+                @foreach (var (waiter, place) in machine.Waiters.Select((w, i) => (w, i + 1)))
+                {
+                    <li><span class="machine-place">@Ordinal(place):</span> @TaskText(waiter) <span class="machine-size">@Size(waiter)</span></li>
+                }
+            </ol>
+        }
+    </section>
+}
+
+@code {
+    private IMachineFeed? Feed => Services.GetService(typeof(IMachineFeed)) as IMachineFeed;
+
+    private IMachineFeed? _watching;
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        _watching = Feed;
+        if (_watching is not null)
+        {
+            _watching.Changed += OnChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_watching is not null)
+        {
+            _watching.Changed -= OnChanged;
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
+
+    private static string Use(MachineView m)
+    {
+        var memory = m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB" : $"{m.UsedMemoryMb} MB";
+        var processors = m.Processors > 0 ? $"{m.UsedProcessors} of {m.Processors} processors" : $"{m.UsedProcessors} processors";
+        return $"Using {memory}, {processors}";
+    }
+
+    private static string Size(MachineEntry entry) =>
+        string.Join(", ", new[] { entry.MemoryMb > 0 ? $"{entry.MemoryMb} MB" : null, entry.Cpus > 0 ? $"{entry.Cpus} processors" : null }.OfType<string>());
+
+    internal static string Ordinal(int n)
+    {
+        var suffix = n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+        return $"{n}{suffix}";
+    }
+
+    private RenderFragment TaskText(MachineEntry entry) => builder =>
+    {
+        if (entry.Repository is { } repository)
+        {
+            builder.OpenElement(0, "a");
+            builder.AddAttribute(1, "class", "machine-task");
+            builder.AddAttribute(2, "href", Format.Address(repository, entry.TaskId));
+            builder.AddContent(3, entry.Reference);
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.OpenElement(4, "span");
+            builder.AddAttribute(5, "class", "machine-task");
+            builder.AddContent(6, entry.Reference);
+            builder.CloseElement();
+        }
+
+        if (entry.Name is { Length: > 0 } name)
+        {
+            builder.OpenElement(7, "span");
+            builder.AddAttribute(8, "class", "machine-name");
+            builder.AddContent(9, " " + name);
+            builder.CloseElement();
+        }
+
+        builder.OpenElement(10, "span");
+        builder.AddAttribute(11, "class", "machine-step");
+        builder.AddContent(12, " " + entry.Step);
+        builder.CloseElement();
+    };
+}

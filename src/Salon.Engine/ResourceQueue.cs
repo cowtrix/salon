@@ -71,6 +71,16 @@ public sealed class ResourceQueue : IResourceQueue
     public ResourceQueueState Read() => Clean(ReadState());
 
     /// <summary>
+    /// How big the file is and when it was last written, or null when there is none: a cheap look, without opening it,
+    /// for something that only wants to know whether it changed. Writes nothing and takes no lock.
+    /// </summary>
+    public static (long Length, DateTime Written)? Stamp(string dataFolder)
+    {
+        var file = new FileInfo(Path.Combine(dataFolder, FileName));
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc) : null;
+    }
+
+    /// <summary>
     /// Waits for the claim to fit and be first in line, and returns it held; disposing it lets it go.
     /// A claim larger than the whole budget is refused at once and never waits. Cancelling leaves the line.
     /// </summary>

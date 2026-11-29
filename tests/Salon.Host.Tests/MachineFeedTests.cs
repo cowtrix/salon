@@ -1,0 +1,201 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.Engine;
+using Salon.UI;
+
+namespace Salon.Host.Tests;
+
+public sealed class MachineQueueViewTests : IDisposable
+{
+    private const int GoneProcess = int.MaxValue;
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "salon-tests", "machine-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly string _file;
+
+    public MachineQueueViewTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _file = Path.Combine(_folder, ResourceQueue.FileName);
+        File.WriteAllText(Path.Combine(_folder, MachineBudget.FileName), """{ "memoryMb": 6144, "cpus": 8 }""");
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static object Entry(string id, string task, string step, int memory, int cpus, int process, int minute) => new
+    {
+        id,
+        owner = "salon driver",
+        task,
+        step,
+        processId = process,
+        startedAt = (DateTimeOffset?)null,
+        commandProcessId = (int?)null,
+        commandStartedAt = (DateTimeOffset?)null,
+        claim = new Dictionary<string, int> { ["memoryMb"] = memory, ["cpus"] = cpus },
+        at = new DateTimeOffset(2026, 11, 29, 10, minute, 0, TimeSpan.Zero),
+    };
+
+    private void Write(object[] claims, object[] waiters) =>
+        File.WriteAllText(_file, JsonSerializer.Serialize(new { claims, waiters }));
+
+    private MachineFeed Feed(params TaskView[] tasks) => new(_folder, new TasksOf(tasks), interval: TimeSpan.FromMilliseconds(20));
+
+    [Fact]
+    public void A_missing_file_is_an_idle_queue()
+    {
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.True(feed.Machine.Idle);
+        Assert.Null(feed.Machine.Problem);
+    }
+
+    [Fact]
+    public void An_empty_queue_is_idle()
+    {
+        Write([], []);
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.True(feed.Machine.Idle);
+        Assert.Equal(6144, feed.Machine.MemoryMb);
+    }
+
+    [Fact]
+    public void Claims_and_waiters_show_in_order_with_names_and_sizes()
+    {
+        var me = Environment.ProcessId;
+        Write(
+            [Entry("a", "20261129-0001-one", "check", 2048, 2, me, 1), Entry("b", "20261129-0002-two", "build", 2048, 2, me, 2)],
+            [Entry("c", "20261129-0003-three", "test", 4096, 4, me, 3), Entry("d", "unknown-task", "lint", 512, 1, me, 4)]);
+        var feed = Feed(
+            new TaskView { TaskId = "20261129-0001-one", Repository = "demo", Address = "SAL-TK-1", Name = "First" },
+            new TaskView { TaskId = "20261129-0003-three", Repository = "demo", Address = "SAL-TK-3", Name = "Third" });
+
+        Assert.True(feed.Refresh());
+
+        var machine = feed.Machine;
+        Assert.Equal((6144, 8, 4096, 4), (machine.MemoryMb, machine.Processors, machine.UsedMemoryMb, machine.UsedProcessors));
+        Assert.Equal(["SAL-TK-1", "20261129-0002-two"], machine.Claims.Select(c => c.Reference));
+        Assert.Equal(["check", "build"], machine.Claims.Select(c => c.Step));
+        Assert.Equal("First", machine.Claims[0].Name);
+        Assert.Equal("demo", machine.Claims[0].Repository);
+        Assert.Null(machine.Claims[1].Name);
+        Assert.Equal(new DateTimeOffset(2026, 11, 29, 10, 1, 0, TimeSpan.Zero), machine.Claims[0].Since);
+        Assert.Equal(["SAL-TK-3", "unknown-task"], machine.Waiters.Select(w => w.Reference));
+        Assert.Equal([4096, 512], machine.Waiters.Select(w => w.MemoryMb));
+        Assert.Equal([4, 1], machine.Waiters.Select(w => w.Cpus));
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_understood_is_a_problem_naming_it()
+    {
+        File.WriteAllText(_file, "{ not json");
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.False(feed.Machine.Idle);
+        Assert.Contains(ResourceQueue.FileName, feed.Machine.Problem);
+        Assert.Empty(feed.Machine.Claims);
+    }
+
+    [Fact]
+    public void A_claim_whose_process_has_gone_is_not_held()
+    {
+        Write([Entry("a", "gone-task", "check", 2048, 2, GoneProcess, 1), Entry("b", "live-task", "build", 1024, 1, Environment.ProcessId, 2)], [Entry("c", "gone-waiter", "x", 1, 1, GoneProcess, 3)]);
+        var feed = Feed();
+
+        feed.Refresh();
+
+        Assert.Equal(["live-task"], feed.Machine.Claims.Select(c => c.TaskId));
+        Assert.Equal(1024, feed.Machine.UsedMemoryMb);
+        Assert.Empty(feed.Machine.Waiters);
+    }
+
+    [Fact]
+    public void The_view_changes_when_the_file_changes()
+    {
+        var feed = Feed();
+        var raised = new TaskCompletionSource();
+        feed.Changed += () => raised.TrySetResult();
+        Write([Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1)], []);
+
+        Assert.True(feed.Refresh());
+        Assert.True(raised.Task.IsCompleted);
+        Assert.Single(feed.Machine.Claims);
+
+        Write([], []);
+        Assert.True(feed.Refresh());
+        Assert.True(feed.Machine.Idle);
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public async Task The_running_feed_notices_a_change_by_itself()
+    {
+        var feed = Feed();
+        var raised = new TaskCompletionSource();
+        feed.Changed += () => raised.TrySetResult();
+        await feed.StartAsync(CancellationToken.None);
+        try
+        {
+            Write([Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1)], []);
+            await raised.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Single(feed.Machine.Claims);
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public void Reading_writes_nothing()
+    {
+        Write([Entry("a", "gone-task", "check", 2048, 2, GoneProcess, 1)], [Entry("b", "live", "x", 1, 1, Environment.ProcessId, 2)]);
+        var bytes = File.ReadAllBytes(_file);
+        var stamp = File.GetLastWriteTimeUtc(_file);
+        var before = Directory.GetFileSystemEntries(_folder).Order().ToList();
+        var feed = Feed();
+
+        feed.Refresh();
+        feed.Refresh();
+
+        Assert.Equal(bytes, File.ReadAllBytes(_file));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(_file));
+        Assert.Equal(before, Directory.GetFileSystemEntries(_folder).Order().ToList());
+    }
+
+    private sealed class TasksOf(TaskView[] tasks) : ITaskFeed
+    {
+        public IReadOnlyList<RepositoryView> Repositories => [];
+
+        public string? Problem => null;
+
+        public IReadOnlyList<TaskView> Tasks => tasks;
+
+        public event Action? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public TaskView? Find(string repository, string taskId) => tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
+
+        public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
+
+        public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult<string?>(null);
+    }
+}

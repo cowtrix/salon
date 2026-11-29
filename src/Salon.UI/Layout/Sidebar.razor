@@ -54,6 +54,11 @@
         </ul>
     </nav>
 
+    @if (!_collapsed)
+    {
+        <MachineBlock />
+    }
+
     <AddRepository Class="side-add" Label="@(_collapsed ? "+" : "+ Add repository")" />
 </aside>
 

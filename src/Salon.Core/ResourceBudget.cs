@@ -6,6 +6,9 @@ public static class ResourceNames
     public const string Memory = "memoryMb";
     public const string Processors = "cpus";
 
+    /// <summary>The same name as <see cref="Processors"/>, as the claim and the budget file spell it.</summary>
+    public const string Cpus = Processors;
+
     /// <summary>Every name a claim may use.</summary>
     public static IReadOnlyList<string> All { get; } = [Memory, Processors];
 }

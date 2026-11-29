@@ -1,0 +1,53 @@
+namespace Salon.UI;
+
+/// <summary>
+/// A claim held, or a waiter in line, on the machine's budget. <see cref="Repository"/>, <see cref="Address"/> and
+/// <see cref="Name"/> are filled in where the host knows the task, and are null where it does not.
+/// </summary>
+public sealed record MachineEntry(
+    string TaskId,
+    string Step,
+    int MemoryMb,
+    int Cpus,
+    DateTimeOffset Since,
+    string? Repository = null,
+    string? Address = null,
+    string? Name = null)
+{
+    /// <summary>How a person names the task: its address, else its id.</summary>
+    public string Reference => Address ?? TaskId;
+}
+
+/// <summary>
+/// What the machine's budget is and who holds or waits for it: a snapshot, never changed. Totals of 0 are unknown, as
+/// when the budget file cannot be read. <see cref="Problem"/> says why the queue or the budget could not be understood.
+/// </summary>
+public sealed record MachineView(
+    int MemoryMb,
+    int Processors,
+    int UsedMemoryMb,
+    int UsedProcessors,
+    IReadOnlyList<MachineEntry> Claims,
+    IReadOnlyList<MachineEntry> Waiters,
+    string? Problem = null)
+{
+    public static MachineView Empty { get; } = new(0, 0, 0, 0, [], [], null);
+
+    /// <summary>Nothing held, nothing waiting and nothing wrong: the page shows nothing of it.</summary>
+    public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
+
+    public bool SameAs(MachineView other) =>
+        MemoryMb == other.MemoryMb && Processors == other.Processors
+        && UsedMemoryMb == other.UsedMemoryMb && UsedProcessors == other.UsedProcessors
+        && Problem == other.Problem
+        && Claims.SequenceEqual(other.Claims) && Waiters.SequenceEqual(other.Waiters);
+}
+
+/// <summary>The machine's shared budget as the pages see it. Read-only.</summary>
+public interface IMachineFeed
+{
+    MachineView Machine { get; }
+
+    /// <summary>Raised on any thread after the view was replaced.</summary>
+    event Action? Changed;
+}

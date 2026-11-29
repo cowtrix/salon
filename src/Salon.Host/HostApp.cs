@@ -76,6 +76,9 @@ public static class HostApp
                 services.AddSingleton(provider => new DeskFeed(provider.GetRequiredService<FolderTaskFeed>(), desks, provider.GetRequiredService<ILogger<DeskFeed>>(), commands is null ? null : commands.GiveDeskTurnAsync));
                 services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
                 services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
+                services.AddSingleton(provider => new MachineFeed(desks, provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<ILogger<MachineFeed>>()));
+                services.AddSingleton<IMachineFeed>(provider => provider.GetRequiredService<MachineFeed>());
+                services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
             }
 
             services.AddSingleton<IUsageFeed>(provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, desks));
