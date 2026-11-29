@@ -193,6 +193,23 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.HandOver, [note], cancellationToken);
 
+    [McpServerTool(Name = Desk.Note)]
+    [Description("For a repository's Desk: keeps the Desk's own notes about workflows and how tasks are shaped, across tasks. It is not for the user's habits, and never a copy of a task's output; write it in your own words. Actions: add (section, text), replace (id, text), remove (id). Refused from anything else.")]
+    public static Task<string> Note(
+        IHttpContextAccessor accessor,
+        [Description("add, replace or remove.")] string action,
+        [Description("For add: the section, one of rules, incidents, facts.")] string? section = null,
+        [Description("For replace or remove: the id of the entry, as the notes show it.")] string? id = null,
+        [Description("For add or replace: the text of the entry, a line or two.")] string? text = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.Note, action.Trim() switch
+        {
+            "add" => ["add", section ?? "", text ?? ""],
+            "replace" => ["replace", id ?? "", text ?? ""],
+            "remove" => ["remove", id ?? ""],
+            _ => [action],
+        }, cancellationToken);
+
     /// <summary>A value as the JSON it was given as. One given as text is taken to be JSON written out; null where nothing was given.</summary>
     private static string? Raw(JsonElement? given) => given switch
     {

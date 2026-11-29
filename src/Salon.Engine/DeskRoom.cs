@@ -172,7 +172,77 @@ public sealed class DeskRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
-            return Task.FromResult(Carry(tool, select));
+            var result = Carry(tool, select);
+            if (tool is Desk.TaskStatus or Desk.TaskChanges && !result.Refused)
+            {
+                _read.Add(Squeezed(result.Text));
+            }
+
+            return Task.FromResult(result);
+        }
+
+        /// <summary>What this set of tools has given of tasks (status and changes), with runs of white space made one space, to tell a note that copies it.</summary>
+        private readonly List<string> _read = [];
+
+        /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
+        private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]"];
+
+        /// <summary>The length of a run, in characters, that a note may not share with what the Desk has read of a task.</summary>
+        private const int CopyRun = 80;
+
+        private static string Squeezed(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+
+        private ToolCallResult Note(string action, string first, string second = "")
+        {
+            var notes = new DeskNotes(room.Settings.Directory);
+            try
+            {
+                switch (action)
+                {
+                    case "add" or "replace":
+                        if (Marked(second) || Copied(second))
+                        {
+                            return Refused(Marked(second)
+                                ? "A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words."
+                                : $"A note may not copy a task's output: it shares a run of {CopyRun} characters with what you have read of a task. Say it in your own words.");
+                        }
+
+                        if (action == "add")
+                        {
+                            return new ToolCallResult($"Kept as {notes.Add(first.Trim(), second)} in {first.Trim()}.", 0);
+                        }
+
+                        notes.Replace(first.Trim(), second);
+                        return new ToolCallResult($"Replaced {first.Trim()}.", 0);
+                    case "remove":
+                        notes.Remove(first.Trim());
+                        return new ToolCallResult($"Removed {first.Trim()}.", 0);
+                    default:
+                        return Refused("That is not how this tool is called.");
+                }
+            }
+            catch (DeskNotesException e)
+            {
+                return Refused(e.Message);
+            }
+        }
+
+        private static bool Marked(string text) =>
+            text.ReplaceLineEndings("\n").Split('\n').Any(l => LineMarks.Any(m => l.TrimStart().StartsWith(m, StringComparison.OrdinalIgnoreCase)));
+
+        private bool Copied(string text)
+        {
+            var squeezed = Squeezed(text.Trim());
+            for (var at = 0; at + CopyRun <= squeezed.Length; at++)
+            {
+                var run = squeezed.Substring(at, CopyRun);
+                if (_read.Any(r => r.Contains(run, StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private ToolCallResult Carry(string tool, IReadOnlyList<string> select) =>
@@ -186,7 +256,9 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
-                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver => Refused("That is not how this tool is called."),
+                Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
+                Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
+                Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
