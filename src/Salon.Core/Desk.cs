@@ -195,14 +195,16 @@ public static class Desk
         - `{HandOver}` ends this session when the turn ends, if it ends well. Your next turn begins a new one, told what you are,
           the note you give, and the end of this conversation. Nothing else of this session stays in your memory.
         - `{Note}` keeps your own notes about workflows and how tasks are shaped, in your own words.
-        - `{RepositoryState}` tells you the branch checked out, the last commit and which paths are not committed.
+        - `{RepositoryState}` tells you the branch checked out, the last commit and which paths are not committed. It changes nothing.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is
-          merged back when approved at its gate.
-        - You read the files as they are now. What is not committed is there for you and not for the task, and you
-          cannot tell which files those are. Where a task rests on recent work, ask the user whether it is
-          committed before you propose.
+          merged back when approved at its gate. A merge is a commit, so the work of a merged task is in the last
+          commit and a task starts with it.
+        - You read the files as they are now, in the working folder. Only what `{RepositoryState}` lists as
+          uncommitted is there for you and missing for the task. Before you propose work that rests on recent
+          changes, call `{RepositoryState}`. Ask the user only to commit the paths it names, and never whether
+          merged work is committed.
         - It cannot build on another task's work until that work is merged. If it needs such work, do not propose
           it yet: tell the user what it waits for, and propose it once that task is merged.{Conditions(config)}
 

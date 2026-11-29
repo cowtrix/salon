@@ -174,8 +174,13 @@ public class DeskStandingTests
         var standing = Flat(Desk.Standing("a", "f", []));
 
         Assert.Contains("It starts as soon as it is approved, from the repository's last commit, in a worktree of its own", standing);
-        Assert.Contains("What is not committed is there for you and not for the task, and you cannot tell which files those are.", standing);
-        Assert.Contains("ask the user whether it is committed before you propose", standing);
+        Assert.Contains("A merge is a commit, so the work of a merged task is in the last commit", standing);
+        Assert.Contains("Only what `repository_state` lists as uncommitted is there for you and missing for the task.", standing);
+        Assert.Contains("Before you propose work that rests on recent changes, call `repository_state`.", standing);
+        Assert.Contains("Ask the user only to commit the paths it names, and never whether merged work is committed.", standing);
+        Assert.Contains("`repository_state` tells you the branch checked out, the last commit and which paths are not committed. It changes nothing.", standing);
+        Assert.DoesNotContain("cannot tell which files those are", standing);
+        Assert.DoesNotContain("whether it is committed", standing);
         Assert.Contains("It cannot build on another task's work until that work is merged.", standing);
         Assert.Contains("propose it once that task is merged", standing);
     }
