@@ -413,23 +413,28 @@ Stage 1 is decided (see "Decided"). Its layout is built, by one task (SAL-TK-53,
 amendment, SAL-TK-54), and was checked against the code by reading on 2026-12-01 by someone other
 than its author; no test was run for the check.
 
-- **Built and verified:** S1-A (the invariant tests, no skip left), the code of S1-B and its two
-  comments (S1-B1, S1-B2), and S1-C. In `PlaneLayout.cs` `Of` and `Place` work out every ring, the
-  finished wedge and every angle from the world alone: an opened task stays on its ring, `Cone`, the
-  `first *= 1.15` loop, `blocks` and `Angle` are gone, and nothing is kept between renders (`Of` is
-  static and builds a new layout from the world and `opened`; `Plane.razor` keeps only the last world
-  and opened list, to skip laying out again when neither changed). `Fan` draws the parts of an opened
-  task, and the attempts of an opened agent, `Over: true`; a first version of SAL-TK-53, by its
-  own account, left only attempts `Over`, but the code as it stands draws parts `Over` too. A
-  region's `Half` is the closed layout's furthest mark, or a task's distance from the centre plus its
-  `FanExtent`, whichever is further, plus `RegionMargin`: nothing opened changes it.
+- **Built and verified (ticked):** S1-A only (the invariant tests, no skip left).
+- **Built in the code, checked by reading, and not ticked because the step differs as written:**
+  S1-B (its tests differ, see B3 under it) and S1-C (the allowance is worked out differently, the
+  test of `:207` was not rewritten, and the tests were not run). In `PlaneLayout.cs` `Of` and `Place`
+  work out every ring, the finished wedge and every angle from the world alone: an opened task stays
+  on its ring, `Cone`, the `first *= 1.15` loop, `blocks` and `Angle` are gone, and no history is
+  kept between renders (`Of` is static and builds a new layout from the world and `opened`;
+  `Plane.razor` keeps the last layout, with the world and opened list it was made from, and reuses
+  it only when neither has changed, otherwise it builds a new one from the world). `Fan` draws the
+  parts of an opened task, and the attempts of an opened agent, `Over: true`; a first version of
+  SAL-TK-53, by its own account, left only attempts `Over`, but the code as it stands draws parts
+  `Over` too. A region's `Half` is the closed layout's furthest mark, or a task's distance from the
+  centre plus its `FanExtent`, whichever is further, plus `RegionMargin`: nothing opened changes it.
 - **What a later attempt of SAL-TK-53 changed, which the plan did not say:** in `Fan` the turn
-  between the attempts of one agent has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`, so
-  that two attempts of one agent never overlap however many there are (the turn is otherwise
-  `1.75 / (n - 1)`, and at most 0.58).
-- **Not done as written:** S1-B3 (its tests) and S1-D, each with what differs under it. S1-E is a
-  user's step, and S1-F (`design.md`) is not ticked: the passage was corrected on 2026-12-01 and
-  has yet to be verified by someone other than its author.
+  between the attempts of one agent has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`
+  (about 0.373 rad), so that two *adjacent* attempts of one agent do not overlap. The turn is
+  otherwise `1.75 / (n - 1)`, at most 0.58. From 6 attempts up the turn stays at that minimum, so
+  at about 18 attempts the spread passes a full turn and the first and last attempts would wrap round
+  onto each other; the code does not prevent that.
+- **Not done as written:** S1-B3 and S1-D, each with what differs under it. S1-E is a user's step,
+  and S1-F (`design.md`) is not ticked: the passage was corrected on 2026-12-01 and has yet to be
+  verified by someone other than its author.
 - **Stage 2** is optional and not decided; none of it is built.
 
 ## Steps
@@ -460,8 +465,8 @@ context, and holds the tests of `PlaneLayout.Of` alone.
 | Stage 1 step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
 |---|---|---|---|---|
 | S1-A (built) | no | no | no | `PlaneStableLayoutTests.cs` (new, built) |
-| S1-B (code and comments built; tests partly) | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or rewritten, see the fates (including `:610`) | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone (not written) |
-| S1-C (built) | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten (not: a test beside it was added) | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed (done) |
+| S1-B (code and comments built, checked by reading; tests partly; not ticked) | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or rewritten, see the fates (including `:610`) | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone (not written) |
+| S1-C (code built differently; not ticked) | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten (not: a test beside it was added) | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed (done) |
 | S1-D (partly) | no | no | yes | `PlaneStableLayoutTests.cs` |
 | S1-E | no | no | no | no |
 | S1-F | no | no | no | no |
@@ -535,8 +540,9 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   stands with nothing opened. This makes the live-task, finished-task and agent tests
   of S1-A pass only together with S1-C (plane coordinates also include the region's centre).
 
-  Verified by reading, 2026-12-01, in three parts; the step as a whole is not ticked because of B3.
-  - [x] S1-B1. The layout. `PlaneLayout.cs`: `Of` passes `opened` to `Place`, which reads it
+  Verified by reading, 2026-12-01, in three notes (not steps, and not ticked); the step as a whole
+  is not ticked because of B3.
+  - S1-B1 (note). The layout. `PlaneLayout.cs`: `Of` passes `opened` to `Place`, which reads it
     only at the last loop, `marks.AddRange(Fan(...))` for each closed task that is opened. `first` is
     `FirstRing` and is never changed; `Cone`, the growth loop, `blocks` and `Angle` are not in the
     file. `Wedge(smallCount, first)` takes `smallCount` from `shown` (the 20 newest finished) and the
@@ -553,16 +559,18 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
     `Parts_and_attempts_of_what_is_opened_are_drawn_over_the_picture_and_no_closed_mark_is`, and
     `An_opened_finished_task_keeps_its_place_in_the_finished_share_and_the_live_tasks_theirs`.
     What a later attempt of SAL-TK-53 added: in `Fan`, the turn between the attempts of an agent
-    has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`, so attempts of one agent never overlap
+    has a minimum, `(2 * AttemptRadius + 1) / AttemptReach`, so that adjacent attempts of one agent
+    do not overlap. (From 6 attempts up the turn stays at that minimum, so at about 18 attempts the
+    first and last would wrap onto each other; the code does not prevent that.) Shown by
     (`Marks_do_not_overlap_when_an_agent_with_attempts_is_opened_too` and
     `No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts`, through
     `AssertSeparate`, which compares the parts of one parent with each other).
-  - [x] S1-B2. The comments. `PlaneLayout.cs` has, above the ring loop, "Every task stands where it
+  - S1-B2 (note). The comments. `PlaneLayout.cs` has, above the ring loop, "Every task stands where it
     stands with nothing opened ... Opening a task only adds its fan, over the picture", and the type
     comment says only marks are added; `Plane.razor:122` says "The layout follows the session only to
     add or remove the fan of what is opened; no other mark moves." `Plane.razor` changes in nothing
     else, and `OnParametersSet` still lays out again when the opened list differs (`:123-131`).
-  - [ ] S1-B3. The tests. Done: `Opening_a_task_moves_the_others...` is gone and
+  - S1-B3 (note, not done as written). The tests. Done: `Opening_a_task_moves_the_others...` is gone and
     `Opening_a_task_moves_no_other_task_and_keeps_their_order_round_the_centre` (`:434`) stands in
     its place; `An_opened_finished_task_stands_at_the_far_end...` is rewritten as
     `An_opened_finished_task_keeps_its_place_in_the_finished_share_and_the_live_tasks_theirs` (`:723`);
@@ -578,7 +586,7 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
     `No_marks_overlap_when_several_tasks_are_opened_at_once`,
     `No_marks_overlap_when_several_tasks_are_opened_at_nine_live`, `No_two_marks_of_a_region_overlap_...`),
     though what they now check is closed marks, parts of one fan and the region's bounds.
-- [x] S1-C. A region's size depends only on the world: the half-size (`Local.Half`, `:273`) is the
+- [ ] S1-C. A region's size depends only on the world: the half-size (`Local.Half`, `:273`) is the
   closed layout's furthest mark plus the allowance for the largest fan any task in the region could
   open to (its `FanReach` and `PartRadius` for the task with most parts, and the `AttemptReach` of an
   agent's attempts, plus `RegionMargin`), never read from what is opened. `Bounds` follows.
@@ -587,7 +595,15 @@ stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running 
   mark in its region's circle, with tasks opened, `:76`, `:91`, `:100`). The cost to state in the summary: a
   region is larger than the closed layout needs, by the allowance.
 
-  Verified by reading, 2026-12-01, tests not run. `PlaneLayout.Place` takes `extent` as the furthest
+  Not ticked: the code does what the step is for (a region's size does not depend on what is
+  opened) but differs from the step as written in these ways: (1) the allowance is not one largest
+  fan; it is worked out per task, grows with that task's own number of parts, and is measured from
+  where the task stands (below). (2) The test `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest`
+  (now `PlaneLayoutTests.cs:207`) was not rewritten, as the step and the fates table require; a
+  separate test was added beside it. (3) The step says the S1-A tests "pass", and no test was run
+  by the verifier.
+
+  Read 2026-12-01, tests not run. `PlaneLayout.Place` takes `extent` as the furthest
   closed mark (`marks`, and the "earlier" mark), then raises it, for every closed task, to the
   task's distance from the centre plus `FanExtent(world, task)`, which is worked out from the world:
   `TaskRadius` for a task with no parts, else `FanDistance(parts) + far`, where `far` is `PartRadius`,
