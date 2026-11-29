@@ -63,26 +63,27 @@ Measured 2026-11-29 at 8ebab54, on a quiet machine of 28 cores, with
 
 ## What the code shows
 
-Read 2026-11-29 at 8ebab54. The bullets that say "Before B2:" were true then; what is so now is
-in the notes under B and C, and in the status paragraph at the top.
+Read 2026-11-29 at 8ebab54. The bullets that say "Before B2:" were true then and are kept as
+written; what is so now is in the notes under B and C, and in the status paragraph at the top.
+The bullets without the label were not changed by B or C.
 
 - **Before B2: git is reached in one class and five strays.** `Salon.Engine/Git.cs` holds `Git`, about
   35 operations, each one or more `git` processes through `Processes.Run`. `Driver` calls it
   about 60 times, `StepTools` three, `TaskArchive` once. The strays call `Processes.Run("git", …)`
   themselves: `Catalogue.cs:141`, `RepositoryList.cs:110` and `:149`, `TaskArchive.cs:140`.
-- **Before B3: nothing can be given in its place.** `Driver`, `TaskArchive`, `SpendingLimit` and
+- **Before B2: nothing can be given in its place.** `Driver`, `TaskArchive`, `SpendingLimit` and
   `RepositoryList` take a path and call `Git.FindRoot` and `new Git(…)` themselves. Half of
   `Git` is static methods over a `Worktree` record that carries `GIT_DIR` and `GIT_WORK_TREE`.
-- **Before B4: checks and tools are processes too.** `Driver.cs:738` runs a check with
+- **Before B2: checks and tools are processes too.** `Driver.cs:738` runs a check with
   `Processes.RunShell`, and `ToolProcess` runs a tool's command. The tests' checks are
   `git --version` and `findstr`.
-- **Before C3: the tests speak git.** (`TestRepo` still does; `SimulatedTestRepo` is its salon-worded counterpart.) `TestRepo` makes a repository with five `git` processes and gives
+- **Before B2: the tests speak git.** `TestRepo` makes a repository with five `git` processes and gives
   the tests `Git(…)`; engine tests call it about 300 times with raw arguments
   (`rev-parse`, `show`, `cat-file`) to say what they expect.
 - **Two kinds of host test.** Some drive `Driver` in the test's own process over a `TestRepo`.
   Others start `dotnet salon.dll` (`HeldTask`, `TestHome.Serve`), a second and third process
   that could share nothing held in memory.
-- **Before A1: only two traits existed.** `Speed=slow` on the three classes that publish a build, and
+- **Before B2: only two traits exist.** `Speed=slow` on the three classes that publish a build, and
   `Cost=ten seconds` on one test. Nothing sets how many threads a test assembly uses.
 - **The design** says "Git through the `git` executable, not a library, so worktree
   behaviour matches what the agents themselves see" (section 9), and "An adapter interface
@@ -357,7 +358,10 @@ merge is the Desk's. See `desk_notes_plan.md`.)
   task is merged, a rejected task leaves a tag). `SimulatedVersusGitTests` (`Tier=process`) holds it
   to `TestRepo`. A leftover: `SimulatedTestRepoDriverTests.cs:3` has `using static
   Salon.Engine.Tests.TestRepo` for `Script`, `Passing` and `FailingCheck`; no process is started by
-  it, and I could not tell from the scan's text how `TestTierTests` treats it.
+  it, and the scan does not flag it: `TestTierTests` scans type bodies, which start at the
+  `TypeDeclaration` match (`TestTierTests.cs:23`), and the using line is above the class, outside
+  every body. In the class, `Script(Passing)` reaches no helper that starts a process, and
+  `repo.Driver(...)` is an extension that calls `new(...)`, not `new Driver(`.
 
 2026-11-30, what the work so far showed:
 
