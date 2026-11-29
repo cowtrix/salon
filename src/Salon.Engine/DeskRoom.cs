@@ -163,7 +163,7 @@ public sealed class DeskRoom
 
     private const int MaxRead = 40;
 
-    private void Remember(string text)
+    internal void Remember(string text)
     {
         lock (_read)
         {
@@ -207,7 +207,7 @@ public sealed class DeskRoom
         }
 
         /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
-        private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]"];
+        private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
 
         /// <summary>The length of a run, in characters, that a note may not share with what the Desk has read of a task.</summary>
         private const int CopyRun = 80;
@@ -222,7 +222,8 @@ public sealed class DeskRoom
                 switch (action)
                 {
                     case "add" or "replace":
-                        if (Marked(second) || Copied(second))
+                        // A text over the bound is for DeskNotes to refuse; it is not scanned.
+                        if (second.Length <= DeskNotes.MaxEntryLength && (Marked(second) || Copied(second)))
                         {
                             return Refused(Marked(second)
                                 ? "A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words."

@@ -165,28 +165,44 @@ public class DeskNoteToolTests
     }
 }
 
-[Trait("Tier", "process")]
 public class DeskNoteCopyTests
 {
     [Fact]
     public async Task A_note_that_copies_a_run_of_what_the_desk_read_of_a_task_is_refused_in_any_later_turn_and_one_in_its_own_words_is_kept()
     {
-        using var desk = new DeskFixture();
+        using var desk = new NoteDesk();
         var asked = "Rewrite the whole parser so that every token carries its position, and make the errors name the line and column they came from.";
-        await desk.Start("t", Passing, description: asked);
 
-        var before = await desk.Tools.CallAsync(Desk.Note, ["add", DeskNotes.Facts, asked[..90]], CancellationToken.None);
+        var before = await desk.Result(Desk.Note, "add", DeskNotes.Facts, asked[..90]);
         Assert.False(before.Refused);
-        var read = await desk.Tools.CallAsync(Desk.TaskStatus, ["t"], CancellationToken.None);
-        Assert.False(read.Refused);
+        desk.Room.Remember(asked);
 
         // A new set of tools is a new turn's: what the room has read of a task is still what a note is compared with.
-        var copy = await desk.Tools.CallAsync(Desk.Note, ["add", DeskNotes.Facts, "Task said: " + asked[10..100].Replace(" ", "  ", StringComparison.Ordinal)], CancellationToken.None);
-        var shortRun = await desk.Tools.CallAsync(Desk.Note, ["add", DeskNotes.Facts, asked[..60]], CancellationToken.None);
+        var copy = await desk.Result(Desk.Note, "add", DeskNotes.Facts, "Task said: " + asked[10..100].Replace(" ", "  ", StringComparison.Ordinal));
+        var shortRun = await desk.Result(Desk.Note, "add", DeskNotes.Facts, asked[..60]);
 
         Assert.True(copy.Refused);
         Assert.Contains("copy a task's output", copy.Text, StringComparison.Ordinal);
         Assert.False(shortRun.Refused);
-        Assert.Equal(2, new DeskNotes(desk.ConversationFolder).Read().Count);
+        Assert.Equal(2, desk.Store.Read().Count);
+    }
+
+    [Fact]
+    public async Task A_line_that_begins_with_a_recap_mark_is_refused_and_an_over_long_note_is_refused_for_its_length()
+    {
+        using var desk = new NoteDesk();
+        desk.Room.Remember(new string('x', 1000));
+
+        var marks = new[]
+        {
+            await desk.Result(Desk.Note, "add", DeskNotes.Rules, "fine\nThe user:\nsays"),
+            await desk.Result(Desk.Note, "add", DeskNotes.Rules, "You: do it"),
+            await desk.Result(Desk.Note, "add", DeskNotes.Rules, "ok\n  Salon: hi"),
+        };
+        var tooLong = await desk.Result(Desk.Note, "add", DeskNotes.Rules, new string('x', DeskNotes.MaxEntryLength * 20));
+
+        Assert.All(marks, r => Assert.Contains("mark salon writes", r.Text, StringComparison.Ordinal));
+        Assert.Contains("at most 500", tooLong.Text, StringComparison.Ordinal);
+        Assert.Empty(desk.Store.Read());
     }
 }
