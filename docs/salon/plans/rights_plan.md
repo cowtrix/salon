@@ -265,10 +265,16 @@ to R3 change nothing a step can do. Files are listed so later tasks can be check
 each other: R2 and R3 both edit `SalonJson.cs` and `SalonConfig.cs`, so they run one after
 the other.
 
-- [ ] **R1. The registry.** `Salon.Core/Rights.cs`: the rights, with `write`, `checks`,
+- [x] **R1. The registry.** `Salon.Core/Rights.cs`: the rights, with `write`, `checks`,
   `name` and `give-up` expressed in it; `StepTools` constructor and `Driver.cs:873-884` read
   it. Files: `Rights.cs` (new), `StepTools.cs`, `Driver.cs`, tests. Done when a test shows the
   tool names offered are the same as before for every built-in workflow and step kind.
+  Verified by reading, not running. `Rights.All` holds the four; `StepTools.cs:95` sets
+  `Names = Rights.ToolsOf(...)`; `Driver.cs:873` and `:881` call `Rights.NamingOffered` and
+  `Rights.ChecksOffered`. `RightsTests` runs a copy of the old rules against the registry over
+  every `Templates.Names` workflow (`direct`, `light`, `reviewed`, `docs`) and an assembled one,
+  every step, attempts 1 and 2, named and not, and asserts equal lists. The copy is written in
+  the test, not taken from the old code, so it shows sameness with the rules as the plan quotes them.
 - [ ] **R2. `rights` in `salon.json`.** `SalonConfig` reads, validates (unknown right, a limit
   below 1, a host that is not a host) and `Serialize` writes it back as given. Files:
   `SalonConfig.cs`, `SalonJson.cs`, tests.

@@ -399,11 +399,15 @@ Read 2026-11-29, by searching `tests/Salon.Engine.Tests` for `SimulatedTestRepo`
   `No_task_is_listed_when_the_tasks_folder_itself_is_a_link`), which keep `process` and `TestRepo`.
   (There is no `TaskArchiveTests.cs`; the class is in `ReadingTests.cs`.)
 
-**Not moved**, still marked `process` as whole classes: `MergeBackTests`, `MergeSafetyTests`,
-`HardeningTests`, `ReviewFixTests` and `CatalogueMarkTests` (its mark is at line 61), and many
-others in the engine project. The host project was not read.
+Also on the simulation, read again later: `MergeBackTests` (no real git left), and `HardeningTests`,
+`MergeSafetyTests` and `ReviewFixTests`, each with its real-git tests split into a class of its own
+marked `process` (`HardeningGitTests`, `MergeSafetyGitTests`, `ReviewFixGitTests`; the mark is on
+the class, not the method). `CatalogueMarkTests` is still whole as `TestRepo` and `process` (line 61).
+Many other engine files still use `new TestRepo(`, among them `SummaryAndCliTests`, `ToolsTests`,
+`CannotDoTests`, `ToolQueueTests`, `LimitDrivingTests`. The host project was not read.
 
-No D step is ticked: D1 is "a file at a time, the largest first" and files remain; D2 is the host;
+No D step is ticked: D1 is "a file at a time, the largest first" and files remain (so it is
+unticked although the files above moved); D2 is the host;
 D3 lists what stays "with the reason for each class", and this list is only of the files above;
 D4 and D5 are not begun (`TestRepo` is still used in the files that stay).
 
