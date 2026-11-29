@@ -102,6 +102,9 @@ public sealed class Driver
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
     public IResourceQueue? Resources { get; set; }
 
+    /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
+    internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
+
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
 
@@ -807,7 +810,9 @@ public sealed class Driver
                             }
                         }
 
-                        var result = await ToolProcess.RunShellAsync(config.Checks[name], worktree, timeout, cancellationToken, held is null ? null : held.Attach, int.MaxValue);
+                        var result = await driver.Commands.RunAsync(
+                            new CommandRequest(config.Checks[name], worktree, timeout, int.MaxValue, held is null ? null : held.Attach),
+                            cancellationToken);
                         cancellationToken.ThrowIfCancellationRequested();
                         exitCode = result.ExitCode;
                         output = result.End == ToolProcessEnd.TimedOut
@@ -873,7 +878,8 @@ public sealed class Driver
                 naming,
                 ToolCommands.OfferedTo(step, workflow),
                 driver.Resources,
-                taskId);
+                taskId,
+                driver.Commands);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

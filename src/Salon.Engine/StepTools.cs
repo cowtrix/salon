@@ -49,6 +49,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly bool _commands;
     private readonly IResourceQueue? _resources;
     private readonly string _taskId;
+    private readonly ICommandRunner _runner;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly List<LeftBehind> _leftBehind = [];
@@ -74,8 +75,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         bool naming = false,
         bool commands = true,
         IResourceQueue? resources = null,
-        string taskId = "")
+        string taskId = "",
+        ICommandRunner? runner = null)
     {
+        _runner = runner ?? ShellCommandRunner.Instance;
         _resources = resources;
         _taskId = taskId;
         _naming = naming;
@@ -235,7 +238,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     }
                 }
 
-                var result = await ToolProcess.RunShellAsync(plan.CommandLine, _worktree.Folder, _timeout, stop.Token, held is null ? null : held.Attach);
+                var result = await _runner.RunAsync(
+                    new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach),
+                    stop.Token);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
