@@ -339,14 +339,25 @@ the desk's ability to orchestrate."
 - [ ] E9. The report of an escalated task gives what the failed step last said, cut at 300
   characters, where that is not the reason itself, and names `task_status` for the rest.
   `task_status` gives a failed last attempt's words to `Desk.FindingsLimit`.
-- [ ] E10. `task_changes` gives the Desk what a task wrote: its diff, or one of the files
-  it changed, whole, as the task left it. A file the task did not change is refused.
-- [ ] E11. The standing text says what the user may do with an escalated task (run the
-  failed step again with a note, or decline), that the Desk can do neither, and that it
-  reads the findings and the work and recommends one, with the note written out.
+- [ ] E10. `task_changes` gives the Desk what a task wrote: its diff, or one file whole as
+  the task's last commit holds it. Only a plain file of that commit is read, by its exact
+  path. Not done: a file that is not text is given as it decodes.
+- [ ] E11. The standing text says what the user may do with an escalated task (have it go
+  on with a note, or decline), which step then runs and whose agent gets the note, that
+  the Desk can do neither, and that it reads the findings and the work and recommends
+  one, with the note written out.
+- [ ] E12. The human, 2026-11-29: "We should probably enable looking into earlier
+  attempts". `task_status` given a step tells what every attempt of that step said, with
+  its failed checks and what a gate was told, each to `Desk.FindingsLimit`.
 
-Not built: the Desk seeing earlier attempts' findings, and the Desk itself asking for a
-retry with a note as something the user approves.
+A first reading by another model found faults in E1, E3, E5, E6, E9, E10 and E11, since
+mended: paths in a status were an agent's words neither made one line nor cut; only a
+gate's last decision showed; a failed attempt's files were listed as changed; the levels
+were said twice; the report said a `cannot_do` reason and a failed check twice; the changed
+files the tool trusted were only those an agent's file tool named; and the text said a
+retry runs the failed step, where after a failed review it runs the author.
+
+Not built: the Desk itself asking for a retry with a note as something the user approves.
 
 ## C. Using it
 

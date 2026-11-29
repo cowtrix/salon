@@ -151,19 +151,20 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.ListTasks, [], cancellationToken);
 
     [McpServerTool(Name = Desk.TaskStatus)]
-    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, and why it stopped if it did. Refused from anything else.")]
+    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, and why it stopped if it did. Given a step as well, what every attempt of that step said. Refused from anything else.")]
     public static Task<string> TaskStatus(
         IHttpContextAccessor accessor,
         [Description("The task's id, as list_tasks gives it.")] string task,
+        [Description("One of the task's steps, by its id, to be told of every attempt of it. Leave out for the task as a whole.")] string? step = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Desk.TaskStatus, [task], cancellationToken);
+        Call(accessor, Desk.TaskStatus, string.IsNullOrWhiteSpace(step) ? [task] : [task, step], cancellationToken);
 
     [McpServerTool(Name = Desk.TaskChanges)]
-    [Description("For a repository's Desk: what a task has written. Given the task alone, its changes as a diff; given one of the files it changed as well, that file whole as the task left it. Refused from anything else.")]
+    [Description("For a repository's Desk: what a task has written. Given the task alone, its changes as a diff; given a file as well, that file whole as the task left it. Refused from anything else.")]
     public static Task<string> TaskChanges(
         IHttpContextAccessor accessor,
         [Description("The task's id, as list_tasks gives it.")] string task,
-        [Description("One of the files the task changed, by its path in the repository. Leave out for the diff.")] string? file = null,
+        [Description("A file, by its path from the repository's root. Leave out for the diff.")] string? file = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.TaskChanges, string.IsNullOrWhiteSpace(file) ? [task] : [task, file], cancellationToken);
 

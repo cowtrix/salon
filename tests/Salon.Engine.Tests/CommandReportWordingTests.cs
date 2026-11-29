@@ -92,7 +92,7 @@ public class CommandReportWordingTests
 
             Assert.Contains("Its check `test` failed: 1 test failed.", Desk.Report(reading));
             Assert.Contains("| check `test` failed: 1 test failed", Desk.Line(reading));
-            Assert.DoesNotContain("1 test failed", Desk.Report(plain));
+            Assert.DoesNotContain("Its check `test` failed", Desk.Report(plain));
             Assert.DoesNotContain("1 test failed", Desk.Line(plain));
         }
         finally

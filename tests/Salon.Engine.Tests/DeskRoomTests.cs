@@ -180,7 +180,7 @@ public class DeskRoomReadingTests
         var known = await desk.Result(Desk.TaskStatus, " t ");
         var unknown = await desk.Result(Desk.TaskStatus, "nope");
         var none = await desk.Result(Desk.TaskStatus);
-        var two = await desk.Result(Desk.TaskStatus, "t", "x");
+        var two = await desk.Result(Desk.TaskStatus, "t", "implement", "x");
         var listed = await desk.Result(Desk.ListTasks, "extra");
 
         Assert.False(known.Refused);
@@ -278,8 +278,10 @@ public class DeskProposalTests
 
         var diff = await desk.Result(Desk.TaskChanges, "existing");
         var file = await desk.Result(Desk.TaskChanges, " existing ", " src\\ok.txt ");
-        var other = await desk.Result(Desk.TaskChanges, "existing", "README.md");
+        var other = await desk.Result(Desk.TaskChanges, "existing", "src/nope.txt");
         var option = await desk.Result(Desk.TaskChanges, "existing", "--help");
+        var above = await desk.Result(Desk.TaskChanges, "existing", "../" + Path.GetFileName(desk.Repo.Root) + "/src/ok.txt");
+        var folder = await desk.Result(Desk.TaskChanges, "existing", "src");
         var missing = await desk.Result(Desk.TaskChanges, "nope");
         var wrong = await desk.Result(Desk.TaskChanges, "existing", "src/ok.txt", "more");
 
@@ -288,11 +290,26 @@ public class DeskProposalTests
         Assert.Contains("+pass", diff.Text);
         Assert.False(file.Refused, file.Text);
         Assert.Equal("pass", file.Text.Trim());
-        Assert.True(other.Refused);
-        Assert.Equal("Refused: The task has not changed 'README.md'. It has changed: src/ok.txt.", other.Text);
-        Assert.True(option.Refused);
+        Assert.Equal("Refused: 'src/nope.txt' is not a file as the task left it. Give its path from the repository's root, as the diff names it.", other.Text);
+        Assert.All(new[] { other, option, above, folder }, r => Assert.True(r.Refused, r.Text));
         Assert.Equal("Refused: There is no task 'nope' in this repository.", missing.Text);
         Assert.Equal("Refused: That is not how this tool is called.", wrong.Text);
+    }
+
+    [Fact]
+    public async Task A_status_of_one_step_gives_its_attempts_and_a_step_the_task_lacks_is_refused()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("existing", Passing);
+
+        var step = await desk.Result(Desk.TaskStatus, "existing", " implement ");
+        var none = await desk.Result(Desk.TaskStatus, "existing", "nope");
+
+        Assert.False(step.Refused, step.Text);
+        Assert.StartsWith("Step `implement` (Author) of task `", step.Text);
+        Assert.Contains("`: Passed, 1 attempt(s).\n\nAttempt 1: passed\n", step.Text);
+        Assert.StartsWith("Refused: The task has no step 'nope'. Its steps are: implement, ", none.Text);
+        Assert.Equal("Refused: That is not how this tool is called.", (await desk.Result(Desk.TaskStatus, "existing", "implement", "more")).Text);
     }
 
     [Fact]

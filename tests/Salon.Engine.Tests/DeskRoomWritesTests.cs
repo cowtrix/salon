@@ -39,6 +39,7 @@ public class DeskRoomWritesTests : IDisposable
         Assert.Contains($"`{name}` (writes ", standing);
         Assert.Contains("`src/**`", standing);
         Assert.Contains("`tests/**`", standing);
+        Assert.Contains($"- `{name}`: `implement` by `", standing);
     }
 
     [Fact]

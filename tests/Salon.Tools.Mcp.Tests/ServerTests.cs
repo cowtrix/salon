@@ -155,12 +155,14 @@ public sealed class ServerTests : IAsyncLifetime
         string[] Required(string tool) => [.. tools[tool].JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!)];
 
         Assert.Empty(Parameters("list_tasks"));
-        Assert.Equal(["task"], Parameters("task_status"));
+        Assert.Equal(["step", "task"], Parameters("task_status").Order());
+        Assert.Equal(["file", "task"], Parameters("task_changes").Order());
+        Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
         Assert.Equal(["budget", "description", "loops", "name", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
-        Assert.All(new[] { "list_tasks", "task_status", "propose_task" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
+        Assert.All(new[] { "list_tasks", "task_status", "task_changes", "propose_task" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
         Assert.Contains("starts nothing", tools["propose_task"].Description);
     }
 

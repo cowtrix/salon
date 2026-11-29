@@ -179,7 +179,8 @@ public sealed class DeskRoom
             tool switch
             {
                 Desk.ListTasks => List(),
-                Desk.TaskStatus when select is [{ } id] => Status(id),
+                Desk.TaskStatus when select is [{ } id] => Status(id, ""),
+                Desk.TaskStatus when select is [{ } id, { } step] => Status(id, step),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
@@ -205,21 +206,31 @@ public sealed class DeskRoom
             return new ToolCallResult(string.Join('\n', lines), 0);
         }
 
-        private ToolCallResult Status(string id)
+        /// <param name="step">One of the task's steps, to be told of every attempt of it, or empty for the task as a whole.</param>
+        private ToolCallResult Status(string id, string step)
         {
             var apart = room.Apart();
             foreach (var archived in new[] { false, true })
             {
-                if (apart[archived].FirstOrDefault(t => t.Is(id.Trim())) is { } task)
+                if (apart[archived].FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
+                {
+                    continue;
+                }
+
+                if (step.Trim().Length == 0)
                 {
                     return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived), 0);
                 }
+
+                return Desk.StepStatus(task, step.Trim()) is { } told
+                    ? new ToolCallResult(told, 0)
+                    : Refused($"The task has no step '{(step.Trim().Length <= 60 ? step.Trim() : step.Trim()[..60])}'. Its steps are: {string.Join(", ", task.Steps.Select(s => s.Step.Id))}.");
             }
 
             return Refused($"There is no task '{id.Trim()}' in this repository.");
         }
 
-        /// <param name="file">One of the files the task changed, to be given whole, or empty for the task's diff.</param>
+        /// <param name="file">A file to be given whole as the task's last commit holds it, or empty for the task's diff.</param>
         private ToolCallResult Changes(string id, string file)
         {
             if (room.Tasks().FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
@@ -227,8 +238,7 @@ public sealed class DeskRoom
                 return Refused($"There is no task '{id.Trim()}' in this repository.");
             }
 
-            var files = Desk.Files(task);
-            if (files.Count == 0 || task.BaseCommit is not { } from || (task.WorkHead ?? task.Head) is not { } to || from == to)
+            if (task.BaseCommit is not { } from || (task.WorkHead ?? task.Head) is not { } to || from == to)
             {
                 return new ToolCallResult("It has changed no files.", 0);
             }
@@ -237,18 +247,13 @@ public sealed class DeskRoom
             if (path.Length == 0)
             {
                 return room._archive.Change(from, to) is { } diff
-                    ? new ToolCallResult(Desk.Cut(diff, Desk.ChangesLimit, $"Give `{Desk.TaskChanges}` one of its files to read that file whole: {string.Join(", ", files)}."), 0)
+                    ? new ToolCallResult(Desk.Cut(diff, Desk.ChangesLimit, $"Give `{Desk.TaskChanges}` a file to read that file whole."), 0)
                     : Refused("Its changes could not be read.");
-            }
-
-            if (!files.Contains(path, StringComparer.Ordinal))
-            {
-                return Refused($"The task has not changed '{(path.Length <= 200 ? path : path[..200])}'. It has changed: {string.Join(", ", files)}.");
             }
 
             return room._archive.FileAt(to, path) is { } text
                 ? new ToolCallResult(Desk.Cut(text, Desk.FileLimit), 0)
-                : Refused($"'{path}' is not a file as the task left it: it was removed, or could not be read.");
+                : Refused($"'{(path.Length <= Desk.PathLimit ? path : path[..Desk.PathLimit])}' is not a file as the task left it. Give its path from the repository's root, as the diff names it.");
         }
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>

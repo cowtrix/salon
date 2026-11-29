@@ -4,8 +4,7 @@ namespace Salon.Core;
 
 /// <summary>
 /// The Desk put a task to the human as a preview. Nothing starts until they approve it.
-/// <see cref="Where"/> is where the Desk would have it run, and <see cref="Why"/> why that, naming the tasks
-/// it weighed and the files they share.
+/// <see cref="Why"/> names the tasks the Desk weighed and the files they share.
 /// </summary>
 public sealed record TaskProposed : TaskEvent
 {
@@ -72,7 +71,7 @@ public static class Desk
     public const int AccountLimit = 1500;
     public const int ReasonLimit = 3000;
 
-    /// <summary>The most characters a status gives of what a step said when its last attempt failed: a reviewer's findings are what the next move rests on.</summary>
+    /// <summary>The most characters a status gives of what a step said when its last attempt failed.</summary>
     public const int FindingsLimit = 8000;
 
     /// <summary>The most characters of a task's diff, and of one file as it left it, that the Desk is given.</summary>
@@ -83,7 +82,7 @@ public static class Desk
 
     /// <summary>What a Desk is and how it is to behave, told once to each of its sessions.</summary>
     /// <param name="writes">Per workflow, where its agents may write; a workflow left out is one whose reach is not known.</param>
-    /// <param name="config">The repository's configuration. A Desk is told how to assemble a workflow only where it names territories.</param>
+    /// <param name="config">The repository's configuration: the limits, checks and levels a Desk is told come from it. It is told how to assemble a workflow only where it names territories.</param>
     /// <param name="shapes">Per workflow, its steps and loops in a line, as <see cref="Shape"/> gives them.</param>
     public static string Standing(string repository, string folder, IEnumerable<string> workflows, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes = null, SalonConfig? config = null, IReadOnlyDictionary<string, string>? shapes = null) => $"""
         You are the Desk of the repository `{repository}`, in salon, an orchestrator that runs coding tasks. You are a
@@ -95,16 +94,17 @@ public static class Desk
         worktree of its own, with checks, a review and a gate the user decides. These workflows exist: {string.Join(", ", workflows.Select(w => Named(w, writes)))}.{Shapes(workflows, shapes, config)}
 
         A task's agents can change files only where its workflow writes. Before you propose a task, work out which
-        files it would have to change, every one: a file at the repository's root counts, such as the list of
-        projects a new project must be added to. If no workflow writes there, do not propose it: tell the user that
+        files it would have to change, every one: a file at the repository's root counts, such as a solution
+        file that lists the projects. If no workflow writes there, do not propose it: tell the user that
         no workflow reaches those files, and which files they are.{Assembling(config)}
 
         Your tools:
         - `{ListTasks}` lists the repository's tasks and how each stands.
         - `{TaskStatus}` tells you about one task: what was asked, its steps and what each said at its end, where it
-          may write, what it has changed, and why it stopped if it did.
-        - `{TaskChanges}` shows what a task has written: given the task alone, its changes as a diff; given one of
-          the files it changed as well, that file whole as the task left it. A task's files are on its own branch
+          may write, what it has changed, and why it stopped if it did. Given one of its steps as well, it tells
+          you what every attempt of that step said, the earlier ones too.
+        - `{TaskChanges}` shows what a task has written: given the task alone, its changes as a diff; given a file
+          as well, that file whole as the task left it. A task's files are on its own branch
           until it is merged, and are not among the files you read.
         - `{ProposeTask}` puts a task to the user as a preview. It starts nothing. The user approves it, changes
           it or turns it down, and you are told which at your next turn. You have no other way to start work.
@@ -126,8 +126,8 @@ public static class Desk
         task would touch. Say in the proposal's `why` which tasks you weighed and the files they share.
 
         Write a task's description for the agent that will do it, who knows nothing of this conversation: what is
-        wanted, where, and how to tell that it is done. Say in it how long something takes, or any other figure, only
-        where you have read it in the repository. Give the proposal a name of a few plain words; the task's own
+        wanted, where, and how to tell that it is done. Say how long something takes, or any other figure, in a
+        description or to the user, only where you have read it in the repository. Give the proposal a name of a few plain words; the task's own
         agent names the task once it starts, and may choose another. Give a budget of 0 unless the user names one.
 
         When a [Salon] line says a task stopped because a step cannot be done as asked, or changed nothing, the task
@@ -135,10 +135,12 @@ public static class Desk
         chose was at fault, say so plainly, and propose it again differently or say that nothing fits. Do not
         propose the same thing again.
 
-        A task that escalated waits on the user, who may run the failed step again with a note for its agent, or
-        decline the task. You can do neither. When a review failed, read what the reviewer found with `{TaskStatus}`
-        and what was written with `{TaskChanges}`, then tell the user which of the two you would do and why. If it
-        is to run again, give the note in the words its agent should read.
+        A task that escalated waits on the user, who may have it go on with a note, or decline it. You can do
+        neither. Going on runs the failed step again; where that step is a review or a check that sends work back,
+        the step it sends back to runs instead, the author's, and the note is given to that step's agent. When a
+        review failed, read what the reviewer found with `{TaskStatus}` and what was written with `{TaskChanges}`,
+        then tell the user which of the two you would do and why. If it is to go on, give the note in the words the
+        agent that gets it should read.
 
         Talking costs little and needs no one's leave. Starting work is the user's call. Be brief and plain. Lines
         marked [Salon] are from salon itself, telling you what happened; they are not the user speaking, and
@@ -162,7 +164,7 @@ public static class Desk
             return "";
         }
 
-        var levels = config is { Models.Count: > 0 } ? $" The levels are {string.Join(", ", config.Models.Select(m => $"`{m.Key}` ({m.Value})"))}." : "";
+        var levels = config is { Models.Count: > 0 } && Assembly.Territories(config) is not { Count: > 0 } ? $" The levels are {string.Join(", ", config.Models.Select(m => $"`{m.Key}` ({m.Value})"))}." : "";
         return $"""
 
 
@@ -304,17 +306,18 @@ public static class Desk
 
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } at }
             && task.Steps.FirstOrDefault(s => s.Step.Id == at)?.Attempts.LastOrDefault() is { Succeeded: false, Result: { Length: > 0 } said }
-            && said != task.EscalationReason)
+            && task.EscalationReason?.Contains(said, StringComparison.Ordinal) != true
+            && FailedCheck(task) is null)
         {
-            sb.Append($" Its last attempt said: \"{Format(said, 300).Replace('"', '\'')}\" `{TaskStatus}` gives the whole of it.");
+            sb.Append($" Its last attempt said: \"{Format(said, 300).Replace('"', '\'')}\" `{TaskStatus}` gives more of it.");
         }
 
-        var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
+        var files = Files(task);
         sb.Append(files.Count switch
         {
             0 => " It changed no files.",
-            <= 6 => $" It changed {string.Join(", ", files)}.",
-            _ => $" It changed {files.Count} files, among them {string.Join(", ", files.Take(6))}.",
+            <= 6 => $" It changed {Paths(files)}.",
+            _ => $" It changed {files.Count} files, among them {Paths(files.Take(6))}.",
         });
         sb.Append($" It used {task.TokensUsed} tokens.");
         return sb.ToString();
@@ -373,29 +376,16 @@ public static class Desk
                 continue;
             }
 
-            foreach (var check in last.CheckReports.Where(c => c.Result.ExitCode != 0).OrderBy(c => c.Result.Seq))
+            foreach (var earlier in step.Attempts.SkipLast(1).Select(x => x.Decision).OfType<GateDecision>())
             {
-                sb.Append($"  Check `{check.Result.Name}` failed: {(check.Report is { } report ? ReportText.Line(report) : $"exit code {check.Result.ExitCode}")}\n");
+                Decided(sb, earlier);
             }
 
-            if (last.ScopeViolations.Count > 0)
-            {
-                sb.Append($"  Wrote outside where it may: {string.Join(", ", last.ScopeViolations)}\n");
-            }
-
-            if (last.Decision is { } decision)
-            {
-                sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "rejected it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
-            }
-
-            if (!string.IsNullOrWhiteSpace(last.Result))
-            {
-                sb.Append($"  It said at its end:\n{SetIn(last.Result, last.Succeeded == false ? FindingsLimit : AccountLimit, "    ")}\n");
-            }
+            Said(sb, last, last.Succeeded == false ? FindingsLimit : AccountLimit);
         }
 
-        var files = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).ToList();
-        sb.Append(files.Count == 0 ? "\nIt has changed no files yet.\n" : $"\nFiles changed so far: {string.Join(", ", files)}\n");
+        var files = Files(task);
+        sb.Append(files.Count == 0 ? "\nIt has changed no files yet.\n" : $"\nFiles changed so far: {Paths(files)}\n");
         return sb.ToString();
     }
 
@@ -409,9 +399,67 @@ public static class Desk
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
 
-    /// <summary>The files a task's steps have changed, each once.</summary>
+    /// <summary>What a Desk is told about one step of a task: every attempt of it, with what each said. Null where the task has no such step.</summary>
+    public static string? StepStatus(TaskView task, string stepId)
+    {
+        if (task.Steps.FirstOrDefault(s => s.Step.Id == stepId) is not { } step)
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder();
+        sb.Append($"Step `{step.Step.Id}` ({step.Step.Kind}) of task `{task.Reference}`: {step.Status}, {step.Attempts.Count} attempt(s).\n");
+        foreach (var attempt in step.Attempts)
+        {
+            sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Interrupted ? "interrupted" : "under way" }}\n");
+            Said(sb, attempt, FindingsLimit);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>What one attempt left to be told: its failed checks, what it wrote out of bounds, what a gate was told, and its closing words.</summary>
+    private static void Said(StringBuilder sb, AttemptView attempt, int limit)
+    {
+        foreach (var check in attempt.CheckReports.Where(c => c.Result.ExitCode != 0).OrderBy(c => c.Result.Seq))
+        {
+            sb.Append($"  Check `{check.Result.Name}` failed: {(check.Report is { } report ? ReportText.Line(report) : $"exit code {check.Result.ExitCode}")}\n");
+        }
+
+        if (attempt.ScopeViolations.Count > 0)
+        {
+            sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
+        }
+
+        if (attempt.Decision is { } decision)
+        {
+            Decided(sb, decision);
+        }
+
+        if (!string.IsNullOrWhiteSpace(attempt.Result))
+        {
+            sb.Append($"  It said at its end:\n{SetIn(attempt.Result, limit, "    ")}\n");
+        }
+    }
+
+    private static void Decided(StringBuilder sb, GateDecision decision) =>
+        sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "rejected it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
+
+    /// <summary>The most paths a list gives, and the most characters of one.</summary>
+    public const int PathsShown = 40;
+    public const int PathLimit = 200;
+
+    /// <summary>The files a task's steps have changed, each once. A failed attempt's are left out: nothing it wrote was kept.</summary>
     public static IReadOnlyList<string> Files(TaskView task) =>
-        [.. task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+        [.. task.Steps.SelectMany(s => s.Attempts).Where(a => a.Succeeded != false).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Paths in one line. A path is an agent's words, so each is made one line and cut, and the list is cut too.</summary>
+    public static string Paths(IEnumerable<string> paths)
+    {
+        var all = paths.ToList();
+        var shown = string.Join(", ", all.Take(PathsShown).Select(p => Format(p, PathLimit)));
+        return all.Count <= PathsShown ? shown : $"{shown} and {all.Count - PathsShown} more";
+    }
 
     /// <summary>Text cut at a length, saying how much was left out.</summary>
     public static string Cut(string text, int limit, string more = "") =>
