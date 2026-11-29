@@ -227,7 +227,7 @@ public sealed class DeskRoom
                     : Refused($"The task has no step '{(step.Trim().Length <= 60 ? step.Trim() : step.Trim()[..60])}'. Its steps are: {string.Join(", ", task.Steps.Select(s => s.Step.Id))}.");
             }
 
-            return Refused($"There is no task '{id.Trim()}' in this repository.");
+            return Refused($"There is no task '{Desk.Brief(id)}' in this repository.");
         }
 
         /// <param name="file">A file to be given whole as the task's last commit holds it, or empty for the task's diff.</param>
@@ -235,7 +235,7 @@ public sealed class DeskRoom
         {
             if (room.Tasks().FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
             {
-                return Refused($"There is no task '{id.Trim()}' in this repository.");
+                return Refused($"There is no task '{Desk.Brief(id)}' in this repository.");
             }
 
             if (task.BaseCommit is not { } from || (task.WorkHead ?? task.Head) is not { } to || from == to)
@@ -244,6 +244,11 @@ public sealed class DeskRoom
             }
 
             var path = file.Trim().Replace('\\', '/');
+            if (path.Length > Desk.LongestPath)
+            {
+                return Refused("That is too long to be a file's path.");
+            }
+
             if (path.Length == 0)
             {
                 return room._archive.Change(from, to) is { } diff
@@ -253,7 +258,7 @@ public sealed class DeskRoom
 
             return room._archive.FileAt(to, path) is { } text
                 ? new ToolCallResult(Desk.Cut(text, Desk.FileLimit), 0)
-                : Refused($"'{(path.Length <= Desk.PathLimit ? path : path[..Desk.PathLimit])}' is not a file as the task left it. Give its path from the repository's root, as the diff names it.");
+                : Refused($"'{Desk.Brief(path)}' is not a file as the task left it. Give its path from the repository's root, as the diff names it.");
         }
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>

@@ -271,7 +271,7 @@ public class DeskProposalTests
     }
 
     [Fact]
-    public async Task A_tasks_changes_are_given_as_a_diff_or_one_changed_file_whole_and_nothing_else_is_read()
+    public async Task A_tasks_changes_are_given_as_a_diff_or_one_file_of_its_last_commit_whole()
     {
         using var desk = new DeskFixture();
         await desk.Start("existing", Passing);
@@ -282,6 +282,12 @@ public class DeskProposalTests
         var option = await desk.Result(Desk.TaskChanges, "existing", "--help");
         var above = await desk.Result(Desk.TaskChanges, "existing", "../" + Path.GetFileName(desk.Repo.Root) + "/src/ok.txt");
         var folder = await desk.Result(Desk.TaskChanges, "existing", "src");
+        var absolute = await desk.Result(Desk.TaskChanges, "existing", Path.Combine(desk.Repo.Root, "src", "ok.txt"));
+        var top = await desk.Result(Desk.TaskChanges, "existing", ":(top)src/ok.txt");
+        var glob = await desk.Result(Desk.TaskChanges, "existing", "src/*.txt");
+        var huge = await desk.Result(Desk.TaskChanges, "existing", new string('p', 40_000));
+        var lines = await desk.Result(Desk.TaskChanges, "existing", "a\nb");
+        var untouched = await desk.Result(Desk.TaskChanges, "existing", SalonConfig.RelativePath);
         var missing = await desk.Result(Desk.TaskChanges, "nope");
         var wrong = await desk.Result(Desk.TaskChanges, "existing", "src/ok.txt", "more");
 
@@ -291,7 +297,10 @@ public class DeskProposalTests
         Assert.False(file.Refused, file.Text);
         Assert.Equal("pass", file.Text.Trim());
         Assert.Equal("Refused: 'src/nope.txt' is not a file as the task left it. Give its path from the repository's root, as the diff names it.", other.Text);
-        Assert.All(new[] { other, option, above, folder }, r => Assert.True(r.Refused, r.Text));
+        Assert.All(new[] { other, option, above, folder, absolute, top, glob, huge, lines }, r => Assert.True(r.Refused, r.Text));
+        Assert.Equal("Refused: That is too long to be a file's path.", huge.Text);
+        Assert.DoesNotContain('\n', lines.Text);
+        Assert.Equal(desk.Repo.Root is { } root && File.Exists(Path.Combine(root, SalonConfig.RelativePath)), !untouched.Refused);
         Assert.Equal("Refused: There is no task 'nope' in this repository.", missing.Text);
         Assert.Equal("Refused: That is not how this tool is called.", wrong.Text);
     }
@@ -394,7 +403,7 @@ public class DeskProposalTests
         Assert.Equal([(Desk.ListTasks, 1), (Desk.TaskStatus, 1), (Desk.ProposeTask, 2)], calls.Select(c => (c.Name, c.Turn)));
         Assert.Equal("x y", calls[1].Input);
         Assert.Equal("Turn two", Assert.Single(desk.State.Proposals).Asked.Name);
-        Assert.Contains(desk.State.Lines, l => l.From == ConversationState.Agent && l.Text.Contains("There is no task 'x\ny'", StringComparison.Ordinal));
+        Assert.Contains(desk.State.Lines, l => l.From == ConversationState.Agent && l.Text.Contains("There is no task 'x y'", StringComparison.Ordinal));
     }
 
     [Fact]

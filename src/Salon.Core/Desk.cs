@@ -78,6 +78,12 @@ public static class Desk
     public const int ChangesLimit = 30_000;
     public const int FileLimit = 60_000;
 
+    /// <summary>The longest path `task_changes` looks for.</summary>
+    public const int LongestPath = 1000;
+
+    /// <summary>The most characters of a status as a whole.</summary>
+    public const int StatusLimit = 60_000;
+
     public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask];
 
     /// <summary>What a Desk is and how it is to behave, told once to each of its sessions.</summary>
@@ -137,7 +143,7 @@ public static class Desk
 
         A task that escalated waits on the user, who may have it go on with a note, or decline it. You can do
         neither. Going on runs the failed step again; where that step is a review or a check that sends work back,
-        the step it sends back to runs instead, the author's, and the note is given to that step's agent. When a
+        the step it sends back to runs instead, and the note is given to that step's agent. When a
         review failed, read what the reviewer found with `{TaskStatus}` and what was written with `{TaskChanges}`,
         then tell the user which of the two you would do and why. If it is to go on, give the note in the words the
         agent that gets it should read.
@@ -309,7 +315,7 @@ public static class Desk
             && task.EscalationReason?.Contains(said, StringComparison.Ordinal) != true
             && FailedCheck(task) is null)
         {
-            sb.Append($" Its last attempt said: \"{Format(said, 300).Replace('"', '\'')}\" `{TaskStatus}` gives more of it.");
+            sb.Append($" Its last attempt said: \"{Format(said, 300).Replace('"', '\'')}\"{(OneLine(said).Length > 300 ? $" `{TaskStatus}` gives more of it." : "")}");
         }
 
         var files = Files(task);
@@ -386,7 +392,7 @@ public static class Desk
 
         var files = Files(task);
         sb.Append(files.Count == 0 ? "\nIt has changed no files yet.\n" : $"\nFiles changed so far: {Paths(files)}\n");
-        return sb.ToString();
+        return Cut(sb.ToString(), StatusLimit);
     }
 
     private static string State(TaskView task) => task switch
@@ -415,7 +421,7 @@ public static class Desk
             Said(sb, attempt, FindingsLimit);
         }
 
-        return sb.ToString();
+        return Cut(sb.ToString(), StatusLimit);
     }
 
     /// <summary>What one attempt left to be told: its failed checks, what it wrote out of bounds, what a gate was told, and its closing words.</summary>
@@ -449,9 +455,9 @@ public static class Desk
     public const int PathsShown = 40;
     public const int PathLimit = 200;
 
-    /// <summary>The files a task's steps have changed, each once. A failed attempt's are left out: nothing it wrote was kept.</summary>
+    /// <summary>The files a task's steps have changed, each once. A failed or interrupted attempt's are left out: nothing it wrote was kept.</summary>
     public static IReadOnlyList<string> Files(TaskView task) =>
-        [.. task.Steps.SelectMany(s => s.Attempts).Where(a => a.Succeeded != false).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+        [.. task.Steps.SelectMany(s => s.Attempts).Where(a => a.Succeeded ?? !a.Interrupted).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
 
     /// <summary>Paths in one line. A path is an agent's words, so each is made one line and cut, and the list is cut too.</summary>
     public static string Paths(IEnumerable<string> paths)
@@ -464,6 +470,9 @@ public static class Desk
     /// <summary>Text cut at a length, saying how much was left out.</summary>
     public static string Cut(string text, int limit, string more = "") =>
         text.Length <= limit ? text : $"{text[..limit]}\n[{text.Length - limit} more characters left out.{(more.Length > 0 ? " " + more : "")}]\n";
+
+    /// <summary>Words that are not salon's, in one line and cut, for quoting back in a refusal.</summary>
+    public static string Brief(string text) => Format(text, PathLimit);
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 

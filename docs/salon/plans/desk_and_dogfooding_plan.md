@@ -307,27 +307,27 @@ Open points, to be put to the human when A and B are built:
 lines, after SAL-TK-26 and SAL-TK-27 were each lost to something the Desk was not told. The
 author listed eight gaps; the human: "I think all of these are worth addressing."
 
-- [ ] E1. `task_status` says why. It gives the reason a task escalated in full, each step's
+- [x] E1. `task_status` says why. It gives the reason a task escalated in full, each step's
   last account, each failed check's line, what was written outside a scope, each gate's
   decision, why a task was declined and why a merge waits. Each is cut at a stated length.
-- [ ] E2. The standing text says a task starts from the last commit and the Desk reads the
+- [x] E2. The standing text says a task starts from the last commit and the Desk reads the
   files as they are, and that the Desk asks before resting a task on uncommitted work.
-- [ ] E3. With the repository's configuration read, the standing text gives the step's and
+- [x] E3. With the repository's configuration read, the standing text gives the step's and
   the tool call's minutes, that a stopped step keeps nothing, and the checks with their
   commands. It tells the Desk to state no duration it has not read.
-- [ ] E4. `after:` and `main` are no longer offered: `propose_task` takes no `where`, and
+- [x] E4. `after:` and `main` are no longer offered: `propose_task` takes no `where`, and
   the text says a task that needs another's work is proposed once that work is merged.
   A proposal's `Where` is kept in the log and is always `alongside`. F1 of
   `ideation_and_suggestions_plan.md` replaces this when it is built.
-- [ ] E5. The standing text gives each workflow's steps, levels and loops, the levels'
+- [x] E5. The standing text gives each workflow's steps, levels and loops, the levels'
   models, and says to take the least that does the work and to give a budget of 0 unless
   the user names one.
-- [ ] E6. The standing text says that files at the repository's root count, naming the
+- [x] E6. The standing text says that files at the repository's root count, naming the
   solution file's kind. Not done: salon refusing a proposal whose description names a path
   outside the scope, since a description also names files to be read.
-- [ ] E7. The standing text says how large a task is: one step of a plan, finished and
+- [x] E7. The standing text says how large a task is: one step of a plan, finished and
   checked within a step's time.
-- [ ] E8. The Desk reads "the user" throughout, not "the person" in one place and "the
+- [x] E8. The Desk reads "the user" throughout, not "the person" in one place and "the
   user" in another.
 
 **What SAL-TK-45 showed.** 2026-11-29. Its reviewer failed the plan three times and the
@@ -336,10 +336,10 @@ of what the reviewer found, and the plan itself was on the task's branch, where 
 cannot read. The human: "the Desk could not see the reviewer's findings. This is a gap in
 the desk's ability to orchestrate."
 
-- [ ] E9. The report of an escalated task gives what the failed step last said, cut at 300
+- [x] E9. The report of an escalated task gives what the failed step last said, cut at 300
   characters, where that is not the reason itself, and names `task_status` for the rest.
   `task_status` gives a failed last attempt's words to `Desk.FindingsLimit`.
-- [ ] E10. `task_changes` gives the Desk what a task wrote: its diff, or one file whole as
+- [x] E10. `task_changes` gives the Desk what a task wrote: its diff, or one file whole as
   the task's last commit holds it. Only a plain file of that commit is read, by its exact
   path. Not done: a file that is not text is given as it decodes.
 - [ ] E11. The standing text says what the user may do with an escalated task (have it go
@@ -347,8 +347,9 @@ the desk's ability to orchestrate."
   the Desk can do neither, and that it reads the findings and the work and recommends
   one, with the note written out.
 - [ ] E12. The human, 2026-11-29: "We should probably enable looking into earlier
-  attempts". `task_status` given a step tells what every attempt of that step said, with
-  its failed checks and what a gate was told, each to `Desk.FindingsLimit`.
+  attempts". `task_status` given a step tells what every attempt of that step said, to
+  `Desk.FindingsLimit`, with its failed checks and what a gate was told. A status as a
+  whole is cut at `Desk.StatusLimit`.
 
 A first reading by another model found faults in E1, E3, E5, E6, E9, E10 and E11, since
 mended: paths in a status were an agent's words neither made one line nor cut; only a
