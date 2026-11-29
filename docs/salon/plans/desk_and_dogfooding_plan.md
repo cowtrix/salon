@@ -342,17 +342,20 @@ the desk's ability to orchestrate."
 - [x] E10. `task_changes` gives the Desk what a task wrote: its diff, or one file whole as
   the task's last commit holds it. Only a plain file of that commit is read, by its exact
   path. Not done: a file that is not text is given as it decodes.
-- [ ] E11. The standing text says what the user may do with an escalated task (have it go
+- [x] E11. The standing text says what the user may do with an escalated task (have it go
   on with a note, or decline), which step then runs and whose agent gets the note, that a
   failed check with nothing to send back to only runs again, that the Desk can do neither, and that it reads the findings and the work and recommends
   one, with the note written out.
-- [ ] E12. The human, 2026-11-29: "We should probably enable looking into earlier
+- [x] E12. The human, 2026-11-29: "We should probably enable looking into earlier
   attempts". `task_status` given a step tells what every attempt of that step said, to
   `Desk.FindingsLimit`, with its failed checks and what a gate was told, the latest
-  attempt first. A status as a whole is cut at `Desk.StatusLimit`, which leaves out the
-  earliest attempts, and what a task was asked is cut at `Desk.DescriptionLimit` so that
-  it cannot crowd out the steps. Known: an attempt interrupted and run again shows twice
-  under one number.
+  attempt first. A step's status is cut at `Desk.StatusLimit`, which leaves out the
+  earliest attempts and says so. A task's status is cut at the same length from its end,
+  and what the task was asked is cut at `Desk.DescriptionLimit` (8,000 of 120,000) so
+  that ordinary text does not crowd out the steps; text of very many short lines grows by
+  its margins and still can. Known: an attempt interrupted and run again shows twice
+  under one number. The two limits were set after the last reading, which found the
+  earlier ones (20,000 of 60,000) too close.
 
 A first reading by another model found faults in E1, E3, E5, E6, E9, E10 and E11, since
 mended: paths in a status were an agent's words neither made one line nor cut; only a

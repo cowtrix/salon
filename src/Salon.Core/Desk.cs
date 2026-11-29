@@ -82,10 +82,10 @@ public static class Desk
     public const int LongestPath = 1000;
 
     /// <summary>The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps.</summary>
-    public const int DescriptionLimit = 20_000;
+    public const int DescriptionLimit = 8000;
 
     /// <summary>The most characters of a status as a whole.</summary>
-    public const int StatusLimit = 60_000;
+    public const int StatusLimit = 120_000;
 
     public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask];
 

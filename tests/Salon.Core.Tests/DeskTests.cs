@@ -562,7 +562,7 @@ public class DeskStatusTests
         Assert.DoesNotContain(told.Split('\n'), l => l == "Attempt 9: passed");
         Assert.Null(Desk.StepStatus(view, "nope"));
 
-        var many = view.Steps.Select(s => s.Step.Id == "implement" ? s with { Attempts = [.. Enumerable.Repeat(s.Attempts[^1] with { Result = new string('m', Desk.FindingsLimit) }, 12)] } : s).ToList();
+        var many = view.Steps.Select(s => s.Step.Id == "implement" ? s with { Attempts = [.. Enumerable.Repeat(s.Attempts[^1] with { Result = new string('m', Desk.FindingsLimit) }, 1 + Desk.StatusLimit / Desk.FindingsLimit)] } : s).ToList();
         Assert.EndsWith("more characters left out. The latest attempts come first, so the earliest are what is left out.]\n", Desk.StepStatus(view with { Steps = many }, "implement")!);
         Assert.True(told.IndexOf("Attempt 2: passed", StringComparison.Ordinal) < told.IndexOf("Attempt 1: failed", StringComparison.Ordinal));
         var long_ = Desk.Status(view with { Description = new string('d', Desk.StatusLimit + 1) }, Flow);
