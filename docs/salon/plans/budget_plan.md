@@ -74,8 +74,16 @@ daily?"
   the logs.
 - A stop at the limit is recorded as a budget stop that says when the period ends, and
   drawn as "At the limit". It has no outcome of its own.
-- The unit counts tokens in and out, as a task's budget does. Tokens read from the cache
-  are part of tokens in and weigh the same.
+- The unit counts tokens in and out, as a task's budget does.
+- **Tokens read from the cache are not counted**, in a budget, a limit or anything shown.
+  The human, 2026-11-29: "make our token count not show cache hits (as this is more the
+  figure people use for token usage, it seems?)". The log still records them
+  (`CachedInputTokens`), so the choice can be undone without losing anything. Tokens
+  written to the cache are counted as tokens in.
+- **The weights in salon's own `salon.json` follow the provider's price**, with the
+  `strong` model at 1, set 2026-11-29 from the first-party prices per million tokens in
+  and out: Haiku 5.5 $0.10 / $0.50 (0.05), Sonnet 5.5 $2 / $10 (1), Opus 5.5 $4 / $20 (2).
+  Out costs five times in for each of the three, so one weight for each loses nothing.
 - One weight for a model, whichever way the tokens go.
 - Periods are counted in hours passed since local midnight. On the day the clocks go
   forward the last is an hour short; on the day they go back a fourth, of one hour, ends

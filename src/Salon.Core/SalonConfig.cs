@@ -94,7 +94,7 @@ public sealed record SalonConfig
     /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Total tokens, input plus output, per task. Zero means no limit.</summary>
+    /// <summary>Total tokens, input not read from the cache plus output, per task. Zero means no limit.</summary>
     public long Budget { get; init; }
 
     /// <summary>The weight of a model by its concrete name: the heaviest of the role levels that name it, or 1.</summary>

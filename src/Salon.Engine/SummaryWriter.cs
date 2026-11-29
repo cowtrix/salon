@@ -51,8 +51,7 @@ public static class SummaryWriter
             var usage = events.OfType<UsageReported>()
                 .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
                 .ToList();
-            var cached = usage.Sum(u => u.CachedInputTokens);
-            var tokens = $"{usage.Sum(u => u.InputTokens + u.OutputTokens)}{(cached > 0 ? $" ({cached} cached)" : "")}";
+            var tokens = usage.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens);
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 

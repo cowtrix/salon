@@ -113,7 +113,7 @@ public sealed record TaskState
                 CurrentBaseCommit = x.BaseCommit,
                 Head = x.BaseCommit,
             },
-            UsageReported x => this with { TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens },
+            UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
             StepFinished x => this with
             {
                 CurrentStep = x.StepId,

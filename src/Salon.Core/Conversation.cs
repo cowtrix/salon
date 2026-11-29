@@ -209,7 +209,7 @@ public sealed record ConversationState
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
-                TokensUsed = TokensUsed + x.InputTokens + x.OutputTokens,
+                TokensUsed = TokensUsed + global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens,
                 Spending = Spending.Add(x.Turn == Began.Turn
                     ? new Spent(x.At, Began.Provider, Began.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens)
                     : new Spent(x.At, "", "", x.InputTokens, x.OutputTokens, x.CachedInputTokens)),

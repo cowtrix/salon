@@ -48,7 +48,7 @@ public class SummaryTests
     }
 
     [Fact]
-    public void Input_read_from_the_providers_cache_is_shown_beside_the_step_total()
+    public void A_step_total_leaves_out_input_read_from_the_providers_cache()
     {
         TaskEvent[] events =
         [
@@ -58,7 +58,7 @@ public class SummaryTests
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "2222222222", Result = "done" },
         ];
 
-        Assert.Contains("| 120 (90 cached) | 22222222", SummaryWriter.Write(events));
+        Assert.Contains("| 30 | 22222222", SummaryWriter.Write(events));
     }
 
     [Fact]

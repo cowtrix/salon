@@ -169,13 +169,13 @@ public class ConversationFoldTests
     }
 
     [Fact]
-    public void Tokens_used_add_up_input_and_output_over_every_turn_and_cached_input_is_not_added_again()
+    public void Tokens_used_add_up_input_and_output_over_every_turn_leaving_out_cached_input()
     {
         var state = Fold(
             Human("a"), Begin(1, 1), new TurnUsage { Turn = 1, InputTokens = 100, OutputTokens = 20, CachedInputTokens = 90 }, End(1),
             Human("b"), Begin(2, 3), new TurnUsage { Turn = 2, InputTokens = 7, OutputTokens = 3 }, End(2, ok: false));
 
-        Assert.Equal(130, state.TokensUsed);
+        Assert.Equal(40, state.TokensUsed);
     }
 
     [Fact]

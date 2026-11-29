@@ -6,8 +6,11 @@ namespace Salon.Core;
 /// </summary>
 public sealed record Spent(DateTimeOffset At, string Provider, string Model, long Input, long Output, long Cached)
 {
-    /// <summary>What a budget counts: tokens in and out.</summary>
-    public long Tokens => Input + Output;
+    /// <summary>Tokens in that were not read from the cache.</summary>
+    public long Uncached => Spending.Uncached(Input, Cached);
+
+    /// <summary>What a budget counts: tokens in, less those read from the cache, and out.</summary>
+    public long Tokens => Uncached + Output;
 }
 
 /// <summary>How a repository stands against its limit in one period: what it spent, weighted, and what it may.</summary>
@@ -18,6 +21,9 @@ public sealed record LimitState(Period Period, double Spent, long Limit, long Al
 
 public static class Spending
 {
+    /// <summary>Tokens in less those read from the cache, which are not counted against any budget or limit.</summary>
+    public static long Uncached(long input, long cached) => Math.Max(0, input - cached);
+
     /// <summary>Every report of tokens in the log of a task or of a conversation, in its order.</summary>
     public static IReadOnlyList<Spent> Of(IEnumerable<TaskEvent> log)
     {

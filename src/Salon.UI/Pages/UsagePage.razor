@@ -93,7 +93,6 @@ else
                 <thead>
                     <tr>
                         <th>Provider</th><th>Model</th><th class="num">Weight</th><th class="num">In</th>
-                        <th class="num" data-tip="The part of the tokens in that was read from the provider's cache">Cached</th>
                         <th class="num">Out</th><th class="num">Weighted</th>
                     </tr>
                 </thead>
@@ -106,7 +105,6 @@ else
                             <td>@Named(group.Key.Model)</td>
                             <td class="num">@string.Join(" / ", group.Select(e => e.Weight).Distinct().Order().Select(w => w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))</td>
                             <td class="num">@Format.Tokens(total.Input)</td>
-                            <td class="num">@Format.Tokens(total.Cached)</td>
                             <td class="num">@Format.Tokens(total.Output)</td>
                             <td class="num">@Number(total.Weighted)</td>
                         </tr>
@@ -119,7 +117,6 @@ else
                     <tr>
                         <th colspan="3">Total</th>
                         <td class="num">@Format.Tokens(sum.Input)</td>
-                        <td class="num">@Format.Tokens(sum.Cached)</td>
                         <td class="num">@Format.Tokens(sum.Output)</td>
                         <td class="num">@Number(sum.Weighted)</td>
                     </tr>

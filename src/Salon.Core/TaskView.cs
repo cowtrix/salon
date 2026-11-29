@@ -327,10 +327,11 @@ public sealed record TaskView
 
                     break;
                 case UsageReported x when Find(x.StepId)?.Latest is { } attempt:
-                    attempt.InputTokens += x.InputTokens;
+                    var uncached = global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens);
+                    attempt.InputTokens += uncached;
                     attempt.OutputTokens += x.OutputTokens;
                     var model = attempt.Model ?? "";
-                    tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + x.InputTokens + x.OutputTokens;
+                    tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + uncached + x.OutputTokens;
                     spending.Add(new Spent(x.At, provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
                     break;
                 case SessionCompressed x when Find(x.StepId)?.Latest is { } attempt:

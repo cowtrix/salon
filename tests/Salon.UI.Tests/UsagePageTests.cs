@@ -105,12 +105,12 @@ public class UsagePageTests : BunitContext
 
         Assert.Equal(
             [
-                ["fake", "model-a", "1", "100", "50", "20", "120"],
-                ["fake", "model-b", "4", "10", "0", "5", "60"],
-                ["Unnamed", "Unnamed", "1", "5", "0", "5", "10"],
+                ["fake", "model-a", "1", "50", "20", "70"],
+                ["fake", "model-b", "4", "10", "5", "60"],
+                ["Unnamed", "Unnamed", "1", "5", "5", "10"],
             ],
             Rows(cut, "usage-models"));
-        Assert.Equal(["Total", "115", "50", "30", "190"], Footer(cut, "usage-models"));
+        Assert.Equal(["Total", "65", "30", "140"], Footer(cut, "usage-models"));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Equal(["Provider", "Model", "Weight", "In", "Cached", "Out", "Weighted"], cut.FindAll("section.usage-models thead th").Select(h => h.TextContent));
+        Assert.Equal(["Provider", "Model", "Weight", "In", "Out", "Weighted"], cut.FindAll("section.usage-models thead th").Select(h => h.TextContent));
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class UsagePageTests : BunitContext
 
         Assert.Equal("true", cut.FindAll("[role=tab]").Single(t => t.TextContent == "Today").GetAttribute("aria-selected"));
         Assert.Equal(["Today", "7 days", "All"], cut.FindAll("[role=tab]").Select(t => t.TextContent));
-        Assert.Equal(["Total", "100", "0", "0", "100"], Footer(cut, "usage-models"));
+        Assert.Equal(["Total", "100", "0", "100"], Footer(cut, "usage-models"));
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Equal(["Total", "70", "0", "0", "70"], Footer(cut, "usage-models"));
+        Assert.Equal(["Total", "70", "0", "70"], Footer(cut, "usage-models"));
     }
 
     [Fact]
@@ -274,7 +274,7 @@ public class UsagePageTests : BunitContext
 
         var cut = bare.Render<UsagePage>();
 
-        Assert.Equal(["Total", "10", "0", "5", "15"], cut.Find("section.usage-models tfoot tr").Children.Select(c => c.TextContent.Trim()));
+        Assert.Equal(["Total", "10", "5", "15"], cut.Find("section.usage-models tfoot tr").Children.Select(c => c.TextContent.Trim()));
     }
 
     [Fact]
@@ -463,7 +463,7 @@ public class UsageEntriesTests
     }
 
     [Fact]
-    public void Total_sums_input_output_cached_and_weighted()
+    public void Total_sums_uncached_input_output_and_weighted()
     {
         var entries = new[]
         {
@@ -473,7 +473,7 @@ public class UsageEntriesTests
 
         var total = Usage.Total(entries);
 
-        Assert.Equal((11L, 6L, 4L, 32.0, 17L), (total.Input, total.Output, total.Cached, total.Weighted, total.Tokens));
+        Assert.Equal((7L, 6L, 24.0, 13L), (total.Input, total.Output, total.Weighted, total.Tokens));
     }
 
     [Fact]

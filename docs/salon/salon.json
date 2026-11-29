@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
-  "models": { "cheap": "claude-haiku-5-5", "strong": "claude-sonnet-5-5", "verifier": "claude-opus-5-5" },
+  "models": {
+    "cheap": { "id": "claude-haiku-5-5", "weight": 0.05 },
+    "strong": { "id": "claude-sonnet-5-5", "weight": 1 },
+    "verifier": { "id": "claude-opus-5-5", "weight": 2 }
+  },
   "checks": { "build": "dotnet build", "test": "dotnet test --filter \"Tier!=process&Tier!=slow&Tier!=live\"" },
   "scopes": {
     "code": { "paths": ["src/**", "tests/**"] },

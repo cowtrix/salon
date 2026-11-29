@@ -53,11 +53,11 @@ public class SpendingTests
     }
 
     [Fact]
-    public void Tokens_are_input_plus_output_and_cached_input_is_not_added_again()
+    public void Tokens_are_input_plus_output_leaving_out_cached_input()
     {
         var spent = new Spent(Start, "p", "m", 100, 20, 60);
 
-        Assert.Equal(120, spent.Tokens);
+        Assert.Equal((40L, 60L), (spent.Uncached, spent.Tokens));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class SpendingTests
         var state = ConversationState.Fold(log);
 
         Assert.Equal(Spending.Of(log), state.Spending);
-        Assert.Equal(23, state.TokensUsed);
+        Assert.Equal(19, state.TokensUsed);
     }
 }
 

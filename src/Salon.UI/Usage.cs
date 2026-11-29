@@ -32,7 +32,8 @@ public sealed record UsageEntry(string Repository, string? TaskId, Spent Spent, 
     public double Weighted => Spent.Tokens * Weight;
 }
 
-public sealed record UsageTotal(long Input, long Output, long Cached, double Weighted)
+/// <summary><see cref="Input"/> leaves out tokens read from the cache.</summary>
+public sealed record UsageTotal(long Input, long Output, double Weighted)
 {
     public long Tokens => Input + Output;
 }
@@ -60,6 +61,6 @@ public static class Usage
     }
 
     public static UsageTotal Total(IEnumerable<UsageEntry> entries) =>
-        entries.Aggregate(new UsageTotal(0, 0, 0, 0), (sum, e) =>
-            new UsageTotal(sum.Input + e.Spent.Input, sum.Output + e.Spent.Output, sum.Cached + e.Spent.Cached, sum.Weighted + e.Weighted));
+        entries.Aggregate(new UsageTotal(0, 0, 0), (sum, e) =>
+            new UsageTotal(sum.Input + e.Spent.Uncached, sum.Output + e.Spent.Output, sum.Weighted + e.Weighted));
 }
