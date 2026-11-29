@@ -471,16 +471,17 @@ context, and holds the tests of `PlaneLayout.Of` alone.
 | S1-E | no | no | no | no |
 | S1-F | no | no | no | no |
 
-Skip messages in `PlaneStableLayoutTests.cs` name steps in the earlier lettering ("step B, D, E",
-"step C, D, E", "step F1 (after B, D, E)"). In the numbering here they are all removed by S1-B and
-S1-C together, and the step that removes a skip rewrites its message or the whole attribute away.
+Before SAL-TK-53, skip messages in `PlaneStableLayoutTests.cs` named steps in the earlier lettering
+("step B, D, E", "step C, D, E", "step F1 (after B, D, E)"). That is a record of the earlier state:
+the file has no skip left (see S1-A and the Status).
 
 ## Stage 1 (decided)
 
 ### The tests of old behaviour and their fates
 
 Read in `tests/Salon.UI.Tests/PlaneLayoutTests.cs` (line numbers of the `public void` line). "Today"
-is of the code as it stands (`Cone`, the `1.15` loop, an `opened`-dependent wedge).
+in this section is of the code before SAL-TK-53 (`Cone`, the `1.15` loop, an `opened`-dependent
+wedge); none of the three is in `PlaneLayout.cs` now.
 
 | Test | What it asserts | Fate and step |
 |---|---|---|
