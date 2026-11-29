@@ -174,7 +174,8 @@ own place.
   event of a live task), so which slots were free when a task began is not in it. The slots are
   therefore **an input to the layout**: `Of(world, opened, slots)` stays pure, given the slots,
   and the slots are kept by the plane (the `Plane` component, or `WorldSession`) as a map from a
-  task's id to a number, which is added to as tasks appear and dropped from as they finish. On a
+  task's id to a number, which is added to as tasks appear and dropped from as they finish
+  (with the finish serials and high-water ring described below, together "the state"). On a
   fresh page, with a world that arrives whole, the slots are given oldest first from the lowest,
   which is compact; two pages may differ in which slot a task has if their histories differ
   (cost, below).
@@ -183,18 +184,34 @@ own place.
   The fan takes no share of the circle (`Cone` and the `Angle` sum go). Its width, and so
   whether it crosses a neighbour, is not the layout's concern.
 - **The finished tasks keep a wedge of fixed size,** sized by the most that can be shown
-  (`FinishedShown`, 20, plus the "earlier" mark), not by `smallCount`. Each finished task's
-  place on it is its **finish order modulo `FinishedShown`**, counting finished tasks from the
-  oldest by `ChangedAt` (as `:173-175` orders them, reversed): a task finishing takes the place
-  of the one finished twenty before, which folds into "earlier", and no other finished mark
-  moves. The "earlier" mark has a fixed place and is drawn when there is something behind it.
-  An opened finished task fans outward from its place on the wedge in the same way.
-- **A region's size changes only in steps, and a step is the adding of a ring.** The region's
-  half-size is worked out from the outermost occupied ring's radius, plus the fan's reach
-  (`FanReach` and `PartRadius`) and `RegionMargin`, not from the furthest mark drawn. It
-  changes only when the outermost occupied ring changes, and a region already placed does not
-  move for it, except where a row's height or a later cell moves, which is the cost put in open
-  point d. The same wedge, not what is open, fixes the size when only finished tasks are open.
+  (`FinishedShown`, 20, plus the "earlier" mark), not by `smallCount`. Each finished task is
+  given, when the plane first sees it finished, the **next finish serial** of its repository, a
+  number that only goes up, and its place on the wedge is **the serial modulo `FinishedShown`**.
+  The serials are kept with the slots (below), so a place counts no other task: a task
+  finishing takes the next serial, and so the place of the one finished twenty before, which
+  folds into "earlier"; no other finished mark moves; and **archiving a finished task**, which
+  removes it from the world, drops its serial and leaves every other serial as it was. (Placing
+  by the task's index among the finished tasks now in the world, as a first reading had it,
+  would shift every later finisher when one earlier is archived, and is not used.) On a fresh
+  page the finished tasks that arrive together are given serials oldest first by `ChangedAt`
+  (as `:173-175` orders them, reversed). The "earlier" mark has a fixed place and is drawn when
+  there is a finished task not shown. An opened finished task fans outward from its place on the
+  wedge in the same way. A task that finishes later takes its serial at that moment, whatever
+  its `ChangedAt` does afterwards.
+- **A region's size changes only in steps, and never shrinks while the page lives.** The
+  plane's state (below) also keeps, for each repository, the **highest ring any slot has ever
+  been given in it** (a high-water ring). The region's half-size is worked out from the radius of
+  that ring, plus the fan's reach (`FanReach` and `PartRadius`) and `RegionMargin`, not from the
+  furthest mark drawn and not from which rings are occupied now. It changes only when a task is
+  first given a slot on a ring beyond the high-water, so a task finishing, a task being added
+  to a ring already reached, and anything opened change no region's size. A region already
+  placed does not move for that growth, except where a row's height or a later cell moves, which
+  is the cost put in open point d. The same wedge, not what is open, fixes the size when only
+  finished tasks are open.
+- **The state kept by the plane** is therefore: a map from a live task's id to its slot, a map
+  from a finished task's id to its finish serial, the next serial, and the high-water ring, per
+  repository. A function in `Salon.UI/Plane/` gives the next state from the last and the world.
+  `Of(world, opened, state)` is pure given the state.
 - **Zoom and the selection.** After the above, the layout does not read `Session.IsOpened` for
   any place but the fan, so `StepOut` can go on stepping the selection out (open point e) and no
   mark but the stepped-out task's parts changes anything. Zooming out changes the view and the
@@ -206,9 +223,9 @@ own place.
 |---|---|
 | 1, 2, 3, 4 opening a task | Nothing outside the fan changes; the task stays on its ring and bearing; no radius is scaled |
 | 5 opening a finished task | The wedge is fixed; no ring assignment depends on it |
-| 6 finished marks shifting | Place on the wedge is finish order modulo 20: one mark replaced |
+| 6 finished marks shifting | Place on the wedge is a held finish serial modulo 20: one mark replaced; archiving moves none |
 | 7 a task starting or finishing | Starting takes a free slot; finishing frees its slot (see costs) |
-| 8 a region growing | Only when a ring is added; steps, not every mark |
+| 8 a region growing | Only when a slot is first given beyond the high-water ring; never shrinks, so finishing moves no region |
 | 9 Enter, Space, click, Escape | Opens or closes a fan over the picture; moves nothing |
 | 10 wheel zoom-out | Selection steps out; the only change is a fan closing |
 | 11 the slide | Stays, now showing only the one move that should be seen |
@@ -222,8 +239,10 @@ own place.
 - **Wasted space.** Because freed slots are reused, the rings that exist are bounded by the most
   live tasks the repository has had at once (more exactly, by the lowest free slot at each
   arrival), not by how many tasks it has had. Holes remain: a ring with a few live tasks has its
-  other slots empty, so a repository whose live count fell stays as large as its busiest
-  moment, until the page is reloaded and the slots are given again from the lowest. Fixed
+  other slots empty, and a region never shrinks (it follows the high-water ring), so a
+  repository whose live count fell stays as large as its busiest moment, until the page is
+  reloaded and the state is given again from the lowest. This is the price of a finishing task
+  moving no region. Fixed
   capacities also leave a ring partly empty. This waste is bounded by the peak, and is what the
   user is asked to accept in open point (a).
 - **A task going from live to finished moves once,** from its slot to its place on the wedge, and
@@ -236,11 +255,14 @@ own place.
   a history (a list of worlds) to state an invariant of a task being added. The pure form, a
   slot from creation order, is the alternative in open point (a) and was set aside for the
   unbounded waste above. Archiving a task (left out of `ITaskFeed.Tasks`, per CLAUDE.md) removes
-  it from the world: it is treated as finishing, and frees its slot.
-- **Finished marks.** A finished task's place on the wedge is its finish order modulo
-  `FinishedShown`, which is worked out from `ChangedAt` as `Place` orders them now (`:173-175`).
-  It depends on the world and not on the slots. A finished task's `ChangedAt` changing (a later
-  event) would move it; whether that happens in practice was not checked.
+  it from the world. A live task archived frees its slot and its mark disappears; a finished
+  task archived drops its serial and its mark disappears; in neither case does any other mark
+  move, and the high-water ring stays.
+- **Finished marks.** A finished task's place on the wedge is a serial given once, modulo
+  `FinishedShown`, so it does not depend on other finished tasks, on archiving, or on a later
+  change of its `ChangedAt`. The cost is that it is part of the remembered state, and a fresh
+  page gives serials from the order of `ChangedAt` among the finished tasks it receives, so
+  two pages can differ in which finished mark stands where.
 
 ## Alternatives considered
 
@@ -265,7 +287,8 @@ Each with the author's lean.
 
 - **(a) A pure function of the world, or remembered positions?** The pure form (a slot from
   creation order over all tasks) breaks the rule that a place does not depend on how many other
-  tasks there are, and wastes space without bound. Lean: remembered **slots** only, kept by the
+  tasks there are, and wastes space without bound. Lean: remembered **state** only (live slots,
+  finish serials, the high-water ring; not positions of every node), kept by the
   plane and given to a pure `Of`, not remembered positions of every node: the layout stays a
   pure function of the world and the slots, and only which free slot a new task takes is
   history. The cost is that two pages can differ and tests need a history. If the user prefers
@@ -277,7 +300,8 @@ Each with the author's lean.
   moves once. A task that stays in its slot would fill the live rings with finished work, which
   the second pass was made to avoid, and the move is the only one that happens, so it is read as
   news. If the user prefers staying, the wedge is then only for the old ones.
-- **(d) Region size steps and a grid.** Lean: steps by ring, as above. A fixed grid cell sized
+- **(d) Region size steps and a grid.** Lean: steps by the high-water ring, never shrinking, as
+  above. A fixed grid cell sized
   by the largest region of a row is the alternative: nothing in the row moves when one grows, but
   every region is as large as the largest, so one busy repository makes all of them large. The
   choice is between that and a later cell moving when a ring is added. The user is asked which.
@@ -300,8 +324,11 @@ Drafted. Nothing built.
 
 Steps are in build order and each is one step's size. **The task that adds the flow arrows and
 the repository header (it changes `Plane.razor`, `PlaneText.cs`, `salon.css` and a little of
-`PlaneLayout.Bounds`) must be merged before step B is built.** Step A changes only tests and may
-be built before it.
+`PlaneLayout.Bounds`) must be merged before the first step, A, is built, and so before all of
+them.** Step A changes tests only, but it changes `PlaneLayoutTests.cs` and adds a component test
+that renders `Plane`, which that task changes; so it is gated too. Step A uses only the API that
+exists (`Of(world, opened)`), so it compiles before B; invariants that need the slots are in the
+steps that add them.
 
 Which files each step changes. The component tests are in `PlaneStepOutTests`' file,
 `PlaneThirdPassTests.cs`, or a new class deriving `PlaneContext` (`PlaneTests.cs:155`) in
@@ -322,15 +349,15 @@ of `PlaneLayout.Of` alone.
 
 - [ ] A1. Each of these is a test, and states that the place of every mark that is not one of an
   opened node's own parts is equal across: (i) opening and closing a live task, (ii) opening
-  and closing a finished task, (iii) opening and closing an agent, (iv) a task being added,
-  (v) a task finishing, other than that task, (vi) a repository growing in tasks, other than
-  regions that follow it by a step. (i) to (vi) are in `PlaneLayoutTests.cs`, over made-up
-  worlds (`Made`, `PlaneLayoutTests.cs:10`) and the scenes of `Salon.Mock` (`thirty-live`,
-  `sixty-finished`, `three-repositories`); (iv) and (v) are run over a history, a list of
-  worlds with the slots carried from one to the next. (vii) is a component test in
-  `PlaneStableLayoutTests.cs`: zoom-out, by `ViewSettled` with a wheel zoom-out on `Plane`
-  (as `PlaneStepOutTests` does), comparing `Layout.Find` before and after, apart from marks
-  that vanish with a closed fan. Tests that do not yet pass are marked
+  and closing a finished task, (iii) opening and closing an agent. (i) to (iii) are in
+  `PlaneLayoutTests.cs`, calling `Of(world, opened)` as it is, over made-up worlds (`Made`,
+  `PlaneLayoutTests.cs:10`) and the scenes of `Salon.Mock` (`thirty-live`, `sixty-finished`,
+  `three-repositories`). (iv) is a component test in `PlaneStableLayoutTests.cs`: zoom-out, by
+  `ViewSettled` with a wheel zoom-out on `Plane` (as `PlaneStepOutTests` does), comparing
+  `Layout.Find` before and after, apart from marks that vanish with a closed fan. The
+  invariants that need a history and the state, a task being added, a task finishing, a finished
+  task archived and a repository growing, are not in A: they call an API that A does not add,
+  and are written with it, in B2, C2 and E2. Tests that do not yet pass are marked
   `Skip = "plane_stable_layout_plan step B..F"` so that the build stays green, and each skip is
   removed by the step that makes it pass.
 - [ ] A2. The tests that state the old behaviour (those named under "What the tests say now",
@@ -340,26 +367,31 @@ of `PlaneLayout.Of` alone.
 
 ### B. Slots for live tasks
 
-- [ ] B1. In `PlaneLayout.cs`, `Of` takes the slots (a task id to a number) and a live task's
-  mark is placed from its slot and fixed ring capacities; `Rings(live.Count, ...)` and the
-  `first *= 1.15` loop are gone, and no radius depends on the number of tasks or on what is open.
-  A function that gives the next slots from the last ones and the world (lowest free slot,
-  oldest first; freed at finish or removal) is in `Salon.UI/Plane/`.
-- [ ] B1a. `Plane.razor` keeps the slots between renders and passes them to `Of` in
+- [ ] B1. In `PlaneLayout.cs`, `Of` takes the state (live slots, finish serials, high-water ring;
+  this step uses the slots and the high-water ring) and a live task's mark is placed from its slot
+  and fixed ring capacities; `Rings(live.Count, ...)` and the `first *= 1.15` loop are gone, and
+  no radius depends on the number of tasks or on what is open. A function that gives the next
+  state from the last and the world (lowest free slot, oldest first; freed at finish or removal;
+  the high-water ring raised, never lowered) is in `Salon.UI/Plane/`.
+- [ ] B1a. `Plane.razor` keeps the state between renders and passes it to `Of` in
   `OnParametersSet` (`:106-122`).
-- [ ] B2. A test shows adding a task, and one finishing, leave every other live task's mark
-  where it was, that a task added after one finished takes its slot, and that the number of rings
-  after a long history of finished tasks is that of the most live at once, not of all seen;
-  (iv) and (v) of A1 pass for live tasks.
+- [ ] B2. Tests over a history (a list of worlds, the state carried from one to the next) show
+  adding a task, and one finishing, leave every other live task's mark where it was, that a task
+  added after one finished takes its slot, and that the number of rings after a long history of
+  finished tasks is that of the most live at once, not of all seen; and that the high-water ring
+  does not fall when a task finishes.
 - [ ] B3. No two live tasks' marks overlap for 1, 9, 30 and 50 live tasks, as
   `No_live_task_is_left_without_a_mark_for_want_of_room` already asks.
 
 ### C. The finished wedge
 
 - [ ] C1. The finished wedge is sized from `FinishedShown` and the "earlier" mark, not from
-  `smallCount`, and a finished task's place on it is its finish order modulo `FinishedShown`.
-- [ ] C2. A test shows a task finishing moves that task and no other mark, and that opening a
-  finished task changes no mark outside it; (ii) of A1 passes.
+  `smallCount`, and a finished task's place on it is its held finish serial modulo
+  `FinishedShown`; the state function gives the serial when a task is first seen finished.
+- [ ] C2. Tests over a history show a task finishing moves that task and no other mark (the one
+  finished twenty before folds into "earlier"), that archiving a finished task, in the middle of
+  the finished ones, moves no other finished mark, and that opening a finished task changes no
+  mark outside it; (ii) of A1 passes with its skip removed.
 - [ ] C3. A task that goes from live to finished moves once: a test compares three worlds
   (running, finished, one more finished) and finds only that task's place different each time
   it should be.
@@ -378,11 +410,13 @@ of `PlaneLayout.Of` alone.
 
 ### E. Stable regions
 
-- [ ] E1. A region's half-size is worked out from its outermost occupied ring, a fixed fan
-  reach and `RegionMargin`, and takes whole steps; `Bounds` follows (this step changes
-  `PlaneLayout.Bounds`, and so is built after the flow-arrow task).
-- [ ] E2. A test shows opening a task, adding a task to an occupied ring, and a task finishing do
-  not change any region's box; adding a task that starts a new ring does, once; (vi) of A1 passes.
+- [ ] E1. A region's half-size is worked out from the repository's high-water ring in the state
+  (never lowered), a fixed fan reach and `RegionMargin`, and takes whole steps; `Bounds` follows
+  (this step changes `PlaneLayout.Bounds`).
+- [ ] E2. Tests over a history show opening a task, adding a task to a ring already reached, a
+  task finishing and a task archived do not change any region's box, nor the place of any region;
+  adding a task that is first given a slot on a ring beyond the high-water changes that region's
+  box once, and a region's box then does not fall when tasks finish.
 - [ ] E3. If the user chose the grid in open point (d), the cell is that of the largest region of
   its row, and a test shows a region growing moves nothing in its row.
 
@@ -390,7 +424,7 @@ of `PlaneLayout.Of` alone.
 
 - [ ] F1. A test on `Plane` (`ViewSettled` and `StepOut`, in `PlaneStableLayoutTests.cs`) shows
   that a wheel zoom-out that steps the selection out changes no mark's place that was in place
-  before; (vii) of A1 passes. The tests of `PlaneStepOutTests` still pass unchanged.
+  before; (iv) of A1 passes with its skip removed. The tests of `PlaneStepOutTests` still pass unchanged.
 - [ ] F2. A test shows that `Session.Press("Enter")` onto a closed task's parts, `Select` of a
   task, and `Press("Escape")` back out change no mark's place but add or remove the fan's marks,
   and that arrow keys between tasks change no mark at all.
