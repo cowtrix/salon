@@ -107,9 +107,18 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
             return false;
         }
 
-        var top = Processes.Run("git", ["rev-parse", "--show-toplevel"], path);
-        return top.ExitCode == 0 && Lines(top.Output) is [var root, ..] && SamePath(Normalise(root), Normalise(path));
+        try
+        {
+            return SamePath(Normalise(Open(path).RootFolder), Normalise(path));
+        }
+        catch (Salon.SourceControl.SourceControlException)
+        {
+            return false;
+        }
     }
+
+    private static Salon.SourceControl.IRepository Open(string folder) =>
+        new Salon.SourceControl.GitSourceControl().Open(folder, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail));
 
     /// <summary>A key made of a-z, 0-9 and hyphens that none of <paramref name="taken"/> has.</summary>
     public static string KeyFor(string folderName, IEnumerable<string> taken)
@@ -146,10 +155,20 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
             throw new RepositoryListException($"'{folder}' is not a folder.");
         }
 
-        var found = Processes.Run("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], folder);
-        return found.ExitCode == 0
-            ? MainCheckout(folder, found.Output)
-            : throw new RepositoryListException($"'{folder}' is not inside a git repository.");
+        Salon.SourceControl.IRepository repository;
+        try
+        {
+            repository = Open(folder);
+        }
+        catch (Salon.SourceControl.SourceControlException)
+        {
+            throw new RepositoryListException($"'{folder}' is not inside a git repository.");
+        }
+
+        var (root, main) = (Normalise(repository.RootFolder), Normalise(repository.MainRootFolder));
+        return SamePath(root, main)
+            ? root
+            : throw new RepositoryListException($"'{root}' is a worktree of the repository at {main}. Add that one.");
     }
 
     /// <summary>Reads what git said of a folder: its top level, its git directory and the one its worktrees share.</summary>

@@ -13,7 +13,13 @@ public sealed class TaskArchive
 
     private readonly Git _git;
 
-    public TaskArchive(string repositoryPath) => _git = new Git(Git.FindRoot(repositoryPath));
+    private readonly Salon.SourceControl.IRepository _source;
+
+    public TaskArchive(string repositoryPath)
+    {
+        _git = new Git(Git.FindRoot(repositoryPath));
+        _source = new Salon.SourceControl.GitSourceControl().Open(_git.Root, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail));
+    }
 
     public string Root => _git.Root;
 
@@ -137,13 +143,12 @@ public sealed class TaskArchive
             return null;
         }
 
-        var result = Processes.Run("git", ["diff", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--"], Root);
-        if (result.ExitCode != 0)
+        var text = _source.ReadDiff(from, to);
+        if (text is null)
         {
             return null;
         }
 
-        var text = result.Output;
         return text.Length <= ChangeLimit ? text : $"{text[..ChangeLimit]}\n[{text.Length - ChangeLimit} more characters removed]\n";
     }
 

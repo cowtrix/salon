@@ -77,6 +77,8 @@ public partial class SourceControlContractTests
         var referrers = new[] { "src", "tests" }
             .SelectMany(top => Own(Path.Combine(root, top), "*.csproj"))
             .Where(file => Path.GetFileNameWithoutExtension(file) != ProjectName)
+            // The git implementation is the first project to hold the contract (step B2 of the test tiers plan).
+            .Where(file => Path.GetFileNameWithoutExtension(file) != "Salon.SourceControl.Git")
             .Where(file => File.ReadAllText(file).Contains(ProjectName, StringComparison.Ordinal))
             .Select(file => Path.GetRelativePath(root, file))
             .ToList();
