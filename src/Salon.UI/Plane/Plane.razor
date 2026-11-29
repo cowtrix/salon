@@ -25,7 +25,8 @@
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? Session.SpokenNameOf(named) : region.Repository)">
                         <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
-                        <PlaneText Class="region-name" X="@PlaneIcons.N(region.Box.CentreX)" Y="@PlaneIcons.N(region.Box.Y + PlaneLayout.RegionNameDepth)" Text="@Format.Cut(region.Repository, 16)" />
+                        <path class="region-arc" id="@NameArcId(region.Repository)" d="@NameArc(region.Box)" aria-hidden="true" />
+                        <PlaneText Class="region-name" Along="@NameArcId(region.Repository)" Hidden="true" Text="@Format.Cut(region.Repository, 16)" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
                             <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
@@ -39,9 +40,22 @@
                 }
 
                 @* Under everything, a line from each thing to what it sits inside; then the links; then the marks. *@
+                @foreach (var task in world.Nodes.Where(n => n.Kind == NodeKind.Task && shown.Contains(n.Id)))
+                {
+                    var flow = world.Children(task.Id).Where(n => IsFlow(n) && shown.Contains(n.Id)).ToList();
+                    if (flow.Count > 0 && layout.Find(task.Id) is { } home && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
+                    {
+                        // Out of the task into its first step, and back from its last step into the task: each bends outside the fan.
+                        var way = Curve(first, home);
+                        var back = Curve(home, last);
+                        <path @key="@((flow[0].Id, "out"))" class="spoke out opened" data-of="@flow[0].Id" d="@way" style="d: path('@way')" marker-start="url(#plane-arrow)" aria-hidden="true" />
+                        <path @key="@((flow[^1].Id, "back"))" class="spoke back opened" data-of="@flow[^1].Id" d="@back" style="d: path('@back')" marker-start="url(#plane-arrow)" aria-hidden="true" />
+                    }
+                }
+
                 @foreach (var node in world.Nodes)
                 {
-                    if (node.Parent is { } parent && !Centre(node) && shown.Contains(node.Id) && layout.Find(node.Id) is { } to && layout.Find(parent) is { } from)
+                    if (node.Parent is { } parent && !Centre(node) && !(IsFlow(node) && world.Find(parent) is { Kind: NodeKind.Task }) && shown.Contains(node.Id) && layout.Find(node.Id) is { } to && layout.Find(parent) is { } from)
                     {
                         var line = Line(from, to);
                         <path @key="@((node.Id, "spoke"))" class="spoke @(to.R < PlaneLayout.TaskRadius ? "small" : "") @(Session.IsOpened(parent) && node.Kind != NodeKind.Task ? "opened" : "")"
@@ -268,6 +282,38 @@
         }
 
         return shown;
+    }
+
+    /// <summary>A part of a task that is a step of its flow, or its merge, as against a board or the like.</summary>
+    private static bool IsFlow(WorldNode node) => node.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Merge;
+
+    /// <summary>The distance outside its circle at which a repository's name is set, to the baseline.</summary>
+    internal const double NameGap = 16;
+
+    /// <summary>A half circle over the top of a region's circle, left to right, a little larger than it.</summary>
+    internal static string NameArc(Box box)
+    {
+        var r = (box.Width / 2) + NameGap;
+        return $"M{PlaneIcons.N(box.CentreX - r)} {PlaneIcons.N(box.CentreY)} A{PlaneIcons.N(r)} {PlaneIcons.N(r)} 0 0 1 {PlaneIcons.N(box.CentreX + r)} {PlaneIcons.N(box.CentreY)}";
+    }
+
+    /// <summary>An id for a repository's name arc: letters, digits and hyphens kept, every other character written as its code.</summary>
+    internal static string NameArcId(string repository)
+    {
+        var id = new System.Text.StringBuilder("name-arc-");
+        foreach (var c in repository)
+        {
+            if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-')
+            {
+                id.Append(c);
+            }
+            else
+            {
+                id.Append('_').Append(((int)c).ToString("x", System.Globalization.CultureInfo.InvariantCulture)).Append('_');
+            }
+        }
+
+        return id.ToString();
     }
 
     private static bool Centre(WorldNode node) => node.Kind is NodeKind.Repository or NodeKind.Desk;
