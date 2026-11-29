@@ -65,10 +65,13 @@ Everything else here is the author's proposal, open to the user.
   steps, each with its territories (lines 40-46); a named workflow shows its name only
   (line 15, `proposal.Assembled is null`).
 - **The rules a workflow is held to.** `Validator.Validate` has SAL001 to SAL009, including
-  SAL009, "the last gate of every workflow is the user's" (`LastGateNotTheUsers`). It takes
-  no configuration. The rules that need the repository's configuration are in
-  `Assembly.Hold` and `Preflight.Check(workflow, config)` (called at the end of
-  `Assembly.Build`).
+  SAL009, "the last gate of every workflow is the user's" (`LastGateNotTheUsers`). Its
+  signature is `Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null)`
+  (`Validator.cs:22`); `Assembly.Build` (`Assembly.cs:71`) and `Setup` (`Setup.cs:77`) pass it
+  `Policy.ProtectedPaths(config)`, so the only thing it takes from the configuration is the
+  protected paths, not a `SalonConfig`. The checks against the whole configuration are in
+  `Assembly.Hold` and `Preflight.Check(workflow, config)` (`SalonConfig.cs:147`, called at the
+  end of `Assembly.Build`).
 - **The configuration** is `SalonConfig` (`SalonConfig.cs`), read by `SalonJson.ParseConfig`
   and written by `SalonJson.Serialize(config)`, which serialises the record and then patches
   in the forms the record does not keep (model weights, check readers and claims). The
@@ -141,7 +144,11 @@ configuration, and granted to a step, never taken.
    only rights the repository offers, and can neither create one nor widen a limit.
 4. **The user grants.** A proposal's preview shows each right the task would hold, with its
    parameters, and approving the proposal is the grant. A right the user has not seen is not
-   granted. Fit: a named workflow shows its name only (`ProposalView.razor:15`), so a right
+   granted. **A gate may be given only to rights shown at the proposal:** a gate's decision
+   (`approve`, `reject`, `revise`) never adds a right; only a new proposal does. Fit: nothing in
+   the code carries a right yet, so this is a rule to build in R4 and R5 (the driver grants only
+   what the approved workflow carries). Whether `revise` can alter a workflow was not read.
+   Fit: a named workflow shows its name only (`ProposalView.razor:15`), so a right
    it carries would go unshown; the preview must show rights for a named workflow too, or a
    named workflow may carry none. A task begun by `salon task` has no proposal: see Open (l).
 5. **Web read is a salon tool, `fetch`,** not the provider's web tool. Salon makes the
@@ -172,10 +179,12 @@ configuration, and granted to a step, never taken.
   only on authors; the same decision is needed for rights, since a verifier could hold one.
 - **`SalonConfig.cs`, `SalonJson.cs`:** a `rights` section read, validated on load and written
   back; the Desk's step keys.
-- **Validator:** SAL001 to SAL009 take no configuration, so "the repository offers this right"
-  belongs in `Assembly.Hold` and `Preflight.Check`, which do. A new numbered rule fits for what
-  needs no configuration: SAL010, a step that is not a provider step holds no right. That the
-  last gate is the user's is SAL009 and already holds.
+- **Validator:** `Validate` takes a workflow and the protected paths, not a `SalonConfig`
+  (`Validator.cs:22`), so "the repository offers this right" belongs in `Assembly.Hold` and
+  `Preflight.Check`, which take the configuration. (Giving `Validate` the offered rights as a
+  second optional argument, as it takes protected paths, is the alternative.) A new numbered
+  rule fits for what needs no configuration: SAL010, a step that is not a provider step holds
+  no right. That the last gate is the user's is SAL009 and already holds.
 - **`Assembly.cs`:** rights named by the Desk, checked against what is offered.
 - **`Desk.cs`:** `Standing`/`Assembling` tell the Desk which rights it may name, only where the
   repository offers any, as it does for territories.
@@ -241,7 +250,8 @@ Each with the author's lean.
 
 Each is ticked only after someone other than its author has verified it against the code. R1
 to R3 change nothing a step can do. Files are listed so later tasks can be checked against
-each other: R2 and R3 both edit `SalonJson.cs`, so they run one after the other.
+each other: R2 and R3 both edit `SalonJson.cs` and `SalonConfig.cs`, so they run one after
+the other.
 
 - [ ] **R1. The registry.** `Salon.Core/Rights.cs`: the rights, with `write`, `checks`,
   `name` and `give-up` expressed in it; `StepTools` constructor and `Driver.cs:873-881` read
@@ -252,7 +262,8 @@ each other: R2 and R3 both edit `SalonJson.cs`, so they run one after the other.
   `SalonConfig.cs`, `SalonJson.cs`, tests.
 - [ ] **R3. A step carries rights.** `Step.Rights`; `AssembledStepGives`; `Assembly.Hold` and
   `Preflight` refuse a right the repository does not offer; SAL010. Files: `Workflow.cs`,
-  `SalonJson.cs`, `Assembly.cs`, `Validator.cs`, `Preflight.cs`, tests. Done when a test
+  `SalonJson.cs`, `SalonConfig.cs` (where `Preflight` is), `Assembly.cs`, `Validator.cs`,
+  tests. Done when a test
   shows the Desk's document naming an unoffered right is refused with the reason.
 - [ ] **R4. The grant is an event.** `Events.cs`, `TaskState.cs`, `TaskView.cs`, and the
   driver appending it when a step with rights starts; `SummaryWriter` names it. Files as
