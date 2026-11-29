@@ -76,13 +76,17 @@ The Desk's account was checked point by point; where it is corrected or added to
    later row. Confirmed. `Bounds` (`:79-81`) follows, and `Plane.OnParametersSet` then tells the
    script to resize (`:118-121`).
 
-9. **What opens things: the selection, the focus, and Enter, not only zoom.** The Desk named only
+9. **What opens things: the selection and the focus, not only zoom.** The Desk named only
    zoom. `WorldSession.IsOpened` (`WorldSession.cs:189-191`) is true for a node that was opened
-   (`Open`, `:177`), is selected, holds the selection or the focus, or is the start of a selected
-   link. `Select` (`:122-133`) sets the focus to the node, and `Move` (`:197`, keyboard
-   movement) moves the focus. So **an arrow key that lands on a part of a closed task opens that
-   task and re-lays-out the plane**. That is "changing node focus", the user's second case, and
-   it is a bigger cause than zoom.
+   (`Open`, `:177`), is selected, has the selection or the focus strictly inside it (`Inside`,
+   `:371-382`, looks at parents only), or is the start of a selected link. `Select` (`:122-133`)
+   sets the focus to the node. Arrow keys only move between siblings (`Move` with Next or
+   Previous, `:211-212`; `Press`, `:237-242`), so they cannot land on a part of a closed task and
+   moving between tasks opens nothing. What opens a task is **Enter** (`FocusMove.In`, `:213`,
+   `:246-248`: focus goes to its first child), **Space** or a click (`Select`), and what closes it
+   is **Escape** (`FocusMove.Out`, `:214`, `:255-257`, or `Clear`, `:252-254`) or selecting
+   something else. Each is "changing node focus", the user's second case, and each re-lays-out
+   the plane by cause 1. It is as common a cause as zoom, since every selection of a task is one.
 
 10. **Zooming reaches the layout in one way only.** `ViewSettled` (`Plane.razor:179-198`) stores
     the view and the zoom, calls `StepOut` only when the zoom fell and the user turned the wheel
@@ -116,8 +120,8 @@ The Desk's account was checked point by point; where it is corrected or added to
 
 ### What the tests say now
 
-`tests/Salon.UI.Tests/PlaneLayoutTests.cs` has 61 tests. Several state the behaviour this plan
-removes, by name: `Opening_a_task_moves_the_others_and_keeps_their_order_round_the_centre`
+`tests/Salon.UI.Tests/PlaneLayoutTests.cs` has 31 test methods (`[Fact]` and `[Theory]`, lines
+153-732). Several state the behaviour this plan removes, by name: `Opening_a_task_moves_the_others_and_keeps_their_order_round_the_centre`
 (`:408`), `Opening_any_one_live_task_leaves_every_other_on_its_ring_and_in_its_order_and_turns_none_by_more_than_its_share`
 (`:500`), `Opening_several_at_once_leaves_every_closed_task_on_its_ring` (`:521`),
 `An_opened_task_stays_in_the_order_round_the_centre_when_it_stands_on_the_first_ring` (`:642`),
@@ -128,22 +132,52 @@ bodies were not read for this plan; each is read before it is rewritten. The no-
 (`:294`, `:304`, `:317`, `:671` to `:720`) assert that opened fans overlap nothing, which the
 proposal below gives up for opened fans (open point b).
 
+Other plane tests that bear on it are in other files, and are read before step A:
+
+- `tests/Salon.UI.Tests/PlaneThirdPassTests.cs`: `PlaneStepOutTests : PlaneContext` (from `:446`)
+  tests `ViewSettled` and `StepOut` as a component, with `FakeScript` and `PlaneContext` from
+  `PlaneTests.cs` (`:17`, `:155`). These assert the selection and focus after a wheel zoom-out
+  (`:477` to `:656`). The plan keeps `StepOut`, so they stay as they are, and the component
+  tests of this plan are written in that style. `PlaneRegionCircleTests` (`:11`) asserts every
+  mark lies in its region's circle, with opened tasks (`:90`, `:104`), so it is read in step E.
+- `tests/Salon.UI.Tests/PlaneBehaviourTests.cs:355`
+  (`A_change_that_moves_nothing_draws_nothing_and_a_task_that_finishes_draws_again_only_what_moved_or_changed`)
+  asserts that after a task finishes only the marks that moved or changed are drawn again. It
+  holds under the proposal and is the component check that fewer marks move; it is run, and
+  strengthened, in step C.
+
 ## Proposed shape
 
 The author's, open to the user.
 
-**One rule.** A node's place is a function of that node and its stable order only: never of what
-is opened, selected, focused or in view, and never of how many other things exist. What opening
-adds is marks (the parts of the task), and those are placed from the opened task's own place.
+**One rule.** A node's place is a function of that node and of a slot it was given once: never of
+what is opened, selected, focused or in view, and never of how many other tasks there are now.
+What opening adds is marks (the parts of the task), and those are placed from the opened task's
+own place.
 
-- **Live tasks: a slot keyed by creation order.** A repository's tasks are put in creation
-  order, oldest first (the order `Place` already uses, `:171-172`), **all of them, live and
-  finished, the ones behind "earlier" too** (the world holds them: `:173-177`). A task's slot
-  number is its place in that order. Adding a task appends, and a task finishing does not change
-  anyone's number. Slots are on fixed rings: ring `r` has a fixed capacity, and a slot's angle
-  is `(place + 0.5) / capacity` of a fixed free angle (the circle less the finished wedge),
-  never `live.Count`. Capacities are constants, not `Rings(live.Count, ...)`; ring radii are
-  `FirstRing + r * RingStep` and are never multiplied (the loop at `:195-220` goes).
+- **Live tasks: a slot, given once and held while the task is live.** A slot is a number: ring
+  `r` has a fixed capacity, and slot `s` is a fixed ring and angle, `(place + 0.5) / capacity`
+  of a fixed free angle (the circle less the finished wedge), never `live.Count`. Capacities are
+  constants, not `Rings(live.Count, ...)`; ring radii are `FirstRing + r * RingStep` and are
+  never multiplied (the loop at `:195-220` goes). A task is given the lowest free slot when it
+  is first seen (several at once: oldest first, the order `Place` already uses, `:171-172`), and
+  it is freed when the task finishes. Adding a task takes a free slot and moves nothing, and a
+  task finishing frees its slot and moves nothing else.
+- **Why the slot is held, not worked out from the order.** Keying a slot by a task's number in
+  creation order over every task ever seen (live and finished, as the first draft had it) was
+  tried and set aside. It breaks the rule above, since the number of a task counts the tasks
+  before it; and it has no bound: every finished task leaves its slot empty for good, so in a
+  long-lived repository a new task stands on a ring as far out as the number of tasks ever seen
+  needs, and its region grows without end. Reusing a freed slot is the fix, and it cannot be
+  worked out from the world: a node of the world has no creation time (`WorldNode`,
+  `WorldView.cs:89`, has `ChangedAt`, which is `task.LastEventAt` at `:242` and moves with every
+  event of a live task), so which slots were free when a task began is not in it. The slots are
+  therefore **an input to the layout**: `Of(world, opened, slots)` stays pure, given the slots,
+  and the slots are kept by the plane (the `Plane` component, or `WorldSession`) as a map from a
+  task's id to a number, which is added to as tasks appear and dropped from as they finish. On a
+  fresh page, with a world that arrives whole, the slots are given oldest first from the lowest,
+  which is compact; two pages may differ in which slot a task has if their histories differ
+  (cost, below).
 - **An opened task's parts fan outward along its own bearing,** from the task's own mark, which
   stays where it was closed (cause 4 goes), and are drawn `Over` the picture as attempts are.
   The fan takes no share of the circle (`Cone` and the `Angle` sum go). Its width, and so
@@ -173,9 +207,9 @@ adds is marks (the parts of the task), and those are placed from the opened task
 | 1, 2, 3, 4 opening a task | Nothing outside the fan changes; the task stays on its ring and bearing; no radius is scaled |
 | 5 opening a finished task | The wedge is fixed; no ring assignment depends on it |
 | 6 finished marks shifting | Place on the wedge is finish order modulo 20: one mark replaced |
-| 7 a task starting or finishing | Starting appends a slot; finishing leaves the slot empty (see costs) |
+| 7 a task starting or finishing | Starting takes a free slot; finishing frees its slot (see costs) |
 | 8 a region growing | Only when a ring is added; steps, not every mark |
-| 9 keyboard focus | Opens a fan over the picture; moves nothing |
+| 9 Enter, Space, click, Escape | Opens or closes a fan over the picture; moves nothing |
 | 10 wheel zoom-out | Selection steps out; the only change is a fan closing |
 | 11 the slide | Stays, now showing only the one move that should be seen |
 
@@ -185,20 +219,28 @@ adds is marks (the parts of the task), and those are placed from the opened task
   `RingStep` (240), so a fan on an inner ring covers the tasks on the rings outside it. This is
   accepted for attempts already (they are `Over`). The opened task's fan is on top while it is
   opened. The cost is that a covered neighbour cannot be clicked until the fan is closed.
-- **Wasted space.** A finished task's slot stays empty and is not reused, and a repository with
-  many finished tasks has many empty slots on the live rings. Rings have fixed capacity, so the
-  waste is bounded by one ring step per ring added; but the number of rings counts every task
-  ever seen, which grows. If that is too much in use, point (a) is the answer.
+- **Wasted space.** Because freed slots are reused, the rings that exist are bounded by the most
+  live tasks the repository has had at once (more exactly, by the lowest free slot at each
+  arrival), not by how many tasks it has had. Holes remain: a ring with a few live tasks has its
+  other slots empty, so a repository whose live count fell stays as large as its busiest
+  moment, until the page is reloaded and the slots are given again from the lowest. Fixed
+  capacities also leave a ring partly empty. This waste is bounded by the peak, and is what the
+  user is asked to accept in open point (a).
 - **A task going from live to finished moves once,** from its slot to its place on the wedge, and
-  nothing else moves; the transition slides it. Its old slot is then empty.
-- **Purity.** The slot comes from creation order, which is a property of the world, so `Of`
-  stays a pure function of the world, as `PlaneLayout.cs` says ("Worked out, never simulated: the
-  same world with the same things opened is always drawn the same"). Two things can still make a
-  mark move: a task being removed from the world (archived tasks are left out of `ITaskFeed.Tasks`,
-  per CLAUDE.md, so archiving moves later tasks one slot on), and a finished task's `ChangedAt`
-  changing. Whether either happens in practice was not checked.
-- **Where it is not a pure function of the world:** none, in this proposal. If creation order
-  proves not enough, a remembered slot is the alternative (open point a).
+  nothing else moves; the transition slides it. Its old slot is then free and the next task to
+  start takes it, which is a new mark appearing, not a move.
+- **Purity.** `Of(world, opened, slots)` is a pure function of its arguments, so it is as easy to
+  test as before, but "the same world with the same things opened is always drawn the same"
+  (`PlaneLayout.cs`) no longer holds of the world alone: it holds of the world and the slots.
+  Two pages with different histories can place the same live task differently, and a test needs
+  a history (a list of worlds) to state an invariant of a task being added. The pure form, a
+  slot from creation order, is the alternative in open point (a) and was set aside for the
+  unbounded waste above. Archiving a task (left out of `ITaskFeed.Tasks`, per CLAUDE.md) removes
+  it from the world: it is treated as finishing, and frees its slot.
+- **Finished marks.** A finished task's place on the wedge is its finish order modulo
+  `FinishedShown`, which is worked out from `ChangedAt` as `Place` orders them now (`:173-175`).
+  It depends on the world and not on the slots. A finished task's `ChangedAt` changing (a later
+  event) would move it; whether that happens in practice was not checked.
 
 ## Alternatives considered
 
@@ -221,9 +263,13 @@ adds is marks (the parts of the task), and those are placed from the opened task
 
 Each with the author's lean.
 
-- **(a) A pure function of the world, or remembered positions?** Lean: pure, as the code and
-  design say, with creation order as the key. Move to remembered positions (in the session) only if the waste of empty
-  slots, or archiving moving slots, is seen to matter in use (step G1).
+- **(a) A pure function of the world, or remembered positions?** The pure form (a slot from
+  creation order over all tasks) breaks the rule that a place does not depend on how many other
+  tasks there are, and wastes space without bound. Lean: remembered **slots** only, kept by the
+  plane and given to a pure `Of`, not remembered positions of every node: the layout stays a
+  pure function of the world and the slots, and only which free slot a new task takes is
+  history. The cost is that two pages can differ and tests need a history. If the user prefers
+  the pure form, its unbounded waste is what is accepted.
 - **(b) Overlap allowed for opened fans, or space reserved for every task?** Lean: overlap. To
   reserve a fan's room for every task would make the plane several times larger to keep room
   for something that is rarely open, and attempts already overlap by the same rule.
@@ -257,40 +303,54 @@ the repository header (it changes `Plane.razor`, `PlaneText.cs`, `salon.css` and
 `PlaneLayout.Bounds`) must be merged before step B is built.** Step A changes only tests and may
 be built before it.
 
-Which files each step changes:
+Which files each step changes. The component tests are in `PlaneStepOutTests`' file,
+`PlaneThirdPassTests.cs`, or a new class deriving `PlaneContext` (`PlaneTests.cs:155`) in
+`PlaneStableLayoutTests.cs`; `PlaneLayoutTests.cs` has no component context, and holds the tests
+of `PlaneLayout.Of` alone.
 
-| Step | `PlaneLayout.cs` | `Plane.razor` | `tests/Salon.UI.Tests/PlaneLayoutTests.cs` |
-|---|---|---|---|
-| A | no | no | yes |
-| B | yes | no | yes |
-| C | yes | no | yes |
-| D | yes | no | yes |
-| E | yes (`Of`, `Bounds`) | maybe | yes |
-| F | no | maybe | yes |
-| G | no | no | no |
+| Step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
+|---|---|---|---|---|
+| A | no | no | yes | `PlaneStableLayoutTests.cs` (new) |
+| B | yes | yes (keeps the slots, passes them to `Of`) | yes | `PlaneStableLayoutTests.cs` |
+| C | yes | no | yes | `PlaneBehaviourTests.cs:355` |
+| D | yes | no | yes | `PlaneStableLayoutTests.cs` |
+| E | yes (`Of`, `Bounds`) | maybe | yes | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) |
+| F | no | maybe | no | `PlaneStableLayoutTests.cs`; `PlaneThirdPassTests.cs` read, not changed |
+| G | no | no | no | no |
 
 ### A. The invariants as tests
 
-- [ ] A1. `PlaneLayoutTests.cs` has a test for each of these, over the scenes in `Salon.Mock`
-  (`thirty-live`, `sixty-finished`, `three-repositories`) and states them as: the place of every
-  mark that is not one of an opened node's own parts is equal across (i) opening and closing a
-  live task, (ii) opening and closing a finished task, (iii) opening and closing an agent,
-  (iv) a task being added, (v) a task finishing, other than that task, (vi) a repository growing
-  in tasks, other than regions that follow it by a step, and (vii) zoom-out, by calling
-  `ViewSettled` with `byWheel` on `Plane` and comparing `Layout.Find` before and after, apart
-  from marks that vanish with a closed fan. Tests that do not yet pass are marked
+- [ ] A1. Each of these is a test, and states that the place of every mark that is not one of an
+  opened node's own parts is equal across: (i) opening and closing a live task, (ii) opening
+  and closing a finished task, (iii) opening and closing an agent, (iv) a task being added,
+  (v) a task finishing, other than that task, (vi) a repository growing in tasks, other than
+  regions that follow it by a step. (i) to (vi) are in `PlaneLayoutTests.cs`, over made-up
+  worlds (`Made`, `PlaneLayoutTests.cs:10`) and the scenes of `Salon.Mock` (`thirty-live`,
+  `sixty-finished`, `three-repositories`); (iv) and (v) are run over a history, a list of
+  worlds with the slots carried from one to the next. (vii) is a component test in
+  `PlaneStableLayoutTests.cs`: zoom-out, by `ViewSettled` with a wheel zoom-out on `Plane`
+  (as `PlaneStepOutTests` does), comparing `Layout.Find` before and after, apart from marks
+  that vanish with a closed fan. Tests that do not yet pass are marked
   `Skip = "plane_stable_layout_plan step B..F"` so that the build stays green, and each skip is
   removed by the step that makes it pass.
-- [ ] A2. The tests that state the old behaviour (those named under "What the tests say now") are
-  listed in the task summary, each with whether it is deleted or rewritten by which step.
+- [ ] A2. The tests that state the old behaviour (those named under "What the tests say now",
+  in `PlaneLayoutTests.cs`, and any in `PlaneThirdPassTests.cs` or `PlaneBehaviourTests.cs` found
+  to assert that an opened task moves others or reserves room) are listed in the task summary,
+  each with whether it is deleted or rewritten, and by which step.
 
 ### B. Slots for live tasks
 
-- [ ] B1. In `PlaneLayout.cs`, a live task's mark is placed from its number in creation order
-  over all the repository's tasks and fixed ring capacities; `Rings(live.Count, ...)` and the
+- [ ] B1. In `PlaneLayout.cs`, `Of` takes the slots (a task id to a number) and a live task's
+  mark is placed from its slot and fixed ring capacities; `Rings(live.Count, ...)` and the
   `first *= 1.15` loop are gone, and no radius depends on the number of tasks or on what is open.
+  A function that gives the next slots from the last ones and the world (lowest free slot,
+  oldest first; freed at finish or removal) is in `Salon.UI/Plane/`.
+- [ ] B1a. `Plane.razor` keeps the slots between renders and passes them to `Of` in
+  `OnParametersSet` (`:106-122`).
 - [ ] B2. A test shows adding a task, and one finishing, leave every other live task's mark
-  where it was; (iv) and (v) of A1 pass for live tasks.
+  where it was, that a task added after one finished takes its slot, and that the number of rings
+  after a long history of finished tasks is that of the most live at once, not of all seen;
+  (iv) and (v) of A1 pass for live tasks.
 - [ ] B3. No two live tasks' marks overlap for 1, 9, 30 and 50 live tasks, as
   `No_live_task_is_left_without_a_mark_for_want_of_room` already asks.
 
@@ -328,10 +388,12 @@ Which files each step changes:
 
 ### F. The selection and zoom path
 
-- [ ] F1. A test on `Plane` (or `ViewSettled` and `StepOut`) shows that a wheel zoom-out that
-  steps the selection out changes no mark's place that was in place before; (vii) of A1 passes.
-- [ ] F2. A test shows that moving focus by `Session.Move` onto a part of a closed task changes
-  no mark's place but adds the fan's marks.
+- [ ] F1. A test on `Plane` (`ViewSettled` and `StepOut`, in `PlaneStableLayoutTests.cs`) shows
+  that a wheel zoom-out that steps the selection out changes no mark's place that was in place
+  before; (vii) of A1 passes. The tests of `PlaneStepOutTests` still pass unchanged.
+- [ ] F2. A test shows that `Session.Press("Enter")` onto a closed task's parts, `Select` of a
+  task, and `Press("Escape")` back out change no mark's place but add or remove the fan's marks,
+  and that arrow keys between tasks change no mark at all.
 - [ ] F3. `Plane.razor` `OnParametersSet` (`:106-122`) still lays out again when the opened set
   changes, since the fans are marks; the comment at `PlaneLayout.cs:181-182` and `:108` in
   `Plane.razor` are rewritten to say what is now true. Nothing else in `Plane.razor` changes
@@ -340,7 +402,8 @@ Which files each step changes:
 ### G. Close
 
 - [ ] G1. (human) Used in a browser on a real set of tasks, including one with thirty live tasks
-  and a finished one: zooming in and out, arrowing across tasks, opening and closing a task and
+  and a finished one: zooming in and out, arrowing across tasks, opening (Enter) and closing
+  (Escape) a task and
   a task finishing leave every other node where it was, and the overlap of an opened fan reads
   as acceptable.
 - [ ] G2. `design.md` section 3 and `CLAUDE.md` are corrected to say the plane's places are
