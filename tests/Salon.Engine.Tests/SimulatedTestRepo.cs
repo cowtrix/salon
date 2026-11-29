@@ -26,7 +26,7 @@ internal static class SimulatedTestRepoDrivers
 /// every test that uses it as one; its default configuration is written out, and a process-tier test checks it
 /// against the git-based one.
 /// </summary>
-internal sealed class SimulatedTestRepo : IDisposable
+internal sealed partial class SimulatedTestRepo : IDisposable
 {
     /// <summary>The check run by a test, as the git-based helper has it.</summary>
     public static readonly string PassingTest = OperatingSystem.IsWindows() ? "findstr /c:pass src\\ok.txt" : "grep -q pass src/ok.txt";
@@ -94,12 +94,14 @@ internal sealed class SimulatedTestRepo : IDisposable
     /// A stable id of the tree a branch holds: the SHA-1 of every path and content, in path order. Two branches holding
     /// the same files give the same id whatever their history. Not git's tree id.
     /// </summary>
-    public string Tree(string branch)
+    public string Tree(string branch) => TreeOfCommit(_repository.ResolveBranch(branch));
+
+    private string TreeOfCommit(string commit)
     {
         var folder = Path.Combine(Path.GetTempPath(), "salon-tests-sim-tree", Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            _repository.Export(_repository.ResolveBranch(branch), folder);
+            _repository.Export(commit, folder);
             var text = new StringBuilder();
             foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
                 .Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal))
