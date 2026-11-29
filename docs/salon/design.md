@@ -1960,9 +1960,12 @@ machine's data folder, beside its conversation log, never in the repository. The
 only through the Desk's `note` tool (add, replace, remove) or by hand, each entry and the
 file bounded, an excess refused and not dropped. They are carried at the end of the standing
 text, and shown read-only on the Desk's node. They are the Desk's own words: a note is refused
-if a line begins with a salon line mark or if it shares a long run with what the Desk read of a
-task. A paraphrase, a short copy and a read in another `salon desk` process pass. A change is
-told at the Desk's next run, not at the next turn: the text is built once for each run.
+if a line begins with a salon line mark, or if 80 characters of it match, exactly, what
+`task_status` or `task_changes` returned among the last 40 reads of this `salon desk` process.
+Not caught: a paraphrase, a shorter copy, a change of case, a mark after other words on a
+line, a read in another process, and other tools' output (`list_tasks`, file reads, `[Salon]`
+reports). A change is told at the Desk's next run, not at the next turn: the text is built
+once for each run.
 
 ### Open points
 

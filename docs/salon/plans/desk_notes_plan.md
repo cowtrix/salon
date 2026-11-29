@@ -289,33 +289,22 @@ Each is ticked only after someone other than its author has verified it against 
 - [x] **N3. The standing text carries the notes, and resends when they change.** `Desk.Standing`
   takes the notes, bounded; `DeskRoom` reads them. A test that the standing mark changes
   when a note is added, and that the next turn's message carries the "has changed" block.
-  Read: `Desk.Standing(..., notes)` and `NotesParagraph` (`Desk.cs:157-162`; nothing is added
-  without notes); `DeskRoom` constructor and `NotesText` (`DeskRoom.cs:31, 41-52`, bound
-  `NotesLimit`); `DeskNotesStandingTests` whole: no notes leaves the text as it was, the notes
-  end the text after the paragraph, an unreadable file gives one line, a long file is cut with
-  its notice, and `A_note_added_changes_the_mark_and_the_next_turn_is_told_the_standing_again`.
-  Not as the step's words may suggest: that test builds a new `DeskRoom` between the turns,
-  as a new `salon desk` process does. In one process the standing is computed once in the
-  constructor and every turn passes the same `room.Settings`, so a note added in turn 1
-  changes the mark only for the next process (the Desk knows what it wrote, being in its own
-  session). Not run.
+  Read: `Desk.cs:157-162`, `DeskRoom.cs:31, 41-52`, `DeskNotesStandingTests` whole. Held,
+  with this limit: the mark test builds a new `DeskRoom` between turns, as a new process does;
+  within one process a note changes the mark only for the next one (see "How it is sent").
+  Not run.
 - [x] **N4. The page shows them.** The notes are readable on the Desk's node, with the time
   of each change; a file edited by hand shows too.
-  Read: `DeskNotesPanel.razor` (entries by section with id and time, the last changes, an
-  alert banner for a problem, read-only), its place in `WorldColumn.razor:176`, `DeskNotesView`
-  and `IWorldFeed.Notes`, `DeskFeed.ReadNotes` and `Refresh` (`Salon.Host/DeskFeed.cs`).
-  Tests, read by name and by the code they cover, not line by line: `DeskNotesPanelTests`
-  (sections, id and time, no notes, the alert, markup shown as text) and `DeskNotesFeedTests`
-  (a hand edit shows at the next refresh, a bad file shows its message and mending clears it,
-  only the last few log lines, a node that is no Desk has none). Not run.
+  Read: `DeskNotesPanel.razor`, `WorldColumn.razor:176`, `IWorldFeed.cs`, `DeskFeed.cs`;
+  tests `DeskNotesPanelTests` and `DeskNotesFeedTests` by name, not line by line. Not run.
 - [ ] **N5. Documents.** `design.md` says what the Desk keeps and where (written, in "The
   Desk as a repository's agent"). `CLAUDE.md` lists the file and tool. `CLAUDE.md` is not
   written by an agent here, so this half is the user's; the lines to add:
   - In "Where things are", after the `docs/salon/tasks/` line:
     `<data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository`
-  - A line in "The server" or "The page": "The Desk keeps notes with its `note` tool (add,
-    replace, remove), bounded, carried at the end of its standing text and shown read-only on
-    its node; `notes.json` may be edited by hand; the Desk is told of a change at its next run."
+  - In "The server": "The Desk keeps notes with its `note` tool (add, replace, remove),
+    bounded, carried at the end of its standing text and shown read-only on its node;
+    `notes.json` may be edited by hand; the Desk is told of a change at its next run."
 - [ ] **N6. (human)** Seed the notes file with the checklist above.
 - [ ] **N7. (human, spends tokens)** Read a real Desk session that uses a note: what it
   wrote, whether it was kept next session, whether it was told again when it changed.
