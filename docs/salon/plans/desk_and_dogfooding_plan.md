@@ -702,6 +702,56 @@ the second limit below. Known limits of G1 to G3:
   635,000 tokens resumed with a smaller size is compressed at once, and to what size, is
   not known until G4.
 
+## H. The Desk sees the state of source control
+
+Written 2026-11-29, from the Desk's first turn after it handed over.
+
+Read in the Desk's log that day. The hand-over worked: turn 58 was given 639,194 tokens,
+Claude Code compressed it on the way in (not asked for), the Desk then called `hand_over`
+with a note of 1,853 characters, and turn 59 began a new session that read 16,249 tokens at
+its last model call. A turn had been taking 1.2 to 3.7 million input tokens; turn 59 took
+32,057. The note was written after the compression, so from Claude Code's summary and not
+from the session whole: the first known limit of G1 to G3, met at once.
+
+In turn 59 the Desk asked the user: "Is everything committed, including the merged work?
+Tasks start from the last commit." A merge is a commit, so merged work is always committed.
+The standing text tells the Desk that it "cannot tell which files those are" and to ask,
+and it has no tool that would tell it.
+
+The user, 2026-11-29: "the Desk must be able to see and understand the state of source
+control".
+
+Read in the code: `IRepository` gives `Head`, `CheckedOutBranch`, `Describe`, `UnderWay`,
+`IsAncestor` and `HasUncommittedChanges`, the last as yes or no only. Which files of the
+main checkout are not committed is given by nothing; `ChangedPaths` is for a task's
+working copy.
+
+- [ ] H1. The source control contract lists the main checkout's uncommitted paths (changed,
+  deleted, new; ignored files left out), in the git implementation and the simulation, with
+  the contract's suite covering both.
+- [ ] H2. A Desk tool, `repository_state`, tells it: the branch checked out; the last
+  commit by its short hash, its subject and when it was made; what the checkout is in the
+  middle of, if anything; and the uncommitted paths, cut at a limit with the count of the
+  rest. It runs no command of the Desk's choosing and changes nothing.
+- [ ] H3. `list_tasks` and `task_status` say of a merged task that its work is in the last
+  commit, or that it is not (a merge made and then undone by hand).
+- [ ] H4. The standing text says what a commit, a merge and the working folder are to a
+  task: a task starts from the last commit; a merged task's work is in it; only what
+  `repository_state` lists as uncommitted is missing for a task. It tells the Desk to look
+  before it proposes work that rests on recent changes, and to ask the user only to commit
+  what it names. The words "you cannot tell which files those are" go.
+- [ ] H5. (human, spends tokens) A real Desk turn is read: asked what is next with
+  uncommitted work in the folder, it names the files and does not ask whether merged work
+  is committed.
+
+Open, for the user:
+
+- (a) Whether the Desk should also read a file as the last commit holds it, where the
+  working folder differs. `task_changes` already does this for a task's branch. The author
+  would leave it out until a turn shows the need.
+- (b) Whether the Desk is told what is ahead of or behind a remote. The author would leave
+  it out: a task starts from the local commit, and pushing is the user's.
+
 ## C. Using it
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and
