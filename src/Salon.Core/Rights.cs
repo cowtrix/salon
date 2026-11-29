@@ -25,6 +25,15 @@ public static class Rights
     /// <summary>Say the work cannot be done as asked, with <see cref="CannotDo.Tool"/>.</summary>
     public const string GiveUp = "give-up";
 
+    /// <summary>Read pages of the web, from the hosts the repository offers. Offered by <c>rights</c> in salon.json.</summary>
+    public const string WebRead = "web-read";
+
+    /// <summary>Send queries to the one search provider the repository names. Offered by <c>rights</c> in salon.json.</summary>
+    public const string Search = "search";
+
+    /// <summary>The rights salon.json may offer, which are not in <see cref="All"/> until a step can hold them.</summary>
+    public static IReadOnlyList<string> Offerable { get; } = [WebRead, Search];
+
     /// <summary>Every right, in the order the tools they offer are listed.</summary>
     public static IReadOnlyList<Right> All { get; } =
     [

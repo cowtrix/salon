@@ -139,6 +139,7 @@ public static class SalonJson
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
+        CheckRightsShape(document);
         var readers = CheckForms(document, out var claims);
         ToolClaims(document);
         using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
@@ -210,8 +211,93 @@ public static class SalonJson
         }
 
         CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        CheckRights(config.Rights);
         return config;
     }
+
+    private static readonly string[] WebReadKeys = ["hosts", "any", "maxBytes", "timeoutSeconds", "fetches"];
+    private static readonly string[] SearchKeys = ["provider", "queries"];
+
+    /// <summary>Refuses a right salon does not know, and a key a right does not take, before the document is read into the record.</summary>
+    private static void CheckRightsShape(JsonNode? document)
+    {
+        if (document is not JsonObject root || root["rights"] is null)
+        {
+            return;
+        }
+
+        if (root["rights"] is not JsonObject rights)
+        {
+            throw new JsonException("rights must be an object naming the rights the repository offers.");
+        }
+
+        foreach (var (name, value) in rights)
+        {
+            if (!Rights.Offerable.Contains(name))
+            {
+                throw new JsonException($"rights names '{name}', which is not a right salon.json may offer. The rights are: {string.Join(", ", Rights.Offerable)}.");
+            }
+
+            if (value is not JsonObject settings)
+            {
+                throw new JsonException($"rights.{name} must be an object.");
+            }
+
+            var keys = name == Rights.WebRead ? WebReadKeys : SearchKeys;
+            if (settings.Select(p => p.Key).FirstOrDefault(k => !keys.Contains(k)) is { } unknown)
+            {
+                throw new JsonException($"rights.{name} gives '{unknown}'. It may give only: {string.Join(", ", keys)}.");
+            }
+        }
+    }
+
+    private static void CheckRights(RightsConfig? rights)
+    {
+        if (rights is null)
+        {
+            return;
+        }
+
+        if (rights.WebRead is { } web)
+        {
+            if (web.Hosts is null || web.Hosts.Any(h => h is null))
+            {
+                throw new JsonException("rights.web-read has hosts that is null or holds a null.");
+            }
+
+            if (web.Hosts.FirstOrDefault(h => !IsPlainHost(h)) is { } bad)
+            {
+                throw new JsonException($"rights.web-read names the host '{bad}', which is not a plain host name: no scheme, path, query, port, wildcard or spaces.");
+            }
+
+            Limit("rights.web-read maxBytes", web.MaxBytes);
+            Limit("rights.web-read timeoutSeconds", web.TimeoutSeconds);
+            Limit("rights.web-read fetches", web.Fetches);
+        }
+
+        if (rights.Search is { } search)
+        {
+            if (string.IsNullOrWhiteSpace(search.Provider))
+            {
+                throw new JsonException("rights.search must name its provider.");
+            }
+
+            Limit("rights.search queries", search.Queries);
+        }
+
+        static void Limit(string what, int? value)
+        {
+            if (value is < 1)
+            {
+                throw new JsonException($"{what} must be 1 or more, and is {value}.");
+            }
+        }
+    }
+
+    /// <summary>Letters, digits, hyphens and underscores in labels joined by single dots.</summary>
+    private static bool IsPlainHost(string host) =>
+        host.Length is > 0 and <= 253
+        && host.Split('.').All(label => label.Length > 0 && label.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
 
     /// <summary>A name written twice in one object would otherwise be read as its last value alone.</summary>
     private static void RefuseRepeatedScopes(JsonElement scopes)
