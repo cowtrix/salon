@@ -18,9 +18,9 @@ public interface IRepositorySource
 public sealed class FixedRepositories(params ListedRepository[] repositories) : IRepositorySource
 {
     /// <summary>The one repository that holds <paramref name="folder"/>, under the key a list would give it.</summary>
-    public static FixedRepositories Of(string folder)
+    public static FixedRepositories Of(string folder, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
-        var root = Git.FindRoot(folder);
+        var root = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder).RootFolder;
         return new FixedRepositories(new ListedRepository(RepositoryList.KeyFor(Path.GetFileName(root), []), root));
     }
 
@@ -28,8 +28,11 @@ public sealed class FixedRepositories(params ListedRepository[] repositories) : 
 }
 
 /// <summary>The repositories of this machine that salon watches, kept in one file in salon's data folder.</summary>
-public sealed class RepositoryList(string dataFolder) : IRepositorySource
+/// <param name="sourceControl">How a repository is reached; git when none is given.</param>
+public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourceControl? sourceControl = null) : IRepositorySource
 {
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+
     public const string FileName = "repositories.json";
 
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(10);
@@ -64,7 +67,7 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
     /// <summary>Lists the repository that holds <paramref name="folder"/>. One already listed is returned as it stands.</summary>
     public ListedRepository Add(string folder)
     {
-        var root = MainCheckout(folder);
+        var root = MainCheckout(folder, _sourceControl);
         return Change(list =>
         {
             if (list.Find(r => SamePath(r.Path, root)) is { } listed)
@@ -100,7 +103,12 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
         });
 
     /// <summary>Whether the folder is still there and still the root of a repository.</summary>
-    public static bool IsPresent(string path)
+    public static bool IsPresent(string path) => IsPresent(path, SourceRepositories.Default());
+
+    /// <summary>Whether the folder is still there and still the root of a repository, as this list's source control sees it.</summary>
+    public bool Present(string path) => IsPresent(path, _sourceControl);
+
+    private static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
     {
         if (!Directory.Exists(path))
         {
@@ -109,16 +117,13 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
 
         try
         {
-            return SamePath(Normalise(Open(path).RootFolder), Normalise(path));
+            return SamePath(Normalise(SourceRepositories.Open(sourceControl, path).RootFolder), Normalise(path));
         }
         catch (Salon.SourceControl.SourceControlException)
         {
             return false;
         }
     }
-
-    private static Salon.SourceControl.IRepository Open(string folder) =>
-        new Salon.SourceControl.GitSourceControl().Open(folder, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail));
 
     /// <summary>A key made of a-z, 0-9 and hyphens that none of <paramref name="taken"/> has.</summary>
     public static string KeyFor(string folderName, IEnumerable<string> taken)
@@ -148,7 +153,7 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
     public static bool IsKey(string text) =>
         text.Length > 0 && text.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
-    private static string MainCheckout(string folder)
+    private static string MainCheckout(string folder, Salon.SourceControl.ISourceControl sourceControl)
     {
         if (!Directory.Exists(folder))
         {
@@ -158,7 +163,7 @@ public sealed class RepositoryList(string dataFolder) : IRepositorySource
         Salon.SourceControl.IRepository repository;
         try
         {
-            repository = Open(folder);
+            repository = SourceRepositories.Open(sourceControl, folder);
         }
         catch (Salon.SourceControl.SourceControlException)
         {

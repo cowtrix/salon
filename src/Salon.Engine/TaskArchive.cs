@@ -11,17 +11,16 @@ public sealed class TaskArchive
 
     private static readonly string[] Records = ["summary.md", "outcome.md"];
 
-    private readonly Git _git;
-
     private readonly Salon.SourceControl.IRepository _source;
 
-    public TaskArchive(string repositoryPath)
+    /// <param name="repositoryPath">A folder in the repository.</param>
+    /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
+    public TaskArchive(string repositoryPath, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
-        _git = new Git(Git.FindRoot(repositoryPath));
-        _source = new Salon.SourceControl.GitSourceControl().Open(_git.Root, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail));
+        _source = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), repositoryPath);
     }
 
-    public string Root => _git.Root;
+    public string Root => _source.RootFolder;
 
     /// <summary>The folders under the tasks directory that hold a workflow and an event log.</summary>
     public IReadOnlyList<string> TaskIds()
@@ -53,7 +52,14 @@ public sealed class TaskArchive
     {
         try
         {
-            return Addresses.Parse(Driver.ReadTaskInfo(Root, taskId).Address);
+            // Read from the root already found: Driver.ReadTaskInfo would ask git for the root again.
+            var path = Path.Combine(Driver.TasksDirectory(Root), taskId, "task.json");
+            if (!File.Exists(path))
+            {
+                throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
+            }
+
+            return Addresses.Parse(TaskInfoJson.Read(File.ReadAllText(path)).Address);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
         {
@@ -132,7 +138,7 @@ public sealed class TaskArchive
             return IsPlainFile(path) ? ReadShared(path) : null;
         }
 
-        return IsCommit(commit) ? _git.ReadFileAt(commit!, Driver.RecordPath(taskId, fileName)) : null;
+        return IsCommit(commit) ? _source.ReadFileAt(commit!, Driver.RecordPath(taskId, fileName)) : null;
     }
 
     /// <summary>The diff between two commits as text, cut to <see cref="ChangeLimit"/> characters. Null when git cannot produce it.</summary>

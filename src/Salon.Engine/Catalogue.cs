@@ -15,8 +15,11 @@ public sealed class CatalogueException(string message) : Exception(message);
 /// or where its things live.
 /// </summary>
 /// <param name="mainCheckout">The root of the repository's main checkout, not of a worktree.</param>
-public sealed class Catalogue(string mainCheckout, string prefix)
+/// <param name="sourceControl">How the repository is reached; git when none is given.</param>
+public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceControl.ISourceControl? sourceControl = null)
 {
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+
     public const string RelativePath = "docs/salon/catalogue.json";
 
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(10);
@@ -138,9 +141,7 @@ public sealed class Catalogue(string mainCheckout, string prefix)
         string? folder = null;
         try
         {
-            folder = new Salon.SourceControl.GitSourceControl()
-                .Open(mainCheckout, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail))
-                .SharedFolder;
+            folder = SourceRepositories.Open(_sourceControl, mainCheckout).SharedFolder;
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or Salon.SourceControl.SourceControlException)
         {

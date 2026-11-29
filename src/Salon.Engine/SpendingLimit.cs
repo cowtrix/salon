@@ -10,8 +10,12 @@ namespace Salon.Engine;
 /// </summary>
 /// <param name="deskFolder">Where the repository's Desk keeps its conversation. Without it only tasks are counted.</param>
 /// <param name="allowedFile">The machine's record of what was allowed beyond limits. Without it nothing can be.</param>
-public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null)
+/// <param name="sourceControl">How the repository is reached; git when none is given.</param>
+public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, Salon.SourceControl.ISourceControl? sourceControl = null)
 {
+    /// <summary>The source control this limit was given, or git.</summary>
+    internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl ?? SourceRepositories.Default();
+
     public const string AllowedFileName = "allowed.json";
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -24,26 +28,27 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     private sealed record Allowance(string Repository, DateTimeOffset From, long Tokens);
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
-    public static SpendingLimit Of(string folder, string? dataFolder, TimeProvider? time = null)
+    public static SpendingLimit Of(string folder, string? dataFolder, TimeProvider? time = null, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
-        var repositoryRoot = Git.FindRoot(folder);
+        sourceControl ??= SourceRepositories.Default();
+        var repositoryRoot = SourceRepositories.OpenOrThrow(sourceControl, folder).RootFolder;
         if (dataFolder is null)
         {
-            return new SpendingLimit(repositoryRoot, time);
+            return new SpendingLimit(repositoryRoot, time, sourceControl: sourceControl);
         }
 
         string? desk = null;
         try
         {
             var root = Path.GetFullPath(repositoryRoot);
-            var listed = new RepositoryList(dataFolder).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
+            var listed = new RepositoryList(dataFolder, sourceControl).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
             desk = listed is null ? null : DeskRoom.Folder(dataFolder, listed.Key);
         }
         catch (RepositoryListException)
         {
         }
 
-        return new SpendingLimit(repositoryRoot, time, desk, Path.Combine(dataFolder, AllowedFileName));
+        return new SpendingLimit(repositoryRoot, time, desk, Path.Combine(dataFolder, AllowedFileName), sourceControl);
     }
 
     /// <summary>How the repository stands against its limit now. Null when its configuration sets none.</summary>
