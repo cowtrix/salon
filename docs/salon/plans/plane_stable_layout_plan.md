@@ -14,19 +14,47 @@ selected, focused or in view. This plan reverses that decision and says what it 
 It also reverses a decision of `design.md` (`:213-217`): "There are no kept slots", "An opened
 task takes a wider share for its parts and its neighbours move aside", and "The layout is still
 worked out, never simulated, and keeps no history: things move when a task arrives, finishes or
-is opened." Under this plan the plane keeps a small state between renders (slots, finish serials,
-a high-water ring), so it does keep history, though of that state only, and an opened task no
-longer moves its neighbours. Step G2 corrects `design.md` to say so.
+is opened." Stage 1 below (decided) keeps no state between renders, so "keeps no history" stays
+true; an opened task no longer moves its neighbours, and neither does opening anything else. Only
+the optional stage 2 would keep a small state (slots, finish serials, a high-water ring), and so
+some history. Step S1-F corrects `design.md` for what stage 1 makes true.
 
 ## Decided
 
-Nothing yet beyond the user's statement above. The shape below is the author's and is open to
-the user; the Open section gives a lean for each point.
+The user, 2026-11-30, on the Desk's advice: the plan's heavy part is not built yet. It is in two
+stages.
+
+**Stage 1, now.** The layout does not depend on what is opened, selected, focused or in view.
+`PlaneLayout.Of(world, opened)` places every mark that is not a part of an opened node where it
+would place it with nothing opened; `opened` only adds marks (an opened task's parts, an opened
+agent's attempts).
+
+- Live tasks are not displaced by a fan: no `Cone`, no `first *= 1.15` loop, and an opened task
+  stays on its ring.
+- The finished wedge counts all shown finished tasks, opened or not.
+- A fan is drawn over the picture from the task's own place along its bearing, and may cover a
+  neighbour. This is open point (b), accepted.
+- A region's size depends only on the world: the closed layout plus an allowance for the largest
+  fan any task in it could open to. So opening anything moves no region.
+
+This keeps the layout a pure function of the world, with no state kept between renders, so
+`design.md`'s "keeps no history" stays true, and open points (a) and (d) are not needed for it.
+
+**Stage 2, undecided and optional.** Slots for live tasks, finish serials, a high-water ring and
+state kept between renders, so that a task starting or finishing also moves no other task. Open
+points (a) and (d) stay open and apply to stage 2 only. The user has not chosen between remembered
+state and a pure form. Stage 2 is built only if the user wants stability across tasks starting and
+finishing, which they did not ask for: they asked about zooming and changing focus.
+
+The "Proposed shape" and its costs, below, are the author's; points that are not decided there are
+open to the user, and the Open section gives a lean for each.
 
 ## What the code shows
 
 Read in `src/Salon.UI/Plane/PlaneLayout.cs`, `Plane.razor`, `src/Salon.UI/WorldSession.cs` and
-`src/Salon.UI/wwwroot/salon.css`. Line numbers are of the commit this plan was written against.
+`src/Salon.UI/wwwroot/salon.css`. Line numbers are of the commit this plan was written against;
+those of `PlaneLayout.cs` still hold, but `Plane.razor` has since moved: its `OnParametersSet` is
+at `:120-135` (the call of `Of` at `:130`) and the ordering of marks by `Over` at `:80`.
 The Desk's account was checked point by point; where it is corrected or added to, that is said.
 
 ### What makes a node move
@@ -145,29 +173,39 @@ The Desk's account was checked point by point; where it is corrected or added to
 (`:732`), `The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_no_other_task_stands_in_its_share`
 (`:365`) and `Tasks_step_out_over_more_rings_when_one_ring_is_too_tight_for_all` (`:276`), and
 `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest` (`:196`), which
-asserts the region sizing that step E replaces (a region as large as what is in it) and is
-rewritten there. Their
-bodies were not read for this plan; each is read before it is rewritten. The no-overlap tests
+asserts the region sizing that step S1-C replaces (a region as large as what is in it) and is
+rewritten there. Their bodies have since been read, and the fate of each is in "The tests of old
+behaviour and their fates" under Stage 1. The no-overlap tests
 (`:294`, `:304`, `:317`, `:671` to `:720`) assert that opened fans overlap nothing, which the
 proposal below gives up for opened fans (open point b).
 
-Other plane tests that bear on it are in other files, and are read before step A:
+Other plane tests that bear on it are in other files, and are read before S1-A (done) and again by the task that builds S1-B and S1-C:
 
 - `tests/Salon.UI.Tests/PlaneThirdPassTests.cs`: `PlaneStepOutTests : PlaneContext` (from `:446`)
   tests `ViewSettled` and `StepOut` as a component, with `FakeScript` and `PlaneContext` from
   `PlaneTests.cs` (`:17`, `:155`). These assert the selection and focus after a wheel zoom-out
   (`:477` to `:656`). The plan keeps `StepOut`, so they stay as they are, and the component
   tests of this plan are written in that style. `PlaneRegionCircleTests` (`:11`) asserts every
-  mark lies in its region's circle, with opened tasks (`:90`, `:104`), so it is read in step E.
+  mark lies in its region's circle, with opened tasks (`:90`, `:104`), so it is read in S1-C.
 - `tests/Salon.UI.Tests/PlaneBehaviourTests.cs:355`
   (`A_change_that_moves_nothing_draws_nothing_and_a_task_that_finishes_draws_again_only_what_moved_or_changed`)
   asserts that after a task finishes only the marks that moved or changed are drawn again. It
   holds under the proposal and is the component check that fewer marks move; it is run, and
-  strengthened, in step C.
+  strengthened, in step S2-C (stage 2).
 
 ## Proposed shape
 
-The author's, open to the user.
+The author's, open to the user except where "Decided" says otherwise.
+
+**Stage 1 is what is built first, and it takes from the bullets below only the fan and, in
+simpler form, the wedge and the region, with no slots, serials or high-water ring:** the fan is an overlay from the task's own place, the layout reads
+`opened` only to add marks, the finished wedge is sized by all shown finished tasks, and a region's
+size is worked out from the closed layout plus an allowance for the largest fan any task in it
+could open to, so nothing opened moves a region. The rest of this section (slots, serials, a
+high-water ring, the state kept by the plane, and the costs that follow from them) is **stage 2**,
+optional and not decided. Where this section says "never of how many other tasks there are", that
+is stage 2's rule, not stage 1's: in stage 1 a task starting or finishing still moves other tasks
+(causes 6 and 7 below stay), because the user did not ask for that.
 
 **One rule.** A node's place is a function of that node and of a slot it was given once: never of
 what is opened, selected, focused or in view, and never of how many other tasks there are now.
@@ -258,6 +296,13 @@ own place.
 | 10 wheel zoom-out | Selection steps out; the only change is a fan closing |
 | 11 the slide | Stays, now showing only the one move that should be seen |
 
+This table is of the full (stage 2) shape. **Stage 1 removes causes 1 to 5, 8 as far as opening is
+concerned, 9 and 10** (nothing that is opened moves a mark or a region, so the selection, the
+focus and the wheel zoom-out change only which fans are drawn). **Causes 6 and 7 stay in
+stage 1:** a task finishing still shifts the finished marks, and a task starting or finishing can
+still change the ring and angle of other live tasks and so the size of a region. Cause 8 stays for
+those two reasons only, not for opening.
+
 ### Costs
 
 - **Overlap.** An opened fan reaches `FanReach` (260) beyond its task, and the ring step is
@@ -323,7 +368,10 @@ own place.
 
 Each with the author's lean.
 
-- **(a) A pure function of the world, or remembered positions?** The pure form (a slot from
+- **Stage 1 needs none of (a) and (d); (b) is accepted for it (the user, 2026-11-30); (c), (e)
+  and (f) are as below.** (a) and (d) apply to stage 2 only, and the user has not chosen
+  between remembered state and a pure form.
+- **(a) (stage 2 only) A pure function of the world, or remembered positions?** The pure form (a slot from
   creation order over all tasks) breaks the rule that a place does not depend on how many other
   tasks there are, and wastes space without bound. The two options are that and remembered
   state. Lean: remembered **state** only (live slots, finish serials, the high-water ring; not
@@ -332,14 +380,17 @@ Each with the author's lean.
   and only which free slot a new task takes is history. The cost is that two pages can differ and
   tests need a history. If the user prefers the pure form, its unbounded waste is what is
   accepted.
-- **(b) Overlap allowed for opened fans, or space reserved for every task?** Lean: overlap. To
+- **(b) Overlap allowed for opened fans, or space reserved for every task?** Decided for stage 1,
+  2026-11-30: overlap is accepted. Lean was: overlap. To
   reserve a fan's room for every task would make the plane several times larger to keep room
   for something that is rarely open, and attempts already overlap by the same rule.
 - **(c) What a task does when it finishes: moves once to the wedge, or stays and dims?** Lean:
   moves once. A task that stays in its slot would fill the live rings with finished work, which
   the second pass was made to avoid, and the move is the only one that happens, so it is read as
   news. If the user prefers staying, the wedge is then only for the old ones.
-- **(d) Region size steps and a grid.** Lean: steps by the high-water ring, never shrinking, as
+- **(d) (stage 2 only) Region size steps and a grid.** In stage 1 a region's size follows the
+  world alone (the closed layout plus the fan allowance), so a region moves another only when the
+  world changes, never when something is opened. For stage 2, lean: steps by the high-water ring, never shrinking, as
   above. A fixed grid cell sized
   by the largest region of a row is the alternative: nothing in the row moves when one grows, but
   every region is as large as the largest, so one busy repository makes all of them large. The
@@ -353,144 +404,229 @@ Each with the author's lean.
 - **(f) Keyboard navigation, "Around" and "Reach".** They stay correct, since they read the
   current layout and the world (above) and so follow any change of places. What changes is that `Around` for an opened task is its fan,
   which now crosses neighbours, so the view fits more than the task alone. Lean: leave as is.
-  A test (step A) holds them to the layout.
+  A test holds them to the layout; it is not in `PlaneStableLayoutTests.cs` (which has none of
+  `Reach` or `Around`), so S1-D adds it.
 
 ## Status
 
-Drafted. Nothing built.
+Stage 1 is decided (see "Decided"). Built: S1-A only, the invariant tests, in
+`tests/Salon.UI.Tests/PlaneStableLayoutTests.cs`, seven of them skipped until S1-B and S1-C land.
+Nothing of the layout is changed yet: `PlaneLayout.cs` still has `Cone`, the `1.15` loop and the
+`opened`-dependent wedge. Stage 2 is optional and not decided; none of it is built.
 
 ## Steps
 
-Steps are in build order and each is one step's size. **The task that adds the flow arrows and
-the repository header (it changes `Plane.razor`, `PlaneText.cs`, `salon.css` and a little of
-`PlaneLayout.Bounds`) must be merged before the first step, A, is built, and so before all of
-them.** Step A changes tests only, but it changes `PlaneLayoutTests.cs` and adds a component test
-that renders `Plane`, which that task changes; so it is gated too. Step A uses only the API that
-exists (`Of(world, opened)`), so it compiles before B; invariants that need the slots are in the
-steps that add them.
+Steps are in two stages. **Stage 1 is decided; stage 2 is optional and not decided.** Each step is
+of one step's size and is ticked only when it is built and checked against the code. A stage-1
+step that is not built is not ticked.
+
+**S1-B and S1-C are intended to be one task.** Invariants (i) to (iii) of S1-A cannot pass
+without both: S1-B alone leaves every mark where it would stand with nothing opened *about its
+repository's centre*, but opening a fan grows the region (`Place` takes the furthest mark plus
+`RegionMargin`, `PlaneLayout.cs:272-273`), the region's centre moves (`Of`, `:132`), and so every
+mark of the repository shifts in plane coordinates, as do the later regions of its row. This is
+what the step A account found ("Opening a task enlarges its region"). S1-C alone changes no
+placement. The earlier table of this plan said (i) to (iii) pass at D3 (and (ii) at C2); that was
+wrong, since they pass only once the region size is fixed (E in the earlier lettering, S1-C now).
+
+**The task that adds the flow arrows and the repository header** (it changes `Plane.razor`,
+`PlaneText.cs`, `salon.css` and a little of `PlaneLayout.Bounds`) was to be merged before the first
+step was built; S1-A is built, and whether that task has merged is not something this plan can
+check, so whoever builds S1-B reads `Plane.razor` and `PlaneLayout.Bounds` as they are then.
 
 Which files each step changes. The component tests are in `PlaneStepOutTests`' file,
-`PlaneThirdPassTests.cs`, or a new class deriving `PlaneContext` (`PlaneTests.cs:155`) in
-`PlaneStableLayoutTests.cs`; `PlaneLayoutTests.cs` has no component context, and holds the tests
-of `PlaneLayout.Of` alone.
+`PlaneThirdPassTests.cs`, or a class deriving `PlaneContext` (`PlaneTests.cs:155`) in
+`PlaneStableLayoutTests.cs` (`PlaneStableZoomTests` is one); `PlaneLayoutTests.cs` has no component
+context, and holds the tests of `PlaneLayout.Of` alone.
 
-| Step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
+| Stage 1 step | `PlaneLayout.cs` | `Plane.razor` | `PlaneLayoutTests.cs` | other plane tests |
 |---|---|---|---|---|
-| A | no | no | yes | `PlaneStableLayoutTests.cs` (new) |
-| B | yes | yes (keeps the slots, passes them to `Of`) | yes | `PlaneStableLayoutTests.cs` |
-| C | yes | no | yes | `PlaneBehaviourTests.cs:355` |
-| D | yes | no | yes | `PlaneStableLayoutTests.cs` |
-| E | yes (`Of`, `Bounds`) | maybe | yes | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) |
-| F | yes (the comment at `:181-182` only) | yes (F3: the comment at `:108`; more only if F1 or F2 shows a need) | no | `PlaneStableLayoutTests.cs`; `PlaneThirdPassTests.cs` read, not changed |
-| G | no | no | no | no |
+| S1-A (built) | no | no | no | `PlaneStableLayoutTests.cs` (new, built) |
+| S1-B | yes (`Place`, `Fan`; `Cone`, the loop, `blocks` and `Angle` go) | its comment at `:122` only (the signature `Of(world, opened)` is kept) | the old-behaviour tests it makes fail are deleted or marked, see the fates | `PlaneStableLayoutTests.cs`: a test of places relative to the repository's mark, which holds after S1-B alone |
+| S1-C | yes (`Place`'s `Half`, so `Of`'s boxes and `Bounds`) | no | `:196` rewritten | `PlaneThirdPassTests.cs` (`PlaneRegionCircleTests`) read; `PlaneStableLayoutTests.cs` skips removed |
+| S1-D | no | no | yes | `PlaneStableLayoutTests.cs` |
+| S1-E | no | no | no | no |
+| S1-F | no | no | no | no |
 
-### A. The invariants as tests
+Skip messages in `PlaneStableLayoutTests.cs` name steps in the earlier lettering ("step B, D, E",
+"step C, D, E", "step F1 (after B, D, E)"). In the numbering here they are all removed by S1-B and
+S1-C together, and the step that removes a skip rewrites its message or the whole attribute away.
 
-- [ ] A1. Each of these is a test, and states that the place of every mark that is not one of an
-  opened node's own parts is equal across: (i) opening and closing a live task, (ii) opening
-  and closing a finished task, (iii) opening and closing an agent. (i) to (iii) are in
-  `PlaneLayoutTests.cs`, calling `Of(world, opened)` as it is, over made-up worlds (`Made`,
-  `PlaneLayoutTests.cs:10`) and the scenes of `Salon.Mock` (`thirty-live`, `sixty-finished`,
-  `three-repositories`). (iv) is a component test in `PlaneStableLayoutTests.cs`: zoom-out, by
-  `ViewSettled` with a wheel zoom-out on `Plane` (as `PlaneStepOutTests` does), comparing
-  `Layout.Find` before and after, apart from marks that vanish with a closed fan. The
-  invariants that need a history and the state, a task being added, a task finishing, a finished
-  task archived and a repository growing, are not in A: they call an API that A does not add,
-  and are written with it, in B2, C2 and E2. Tests that do not yet pass are marked
-  `Skip = "plane_stable_layout_plan step B..F"` so that the build stays green, and each skip is
-  removed by the step that makes it pass.
-- [ ] A2. The tests that state the old behaviour (those named under "What the tests say now",
-  in `PlaneLayoutTests.cs`, and any in `PlaneThirdPassTests.cs` or `PlaneBehaviourTests.cs` found
-  to assert that an opened task moves others or reserves room) are listed in the task summary,
-  each with whether it is deleted or rewritten, and by which step.
+## Stage 1 (decided)
 
-### B. Slots for live tasks
+### The tests of old behaviour and their fates
 
-- [ ] B1. In `PlaneLayout.cs`, `Of` takes the state (live slots, finish serials, high-water ring;
-  this step uses the slots and the high-water ring) and a live task's mark is placed from its slot
+Read in `tests/Salon.UI.Tests/PlaneLayoutTests.cs` (line numbers of the `public void` line). "Today"
+is of the code as it stands (`Cone`, the `1.15` loop, an `opened`-dependent wedge).
+
+| Test | What it asserts | Fate and step |
+|---|---|---|
+| `Opening_a_task_moves_the_others_and_keeps_their_order_round_the_centre` (`:408`) | that at least one other task's mark differs between shut and open (`Assert.Contains(others, id => shut.Find(id) != open.Find(id))`) | The opposite of stage 1: **deleted** in S1-B, replaced by (i) of S1-A |
+| `Opening_any_one_live_task_leaves_every_other_on_its_ring_and_in_its_order_and_turns_none_by_more_than_its_share` (`:500`) | same rings, same order, no neighbour turned by more than twice the fan's share | Holds trivially when nothing moves, and states the old model (shares). **Deleted** in S1-D, with its helpers `Shift` and `Opening` (`:446`-`:494`) if nothing else uses them; (i) of S1-A is the strengthened form |
+| `Opening_several_at_once_leaves_every_closed_task_on_its_ring` (`:521`) | same rings and order with several opened | As the one above: **deleted** in S1-D, covered by (i) of S1-A (extended to several opened at once if S1-D wishes; it takes one node today) |
+| `An_opened_task_stays_in_the_order_round_the_centre_when_it_stands_on_the_first_ring` (`:642`) | order round the centre of all live tasks, with each inner task opened | Holds trivially; **deleted** in S1-D (covered by (i)) |
+| `An_opened_finished_task_stands_at_the_far_end_of_the_circle_where_the_finished_share_begins` (`:732`) | an opened finished task is further round than every live task and has radius `TaskRadius` | False in stage 1 (it stays on the wedge, which is where it was, at its own radius): **rewritten** in S1-B to say an opened finished task keeps the place and radius it had closed (`FinishedRadius`) |
+| `The_parts_of_an_opened_task_lie_further_from_the_centre_than_it_and_no_other_task_stands_in_its_share` (`:365`) | parts beyond the task from the centre, and every other mark outside the fan's angular share | The first half stays; the second half is false once a fan may cover a neighbour: **rewritten** in S1-B to parts beyond the task along its own bearing, and the share assertion dropped |
+| `Opening_a_live_task_keeps_it_near_its_own_bearing_from_the_centre` (`:430`) | an opened live task turns by at most 60 degrees | Passes (it turns by none), but is weaker than the invariant: **strengthened** in S1-B to the task's mark being equal to its closed place |
+| `Tasks_step_out_over_more_rings_when_one_ring_is_too_tight_for_all` (`:276`) | rings over closed worlds of 6 and 50 live tasks | Opens nothing, so it is a closed-layout test that stage 1 keeps **unchanged**. (Stage 2 would change it, with capacities.) |
+| `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest` (`:196`) | region widths order by content, a row as high as its largest, closed worlds | S1-C keeps a region sized by its closed layout, so the assertions may hold as they are; **rewritten** in S1-C to add that the size does not change when anything is opened, and kept for the rest |
+| The no-overlap tests: `No_two_marks_of_a_region_overlap_and_none_lies_outside_its_region_or_in_another` (`:294`), `Marks_do_not_overlap_when_an_agent_with_attempts_is_opened_too` (`:304`), `The_marks_of_a_scene_do_not_overlap_and_neither_do_they_when_its_first_live_task_is_opened` (`:317`), `No_marks_overlap_with_an_opened_task_of_many_parts` (`:671`), `No_marks_overlap_with_an_opened_agent_of_several_attempts_in_a_task_of_many_parts` (`:681`), `No_marks_overlap_when_several_tasks_are_opened_at_once` (`:705`), `No_marks_overlap_when_several_tasks_are_opened_at_nine_live` (`:720`) | `AssertSeparate` (`:128`): every drawn mark lies inside its region and in no other region, and the marks that are **not** `Over` are pairwise apart | `AssertSeparate` leaves out `Over` marks from the pairwise check (`:135`), so once fans are `Over` the fan's own marks are not compared and the tests pass **vacuously** as to fans. What stays real is containment in the region, which S1-C's allowance must meet. **Strengthened** in S1-B (D4 of the earlier plan): one test states that no two marks of one fan overlap, and that a fan may cover another task's mark, which is allowed; the names that say "No marks overlap" are changed to say what they now check |
+| Direct callers of `Of(world, opened)` (many) | | If a stage-2 step makes a state a required argument they stop compiling: about 57 lines in six files call `PlaneLayout.Of` (`Plane.razor:130`; `PlaneFlowTests.cs`; `PlaneFollowTests.cs`; `PlaneLayoutTests.cs`, 43; `PlaneStableLayoutTests.cs`, 7; `PlaneThirdPassTests.cs`, 4). **Stage 1 keeps the signature and changes none of them.** Stage 2's first step makes the state optional (S2-B1) or updates all |
+
+Tests in `PlaneThirdPassTests.cs` (`PlaneStepOutTests`, from `:446`) and `PlaneBehaviourTests.cs:355`
+were read for this plan as to what they assert (see "What the tests say now") and are expected to
+stand; `PlaneRegionCircleTests` is read in S1-C. This is not checked by running them.
+
+### Stage 1 steps, in build order
+
+- [x] S1-A. The invariant tests, `tests/Salon.UI.Tests/PlaneStableLayoutTests.cs`, built and
+  verified by reading the file.
+  - [x] S1-A1. They call `PlaneLayout.Of(world, opened)` as it is, in the file's class
+    `PlaneStableLayoutTests`, over made-up worlds (`Made`) and the scenes `thirty-live`,
+    `sixty-finished` and `three-repositories`, and state that the place of every mark that is
+    not one of an opened node's own parts is equal across opening and closing (`AssertNothingMoves`,
+    which also checks that closing gives back what was): (i) a live task, (ii) a finished task,
+    (iii) an agent. (iv), the zoom, is the component test
+    `PlaneStableZoomTests.A_wheel_zoom_out_that_steps_the_selection_out_of_a_task_moves_no_mark_that_stood_before`,
+    which drives `ViewSettled` with a wheel zoom-out on `Plane`. (These are in `PlaneStableLayoutTests.cs`,
+    not `PlaneLayoutTests.cs`, which the first draft of S1-A said.) **Seven tests carry a `Skip`**,
+    each naming "plane_stable_layout_plan step ..." and the figures of how far marks move today:
+    six theories (live task, finished task, live task of a scene, finished task of a scene, agent at
+    the end of a fan, agents of scenes that have attempts) and the zoom test. Three tests carry no
+    skip and are meant to pass today (an agent in the middle of a fan; an agent of `thirty-live`, whose
+    agents have no attempts; a wheel zoom-out with nothing selected); they were not run for this plan.
+    The stage-2 invariants (a task added, a task finishing, an archive, a repository growing) are not
+    in S1-A, since they need a history; stage 2 writes them.
+  - [x] S1-A2. The old-behaviour tests and their fates are listed above ("The tests of old behaviour
+    and their fates"), from reading `PlaneLayoutTests.cs`. Whether `PlaneThirdPassTests.cs` or
+    `PlaneBehaviourTests.cs` hold any more is for the task that builds S1-B and S1-C to read; the ones named
+    in "What the tests say now" are expected to stand.
+- [ ] S1-B. In `PlaneLayout.Place` and `Fan`, `opened` is read only to add marks. A live task stands
+  where it would with nothing opened (`first` stays `FirstRing`; `Cone`, the `first *= 1.15` loop at
+  `:195-220`, `blocks` and `Angle` go). The finished wedge counts **all** shown finished tasks, opened
+  or not (`small` is `shown`, so `smallCount` follows no `opened`). A fan is drawn from the task's own
+  place along its bearing from the repository's mark, `Over: true`, and may cover a neighbour; the
+  attempts of an opened agent are placed from their part as now. `Plane.OnParametersSet` still lays
+  out again when the opened set changes, since fans are marks; the comment at `PlaneLayout.cs:181-182`
+  (settled "as if none were opened, so that opening one changes no other's ring") and the one in
+  `Plane.razor:122` ("Opening a task or an agent changes where things stand") are rewritten to say what
+  is now true (the second is a comment only, so `Plane.razor` changes in nothing else). The old-behaviour tests marked
+  for S1-B in the fates table are deleted, rewritten or strengthened, and a new test states that every
+  mark that is not a part of an opened node stands, **relative to the repository's mark**, where it
+  stands with nothing opened. This makes the live-task, finished-task and agent tests
+  of S1-A pass only together with S1-C (plane coordinates also include the region's centre).
+- [ ] S1-C. A region's size depends only on the world: the half-size (`Local.Half`, `:273`) is the
+  closed layout's furthest mark plus the allowance for the largest fan any task in the region could
+  open to (its `FanReach` and `PartRadius` for the task with most parts, and the `AttemptReach` of an
+  agent's attempts, plus `RegionMargin`), never read from what is opened. `Bounds` follows.
+  The `Skip` of every test of S1-A is removed (or the test is changed to say why not) and they pass:
+  (i), (ii), (iii) and (iv). `PlaneRegionCircleTests` (`PlaneThirdPassTests.cs:11`) still passes (every
+  mark in its region's circle, with tasks opened, `:90`, `:104`). The cost to state in the summary: a
+  region is larger than the closed layout needs, by the allowance.
+- [ ] S1-D. The stage-1 tests of old behaviour are rewritten as in the fates table that S1-B and S1-C
+  did not do: the three that are deleted, the no-overlap tests renamed, and a test that `Reach` and
+  `Around` still hold a task and its parts (the first by `PlaneLayout.Reach`, the second as a component).
+  `PlaneBehaviourTests.cs:355` is run. A test shows that `Session.Press("Enter")` onto a closed
+  task's parts, `Select` of a task, and `Press("Escape")` back out (two presses from a part: the
+  first clears the selection and the task stays opened by the focus, the second moves the focus out
+  and closes it) change no mark's place but add or remove the fan's marks, and that arrow keys
+  between tasks change no mark at all.
+- [ ] S1-E. (human) Used in a browser on a real set of tasks, including one with thirty live tasks
+  and a finished one: zooming in and out, arrowing across tasks, opening (Enter) and closing
+  (Escape) a task, and opening a finished one, leave every other node where it was; the overlap of
+  an opened fan reads as acceptable. A task starting or finishing still moves others (stage 2), and
+  is not a failure of this step.
+- [ ] S1-F. `design.md` (`:213-217`) is corrected: "There are no kept slots" stays true for stage 1,
+  but "An opened task takes a wider share for its parts and its neighbours move aside" is false once
+  S1-B is built, and "keeps no history: things move when a task arrives, finishes or is opened" is
+  false of "or is opened". They are replaced by what is true: an opened task's parts are drawn over
+  the picture from its own place and may cover a neighbour; a region's size follows the world and a
+  fan allowance; things still move when a task arrives or finishes. `CLAUDE.md` was searched for
+  "kept slots", "move aside" and "keeps no history" and says none of them, so it needs no change for
+  this unless it is written otherwise by then. `plane_second_pass_plan.md`'s Decisions (it says, at
+  `:38`, that a neighbour moves aside) are left as the record, with a note pointing here. (`CLAUDE.md`
+  and `design.md` are not written by the task that amends this plan; they are for whoever builds S1-F.)
+
+## Stage 2 (optional, not decided)
+
+Built only if the user wants stability across tasks starting and finishing; they did not ask for it.
+Open points (a) and (d) apply here. The steps below are the earlier plan's B, C, E, with D, F and G
+replaced by stage 1 (the fan as an overlay is S1-B, the selection and zoom path is (iv) of S1-A and
+passes with S1-B and S1-C, and the closing steps are S1-E and S1-F). They are renumbered S2-B, S2-C
+and S2-E; where a step's text says "B2", "C2", "E2" or "A1", it means the step of that letter in this
+stage, or in S1-A. What stage 1 has built is assumed: the invariants (i) to (iv) already hold, and
+stage 2 adds those that need a history. Stage 2 also replaces S1-C's region size (the closed layout
+plus a fan allowance) with the high-water ring of S2-E.
+
+The state argument. S2-B1 as first written made `Of` take the state without saying what happens to
+the direct callers, and would not compile. It must make the state argument **optional** (`Of(world,
+opened = null, state = null)`, giving the stage-1 behaviour when none is given), or update every
+direct caller (about 57 lines in six files, see the fates table). It is corrected below.
+
+### S2-B. Slots for live tasks
+
+- [ ] S2-B1. In `PlaneLayout.cs`, `Of` takes the state (live slots, finish serials, high-water ring;
+  this step uses the slots and the high-water ring) as an **optional** argument, so that the 57 or so
+  direct callers still compile and mean "no state" (or, instead, each of them is updated); a live
+  task's mark is placed from its slot
   and fixed ring capacities; `Rings(live.Count, ...)` and the `first *= 1.15` loop are gone, and
   no radius depends on the number of tasks or on what is open. A function that gives the next
   state from the last and the world (lowest free slot, oldest first; freed at finish or removal;
   the high-water ring raised, never lowered) is in `Salon.UI/Plane/`.
-- [ ] B1a. `Plane.razor` keeps the state between renders and passes it to `Of` in
-  `OnParametersSet` (`:106-122`).
-- [ ] B2. Tests over a history (a list of worlds, the state carried from one to the next) show
+- [ ] S2-B1a. `Plane.razor` keeps the state between renders and passes it to `Of` in
+  `OnParametersSet` (`:120-135`).
+- [ ] S2-B2. Tests over a history (a list of worlds, the state carried from one to the next) show
   adding a task, and one finishing, leave every other live task's mark where it was, that a task
   added after one finished takes its slot, and that the number of rings after a long history of
   finished tasks is that of the most live at once, not of all seen; and that the high-water ring
   does not fall when a task finishes.
-- [ ] B3. No two live tasks' marks overlap for 1, 9, 30 and 50 live tasks, as
+- [ ] S2-B3. No two live tasks' marks overlap for 1, 9, 30 and 50 live tasks, as
   `No_live_task_is_left_without_a_mark_for_want_of_room` already asks.
 
-### C. The finished wedge
+### S2-C. The finished wedge with held serials
 
-- [ ] C1. The finished wedge is sized from `FinishedShown` and the "earlier" mark, not from
+(Stage 1 already sizes the wedge by all shown finished tasks, opened or not; here it is fixed by
+`FinishedShown` and held serials.)
+
+- [ ] S2-C1. The finished wedge is sized from `FinishedShown` and the "earlier" mark, not from
   `smallCount`, and a finished task's place on it is its held finish serial modulo
   `FinishedShown`; the state function gives the serial when a task is first seen finished. Only
   tasks whose serial is within the last `FinishedShown` issued are drawn (replacing
   `finished.Take(FinishedShown)`, `:176`); the "earlier" mark is drawn when a finished task in
   the world has an older serial.
-- [ ] C2. Tests over a history show a task finishing moves that task and no other mark (the one
+- [ ] S2-C2. Tests over a history show a task finishing moves that task and no other mark (the one
   finished twenty before folds into "earlier"), that archiving a finished task, in the middle of
   the finished ones, moves no other finished mark and draws no older task in its place, and
   that, after such an archive and after further tasks finish, no two finished marks share a
-  place; and that opening a finished task changes no
-  mark outside it; (ii) of A1 passes with its skip removed.
-- [ ] C3. A task that goes from live to finished moves once: a test compares three worlds
+  place. (Opening a finished task changing no mark outside it is (ii) of S1-A, already passing
+  after S1-B and S1-C.)
+- [ ] S2-C3. A task that goes from live to finished moves once: a test compares three worlds
   (running, finished, one more finished) and finds only that task's place different each time
   it should be.
 
-### D. The opened fan as an overlay
+### The opened fan as an overlay, and the selection and zoom path
 
-- [ ] D1. `Fan` no longer returns a share of the circle: an opened task, finished or live, stays
-  at its own mark, and its parts are placed outward along its own bearing from the centre, with
-  `Over: true`; `Cone`, `Angle` and `blocks` are gone.
-- [ ] D2. Attempts of an opened agent are placed as now, from their part.
-- [ ] D3. Tests that asserted the old behaviour (A2) are rewritten: the parts of an opened task
-  lie beyond it along its bearing, parts of a task with many parts do not overlap each other,
-  and `Reach` and `Around` still hold a task and its parts. (i), (ii) and (iii) of A1 pass.
-- [ ] D4. A test names what overlap remains: a fan may cover another task's mark, which is
-  `Over`, and no two marks of one fan overlap.
+Done in stage 1 (S1-B, S1-D and (iv) of S1-A). Nothing is left for stage 2 here.
 
-### E. Stable regions
+### S2-E. Stable regions by a high-water ring
 
-- [ ] E1. A region's half-size is worked out from the repository's high-water ring in the state
+- [ ] S2-E1. A region's half-size is worked out from the repository's high-water ring in the state
   (never lowered), a fixed fan reach and `RegionMargin`, and takes whole steps; `Bounds` follows
-  (this step changes `PlaneLayout.Bounds`). `A_region_is_as_large_as_what_is_in_it_and_a_row_is_as_high_as_its_largest`
-  (`PlaneLayoutTests.cs:196`) asserts the old sizing and is rewritten here to the new one.
-- [ ] E2. Tests over a history show opening a task, adding a task to a ring already reached, a
+  (this step changes `PlaneLayout.Bounds`). It replaces stage 1's size (the closed layout plus a fan
+  allowance), and the test S1-C wrote for that size is rewritten to the new one.
+- [ ] S2-E2. Tests over a history show opening a task, adding a task to a ring already reached, a
   task finishing and a task archived do not change any region's box, nor the place of any region;
   adding a task that is first given a slot on a ring beyond the high-water changes that region's
   box once, and a region's box then does not fall when tasks finish.
-- [ ] E3. If the user chose the grid in open point (d), the cell is that of the largest region of
+- [ ] S2-E3. If the user chose the grid in open point (d), the cell is that of the largest region of
   its row, and a test shows a region growing moves nothing in its row.
 
-### F. The selection and zoom path
+### S2-G. Close
 
-- [ ] F1. A test on `Plane` (`ViewSettled` and `StepOut`, in `PlaneStableLayoutTests.cs`) shows
-  that a wheel zoom-out that steps the selection out changes no mark's place that was in place
-  before; (iv) of A1 passes with its skip removed. The tests of `PlaneStepOutTests` still pass unchanged.
-- [ ] F2. A test shows that `Session.Press("Enter")` onto a closed task's parts, `Select` of a
-  task, and `Press("Escape")` back out (two presses from a part: the first clears the selection
-  and the task stays opened by the focus, the second moves the focus out and closes it) change no mark's place but add or remove the fan's marks,
-  and that arrow keys between tasks change no mark at all.
-- [ ] F3. `Plane.razor` `OnParametersSet` (`:106-122`) still lays out again when the opened set
-  changes, since the fans are marks; the comment at `PlaneLayout.cs:181-182` and `:108` in
-  `Plane.razor` are rewritten to say what is now true. Nothing else in `Plane.razor` changes
-  unless F1 or F2 shows a need.
-
-### G. Close
-
-- [ ] G1. (human) Used in a browser on a real set of tasks, including one with thirty live tasks
-  and a finished one: zooming in and out, arrowing across tasks, opening (Enter) and closing
-  (Escape) a task and
-  a task finishing leave every other node where it was, and the overlap of an opened fan reads
-  as acceptable.
-- [ ] G2. `design.md` (`:213-217`) is corrected: "There are no kept slots", "its neighbours
-  move aside" and "keeps no history: things move when a task arrives, finishes or is opened" are
-  replaced by what is true: live tasks hold slots, finished ones a serial, regions follow a
-  high-water ring, opened parts are drawn over the picture, and the plane keeps that state (and
-  so some history) between renders, though it is still never simulated. `CLAUDE.md` is
-  corrected to say the same if it says otherwise; `plane_second_pass_plan.md`'s Decisions are left as the record, with a note
-  pointing here. (`CLAUDE.md` is not written by this plan's task; it is for whoever builds G2.)
-- [ ] G3. A task summary with Friction.
+- [ ] S2-G1. (human) As S1-E, and in addition a task starting or finishing leaves every other node
+  where it was.
+- [ ] S2-G2. `design.md` (`:213-217`), as corrected by S1-F, is corrected again: live tasks hold
+  slots, finished ones a serial, regions follow a high-water ring, and the plane keeps that state
+  (and so some history) between renders, though it is still never simulated.
+  (`CLAUDE.md` is not written by this plan's task.)
+- [ ] S2-G3. A task summary with Friction.
