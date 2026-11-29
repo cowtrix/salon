@@ -739,6 +739,101 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void UncommittedPaths_is_empty_for_a_clean_checkout()
+    {
+        var repo = Make();
+
+        Assert.Empty(repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_lists_a_changed_file()
+    {
+        var repo = Make();
+        Write(repo.Folder, "a.txt", "different\n");
+
+        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_lists_a_deleted_file()
+    {
+        var repo = Make();
+        File.Delete(Path.Combine(repo.Folder, "dir/c.txt"));
+
+        Assert.Equal(["dir/c.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_lists_the_file_in_a_new_folder_and_not_the_folder()
+    {
+        var repo = Make();
+        Write(repo.Folder, "fresh/deeper/new.txt", "new\n");
+        Write(repo.Folder, "fresh/other.txt", "other\n");
+
+        Assert.Equal(["fresh/deeper/new.txt", "fresh/other.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_lists_a_rename_as_its_two_paths()
+    {
+        var repo = Make();
+        File.Move(Path.Combine(repo.Folder, "b.txt"), Path.Combine(repo.Folder, "renamed.txt"));
+
+        Assert.Equal(["b.txt", "renamed.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_leaves_out_ignored_files()
+    {
+        var repo = Make();
+        Write(repo.Folder, "debug.log", "noise\n");
+        Write(repo.Folder, "build/out.bin", "noise\n");
+
+        Assert.Empty(repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void UncommittedPaths_is_sorted_ordinally()
+    {
+        var repo = Make();
+        Write(repo.Folder, "b.txt", "different\n");
+        Write(repo.Folder, "Zed.txt", "new\n");
+        Write(repo.Folder, "a.txt", "different\n");
+        Write(repo.Folder, "dir/c.txt", "different\n");
+        Write(repo.Folder, "_under.txt", "new\n");
+
+        var paths = repo.R.UncommittedPaths();
+
+        Assert.Equal(Sorted(paths), paths);
+        Assert.Equal(["Zed.txt", "_under.txt", "a.txt", "b.txt", "dir/c.txt"], paths);
+    }
+
+    [Fact]
+    public void UncommittedPaths_agrees_with_HasUncommittedChanges()
+    {
+        var repo = Make();
+        Assert.Equal(repo.R.HasUncommittedChanges(), repo.R.UncommittedPaths().Count > 0);
+
+        Write(repo.Folder, "fresh/new.txt", "new\n");
+        Assert.True(repo.R.HasUncommittedChanges());
+        Assert.NotEmpty(repo.R.UncommittedPaths());
+
+        File.Delete(Path.Combine(repo.Folder, "fresh/new.txt"));
+        Assert.Equal(repo.R.HasUncommittedChanges(), repo.R.UncommittedPaths().Count > 0);
+    }
+
+    [Fact]
+    public void UncommittedPaths_is_empty_again_after_a_commit()
+    {
+        var repo = Make();
+        CommitInMain(repo, ("a.txt", "committed\n"), ("fresh/new.txt", "new\n"));
+
+        Assert.Empty(repo.R.UncommittedPaths());
+        Assert.False(repo.R.HasUncommittedChanges());
+    }
+
+    [Fact]
     public void UnderWay_is_null_in_a_checkout_that_is_in_the_middle_of_nothing()
     {
         var repo = Make();

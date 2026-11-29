@@ -138,6 +138,8 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
 
     public bool HasUncommittedChanges() => Locked(() => Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree).Count > 0);
 
+    public IReadOnlyList<string> UncommittedPaths() => Locked<IReadOnlyList<string>>(() => Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree));
+
     public string? Merge(string commit, string message) => Locked<string?>(() =>
     {
         if (store.UnderWay is { } under)

@@ -189,6 +189,14 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public bool HasUncommittedChanges() =>
         Must(_main, null, "status", "--porcelain=v1", "--untracked-files=normal").Trim().Length > 0;
 
+    public IReadOnlyList<string> UncommittedPaths() =>
+        [.. Must(_main, null, "-c", "core.quotepath=false", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => entry.Length > 3)
+            .Select(entry => entry[3..])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+
     public string? Merge(string commit, string message)
     {
         if (UnderWay() is { } already)

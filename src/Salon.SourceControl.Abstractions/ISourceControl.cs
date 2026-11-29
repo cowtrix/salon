@@ -113,6 +113,14 @@ public interface IRepository
     bool HasUncommittedChanges();
 
     /// <summary>
+    /// Every path of the main checkout that is changed, deleted or new relative to the last commit, relative to the
+    /// checkout root, with forward slashes, sorted ordinally so that the answer is the same each time. Ignored files
+    /// are not listed. A rename is its two paths. A path inside a new folder is listed as the file, not the folder.
+    /// Agrees with <see cref="HasUncommittedChanges"/>: that is true exactly when the list is not empty.
+    /// </summary>
+    IReadOnlyList<string> UncommittedPaths();
+
+    /// <summary>
     /// Merges a commit into what the main checkout has checked out, with <paramref name="message"/> when a commit is
     /// made for it. Returns null when it is done, whether by moving forward or by a commit of the merge, or when the
     /// commit is already in what is checked out. Otherwise returns the reason it was not done, in words, and leaves the
