@@ -94,10 +94,12 @@ Each item was read from the code. Where the task's description was not borne out
   `Driver.cs` that runs steps in parallel within a task (no `Task.Run`, `WhenAll` or `Parallel`).
   `ideation_and_suggestions_plan.md` open point 6 asks how many tasks may run at once, and leans to
   a limit per repository in `salon.json`.
-- **A call's record has no waiting state.** `ToolCallStarted` is appended before the command
-  runs (`StepTools.cs:204`, before the claim is waited for) and `ToolCallView.State` is `running`,
-  `refused`, `interrupted` or the end of the call (`src/Salon.Core/TaskView.cs:13-31`; there is
-  no `queued` state). A call that waits therefore reads as running; D is not built.
+- **A call's record had no waiting state.** Before D1: `ToolCallStarted` is appended before the command
+  runs and before the claim is waited for (still so: `StepTools.cs:212`), and `ToolCallView.State`
+  was `running`, `refused`, `interrupted` or the end of the call, with no `queued` state, so a call that
+  waited read as running. Now (D1, built) a call that waits is followed by `ResourceQueued` and
+  `ResourceGranted`, and `ToolCallView.State` can be `queued` (`src/Salon.Core/TaskView.cs`).
+  D2 to D4 are built in part; see Status.
 - **Children end with the process only on Windows.** `ChildProcesses.EndWithThisProcess` is
   called when a driver is made (`Program.cs:313`), but it returns at once unless the system is
   Windows (`src/Salon.Cli/ChildProcesses.cs:18-23`); there it puts the driver in a job object
@@ -245,7 +247,8 @@ Each has the author's leaning, then the alternatives.
   claim jumping past a large one can starve it. The alternative is a small claim may pass a large
   waiter that has been waiting less than a set time. Strict can leave memory idle while a large claim waits for
   the machine to drain; that is the price.
-- **(e) Whether the agent is told its call is queued.** The author leans to tell it, by what
+- **(e) Whether the agent is told its call is queued.** *Still open to the user, 2026-11-29; the code
+  does nothing for it (C3 is not built).* The author leans to tell it, by what
   the call returns, since the call may take longer than the agent expects. Today a call is one
   request that answers when the command ends, and the agent cannot be told earlier. The
   alternative is to say nothing, which risks the agent's own retry on a call that seems to hang.
@@ -253,7 +256,8 @@ Each has the author's leaning, then the alternatives.
   call after the tool timeout plus a minute, queued or not. So either a queued call that would
   pass that is answered at that point with "still queued, call again" (and keeps its place), or
   the margin is made to include a longest wait.
-- **(f) The step's timeout.** `StepRequest.Timeout` is a wall clock over the whole provider step,
+- **(f) The step's timeout.** *Still open to the user, 2026-11-29; the code does nothing for it (C3 is
+  not built).* `StepRequest.Timeout` is a wall clock over the whole provider step,
   and the provider stops the step at it. Not counting a wait needs the timeout to be extended by
   the time waited, which needs a way for the step to tell the provider, or for salon to hold the
   clock itself. The author leans to a longest wait (so no wait is unbounded) added to the step's
@@ -304,16 +308,29 @@ Each has the author's leaning, then the alternatives.
 
 ## Status
 
-Built and verified: A (checked against the code 2026-11-28), B1 to B3, C1, C2, C4, C5 and C6
-(read against the code and tests 2026-11-29 by a reader other than their authors). A check or tool
-takes `claims`, a tool call and a check each claim before they run and release when they end, and a
-driver started by `salon` is given the queue.
+Built and verified: A (checked against the code 2026-11-28), B1 to B3, C1, C2, C4, C5, C6, C7, D1,
+D3 and D4 (read against the code and tests 2026-11-29 by a reader other than their authors). A check
+or tool takes `claims`, a tool call and a check each claim before they run and release when they end,
+a driver started by `salon` is given the queue, two real driver processes were shown to take turns,
+the log records a wait and the view folds it, a mock scene (`queue`) shows a task waiting behind two
+others, and the host reads the queue file, read-only, for a machine block in the sidebar.
 
-Built but not ticked: B4. A claim larger than the budget is a warning naming the check, but it is
-printed only when `salon task` starts, not by `validate` or `Preflight`; see under B4.
+Built but not ticked:
 
-Not built: C3 (the step's timeout and `MCP_TOOL_TIMEOUT` still run while a call waits), C7 (no test
-runs two real driver processes), all of D, all of E and the Stretch.
+- B4. A claim larger than the budget is a warning naming the check, but it is printed only when
+  `salon task` starts (`Program.cs:459`), not by `validate` or `Preflight`; see under B4.
+- D2. A step on the task's page says "waiting for resources" with its place and how long, as
+  waiting and not failed or running, and `WorldView` does not fail a step for a wait. But what is
+  held by whom (task and size) is shown only by the machine block in the sidebar (D4), not in the
+  task's own page; see under D2.
+
+Not built: C3 (the step's timeout and `MCP_TOOL_TIMEOUT` still run while a call waits; it waits for
+the user's answers to Open (e) and (f), which are still open), all of E and the Stretch. D5 needs the
+user.
+
+Nothing in this plan is switched on yet. A check or tool claims nothing unless `claims` are given, and
+`docs/salon/salon.json` of this repository has none (no `claims` on its checks or tools, and no `limit`),
+so no task here queues until E2 gives its `build` and `test` claims.
 
 The check path (C4, C5 for checks, and the check timeout) was built outside a salon task, so no task
 record describes it. It was verified here by a reader of the code and the tests, and the tests were
@@ -323,20 +340,20 @@ not run by that reader.
 
 Done: SAL-TK-9, SAL-TK-10, SAL-TK-13 and SAL-TK-14 are merged, and section A is built on
 them. A edited `src/Salon.Engine/TaskLock.cs` (A3) and added `ResourceBudget.cs`,
-`ResourceQueue.cs`, `MachineBudget.cs` and `ProcessIdentity.cs`. B, C1, C2, C4, C5 and C6 are
-built after that.
+`ResourceQueue.cs`, `MachineBudget.cs` and `ProcessIdentity.cs`. B1 to B3, C1, C2, C4 to C7 and
+D1, D3 and D4 are built after that.
 
 Still waiting:
 
 - **B4** waits for the warning to be shown where the step says (`Preflight` or `validate`); today it
-  is printed only at `salon task` (`Program.cs:452`).
-- **C3** waits for the user's answers to Open (e) and (f), which are open.
-- **C7** waits for a test that starts two real driver processes (not two drivers in one process, and
-  not `QueueProbe`).
-- **D** waits for C, as before: the log events and the view are of what C does. C1 and C4 are now
-  built, so D1 can begin; D5 needs the user.
+  is printed only at `salon task` (`Program.cs:459`).
+- **C3** waits for the user's answers to Open (e) and (f), which are still open.
+- **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
+  the page shows.
+- **D5** needs the user.
 - **E** waits for what D records. E2 names `CLAUDE.md` and `salon.json`, which the `docs` workflow
-  may not write.
+  may not write; and nothing in this plan is on until `claims` are given in `docs/salon/salon.json`,
+  which has none today.
 
 ## Steps
 
@@ -436,10 +453,11 @@ Still waiting:
       `A_config_with_no_claims_is_written_as_it_was_before_claims_existed`.
 - [ ] **B4** `Preflight` or `validate` reports a claim larger than the machine's budget as a warning
       that names the check, so that it is seen before a task is started.
-      Not ticked: partly done, and done elsewhere. `src/Salon.Engine/ClaimWarnings.cs` gives one warning
+      Not ticked (read again 2026-11-29; nothing has changed): partly done, and done elsewhere.
+      `src/Salon.Engine/ClaimWarnings.cs` gives one warning
       for each claim of a check, or of a tool's own, larger than the budget, naming the check or tool and
       carrying `ResourceBudget.Refusal`'s message; `ClaimWarningsTests` covers it. But it is called only
-      from `salon task` (`src/Salon.Cli/Program.cs:452`), which prints it to standard error just before
+      from `salon task` (`src/Salon.Cli/Program.cs:459`, the only use of `ClaimWarnings` in `src`), which prints it to standard error just before
       the task starts. `Preflight` (`SalonConfig.cs`) and `validate` do not report it, and nothing shows it
       on the page. It is also a warning for the tool's own claims only, not for a claim a tool takes from its
       check (that one is the check's). It gives none where there is no data folder or the budget cannot
@@ -501,24 +519,86 @@ Still waiting:
       `Program.NewDriver` (`Program.cs:319-324`) sets `Resources = NewQueue(SalonHome.Root)` beside `Limit`;
       `ResourceQueueWiringTests` covers `NewQueue`, not `NewDriver` itself. "Existing driver tests pass
       unchanged" is for the test run to show; it was not run or compared here.
-- [ ] **C7** Two real driver processes on a throwaway repository, each running a check that claims
+- [x] **C7** Two real driver processes on a throwaway repository, each running a check that claims
       the whole budget, run one after the other, not together.
-      Not ticked: no test does this. The nearest is `CheckQueueTests.Two_drivers_sharing_the_queue_file_run_whole_budget_checks_one_after_the_other`,
-      which says in a comment that it uses two drivers in one process over one queue file, "not two
-      processes". `tests/QueueProbe` is a probe that holds a claim and starts a command; it is not a driver, and
-      no test starts `salon` driver processes with a check that claims.
+      `tests/Salon.Host.Tests/TwoDriverQueueTests.cs`, `Two_driver_processes_with_whole_budget_checks_run_them_one_after_the_other`
+      (`Tier=process`): two `TestRepo`s, each given a `build` check that claims the whole budget
+      (`budget.json` of 500 MB and 2 processors, claim of 500 and 2), and two `dotnet <Salon.Cli> task direct
+      --provider fake` processes started with the same `SALON_HOME`, so one queue file. The check appends
+      `start`, waits about two seconds and appends `end` to one shared file; the test asserts the lines
+      are `start, end, start, end` (no overlap), that each wait was at least 1.5 s, that both exit 0 and
+      that each task has one passing `build` result. The tests were not run by the reader. Beyond the
+      step: it does not assert which task went first.
+      `CheckQueueTests.Two_drivers_sharing_the_queue_file_run_whole_budget_checks_one_after_the_other` (two
+      drivers in one process) is a lesser test beside it.
 
 ### D. The view and the page
 
-- [ ] **D1** The log records that a call or a check queued and when its claim was granted;
+- [x] **D1** The log records that a call or a check queued and when its claim was granted;
       old logs fold unchanged. `TaskView` folds them into a `queued` state on `ToolCallView` and on a
       check, with its place and how long it has waited.
+      `ResourceQueued` (place, total, claim; `Call` or `Check`) and `ResourceGranted` (`WaitedMs`) in
+      `src/Salon.Core/Events.cs`. Both claim sites append them from the callback of
+      `IResourceQueue.ClaimAsync(..., queued)`: `StepTools.cs:220-238` and `Driver.RunChecks`
+      (`Driver.cs:794-812`). `ResourceQueue.ClaimAsync` (`ResourceQueue.cs:87-147`) calls the callback
+      once, the first time the caller is found waiting, never when granted at the first try, so
+      nothing is recorded then. `TaskView` (`TaskView.cs:286-318`) sets `ToolCallView.State = queued` with
+      `Wait` (`QueueWait`: place, total, since) and `AttemptView.QueuedCheck` (`QueuedCheck`), and a grant,
+      a result, the end of the attempt or an escalation clears them. Tests:
+      `tests/Salon.Core.Tests/ResourceQueuedViewTests.cs` (queued call and check, granted, ended while
+      queued, no queue events, an old log folds the same, JSON round trip);
+      `ToolQueueTests.A_call_that_waits_records_its_place_and_then_the_grant_with_the_wait`,
+      `A_call_that_does_not_wait_records_neither_event`, `A_cancelled_waiting_call_records_no_grant`,
+      `The_real_queue_tells_the_first_time_a_caller_is_found_waiting_and_never_when_granted_at_once`;
+      `CheckQueueTests.A_check_that_waits_records_its_place_and_then_the_grant_with_the_wait`,
+      `A_check_that_does_not_wait_records_neither_event`, `A_cancelled_waiting_check_records_no_grant`.
+      Differences: the place is the one seen at the first look and is not updated as the line moves, so the
+      page's "place in line" is the place when the wait began; the wait's length is shown from `Since`.
 - [ ] **D2** The task's page shows "waiting for resources" with the place in line and what is
       held by whom (task and size), and shows it as waiting, not as failed or running. A step's
       status in `WorldView` is not failed because of a wait.
-- [ ] **D3** A mock scene (`serve --mock <scene>`) has a task that waits behind two others.
-- [ ] **D4** The host reads the queue file for a view of the machine: what is held, by which
+      Not ticked: partly done. Done: `StepDetail.razor` shows a queued call (`li.salon-tool.queued.waiting`,
+      "⏳ Waiting for resources, 2nd in line of 4, 40 s", from `CallState` and `WaitText`) and a queued check
+      (`p.check.queued.waiting`, `role="status"`), neither with the `failed` or `running` class;
+      `WorldNode.WaitingFor` ("waiting for resources", `WorldView.cs:270`) is set only on a step that is still
+      `Running`, so the step's state stays `Running` and is not failed or waiting on the user, and
+      `WorldSession.SpokenName` adds ", waiting for resources". Tests: `tests/Salon.UI.Tests/QueuedStepDetailTests.cs`
+      (place, total and time; marked waiting and never failed or running; time as of the render; granted
+      reads running; a queued check; an old task renders as before; the spoken name) and
+      `tests/Salon.Core.Tests/QueuedWorldViewTests.cs` (a queued check or call is waiting and still running,
+      a grant or the end clears it). Not done: `StepDetail.razor` shows nothing of what is held by whom.
+      That is shown only by the machine block (`MachineBlock.razor`, D4), which is in the sidebar of every
+      page (`Sidebar.razor`, `MainLayout.razor`), is hidden when the sidebar is collapsed, and is
+      not part of the task's page or of a step. It shows holders and waiters by task and size
+      for the machine, not for one task's wait. Either the task's page shows it, or the step is cut to what
+      the page shows.
+- [x] **D3** A mock scene (`serve --mock <scene>`) has a task that waits behind two others.
+      `src/Salon.Mock/Scenes.cs:81,154-176`: the scene `queue` has three tasks of one repository, two with
+      a `build` check holding the machine and the third with a check queued at place 3 of 3, granted
+      when the first ends, then finished; `MockTask.Queue` and `Grant` append real `ResourceQueued`
+      and `ResourceGranted` events, and `MockMachineFeed` (`Program.MockApp`, `Program.cs:202`) gives
+      the sidebar's machine block two held and one waiting, from `MockWorld`. Tests:
+      `tests/Salon.UI.Tests/QueueSceneTests.cs` (the scene is listed and the others unchanged; the third is
+      queued at the third place; it reads waiting for resources in the world; it is granted and finishes;
+      the machine shows two held and one waiting with sizes and names; the block renders). Not in this
+      repository's `CLAUDE.md`, whose scene list lacks `queue`; that file is not for this plan to edit.
+- [x] **D4** The host reads the queue file for a view of the machine: what is held, by which
       task, what waits. It is read-only and tolerates a missing file.
+      `src/Salon.Host/MachineFeed.cs` (a `BackgroundService`, registered as `IMachineFeed` in
+      `HostApp.cs:81`) reads `budget.json` through `MachineBudget.Read` and the queue through
+      `ResourceQueue.Read` every second, names each entry's task from `ITaskFeed`, and builds a
+      `MachineView` (`src/Salon.UI/IMachineFeed.cs`: totals, used, `Claims`, `Waiters`, `Problem`).
+      It never writes: `ResourceQueue.Read` and `Stamp` take no lock and open the file `FileShare.ReadWrite`,
+      `Clean` drops dead processes from the returned view only, and the only writer, `Change`, is called by
+      `ClaimAsync` and `Release`; `MachineBudget` only reads. A missing file is an empty view
+      (`ReadState` returns empty on not found; the view is `Idle`). A file that cannot be understood becomes
+      the view's `Problem`. `MachineBlock.razor` (shown by `Sidebar.razor` when not collapsed) lists
+      Holding and Waiting with task, step, size and since. Tests: `tests/Salon.Host.Tests/MachineFeedTests.cs`
+      (`A_missing_file_is_an_idle_queue`, `An_empty_queue_is_idle`, `Claims_and_waiters_show_in_order_with_names_and_sizes`,
+      `A_file_that_cannot_be_understood_is_a_problem_naming_it`, `A_claim_whose_process_has_gone_is_not_held`,
+      `The_view_changes_when_the_file_changes`, `The_running_feed_notices_a_change_by_itself`,
+      `Reading_writes_nothing`, which compares the bytes, write time and folder entries) and
+      `tests/Salon.UI.Tests/MachineBlockTests.cs`.
 - [ ] **D5** (human) With two real tasks building at once on a small machine, the page shows one
       holding and one waiting, and the second starts when the first's build ends.
 
