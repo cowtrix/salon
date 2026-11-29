@@ -655,6 +655,20 @@ as the spawn grant in section 10. A step holding it is marked as such in the tas
 Without an OS sandbox a shell right is the user's full rights (see the limit noted under
 "Enforcement belongs to salon" below), which is the reason it is a right and not a default.
 
+**Rights, built 2026-11-30** (`plans/rights_plan.md`). A right is a named ability of a step
+beyond reading and writing its own worktree. Salon defines each in code (`Rights.cs`);
+the repository offers some in the `rights` section of `salon.json`; a step is granted
+them, per step and only an author, in the workflow; approving the proposal is the grant.
+The preview marks each right on each step, and says in a banner when a step can read the
+whole web. The driver records `RightsGranted` when the step starts, and the task summary
+has a "Rights granted" section. A grant may narrow what `salon.json` offers, never widen it.
+The first is `web-read`, which gives the `fetch` tool. It reads one URL, no query string,
+from the step's hosts, a list or `any`; `any` is refused unless `salon.json` sets it. It
+refuses local, private, link-local and metadata addresses, checks each redirect again,
+caps size, time and count, and returns the text marked as untrusted. Each fetch is a tool
+call in the log, and a step without the right is refused. `search`, a query sent to one
+named provider, is planned and not built. Spawning (section 10) is to be a right too.
+
 #### Scripts
 
 **Decided 2026-11-25.** Between the fixed tools and a shell sits a third tool, `script`,
@@ -1103,7 +1117,8 @@ only. A step without the grant is a leaf and cannot spawn.
 
 Spawning is one right among several. A general shell is another, decided 2026-11-25 (section
 5, "Tools salon gives agents"). The pattern is the same for each: off by default, granted per
-step in the workflow, with a stated reason, recorded in the task summary.
+step in the workflow, with a stated reason, recorded in the task summary. Section 5 says
+what is built of rights, and `web-read` is the first.
 
 ### The grant
 
