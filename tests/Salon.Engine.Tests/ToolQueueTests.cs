@@ -90,7 +90,8 @@ public class ToolQueueTests
         var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
         var tools = new StepTools(
-            config, step, 1, new Worktree(repo.Root, Path.Combine(repo.Root, ".git")), timeout ?? TimeSpan.FromMinutes(1),
+            config, step, 1, new Salon.SourceControl.WorkingCopy(repo.Root, Path.Combine(repo.Root, ".git")),
+            new Salon.SourceControl.GitSourceControl().Open(repo.Root, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail)), timeout ?? TimeSpan.FromMinutes(1),
             paths => Driver.OutsideScope(step, Policy.ProtectedPaths(config), paths),
             e =>
             {

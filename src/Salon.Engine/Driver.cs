@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Salon.Core;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -81,18 +82,18 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 
 public sealed class Driver
 {
-    private readonly Git _git;
+    private readonly IRepository _repo;
     private readonly IAgentProvider _provider;
     private readonly TimeProvider _time;
     private readonly IToolServer? _toolServer;
 
-    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null)
+    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null, ISourceControl? sourceControl = null)
     {
-        _git = new Git(Git.FindRoot(repositoryPath));
+        _repo = Open(sourceControl, repositoryPath);
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_git.Root, _time);
+        Limit = new SpendingLimit(_repo.RootFolder, _time);
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -118,9 +119,35 @@ public sealed class Driver
     /// <summary>Repository-relative path of a task's committed record, such as summary.md.</summary>
     public static string RecordPath(string taskId, string fileName) => $"docs/salon/tasks/{taskId}/{fileName}";
 
-    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId)
+    /// <summary>Opens the repository a folder is in. A folder in none throws <see cref="GitException"/>, as it always did.</summary>
+    private static IRepository Open(ISourceControl? sourceControl, string folder)
     {
-        var path = Path.Combine(TasksDirectory(Git.FindRoot(repositoryPath)), taskId, "task.json");
+        try
+        {
+            return (sourceControl ?? new GitSourceControl()).Open(folder, new Signature(Git.AuthorName, Git.AuthorEmail));
+        }
+        catch (SourceControlException e)
+        {
+            throw new GitException(e.Message);
+        }
+    }
+
+    /// <summary>The same git failure as ever: salon's callers know <see cref="GitException"/>.</summary>
+    private static void Advance(IRepository repository, string branch, string commit, string expected)
+    {
+        try
+        {
+            repository.AdvanceBranch(branch, commit, expected);
+        }
+        catch (SourceControlException e)
+        {
+            throw new GitException(e.Message);
+        }
+    }
+
+    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId, ISourceControl? sourceControl = null)
+    {
+        var path = Path.Combine(TasksDirectory(Open(sourceControl, repositoryPath).RootFolder), taskId, "task.json");
         if (!File.Exists(path))
         {
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
@@ -131,7 +158,7 @@ public sealed class Driver
 
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
-        var config = ConfigLoader.Load(_git.Root);
+        var config = ConfigLoader.Load(_repo.RootFolder);
         ConfigLoader.RequireAtStart(workflow, config);
         if (Limit.Refusal(config) is { } refusal)
         {
@@ -150,7 +177,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
 
-        var head = _git.Head();
+        var head = _repo.Head();
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -164,8 +191,8 @@ public sealed class Driver
         Address address;
         try
         {
-            var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_git.Root));
-            address = new Catalogue(_git.Root, prefix).Mint(Addresses.Task, new TaskArchive(_git.Root).HighestAddress(prefix, Addresses.Task));
+            var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
+            address = new Catalogue(_repo.RootFolder, prefix).Mint(Addresses.Task, new TaskArchive(_repo.RootFolder).HighestAddress(prefix, Addresses.Task));
         }
         catch (CatalogueException e)
         {
@@ -187,12 +214,12 @@ public sealed class Driver
 
         try
         {
-            _git.RemoveWorktreesUnder(task.WorktreeRoot);
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
             try
             {
-                _git.CreateBranch(info.TaskBranch, head);
+                _repo.CreateBranch(info.TaskBranch, head);
             }
-            catch (GitException e)
+            catch (SourceControlException e)
             {
                 throw new SalonSetupException(SetupError.TaskExists,
                     $"Branch '{info.TaskBranch}' could not be made for {address}: it exists already, or another branch's name stands in its way, as '{address.Prefix.ToLowerInvariant()}' would. Rename or delete that branch and start again. ({e.Message})");
@@ -227,7 +254,7 @@ public sealed class Driver
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
-            _git.DeleteBranch(info.TaskBranch, head);
+            _repo.DeleteBranch(info.TaskBranch, head);
             throw;
         }
 
@@ -241,15 +268,15 @@ public sealed class Driver
         var task = Open(taskId);
         if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
         {
-            if (Limit.Refusal(ConfigLoader.Load(_git.Root)) is { } refusal)
+            if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder)) is { } refusal)
             {
                 throw new SalonSetupException(SetupError.LimitReached, refusal);
             }
 
-            task.Append(new BudgetRaised { Tokens = 0, By = _git.UserName() });
+            task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
         }
 
-        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
     }
@@ -264,10 +291,10 @@ public sealed class Driver
         }
 
         // A decision is recorded only against the branch the task produced, so a refusal here can be retried.
-        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         task.Settle();
         task.RequireBranchAtHead();
-        task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _git.UserName(), Reason = reason ?? "" });
+        task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" });
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
     }
@@ -337,7 +364,7 @@ public sealed class Driver
                     : $"'{to}' is not a step before gate '{gate}' that work can be sent back to.");
             }
 
-            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = note.Trim(), By = _git.UserName() };
+            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = note.Trim(), By = _repo.UserName() };
         });
 
     /// <summary>
@@ -353,7 +380,7 @@ public sealed class Driver
             }
 
             var back = task.Workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
-            return new Retried { StepId = back, From = failed, Note = (note ?? "").Trim(), By = _git.UserName() };
+            return new Retried { StepId = back, From = failed, Note = (note ?? "").Trim(), By = _repo.UserName() };
         });
 
     /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
@@ -377,7 +404,7 @@ public sealed class Driver
                     $"Task '{taskId}' has used {task.State.TokensUsed} tokens of a budget of {task.State.Budget}. Raise it by more than {task.State.TokensUsed - task.State.Budget}.");
             }
 
-            return new BudgetRaised { Tokens = tokens, By = _git.UserName() };
+            return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
         });
 
     /// <summary>
@@ -390,7 +417,7 @@ public sealed class Driver
         StopDriver(taskId);
         return ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
-            var given = new GivenUp { By = _git.UserName(), Reason = (reason ?? "").Trim() };
+            var given = new GivenUp { By = _repo.UserName(), Reason = (reason ?? "").Trim() };
             switch (task.State)
             {
                 case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
@@ -420,7 +447,7 @@ public sealed class Driver
     /// </summary>
     private void StopDriver(string taskId)
     {
-        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
+        var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
         var log = Path.Combine(directory, "events.jsonl");
         if (!Validator.IsValidTaskId(taskId)
             || !File.Exists(log)
@@ -453,7 +480,7 @@ public sealed class Driver
         using var held = Hold(taskId);
         var task = Open(taskId);
         var made = move(task);
-        _git.RemoveWorktreesUnder(task.WorktreeRoot);
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         if (atGate)
         {
             task.Settle();
@@ -504,7 +531,7 @@ public sealed class Driver
 
     private TaskLock Hold(string taskId)
     {
-        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
+        var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
         if (!Validator.IsValidTaskId(taskId) || !File.Exists(Path.Combine(directory, "workflow.json")))
         {
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
@@ -515,7 +542,7 @@ public sealed class Driver
 
     private Work Open(string taskId)
     {
-        var directory = Path.Combine(TasksDirectory(_git.Root), taskId);
+        var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
         var workflowPath = Path.Combine(directory, "workflow.json");
         if (!Validator.IsValidTaskId(taskId) || !File.Exists(workflowPath))
         {
@@ -529,14 +556,14 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' has no readable start event and cannot be continued.");
         }
 
-        if (_git.CheckedOutBranch() == state.TaskBranch)
+        if (_repo.CheckedOutBranch() == state.TaskBranch)
         {
             throw new SalonSetupException(SetupError.TaskBranchCheckedOut,
                 $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
         }
 
         // The models a task started with are the ones it finishes with, whatever salon.json says now.
-        var config = ConfigLoader.Load(_git.Root) with { Models = state.Models };
+        var config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
         ConfigLoader.Require(workflow, config);
 
         var task = new Work(this, taskId, workflow, config);
@@ -548,7 +575,7 @@ public sealed class Driver
     {
         var stem = $"{_time.GetLocalNow():yyyyMMdd-HHmm}-{workflowId}";
         var id = stem;
-        for (var n = 2; Directory.Exists(Path.Combine(TasksDirectory(_git.Root), id)) || _git.BranchExists($"salon/{id}"); n++)
+        for (var n = 2; Directory.Exists(Path.Combine(TasksDirectory(_repo.RootFolder), id)) || _repo.BranchExists($"salon/{id}"); n++)
         {
             id = $"{stem}-{n}";
         }
@@ -558,18 +585,18 @@ public sealed class Driver
 
     private sealed class Work(Driver driver, string taskId, Workflow workflow, SalonConfig config)
     {
-        private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._git.Root), taskId, "events.jsonl"));
+        private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId, "events.jsonl"));
         private readonly IReadOnlyList<string> _protectedPaths = Policy.ProtectedPaths(config);
 
-        public string Directory { get; } = Path.Combine(TasksDirectory(driver._git.Root), taskId);
+        public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
-        public string WorktreeRoot { get; } = WorktreeRootOf(driver._git.Root, taskId);
+        public string WorktreeRoot { get; } = WorktreeRootOf(driver._repo.RootFolder, taskId);
 
         public TaskState State { get; private set; } = TaskState.Initial;
 
         public Workflow Workflow => workflow;
 
-        private Git Git => driver._git;
+        private IRepository Repo => driver._repo;
 
         public void Replay() => State = TaskState.Fold(_store.ReadAll());
 
@@ -590,7 +617,7 @@ public sealed class Driver
         {
             try
             {
-                return driver.Limit.Read(ConfigLoader.Load(Git.Root));
+                return driver.Limit.Read(ConfigLoader.Load(Repo.RootFolder));
             }
             catch (SalonSetupException)
             {
@@ -649,10 +676,10 @@ public sealed class Driver
         /// </summary>
         public void MergeBack()
         {
-            var into = Git.CheckedOutBranch();
+            var into = Repo.CheckedOutBranch();
             try
             {
-                var tip = Git.ResolveBranch(State.TaskBranch!);
+                var tip = Repo.ResolveBranch(State.TaskBranch!);
                 if (into is null)
                 {
                     Append(new MergeHeld { Reason = "The repository is on no branch." });
@@ -661,15 +688,15 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Branch {State.TaskBranch} was moved after the task ended: it is at {tip[..12]}, and what was approved is {State.Head![..12]}." });
                 }
-                else if (Git.IsAncestor(tip, "HEAD"))
+                else if (Repo.IsAncestor(tip, "HEAD"))
                 {
-                    Append(new Merged { Into = into, Commit = Git.Head() });
+                    Append(new Merged { Into = into, Commit = Repo.Head() });
                 }
-                else if (Git.UnderWay() is { } already)
+                else if (Repo.UnderWay() is { } already)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
                 }
-                else if (Git.Conflicts("HEAD", tip) is not { } conflicts)
+                else if (Repo.Conflicts("HEAD", tip) is not { } conflicts)
                 {
                     Append(new MergeHeld { Into = into, Reason = "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch." });
                 }
@@ -677,16 +704,16 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Git.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                else if (Repo.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
                 }
                 else
                 {
-                    Append(new Merged { Into = into, Commit = Git.Head() });
+                    Append(new Merged { Into = into, Commit = Repo.Head() });
                 }
             }
-            catch (GitException e)
+            catch (Exception e) when (e is GitException or SourceControlException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
@@ -699,21 +726,21 @@ public sealed class Driver
             if (action.RewindTo is not null)
             {
                 head = action.RewindTo;
-                Git.RewindBranch(State.TaskBranch!, head);
+                Repo.RewindBranch(State.TaskBranch!, head);
             }
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
             Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
             Check(DriverPoint.AfterStepStarted, action);
 
-            var worktree = Git.AddWorktree(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);
-            var scratch = $"{worktree.Path}-scratch";
+            var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);
+            var scratch = $"{worktree.Folder}-scratch";
             var crashed = false;
             try
             {
                 if (step.Kind == StepKind.Check)
                 {
-                    await RunChecks(step, action.Attempt, worktree.Path, cancellationToken);
+                    await RunChecks(step, action.Attempt, worktree.Folder, cancellationToken);
                 }
                 else
                 {
@@ -730,7 +757,7 @@ public sealed class Driver
             {
                 if (!crashed)
                 {
-                    Git.RemoveWorktree(worktree.Path);
+                    Repo.RemoveWorkingCopy(worktree.Folder);
                     Engine.Git.Discard(scratch);
                 }
             }
@@ -815,20 +842,20 @@ public sealed class Driver
             });
         }
 
-        private async Task RunOnProviderAsync(RunStep action, string model, string head, Worktree worktree, string scratch, CancellationToken cancellationToken)
+        private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)
         {
             var step = action.Step;
             string? diffPath = null;
             if (step.Kind == StepKind.Verify)
             {
                 diffPath = Path.Combine(scratch, PromptBuilder.DiffFileName);
-                Git.WriteDiff(State.BaseCommit!, head, diffPath);
+                Repo.WriteDiff(State.BaseCommit!, head, diffPath);
                 CutTo(diffPath, PromptBuilder.DiffLimit);
             }
 
             // Read as committed on the task branch, so the agent is told what the branch says, not the main checkout.
             var context = config.ContextFiles
-                .Select(path => (path, text: Git.ReadFileAt(head, path.Replace('\\', '/'))))
+                .Select(path => (path, text: Repo.ReadFileAt(head, path.Replace('\\', '/'))))
                 .Where(file => file.text is not null)
                 .Select(file => new ContextFile(file.path, file.text!))
                 .ToList();
@@ -838,7 +865,7 @@ public sealed class Driver
             // The first agent of a task names it, on its first attempt.
             var naming = action.Attempt == 1 && State.Name is null && workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == step.Id;
             await using var tools = new StepTools(
-                config, step, action.Attempt, worktree,
+                config, step, action.Attempt, worktree, Repo,
                 toolTimeout,
                 paths => OutsideScope(step, _protectedPaths, paths),
                 Append,
@@ -869,7 +896,7 @@ public sealed class Driver
                     Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
-                    WorkingDirectory = worktree.Path,
+                    WorkingDirectory = worktree.Folder,
                     ScratchDirectory = scratch,
                     CompressAt = config.CompressAt,
                     Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
@@ -934,7 +961,7 @@ public sealed class Driver
                 return;
             }
 
-            var changedPaths = Engine.Git.ChangedPaths(worktree);
+            var changedPaths = Repo.ChangedPaths(worktree);
             var left = tools.StillLeftBehind()
                 .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
                 .Where(call => call.Paths.Count > 0)
@@ -971,10 +998,10 @@ public sealed class Driver
             string? commit = null;
             if (succeeded)
             {
-                commit = Engine.Git.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
                 if (commit is not null)
                 {
-                    Git.AdvanceBranch(State.TaskBranch!, commit, head);
+                    Advance(Repo,State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
                 else if (step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
@@ -989,7 +1016,7 @@ public sealed class Driver
 
         public void RequireBranchAtHead()
         {
-            var head = Git.ResolveBranch(State.TaskBranch!);
+            var head = Repo.ResolveBranch(State.TaskBranch!);
             if (head != State.Head)
             {
                 throw new GitException($"Branch '{State.TaskBranch}' was moved outside salon. It is at {head}; the task expects {State.Head}.");
@@ -1047,11 +1074,11 @@ public sealed class Driver
             {
                 try
                 {
-                    var head = State.Head ?? Git.ResolveBranch(branch);
-                    var tag = Git.Tag($"{(State.GivenUp ? BranchTagged.Declined : BranchTagged.Rejected)}{branch}", head);
+                    var head = State.Head ?? Repo.ResolveBranch(branch);
+                    var tag = Repo.Tag($"{(State.GivenUp ? BranchTagged.Declined : BranchTagged.Rejected)}{branch}", head);
                     Append(new BranchTagged { Tag = tag, Commit = head });
                 }
-                catch (GitException)
+                catch (Exception e) when (e is GitException or SourceControlException)
                 {
                     // Left untagged and unrecorded: the next time the task is settled tries again.
                 }
@@ -1062,29 +1089,29 @@ public sealed class Driver
         {
             var relative = RecordPath(taskId, fileName);
             var branch = State.TaskBranch!;
-            var head = Git.ResolveBranch(branch);
+            var head = Repo.ResolveBranch(branch);
 
             // Cut off between this commit and its event: the record is already on the branch.
-            if (head != State.Head && Git.IsSalonChildOf(head, State.Head!) && Git.FileExistsAt(head, relative))
+            if (head != State.Head && Repo.IsSalonChildOf(head, State.Head!) && Repo.FileExistsAt(head, relative))
             {
                 return head;
             }
 
             RequireBranchAtHead();
 
-            var worktree = Git.AddWorktree(Path.Combine(WorktreeRoot, $"record-{Guid.NewGuid():N}"[..15]), head);
+            var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"record-{Guid.NewGuid():N}"[..15]), head);
             try
             {
-                var full = Path.Combine(worktree.Path, relative);
+                var full = Path.Combine(worktree.Folder, relative);
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllText(full, text);
-                var commit = Engine.Git.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
-                Git.AdvanceBranch(branch, commit, head);
+                var commit = Repo.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
+                Advance(Repo,branch, commit, head);
                 return commit;
             }
             finally
             {
-                Git.RemoveWorktree(worktree.Path);
+                Repo.RemoveWorkingCopy(worktree.Folder);
             }
         }
 
