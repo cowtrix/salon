@@ -48,6 +48,24 @@ through a summarising fetch tool; quotes are as extracted.
   The note's inference: code can do that, by running the same check on the untouched base
   commit.
 
+From `research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`,
+read from the source 2026-11-29 and not run:
+
+- Orchestrator.inc's agent-orchestrator **never tells an agent the same failure twice.** Each
+  CI failure it sends has a signature: the failed checks' names, the commit, the status and
+  the log's tail. A signature already sent is not sent again. The idea for salon is the
+  reverse use: a check that fails the same way after the author's next attempt shows that
+  the turn of the loop changed nothing.
+- It **never force-deletes a worktree with uncommitted work** ("Never force-delete dirty
+  worktrees"). Removal omits `--force` on purpose, and a forced clean-up runs only after the
+  work is stashed.
+- It **marks an agent that never reported "no signal"**, 90 seconds after launch.
+  Its reviewer runs also have a two-minute window for the first sign of activity, apart from
+  their idle and whole-run limits.
+- It **does not count a failed look at a process as the process's death.** A session is
+  ended only when the runtime and the process are both clearly gone and recent activity
+  does not say otherwise. That is A's fault outcome, applied to a process.
+
 ## Decided
 
 - 2026-11-27, the human, of the four points taken from that research (a third outcome for a
@@ -117,6 +135,37 @@ on it or reads how far it has got.
 
 **E. A resumed step keeps its worktree** when the worktree is whole, and is told it is
 continuing.
+
+The next three come from the AO note (see "What others found"). They were added
+2026-11-29, are the author's, and are open to the human.
+
+**H. A check that fails the same way twice ends its loop.** A failure's signature is what
+its report names: the set of failed tests, or the set of build errors by file and code.
+Where there is no report, the signature is the exit code and the log's tail. The
+signature is worked out each time from the checks in the log, like the report, and never
+recorded. When a check's failure after the author's attempt has the signature of the one
+the author was sent back with, salon escalates at once, saying so, and does not spend the
+loop's remaining turns. A different failure goes back to the author as now. Open point 14
+is the case where every failure differed, and H would have changed nothing there. With B,
+a test that also fails on the base is left out of the signature.
+
+**I. A step that does not pass keeps its work.** Today the driver deletes a step's worktree
+whatever the outcome (`Driver.cs`, `RemoveWorkingCopy` in the `finally` after a step).
+Only the last commit survives, so a failed, timed-out or out-of-scope step leaves nothing
+to look at. Open point 10 lost its work this way, and the Desk is told that "a stopped step
+keeps nothing". Before the worktree goes, a step that did not pass has its uncommitted
+changes committed to a ref of salon's, `salon/kept/<branch>/<step>-<attempt>`. That ref
+is never merged and is named in the escalation and on the page. E can then resume from it
+when the worktree itself is gone. Source control is behind `ISourceControl` now
+(`test_tiers_plan.md`), so this is a member there and can be tested in the first tier
+over `SimulatedTestRepo`, which SAL-TK-50 moved the driver's tests onto.
+
+**J. An agent that never starts is stopped within minutes.** A step is cut only at its whole
+limit (30 minutes by default), and a tool call at its own. A `claude` process that hangs
+before its first event costs the whole step. A step whose provider has sent no event
+within a short window (proposed: two minutes) is ended as a fault (A): it does not count
+against a loop, and it is run once more before it escalates. "No event yet" is read from
+the log, not from a look at the process.
 
 ## Open
 
@@ -200,6 +249,17 @@ continuing.
     A and B as proposed would have passed checks 2 and 3. Both tests mended in `dc59a13`
     (the Desk test waits out the look; the delete waits up to 30 seconds), each run alone
     and not under load.
+15. **Does H escalate, or warn?** Escalating at once saves the turns. Telling the author
+    "this is the failure you were sent back with" and giving it one more turn is gentler.
+    The author leans to escalating, since a second identical failure is already the evidence.
+    A reviewer's findings have no signature yet. A review that repeats is left out of H
+    until findings are addresses (design section 15).
+16. **How long a kept ref lives (I).** Kept refs could be pruned when the task ends
+    approved, or kept like `salon/rejected/...` tags. The author leans to keeping them
+    until the task is archived.
+17. **J's window.** Two minutes is Orchestrator.inc's figure for its reviewers. Under the
+    resource queue (`resource_queue_plan.md`), a step waiting for its turn on the machine
+    has not started and must not count against the window.
 
 ## Steps
 

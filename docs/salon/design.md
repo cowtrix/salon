@@ -20,6 +20,13 @@ strongest negative finding is about LLMs that orchestrate at run time. They skip
 work themselves, and judge their own checks **[research]**. A model allowed to calibrate its own
 review effort skipped mandatory steps **[research]**.
 
+A product that does put an LLM in charge at run time bears this out. Orchestrator.inc's
+agent-orchestrator, read 2026-11-29
+(`research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`),
+keeps its conductor from implementing only by prompt text: "Never ever make code changes
+directly in the orchestrator session." Nothing in its code decides how work is split, and
+nothing caps its workers or what they spend.
+
 Proposed resolution: **a model designs the workflow; code validates and runs it.**
 
 | Part | Kind | Job |
@@ -679,6 +686,18 @@ A real limit: without an OS sandbox, a step with shell access can still read out
 directory. Native Windows has no Claude Code sandbox **[research]**. Options are WSL2,
 containers, or accepting the gap for trusted local use.
 
+**Proposed 2026-11-29, open to the human: a verifier reads through salon's tools, not a
+checkout.** Orchestrator.inc came to the same limit and wrote it down as a design record:
+many agent CLIs "cannot be made genuinely read-only by prompt text or launch flags". Its
+reviewer is given a neutral empty folder, never the checkout. It reads only through tools
+pinned to the commits under review: list the paths in a tree, read a file, a bounded literal
+search, the diff. The tools build git's arguments themselves, with no shell. (See the AO note
+cited in section 1.) Salon serves `build`, `test` and `report` the same way already. A
+verifier given `read`, `search` and `diff` at the step's base and head has its read scope
+enforced by what the tools return, not by the folder it starts in. That closes the gap above
+for every step that needs no shell, without an OS sandbox. A probe test (above) needs a
+place to be written; one way is a `probe` tool that writes into salon's own copy.
+
 ### "Check with a different model"
 
 - Make diversity a policy level on the verify step: *different model* as the minimum,
@@ -689,6 +708,24 @@ containers, or accepting the gap for trusted local use.
   rule 2 is cheap insurance, not a proven gain, and it should not displace executable checks.
 - The log should record author model, verifier model and what each review caught. Salon can
   then answer the question for its own use.
+
+### What the author is given of a review
+
+Proposed 2026-11-29, open to the human, from Orchestrator.inc's reviewer (the AO note cited
+in section 1):
+
+- **The author is given the findings, not the verdict's framing.** Their reviewer is told
+  that "the worker receives only your inline comments, never the summary, and treats each
+  one as a required change". An author sent back with the whole of a review can end up
+  answering the reviewer's summary instead of fixing the defects. Salon sends the review
+  back whole today (`PromptBuilder.SentBack`, the failed step's result). Sending only the located findings is a cheap experiment, and the log
+  would show whether loops get shorter.
+- **A finding states a cause, a trigger and a consequence, and the reviewer looked for a
+  counterexample and found none.** That is a concrete form of "verify before you claim" for
+  the verifier's role text, and it fits the Finding address kind (section 15).
+- **A verdict names the commit it judged.** Salon's driver already orders review after the
+  work, so a stale verdict cannot pass a gate. Recording the commit in the event lets the
+  page show which work a verdict was about once the branch has moved on.
 
 ### Build order implication
 
@@ -714,7 +751,8 @@ iteration tests the contract without a second real provider.
    only. See section 12.
 4. **Designer freedom.** Level A first (proposed), or go straight to B.
 5. **Isolation strength on Windows.** Accept the shell-access gap, or require WSL2 or
-   containers.
+   containers. For a step with no shell, salon's own read tools would close the gap
+   without either (proposed 2026-11-29, under "Enforcement belongs to salon").
 6. **Who may edit a plan mid-task.** Proposed: the implementing step may annotate and propose
    ticks but not rewrite the step it is judged against; design changes go through the
    user-facing step.
@@ -1091,6 +1129,19 @@ replaces the picture above in one respect: the driver does not live inside `Salo
   to the task's process. Not designed yet.
 
 Headless use is unchanged: the CLI drives a task directly, with no service present.
+
+### Two rules of state
+
+Proposed 2026-11-29, open to the human. Salon already keeps both rules. Orchestrator.inc
+numbers them among its architecture's "load-bearing rules" (the AO note cited in section 1),
+and writing them down here keeps a later change from wearing them away:
+
+- **A status is never stored when it can be derived.** The log keeps what happened;
+  "running", "waiting" and "stalled" are read from it each time (`WorldView`, the command
+  report).
+- **A failed probe is not proof of death.** A process is taken for gone only when it is
+  clearly gone, and its pid is not reused for someone else's (`ProcessIdentity`: pid and
+  start time). A look that times out or cannot be made says nothing about the task.
 
 ### Installing and updating
 

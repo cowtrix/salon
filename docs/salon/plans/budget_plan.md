@@ -107,6 +107,16 @@ daily?"
 ## Open
 
 - Whether tokens out weigh more than tokens in.
+- **The provider's own limit.** Raised 2026-11-29 from
+  `research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`.
+  Salon's limit is salon's. Nothing in `src/` handles the case where Claude's plan limit is
+  reached in the middle of a step, so the step most likely fails and the task escalates for
+  a reason that is not the work's. Orchestrator.inc reads the reset time from the provider,
+  waits, checks again every 5 minutes, and resumes. Proposed: the provider adapter reports
+  "limited until T" as a kind of its own, and the driver stops the task as it stops at
+  salon's limit, recording T. The stop does not count against a loop. Unlike salon's own
+  stop, the task goes on by itself at T (see "Known limits", first item). Not yet seen in a
+  task's log, so what Claude Code says when the limit is reached is to be found first.
 
 ## Status
 

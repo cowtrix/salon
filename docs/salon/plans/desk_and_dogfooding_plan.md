@@ -505,6 +505,21 @@ Open to being overruled:
   (the provider's stream gives usage per turn); what cached input counts for; and the page
   saying "no limit" where there is none.
 - **Running in the main tree**, as section 4 of the design leaves it.
+- **News that is urgent, and news that is settled.** Raised 2026-11-29 from
+  `research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`.
+  Orchestrator.inc sends its conductor "stuck" and "needs input" at once. It holds "done"
+  for up to 5 minutes while the project's other workers finish, then sends one message
+  15 seconds after the last of them. It holds any delivery while the human has an unsent
+  message in the composer. Salon already does the first half: a finished task gives no
+  turn, and its summary waits for the next one (B). Two parts are left, the author's
+  proposal and open to the human:
+  - Escalations that arrive within a few seconds of each other share one turn, as AO
+    gathers its reports. Those already due when a turn begins share it today
+    (`DeskRoom.ReportTasks`). One that comes while the Desk is free is given a turn at once,
+    before the next one can join it (`DeskFeed`). A swarm that a broken test fails all at once would then cost one
+    turn, not one for each task.
+  - A turn salon gives by itself waits while the user is writing in the bar, so that the
+    reply to what they are writing is not overtaken by the Desk's reply to an escalation.
 
 ## Known limits
 
