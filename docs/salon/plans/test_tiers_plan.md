@@ -235,6 +235,15 @@ so a task cannot list its new project in `Salon.slnx`; SAL-TK-27 stopped on that
 2026-11-29: "For now, explicitly add the project to the solution file." The author reads
 that as: the entry is added by hand around the task, and the workflows stay as they are.
 
+2026-11-29, a note after B1: the merge of SAL-TK-36 and SAL-TK-37 conflicted on
+`tests/Salon.Core.Tests/SourceControlContractTests.cs`, because its test
+`No_other_project_references_the_contract_yet` had to be loosened by each new project. Its
+allowed list now names `Salon.SourceControl.Simulated`, `Salon.Core.Tests` and
+`Salon.SourceControl.Git`. The next steps that add a project referencing the contract (the
+bound suite for git, B3, B4) must expect to edit that list, and must not be run together
+unless one of them does. (Read by the author of this note in the test; the account of the
+merge is the Desk's. See `desk_notes_plan.md`.)
+
 - [ ] B1. `Salon.SourceControl.Abstractions` with the contract. No git word in it.
 - [ ] B2. `Salon.SourceControl.Git` holds what `Git.cs` holds, behind the contract. The five
   strays go through it.
