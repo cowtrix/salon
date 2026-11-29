@@ -2,13 +2,20 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class PromptAndScratchTests
 {
+    /// <summary>A Driver over the simulation for a provider of any kind, its checks answered without a process.</summary>
+    private static Driver Simulated(SimulatedTestRepo repo, IAgentProvider provider)
+    {
+        Driver driver = new(repo.Root, provider, sourceControl: repo.Source);
+        driver.Commands = new SimulatedChecks();
+        return driver;
+    }
+
     /// <summary>Lets a test look at each request while its step is still running.</summary>
     private sealed class Spy(FakeProvider inner, Action<StepRequest> see) : IAgentProvider
     {
@@ -39,10 +46,10 @@ public class PromptAndScratchTests
     [InlineData("reviewed")]
     public async Task The_reviewer_is_given_the_description_and_the_check_results_but_not_the_authors_account(string template)
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "implemented it" }));
 
-        await repo.Driver(provider).StartAsync(Templates.Load(template), new TaskOptions { Description = "Add the greeting." });
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load(template), new TaskOptions { Description = "Add the greeting." });
 
         var review = provider.Requests.Single(r => r.StepId == "review");
         Assert.Equal(AgentStepKind.Verify, review.Kind);
@@ -61,9 +68,9 @@ public class PromptAndScratchTests
     [Fact]
     public async Task The_description_is_recorded_when_the_task_starts()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
-        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { Description = "Add the greeting." });
+        var task = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { Description = "Add the greeting." });
 
         Assert.Equal("Add the greeting.", repo.Events(task.TaskId).OfType<TaskStarted>().Single().Description);
         Assert.Contains("## Task\n\n> Add the greeting.\n", repo.Show(task.TaskBranch, Driver.RecordPath(task.TaskId, "summary.md")).ReplaceLineEndings("\n"));
@@ -72,10 +79,10 @@ public class PromptAndScratchTests
     [Fact]
     public async Task A_retry_is_told_which_check_failed_and_what_it_printed()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Failing, Passing));
 
-        var task = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await repo.DriverWithChecks(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var retry = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2);
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
@@ -86,16 +93,16 @@ public class PromptAndScratchTests
     [Fact]
     public async Task Each_step_gets_an_empty_scratch_directory_that_is_gone_afterwards()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var seen = new List<Seen>();
 
-        var task = await new Driver(repo.Root, Watching(Script(Passing), seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await Simulated(repo, Watching(Script(Passing), seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(["implement", "review"], seen.Select(s => s.Request.StepId));
         Assert.Empty(seen[0].ScratchEntries);
         Assert.Equal([PromptBuilder.DiffFileName], seen[1].ScratchEntries);
-        var expected = Path.Combine(repo.Root, ".git", "expected.diff");
-        repo.Git("diff", $"--output={expected}", "main", $"{task.TaskBranch}~1");
+        var expected = Path.Combine(repo.Root, "expected.diff");
+        repo.WriteDiff("main", repo.Before(task.TaskBranch), expected);
         Assert.NotEmpty(seen[1].Diff!);
         Assert.Equal(File.ReadAllBytes(expected), seen[1].Diff);
         Assert.Contains($"`{Path.Combine(seen[1].Request.ScratchDirectory, PromptBuilder.DiffFileName)}`", seen[1].Request.Prompt);
@@ -108,6 +115,8 @@ public class PromptAndScratchTests
         }
     }
 
+    // The simulation holds text, so bytes that are not text are git's own to keep: stays on real git.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task The_diff_file_keeps_bytes_that_are_not_valid_text()
     {
@@ -158,11 +167,11 @@ public class PromptAndScratchTests
     [Fact]
     public async Task The_scratch_directory_of_a_failed_step_is_removed_too()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var seen = new List<Seen>();
         var script = Script(Passing with { Succeeded = false, ScratchFiles = new() { ["notes/a.txt"] = "x" } });
 
-        var task = await new Driver(repo.Root, Watching(script, seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await Simulated(repo, Watching(script, seen)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.False(Directory.Exists(seen.Single().Request.ScratchDirectory));
@@ -171,26 +180,26 @@ public class PromptAndScratchTests
     [Fact]
     public async Task Files_written_to_scratch_break_no_scope_and_never_reach_the_branch()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var script = Script(Passing with { ScratchFiles = new() { ["probe/notes.txt"] = "x" } });
 
-        var task = await repo.Driver(new FakeProvider(script)).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await repo.DriverWithChecks(new FakeProvider(script)).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Empty(repo.Events(task.TaskId).OfType<ScopeViolation>());
-        Assert.DoesNotContain("notes.txt", repo.Git("ls-tree", "-r", "--name-only", task.TaskBranch));
+        Assert.DoesNotContain("notes.txt", string.Join('\n', repo.FilesOf(task.TaskBranch)));
     }
 
     [Fact]
     public async Task Context_files_are_read_from_the_task_branch_and_a_missing_one_is_skipped()
     {
-        using var repo = new TestRepo(DefaultConfig with { ContextFiles = ["CLAUDE.md", "docs/missing.md"] });
+        using var repo = new SimulatedTestRepo(DefaultConfig with { ContextFiles = ["CLAUDE.md", "docs/missing.md"] });
         repo.Write("CLAUDE.md", "committed rules\n");
         repo.Commit("instructions");
         repo.Write("CLAUDE.md", "uncommitted rules\n");
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
@@ -203,7 +212,7 @@ public class PromptAndScratchTests
     [Fact]
     public void A_configuration_naming_a_context_file_outside_the_repository_does_not_load()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write(SalonConfig.RelativePath, """{ "contextFiles": ["../notes.md"] }""");
 
         var e = Assert.Throws<SalonSetupException>(() => ConfigLoader.Load(repo.Root));
@@ -214,10 +223,10 @@ public class PromptAndScratchTests
     [Fact]
     public async Task The_light_workflow_confirms_with_the_authors_account_and_the_diff()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "changed one string; nothing else reads it" }));
 
-        var task = await repo.Driver(provider).StartAsync(Templates.Load("light"), new TaskOptions { Description = "Fix the typo." });
+        var task = await repo.DriverWithChecks(provider).StartAsync(Templates.Load("light"), new TaskOptions { Description = "Fix the typo." });
 
         var confirm = provider.Requests.Single(r => r.StepId == "confirm");
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
@@ -232,22 +241,24 @@ public class PromptAndScratchTests
     [Fact]
     public async Task The_light_workflow_escalates_without_a_retry_when_confirmation_is_refused()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var script = Script(Passing);
         script.Steps["confirm"] = [new FakeAttempt { Succeeded = false, Result = "- the change also alters the log format" }];
         var provider = new FakeProvider(script);
 
-        var task = await repo.Driver(provider).StartAsync(Templates.Load("light"), new TaskOptions());
+        var task = await repo.DriverWithChecks(provider).StartAsync(Templates.Load("light"), new TaskOptions());
 
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Equal(["implement", "confirm"], provider.Requests.Select(r => r.StepId));
         Assert.Empty(repo.Events(task.TaskId).OfType<LoopIteration>());
     }
 
+    // A symlink committed by object id is git's own: stays on real git.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task A_context_path_that_is_a_directory_or_a_link_is_skipped()
     {
-        using var repo = new TestRepo(DefaultConfig with { ContextFiles = ["src", "src/", "LINK.md", "README.md"] });
+        using var repo = new TestRepo(TestRepo.DefaultConfig with { ContextFiles = ["src", "src/", "LINK.md", "README.md"] });
         repo.Write("target.txt", "README.md");
         var blob = repo.Git("hash-object", "-w", "target.txt");
         repo.Git("update-index", "--add", "--cacheinfo", $"120000,{blob},LINK.md");
@@ -274,6 +285,8 @@ public class PromptAndScratchTests
         Assert.Equal(0, process.ExitCode);
     }
 
+    // Real junctions in a real git worktree: stays on real git.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task A_directory_link_left_in_a_worktree_does_not_take_its_target_with_it()
     {
@@ -308,6 +321,8 @@ public class PromptAndScratchTests
         }
     }
 
+    // Makes real junctions with cmd: stays a process test.
+    [Trait("Tier", "process")]
     [Fact]
     public void Deleting_a_scratch_directory_removes_read_only_entries_and_does_not_follow_a_link()
     {
@@ -347,10 +362,10 @@ public class PromptAndScratchTests
     [Fact]
     public async Task Every_request_carries_the_configured_timeout_and_compression_size()
     {
-        using var repo = new TestRepo(DefaultConfig with { StepTimeoutMinutes = 7, CompressAt = 120_000 });
+        using var repo = new SimulatedTestRepo(DefaultConfig with { StepTimeoutMinutes = 7, CompressAt = 120_000 });
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(2, provider.Requests.Count);
         Assert.All(provider.Requests, request =>
@@ -363,10 +378,10 @@ public class PromptAndScratchTests
     [Fact]
     public async Task Without_configuration_the_timeout_is_thirty_minutes_and_compression_is_the_providers_choice()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
@@ -378,10 +393,10 @@ public class PromptAndScratchTests
     [Fact]
     public async Task A_compressed_session_is_recorded_and_counted_in_the_summary()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing with { Compressions = 2 }));
 
-        var task = await repo.Driver(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await repo.DriverWithChecks(provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var recorded = repo.Events(task.TaskId).OfType<SessionCompressed>().ToList();
         Assert.Equal(2, recorded.Count);

@@ -1,11 +1,10 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class InterveningTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
@@ -13,7 +12,7 @@ public class InterveningTests
 
     private static FakeAttempt Tokens(long input) => Passing with { InputTokens = input };
 
-    private static int Count<T>(TestRepo repo, string id) where T : TaskEvent => repo.Events(id).OfType<T>().Count();
+    private static int Count<T>(SimulatedTestRepo repo, string id) where T : TaskEvent => repo.Events(id).OfType<T>().Count();
 
     private static string Prompt(FakeProvider provider, string step, int attempt) =>
         provider.Requests.Single(r => r.StepId == step && r.Attempt == attempt).Prompt;
@@ -25,11 +24,12 @@ public class InterveningTests
         File.WriteAllLines(log, lines[..^count]);
     }
 
-    private static async Task<(TestRepo Repo, Driver Driver, FakeProvider Provider, TaskResult Task)> Escalated(FakeScript? script = null)
+    private static async Task<(SimulatedTestRepo Repo, Driver Driver, FakeProvider Provider, TaskResult Task)> Escalated(FakeScript? script = null)
     {
-        var repo = new TestRepo();
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
         var provider = new FakeProvider(script ?? Script(Failing));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         return (repo, driver, provider, await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "r" }));
     }
 
@@ -46,7 +46,7 @@ public class InterveningTests
         Assert.Empty(repo.Events("r").OfType<SummaryRecorded>());
         Assert.False(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
         Assert.Null(task.SummaryCommit);
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
 
         var before = repo.Events("r").Count;
         var again = await driver.ResumeAsync("r");
@@ -59,8 +59,8 @@ public class InterveningTests
     [Fact]
     public async Task A_task_stopped_for_budget_waits_with_no_finish_and_no_summary()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Tokens(100))));
 
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
 
@@ -92,7 +92,7 @@ public class InterveningTests
         Assert.DoesNotContain("A note from the person", Prompt(provider, "implement", 3));
         Assert.DoesNotContain("A note from the person", provider.Requests.Single(r => r.StepId == "review").Prompt);
         Assert.Equal("pass", repo.Show(repo.Branch("r"), "src/ok.txt"));
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
     }
 
     [Fact]
@@ -129,9 +129,9 @@ public class InterveningTests
     [Fact]
     public async Task Retry_of_a_failed_check_with_no_loop_runs_that_check_again_and_nothing_before_it()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Failing));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
 
@@ -148,9 +148,9 @@ public class InterveningTests
     [Fact]
     public async Task Retry_of_a_failed_agent_step_with_no_loop_runs_it_again_and_can_reach_the_gate()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing with { Throw = "connection lost" }, Passing));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
 
@@ -187,8 +187,9 @@ public class InterveningTests
     [Fact]
     public async Task Giving_up_a_task_stopped_for_budget_ends_it_as_over_budget()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Tokens(100))));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
 
         var result = await driver.GiveUpAsync("r");
@@ -218,9 +219,10 @@ public class InterveningTests
     [Fact]
     public async Task Raising_the_budget_continues_a_task_that_stopped_for_it()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
         var provider = new FakeProvider(Script(Tokens(100)));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
 
         var result = await driver.RaiseBudgetAsync("r", 51);
@@ -242,8 +244,8 @@ public class InterveningTests
     [InlineData(50)]
     public async Task A_raise_that_is_not_positive_or_leaves_the_budget_at_or_under_what_is_used_is_refused_and_appends_nothing(long tokens)
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Tokens(100))));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
         var before = repo.Events("r").Count;
 
@@ -257,8 +259,8 @@ public class InterveningTests
     [Fact]
     public async Task A_raise_large_enough_to_overflow_the_budget_is_not_taken_as_a_raise_that_clears_it()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Tokens(100))));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
         var before = repo.Events("r").Count;
 
@@ -274,9 +276,10 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_at_a_gate_reruns_the_last_author_with_the_note_and_opens_the_gate_again()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
         var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again")));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
 
         var result = await driver.SendBackAsync("r", " make it shorter ");
@@ -296,15 +299,15 @@ public class InterveningTests
         Assert.DoesNotContain("no result was recorded", second);
         Assert.Equal([1, 2], provider.Requests.Where(r => r.StepId == "review").Select(r => r.Attempt));
         Assert.DoesNotContain("make it shorter", provider.Requests.Last(r => r.StepId == "review").Prompt);
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
     }
 
     [Fact]
     public async Task At_the_final_gate_a_send_back_has_the_summary_written_again_when_the_gate_opens_again()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again")));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var firstSummary = Assert.Single(repo.Events("r").OfType<SummaryRecorded>()).Commit;
         Assert.NotNull(firstSummary);
@@ -315,15 +318,15 @@ public class InterveningTests
         var summaries = repo.Events("r").OfType<SummaryRecorded>().ToList();
         Assert.Equal(2, summaries.Count);
         Assert.NotEqual(firstSummary, summaries[1].Commit);
-        Assert.Equal(repo.Git("rev-parse", repo.Branch("r")), summaries[1].Commit);
+        Assert.Equal(repo.Rev(repo.Branch("r")), summaries[1].Commit);
         Assert.True(repo.BranchHas(repo.Branch("r"), Driver_Record("r")));
     }
 
     [Fact]
     public async Task A_task_sent_back_twice_and_then_approved_ends_with_its_outcome_and_one_summary_per_gate_opening()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         await driver.SendBackAsync("r", "one");
         await driver.SendBackAsync("r", "two");
@@ -341,9 +344,9 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_to_a_named_earlier_step_reruns_from_there()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
 
         var result = await driver.SendBackAsync("r", "look again", to: "review");
@@ -358,9 +361,9 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_by_default_goes_to_the_last_author_before_the_gate_not_the_first()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [Passing], ["polish"] = [Writes("src/polish.txt", "shine")] } });
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         var workflow = Late() with
         {
             Steps =
@@ -384,8 +387,8 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_to_a_check_step_is_allowed()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
 
         var result = await driver.SendBackAsync("r", "run the checks again", to: "check");
@@ -412,8 +415,8 @@ public class InterveningTests
     [InlineData("")]
     public async Task Send_back_to_a_gate_the_gate_itself_or_a_step_that_is_not_there_is_refused_and_appends_nothing(string to)
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
         await driver.DecideAsync("r", approve: true);
         Assert.Equal("approve", TaskState.Fold(repo.Events("r")).CurrentStep);
@@ -430,9 +433,9 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_from_the_second_gate_may_go_to_a_step_before_the_first()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing));
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
         await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
         await driver.DecideAsync("r", approve: true);
 
@@ -446,8 +449,8 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_from_a_middle_gate_defaults_to_the_last_author_before_it_and_does_not_write_a_summary()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
         Assert.Equal("mid", TaskState.Fold(repo.Events("r")).CurrentStep);
 
@@ -462,8 +465,8 @@ public class InterveningTests
     [Fact]
     public async Task A_gate_with_no_author_before_it_cannot_send_work_back_by_default()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var gateFirst = Direct with { Steps = [new Step { Id = "ask", Kind = StepKind.HumanGate }, Direct.Steps[3] with { Id = "approve" }] };
         await driver.StartAsync(gateFirst, new TaskOptions { TaskId = "r" });
         var before = repo.Events("r").Count;
@@ -481,8 +484,8 @@ public class InterveningTests
     [InlineData("\n\t")]
     public async Task Send_back_needs_a_note_and_appends_nothing_without_one(string note)
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var before = repo.Events("r").Count;
 
@@ -509,10 +512,10 @@ public class InterveningTests
         return data;
     }
 
-    private static async Task<(TestRepo Repo, Driver Driver)> Arrange(string situation)
+    private static async Task<(SimulatedTestRepo Repo, Driver Driver)> Arrange(string situation)
     {
-        var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(situation == "budget" ? Script(Tokens(100)) : situation is "escalated" or "given up" ? Script(Failing) : Script(Passing)));
+        var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(situation == "budget" ? Script(Tokens(100)) : situation is "escalated" or "given up" ? Script(Failing) : Script(Passing)));
         var workflow = situation is "escalated" or "given up" ? Reviewed : Direct;
         var task = await driver.StartAsync(workflow, new TaskOptions { TaskId = "r", Budget = situation == "budget" ? 50 : null });
         switch (situation)
@@ -554,8 +557,8 @@ public class InterveningTests
     [Fact]
     public async Task A_move_on_a_task_that_is_not_there_is_refused()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
 
         foreach (var move in new Func<Task>[] { () => driver.SendBackAsync("none", "n"), () => driver.RetryAsync("none"), () => driver.RaiseBudgetAsync("none", 5), () => driver.GiveUpAsync("none") })
         {
@@ -566,25 +569,25 @@ public class InterveningTests
     [Fact]
     public async Task Send_back_on_a_branch_moved_outside_salon_is_refused_appends_nothing_and_can_be_made_again()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Late(), new TaskOptions { TaskId = "r" });
-        var head = repo.Git("rev-parse", task.TaskBranch);
+        var head = repo.Rev(task.TaskBranch);
         var before = repo.Events("r").Count;
-        repo.Git("update-ref", $"refs/heads/{task.TaskBranch}", "main");
+        repo.MoveBranch(task.TaskBranch, repo.Rev("main"));
 
         await Assert.ThrowsAsync<GitException>(() => driver.SendBackAsync("r", "again"));
 
         Assert.Equal(before, repo.Events("r").Count);
-        repo.Git("update-ref", $"refs/heads/{task.TaskBranch}", head);
+        repo.MoveBranch(task.TaskBranch, head);
         Assert.Equal(TaskOutcome.AwaitingGate, (await driver.SendBackAsync("r", "again")).Outcome);
     }
 
     [Fact]
     public async Task Send_back_after_a_summary_commit_that_was_cut_off_before_its_event_is_made_like_a_decision_is()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         RemoveLastEvents(task, 1);
 
@@ -697,9 +700,9 @@ public class InterveningTests
                 ["docs"] = [new FakeAttempt { Succeeded = false, Result = "docs broke because X" }, Writes("notes/a.md", "ok")],
             },
         };
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(script);
-        var driver = repo.Driver(provider);
+        var driver = repo.DriverWithChecks(provider);
 
         var task = await driver.StartAsync(workflow, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
@@ -722,8 +725,8 @@ public class InterveningTests
     [Fact]
     public async Task A_budget_raise_is_refused_after_a_give_up_that_was_cut_off()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Tokens(100))));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Tokens(100))));
         var waiting = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
         await driver.GiveUpAsync("r");
         RemoveLastEvents(waiting, 2);

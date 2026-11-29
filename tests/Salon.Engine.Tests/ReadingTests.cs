@@ -2,7 +2,7 @@ using System.Text;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -165,17 +165,24 @@ public sealed class EventReadingTests : IDisposable
 }
 
 /// <summary>The read-only view of a repository's tasks that the web page is built on.</summary>
-[Trait("Tier", "process")]
 public class TaskArchiveTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
-    private static string[] Fingerprint(TestRepo repo) =>
+    /// <summary>An archive of the simulated repository, given its source control.</summary>
+    private static TaskArchive Archive(SimulatedTestRepo repo, string? path = null)
+    {
+        TaskArchive archive = new(path ?? repo.Root, repo.Source);
+        return archive;
+    }
+
+    private static string[] Fingerprint(SimulatedTestRepo repo) =>
     [
         string.Join('\n', repo.Status()),
-        repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
-        repo.Git("worktree", "list", "--porcelain"),
-        repo.Git("rev-parse", "HEAD"),
+        string.Join('\n', repo.SalonBranches().Prepend("main").Select(b => $"refs/heads/{b} {repo.Rev(b)}")),
+        string.Join('\n', repo.Tags().Select(t => $"refs/tags/{t} {repo.TagId(t)}")),
+        repo.WorkingCopyCount().ToString(),
+        repo.Head(),
         string.Join('\n', Directory.EnumerateFiles(repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length}")),
     ];
 
@@ -185,15 +192,15 @@ public class TaskArchiveTests
     [Fact]
     public async Task It_lists_the_folders_that_are_tasks_and_gives_each_ones_workflow()
     {
-        using var repo = new TestRepo();
-        var first = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "b-run" });
-        var second = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "a-run" });
+        using var repo = new SimulatedTestRepo();
+        var first = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "b-run" });
+        var second = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "a-run" });
         repo.Write("docs/salon/tasks/20261124-2150-by-hand/summary.md", "a stage 0 summary");
         repo.Write("docs/salon/tasks/half/workflow.json", SalonJson.Serialize(Direct));
         repo.Write("docs/salon/tasks/not a task id/workflow.json", SalonJson.Serialize(Direct));
         repo.Write("docs/salon/tasks/not a task id/events.jsonl", "");
 
-        var archive = new TaskArchive(Path.Combine(repo.Root, "src"));
+        var archive = Archive(repo, Path.Combine(repo.Root, "src"));
 
         Assert.Equal(Path.GetFullPath(repo.Root), archive.Root);
         Assert.Equal([second.TaskId, first.TaskId], archive.TaskIds());
@@ -202,6 +209,8 @@ public class TaskArchiveTests
         Assert.Equal(repo.Events(first.TaskId).Count, archive.Events(first.TaskId).ReadFrom(0).Events.Count);
     }
 
+    // Makes a real junction with cmd, so it is a process test whatever the repository is.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task Nothing_is_read_through_a_link()
     {
@@ -238,6 +247,8 @@ public class TaskArchiveTests
         }
     }
 
+    // Makes a real junction with cmd, so it is a process test whatever the repository is.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task No_task_is_listed_when_the_tasks_folder_itself_is_a_link()
     {
@@ -272,10 +283,10 @@ public class TaskArchiveTests
     [Fact]
     public async Task A_logs_identity_holds_while_it_grows_and_changes_when_it_is_replaced()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "task" });
-        var archive = new TaskArchive(repo.Root);
+        var archive = Archive(repo);
         var log = Path.Combine(repo.TasksDirectory, "task", "events.jsonl");
 
         var first = archive.Identity("task");
@@ -296,25 +307,25 @@ public class TaskArchiveTests
     [Fact]
     public void A_repository_with_no_tasks_folder_has_no_tasks()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
-        Assert.Empty(new TaskArchive(repo.Root).TaskIds());
+        Assert.Empty(Archive(repo).TaskIds());
     }
 
     [Fact]
     public async Task Records_are_found_on_the_task_branch_or_in_the_task_folder_wherever_the_task_left_them()
     {
-        using var repo = new TestRepo();
-        var archive = new TaskArchive(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var archive = Archive(repo);
 
-        var gate = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "gate" });
-        var approvedDriver = repo.Driver(new FakeProvider(Script(Passing)));
+        var gate = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "gate" });
+        var approvedDriver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await approvedDriver.StartAsync(Direct, new TaskOptions { TaskId = "approved" });
         await approvedDriver.DecideAsync("approved", approve: true);
-        var rejectedDriver = repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass for rejection"))));
+        var rejectedDriver = repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass for rejection"))));
         await rejectedDriver.StartAsync(Direct, new TaskOptions { TaskId = "rejected" });
         await rejectedDriver.DecideAsync("rejected", approve: false, reason: "no thanks");
-        var escalatedDriver = repo.Driver(new FakeProvider(Script(Failing)));
+        var escalatedDriver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         await escalatedDriver.StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
         await escalatedDriver.GiveUpAsync("escalated");
 
@@ -334,14 +345,14 @@ public class TaskArchiveTests
     [Fact]
     public async Task The_change_is_gits_diff_from_the_base_to_the_end_of_the_work()
     {
-        using var repo = new TestRepo();
-        var task = await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "pass\n<b>bold</b>\n")))).StartAsync(Direct, new TaskOptions());
-        var archive = new TaskArchive(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var task = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass\n<b>bold</b>\n")))).StartAsync(Direct, new TaskOptions());
+        var archive = Archive(repo);
         var view = View(archive, task.TaskId);
 
         var change = archive.Change(view.BaseCommit!, view.WorkHead!);
 
-        Assert.Equal(repo.Git("diff", view.BaseCommit!, view.WorkHead!), change!.Trim());
+        Assert.Equal(repo.Diff(view.BaseCommit!, view.WorkHead!).Trim(), change!.Trim());
         Assert.Contains("+<b>bold</b>", change);
         Assert.DoesNotContain("summary.md", change);
         Assert.NotEqual(view.Head, view.WorkHead);
@@ -351,16 +362,16 @@ public class TaskArchiveTests
     [Fact]
     public async Task A_long_change_is_cut_and_says_how_much_went()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var big = string.Join('\n', Enumerable.Range(0, 30_000).Select(i => $"line {i:D6}"));
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/big.txt"] = big } };
-        var task = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
-        var archive = new TaskArchive(repo.Root);
+        var task = await repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
+        var archive = Archive(repo);
         var view = View(archive, task.TaskId);
 
         var change = archive.Change(view.BaseCommit!, view.WorkHead!)!;
 
-        Assert.StartsWith("diff --git", change);
+        Assert.StartsWith(repo.Diff(view.BaseCommit!, view.WorkHead!)[..20], change);
         Assert.EndsWith(" more characters removed]\n", change);
         Assert.InRange(change.Length, TaskArchive.ChangeLimit, TaskArchive.ChangeLimit + 60);
     }
@@ -368,10 +379,10 @@ public class TaskArchiveTests
     [Fact]
     public async Task What_is_not_a_commit_or_a_record_never_reaches_git_or_the_disk()
     {
-        using var repo = new TestRepo();
-        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
-        var archive = new TaskArchive(repo.Root);
-        var head = repo.Git("rev-parse", "HEAD");
+        using var repo = new SimulatedTestRepo();
+        var task = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
+        var archive = Archive(repo);
+        var head = repo.Head();
         var planted = Path.Combine(repo.Root, "planted.txt");
 
         Assert.Null(archive.Change($"--output={planted}", head));
@@ -388,13 +399,13 @@ public class TaskArchiveTests
     [Fact]
     public async Task Using_all_of_it_changes_nothing_in_the_repository()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "escalated" });
         var before = Fingerprint(repo);
 
-        var archive = new TaskArchive(repo.Root);
+        var archive = Archive(repo);
         foreach (var id in archive.TaskIds())
         {
             var view = View(archive, id);
