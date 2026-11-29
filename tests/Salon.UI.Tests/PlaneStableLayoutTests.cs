@@ -118,7 +118,7 @@ public class PlaneStableLayoutTests
     private static WorldView Made2(int live, int finished, int parts = 4, int attempts = 2) =>
         Made.World(new Shape("r", live, finished, Parts: parts, Attempts: attempts), new Shape("s", 5, 2, Parts: 2), new Shape("t", 1, 0));
 
-    [Theory(Skip = "plane_stable_layout_plan step B, D, E: today opening moves others, e.g. (1 live) r by 299.81, s by 424.00; (9 live, 5 finished, middle) r/L00 by 419.65; (30 live, 25 finished, middle) r by 172.53")]
+    [Theory]
     [InlineData(1, 0, "first")]
     [InlineData(9, 5, "middle")]
     [InlineData(30, 5, "first")]
@@ -132,7 +132,7 @@ public class PlaneStableLayoutTests
         AssertNothingMoves(world, Closed, Open(task), [task], $"{live} live, {finished} finished, {which} opened");
     }
 
-    [Theory(Skip = "plane_stable_layout_plan step C, D, E: today opening a finished task moves others, e.g. (9 live, 5 finished, F02) r by 1.41 and r/L08 by 778.26; (30 live, 25 finished, F00) r by 172.53; (1 live, 3 finished, F01) r by 299.81")]
+    [Theory]
     [InlineData(9, 5, "F02")]
     [InlineData(30, 25, "F00")]
     [InlineData(30, 25, "F19")]
@@ -150,7 +150,7 @@ public class PlaneStableLayoutTests
     public void Opening_and_closing_an_agent_in_the_middle_of_a_fan_moves_no_mark_outside_its_attempts(int live, int part) =>
         AgentOpens(live, part);
 
-    [Theory(Skip = "plane_stable_layout_plan step D, E: the attempts widen the opened task's share of the circle and its region, so today (9 live, agent 0) r moves 21.21 and r/L05 140.67; (30 live, agent 3) r/L00 moves 9.75 and r/L28 218.71")]
+    [Theory]
     [InlineData(9, 0)]
     [InlineData(9, 3)]
     [InlineData(30, 3)]
@@ -166,7 +166,7 @@ public class PlaneStableLayoutTests
         AssertNothingMoves(world, Open(task), Open(task, agent), [agent], $"{live} live, agent {part} opened");
     }
 
-    [Theory(Skip = "plane_stable_layout_plan step B, D, E: today opening moves others, e.g. thirty-live demo by 278.60 and demo/20261125-0856-reviewed by 841.30; sixty-finished demo by 166.88; three-repositories atlas by 422.00")]
+    [Theory]
     [MemberData(nameof(SceneNames))]
     public void Opening_and_closing_a_live_task_of_a_scene_moves_no_mark_outside_its_parts(string name)
     {
@@ -178,7 +178,7 @@ public class PlaneStableLayoutTests
         AssertNothingMoves(world, Closed, Open(task), [task], $"{name}, {task} opened");
     }
 
-    [Theory(Skip = "plane_stable_layout_plan step C, D, E: today opening a finished task moves others, e.g. thirty-live demo by 80.61 and demo/20261125-0845-light by 1559.49; sixty-finished demo by 176.78; three-repositories atlas by 436.00")]
+    [Theory]
     [MemberData(nameof(SceneNames))]
     public void Opening_and_closing_a_finished_task_of_a_scene_moves_no_mark_outside_its_parts(string name)
     {
@@ -189,7 +189,7 @@ public class PlaneStableLayoutTests
         AssertNothingMoves(world, Closed, Open(task), [task], $"{name}, {task} opened");
     }
 
-    [Theory(Skip = "plane_stable_layout_plan step D, E: today opening an agent moves others, e.g. sixty-finished demo by 46.67; three-repositories demo/20261125-0830-reviewed and 7 more")]
+    [Theory]
     [InlineData("sixty-finished")]
     [InlineData("three-repositories")]
     public void Opening_and_closing_an_agent_of_a_scene_that_has_attempts_moves_no_mark_outside_them(string name) => AgentOfScene(name);
@@ -248,7 +248,7 @@ public class PlaneStableZoomTests : PlaneContext
         return Stable.Places(cut.Instance.Layout);
     }
 
-    [Fact(Skip = "plane_stable_layout_plan step F1 (after B, D, E): today closing the stepped-out task's fan moves 20 marks, first 'other' by 2.00 (its region shrank), worst r/L05 by 469.80")]
+    [Fact]
     public async Task A_wheel_zoom_out_that_steps_the_selection_out_of_a_task_moves_no_mark_that_stood_before()
     {
         var cut = Draw(Task);
