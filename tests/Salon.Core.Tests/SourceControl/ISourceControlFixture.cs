@@ -34,4 +34,13 @@ public interface ISourceControlFixture : IDisposable
     /// The contract has no way to do it.
     /// </summary>
     void LeaveUnderWay(string repositoryFolder);
+
+    /// <summary>
+    /// Called after the suite moved the checked-out branch (<see cref="IRepository.AdvanceBranch"/>) and wrote the new commit's
+    /// files into the main checkout by hand, so that an implementation that keeps its own record of what the checkout holds
+    /// (an index) can bring it in line. The contract does not say that moving a branch updates the checkout. Nothing by default.
+    /// </summary>
+    void SettleCheckout(string repositoryFolder)
+    {
+    }
 }

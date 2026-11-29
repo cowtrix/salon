@@ -99,6 +99,7 @@ public abstract class SourceControlContractTests : IDisposable
         var id = NewCommit(repo, before, edits);
         repo.R.AdvanceBranch(repo.R.CheckedOutBranch()!, id, before);
         Apply(repo.Folder, edits);
+        Fixture.SettleCheckout(repo.Folder);
         return id;
     }
 
@@ -1001,7 +1002,7 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- SharedFolder
 
     [Fact]
-    public void SharedFolder_exists_and_is_a_full_path_outside_the_checkout()
+    public virtual void SharedFolder_exists_and_is_a_full_path_outside_the_checkout()
     {
         var repo = Make();
 
