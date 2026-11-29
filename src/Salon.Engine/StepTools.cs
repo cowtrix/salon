@@ -92,12 +92,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names =
-        [
-            .. commands ? ToolCommands.Available(config) : [],
-            .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
-            .. step.Kind == StepKind.Author ? [CannotDo.Tool] : Array.Empty<string>(),
-        ];
+        Names = Rights.ToolsOf(config, step, commands, naming);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 

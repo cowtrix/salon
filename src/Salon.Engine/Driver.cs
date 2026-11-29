@@ -870,7 +870,7 @@ public sealed class Driver
             var toolTimeout = driver.ToolTimeout ?? TimeSpan.FromMinutes(config.ToolTimeoutMinutes);
 
             // The first agent of a task names it, on its first attempt.
-            var naming = action.Attempt == 1 && State.Name is null && workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == step.Id;
+            var naming = Rights.NamingOffered(step, workflow, action.Attempt, State.Name is not null);
             await using var tools = new StepTools(
                 config, step, action.Attempt, worktree, Repo,
                 toolTimeout,
@@ -878,7 +878,7 @@ public sealed class Driver
                 Append,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
-                ToolCommands.OfferedTo(step, workflow),
+                Rights.ChecksOffered(step, workflow),
                 driver.Resources,
                 taskId,
                 driver.Commands);
