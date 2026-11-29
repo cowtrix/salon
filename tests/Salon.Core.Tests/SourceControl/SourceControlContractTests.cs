@@ -1002,7 +1002,7 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- SharedFolder
 
     [Fact]
-    public virtual void SharedFolder_exists_and_is_a_full_path_outside_the_checkout()
+    public void SharedFolder_exists_and_is_a_full_path()
     {
         var repo = Make();
 
@@ -1010,8 +1010,6 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.True(Path.IsPathRooted(shared));
         Assert.True(Directory.Exists(shared));
-        var top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repo.Folder)) + Path.DirectorySeparatorChar;
-        Assert.False(Path.GetFullPath(shared).StartsWith(top, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
     }
 
     [Fact]

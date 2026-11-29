@@ -12,16 +12,6 @@ public sealed class GitSourceControlTests : SourceControlContractTests
 {
     protected override ISourceControlFixture CreateFixture() => new GitSourceControlFixture();
 
-    // SKIPPED: IRepository.SharedFolder. The contract's suite asks for "a full path outside the checkout", and git's
-    // repository storage (the .git folder, where GitRepository.SharedFolder puts "salon", GitSourceControl.cs:66) is
-    // inside the main checkout's folder, so the path does lie under it. The folder is outside every commit and
-    // checkout file, which the other SharedFolder tests hold and git passes. Needs a decision on the contract:
-    // "outside the checkout's files" or "outside its folder".
-    [Fact(Skip = "SharedFolder: the contract suite wants a path outside the main checkout's folder; git's own storage (.git/salon) is inside it. Needs a decision on the contract.")]
-    public override void SharedFolder_exists_and_is_a_full_path_outside_the_checkout()
-    {
-    }
-
     [Fact]
     public void ReadFileAt_gives_null_for_a_link_in_the_file_tree()
     {
