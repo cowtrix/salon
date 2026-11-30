@@ -11,7 +11,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks keep their conversations, no Desk can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands, IPlanCommands
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -45,6 +45,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         Launcher(repository, out var why) is { } launcher
             ? launcher.InterveneAsync(taskId, Intervention.Resume, "", 0)
             : Task.FromResult(new CommandOutcome(false, why));
+
+    public Task<bool> EndTaskAsync(string repository, string taskId, string reason) =>
+        Launcher(repository, out _) is { } launcher
+            ? launcher.EndAsync(taskId, reason)
+            : Task.FromResult(false);
 
     public Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan) =>
         Launcher(repository, out var why) is { } launcher

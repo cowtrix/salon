@@ -40,8 +40,16 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <summary>Brings an escalated task up to date with its plan's branch, or with the branch the repository is on. Done when the command ends well.</summary>
     public async Task<CommandOutcome> UpdateAsync(string taskId) =>
         Validator.IsValidTaskId(taskId)
-            ? (await LaunchAsync(["update", taskId], ends: true)).Outcome
+            ? (await LaunchAsync(["update", taskId], ends: [Program.Ok])).Outcome
             : new CommandOutcome(false, $"'{taskId}' is not a task id.");
+
+    /// <summary>
+    /// Ends a task as <c>salon abandon</c> does, and waits for that to be over: <c>abandon</c> exits with the
+    /// outcome the task ended with. False when it was not ended, or not within the time a command is given.
+    /// </summary>
+    public async Task<bool> EndAsync(string taskId, string reason) =>
+        Validator.IsValidTaskId(taskId)
+        && (await LaunchAsync(["abandon", taskId, "--reason", reason], ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded])).Outcome.Done;
 
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
@@ -193,8 +201,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
     /// false when neither happened in time and the process may still be starting.
     /// </summary>
-    /// <param name="ends">The command drives nothing: it is done when it ends with exit code 0.</param>
-    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, bool ends = false)
+    /// <param name="ends">For a command that drives nothing: the exit codes it is done with.</param>
+    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, IReadOnlyList<int>? ends = null)
     {
         // The process gets pipes of its own: handles shared with this one would tie the two together.
         var info = new ProcessStartInfo(fileName)
@@ -239,7 +247,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 }
 
                 await process.WaitForExitAsync(limit.Token);
-                if (ends && process.ExitCode == 0)
+                if (ends?.Contains(process.ExitCode) == true)
                 {
                     return (new CommandOutcome(true, ""), true);
                 }

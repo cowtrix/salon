@@ -100,6 +100,9 @@ public static class HostApp
             if (commands is not null)
             {
                 services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>()));
+                services.AddSingleton<IPlanMoves>(provider => commands is IPlanTaskEnding ending
+                    ?new PlanMoves(repositories, ending, desks, () => provider.GetRequiredService<FolderTaskFeed>().Refresh())
+                    : new NoPlanMoves());
             }
 
             if (folders is not null)
@@ -132,6 +135,7 @@ public static class HostApp
             if (commands is not null)
             {
                 services.AddSingleton(commands);
+                services.AddSingleton(commands as IPlanMoves ?? new NoPlanMoves());
             }
 
             if (folders is not null)
@@ -139,6 +143,9 @@ public static class HostApp
                 services.AddSingleton(folders);
             }
         });
+
+    /// <summary>For a host whose commands make no move on a plan: each is refused.</summary>
+    private sealed class NoPlanMoves : IPlanMoves;
 
     private static WebApplication Build(int port, Action<IServiceCollection> register)
     {

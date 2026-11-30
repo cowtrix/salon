@@ -4,7 +4,7 @@ using Salon.UI;
 
 namespace Salon.Host;
 
-/// <summary>What the server does for a plan by itself.</summary>
+/// <summary>What the server has done for a plan by itself.</summary>
 public interface IPlanCommands
 {
     /// <summary>Starts a task for a ready step of an approved plan, in the listed repository of that key.</summary>

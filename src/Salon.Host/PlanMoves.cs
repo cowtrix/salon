@@ -1,0 +1,162 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.SourceControl;
+using Salon.UI;
+
+namespace Salon.Host;
+
+/// <summary>
+/// Makes a page's moves on the plans of the listed repositories, with the engine code the <c>salon plan</c>
+/// commands use. A task of a declined plan is ended by <paramref name="ending"/>.
+/// </summary>
+/// <param name="dataFolder">Salon's data folder, where what a plan's owner used is counted. Without it the plan's tasks alone are counted.</param>
+/// <param name="changed">Told after each move, whatever became of it, so that the page that asked finds what changed.</param>
+public sealed class PlanMoves(
+    IRepositorySource repositories,
+    IPlanTaskEnding ending,
+    string? dataFolder = null,
+    Action? changed = null,
+    ISourceControl? sourceControl = null,
+    TimeProvider? time = null) : IPlanMoves
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, folder) =>
+    {
+        Landed landed;
+        try
+        {
+            landed = PlanLandings.Approve(opened, plan, _time, Spending(folder));
+        }
+        catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
+        {
+            return new CommandOutcome(false, $"The approval is recorded, and the landing is not known to be merged: {e.Message}");
+        }
+
+        var state = new PlanLog(opened.MainRootFolder, plan).State();
+        if (landed.Commit is { } commit)
+        {
+            var summary = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? $" That was its last gate. Its summary: {PlanSummary.PathOf(plan)}" : "";
+            return new CommandOutcome(true, $"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {commit[..Math.Min(12, commit.Length)]}.{summary}");
+        }
+
+        return landed.Held is { } held
+            ? new CommandOutcome(false, $"Approved, and not merged. {held} Approve again once that is mended.")
+            : new CommandOutcome(true, $"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
+    });
+
+    public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var revised = PlanLandings.Revise(opened, plan, note, _time);
+        return new CommandOutcome(true, $"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
+    });
+
+    public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var rejected = PlanLandings.Reject(opened, plan, reason, _time);
+        var state = new PlanLog(opened.MainRootFolder, plan).State();
+        return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
+    });
+
+    public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var approved = PlanChanges.Approve(opened, plan, number, _time);
+        return new CommandOutcome(true, $"{plan}: change {number} is approved, and written into the plan's document on {plan.Branch} at {approved.Commit[..Math.Min(12, approved.Commit.Length)]}.");
+    });
+
+    public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        PlanChanges.Reject(opened, plan, number, reason, _time);
+        return new CommandOutcome(true, $"{plan}: change {number} is rejected. The plan stays as it was approved.");
+    });
+
+    public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => MakeAsync(repository, plan, (opened, folder) =>
+    {
+        var state = PlanBudgets.Raise(opened, plan, tokens, _time);
+
+        // The tokens are recorded whatever becomes of counting what was used, and must not be added twice.
+        try
+        {
+            var spent = Spending(folder).Plan(plan, state);
+            var said = $"{plan}: {tokens} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.";
+            if (spent.Out)
+            {
+                return new CommandOutcome(true, $"{said} The budget is still used up.");
+            }
+
+            var stopped = PlanBudgets.Stopped(opened, state, sourceControl);
+            return new CommandOutcome(true, stopped.Count == 0 ? said : $"{said} Stopped for the budget, to be resumed: {string.Join(", ", stopped)}.");
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(true, $"{plan}: {tokens} tokens added. What the plan has used could not be read: {e.Message}");
+        }
+    });
+
+    public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, async (opened, folder) =>
+    {
+        var said = "";
+        try
+        {
+            var done = await PlanDeclines.DeclineAndEndAsync(
+                opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), _time, Spending(folder),
+                declined => said = string.Concat(
+                    [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.",
+                    .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]));
+            if (done.Left is { Count: > 0 } left)
+            {
+                return new CommandOutcome(false, $"{said} Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}.");
+            }
+
+            if (done.SummaryCommit is not null)
+            {
+                said += $" Its summary is committed on {plan.Branch}: {PlanSummary.PathOf(plan)}";
+            }
+            else if (done.SummaryInFolder)
+            {
+                said += $" Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.";
+            }
+
+            return new CommandOutcome(true, said);
+        }
+        catch (Exception e) when (said.Length > 0)
+        {
+            return new CommandOutcome(false, $"{said} What was to follow failed: {e.Message} Decline again to finish it.");
+        }
+    });
+
+    private SpendingLimit Spending(string folder) => SpendingLimit.Of(folder, dataFolder, _time, sourceControl);
+
+    private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, CommandOutcome> move) =>
+        MakeAsync(repository, plan, (opened, folder) => Task.FromResult(move(opened, folder)));
+
+    /// <summary>Makes a move in the listed repository of that key, off the caller's thread. What goes wrong is answered, not thrown.</summary>
+    private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, Task<CommandOutcome>> move) => Task.Run(async () =>
+    {
+        try
+        {
+            if (repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
+            {
+                return new CommandOutcome(false, $"No repository '{repository}' is listed.");
+            }
+
+            if (plan.Kind != Addresses.Plan)
+            {
+                return new CommandOutcome(false, $"{plan} is not the address of a plan.");
+            }
+
+            try
+            {
+                return await move(PlanLandings.Open(listed.Path, sourceControl), listed.Path);
+            }
+            finally
+            {
+                changed?.Invoke();
+            }
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+    });
+}
