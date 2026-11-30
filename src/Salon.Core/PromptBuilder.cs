@@ -106,7 +106,17 @@ public static class PromptBuilder
                 sb.Append("Do not finish as though the work were done: a step that changes nothing has failed.\n");
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool))], selectTests);
+            if (tools.Contains(PlanNotes.Tool))
+            {
+                sb.Append("\n## A note for the plan's owner\n\n");
+                sb.Append($"If this step writes or changes a plan that has an address, call `{PlanNotes.Tool}` once the plan is written, at every attempt. ");
+                sb.Append("Give `plan` the plan's address and `text` a note for the agent that will own the plan once it is approved. ");
+                sb.Append("That agent begins with the plan and this note and nothing else of your work. Say what it needs and a plan should not hold: ");
+                sb.Append("what was considered and dropped, where trouble is expected, which code matters most. What a step depends on belongs in the plan. ");
+                sb.Append($"The note may be at most {PlanNotes.Longest} characters; a longer one is refused. Each call replaces the note whole.\n");
+            }
+
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool))], selectTests);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

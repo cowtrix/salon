@@ -344,6 +344,7 @@ public static class Program
         {
             Driving = _detachedAs is null ? null : Detach,
             Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
+            DataFolder = SalonHome.Root,
             Resources = NewQueue(SalonHome.Root),
         };
     }

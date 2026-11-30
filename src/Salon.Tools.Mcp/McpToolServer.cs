@@ -153,6 +153,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, CannotDo.Tool, [reason], cancellationToken);
 
+    [McpServerTool(Name = PlanNotes.Tool)]
+    [Description("Leaves the note for the agent that will own a plan once it is approved: what it needs and the plan does not hold. Each call replaces the note whole. Only a step that may write a plan may call it, and only for a plan whose document it has written.")]
+    public static Task<string> PlanNote(
+        IHttpContextAccessor accessor,
+        [Description("The plan's address, like SAL-PL-1.")] string plan,
+        [Description("The note: what was considered and dropped, where trouble is expected, which code matters most.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, PlanNotes.Tool, [plan, text], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

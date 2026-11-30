@@ -59,11 +59,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private bool _closed;
     private WebFetcher? _fetcher;
     private int _fetches;
+    private readonly string? _planNotes;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     /// <param name="naming">Whether this attempt may name the task.</param>
     /// <param name="commands">Whether the step is offered the project's build and test.</param>
+    /// <param name="planNotes">Where the repository's plans keep their notes on this machine. Null when it has nowhere.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -79,8 +81,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IResourceQueue? resources = null,
         string taskId = "",
         ICommandRunner? runner = null,
-        WebFetcher? fetcher = null)
+        WebFetcher? fetcher = null,
+        string? planNotes = null)
     {
+        _planNotes = planNotes;
         _fetcher = fetcher;
         _runner = runner ?? ShellCommandRunner.Instance;
         _resources = resources;
@@ -177,6 +181,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == Rights.FetchTool)
             {
                 return await FetchAsync(select, stop.Token);
+            }
+
+            if (tool == PlanNotes.Tool)
+            {
+                return PlanNote(select);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report)
@@ -531,6 +540,66 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         Cannot = reason;
         return new ToolCallResult("Taken. This attempt ends as one that could not be done, and nothing it wrote is kept. Stop now.", 0);
+    }
+
+    private ToolCallResult PlanNote(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(PlanNotes.Tool))
+        {
+            return Refuse(PlanNotes.Tool, given, "This step writes no plan, and leaves no note for a plan's owner.");
+        }
+
+        if (given is not [{ } address, { } text])
+        {
+            return Refuse(PlanNotes.Tool, given, "Give the plan's address and the note.");
+        }
+
+        if (Addresses.Parse(address.Trim()) is not { Kind: Addresses.Plan } plan)
+        {
+            return Refuse(PlanNotes.Tool, given, $"'{Short(address.Trim())}' is not the address of a plan. A plan's address is like SAL-PL-1.");
+        }
+
+        if (PlanFiles.PathsOf(_worktree.Folder, plan).Count == 0)
+        {
+            return Refuse(PlanNotes.Tool, given, $"There is no document of plan {plan} in {Plans.Folder} here. Write the plan before its note.");
+        }
+
+        try
+        {
+            if (new PlanLog(_repository.MainRootFolder, plan).State().Approved)
+            {
+                return Refuse(PlanNotes.Tool, given, $"Plan {plan} is approved, and its owner began from the note as it was then. It is not written again.");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return Refuse(PlanNotes.Tool, given, $"Whether plan {plan} is approved could not be read: {e.Message}");
+        }
+
+        text = text.ReplaceLineEndings("\n").Trim();
+        if (PlanNotes.Refusal(text) is { } why)
+        {
+            return Refuse(PlanNotes.Tool, given, why);
+        }
+
+        if (_planNotes is null)
+        {
+            return Refuse(PlanNotes.Tool, given, "Salon has nowhere on this machine to keep the note: the repository is not on its list of repositories. Go on without it, and say so in your result.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = PlanNotes.Tool, Select = [plan.ToString()] });
+        try
+        {
+            var replaced = new PlanNoteFile(_planNotes, plan).Write(text);
+            _append(Finished(started, 0, text, ToolCallFinished.Completed));
+            return new ToolCallResult(
+                $"Kept as the note for the owner of plan {plan}{(replaced ? ", in place of the one left before" : "")}. Calling again replaces it whole.", 0);
+        }
+        catch (PlanNoteException e)
+        {
+            _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
+            return new ToolCallResult($"{PlanNotes.Tool} could not be carried out: {e.Message}", null);
+        }
     }
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)

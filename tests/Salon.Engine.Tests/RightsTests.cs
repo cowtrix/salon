@@ -16,6 +16,7 @@ public class RightsTests
             .. commands ? ToolCommands.Available(Config) : [],
             .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
             .. step.Kind == StepKind.Author ? [CannotDo.Tool] : Array.Empty<string>(),
+            .. step.Kind == StepKind.Author && step.WriteScope.Contains("docs/salon/plans/**") ? [PlanNotes.Tool] : Array.Empty<string>(),
         ];
     }
 
@@ -95,9 +96,9 @@ public class RightsTests
     }
 
     [Fact]
-    public void The_registry_holds_the_four_rights_each_with_a_name_and_what_it_lets()
+    public void The_registry_holds_the_five_rights_each_with_a_name_and_what_it_lets()
     {
-        Assert.Equal(["write", "checks", "name", "give-up"], Rights.All.Select(r => r.Name));
+        Assert.Equal(["write", "checks", "name", "give-up", "plan-note"], Rights.All.Select(r => r.Name));
         Assert.All(Rights.All, r => Assert.False(string.IsNullOrWhiteSpace(r.Lets)));
     }
 }

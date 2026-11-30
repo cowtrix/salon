@@ -25,6 +25,9 @@ public static class Rights
     /// <summary>Say the work cannot be done as asked, with <see cref="CannotDo.Tool"/>.</summary>
     public const string GiveUp = "give-up";
 
+    /// <summary>Leave the note for the owner of a plan, with <see cref="PlanNotes.Tool"/>.</summary>
+    public const string PlanNote = "plan-note";
+
     /// <summary>Read pages of the web, from the hosts the repository offers. Offered by <c>rights</c> in salon.json.</summary>
     public const string WebRead = "web-read";
 
@@ -41,6 +44,7 @@ public static class Rights
         new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
+        new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
     ];
 
     /// <summary>
@@ -172,6 +176,11 @@ public static class Rights
             held.Add(GiveUp);
         }
 
+        if (PlanNotes.OfferedTo(step))
+        {
+            held.Add(PlanNote);
+        }
+
         return held;
     }
 
@@ -197,6 +206,9 @@ public static class Rights
                     break;
                 case GiveUp:
                     tools.Add(CannotDo.Tool);
+                    break;
+                case PlanNote:
+                    tools.Add(PlanNotes.Tool);
                     break;
             }
         }

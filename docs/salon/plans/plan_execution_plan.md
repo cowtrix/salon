@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1, L2, L5 and L6 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2, L5, L6 and O1 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -818,8 +818,35 @@ L, landings:
 
 O, the owner:
 
-- [ ] **O1. The planner leaves a note** through a tool of its own, bounded, an excess
+- [x] **O1. The planner leaves a note** through a tool of its own, bounded, an excess
   refused, written again at each attempt. It is kept on the machine.
+  Built 2026-11-30 and passed by a verifier at its first reading: the tool `plan_note`,
+  given a plan's address and the text, and the right `plan-note` that offers it. The note is one text in
+  `<data>/plans/<repository key>/<address>/note.md`, and each call replaces it whole. A
+  call is in the task's log with the note as its output.
+  - The author's, open to the human:
+    - There is no planner yet (`planning_step_plan.md`, C, is not built), so the tool
+      is offered to any author step that may write under `docs/salon/plans/`: the
+      `write` step of `docs` today. A verifier is never offered it.
+    - The bound is 4,000 characters, where the Desk's notes may hold 6,000 in all.
+    - It is refused for an address that is no plan's, for a plan with no document in
+      the step's worktree, and once the plan is approved: the owner began from the note
+      as it then was.
+    - The folder is found by the repository's key on the machine's list, as the Desk's
+      is. In a repository not on the list the call is refused and says why, and the
+      step goes on.
+  - Known and left:
+    - The step's instructions say to call it at every attempt. Nothing fails an attempt
+      that writes a plan and leaves no note; the owner then begins from the plan alone.
+    - A note left by an attempt that was discarded, or by a task that was rejected or
+      declined, stays until a later call replaces it.
+    - Nothing reads the note yet (O2), and it is on no page (G3).
+    - A note edited by hand is read whole, whatever its length: the owner must hold it
+      to the bound when it reads it.
+    - Whether the plan is approved is read before the note is written, with no lock, so
+      an approval between the two can have its note replaced.
+    - No test has a write that fails, or the command line giving the driver the data
+      folder.
 - [ ] **O2. The owner begins when the plan is approved**, a new session given its
   standing text, the plan and the note, and ends when the plan's last landing is merged
   or the plan is declined. A session that is lost begins again the same way, with the

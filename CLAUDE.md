@@ -18,6 +18,7 @@ docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
 docs/salon/plan-runs/    one folder per approved plan, its log; ignored by git
 <data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository
+<data>/plans/<repository key>/<address>/note.md    the note left for a plan's owner; on the machine, never in the repository
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
 ```
@@ -178,6 +179,13 @@ declined plan had not landed has those steps recorded in its log as never to be 
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
 `plans/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
+
+A step that may write under `docs/salon/plans/` is offered `plan_note`, which leaves the
+note for the agent that will own a plan once it is approved: what was considered and
+dropped, where trouble is expected, which code matters most. It names a plan whose document
+is in the step's worktree. The note is at most 4,000 characters, a longer one refused, and
+each call replaces it whole. It is kept for a repository on the machine's list only, and is
+not written again once the plan is approved. Nothing reads it yet: the owner is not built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

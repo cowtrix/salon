@@ -107,6 +107,9 @@ public sealed class Driver
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
+    /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go.</summary>
+    public string? DataFolder { get; set; }
+
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
     public IResourceQueue? Resources { get; set; }
 
@@ -1318,7 +1321,8 @@ public sealed class Driver
                 Rights.ChecksOffered(step, workflow),
                 driver.Resources,
                 taskId,
-                driver.Commands);
+                driver.Commands,
+                planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
