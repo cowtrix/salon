@@ -45,7 +45,7 @@ An approved plan is shown on the page, read-only:
 ## Steps
 
 - [x] **a** `Salon.Core` has a `PlanView`: a plan's address, title and whether it runs, has finished or was declined, and its steps, each with its letter, text, marks, the task ids that cover it and a state (done, running, ready, waiting, at a gate, dropped), made by a pure function from a `PlanDocument` and a `PlanState`, with tests for each state.
-- [ ] **b** (after a) `ITaskFeed` has `Plans`, the `PlanView` of each approved plan of each repository, naming its repository; the machine's feed in `Salon.Host` reads them from each repository's plan logs and the plan's document on the plan's branch, the mock and test feeds give none, and a test reads one from a real repository.
+- [x] **b** (after a) `ITaskFeed` has `Plans`, the `PlanView` of each approved plan of each repository, naming its repository; the machine's feed in `Salon.Host` reads them from each repository's plan logs and the plan's document on the plan's branch, the mock and test feeds give none, and a test reads one from a real repository.
 - [x] **c** (after a) `WorldView.Of` takes plans too: `NodeKind` has `Plan` and `PlanStep`, a plan is a node under its repository's Desk with a node for each step in its state, and a task of the plan is beneath the first step it covers; a world given no plan is mapped as before, the plane does not fail on one with a plan, and tests cover each.
 - [ ] **d** (after b, c) The pages give the feed's plans to `WorldView.Of`, and the list (`World/Outline.razor`) draws a plan and its steps with their states and the tasks beneath them, with a test of the rendered list.
 - [ ] **e** (after d; gate) The plan in the world lands.
