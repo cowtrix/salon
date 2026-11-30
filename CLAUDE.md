@@ -175,8 +175,8 @@ and the checks are then run again, or when a task's checks of its merge fail, wh
 escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
 landings only: `landing` must name it, and a workflow whose check step names it is refused.
 
-`salon plan show SAL-PL-1` says what waits, and where the difference the landing holds is
-written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
+`salon plan show SAL-PL-1` says what waits, each task of the plan under way, and where the
+difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
 document, the repository's branch is moved up to the plan's branch, and the plan's steps
 after the gate start. Where the repository's branch has moved since the gate was shown,
 the approval stands while the server takes that in and runs the checks again, and the plan
@@ -305,7 +305,11 @@ budget of its own, a check failed on the plan's branch, a conflict no task mends
 that can no longer be met, or the plan's budget used up. The owner is told of it and
 given a turn. It settles it with a tool of its own, or passes it up with `pass_up` and a
 line; a turn told of it that ends with neither, fails or cannot be given passes it up
-without one, and what has gone up is no longer the owner's to act on.
+without one, and what has gone up is no longer the owner's to act on. A check that
+fails on the branch does not go up while a mend the owner asked for is to start or is
+under way. For an hour after a mend is merged it goes up only by the owner's `pass_up`,
+not by a turn that ends or fails: the checks run again on that merge end it or fail
+anew. The owner is told the end of what a failing check printed.
 The server then tells the Desk, with what the owner said, and gives it a turn; the Desk
 has no tool that acts on a plan, and its `pass_up`, or its turn ending, passes it to the
 user. Each passing is recorded in the plan's log, and `salon plan show` says what is

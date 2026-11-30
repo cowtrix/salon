@@ -5,7 +5,12 @@
     "strong": { "id": "claude-sonnet-5-5", "weight": 1 },
     "verifier": { "id": "claude-opus-5-5", "weight": 2 }
   },
-  "checks": { "build": "dotnet build", "test": "dotnet test --filter \"Tier!=process&Tier!=slow&Tier!=live\"" },
+  "checks": {
+    "build": "dotnet build",
+    "test": "dotnet test --filter \"Tier!=process&Tier!=slow&Tier!=live\"",
+    "process": { "run": "dotnet test --filter \"Tier=process\"", "landing": true }
+  },
+  "landing": ["build", "test", "process"],
   "scopes": {
     "code": { "paths": ["src/**", "tests/**"] },
     "docs": { "paths": ["docs/salon/concepts/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"] }

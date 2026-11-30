@@ -71,7 +71,7 @@ public sealed class OwnerMendTests : IDisposable
     {
         var (repo, news) = await CheckFailed();
         using var _ = repo;
-        Assert.EndsWith(Owner.MayMend + Escalations.OwnerEnding("branch"), SaidBySalon[^1]);
+        Assert.EndsWith(Owner.MayMend + Escalations.OwnerEnding("branch") + "\n\nThe end of what the check printed:\n\nerror CS1002: ; expected", SaidBySalon[^1]);
 
         await OwnerTurn(repo, "failed on the plan's branch",
             Mend("  "),
@@ -115,6 +115,72 @@ public sealed class OwnerMendTests : IDisposable
         Assert.False(Conversation.Acts.ContainsKey(Owner.MendSubject));
         Assert.Null(news.Pass());
         Assert.Empty(State(repo).Passes);
+    }
+
+    [Fact]
+    public async Task A_failing_check_does_not_go_up_for_an_hour_after_a_mend_is_merged_and_then_does()
+    {
+        var (repo, news) = await CheckFailed();
+        using var _ = repo;
+        await OwnerTurn(repo, "failed on the plan's branch", Mend("Fix the build."));
+        var (plan, ask) = Assert.Single(news.Asks());
+        var log = new PlanLog(repo.Root, One);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [] });
+        news.Settled(plan, ask, true, "");
+        var shown = new StringWriter();
+        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        Assert.Contains("Under way: TST-TK-9, for a mend of the branch.", shown.ToString());
+
+        log.Append(TimeProvider.System, _ => new TaskMerged { TaskId = "m", Commit = "3333" });
+        var state = State(repo);
+        Assert.Equal(("m", Failed), (state.Mended?.TaskId, state.Mended?.Task));
+        Assert.NotNull(state.TaskEscalation);
+        Assert.Null(state.Fixing);
+        shown = new StringWriter();
+        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        Assert.DoesNotContain("Under way", shown.ToString());
+        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "How is it going?");
+        await OwnerTurn(repo, "How is it going");
+
+        Assert.Null(news.Pass());
+        Assert.Empty(State(repo).Passes);
+
+        var later = new OwnerNews(_data.Path, Key, repo.Root, repo.Source, new HardeningTests.FixedTime(DateTimeOffset.UtcNow + Escalations.Rechecked + TimeSpan.FromMinutes(1)));
+        Assert.NotNull(later.Pass());
+        Assert.Equal(Escalations.Unanswered, Assert.Single(State(repo).Passes).How);
+    }
+
+    [Fact]
+    public void A_failing_check_is_being_rechecked_only_where_it_stood_when_the_last_mend_was_merged()
+    {
+        var at = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var failing = PlanState.Initial
+            .Apply(new TaskDispatched { Seq = 1, TaskId = "s", Address = "TST-TK-1", Steps = ["a"] })
+            .Apply(new TaskMerged { Seq = 2, TaskId = "s", Commit = "1111", At = at })
+            .Apply(new BranchChecked { Seq = 3, Commit = "1111", TaskId = "s", Failed = "build", Output = "no" })
+            .Apply(new LandingChecked { Seq = 4, Gate = "b", Commit = "1111", Failed = "process", Output = "no" });
+        Assert.Null(failing.Mended);
+        var ofTask = new PlanEscalation("branch:task:1111", Escalations.Branch, "");
+        var ofLanding = new PlanEscalation("branch:landing:1111", Escalations.Branch, "");
+        Assert.False(Escalations.Rechecking(failing, ofTask, at));
+
+        var merged = failing
+            .Apply(new TaskDispatched { Seq = 5, TaskId = "m", Address = "TST-TK-2", Steps = [] })
+            .Apply(new TaskMerged { Seq = 6, TaskId = "m", Commit = "2222", At = at });
+        Assert.Equal(new MendMerged("m", at, "1111", null, "1111"), merged.Mended);
+        Assert.True(Escalations.Rechecking(merged, ofTask, at));
+        Assert.True(Escalations.Rechecking(merged, ofLanding, at + Escalations.Rechecked - TimeSpan.FromSeconds(1)));
+        Assert.False(Escalations.Rechecking(merged, ofLanding, at + Escalations.Rechecked));
+        Assert.False(Escalations.Rechecking(merged, new PlanEscalation("branch:took-in:1111", Escalations.Branch, ""), at));
+        Assert.False(Escalations.Rechecking(merged, new PlanEscalation("branch:task:2222", Escalations.Branch, ""), at));
+        Assert.False(Escalations.Rechecking(merged, new PlanEscalation("conflict:1111", Escalations.Conflict, ""), at));
+
+        var again = merged.Apply(new BranchChecked { Seq = 7, Commit = "2222", TaskId = "m", Failed = "build", Output = "no" });
+        Assert.Equal("2222", again.TaskEscalation?.Commit);
+        Assert.False(Escalations.Rechecking(again, new PlanEscalation("branch:task:2222", Escalations.Branch, ""), at));
+
+        var step = merged.Apply(new TaskDispatched { Seq = 7, TaskId = "u", Address = "TST-TK-3", Steps = ["c"] }).Apply(new TaskMerged { Seq = 8, TaskId = "u", Commit = "3333", At = at.AddHours(5) });
+        Assert.Equal(merged.Mended, step.Mended);
     }
 
     [Fact]

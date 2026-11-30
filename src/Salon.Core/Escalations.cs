@@ -109,6 +109,19 @@ public static class Escalations
             ? owner.Asks.Any(ask => ask.Kind == Core.Owner.Mend) || state.Fixing is not null || state.Mending is { Merged: null }
             : owner.ActedOn.Contains(escalation.Key);
 
+    /// <summary>How long a failing check stays with the owner after a mend is merged, for the checks to be run on it again.</summary>
+    public static readonly TimeSpan Rechecked = TimeSpan.FromMinutes(60);
+
+    /// <summary>
+    /// Whether a check that fails on the plan's branch failed before the last mend was merged, and that merge is
+    /// no older than <see cref="Rechecked"/>: the checks run again on the merge end it or fail under another key.
+    /// </summary>
+    public static bool Rechecking(PlanState state, PlanEscalation escalation, DateTimeOffset now) =>
+        state.Mended is { } mended && now - mended.At < Rechecked
+        && ((mended.Task is { } task && escalation.Key == $"branch:task:{task}")
+            || (mended.TookIn is { } tookIn && escalation.Key == $"branch:took-in:{tookIn}")
+            || (mended.Landing is { } landing && escalation.Key == $"branch:landing:{landing}"));
+
     /// <summary>What an owner is told after an escalation.</summary>
     public static string OwnerEnding(string about) =>
         $" If you cannot settle this, call `{Tool}` with `about` `{about}` and a line saying why: it then goes to the repository's Desk, and from there to the user. "
