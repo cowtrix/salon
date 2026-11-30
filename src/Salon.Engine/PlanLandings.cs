@@ -210,7 +210,7 @@ public static class PlanLandings
                 return null;
             }
 
-            var tick = Ticked(repository, log.Plan, at, document, Plans.Tick(log.Plan, text, [gate]), gate);
+            var tick = Written(repository, log.Plan, at, document, Plans.Tick(log.Plan, text, [gate]), $"{Git.CommitPrefix}tick {new StepAddress(log.Plan, gate)}");
             if (checkedOut != into)
             {
                 repository.AdvanceBranch(into, tick, from);
@@ -257,14 +257,15 @@ public static class PlanLandings
         }
     }
 
-    private static string Ticked(IRepository repository, Address plan, string commit, string document, string ticked, string gate)
+    /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as given. No branch moves.</summary>
+    internal static string Written(IRepository repository, Address plan, string commit, string document, string text, string message)
     {
         var folder = Path.Combine(Driver.WorktreeRootOf(repository.MainRootFolder, $"{plan}-landing"), $"tick-{Guid.NewGuid():N}"[..13]);
         var worktree = repository.AddWorkingCopy(folder, commit);
         try
         {
-            File.WriteAllText(Path.Combine(worktree.Folder, document), ticked);
-            return repository.CommitFile(worktree, document, $"{Git.CommitPrefix}tick {new StepAddress(plan, gate)}");
+            File.WriteAllText(Path.Combine(worktree.Folder, document), text);
+            return repository.CommitFile(worktree, document, message);
         }
         finally
         {

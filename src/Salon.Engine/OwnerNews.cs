@@ -163,6 +163,21 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
     }
 
+    /// <summary>Puts a change an owner proposed to the person, as the plan then stands. Says how it went.</summary>
+    public (bool Done, string Message) Propose(Address plan, OwnerAsk ask)
+    {
+        try
+        {
+            _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+            var (change, refusals) = PlanChanges.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, _time);
+            return change is null ? (false, string.Join(" ", refusals)) : (true, $"It is change {change.Number}.");
+        }
+        catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            return (false, e.Message);
+        }
+    }
+
     /// <summary>Records that what an owner asked for was done or could not be, and tells the owner where it is to know.</summary>
     public void Settled(Address plan, OwnerAsk ask, bool done, string message)
     {

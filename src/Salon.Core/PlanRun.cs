@@ -17,6 +17,9 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
 [JsonDerivedType(typeof(LandingRevised), "landingRevised")]
 [JsonDerivedType(typeof(LandingRejected), "landingRejected")]
+[JsonDerivedType(typeof(ChangeProposed), "changeProposed")]
+[JsonDerivedType(typeof(ChangeApproved), "changeApproved")]
+[JsonDerivedType(typeof(ChangeRejected), "changeRejected")]
 [JsonDerivedType(typeof(PlanDeclined), "planDeclined")]
 [JsonDerivedType(typeof(StepsStranded), "stepsStranded")]
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
@@ -251,6 +254,60 @@ public sealed record LandingRejected : PlanEvent
     public string By { get; init; } = "";
 }
 
+/// <summary>
+/// The plan's owner proposed a change to the plan, which waits on the person. It takes the place of one that
+/// waited. The steps it changes do not start while it waits.
+/// </summary>
+public sealed record ChangeProposed : PlanEvent
+{
+    /// <summary>The change's number, counted from 1 for the plan.</summary>
+    public required int Change { get; init; }
+
+    /// <summary>The step lines proposed, as the plan's document writes a step.</summary>
+    public required string Lines { get; init; }
+
+    /// <summary>The territory proposed; null where it is not changed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Territory { get; init; }
+
+    /// <summary>The tokens to add to the plan's budget.</summary>
+    public long Budget { get; init; }
+
+    public string Why { get; init; } = "";
+
+    /// <summary>The letters of the approved steps it changes.</summary>
+    public IReadOnlyList<string> Touches { get; init; } = [];
+
+    /// <summary>How the plan would differ from what was approved, each difference a line.</summary>
+    public IReadOnlyList<string> Difference { get; init; } = [];
+}
+
+/// <summary>The person approved a change, and it was written into the plan's document on the plan's branch.</summary>
+public sealed record ChangeApproved : PlanEvent
+{
+    public required int Change { get; init; }
+
+    /// <summary>The plan's steps as they are approved now.</summary>
+    public required IReadOnlyList<ApprovedStep> Steps { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Territory { get; init; }
+
+    public long Budget { get; init; }
+
+    /// <summary>The commit the plan's branch was at once its document held the change.</summary>
+    public required string Commit { get; init; }
+    public string By { get; init; } = "";
+}
+
+/// <summary>The person rejected a change. The plan stays as approved.</summary>
+public sealed record ChangeRejected : PlanEvent
+{
+    public required int Change { get; init; }
+    public string Reason { get; init; } = "";
+    public string By { get; init; } = "";
+}
+
 /// <summary>The person declined the plan, which ends it: nothing of it starts, is taken in or lands again.</summary>
 public sealed record PlanDeclined : PlanEvent
 {
@@ -317,7 +374,16 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
 
     /// <summary>The paths a mend's branch began with marks in.</summary>
     public IReadOnlyList<string> Marked { get; init; } = [];
+
+    /// <summary>Its work was in a landing the person rejected: its steps are no one's again.</summary>
+    public bool Discarded { get; init; }
 }
+
+/// <summary>A change to a plan that waits on the person.</summary>
+public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>? Territory, long Budget, string Why, IReadOnlyList<string> Touches, IReadOnlyList<string> Difference);
+
+/// <summary>What the person decided of a change.</summary>
+public sealed record ChangeDecision(int Number, bool Approved, string Reason);
 
 /// <summary>Why the plan's branch waits on a mend: the repository's branch conflicts with it.</summary>
 public sealed record BranchConflict(string Tip, string From, IReadOnlyList<string> Paths);
@@ -392,6 +458,18 @@ public sealed record PlanState
     /// <summary>The landing the person rejected, which holds the plan; null when none is.</summary>
     public LandingRejection? Rejected { get; init; }
 
+    /// <summary>The change that waits on the person; null when none does.</summary>
+    public PlanChange? Change { get; init; }
+
+    /// <summary>The number of the last change proposed. Zero while none was.</summary>
+    public int Changes { get; init; }
+
+    /// <summary>Every change the person decided, in the order decided.</summary>
+    public IReadOnlyList<ChangeDecision> Decided { get; init; } = [];
+
+    /// <summary>How many of <see cref="Tasks"/> had been started when the last landing was merged.</summary>
+    public int LandedTasks { get; init; }
+
     /// <summary>How the plan was declined; null while it is not.</summary>
     public PlanDecline? Declined { get; init; }
 
@@ -412,6 +490,7 @@ public sealed record PlanState
     public bool LandingDue(string gate, string tip) =>
         Approved && Declined is null && Revising is null && Rejected is null && Owed is null && Conflict is null && TookInEscalation is null && TaskEscalation is null
         && Tasks.All(task => task.Dropped || task.Merged is not null)
+        && Change?.Touches.Contains(gate) != true
         && Landing != new PlanLanding(gate, tip) && LandingEscalation?.Commit != tip;
 
     /// <summary>The conflict that keeps the repository's branch from being taken in; null once the plan's branch holds it.</summary>
@@ -446,7 +525,7 @@ public sealed record PlanState
     public bool Approved => ApprovedAt is not null;
 
     /// <summary>The task that has a step, running or merged; null when the step is no one's.</summary>
-    public PlanTask? TaskOf(string letter) => Tasks.LastOrDefault(t => !t.Dropped && t.Steps.Contains(letter));
+    public PlanTask? TaskOf(string letter) => Tasks.LastOrDefault(t => !t.Dropped && !t.Discarded && t.Steps.Contains(letter));
 
     public static PlanState Fold(IEnumerable<PlanEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
@@ -503,7 +582,7 @@ public sealed record PlanState
             LandingChecked x => this with { Landing = null, Approving = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn => this with { Landing = null, Approving = null },
-            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)] },
+            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count },
             BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
@@ -519,8 +598,26 @@ public sealed record PlanState
                 TaskEscalation = null,
                 TookInEscalation = null,
                 LandingEscalation = null,
+                Tasks = [.. Tasks.Select((task, index) => index >= LandedTasks ? task with { Discarded = true } : task)],
             },
-            PlanDeclined x => this with { Landing = null, Approving = null, Revising = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
+            ChangeProposed x => this with
+            {
+                Changes = x.Change,
+                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference),
+                Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
+                Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
+            },
+            ChangeApproved x => this with
+            {
+                Change = null,
+                Decided = [.. Decided, new ChangeDecision(x.Change, true, "")],
+                Steps = x.Steps,
+                Territory = x.Territory ?? Territory,
+                Budget = Budget + x.Budget,
+                Rejected = null,
+            },
+            ChangeRejected x => this with { Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
+            PlanDeclined x => this with { Landing = null, Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How)] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
@@ -541,7 +638,8 @@ public static class PlanSchedule
     /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
     /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, a conflict with the repository's branch, or
     /// checks owed since it took that in, none while a gate is reached, since what a landing shows does not grow,
-    /// and none of a plan that was declined or whose landing was rejected.
+    /// and none of a plan that was declined or whose landing was rejected. A step that a change which waits on
+    /// the person would alter is not ready.
     /// </summary>
     public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
     {
@@ -555,7 +653,8 @@ public static class PlanSchedule
         return [.. onBranch.Steps.Where(step =>
             step is { Runs: true, Ticked: false, Gate: false, Planning: false }
             && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
-            && state.Tasks.All(task => task.NeverBegan || !task.Steps.Contains(step.Letter))
+            && state.Change?.Touches.Contains(step.Letter) != true
+            && state.Tasks.All(task => task.NeverBegan || task.Discarded || !task.Steps.Contains(step.Letter))
             && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
             && step.After.Where(after => after.Thing != onBranch.Address).All(met))];
     }

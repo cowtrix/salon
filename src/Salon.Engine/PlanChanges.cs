@@ -1,0 +1,187 @@
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>A change to a plan, read against the plan as it stands on its branch.</summary>
+/// <param name="Text">The plan's document as changed; null where the change is refused.</param>
+/// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
+public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals);
+
+/// <summary>A change to an approved plan: proposed by its owner, and approved or rejected by the person.</summary>
+public static class PlanChanges
+{
+    /// <summary>A territory as given in one line, its paths separated by commas; null where none is given.</summary>
+    public static IReadOnlyList<string>? Paths(string? territory) =>
+        (territory ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } paths ? paths : null;
+
+    /// <summary>
+    /// Reads proposed step lines, a territory and tokens to add against a plan as it stands on its branch, and
+    /// runs the plan's check on what they would leave. Nothing is written.
+    /// </summary>
+    /// <param name="territory">Null to keep the plan's.</param>
+    /// <param name="written">The plan's document may hold the change already: an approval cut off before it was recorded wrote it.</param>
+    public static PlanChangeRead Read(IRepository repository, Address plan, PlanState state, string lines, IReadOnlyList<string>? territory, long budget, bool written = false)
+    {
+        if (state is not { Approved: true, Declined: null, Branch: { } branch, Document: { } path })
+        {
+            return new(null, [], [], [$"Plan {plan} is not an approved plan that still runs."]);
+        }
+
+        if (repository.ReadFileAt(repository.ResolveBranch(branch), path) is not { } text)
+        {
+            return new(null, [], [], [$"The plan's document, {path}, is not on {branch}."]);
+        }
+
+        if (Owner.Ended(plan, state, Plans.Read(plan, text)) is { } ended)
+        {
+            return new(null, [], [], [ended]);
+        }
+
+        var held = state.Tasks
+            .Where(task => task is { Dropped: false, Discarded: false, Merged: null })
+            .SelectMany(task => task.Steps.Select(letter => (letter, task)))
+            .GroupBy(held => held.letter)
+            .ToDictionary(group => group.Key, group => $"task {(group.First().task.Address.Length > 0 ? group.First().task.Address : group.First().task.TaskId)} is doing it.");
+        var changed = Plans.Change(plan, text, lines, held);
+        if (changed.Text is not { } changedText)
+        {
+            return new(null, changed.Touched, [], changed.Refusals);
+        }
+
+        if (budget < 0)
+        {
+            return new(null, changed.Touched, [], ["A change adds to the plan's budget or leaves it: it takes nothing from it."]);
+        }
+
+        var same = territory is null || territory.SequenceEqual(state.Territory);
+        if (changed.Touched.Count + changed.Added.Count == 0 && same && budget == 0 && state.Rejected is null && !written)
+        {
+            return new(null, [], [], ["The change alters nothing of the plan."]);
+        }
+
+        var before = Plans.AsApproved(plan, state.Steps);
+        var after = Plans.Read(plan, changedText);
+        var root = repository.MainRootFolder;
+        IReadOnlyList<PlanDocument> plans = [.. PlanFiles.Read(root).Where(other => other.Address != plan), after];
+        var refusals = PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)));
+        if (refusals.Count > 0)
+        {
+            return new(null, changed.Touched, [], refusals);
+        }
+
+        List<string> difference = [.. Plans.Difference(before, after)];
+        if (!same)
+        {
+            difference.Add($"Territory: {string.Join(", ", territory!)}, which was: {string.Join(", ", state.Territory)}");
+        }
+
+        if (budget > 0)
+        {
+            difference.Add($"Budget: {budget} tokens more, {state.Budget + budget} in all.");
+        }
+
+        if (difference.Count == 0)
+        {
+            difference.Add("The same steps again.");
+        }
+
+        return new(changedText, changed.Touched, difference, []);
+    }
+
+    /// <summary>
+    /// Records a change as waiting on the person, in the place of one that waited. Null, with why, where the
+    /// plan's check refuses what it would leave.
+    /// </summary>
+    public static (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why, TimeProvider time)
+    {
+        IReadOnlyList<string> refusals = [];
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        var made = log.Append(time, state =>
+        {
+            var read = Read(repository, plan, state, lines, territory, budget);
+            refusals = read.Refusals;
+            return read.Text is null ? null : new ChangeProposed
+            {
+                Change = state.Changes + 1,
+                Lines = lines.ReplaceLineEndings("\n").Trim(),
+                Territory = territory is null || territory.SequenceEqual(state.Territory) ? null : territory,
+                Budget = budget,
+                Why = Escalations.OneLine(why),
+                Touches = read.Touched,
+                Difference = read.Difference,
+            };
+        });
+        return (made is ChangeProposed ? log.State().Change : null, refusals);
+    }
+
+    /// <summary>
+    /// The person approves the change that waits: it is read against the plan's branch as that now stands, written
+    /// into the plan's document in a commit there, and recorded with the steps as they are approved from then.
+    /// A document that holds it already is recorded as it stands.
+    /// Throws <see cref="SalonSetupException"/> where no such change waits, the plan's check now refuses it, or
+    /// the plan's branch is checked out.
+    /// </summary>
+    public static ChangeApproved Approve(IRepository repository, Address plan, int number, TimeProvider time)
+    {
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        return (ChangeApproved)log.Append(time, state =>
+        {
+            var change = Waiting(plan, state, number);
+            var read = Read(repository, plan, state, change.Lines, change.Territory, change.Budget, written: true);
+            if (read.Text is not { } text)
+            {
+                throw Refused($"Change {number} of {plan} can no longer be made as the plan now stands:\n{string.Join("\n", read.Refusals.Select(r => $"- {r}"))}");
+            }
+
+            var branch = state.Branch!;
+            var at = repository.ResolveBranch(branch);
+            var commit = at;
+            if (repository.ReadFileAt(at, state.Document!) != text)
+            {
+                if (repository.CheckedOutBranch() == branch)
+                {
+                    throw Refused($"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {state.Into}.");
+                }
+
+                commit = PlanLandings.Written(repository, plan, at, state.Document!, text, $"{Git.CommitPrefix}change {plan}, {number}");
+                repository.AdvanceBranch(branch, commit, at);
+            }
+
+            return new ChangeApproved
+            {
+                Change = number,
+                Steps = [.. Plans.Read(plan, text).Steps.Select(step => ApprovedStep.Of(step) with { Ticked = state.Steps.Any(was => was.Letter == step.Letter && was.Ticked) })],
+                Territory = change.Territory,
+                Budget = change.Budget,
+                Commit = commit,
+                By = repository.UserName(),
+            };
+        })!;
+    }
+
+    /// <summary>The person rejects the change that waits, and the plan stays as approved.</summary>
+    public static void Reject(IRepository repository, Address plan, int number, string? reason, TimeProvider time) =>
+        new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
+        {
+            Waiting(plan, state, number);
+            return new ChangeRejected { Change = number, Reason = (reason ?? "").ReplaceLineEndings(" ").Trim(), By = repository.UserName() };
+        });
+
+    private static PlanChange Waiting(Address plan, PlanState state, int number)
+    {
+        if (!state.Approved)
+        {
+            throw Refused($"Plan {plan} is not approved.");
+        }
+
+        if (state.Change is not { } change)
+        {
+            throw Refused($"No change to {plan} waits.");
+        }
+
+        return change.Number == number ? change : throw Refused($"The change to {plan} that waits is change {change.Number}, not {number}.");
+    }
+
+    private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
+}

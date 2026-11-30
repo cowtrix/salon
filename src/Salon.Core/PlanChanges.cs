@@ -1,0 +1,167 @@
+namespace Salon.Core;
+
+/// <summary>A plan's document with proposed step lines written into it.</summary>
+/// <param name="Text">The document as changed; null where the lines are refused.</param>
+/// <param name="Touched">The letters of the steps that were there and are changed.</param>
+/// <param name="Added">The letters of the steps that are new.</param>
+public sealed record PlanChanged(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Added, IReadOnlyList<string> Refusals);
+
+public static partial class Plans
+{
+    /// <summary>A step as one line of a plan's document.</summary>
+    public static string Render(Address plan, PlanStep step)
+    {
+        var marks = new List<string>();
+        if (step.After.Count > 0)
+        {
+            marks.Add($"after {string.Join(", ", step.After.Select(a => a.Thing == plan && a.Letter is { } letter ? letter : a.ToString()))}");
+        }
+
+        string?[] flags = [step.Human ? "human" : null, step.Spends ? "spends" : null, step.Gate ? "gate" : null, step.Planning ? "plan" : null, step.Dropped ? "dropped" : null];
+        if (flags.Any(flag => flag is not null))
+        {
+            marks.Add(string.Join(", ", flags.Where(flag => flag is not null)));
+        }
+
+        return $"- [{(step.Ticked ? 'x' : ' ')}] **{step.Letter}** {(marks.Count > 0 ? $"({string.Join("; ", marks)}) " : "")}{step.Text}".TrimEnd();
+    }
+
+    /// <summary>
+    /// Writes proposed step lines into a plan's document. A line with the letter of a step that is there takes
+    /// that step's place; one with a new letter is written after the step given before it, or before the plan's
+    /// last gate where it is given first. A step that is ticked or dropped is not changed, nor one in
+    /// <paramref name="held"/>, and a line the same as the step it names changes nothing and only says where the
+    /// next is written.
+    /// </summary>
+    /// <param name="held">The letters of steps that may not be changed now, each with why.</param>
+    public static PlanChanged Change(Address plan, string text, string lines, IReadOnlyDictionary<string, string> held)
+    {
+        var document = Read(plan, text);
+        var proposed = Read(plan, lines.ReplaceLineEndings("\n"));
+        var refusals = proposed.Problems.Select(problem => problem.Message).ToList();
+        refusals.AddRange(proposed.Steps.GroupBy(step => step.Letter).Where(group => group.Count() > 1).Select(group => $"The letter {group.Key} is given to more than one line."));
+        var touched = new List<string>();
+        var added = new List<string>();
+        foreach (var step in proposed.Steps.DistinctBy(step => step.Letter))
+        {
+            if (step.Ticked)
+            {
+                refusals.Add($"Step {step.Letter} is written with its box ticked. A proposal ticks nothing.");
+            }
+            else if (document.Find(step.Letter) is not { } there)
+            {
+                added.Add(step.Letter);
+            }
+            else if (Render(plan, there with { Ticked = false }) == Render(plan, step))
+            {
+                continue;
+            }
+            else if (there.Ticked)
+            {
+                refusals.Add($"Step {step.Letter} is done, and a step that is done is not changed.");
+            }
+            else if (there.Dropped)
+            {
+                refusals.Add($"Step {step.Letter} was dropped, and its letter is not given again.");
+            }
+            else
+            {
+                if (held.TryGetValue(step.Letter, out var why))
+                {
+                    refusals.Add($"Step {step.Letter} is not changed now: {why}");
+                }
+
+                touched.Add(step.Letter);
+            }
+        }
+
+        if (refusals.Count > 0)
+        {
+            return new PlanChanged(null, touched, added, refusals);
+        }
+
+        var ending = text.Contains("\r\n", StringComparison.Ordinal) ? "\r" : "";
+        var all = text.Split('\n');
+        var chunks = new List<(string? Letter, List<string> Lines)>();
+        var at = 0;
+        foreach (var step in document.Steps)
+        {
+            var end = step.Line;
+            while (end < all.Length && Continues(all[end].TrimEnd('\r')))
+            {
+                end++;
+            }
+
+            chunks.Add((null, [.. all[at..(step.Line - 1)]]));
+            chunks.Add((step.Letter, [.. all[(step.Line - 1)..end]]));
+            at = end;
+        }
+
+        chunks.Add((null, [.. all[at..]]));
+        string? before = null;
+        foreach (var step in proposed.Steps)
+        {
+            var line = Render(plan, step) + ending;
+            if (touched.Contains(step.Letter))
+            {
+                chunks[chunks.FindIndex(chunk => chunk.Letter == step.Letter)] = (step.Letter, [line]);
+            }
+            else if (added.Contains(step.Letter))
+            {
+                var last = document.LastGate?.Letter;
+                var index = before is not null ? chunks.FindIndex(chunk => chunk.Letter == before) + 1
+                    : last is not null ? chunks.FindIndex(chunk => chunk.Letter == last)
+                    : chunks.FindLastIndex(chunk => chunk.Letter is not null);
+                chunks.Insert(index < 0 ? chunks.Count : index, (step.Letter, [line]));
+            }
+
+            before = step.Letter;
+        }
+
+        return new PlanChanged(string.Join('\n', chunks.SelectMany(chunk => chunk.Lines)), touched, added, []);
+    }
+
+    private static bool Continues(string line) =>
+        line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0 && !Checkbox().IsMatch(line) && !AnyBox().IsMatch(line)
+        && !(Fence().Match(line) is { Success: true } marks && (marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')));
+
+    /// <summary>The steps a plan was approved with, as a reading of a document.</summary>
+    public static PlanDocument AsApproved(Address plan, IReadOnlyList<ApprovedStep> steps) => new(
+        plan,
+        [.. steps.Select(step => new PlanStep
+        {
+            Letter = step.Letter,
+            Text = step.Text,
+            After = [.. step.After.Select(Addresses.ParseAfter).Where(after => after is not null).Select(after => after!.Value)],
+            Human = step.Human,
+            Spends = step.Spends,
+            Gate = step.Gate,
+            Planning = step.Planning,
+            Dropped = step.Dropped,
+        })],
+        []);
+
+    /// <summary>How one reading of a plan differs from another in its steps, each difference a line: a step added, dropped or changed.</summary>
+    public static IReadOnlyList<string> Difference(PlanDocument before, PlanDocument after)
+    {
+        var lines = new List<string>();
+        foreach (var step in after.Steps)
+        {
+            var now = Render(after.Address, step with { Ticked = false });
+            if (before.Find(step.Letter) is not { } was)
+            {
+                lines.Add($"Added: {now}");
+            }
+            else if (Render(before.Address, was with { Ticked = false }) is var then && then != now)
+            {
+                lines.Add(step.Dropped && !was.Dropped ? $"Dropped: {then}" : $"Changed {step.Letter}, which was: {then}");
+                if (!step.Dropped || was.Dropped)
+                {
+                    lines.Add($"  and would be: {now}");
+                }
+            }
+        }
+
+        return lines;
+    }
+}

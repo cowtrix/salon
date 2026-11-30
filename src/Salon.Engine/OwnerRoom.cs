@@ -87,8 +87,9 @@ public sealed class OwnerRoom
                 Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
                 Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
                 Owner.Mend when select is [{ } text] => Mend(text),
+                Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Escalations.Tool => Refused("That is not how this tool is called."),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -124,7 +125,7 @@ public sealed class OwnerRoom
                 return Refused($"Step {address} is done.");
             }
 
-            if (state.Tasks.FirstOrDefault(task => !task.NeverBegan && task.Steps.Contains(letter)) is { } begun)
+            if (state.Tasks.FirstOrDefault(task => !task.NeverBegan && !task.Discarded && task.Steps.Contains(letter)) is { } begun)
             {
                 return Refused(begun.Dropped
                     ? $"The task of step {address} ended and was not merged. Salon does not start a step again by itself: only the user does."
@@ -299,6 +300,51 @@ public sealed class OwnerRoom
 
             host.Record(room.Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = text, About = waits[0].Key });
             return new ToolCallResult("Recorded. Salon starts one task to mend the plan's branch with this, and tells you only if it could not.", 0);
+        }
+
+        private ToolCallResult Propose(string lines, string why, string territory, string tokens)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
+            }
+
+            why = Escalations.OneLine(why);
+            if (why.Length == 0)
+            {
+                return Refused("Say in a line, for the user, why the plan is to change.");
+            }
+
+            if (why.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {why.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            if (lines.Length > Owner.BriefLimit)
+            {
+                return Refused($"The lines are {lines.Length} characters, and may be at most {Owner.BriefLimit}.");
+            }
+
+            var more = 0L;
+            if (tokens.Trim().Length > 0 && (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more < 0))
+            {
+                return Refused("Give the tokens to add to the plan's budget as a whole number, or leave them out.");
+            }
+
+            var paths = PlanChanges.Paths(territory);
+            if (PlanChanges.Read(room._repository, room.Plan, state, lines, paths, more).Refusals is { Count: > 0 } refusals)
+            {
+                return Refused($"The change is not put to the user:\n{string.Join("\n", refusals.Select(r => $"- {r}"))}");
+            }
+
+            if (ConversationHost.Read(room.Settings.Directory).Asks.Any(ask => ask.Kind == Owner.ProposeChange))
+            {
+                return Refused("Salon has still to put the change you last proposed to the user.");
+            }
+
+            host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why });
+            return new ToolCallResult("Recorded. Salon puts the change to the user, and tells you what they decide.", 0);
         }
 
         private ToolCallResult PassUp(string about, string line)

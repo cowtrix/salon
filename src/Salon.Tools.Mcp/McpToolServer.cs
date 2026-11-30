@@ -206,6 +206,17 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.Mend, [text], cancellationToken);
 
+    [McpServerTool(Name = Owner.ProposeChange)]
+    [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or rejects. Refused from anything else.")]
+    public static Task<string> ProposeChange(
+        IHttpContextAccessor accessor,
+        [Description("The step lines to change or add, each as the plan's document writes a step. Empty to change none.")] string lines,
+        [Description("One line for the user, saying why.")] string why,
+        [Description("The paths the plan's tasks may write, separated by commas. Leave out to keep them.")] string? territory = null,
+        [Description("Tokens to add to the plan's budget, a whole number. Leave out to add none.")] long? tokens = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
+
     [McpServerTool(Name = Escalations.Tool)]
     [Description("For a plan's owner or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(

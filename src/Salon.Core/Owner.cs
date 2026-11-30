@@ -36,6 +36,12 @@ public static class Owner
     /// <summary>The tool that has salon start one task to mend the plan's branch: a conflict no task mends, or a check that fails on it.</summary>
     public const string Mend = "mend";
 
+    /// <summary>The tool that proposes a change to the plan, which the user approves or rejects.</summary>
+    public const string ProposeChange = "propose_change";
+
+    /// <summary>What a proposed change is asked under, as an act on a task is under the task.</summary>
+    public const string ChangeSubject = "plan:";
+
     /// <summary>What the owner's mends are counted under, as its acts on a task are under the task.</summary>
     public const string MendSubject = "branch:";
 
@@ -49,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, Core.Escalations.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, Core.Escalations.Tool];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -86,6 +92,8 @@ public static class Owner
         (RetryTask, false) => $"Task `{task}` was not retried, as you asked: {message}",
         (AddBudget, false) => $"Task `{task}` was not given {ask.Tokens} more tokens, as you asked: {message}",
         (Mend, false) => $"No mend was started, as you asked: {message}",
+        (ProposeChange, true) => $"Your change to the plan is put to the user. {message}",
+        (ProposeChange, false) => $"Your change to the plan was not put to the user: {message}",
         _ => null,
     };
 
@@ -119,7 +127,8 @@ public static class Owner
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a landing merged, sent back or rejected, a step that can no longer be met, the plan's budget used up.
+    /// a landing merged, sent back or rejected, a change decided, a step that can no longer be met, the plan's
+    /// budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
     /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
@@ -189,7 +198,7 @@ public static class Owner
         {
             events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {rejected.Gate}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
                 + $"The stretch is discarded: the plan's branch is set back to the repository's branch, where its steps are unticked, and what it held is tagged `{rejected.Tag}`. "
-                + "Nothing of the plan starts until the user approves a change to it, or declines it. Salon cannot yet take a proposal from you: say in your answer what you would propose, the same steps or changed ones, for the user to read.", null));
+                + $"Nothing of the plan starts until the user approves a change to it, or declines it. Make one proposal with `{ProposeChange}`: changed step lines, or no lines at all to propose the same steps again.", null));
         }
 
         if (state.Conflict is { } conflict)
@@ -206,6 +215,13 @@ public static class Owner
         foreach (var landed in state.Landed)
         {
             events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {landed.Gate}, and it is merged into the repository's branch.", null));
+        }
+
+        foreach (var decided in state.Decided)
+        {
+            events.Add(($"change:{decided.Number}", decided.Approved
+                ? $"The user approved change {decided.Number} to the plan. It is written into the plan's document on the plan's branch, and the plan goes on as changed."
+                : $"The user rejected change {decided.Number} to the plan{(decided.Reason.Length > 0 ? $": \"{OneLine(decided.Reason).Replace('"', '\'')}\"" : ".")} The plan stays as it was approved.", null));
         }
 
         foreach (var stranded in state.Stranded)
@@ -244,7 +260,7 @@ public static class Owner
 
         You wrote the plan, or stand where its writer stood, so you are on the author's side of every rule: you
         decide no review and no gate. You do not change the approved steps, what a step comes after, the gates or
-        where tasks may write; a change to any of those is the user's to approve.
+        where tasks may write; a change to any of those is the user's to approve, and you propose one with a tool.
 
         {(tools.Count == 0 ? "You have no tools of salon's." : $"Your tools of salon's:\n{string.Join('\n', tools.Select(ToolLine))}")}
         """;
@@ -256,6 +272,7 @@ public static class Owner
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",
         Mend => $"- `{Mend}` has salon start one task that mends your plan's branch, where salon has told you a check fails on it, that a conflict's mend ended, or that the user sent a landing back. Give `text` what that task's agents are to be told, at most {BriefLimit} characters: salon adds what failed, or which files conflict. The task is reviewed and merged as any other of the plan. It is not for a conflict in a file outside where the plan's tasks may write.",
+        ProposeChange => $"- `{ProposeChange}` proposes a change to the plan, which the user is shown as its difference from what was approved and approves or rejects. Give `lines` the step lines to change or add, each written as the plan's document writes a step, `- [ ] **e** (after a; gate) text`: a line with the letter of a step takes that step's place, a line with a new letter adds a step after the one you give before it, and the mark `dropped` drops one. A step that is done is not changed. Give `why` one line for the user. `territory`, the paths tasks may write separated by commas, and `tokens`, how many to add to the plan's budget, are given only to change those. While the change waits the steps it alters do not start and the rest go on. A proposal made while one waits takes its place.",
         Core.Escalations.Tool => $"- `{Core.Escalations.Tool}` passes something salon has told you of, and that you cannot settle, to the repository's Desk, and from there to the user. Give `about` what salon named it by and `line` one line saying why you could not settle it, at most {Core.Escalations.LineLimit} characters. What you have asked salon to do about is not passed up.",
         _ => $"- `{tool}`",
     };

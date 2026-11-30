@@ -97,8 +97,20 @@ public static class PlanCheck
         if (state.Rejected is { } rejected)
         {
             output.WriteLine($"The landing at gate {rejected.Gate} was rejected{(rejected.By.Length > 0 ? $" by {rejected.By}" : "")}{(rejected.Reason.Length > 0 ? $": {rejected.Reason}" : ".")}");
-            output.WriteLine($"  {branch} as it stood is tagged {rejected.Tag}, and was set back to {into}. The plan starts nothing until it is declined.");
+            output.WriteLine($"  {branch} as it stood is tagged {rejected.Tag}, and was set back to {into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
             output.WriteLine($"  salon plan decline {plan}");
+        }
+
+        if (state.Change is { } change)
+        {
+            output.WriteLine($"Change {change.Number} waits on you: {change.Why}");
+            foreach (var line in change.Difference)
+            {
+                output.WriteLine($"  {line}");
+            }
+
+            output.WriteLine($"  salon plan change {plan} approve {change.Number}");
+            output.WriteLine($"  salon plan change {plan} reject {change.Number} [--reason <text>]");
         }
 
         if (state.Revising is { } revising)
@@ -252,7 +264,30 @@ public static class PlanCheck
         var rejected = PlanLandings.Reject(repository, plan, reason, time ?? TimeProvider.System);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
-        output.WriteLine($"The plan starts nothing until it is declined: salon plan decline {plan}");
+        output.WriteLine($"The plan starts nothing until a change its owner proposes is approved, or it is declined: salon plan decline {plan}");
+        return Program.Ok;
+    }
+
+    /// <summary><c>salon plan change &lt;address&gt; approve|reject &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
+    public static int Change(string folder, string address, bool approve, string number, string? reason, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
+            || !int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var change))
+        {
+            output.WriteLine("A change is decided by its plan's address and its number: salon plan change SAL-PL-1 approve 1");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        if (!approve)
+        {
+            PlanChanges.Reject(repository, plan, change, reason, time ?? TimeProvider.System);
+            output.WriteLine($"{plan}: change {change} is rejected. The plan stays as it was approved.");
+            return Program.Ok;
+        }
+
+        var approved = PlanChanges.Approve(repository, plan, change, time ?? TimeProvider.System);
+        output.WriteLine($"{plan}: change {change} is approved, and written into the plan's document on {plan.Branch} at {Short(approved.Commit)}.");
         return Program.Ok;
     }
 

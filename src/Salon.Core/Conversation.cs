@@ -129,6 +129,12 @@ public sealed record OwnerAsked : TaskEvent
 
     /// <summary>The key of the escalation this acts on. Empty where it acts on none.</summary>
     public string About { get; init; } = "";
+
+    /// <summary>The line for the person, where what is asked is put to them.</summary>
+    public string Why { get; init; } = "";
+
+    /// <summary>The territory a change to the plan proposes, its paths separated by commas. Empty where it proposes none.</summary>
+    public string Territory { get; init; } = "";
 }
 
 /// <summary>An agent passed an escalation it was told of to the one above it. The server records it in the plan's log.</summary>
@@ -160,7 +166,12 @@ public sealed record OwnerActsReset : TaskEvent
 
 /// <summary>Something the owner of a plan asked for that is not yet done or refused.</summary>
 /// <param name="Seq">The number of the asking in the log.</param>
-public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0, string About = "");
+public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0, string About = "")
+{
+    public string Why { get; init; } = "";
+
+    public string Territory { get; init; } = "";
+}
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
@@ -317,7 +328,7 @@ public sealed record ConversationState
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
             OwnerAsked x => this with
             {
-                Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About)),
+                Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About) { Why = x.Why, Territory = x.Territory }),
                 ActedOn = x.About.Length > 0 ? ActedOn.Add(x.About) : ActedOn,
                 Acts = Owner.Counts(x.Kind) ? Acts.SetItem(x.Task, Acts.GetValueOrDefault(x.Task) + 1) : Acts,
             },

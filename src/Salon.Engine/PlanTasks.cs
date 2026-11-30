@@ -227,6 +227,11 @@ public static class PlanTasks
         var letters = start.Steps.Select(s => Addresses.ParseStep(s)!.Value.Letter).ToList();
         foreach (var letter in letters)
         {
+            if (state.Change is { } change && change.Touches.Contains(letter))
+            {
+                throw Refused($"{state.Plan}{letter} is altered by change {change.Number} to the plan, which waits on the user.");
+            }
+
             if (state.TaskOf(letter) is { } other)
             {
                 throw Refused(other.Merged is null

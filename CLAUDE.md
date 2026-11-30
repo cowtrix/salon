@@ -61,6 +61,8 @@ salon plan budget <address> <tokens>                          adds to an approve
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
 salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
 salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
+salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
+salon plan change <address> reject <number> [--reason <text>] rejects it, and the plan stays as approved
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
@@ -185,9 +187,25 @@ for goes up as any escalation does.
 `salon plan decide SAL-PL-1 reject` discards the stretch. The plan's branch is tagged where
 it stood, `salon/rejected/sal/pl-1`, and set back to the repository's branch, where the steps
 of the stretch are unticked; a plan's branch that is checked out is not moved, and the
-rejection is refused, as it is while a task of the plan is under way. The owner is told the reason. Nothing of the plan starts, is taken in
-or lands while the rejection stands, and only `salon plan decline` ends it: the owner's
-proposal of a change, and the user's approval of it, are not built.
+rejection is refused, as it is while a task of the plan is under way. The owner is told the
+reason and may propose a change, or the same steps again. Nothing of the plan starts, is
+taken in or lands while the rejection stands. It ends when the user approves that change,
+and the steps of the stretch are then started again; `salon plan decline` ends the plan.
+
+A change to an approved plan is proposed by its owner, with `propose_change`: step lines as
+the plan's document writes them, a line for the user, and where they are to change the
+territory and tokens to add to the budget. A line with a step's letter takes that step's
+place, one with a new letter adds a step after the one given before it, a line the same as
+its step only says where the next goes, and the mark `dropped` drops one. A step that is ticked or dropped is not changed, nor one a task is
+doing. Salon runs the plan's check on what the change would leave and refuses one that does
+not pass. The server records it in the plan's log as waiting, in the place of one that
+waited, and `salon plan show` gives its number, the owner's line and its difference from
+what was approved. While it waits the steps it alters do not start, a gate it alters is not
+shown, one shown already being withdrawn, and the rest go on. No change is made to a plan
+whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
+the plan's branch as that then stands, writes it into the plan's document in a commit
+there, and records the steps, territory and budget as approved from then; `reject` leaves
+the plan as it was. The owner is told which. The user changes a plan by telling its owner.
 
 `salon plan decline SAL-PL-1` ends an approved plan. Its branch is kept and tagged where it
 stood, `salon/declined/sal/pl-1`, and what it had landed stays landed. Nothing of the plan

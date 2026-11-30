@@ -376,12 +376,86 @@ P, a plan that is approved:
   for it. A verifier refused it for how a line cut short was mended, which could lose
   the log; that was rewritten, and a second verifier passed everything here but the
   summary. Known and left: the lock rests on Windows refusing a second open of a file.
-- [ ] **P3. A change to an approved plan is put to the user** as its difference from what
+- [x] **P3. A change to an approved plan is put to the user** as its difference from what
   was approved, after the plan's check has passed on it: a step added, dropped or
   reworded, what a step comes after, a gate, the territory, the budget. On approval salon
   writes it into the plan's document on the plan's branch. While it waits, the steps it
   touches do not start and the rest run. A change to a ticked step is refused. Which
   steps share a task needs no approval.
+  Built 2026-11-30, and passed by a verifier at its second reading, after it refused it
+  for a change that could be approved once the plan had ended and one that could not be
+  approved again after being cut off.
+  - The owner's tool `propose_change` (the lines, a line for the user, and where they
+    change the territory and tokens to add). It only records what is asked; the server
+    puts it to the user at its next look as `changeProposed` in the plan's log, and tells
+    the owner its number, or why it was not put.
+  - The lines are step lines as the plan's document writes them. One with a step's
+    letter takes that step's place, its continuation lines with it; one with a new
+    letter is written after the step given before it, or before the plan's last gate
+    where it is given first; a line the same as its step, ticked or not, changes
+    nothing and only places the next; `dropped` drops a step, which stays in the
+    document.
+  - Refused: a ticked step, a dropped one, one a task is doing, a ticked box, a letter
+    given twice, anything the plan's reader refuses, a change that alters nothing, a
+    change to a plan whose last gate has landed, and
+    whatever `PlanRuns.Refusals` says of what the change would leave: the plan's check
+    alone and with the repository's other plans, a territory over a protected path, no
+    step left to run. The tool refuses at once and the server checks again.
+  - `salon plan show` gives the change's number, the owner's line and the difference:
+    each step added, dropped or changed with what it was, the territory, the budget.
+    It is taken against the steps the plan's log has as approved, so a line of the
+    document changed by hand since shows in it.
+  - While it waits: the steps it alters are not ready and `salon task --steps` refuses
+    them, a gate it alters has no landing's checks run and a landing shown at it is
+    withdrawn, and every other step goes on. A
+    proposal made while one waits takes its place under the next number.
+  - `salon plan change <address> approve <number>` reads the lines again against the
+    plan's branch as it then stands, refuses where the check no longer passes or the
+    branch is checked out, commits the document on the plan's branch and records
+    `changeApproved` with the steps, territory and budget as approved from then. A
+    document that holds the change already, from an approval cut off before it was
+    recorded, is recorded as it stands.
+    `reject <number> [--reason]` records `changeRejected`. The owner is told either.
+  - After a rejected landing (L4) the owner may propose no lines at all, the same
+    steps again. Approving a change then ends the rejection, and the tasks of the
+    rejected stretch, marked as discarded when the landing was rejected, no longer hold
+    their steps.
+  - "Which steps share a task needs no approval" was true before this: the owner's
+    brief and `salon task --steps` decide it.
+  - The author's, open to the human:
+    - Only the owner proposes. The user changes a plan by telling the owner, as the
+      decision has it, and no command proposes.
+    - A change is approved by its number, so that one put in its place meanwhile is
+      not approved unseen.
+    - The budget is only added to. The territory is given whole.
+    - A new step's place in the document is by the line given before it.
+    - A step a task is doing is not changed. The decision speaks only of a ticked one.
+    - Approving a change that writes the document moves the plan's branch, so a
+      landing shown is no longer of the branch as it stands: its checks are run again,
+      and an approval of it that waited is withdrawn as for a branch moved by hand.
+    - A gate may land while a change that does not alter it waits. Where that was
+      the plan's last gate the change can no longer be approved.
+    - No check is run on the commit that writes the change, as none is on a tick.
+    - The name `propose_change`.
+  - Known and left:
+    - The difference is of steps as salon writes them, not of the document's text.
+      Prose in the document is not changed by a change.
+    - A changed step's continuation lines are replaced by one line.
+    - "A large one is a planning step, whose plan is reviewed in full" waits on P4.
+    - A step dropped that another plan's step comes after leaves that step waiting
+      with nothing said. The check run on a change reads the plans this one needs,
+      not those that need it, and L6's hope that this step would make it an
+      escalation is not met.
+    - The other plans are read as the main checkout has them, not as their branches.
+    - A task of the plan on a build from before this cannot read the plan's log once
+      it holds one of the new events.
+    - Nothing but `salon plan show` says that a change waits: the Desk is not told,
+      and the page shows none (G).
+    - A proposal that adds tokens does not hold an escalation of the plan's budget
+      with the owner.
+    - A territory's path with a comma in it is read as two.
+    - No test has a new territory reaching a task started later, and none goes
+      through a real process.
 - [ ] **P4. A planning step's task writes a plan beside its own**, which records the step
   it came from and is approved as any plan.
 
@@ -751,20 +825,20 @@ L, landings:
       rejected while its gate is shown, and that ends the approval. One whose merge
       the repository's branch holds already, cut off before it was recorded, may not.
   - Known and left:
-    - "A note that needs other steps is answered by a proposed change to the plan"
-      waits on P3. The owner is told so in words.
+    - "A note that needs other steps is answered by a proposed change to the plan":
+      the owner has `propose_change` since P3, and is told so in words.
     - A revision made before the owner was first told anything is not said to it.
     - The mend's own checks of its merge failing is an escalation of its own, as for
       any task, and the owner has by then used its one mend.
     - The page has no Revise (G).
     - No test goes through a real process, and none has the Desk's turn on a revision.
-- [ ] **L4. Rejecting a landing** tags the plan's branch `salon/rejected/sal/pl-<n>`, sets
+- [x] **L4. Rejecting a landing** tags the plan's branch `salon/rejected/sal/pl-<n>`, sets
   it back to the repository's branch, and gives the owner the reason and one proposal.
   The plan waits until that is approved or the plan declined. The steps of the stretch
   are unticked on the branch.
-  Built in part 2026-11-30, and not to be ticked until the proposal is built (P3, and
-  the rest of O4). A verifier found each claim of what is built true at its second
-  reading.
+  Built 2026-11-30, the rejecting first and the proposal with P3. A verifier found
+  each claim of the rejecting true at its second reading, and another passed the
+  proposal and what its approval does.
   - Built: `salon plan decide <address> reject [--reason <text>]`, where a gate is
     shown for the plan's branch as it stands. Under the plan's lock the branch is tagged
     where it stood, `salon/rejected/sal/pl-<n>` or the next free name after it, and
@@ -785,16 +859,18 @@ L, landings:
     the branch was set back and before it was recorded is recorded when asked again,
     though the repository's branch has moved since, and the server starts nothing of
     the plan meanwhile.
-  - Not built: the owner's one proposal, and the user's approval of it. Until then a
-    rejected plan can only be declined, and the owner is told to say in its answer what
-    it would propose.
+  - Built with P3: the owner's proposal, `propose_change`, with changed lines or with
+    none for the same steps again, and the user's approval of it, which ends the
+    rejection and has the steps of the stretch start again.
   - The author's, open to the human:
     - The branch is set back to where the repository's branch is when the plan is
       rejected, not to where it was when the gate was shown.
     - Rejecting ends no task. One started by hand while the gate is shown is to end
       first.
-    - The tasks of the stretch stay in the plan's log as merged. What P3 approves is
-      to free their steps to be started again.
+    - The tasks of the stretch stay in the plan's log as merged, and are marked as
+      discarded so that their steps are no one's.
+    - "One proposal" is one at a time: a proposal takes the place of one that waits,
+      and after the user rejects one the owner may make another.
   - Known and left:
     - B3's note that the newest check is told by one commit lying behind another is
       met by forgetting the commits checked when a landing is rejected.
@@ -1016,7 +1092,7 @@ O, the owner:
       by another process.
     - The server tells and wakes only with a data folder, which `salon serve` always
       has. The process tier has no test of the owner's turn in a process of its own.
-- [ ] **O4. The owner's tools**: brief a ready step, retry a task with a note or after
+- [x] **O4. The owner's tools**: brief a ready step, retry a task with a note or after
   another, bring a task up to date, add to a task's budget, propose a change to the plan.
   It has none that decides a review or a gate, and a test holds that.
   Built 2026-11-30, with O3: `brief`, given one step and the text. It is refused for a
@@ -1078,7 +1154,8 @@ O, the owner:
   the plan and its gate: all are refused and neither log gains a line. A new tool fails it until
   the test is read again. A verifier found it held only the names it listed; it now
   takes every tool salon's tool server offers, and passed at the second reading.
-  Not built: proposing a change to the plan (with P3).
+  Proposing a change to the plan, `propose_change`, was built with P3 and passed by a
+  verifier, who found that only `salon plan change` approves or rejects one.
 - [x] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
   Built 2026-11-30. A verifier passed the code on its second reading and refused the
