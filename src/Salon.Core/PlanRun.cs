@@ -11,6 +11,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
+[JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -157,6 +158,24 @@ public sealed record BranchChecked : PlanEvent
     public bool Overtaken { get; init; }
 }
 
+/// <summary>
+/// The checks of a landing were run on the plan's branch, every step its gate waits on being done. Passing, the
+/// gate is shown; failing, none is, and it is an escalation about the branch.
+/// </summary>
+public sealed record LandingChecked : PlanEvent
+{
+    /// <summary>The gate's letter.</summary>
+    public required string Gate { get; init; }
+
+    public required string Commit { get; init; }
+
+    /// <summary>The check that failed; null when all passed.</summary>
+    public string? Failed { get; init; }
+
+    /// <summary>The end of what the failed check said.</summary>
+    public string Output { get; init; } = "";
+}
+
 /// <summary>A task of a plan, as the plan's log has it.</summary>
 public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<string> Steps)
 {
@@ -177,6 +196,9 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
 
 /// <summary>Why the plan's branch waits on a mend: the repository's branch conflicts with it.</summary>
 public sealed record BranchConflict(string Tip, string From, IReadOnlyList<string> Paths);
+
+/// <summary>A landing whose gate is shown: the plan's branch as it stood, having passed the landing's checks.</summary>
+public sealed record PlanLanding(string Gate, string Commit);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
@@ -208,8 +230,27 @@ public sealed record PlanState
     /// </summary>
     public BranchEscalation? TookInEscalation { get; init; }
 
-    /// <summary>An escalation about the branch, that of taking in before a task's; null when there is none.</summary>
-    public BranchEscalation? Escalation => TookInEscalation ?? TaskEscalation;
+    /// <summary>What a landing's checks left when they last failed; null once they pass.</summary>
+    public BranchEscalation? LandingEscalation { get; init; }
+
+    /// <summary>An escalation about the branch, that of taking in first and a task's last; null when there is none.</summary>
+    public BranchEscalation? Escalation => TookInEscalation ?? LandingEscalation ?? TaskEscalation;
+
+    /// <summary>
+    /// The landing that waits on the person; null when no gate is shown. It is of the commit it names: a branch
+    /// moved by hand since is not seen here.
+    /// </summary>
+    public PlanLanding? Landing { get; init; }
+
+    /// <summary>
+    /// Whether a landing's checks are to be run for a gate reached, the plan's branch being at
+    /// <paramref name="tip"/>: not where they passed or failed there and that stands, nor while the branch waits
+    /// on anything else.
+    /// </summary>
+    public bool LandingDue(string gate, string tip) =>
+        Approved && Owed is null && Conflict is null && TookInEscalation is null && TaskEscalation is null
+        && Tasks.All(task => task.Dropped || task.Merged is not null)
+        && Landing != new PlanLanding(gate, tip) && LandingEscalation?.Commit != tip;
 
     /// <summary>The conflict that keeps the repository's branch from being taken in; null once the plan's branch holds it.</summary>
     public BranchConflict? Conflict { get; init; }
@@ -253,15 +294,16 @@ public sealed record PlanState
                 ApprovedAt = x.At,
             },
             TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [] }] },
-            TaskMerged x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
+            TaskMerged x => this with { Landing = null, Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
+                Landing = x.Overtaken || x.Failed is null ? Landing : null,
             },
 
-            // The checks of taking in are every check, on a commit that holds each task merged before it.
+            // The checks of taking in are those any task runs, on a commit that holds each task merged before it.
             BranchChecked x => this with
             {
                 Checked = [.. Checked, x.Commit],
@@ -269,7 +311,9 @@ public sealed record PlanState
                 TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
             },
-            BranchTookIn x => this with { Owed = x.Commit, Conflict = null },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null },
+            LandingChecked { Failed: null } x => this with { Landing = new PlanLanding(x.Gate, x.Commit), LandingEscalation = null },
+            LandingChecked x => this with { Landing = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
             BranchConflicted x => this with { Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             _ => this,
         };
@@ -286,12 +330,14 @@ public static class PlanSchedule
     /// that is unmet. A step is started once: one a task began on is not ready again, however that task ended.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
     /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
-    /// branch holds it. None while the branch has an escalation, a conflict with the repository's branch, or
-    /// checks owed since it took that in.
+    /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, a conflict with the repository's branch, or
+    /// checks owed since it took that in, and none while a gate is reached: what a landing shows does not grow.
     /// </summary>
     public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
     {
-        if (!state.Approved || state.Escalation is not null || state.Conflict is not null || state.Owed is not null)
+        // A landing's failed checks hold only the plan at its gate, which starts nothing anyway.
+        if (!state.Approved || state.TookInEscalation is not null || state.TaskEscalation is not null || state.Conflict is not null || state.Owed is not null
+            || Reached(state, onBranch, met) is not null)
         {
             return [];
         }
@@ -303,6 +349,17 @@ public static class PlanSchedule
             && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
             && step.After.Where(after => after.Thing != onBranch.Address).All(met))];
     }
+
+    /// <summary>
+    /// The first gate, as written, whose landing is next: approved, unticked, and everything it waits on done.
+    /// Null when the plan is at no gate.
+    /// </summary>
+    public static PlanStep? Reached(PlanState state, PlanDocument onBranch, Func<After, bool> met) =>
+        !state.Approved ? null : onBranch.Steps.FirstOrDefault(step =>
+            step is { Gate: true, Ticked: false, Dropped: false }
+            && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
+            && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
+            && step.After.Where(after => after.Thing != onBranch.Address).All(met));
 }
 
 /// <summary>Where a repository keeps what happened to its plans.</summary>

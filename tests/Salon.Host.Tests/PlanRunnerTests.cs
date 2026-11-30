@@ -71,6 +71,16 @@ public class PlanRunnerTests
         Assert.Contains("- [x] **b** Two.", launch.Repo.Show("tst/pl-1", Document));
         Assert.Equal(0, await runner.RunOnceAsync());
         Assert.Single(commands.Asked);
+
+        // Every step the gate waits on is done: the landing's checks are run and the gate is shown.
+        await runner.Checks;
+        var log = new PlanLog(launch.Repo.Root, One);
+        Assert.Equal(new PlanLanding("c", launch.Repo.Git("rev-parse", "tst/pl-1").Trim()), log.State().Landing);
+        Assert.Null(log.State().Escalation);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        await runner.Checks;
+        Assert.Single(log.Read().OfType<LandingChecked>());
+        Assert.DoesNotContain("plan-", launch.Repo.Git("worktree", "list"));
     }
 
     [Fact]

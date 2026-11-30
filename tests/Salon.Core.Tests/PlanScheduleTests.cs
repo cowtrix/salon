@@ -282,4 +282,89 @@ public class PlanScheduleTests
 
         Assert.Empty(Ready(Approved(done), done));
     }
+
+    private const string Gated = "- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (after TST-PL-2a; gate) Other.\n- [ ] **e** (gate) Land.\n";
+
+    private static string? Reached(PlanState state, string text, Func<After, bool>? met = null) =>
+        PlanSchedule.Reached(state, Read(text), met ?? (_ => false))?.Letter;
+
+    [Fact]
+    public void A_gate_is_reached_when_everything_it_waits_on_is_done_and_then_no_step_is_ready()
+    {
+        var done = Gated.Replace("- [ ] **a**", "- [x] **a**");
+
+        Assert.Null(Reached(Approved(Gated), Gated));
+        Assert.Equal(["a", "c"], Ready(Approved(Gated), Gated));
+        Assert.Equal("b", Reached(Approved(Gated), done));
+        Assert.Empty(Ready(Approved(Gated), done));
+        Assert.Null(Reached(PlanState.Initial, done));
+    }
+
+    [Fact]
+    public void The_gate_reached_is_the_first_written_that_is_unticked_approved_and_met_outside_its_plan()
+    {
+        var landed = Gated.Replace("- [ ] **a**", "- [x] **a**").Replace("- [ ] **b**", "- [x] **b**");
+        var all = landed.Replace("- [ ] **c**", "- [x] **c**");
+
+        Assert.Null(Reached(Approved(Gated), landed));
+        Assert.Equal(["c"], Ready(Approved(Gated), landed));
+        Assert.Equal("d", Reached(Approved(Gated), landed, _ => true));
+        Assert.Equal("e", Reached(Approved(Gated), all.Replace("- [ ] **d**", "- [x] **d**")));
+        Assert.Equal("e", Reached(Approved(Gated), all.Replace("**d** (after TST-PL-2a; gate)", "**d** (after TST-PL-2a; gate; dropped)")));
+        Assert.Null(Reached(Approved(landed.Replace("**d** (after TST-PL-2a; gate)", "**d** (dropped; gate)")), landed, _ => true));
+    }
+
+    [Fact]
+    public void A_landing_whose_checks_pass_is_shown_until_the_branch_moves_and_one_that_fails_is_an_escalation()
+    {
+        var passed = Approved(Gated, new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" });
+        var failed = passed.Apply(new LandingChecked { Seq = 3, Gate = "b", Commit = "c2", Failed = "process", Output = "boom" });
+
+        Assert.Equal(new PlanLanding("b", "c1"), passed.Landing);
+        Assert.Null(passed.Escalation);
+        Assert.Null(failed.Landing);
+        Assert.Equal(new BranchEscalation("c2", "", "process", "boom"), failed.Escalation);
+        Assert.Null(failed.Apply(new LandingChecked { Seq = 4, Gate = "b", Commit = "c3" }).Escalation);
+        Assert.Null(passed.Apply(new BranchTookIn { Seq = 3, From = "m1", Commit = "c2" }).Landing);
+        var merged = passed
+            .Apply(new TaskDispatched { Seq = 3, TaskId = "t", Address = "TST-TK-1", Steps = ["c"] })
+            .Apply(new TaskMerged { Seq = 4, TaskId = "t", Commit = "c2" });
+        Assert.Null(merged.Landing);
+        Assert.NotNull(failed.Apply(new BranchTookIn { Seq = 4, From = "m1", Commit = "c3" }).LandingEscalation);
+        Assert.Null(passed.Apply(new BranchChecked { Seq = 3, Commit = "c1", TaskId = "t", Failed = "test" }).Landing);
+        Assert.NotNull(passed.Apply(new BranchChecked { Seq = 3, Commit = "c1", TaskId = "t" }).Landing);
+        Assert.NotNull(passed.Apply(new BranchChecked { Seq = 3, Commit = "c0", TaskId = "t", Failed = "test", Overtaken = true }).Landing);
+    }
+
+    [Fact]
+    public void A_landings_failed_checks_hold_no_step_of_a_plan_that_is_at_no_gate()
+    {
+        var failed = Approved(Gated, new LandingChecked { Seq = 2, Gate = "b", Commit = "c1", Failed = "process" });
+
+        Assert.NotNull(failed.Escalation);
+        Assert.Equal(["a", "c"], Ready(failed, Gated));
+        Assert.Empty(Ready(failed, Gated.Replace("- [ ] **a**", "- [x] **a**")));
+    }
+
+    [Fact]
+    public void A_landings_checks_are_due_once_for_a_commit_and_not_while_the_branch_waits_on_anything_else()
+    {
+        var plain = Approved(Gated);
+        var task = new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["a"] };
+
+        Assert.True(plain.LandingDue("b", "c1"));
+        Assert.False(PlanState.Initial.LandingDue("b", "c1"));
+        Assert.False(plain.Apply(new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }).LandingDue("b", "c1"));
+        Assert.True(plain.Apply(new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }).LandingDue("b", "c2"));
+        Assert.True(plain.Apply(new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }).LandingDue("e", "c1"));
+        Assert.False(plain.Apply(new LandingChecked { Seq = 2, Gate = "b", Commit = "c1", Failed = "test" }).LandingDue("b", "c1"));
+        Assert.True(plain.Apply(new LandingChecked { Seq = 2, Gate = "b", Commit = "c1", Failed = "test" }).LandingDue("b", "c2"));
+        Assert.False(plain.Apply(new BranchTookIn { Seq = 2, From = "m1", Commit = "c1" }).LandingDue("b", "c1"));
+        Assert.False(plain.Apply(new BranchConflicted { Seq = 2, Tip = "c1", From = "m1", Paths = ["src/a.txt"] }).LandingDue("b", "c1"));
+        Assert.False(plain.Apply(new BranchChecked { Seq = 2, Commit = "c1", Failed = "test" }).LandingDue("b", "c1"));
+        Assert.False(plain.Apply(task).LandingDue("b", "c1"));
+        Assert.False(plain.Apply(task).Apply(new BranchChecked { Seq = 3, Commit = "c1", TaskId = "t", Failed = "test" }).Apply(new TaskMerged { Seq = 4, TaskId = "t", Commit = "c1" }).LandingDue("b", "c1"));
+        Assert.True(plain.Apply(task).Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1" }).LandingDue("b", "c1"));
+        Assert.True(plain.Apply(task).Apply(new TaskDropped { Seq = 3, TaskId = "t" }).LandingDue("b", "c1"));
+    }
 }

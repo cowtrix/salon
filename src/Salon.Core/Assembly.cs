@@ -56,7 +56,7 @@ public static class Assembly
             {
                 Territories = territories,
                 WriteScope = ScopeOf(territories, config, step.Kind),
-                Checks = step.Kind == StepKind.Check ? [.. config.Checks.Keys] : [],
+                Checks = step.Kind == StepKind.Check ? config.OrdinaryChecks : [],
             };
         }).ToList();
 
@@ -128,7 +128,7 @@ public static class Assembly
 
             problems.AddRange(Rights.Refusals(step, config));
 
-            if (step.Kind == StepKind.Check && config.Checks.Count == 0)
+            if (step.Kind == StepKind.Check && config.OrdinaryChecks.Count == 0)
             {
                 problems.Add($"Step '{step.Id}' is a check, and the repository has no checks.");
             }
@@ -139,7 +139,7 @@ public static class Assembly
                     + $"[{string.Join(", ", step.WriteScope)}], where the repository's territories give [{string.Join(", ", ScopeOf(territories, config, step.Kind))}].");
             }
 
-            var checks = step.Kind == StepKind.Check ? config.Checks.Keys.ToList() : [];
+            var checks = step.Kind == StepKind.Check ? config.OrdinaryChecks : [];
             if (!SameSet(step.Checks, checks))
             {
                 problems.Add($"Step '{step.Id}' has checks [{string.Join(", ", step.Checks)}], which are not exactly the repository's"

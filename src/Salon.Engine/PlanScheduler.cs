@@ -17,7 +17,8 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// Says which steps of a repository's approved plans are to be started now. It keeps nothing but what it can read
 /// again: the plans' logs and branches say what is done, so another server finds the same steps waiting.
 /// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
-/// and the step waits until the checks of that are recorded.
+/// and the step waits until the checks of that are recorded. A plan at a gate starts nothing: once its tasks
+/// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
 /// </summary>
 public sealed class PlanScheduler(string folder, ISourceControl? sourceControl = null, TimeProvider? time = null)
 {
@@ -27,9 +28,10 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// <summary>How long a step whose start failed is left before it is tried again.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    private readonly Dictionary<Address, (long Seq, string Tip, string From, IReadOnlyList<StepToStart> Ready)> _read = [];
+    private readonly Dictionary<Address, (long Seq, string Tip, string From, IReadOnlyList<StepToStart> Ready, string? Gate)> _read = [];
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = [];
     private IReadOnlyList<Address> _owed = [];
+    private IReadOnlyDictionary<Address, (string Gate, string Commit)> _landings = new Dictionary<Address, (string, string)>();
     private IRepository? _repository;
     private RunningTasks? _running;
 
@@ -65,15 +67,17 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     public void Failed(StepToStart step, DateTimeOffset now) => _failed[step.Step] = now;
 
     /// <summary>
-    /// The plans whose branch took the repository's branch in and has not had its checks, as the last
-    /// <see cref="Next"/> found them, without those whose checks could not be run a short while ago.
+    /// The plans whose branch took the repository's branch in and has not had its checks, or is at a gate and
+    /// has not had its landing's, as the last <see cref="Next"/> found them, without those whose checks could
+    /// not be run a short while ago.
     /// </summary>
     public IReadOnlyList<Address> Owed(DateTimeOffset now) =>
         [.. _owed.Where(plan => !_failed.TryGetValue(ChecksOf(plan), out var at) || now - at >= Patience)];
 
     /// <summary>
-    /// Runs the checks a plan's branch is owed and records what they said. Returns why they could not be run,
-    /// and then they are left for a while; null when they were run or none were owed.
+    /// Runs the checks a plan's branch is owed, or those of the landing it is at, and records what they said.
+    /// Returns why they could not be run, and then they are left for a while; null when they were run or none
+    /// were owed.
     /// </summary>
     public async Task<string?> CheckAsync(Address plan, CancellationToken cancellationToken = default)
     {
@@ -86,7 +90,13 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 branches.Commands = Commands;
             }
 
-            await branches.CheckAsync(new PlanLog(repository.MainRootFolder, plan), cancellationToken);
+            var log = new PlanLog(repository.MainRootFolder, plan);
+            await branches.CheckAsync(log, cancellationToken);
+            if (_landings.TryGetValue(plan, out var landing))
+            {
+                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, cancellationToken);
+            }
+
             return null;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -119,6 +129,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
         var plans = new List<(DateTimeOffset Approved, Address Plan, IReadOnlyList<StepToStart> Ready)>();
         var owed = new List<Address>();
+        var landings = new Dictionary<Address, (string Gate, string Commit)>();
         foreach (var name in Directory.GetDirectories(runs).Select(Path.GetFileName))
         {
             if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
@@ -143,8 +154,8 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
-                    var (ready, settled) = Read(log, state, tip, from, now, room);
-                    read = (state.LastSeq, tip, from, ready);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room);
+                    read = (state.LastSeq, tip, from, ready, gate);
                     if (settled)
                     {
                         _read[plan] = read;
@@ -155,7 +166,12 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                     }
                 }
 
-                if (log.State().Owed is not null)
+                if (read.Gate is not null)
+                {
+                    landings[plan] = (read.Gate, tip);
+                }
+
+                if (read.Gate is not null || log.State().Owed is not null)
                 {
                     owed.Add(plan);
                 }
@@ -167,6 +183,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             }
         }
 
+        _landings = landings;
         _owed = owed;
         return [.. plans.OrderBy(p => p.Approved).ThenBy(p => p.Plan.Number).SelectMany(p => p.Ready)];
     }
@@ -176,13 +193,14 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// would start and the repository's branch has moved, the plan's branch takes it in first and nothing starts.
     /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved.
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
+    /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
-    private (IReadOnlyList<StepToStart> Ready, bool Settled) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room)
+    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room)
     {
         var plan = log.Plan;
         if (_repository!.ReadFileAt(tip, state.Document!) is not { } text)
         {
-            return ([], true);
+            return ([], true, null);
         }
 
         // What the repository's branch holds, the plan's branch holds once it has taken that in.
@@ -190,34 +208,59 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         if (state.Conflict is not null && !behind)
         {
             new PlanBranches(_repository, time).TakeIn(log);
-            return ([], false);
+            return ([], false, null);
         }
 
         if (state.Mending is { Merged: null })
         {
-            return ([], true);
+            return ([], true, null);
         }
 
         var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
-        var ready = PlanSchedule.Ready(asked, Plans.Read(plan, text), after => Holds(tip, after) || Holds(from, after));
+        var document = Plans.Read(plan, text);
+        bool Met(After after) => Holds(tip, after) || Holds(from, after);
+
+        // Only whether the plan's branch is checked out can change with no branch or log moving.
+        (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
+        {
+            var settled = new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
+            return (Mend(log.State()), settled, null);
+        }
+
+        if (PlanSchedule.Reached(asked, document, Met) is { } gate)
+        {
+            // A landing is of a branch no task is still to be merged into.
+            if (state.Tasks.Any(task => !task.Dropped && task.Merged is null))
+            {
+                return ([], true, null);
+            }
+
+            // A gate shown stands though the repository's branch moves: that is taken in when the landing is approved.
+            if (state.Landing == new PlanLanding(gate.Letter, tip))
+            {
+                return ([], true, null);
+            }
+
+            return behind ? TakeIn() : ([], true, state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
+        }
+
+        var ready = PlanSchedule.Ready(asked, document, Met);
         if (ready.Count > 0 && behind)
         {
             // Nothing is taken in for a step that would not start now.
             if (ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
             {
-                return ([], false);
+                return ([], false, null);
             }
 
-            // Only whether the plan's branch is checked out can change with no branch or log moving.
-            var settled = new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
-            return (Mend(log.State()), settled);
+            return TakeIn();
         }
 
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.");
-        })], true);
+        })], true, null);
     }
 
     /// <summary>

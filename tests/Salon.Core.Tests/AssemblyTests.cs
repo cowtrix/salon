@@ -294,6 +294,26 @@ public class AssemblyTests
         Assert.Single(Build("{").Problems);
         Assert.Null(Build("{").Workflow);
     }
+
+    [Fact]
+    public void A_check_step_runs_no_check_that_is_for_landings_only()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "models": { "strong": "m", "verifier": "v" },
+              "checks": { "build": "make", "process": { "run": "make slow", "landing": true }, "test": "make test" },
+              "landing": ["build", "process"],
+              "scopes": { "code": { "paths": ["src/App/**"] } }
+            }
+            """);
+
+        var built = Build($"{Implement}, {Check}, {Review}, {Approve}", config: config);
+
+        Assert.NotNull(built.Workflow);
+        Assert.Equal(["build", "test"], built.Workflow.Steps.Single(s => s.Id == "check").Checks);
+        Assert.DoesNotContain("process", Desk.Standing("repo", "folder", ["direct"], config: config));
+        Assert.Contains("`test`", Desk.Standing("repo", "folder", ["direct"], config: config));
+    }
 }
 
 public class AssembledForATaskTests

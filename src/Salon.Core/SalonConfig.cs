@@ -40,6 +40,14 @@ public sealed record SalonConfig
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> CheckClaims { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, int>>();
 
+    /// <summary>The checks given with <c>"landing": true</c>: run before a plan's landing and by no task.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlySet<string> LandingOnly { get; init; } = new HashSet<string>();
+
+    /// <summary>The names of the checks a task runs, and a plan's branch after a merge: every check not for landings only.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> OrdinaryChecks => [.. Checks.Keys.Where(name => !LandingOnly.Contains(name))];
+
     /// <summary>The reader that a check's output is for, or null.</summary>
     public ICommandReader? ReaderOf(string check) =>
         CheckReaders.TryGetValue(check, out var name) ? CommandReaders.Find(name) : null;
@@ -117,13 +125,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public int RunningOrDefault => Running ?? DefaultRunning;
 
-    /// <summary>The checks run before a plan's landing is shown, by name. Null when not given, which is every check.</summary>
+    /// <summary>The checks run before a plan's landing is shown, by name. Null when not given, which is the ordinary checks.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Landing { get; init; }
 
     /// <summary>The names of the checks run before a landing.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyList<string> LandingChecks => Landing ?? [.. Checks.Keys];
+    public IReadOnlyList<string> LandingChecks => Landing ?? OrdinaryChecks;
 
     /// <summary>What the agents above a task may do when it escalates. Null when not given.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -277,6 +285,12 @@ public static class Preflight
             {
                 errors.Add(new(PreflightCode.UndefinedCheck, step.Id,
                     $"Step '{step.Id}' names check '{check}', which salon.json does not define."));
+            }
+
+            foreach (var check in step.Checks.Where(config.LandingOnly.Contains))
+            {
+                errors.Add(new(PreflightCode.UndefinedCheck, step.Id,
+                    $"Step '{step.Id}' names check '{check}', which salon.json keeps for landings only."));
             }
 
             foreach (var refusal in Rights.Refusals(step, config))

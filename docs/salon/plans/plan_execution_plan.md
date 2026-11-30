@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6 are built, B5 and B6 for one of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6 and L1 are built, B5 and B6 for two of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -596,9 +596,62 @@ B, the plan's branch:
 
 L, landings:
 
-- [ ] **L1. `salon.json` names the checks run before a landing**, `landing`, each defined
+- [x] **L1. `salon.json` names the checks run before a landing**, `landing`, each defined
   among `checks`; with none named, the ordinary checks. They are run once before the gate
   is shown, and a failure shows no gate and is an escalation about the branch.
+  Built 2026-11-30, and passed by the third verifier for its code after two refusals: a
+  gate that stayed shown when a task's late checks failed, and one withdrawn whenever the
+  repository's branch moved. A gate is reached when every step it waits on is ticked on the plan's
+  branch. The server then takes the repository's branch in if it has moved (B5's third
+  moment, and B6's conflict and mend with it), runs the landing's checks on the plan's
+  branch, and records `landingChecked` in the plan's log: passing, the plan's state has
+  the landing, which is the gate shown; failing, it has an escalation about the branch.
+  - Not built, and left to their own steps: anything that decides a landing (L2 to L4),
+    so a plan at a gate waits there; the gate on the page and in a command (G); the
+    escalation reaching anyone, and a mend whose brief names the failing tests (E4).
+    `docs/salon/salon.json` names no `landing` yet: no agent writes that file.
+  - The author's choices, open to the human:
+    - The decided `"landing": ["build", "test", "process"]` needs something to keep
+      `process` from every task, since a task runs every check of `checks`. A check
+      given as `{ "run": "...", "landing": true }` is for landings only: `landing` must
+      name it, a check step that salon assembles leaves it out, a workflow whose check
+      step names it is refused, and the checks after a taking in leave it out. The
+      ordinary checks are the rest. This ends what B5 left, "every check of
+      `salon.json`". The `build` and `test` tools of an agent do not mind the mark.
+    - A plan at a gate starts none of its steps, also those that do not come after the
+      gate, and the landing's checks wait until every task of the plan has ended. So
+      what a landing shows is the whole of the plan's branch, and it does not grow
+      while the person looks. A task of another step that waits on a person holds the
+      landing.
+    - Where the repository's branch has moved, it is taken in and the ordinary checks
+      are run as B5 has them, and then the landing's: checks in both are run twice.
+    - A failure stands until the branch has moved, by a taking in or a merge, and the
+      checks pass there; nothing runs them again on the same commit.
+    - A gate shown stands though the repository's branch moves, and nothing is taken in
+      for it: that waits for the approval (L2), as decided. It is withdrawn when a task
+      is merged into the plan's branch, and the checks are run on what that left.
+    - The landing's checks are not begun while the branch has an escalation from a
+      task's merge or a taking in, and a gate shown is withdrawn when a task's checks of
+      its merge fail.
+    - A landing's failed checks hold only the plan at its gate: should the gate stop
+      being reached, the plan's steps start again.
+  - Known and left:
+    - The last task's own checks of its merge may still run when the landing's begin, so
+      a gate can be shown and then withdrawn, and where no `landing` is named the same
+      checks run twice at once on one commit. Where an earlier task's checks fail late
+      and the last task's then pass, the landing's checks run a second time on a commit
+      they passed on.
+    - A gate written after nothing, and not the last, is reached when the plan is
+      approved, and the plan starts nothing until that landing is decided. The plan's
+      check does not refuse such a gate.
+    - `salon task --steps` by hand starts a step of a plan at a gate.
+    - A commit made by hand on the plan's branch while a gate is shown leaves the
+      landing recorded for the commit before it until the server next looks, which
+      runs the checks again.
+    - Checks that could not be run are tried again after five minutes, as B5's are.
+    - With git, one landing's checks are tested through the server; the failure and
+      the other orders are tested on the simulated repository. No test moves the
+      branch while a landing's checks run.
 - [ ] **L2. Approving a landing merges it.** The gate shows what the plan's branch holds
   beyond the repository's. On approval the repository's branch is taken in again if it
   has moved and the checks run; clean and passing, the plan's branch is merged; otherwise

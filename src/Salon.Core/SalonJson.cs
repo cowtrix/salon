@@ -141,7 +141,7 @@ public static class SalonJson
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
         CheckRightsShape(document);
-        var readers = CheckForms(document, out var claims);
+        var readers = CheckForms(document, out var claims, out var landingOnly);
         ToolClaims(document);
         using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
         {
@@ -152,7 +152,7 @@ public static class SalonJson
         }
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims };
+        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims, LandingOnly = landingOnly };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -197,7 +197,12 @@ public static class SalonJson
 
         if (config.Landing is { } landing && (landing.Count == 0 || landing.Any(c => c is null || !config.Checks.ContainsKey(c))))
         {
-            throw new JsonException("landing must name one or more checks, each defined among checks. Leave it out to run every check.");
+            throw new JsonException("landing must name one or more checks, each defined among checks. Leave it out to run the checks a task runs.");
+        }
+
+        if (config.LandingOnly.FirstOrDefault(c => config.Landing?.Contains(c) != true) is { } unrun)
+        {
+            throw new JsonException($"The check '{unrun}' is for landings only, and landing does not name it, so nothing would run it.");
         }
 
         if (config.Escalation is { Acts: < 0 } or { TopUp: <= 0 or > 1 } || config.Escalation?.TopUp is { } part && double.IsNaN(part))
@@ -443,10 +448,11 @@ public static class SalonJson
     /// Takes each check given as an object out, leaving its command in its place, and returns the reader each named
     /// (null for none) by check name. A reader the lookup does not know is refused.
     /// </summary>
-    private static Dictionary<string, string?> CheckForms(JsonNode? document, out Dictionary<string, IReadOnlyDictionary<string, int>> claims)
+    private static Dictionary<string, string?> CheckForms(JsonNode? document, out Dictionary<string, IReadOnlyDictionary<string, int>> claims, out HashSet<string> landingOnly)
     {
         var readers = new Dictionary<string, string?>();
         claims = [];
+        landingOnly = [];
         if (document is not JsonObject root || root["checks"] is not JsonObject checks)
         {
             return readers;
@@ -459,11 +465,24 @@ public static class SalonJson
                 continue;
             }
 
-            if (form.Any(p => p.Key is not ("run" or "reads" or "claims"))
+            if (form.Any(p => p.Key is not ("run" or "reads" or "claims" or "landing"))
                 || form["run"] is not JsonValue run || run.GetValueKind() != JsonValueKind.String
                 || form["reads"] is not (null or JsonValue))
             {
-                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads and claims.");
+                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads, claims and landing.");
+            }
+
+            if (form["landing"] is { } only)
+            {
+                if (only.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    throw new JsonException($"The check '{name}' has a landing that is not true or false.");
+                }
+
+                if (only.GetValue<bool>())
+                {
+                    landingOnly.Add(name);
+                }
             }
 
             if (form["claims"] is { } givenClaims)
@@ -571,7 +590,7 @@ public static class SalonJson
 
     public static string Serialize(SalonConfig config)
     {
-        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0)
+        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.LandingOnly.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
@@ -584,7 +603,7 @@ public static class SalonJson
         }
 
         var checks = document["checks"]!.AsObject();
-        foreach (var name in config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Distinct().Where(config.Checks.ContainsKey))
+        foreach (var name in config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Concat(config.LandingOnly).Distinct().Where(config.Checks.ContainsKey))
         {
             var form = new JsonObject { ["run"] = config.Checks[name] };
             if (config.CheckReaders.GetValueOrDefault(name) is { } reads)
@@ -601,6 +620,11 @@ public static class SalonJson
                 }
 
                 form["claims"] = written;
+            }
+
+            if (config.LandingOnly.Contains(name))
+            {
+                form["landing"] = true;
             }
 
             checks[name] = form;

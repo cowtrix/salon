@@ -303,9 +303,9 @@ public static class Desk
             return "";
         }
 
-        var checks = config.Checks.Count == 0 ? "" : $"""
+        var checks = config.OrdinaryChecks.Count == 0 ? "" : $"""
 
-            - The checks are {string.Join(", ", config.Checks.Select(c => $"`{c.Key}` (`{c.Value}`)"))}. One still running after {config.CheckTimeoutOrDefault} minutes is stopped and fails.
+            - The checks are {string.Join(", ", config.OrdinaryChecks.Select(c => $"`{c}` (`{config.Checks[c]}`)"))}. One still running after {config.CheckTimeoutOrDefault} minutes is stopped and fails.
             """;
         return $"""
 
@@ -321,7 +321,7 @@ public static class Desk
             return "";
         }
 
-        var checks = config.Checks.Count == 0 ? "The repository has no checks, so no `check` step can be used." : $"A `check` step runs every check of the repository ({string.Join(", ", config.Checks.Keys.Select(c => $"`{c}`"))}); you do not choose among them.";
+        var checks = config.OrdinaryChecks.Count == 0 ? "The repository has no checks, so no `check` step can be used." : $"A `check` step runs every check of the repository ({string.Join(", ", config.OrdinaryChecks.Select(c => $"`{c}`"))}); you do not choose among them.";
         return $$"""
 
 

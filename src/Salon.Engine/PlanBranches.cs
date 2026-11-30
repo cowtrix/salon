@@ -137,7 +137,7 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
     }
 
     /// <summary>
-    /// Runs every check of the repository on the plan's branch as taking the repository's branch in left it,
+    /// Runs the checks a task runs on the plan's branch as taking the repository's branch in left it,
     /// and records what they said in the plan's log. A check that fails is an escalation about the branch.
     /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed.
     /// </summary>
@@ -148,33 +148,8 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
             return;
         }
 
-        var root = repository.MainRootFolder;
-        var config = ConfigLoader.Load(root);
-        var worktrees = Driver.WorktreeRootOf(root, log.Plan.ToString());
-        repository.RemoveWorkingCopiesUnder(worktrees);
-        string? failed = null;
-        var said = "";
-        if (config.Checks.Count > 0)
-        {
-            var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
-            try
-            {
-                foreach (var name in config.Checks.Keys)
-                {
-                    var (exitCode, output) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, log.Plan.ToString(), "plan", null, null, cancellationToken);
-                    if (exitCode != 0)
-                    {
-                        (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
-                        break;
-                    }
-                }
-            }
-            finally
-            {
-                repository.RemoveWorkingCopiesUnder(worktrees);
-            }
-        }
-
+        var config = ConfigLoader.Load(repository.MainRootFolder);
+        var (failed, said) = await RunAsync(log.Plan, config, config.OrdinaryChecks, commit, cancellationToken);
         log.Append(_time, plan => plan.Owed != commit ? null : new BranchChecked
         {
             Commit = commit,
@@ -182,5 +157,53 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
             Output = said,
             Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
         });
+    }
+
+    /// <summary>
+    /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, and records what
+    /// they said: passing, the gate is shown. Nothing is run where they were run for the commit already, or the
+    /// branch waits on something else, and nothing is recorded where the branch moved meanwhile.
+    /// </summary>
+    public async Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default)
+    {
+        bool Due(PlanState plan) => plan.LandingDue(gate, commit) && repository.ResolveBranch(plan.Branch!) == commit;
+        if (!Due(log.State()))
+        {
+            return;
+        }
+
+        var config = ConfigLoader.Load(repository.MainRootFolder);
+        var (failed, said) = await RunAsync(log.Plan, config, config.LandingChecks, commit, cancellationToken);
+        log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = failed, Output = said });
+    }
+
+    /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails.</summary>
+    private async Task<(string? Failed, string Said)> RunAsync(Address plan, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
+    {
+        if (checks.Count == 0)
+        {
+            return (null, "");
+        }
+
+        var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
+        repository.RemoveWorkingCopiesUnder(worktrees);
+        var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
+        try
+        {
+            foreach (var name in checks)
+            {
+                var (exitCode, output) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
+                if (exitCode != 0)
+                {
+                    return (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                }
+            }
+
+            return (null, "");
+        }
+        finally
+        {
+            repository.RemoveWorkingCopiesUnder(worktrees);
+        }
     }
 }

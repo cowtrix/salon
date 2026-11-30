@@ -116,28 +116,43 @@ server looks every five seconds and starts a `reviewed` task for each ready step
 description the step's line and a sentence naming the step and the plan, as far as
 `running` leaves room. It starts a step once: a step whose task was declined or ended
 unmerged is started again only with `salon task --steps`. Nothing is started while the
-plan's branch has an escalation, and a start that fails is tried again after five minutes.
+plan's branch has an escalation from a task's merge or a taking in, and a start that fails is
+tried again after five minutes.
 `human`, `gate` and `plan` steps are not started.
 
 Before the server starts a step, the plan's branch takes in the repository's branch if that
-has moved: a merge with nothing checked out, recorded in the plan's log. Every check of
-`salon.json` is then run on the commit that left, and no step of the plan starts until they
+has moved: a merge with nothing checked out, recorded in the plan's log. Every check a task
+runs is then run on the commit that left, and no step of the plan starts until they
 are recorded; a failure is an escalation about the branch, which only the plan's log shows,
 and which ends only when the repository's branch has moved again, is taken in for a step that
-would otherwise start, and the checks pass: a task's checks do not end it. A commit on the
-repository's branch brings nothing about while no step would start. A plan's branch that is
-checked out is not moved, and the plan's steps wait.
+would otherwise start or for a landing, and the checks pass: a task's checks do not end it. A
+commit on the repository's branch brings nothing about while no step would start and the plan
+is at no gate. A plan's branch that is checked out is not moved, and the plan's steps wait.
 
 A merge that would conflict is not made. The conflict is recorded in the plan's log, the
 server starts no step of the plan, and it starts one mend: a `reviewed` task of the plan, for no
 step, whose branch begins at a merge of the two with the marks left in the files. Its author
 resolves them as changes to files and runs no git, and a mend that leaves a mark escalates.
-Once its merge is in the plan's branch the conflict is over and every check is run, as after
+Once its merge is in the plan's branch the conflict is over and the checks are run, as after
 any taking in. The server starts a mend once for a conflict; after that
 `salon task <workflow> --mend SAL-PL-1` starts one. It starts none where a file in conflict
 is outside the plan's territory or is the plan's document: that merge is made by hand into
-the plan's branch, and the server finds it there. Nothing lands a plan yet:
-`plans/plan_execution_plan.md` has what is decided and, in its steps, what is built.
+the plan's branch, and the server finds it there.
+
+A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on
+the plan's branch, and whatever it comes after outside the plan is met. Once every task of
+the plan has ended, the plan's branch takes in the repository's branch if that has moved,
+and the landing's checks are run on it: those `salon.json` names in
+`"landing": ["build", "process"]`, or the checks a task runs where it names none. When they
+pass the landing is recorded in the plan's log as shown, and when one fails none is and it
+is an escalation about the branch, which holds the plan only at that gate; checks that
+failed are run again only when the branch has moved. A gate shown stands though the
+repository's branch moves. It is withdrawn when a task is merged into the plan's branch,
+and the checks are then run again, or when a task's checks of its merge fail, which is an
+escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
+landings only: `landing` must name it, and a workflow whose check step names it is refused. Nothing decides a landing
+yet, and only the plan's log shows one: `plans/plan_execution_plan.md` has what is decided
+and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

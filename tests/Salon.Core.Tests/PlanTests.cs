@@ -588,4 +588,30 @@ public class WaitingToStartTests
         Assert.Null(WorldView.Of([new("demo")], [admitted]).Find("demo/r")!.WaitingFor);
         Assert.DoesNotContain("waiting to start", Desk.Line(admitted));
     }
+
+    [Fact]
+    public void A_check_for_landings_only_is_run_by_no_task_and_must_be_named_by_landing()
+    {
+        const string Checks = "\"checks\": { \"build\": \"b\", \"process\": { \"run\": \"p\", \"landing\": true }, \"test\": { \"run\": \"t\", \"landing\": false } }";
+        var config = SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"build\", \"test\", \"process\"] }");
+
+        Assert.Equal(["build", "test"], config.OrdinaryChecks);
+        Assert.Equal(["build", "test", "process"], config.LandingChecks);
+        Assert.Equal("p", config.Checks["process"]);
+        var back = SalonJson.ParseConfig(SalonJson.Serialize(config));
+        Assert.Equal(["build", "test"], back.OrdinaryChecks);
+        Assert.Equal(["build", "test", "process"], back.LandingChecks);
+        Assert.Equal(["b", "t"], SalonJson.ParseConfig("{ \"checks\": { \"b\": \"x\", \"t\": \"y\" } }").LandingChecks);
+
+        Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + " }")).Message);
+        Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"build\"] }")).Message);
+        Assert.Contains("not true or false", Assert.Throws<JsonException>(() =>
+            SalonJson.ParseConfig("{ \"checks\": { \"process\": { \"run\": \"p\", \"landing\": \"yes\" } } }")).Message);
+
+        var made = new SalonConfig { Checks = new Dictionary<string, string> { ["build"] = "b", ["process"] = "p" }, LandingOnly = new HashSet<string> { "process" }, Landing = ["process"] };
+        Assert.Equal(["build"], SalonJson.ParseConfig(SalonJson.Serialize(made)).OrdinaryChecks);
+
+        var names = new Workflow { Id = "w", Steps = [new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "process"] }] };
+        Assert.Contains("'process', which salon.json keeps for landings only", Assert.Single(Preflight.Check(names, config)).Message);
+    }
 }
