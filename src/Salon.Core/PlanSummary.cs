@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Text;
+
+namespace Salon.Core;
+
+/// <summary>Builds a plan's summary from its log. The same log, document and spending always give the same text.</summary>
+public static class PlanSummary
+{
+    public const string FileName = "summary.md";
+
+    /// <summary>Where a plan's summary is committed, as a path from the top of the repository.</summary>
+    public static string PathOf(Address plan) => $"{PlanRuns.FolderOf(plan)}/{FileName}";
+
+    /// <param name="document">The plan as it stands where it ended; null where it could not be read.</param>
+    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent spent)
+    {
+        var state = PlanState.Fold(events);
+        var steps = document?.Steps ?? Plans.AsApproved(plan, state.Steps).Steps;
+        var last = steps.LastOrDefault(step => step.Gate && !step.Dropped)?.Letter;
+        var finished = state.Declined is null && last is not null && state.Landed.Any(landed => landed.Gate == last);
+        var sb = new StringBuilder();
+        sb.Append("---\n");
+        sb.Append($"plan: {plan}\n");
+        sb.Append($"outcome: {(state.Declined is not null ? "declined" : finished ? "finished" : "running")}\n");
+        sb.Append($"approved: {Stamp(state.ApprovedAt)}\n");
+        sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
+        sb.Append($"branch: {state.Branch}\n");
+        sb.Append($"into: {state.Into}\n");
+        sb.Append($"base: {state.Base}\n");
+        sb.Append($"tokens: {spent.Used}\n");
+        sb.Append($"budget: {spent.Budget}\n");
+        sb.Append("---\n\n");
+        sb.Append($"# Plan {plan}\n\n");
+        sb.Append(state.Declined is { } declined
+            ? $"Declined{By(declined.By)}{Why(declined.Reason)} Its branch as it stood is tagged {declined.Tag}.\n\n"
+            : finished ? $"Finished: its last gate, {last}, landed in {state.Into}.\n\n"
+            : "Still running.\n\n");
+
+        sb.Append("## Steps\n\n");
+        foreach (var step in steps)
+        {
+            sb.Append($"- **{step.Letter}** {OneLine(step.Text)}\n  {Became(state, step, events)}\n");
+        }
+
+        sb.Append('\n');
+        Section(sb, "Mends", state.Tasks.Where(task => task.Steps.Count == 0).Select(task => $"- {Name(task)}: {Ended(task, events)}"));
+        Section(sb, "Landings", events.Select(Landing).Where(line => line is not null).Select(line => line!));
+        Section(sb, "Changes", events.Select(Change).Where(line => line is not null).Select(line => line!));
+
+        sb.Append("## Escalations\n\n");
+        var passed = state.Passes.GroupBy(pass => pass.Key).ToList();
+        if (passed.Count == 0)
+        {
+            sb.Append("Nothing went above the plan's owner.\n");
+        }
+
+        foreach (var escalation in passed)
+        {
+            var reached = Escalations.With(state.Passes, escalation.Key) == Escalations.User ? "the user" : "the Desk";
+            sb.Append($"- {OneLine(escalation.First().Text)}\n  It went as far as {reached}.\n");
+            foreach (var pass in escalation)
+            {
+                sb.Append($"  {Escalations.Passing(pass)}\n");
+            }
+        }
+
+        sb.Append("\n## Budget\n\n");
+        sb.Append($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used: {Number(spent.Tasks)} by its tasks, {Number(spent.Owner)} by its owner's turns.\n");
+        sb.Append($"- Approved with {Number(events.OfType<PlanApproved>().FirstOrDefault()?.Budget ?? 0)}{By(state.ApprovedBy)}.\n");
+        foreach (var e in events)
+        {
+            switch (e)
+            {
+                case PlanBudgetRaised raised:
+                    sb.Append($"- {Number(raised.Tokens)} added by {(raised.Desk ? "the Desk" : raised.By.Length > 0 ? raised.By : "the user")}.\n");
+                    break;
+                case ChangeApproved { Budget: > 0 } change:
+                    sb.Append($"- {Number(change.Budget)} added with change {change.Change}.\n");
+                    break;
+            }
+        }
+
+        sb.Append("\n## Friction\n\n");
+        var friction = events.Select(e => Friction(state, e)).Where(line => line is not null).ToList();
+        if (friction.Count == 0)
+        {
+            sb.Append("None the plan's log has.\n");
+        }
+
+        foreach (var line in friction)
+        {
+            sb.Append($"- {line}\n");
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Became(PlanState state, PlanStep step, IReadOnlyList<PlanEvent> events)
+    {
+        if (step.Dropped)
+        {
+            return "Dropped.";
+        }
+
+        if (step.Gate)
+        {
+            return events.OfType<LandingMerged>().LastOrDefault(merged => merged.Gate == step.Letter) is { } merged ? $"Landed {Stamp(merged.At)}." : "Not landed.";
+        }
+
+        var tasks = state.Tasks.Where(task => task.Steps.Contains(step.Letter)).Select(task => $"{Name(task)}: {Ended(task, events)}").ToList();
+        if (tasks.Count > 0)
+        {
+            return string.Join(" ", tasks);
+        }
+
+        return events.OfType<PlanApproved>().FirstOrDefault()?.Steps.Any(approved => approved.Letter == step.Letter && approved.Ticked) == true ? "Done before the plan was approved."
+            : step.Ticked ? "Done, and by no task of the plan."
+            : "Not done.";
+    }
+
+    private static string Name(PlanTask task) => task.Address.Length > 0 ? task.Address : task.TaskId;
+
+    private static string Ended(PlanTask task, IReadOnlyList<PlanEvent> events) =>
+        task.Discarded && task.Merged is not null ? "merged, and discarded with a rejected landing."
+        : task.Merged is not null ? "merged."
+        : task.NeverBegan ? "never began."
+        : task.Dropped ? $"ended unmerged.{(events.OfType<TaskDropped>().LastOrDefault(dropped => dropped.TaskId == task.TaskId)?.Reason is { Length: > 0 } reason ? $" {OneLine(reason)}" : "")}"
+        : "not ended.";
+
+    private static string? Landing(PlanEvent e) => e switch
+    {
+        LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
+        LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
+        LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: rejected{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",
+        LandingWithdrawn x => $"- {Stamp(x.At)} gate {x.Gate}: the approval was withdrawn. {OneLine(x.Reason)}",
+        LandingMerged x => $"- {Stamp(x.At)} gate {x.Gate}: landed.",
+        _ => null,
+    };
+
+    private static string? Change(PlanEvent e) => e switch
+    {
+        ChangeProposed x => $"- {Stamp(x.At)} change {x.Change} proposed: {OneLine(x.Why)}{string.Concat(x.Difference.Select(line => $"\n  - {OneLine(line)}"))}",
+        ChangeApproved x => $"- {Stamp(x.At)} change {x.Change}: approved{By(x.By)}.",
+        ChangeRejected x => $"- {Stamp(x.At)} change {x.Change}: rejected{By(x.By)}{Why(x.Reason)}",
+        _ => null,
+    };
+
+    private static string? Friction(PlanState state, PlanEvent e) => e switch
+    {
+        BranchChecked { Failed: { } check, Overtaken: false, TaskId.Length: > 0 } x =>
+            $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.",
+        BranchChecked { Failed: { } check, Overtaken: false } => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.",
+        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.",
+        BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
+        TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
+        TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",
+        LandingRevised x => $"The landing at gate {x.Gate} was sent back.",
+        LandingRejected x => $"The landing at gate {x.Gate} was rejected.",
+        LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",
+        ChangeRejected x => $"Change {x.Change} was rejected.",
+        StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} was declined.",
+        PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
+        _ => null,
+    };
+
+    private static void Section(StringBuilder sb, string title, IEnumerable<string> lines)
+    {
+        var all = lines.ToList();
+        if (all.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append($"## {title}\n\n");
+        foreach (var line in all)
+        {
+            sb.Append(line).Append('\n');
+        }
+
+        sb.Append('\n');
+    }
+
+    private static string By(string who) => who.Length > 0 ? $" by {who}" : "";
+
+    private static string Why(string reason) =>
+        OneLine(reason) is { Length: > 0 } said ? $": {said}{(".!?".Contains(said[^1]) ? "" : ".")}" : ".";
+
+    private static string OneLine(string text) => Escalations.OneLine(text);
+
+    private static string Number(long tokens) => tokens.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static string Stamp(DateTimeOffset? at) =>
+        at?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
+}

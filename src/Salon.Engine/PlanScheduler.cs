@@ -305,7 +305,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         try
         {
-            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System);
+            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System, Spending);
         }
         catch (SourceControlException)
         {

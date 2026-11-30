@@ -16,7 +16,7 @@ docs/salon/plans/        active plans, <feature>_plan.md
 docs/salon/plans/done/   finished plans
 docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
-docs/salon/plan-runs/    one folder per approved plan, its log; ignored by git
+docs/salon/plan-runs/    one folder per approved plan: its log, which git ignores, and its summary.md, which git does not
 <data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository
 <data>/plans/<repository key>/<address>/    a plan's owner: note.md, the note left for it, and its conversation; on the machine, never in the repository
 reports/, research_notes/  prior-art research behind the design
@@ -217,6 +217,15 @@ declined plan had not landed has those steps recorded in its log as never to be 
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
 `plans/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
+
+A plan that ends has a summary, `docs/salon/plan-runs/SAL-PL-1/summary.md`, written from
+the plan's log: each step and the tasks that did it, the landings and changes and what was
+decided, what went above the owner, the budget used, and under Friction what got in the
+way. A plan's last landing carries it in a commit of its own, so it reaches the
+repository's branch with the landing. A declined plan's is written by `salon plan decline`
+when it leaves no task of the plan under way, in a commit on the plan's branch, above the
+tag; where that branch is checked out it is written into the plan's folder and not
+committed. A plan declined after it finished keeps the summary it has.
 
 A step that may write under `docs/salon/plans/` is offered `plan_note`, which leaves the
 note for the agent that will own a plan once it is approved: what was considered and

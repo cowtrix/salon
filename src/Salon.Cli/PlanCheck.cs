@@ -91,6 +91,11 @@ public static class PlanCheck
         {
             output.WriteLine($"Declined{(declined.By.Length > 0 ? $" by {declined.By}" : "")}{(declined.Reason.Length > 0 ? $": {declined.Reason}" : ".")}");
             output.WriteLine($"  {branch} as it stood is tagged {declined.Tag}.");
+            if (repository.FileExistsAt(tip, PlanSummary.PathOf(plan)))
+            {
+                output.WriteLine($"  Its summary: git show {branch}:{PlanSummary.PathOf(plan)}");
+            }
+
             return Program.Ok;
         }
 
@@ -209,7 +214,8 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan decide &lt;address&gt; approve</c>: the person approves the landing that waits.</summary>
-    public static int Decide(string folder, string address, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    /// <param name="spending">What counts what the plan has used, for the summary its last landing carries.</param>
+    public static int Decide(string folder, string address, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -218,11 +224,16 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System);
+        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System, spending);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
             output.WriteLine($"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {Short(commit)}.");
+            if (repository.FileExistsAt(commit, PlanSummary.PathOf(plan)))
+            {
+                output.WriteLine($"That was its last gate. Its summary: {PlanSummary.PathOf(plan)}");
+            }
+
             return Program.Ok;
         }
 
@@ -295,7 +306,7 @@ public static class PlanCheck
     /// <c>salon plan decline</c>: the person ends an approved plan. Each task of it still under way is ended by
     /// <paramref name="end"/>, which answers whether it was.
     /// </summary>
-    public static async Task<int> DeclineAsync(string folder, string address, string? reason, TextWriter output, Func<string, string, Task<bool>> end, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    public static async Task<int> DeclineAsync(string folder, string address, string? reason, TextWriter output, Func<string, string, Task<bool>> end, ISourceControl? sourceControl = null, TimeProvider? time = null, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -303,7 +314,8 @@ public static class PlanCheck
             return Program.Invalid;
         }
 
-        var declined = PlanDeclines.Decline(PlanLandings.Open(folder, sourceControl), plan, reason, time ?? TimeProvider.System);
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var declined = PlanDeclines.Decline(repository, plan, reason, time ?? TimeProvider.System);
         output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
         foreach (var (other, steps) in declined.Stranded)
         {
@@ -321,6 +333,17 @@ public static class PlanCheck
 
         if (left.Count == 0)
         {
+            PlanTasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), time ?? TimeProvider.System, Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
+            var summary = PlanSummaries.Declined(repository, plan, spending, time ?? TimeProvider.System);
+            if (summary.Commit is not null)
+            {
+                output.WriteLine($"Its summary is committed on {plan.Branch}: {PlanSummary.PathOf(plan)}");
+            }
+            else if (summary.InFolder)
+            {
+                output.WriteLine($"Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.");
+            }
+
             return Program.Ok;
         }
 

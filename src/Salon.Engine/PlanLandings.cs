@@ -23,7 +23,7 @@ public static class PlanLandings
     /// Records that the person approves the landing that waits, and merges it where the repository's branch has
     /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits.
     /// </summary>
-    public static Landed Approve(IRepository repository, Address plan, TimeProvider time)
+    public static Landed Approve(IRepository repository, Address plan, TimeProvider time, SpendingLimit? spending = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -32,7 +32,7 @@ public static class PlanLandings
             return state.Approving == landing ? null : new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
-        return Land(repository, log, time);
+        return Land(repository, log, time, spending);
     }
 
     /// <summary>The longest a note or a reason at a plan's gate may be, in characters.</summary>
@@ -158,9 +158,11 @@ public static class PlanLandings
     /// Merges the landing the person approved into the repository's branch, where the plan's branch holds that
     /// branch and stands as the landing's checks passed it. The gate is ticked in a commit on top, the repository's
     /// branch is moved to it and then the plan's, so a merge cut off is found by the plan's branch being behind.
-    /// An approval is withdrawn where the plan's branch is no longer the commit it was for.
+    /// An approval is withdrawn where the plan's branch is no longer the commit it was for. The plan's last gate
+    /// lands with the plan's summary in a commit of its own.
     /// </summary>
-    public static Landed Land(IRepository repository, PlanLog log, TimeProvider time)
+    /// <param name="spending">What counts what the plan has used, for its summary. Without it its owner's turns are not counted.</param>
+    public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, SpendingLimit? spending = null)
     {
         var landed = new Landed(null, null, true);
         log.Append(time, state =>
@@ -210,7 +212,15 @@ public static class PlanLandings
                 return null;
             }
 
-            var tick = Written(repository, log.Plan, at, document, Plans.Tick(log.Plan, text, [gate]), $"{Git.CommitPrefix}tick {new StepAddress(log.Plan, gate)}");
+            var marked = Plans.Tick(log.Plan, text, [gate]);
+            var tick = Written(repository, log.Plan, at, document, marked, $"{Git.CommitPrefix}tick {new StepAddress(log.Plan, gate)}");
+            if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
+            {
+                var summary = PlanSummaries.Text(log, state, marked, spending ?? new SpendingLimit(repository.MainRootFolder, time),
+                    new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
+                tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, $"{Git.CommitPrefix}summary of plan {log.Plan}");
+            }
+
             if (checkedOut != into)
             {
                 repository.AdvanceBranch(into, tick, from);
@@ -257,14 +267,16 @@ public static class PlanLandings
         }
     }
 
-    /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as given. No branch moves.</summary>
+    /// <summary>A commit on top of <paramref name="commit"/> that holds one file as given. No branch moves.</summary>
     internal static string Written(IRepository repository, Address plan, string commit, string document, string text, string message)
     {
         var folder = Path.Combine(Driver.WorktreeRootOf(repository.MainRootFolder, $"{plan}-landing"), $"tick-{Guid.NewGuid():N}"[..13]);
         var worktree = repository.AddWorkingCopy(folder, commit);
         try
         {
-            File.WriteAllText(Path.Combine(worktree.Folder, document), text);
+            var file = Path.Combine(worktree.Folder, document);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
             return repository.CommitFile(worktree, document, message);
         }
         finally

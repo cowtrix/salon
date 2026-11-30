@@ -366,7 +366,7 @@ P, a plan that is approved:
   approved only as it and every plan it waits on are committed, with none of them
   refused; a territory may not take in a protected path; a plan with no step left to run
   is not approved.
-- [ ] **P2a. A plan has a log and a summary.** What happens to a plan is appended to a
+- [x] **P2a. A plan has a log and a summary.** What happens to a plan is appended to a
   log in a folder of its own beside the tasks' folders, ignored by git, written only by
   the server and `salon`'s commands under a lock of the file, and a plan's state is read
   from it. A plan that finishes or is declined has a `summary.md` there, committed. An
@@ -376,6 +376,52 @@ P, a plan that is approved:
   for it. A verifier refused it for how a line cut short was mended, which could lose
   the log; that was rewritten, and a second verifier passed everything here but the
   summary. Known and left: the lock rests on Windows refusing a second open of a file.
+  The summary was built 2026-11-30. A verifier found each claim true at its first
+  reading, with six small faults and four sentences untrue; four faults and the
+  sentences are mended, two faults are below, and its second reading found one line
+  `salon plan decline` printed wrongly, mended since and not read again.
+  - It is `docs/salon/plan-runs/<address>/summary.md`, written by `PlanSummary` from the
+    plan's log, the plan's document where the plan ended and what was spent: the steps
+    and the tasks that did each, mends, the landings and changes with who decided, what
+    was passed above the owner and how far, the budget and each adding to it, and
+    Friction.
+  - Finished: the landing of the plan's last gate makes a second commit on top of the
+    one that ticks the gate, holding the summary, before either branch moves. So the
+    repository's branch has it with the landing, and a landing the checkout refuses
+    leaves none behind.
+  - Declined: `salon plan decline` writes it when it leaves no task of the plan under
+    way, in a commit on the plan's branch. Declining again commits it only where it has
+    changed. `salon plan show` says where it is committed. A plan declined after its
+    last gate landed keeps the summary it has, and a plan whose branch is gone has none.
+  - The author's, open to the human:
+    - Friction is counted from the log, not written by anyone: each check that failed
+      on the branch, conflict, task ended unmerged, landing sent back or rejected,
+      approval withdrawn, change rejected, step stranded, adding to the budget.
+    - A declined plan's summary is committed on the plan's branch, one commit above
+      the tag that marks where it stood, since nothing of a plan reaches the
+      repository's branch but by a landing. Where the plan's branch is checked out it
+      is written into the plan's folder, uncommitted, for the human to commit.
+    - It is written once, when the plan ends. Nothing writes it for a plan still
+      running.
+  - Known and left:
+    - An escalation the owner settled itself is not in the plan's log as one. What
+      caused it is under Friction where the log has it; a task that waited escalated
+      and was retried is in that task's log only.
+    - The owner's turns are counted only where the machine lists the repository:
+      the server and `salon` count them, and a landing made with no data folder says
+      none.
+    - A landing found made already after being cut off is recorded as it stands, so a
+      last landing merged by hand carries no summary.
+    - What a task spent after the plan's last landing was approved is not in it.
+    - A task that `salon plan decline` could not end, and that ends later by itself,
+      brings no summary: declining again writes it.
+    - A finished plan's summary gives its last landing a time a moment before the one
+      the log has, since it is written before the merge.
+    - A plan's branch checked out in a worktree other than the main one is moved under
+      it, as a landing moves it.
+    - The page shows none (G).
+    - No test goes through git or a real process, and none has a declined plan whose
+      branch is checked out or gone.
 - [x] **P3. A change to an approved plan is put to the user** as its difference from what
   was approved, after the plan's check has passed on it: a step added, dropped or
   reworded, what a step comes after, a gate, the territory, the budget. On approval salon

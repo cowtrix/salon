@@ -1,0 +1,65 @@
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>A plan's summary, written when the plan finishes or is declined.</summary>
+public static class PlanSummaries
+{
+    /// <summary>The summary of a plan as its log stands, with what is about to be recorded.</summary>
+    /// <param name="text">The plan's document where the plan ends.</param>
+    internal static string Text(PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming) => PlanSummary.Write(
+        log.Plan,
+        [.. log.Read(), .. coming],
+        text is null ? null : Plans.Read(log.Plan, text),
+        spending.Plan(log.Plan, state));
+
+    /// <summary>
+    /// Commits the summary of a declined plan on the plan's branch, which is kept; where that branch is checked out
+    /// it is written into the plan's folder instead, which <c>InFolder</c> says. The commit is null where none
+    /// was made: the plan is not declined, had finished before it was declined, or its branch is gone or checked
+    /// out. Asked again, it commits only a summary that has changed.
+    /// </summary>
+    public static (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending, TimeProvider time)
+    {
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        string? commit = null;
+        var inFolder = false;
+        log.Append(time, state =>
+        {
+            if (state is not { Declined: not null, Branch: { } branch, Document: { } document } || !repository.BranchExists(branch))
+            {
+                return null;
+            }
+
+            var at = repository.ResolveBranch(branch);
+            var written = repository.ReadFileAt(at, document);
+
+            // A plan declined after its last gate landed has its summary already, in the repository's branch.
+            if (written is not null && Plans.Read(plan, written).LastGate is { } last && state.Landed.Any(landed => landed.Gate == last.Letter))
+            {
+                return null;
+            }
+
+            var path = PlanSummary.PathOf(plan);
+            var text = Text(log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, time));
+            if (repository.ReadFileAt(at, path) == text)
+            {
+                commit = at;
+            }
+            else if (repository.CheckedOutBranch() == branch)
+            {
+                File.WriteAllText(Path.Combine(log.Directory, PlanSummary.FileName), text);
+                inFolder = true;
+            }
+            else
+            {
+                commit = PlanLandings.Written(repository, plan, at, path, text, $"{Git.CommitPrefix}summary of plan {plan}");
+                repository.AdvanceBranch(branch, commit, at);
+            }
+
+            return null;
+        });
+        return (commit, inFolder);
+    }
+}
