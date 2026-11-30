@@ -8,7 +8,7 @@
   "checks": {
     "build": "dotnet build",
     "test": "dotnet test --filter \"Tier!=process&Tier!=slow&Tier!=live\"",
-    "process": { "run": "dotnet test --filter \"Tier=process\"", "landing": true }
+    "process": { "run": "dotnet test -m:1 --filter \"Tier=process\"", "landing": true }
   },
   "landing": ["build", "test", "process"],
   "scopes": {
