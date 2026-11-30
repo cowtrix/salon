@@ -32,6 +32,7 @@ public static class Program
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
         salon budget <task-id> <tokens>
+        salon update <task-id>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
         salon merge <task-id>
@@ -82,7 +83,7 @@ public static class Program
         try
         {
             // A task may be named by its address wherever it is named by its id.
-            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge", var named, ..] && Addresses.Parse(named) is { } address)
+            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update", var named, ..] && Addresses.Parse(named) is { } address)
             {
                 if (new TaskArchive(Directory.GetCurrentDirectory()).TaskIdOf(address) is not { } id)
                 {
@@ -100,7 +101,7 @@ public static class Program
             {
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
-                ["decide" or "resume" or "retry" or "budget" or "abandon", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
+                ["decide" or "resume" or "retry" or "budget" or "abandon" or "update", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
                 ["decide", var taskId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
@@ -109,6 +110,7 @@ public static class Program
                 ["retry", var taskId] => Report(await (await DriverFor(taskId)).RetryAsync(taskId)),
                 ["retry", var taskId, "--note", var note] => Report(await (await DriverFor(taskId)).RetryAsync(taskId, note)),
                 ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
+                ["update", var taskId] => await UpdateAsync(taskId),
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
@@ -318,7 +320,7 @@ public static class Program
         var known = asked
             is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
             or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
-            or ["retry", _] or ["retry", _, "--note", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            or ["retry", _] or ["retry", _, "--note", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
             || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _));
         if (!known || !Validator.IsValidTaskId(taskId))
         {
@@ -502,6 +504,20 @@ public static class Program
         var limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root);
         Console.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
         return 0;
+    }
+
+    private static async Task<int> UpdateAsync(string taskId)
+    {
+        var driver = await DriverFor(taskId);
+        await driver.BringUpToDateAsync(taskId);
+        var state = TaskState.Fold(new TaskArchive(Directory.GetCurrentDirectory()).Events(taskId).ReadFrom(0).Events);
+        if (state.NotUpToDate is { } held)
+        {
+            return Fail(SetupFailed, held);
+        }
+
+        Console.Out.WriteLine($"task {taskId}: brought up to date");
+        return Ok;
     }
 
     /// <summary>

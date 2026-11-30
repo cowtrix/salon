@@ -49,6 +49,7 @@ salon decide <task-id> approve|reject [--reason <text>]       at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
+salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon abandon <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
@@ -209,6 +210,17 @@ one a task has begun on, ended or not. A step is held for that turn only: where 
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
 step with its line, as it does where the server has no data folder. The owner's turns
 are not counted against the plan's budget or the repository's limit.
+
+The owner has two tools for a task of its plan that waits escalated. `retry_task` has it
+run its failed work again, with a note, and, given another task of the plan to come
+after, once that task is merged and this one is brought up to date with the plan's
+branch. `update_task` brings it up to date and leaves it waiting. Each only records what
+is asked: the server does it at its next look, once, as `salon retry` and `salon update`
+do, and tells the owner where a retry could not be made and how a bringing up to date
+went. `salon update` merges the plan's branch, or for a task of no plan the branch the
+repository is on, into the task's work; one that would conflict is not made, and the
+task says why. Like `retry` and `resume` it is handed to the build that started the
+task, and a task started by a build from before the command cannot be brought up to date.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

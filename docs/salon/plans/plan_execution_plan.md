@@ -942,8 +942,49 @@ O, the owner:
   records the brief and starts nothing: the server starts the step, and the task's
   description is the brief and, after it, the step's line as approved. A brief given
   again before the task starts replaces the last. One brief for several steps is not
-  built. The other tools are not built, and neither is the test that the owner has none
-  that decides.
+  built.
+  Built 2026-11-30: `retry_task` (a task, a note, a task to come after) and
+  `update_task`. Passed by a verifier on its third reading.
+  - Each records what is asked in the owner's conversation (`ownerAsked`). The server
+    does it at its next look and records how it went (`ownerAskSettled`), so it is done
+    once. The owner's process starts nothing, as with a brief.
+  - Each is refused for a task that is not the plan's, or that does not wait escalated,
+    while something asked of the same task is still to be done, and for a note over
+    2,000 characters. A retry is refused for a task to come after that is the same
+    task, is not the plan's, or ended unmerged.
+  - A retry after another task waits until that task is merged into the plan's branch,
+    is then brought up to date, and then retried. Where that task ends unmerged, or the
+    bringing up to date is not made, it is not retried and the owner is told.
+  - `salon update <task-id>` is new: the driver could bring a task up to date and no
+    command reached it. It is handed to the build that started the task, as `retry`
+    and `resume` are.
+  - The author's, open to the human:
+    - The names `retry_task`, `update_task` and `salon update`.
+    - A retry that was made is not told to the owner: what comes of it is. A bringing
+      up to date is told either way.
+    - A task stopped for budget is not brought up to date: the driver does it only
+      for one that escalated.
+  - Known and left:
+    - A retry after a task that already has everything the plan's branch holds is
+      refused by the bringing up to date, and the owner must retry without `after`.
+    - The owner may retry a task any number of times (E2).
+    - A task started by a build from before `salon update` cannot be brought up to
+      date, and so cannot be retried after another: that build refuses the command
+      with its usage text, of which the owner is told the first 400 characters.
+    - A retry that waits on another task cannot be withdrawn, and nothing more can be
+      asked of its task until that other task is merged or ends.
+    - The server waits a minute on each command. A bringing up to date that takes
+      longer is told as not made, though it may yet be.
+    - A server that stops between doing what was asked and recording it does it again
+      at its next start. The driver refuses what no longer applies, and the owner is
+      then told it was not done.
+    - Two askings of one task made at the same moment may both be recorded; the second
+      is refused when it is done.
+    - What was asked of a plan that has since ended is never settled.
+    - The process tier tests `salon update`, and not the server's doing of what an
+      owner asked through a real process.
+  Not built: adding to a task's budget (with O5), proposing a change to the plan (with
+  P3), and the test that the owner has no tool that decides.
 - [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
 

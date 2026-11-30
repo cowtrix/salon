@@ -300,6 +300,24 @@ public sealed class OwnerNewsTests : IDisposable
 
         public int Turns { get; private set; }
 
+        public List<string> Did { get; } = [];
+
+        public CommandOutcome Update { get; set; } = new(true, "");
+
+        public CommandOutcome Retry { get; set; } = new(true, "Task u is being driven.");
+
+        public Task<CommandOutcome> RetryTaskAsync(string repository, string taskId, string note)
+        {
+            Did.Add($"retry {taskId} {note}".TrimEnd());
+            return Task.FromResult(Retry);
+        }
+
+        public Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId)
+        {
+            Did.Add($"update {taskId}");
+            return Task.FromResult(Update);
+        }
+
         public async Task<CommandOutcome> StartStepAsync(string repository, StepToStart step)
         {
             Started.Add(step.Step);
@@ -360,6 +378,177 @@ public sealed class OwnerNewsTests : IDisposable
 
         Assert.Equal(0, await runner.RunOnceAsync());
         Assert.Equal(asked, commands.Turns);
+    }
+
+    private static FakeReply Asks(string when, params FakeToolCall[] calls) => new() { When = when, ToolCalls = [.. calls] };
+
+    private static FakeToolCall Retry(string task, string note = "", string after = "") => new() { Tool = Owner.RetryTask, Select = [task, note, after] };
+
+    private static FakeScript PassesWhenRetried => Script(Failing, Failing, Failing, Passing);
+
+    /// <summary>A plan whose step a is merged by task t, or with <paramref name="both"/> has task t waiting escalated too, and whose step b has task u, which waits escalated, both told to the owner.</summary>
+    private async Task<(SimulatedTestRepo Repo, OwnerNews News)> OneEscalated(bool both = false)
+    {
+        var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        if (both)
+        {
+            await repo.DriverWithChecks(new FakeProvider(PassesWhenRetried)).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        }
+        else
+        {
+            await Start(repo, "t", "TST-PL-1a");
+        }
+
+        await Start(repo, "u", "TST-PL-1b", Failing);
+        Assert.Single(news.Due());
+        return (repo, news);
+    }
+
+    [Fact]
+    public async Task The_owner_asks_for_an_escalated_task_to_be_retried_and_the_server_does_it_once()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("TST-TK-2", "  Use the other way.  ")))));
+
+        Assert.Contains("retry_task said: Recorded. Salon retries task `TST-TK-2`, and tells you only if it could not.", Assert.Single(Answers));
+        var ask = Assert.Single(Conversation.Asks);
+        Assert.Equal((Owner.RetryTask, "u", "Use the other way.", ""), (ask.Kind, ask.Task, ask.Note, ask.After));
+        var said = SaidBySalon.Length;
+        var commands = new Commands(repo, null);
+        var runner = Runner(repo, commands);
+
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+
+        Assert.Equal(["retry u Use the other way."], commands.Did);
+        Assert.Empty(Conversation.Asks);
+        Assert.Equal(said, SaidBySalon.Length);
+        Assert.Equal(0, commands.Turns);
+    }
+
+    [Fact]
+    public async Task A_retry_that_cannot_be_made_is_told_to_the_owner()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u")))));
+        var commands = new Commands(repo, null) { Retry = new CommandOutcome(false, "salon could\n   not be started.") };
+
+        await Runner(repo, commands).RunOnceAsync();
+
+        Assert.Equal(["retry u"], commands.Did);
+        Assert.Empty(Conversation.Asks);
+        Assert.Equal("Task `TST-TK-2` was not retried, as you asked: salon could not be started.", SaidBySalon[^1]);
+        Assert.Equal(1, commands.Turns);
+    }
+
+    [Fact]
+    public async Task The_owner_is_told_only_the_beginning_of_a_long_reason()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u")))));
+        var commands = new Commands(repo, null) { Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50)) };
+
+        await Runner(repo, commands).RunOnceAsync();
+
+        Assert.EndsWith($": {new string('x', Owner.SettledLimit)}…", SaidBySalon[^1]);
+    }
+
+    [Fact]
+    public async Task A_retry_after_another_task_waits_for_its_merge_and_is_brought_up_to_date_first()
+    {
+        var (repo, news) = await OneEscalated(both: true);
+        using var _ = repo;
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u", "Now with a.", "TST-TK-1")))));
+        Assert.Contains("Recorded. Salon retries task `TST-TK-2` once the other is merged into the plan's branch", Assert.Single(Answers));
+        var commands = new Commands(repo, null);
+        var runner = Runner(repo, commands);
+
+        await runner.RunOnceAsync();
+
+        Assert.Empty(commands.Did);
+        Assert.Single(Conversation.Asks);
+
+        Assert.Equal(TaskOutcome.Approved, (await repo.DriverWithChecks(new FakeProvider(PassesWhenRetried)).RetryAsync("t")).Outcome);
+        await runner.RunOnceAsync();
+
+        Assert.Equal(["update u", "retry u Now with a."], commands.Did);
+        Assert.Empty(Conversation.Asks);
+    }
+
+    [Fact]
+    public async Task A_retry_after_a_task_that_cannot_be_brought_up_to_date_or_that_ended_is_not_made_and_the_owner_is_told()
+    {
+        var (repo, news) = await OneEscalated(both: true);
+        using var _ = repo;
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u", "", "t")))));
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).GiveUpAsync("t");
+        Scheduler(repo).Next(Noon);
+        var commands = new Commands(repo, null);
+
+        await Runner(repo, commands).RunOnceAsync();
+
+        Assert.Empty(commands.Did);
+        Assert.Empty(Conversation.Asks);
+        Assert.Contains("Task `TST-TK-2` was not retried, as you asked: the task it was to come after ended and was not merged.", SaidBySalon);
+    }
+
+    [Fact]
+    public async Task The_owner_asks_for_a_task_to_be_brought_up_to_date_and_is_told_how_it_went()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        var update = new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u"] };
+        var provider = Provider(Asks("could not be brought", update), Asks("escalated", update, update));
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        Assert.Contains("Recorded. Salon brings task `TST-TK-2` up to date and tells you how it went.", Answers[0]);
+        Assert.Contains("Refused: Salon has still to do what you last asked for task `TST-TK-2`.", Answers[1]);
+        var commands = new Commands(repo, null) { Update = new CommandOutcome(false, "Conflicts with tst/pl-1 in src/a.txt.") };
+        var runner = Runner(repo, commands);
+
+        await runner.RunOnceAsync();
+
+        Assert.Equal("Task `TST-TK-2` could not be brought up to date with the plan's branch, as you asked: Conflicts with tst/pl-1 in src/a.txt.", SaidBySalon[^1]);
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        commands.Update = new CommandOutcome(true, "");
+        await runner.RunOnceAsync();
+
+        Assert.Equal(["update u", "update u"], commands.Did);
+        Assert.Equal("Task `TST-TK-2` was brought up to date with the plan's branch, as you asked. It still waits.", SaidBySalon[^1]);
+    }
+
+    [Fact]
+    public async Task What_the_owner_asks_of_a_task_is_refused_unless_the_task_is_its_plans_and_waits_escalated()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        var provider = Provider(Asks(
+            "escalated",
+            Retry("TST-TK-9"),
+            Retry("t"),
+            new FakeToolCall { Tool = Owner.UpdateTask, Select = ["TST-TK-1"] },
+            Retry("u", new string('x', Owner.NoteLimit + 1)),
+            Retry("u", "", "u"),
+            Retry("u", "", "nothing"),
+            new FakeToolCall { Tool = Owner.RetryTask, Select = ["u"] },
+            new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u", "more"] }));
+
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+
+        var answers = Answers;
+        Assert.Equal(8, answers.Count);
+        Assert.Contains("'TST-TK-9' is not a task of TST-PL-1", answers[0]);
+        Assert.Contains("Task `TST-TK-1` does not wait after escalating.", answers[1]);
+        Assert.Contains("Task `TST-TK-1` does not wait after escalating.", answers[2]);
+        Assert.Contains($"The note is {Owner.NoteLimit + 1} characters, and may be at most {Owner.NoteLimit}.", answers[3]);
+        Assert.Contains("'u' is not another task of TST-PL-1.", answers[4]);
+        Assert.Contains("'nothing' is not another task of TST-PL-1.", answers[5]);
+        Assert.All(answers.Skip(6), a => Assert.Contains("not how this tool is called", a));
+        Assert.Empty(Conversation.Asks);
     }
 
     [Fact]

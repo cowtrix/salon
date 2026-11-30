@@ -229,7 +229,27 @@ public class CliTests
         Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
         Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
         Assert.Contains("salon budget <task-id> <tokens>", shown.Output);
+        Assert.Contains("salon update <task-id>", shown.Output);
         Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
+    }
+
+    [Fact]
+    public void An_escalated_task_is_brought_up_to_date_by_its_id_and_a_second_asking_is_refused()
+    {
+        using var repo = new TestRepo();
+        var script = WriteScript(repo, Script(Failing));
+        var taskId = TaskIdFrom(Salon(repo, "task", "reviewed", "--provider", "fake", "--script", script).Output);
+        repo.Write("src/since.txt", "since\n");
+        repo.Commit("Since the task started");
+
+        var updated = Salon(repo, "update", taskId);
+        var again = Salon(repo, "update", taskId);
+
+        Assert.Equal(0, updated.ExitCode);
+        Assert.Contains($"task {taskId}: brought up to date", updated.Output);
+        Assert.Single(repo.Events(taskId).OfType<BroughtUpToDate>());
+        Assert.Equal(4, again.ExitCode);
+        Assert.Contains("already", again.Output);
     }
 
     [Fact]

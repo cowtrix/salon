@@ -79,7 +79,9 @@ public sealed class OwnerRoom
             return Task.FromResult(tool switch
             {
                 Owner.Brief when select is [{ } step, { } text] => Brief(step, text),
-                Owner.Brief => Refused("That is not how this tool is called."),
+                Owner.RetryTask when select is [{ } task, { } note, { } after] => Ask(Owner.RetryTask, task, note, after),
+                Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -137,7 +139,79 @@ public sealed class OwnerRoom
             return new ToolCallResult($"Recorded. Salon starts the task of step {address} with this brief as soon as the step may start and there is room.", 0);
         }
 
+        private ToolCallResult Ask(string kind, string given, string note, string after)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
+            }
+
+            if (Find(state, given) is not { } task)
+            {
+                return Refused($"'{Short(given)}' is not a task of {room.Plan}. Name a task by its address or its id.");
+            }
+
+            var name = task.Address.Length > 0 ? task.Address : task.TaskId;
+            if (task.Merged is not null || task.Dropped || room.View(task.TaskId) is not { Finished: false, Outcome: TaskOutcome.Escalated })
+            {
+                return Refused($"Task `{name}` does not wait after escalating.");
+            }
+
+            var asks = ConversationHost.Read(room.Settings.Directory).Asks;
+            if (asks.Any(ask => ask.Task == task.TaskId))
+            {
+                return Refused($"Salon has still to do what you last asked for task `{name}`.");
+            }
+
+            note = note.ReplaceLineEndings("\n").Trim();
+            if (note.Length > Owner.NoteLimit)
+            {
+                return Refused($"The note is {note.Length} characters, and may be at most {Owner.NoteLimit}.");
+            }
+
+            PlanTask? other = null;
+            if (after.Trim().Length > 0)
+            {
+                other = Find(state, after);
+                if (other is null || other.TaskId == task.TaskId)
+                {
+                    return Refused($"'{Short(after)}' is not another task of {room.Plan}.");
+                }
+
+                if (other.Dropped)
+                {
+                    return Refused($"Task `{(other.Address.Length > 0 ? other.Address : other.TaskId)}` ended and was not merged, so nothing comes after it.");
+                }
+            }
+
+            host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "" });
+            return new ToolCallResult(kind == Owner.UpdateTask
+                ? $"Recorded. Salon brings task `{name}` up to date and tells you how it went."
+                : other is { Merged: null }
+                    ? $"Recorded. Salon retries task `{name}` once the other is merged into the plan's branch, and tells you only if it could not."
+                    : $"Recorded. Salon retries task `{name}`, and tells you only if it could not.", 0);
+        }
+
+        private static PlanTask? Find(PlanState state, string given) =>
+            state.Tasks.FirstOrDefault(task => !task.NeverBegan && (task.TaskId == given.Trim() || (task.Address.Length > 0 && task.Address == given.Trim())));
+
+        private static string Short(string text) => text.Length <= 40 ? text : text[..40];
+
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+    }
+
+    private TaskView? View(string taskId)
+    {
+        try
+        {
+            var read = _archive.Events(taskId).ReadFrom(0);
+            return read.Problem is null ? TaskView.Build(taskId, _archive.Workflow(taskId), read.Events) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     private PlanDocument? Document(PlanState state) =>

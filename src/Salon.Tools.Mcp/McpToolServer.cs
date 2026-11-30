@@ -171,6 +171,24 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.Brief, [step, text], cancellationToken);
 
+    [McpServerTool(Name = Owner.RetryTask)]
+    [Description("For a plan's owner: has a task of its plan that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
+    public static Task<string> RetryTask(
+        IHttpContextAccessor accessor,
+        [Description("The task, by its address or its id.")] string task,
+        [Description("What the task's agent is to be told this time. May be empty.")] string? note = null,
+        [Description("Another task of the plan whose merge this one is to wait for and be brought up to date with. Leave out to retry now.")] string? after = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.RetryTask, [task, note ?? "", after ?? ""], cancellationToken);
+
+    [McpServerTool(Name = Owner.UpdateTask)]
+    [Description("For a plan's owner: brings a task of its plan that waits escalated up to date with the plan's branch. It does not run the task. Refused from anything else.")]
+    public static Task<string> UpdateTask(
+        IHttpContextAccessor accessor,
+        [Description("The task, by its address or its id.")] string task,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.UpdateTask, [task], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

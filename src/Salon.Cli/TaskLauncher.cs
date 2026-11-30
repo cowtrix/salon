@@ -37,6 +37,12 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     public async Task<CommandOutcome> OwnerTurnAsync(Address plan) =>
         (await LaunchAsync([Detached, "plan", "owner", plan.ToString()])).Outcome;
 
+    /// <summary>Brings an escalated task up to date with its plan's branch, or with the branch the repository is on. Done when the command ends well.</summary>
+    public async Task<CommandOutcome> UpdateAsync(string taskId) =>
+        Validator.IsValidTaskId(taskId)
+            ? (await LaunchAsync(["update", taskId], ends: true)).Outcome
+            : new CommandOutcome(false, $"'{taskId}' is not a task id.");
+
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
     /// <param name="steps">The steps of an approved plan the task is for, each as <c>SAL-PL-1b</c>.</param>
@@ -187,7 +193,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
     /// false when neither happened in time and the process may still be starting.
     /// </summary>
-    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments)
+    /// <param name="ends">The command drives nothing: it is done when it ends with exit code 0.</param>
+    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, bool ends = false)
     {
         // The process gets pipes of its own: handles shared with this one would tie the two together.
         var info = new ProcessStartInfo(fileName)
@@ -232,6 +239,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 }
 
                 await process.WaitForExitAsync(limit.Token);
+                if (ends && process.ExitCode == 0)
+                {
+                    return (new CommandOutcome(true, ""), true);
+                }
+
                 var said = (await error).Trim();
                 return (new CommandOutcome(false, said.Length > 0 ? said : $"salon ended with exit code {process.ExitCode} and said nothing."), true);
             }

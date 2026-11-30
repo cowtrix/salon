@@ -10,6 +10,14 @@ public interface IPlanCommands
     /// <summary>Starts a task for a ready step of an approved plan, in the listed repository of that key.</summary>
     Task<CommandOutcome> StartStepAsync(string repository, StepToStart step);
 
+    /// <summary>Has an escalated task of the listed repository of that key run its failed work again.</summary>
+    Task<CommandOutcome> RetryTaskAsync(string repository, string taskId, string note) =>
+        Task.FromResult(new CommandOutcome(false, "No task can be retried here."));
+
+    /// <summary>Brings an escalated task of a plan up to date with the plan's branch, in the listed repository of that key.</summary>
+    Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId) =>
+        Task.FromResult(new CommandOutcome(false, "No task can be brought up to date here."));
+
     /// <summary>Gives the owner of a plan a turn on what was said to it, in a process of its own, in the listed repository of that key.</summary>
     Task<CommandOutcome> OwnerTurnAsync(string repository, Core.Address plan) =>
         Task.FromResult(new CommandOutcome(false, "No owner can be given a turn here."));
@@ -124,11 +132,44 @@ public sealed class PlanRunner(
 
             if (news is not null)
             {
+                await DoAsync(repository, news);
                 await WakeAsync(repository, news);
             }
         }
 
         return started;
+    }
+
+    /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
+    private async Task DoAsync(ListedRepository repository, OwnerNews news)
+    {
+        try
+        {
+            foreach (var (plan, ask) in news.Asks())
+            {
+                CommandOutcome outcome;
+                try
+                {
+                    outcome = ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0
+                        ? await commands.UpdateTaskAsync(repository.Key, ask.Task)
+                        : new CommandOutcome(true, "");
+                    if (outcome.Done && ask.Kind == Core.Owner.RetryTask)
+                    {
+                        outcome = await commands.RetryTaskAsync(repository.Key, ask.Task, ask.Note);
+                    }
+                }
+                catch (Exception e)
+                {
+                    outcome = new CommandOutcome(false, e.Message);
+                }
+
+                news.Settled(plan, ask, outcome.Done, outcome.Message);
+            }
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "What the owners of the plans of {Repository} asked for could not be done.", repository.Key);
+        }
     }
 
     /// <summary>

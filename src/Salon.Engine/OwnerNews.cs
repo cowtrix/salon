@@ -61,14 +61,8 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     public IReadOnlyList<OwnerDue> Due()
     {
         var due = new List<OwnerDue>();
-        var runs = Path.Combine(repositoryRoot, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
-        foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName) : [])
+        foreach (var plan in Approved())
         {
-            if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
-            {
-                continue;
-            }
-
             try
             {
                 if (Live(plan) is not { } state)
@@ -95,6 +89,69 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         return due;
+    }
+
+    /// <summary>
+    /// What the owners of the repository's plans have asked for that is now to be done, the oldest first. One that
+    /// waits for a task's merge is given once that task is merged, and refused here where that task has ended.
+    /// </summary>
+    public IReadOnlyList<(Address Plan, OwnerAsk Ask)> Asks()
+    {
+        var asks = new List<(Address, OwnerAsk)>();
+        foreach (var plan in Approved())
+        {
+            try
+            {
+                if (Live(plan) is not { } state)
+                {
+                    continue;
+                }
+
+                foreach (var ask in ConversationHost.Read(Settings(plan).Directory).Asks)
+                {
+                    var after = ask.After.Length == 0 ? null : state.Tasks.FirstOrDefault(task => task.TaskId == ask.After);
+                    if (ask.After.Length > 0 && after is null or { Dropped: true })
+                    {
+                        Settled(plan, ask, false, "the task it was to come after ended and was not merged.");
+                    }
+                    else if (after is null or { Merged: not null })
+                    {
+                        asks.Add((plan, ask));
+                    }
+                }
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+        }
+
+        return asks;
+    }
+
+    /// <summary>Records that what an owner asked for was done or could not be, and tells the owner where it is to know.</summary>
+    public void Settled(Address plan, OwnerAsk ask, bool done, string message)
+    {
+        message = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        message = message.Length <= Owner.SettledLimit ? message : $"{message[..Owner.SettledLimit]}…";
+        var settings = Settings(plan);
+        _host.Record(settings, new OwnerAskSettled { Ask = ask.Seq, Done = done, Message = message });
+        var task = new PlanLog(repositoryRoot, plan).State().Tasks.FirstOrDefault(task => task.TaskId == ask.Task);
+        if (Owner.Settled(ask, task is { Address.Length: > 0 } ? task.Address : ask.Task, done, message) is { } text)
+        {
+            _host.Say(settings, ConversationState.Salon, text);
+        }
+    }
+
+    private IEnumerable<Address> Approved()
+    {
+        var runs = Path.Combine(repositoryRoot, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
+        foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName) : [])
+        {
+            if (Addresses.Parse(name!) is { Kind: Addresses.Plan } plan)
+            {
+                yield return plan;
+            }
+        }
     }
 
     /// <summary>Records that the owner could not be given a turn, so that what waits on that turn waits no longer.</summary>

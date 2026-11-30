@@ -26,6 +26,16 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.StartAsync(step.Description, step.Workflow, null, steps: step.Mend ? null : [step.Step], mend: step.Mend ? step.Plan.ToString() : null)
             : Task.FromResult(new CommandOutcome(false, why));
 
+    public Task<CommandOutcome> RetryTaskAsync(string repository, string taskId, string note) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.InterveneAsync(taskId, Intervention.Retry, note, 0)
+            : Task.FromResult(new CommandOutcome(false, why));
+
+    public Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.UpdateAsync(taskId)
+            : Task.FromResult(new CommandOutcome(false, why));
+
     public Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan) =>
         Launcher(repository, out var why) is { } launcher
             ? launcher.OwnerTurnAsync(plan)

@@ -110,6 +110,36 @@ public sealed record OwnerBriefed : TaskEvent
     public required string Text { get; init; }
 }
 
+/// <summary>The owner of a plan has asked for something to be done to a task of the plan. The server does it.</summary>
+public sealed record OwnerAsked : TaskEvent
+{
+    /// <summary>What is asked: the name of the tool that asked it.</summary>
+    public required string Kind { get; init; }
+
+    /// <summary>The task's id.</summary>
+    public required string Task { get; init; }
+
+    public string Note { get; init; } = "";
+
+    /// <summary>The id of the task whose merge it waits for. Empty where it waits for none.</summary>
+    public string After { get; init; } = "";
+}
+
+/// <summary>What the owner of a plan asked for was done, or could not be.</summary>
+public sealed record OwnerAskSettled : TaskEvent
+{
+    /// <summary>The number of the asking in the log.</summary>
+    public long Ask { get; init; }
+
+    public bool Done { get; init; }
+
+    public string Message { get; init; } = "";
+}
+
+/// <summary>Something the owner of a plan asked for that is not yet done or refused.</summary>
+/// <param name="Seq">The number of the asking in the log.</param>
+public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After);
+
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
 
@@ -172,6 +202,9 @@ public sealed record ConversationState
 
     /// <summary>The briefs the owner of a plan has given, by the step's address. The last given for a step stands.</summary>
     public ImmutableDictionary<string, string> Briefs { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>What the owner of a plan has asked for that is neither done nor refused, the oldest first.</summary>
+    public ImmutableList<OwnerAsk> Asks { get; init; } = ImmutableList<OwnerAsk>.Empty;
 
     public string? LastProblem { get; init; }
 
@@ -238,6 +271,8 @@ public sealed record ConversationState
             TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq },
             OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
+            OwnerAsked x => this with { Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After)) },
+            OwnerAskSettled x => this with { Asks = Asks.RemoveAll(ask => ask.Seq == x.Ask) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,

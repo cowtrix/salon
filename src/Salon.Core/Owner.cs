@@ -24,8 +24,30 @@ public static class Owner
     /// <summary>The longest a brief may be, in characters.</summary>
     public const int BriefLimit = 8_000;
 
+    /// <summary>The tool that has an escalated task of the plan run its failed work again.</summary>
+    public const string RetryTask = "retry_task";
+
+    /// <summary>The tool that brings an escalated task of the plan up to date with the plan's branch.</summary>
+    public const string UpdateTask = "update_task";
+
+    /// <summary>The longest a note for a retried task may be, in characters.</summary>
+    public const int NoteLimit = 2_000;
+
+    /// <summary>The most the owner is told of why what it asked for was not done, in characters.</summary>
+    public const int SettledLimit = 400;
+
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask];
+
+    /// <summary>What the owner is told once what it asked for was done or could not be; null where nothing need be said.</summary>
+    /// <param name="task">The task as the owner names it.</param>
+    public static string? Settled(OwnerAsk ask, string task, bool done, string message) => (ask.Kind, done) switch
+    {
+        (UpdateTask, true) => $"Task `{task}` was brought up to date with the plan's branch, as you asked. It still waits.",
+        (UpdateTask, false) => $"Task `{task}` could not be brought up to date with the plan's branch, as you asked: {message}",
+        (RetryTask, false) => $"Task `{task}` was not retried, as you asked: {message}",
+        _ => null,
+    };
 
     /// <summary>Marks a conversation as one whose owner has begun to be told of its plan.</summary>
     public const string BegunKey = "begun";
@@ -147,6 +169,8 @@ public static class Owner
     private static string ToolLine(string tool) => tool switch
     {
         Brief => $"- `{Brief}` gives a step that salon has told you is ready its brief. Give `step` the step and `text` what the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of this conversation. Salon then starts the step's task with it, as soon as the step may start and there is room. The step's line as approved is added for them, and a brief may not ask for more or less than that line does. A brief given again before the task starts replaces the last.",
+        RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
+        UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         _ => $"- `{tool}`",
     };
 
