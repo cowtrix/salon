@@ -1,0 +1,115 @@
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.UI;
+
+namespace Salon.Host.Tests;
+
+[Trait("Tier", "process")]
+public class PlanRunnerTests
+{
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [x] **a** Done.\n- [ ] **b** Two.\n- [ ] **c** (gate) Land.\n";
+
+    private static LaunchRepo Approved()
+    {
+        var launch = new LaunchRepo();
+        launch.Repo.Write(Document, Text);
+        launch.Repo.Commit("A plan");
+        PlanApprovals.Approve(launch.Repo.Root, null, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        return launch;
+    }
+
+    private static FixedRepositories Listed(LaunchRepo launch) => new(new ListedRepository("repo", launch.Repo.Root));
+
+    /// <summary>Passes each start on, or refuses it, and keeps what was asked and answered.</summary>
+    private sealed class Recording(IPlanCommands? inner) : IPlanCommands
+    {
+        public List<(string Repository, StepToStart Step, CommandOutcome Outcome)> Asked { get; } = [];
+
+        public async Task<CommandOutcome> StartStepAsync(string repository, StepToStart step)
+        {
+            var outcome = inner is null ? new CommandOutcome(false, "refused") : await inner.StartStepAsync(repository, step);
+            Asked.Add((repository, step, outcome));
+            return outcome;
+        }
+    }
+
+    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task The_server_starts_a_ready_step_once_and_its_task_is_merged_into_the_plans_branch()
+    {
+        using var launch = Approved();
+        var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
+        var runner = new PlanRunner(Listed(launch), commands);
+
+        Assert.Equal(1, await runner.RunOnceAsync());
+
+        var (repository, step, outcome) = Assert.Single(commands.Asked);
+        Assert.Equal(("repo", "TST-PL-1b", "reviewed"), (repository, step.Step, step.Workflow));
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
+        Assert.Single(commands.Asked);
+
+        launch.WaitUntilAtRest(outcome.TaskId!);
+        var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal(("TST-PL-1", "reviewed"), (started.Plan, started.WorkflowId));
+        Assert.Equal(["TST-PL-1b"], started.Steps);
+        Assert.StartsWith("Two.", started.Description);
+        var plan = new PlanLog(launch.Repo.Root, One).State();
+        Assert.Equal(launch.Repo.Git("rev-parse", "tst/pl-1").Trim(), Assert.Single(plan.Tasks).Merged);
+        Assert.Contains("- [x] **b** Two.", launch.Repo.Show("tst/pl-1", Document));
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Single(commands.Asked);
+    }
+
+    [Fact]
+    public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
+    {
+        using var launch = Approved();
+        var commands = new Recording(null);
+        var clock = new Clock(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+        var runner = new PlanRunner(Listed(launch), commands, time: clock);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Single(commands.Asked);
+
+        clock.Now += PlanScheduler.Patience;
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(2, commands.Asked.Count);
+        Assert.Empty(new PlanLog(launch.Repo.Root, One).State().Tasks);
+    }
+
+    [Fact]
+    public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
+    {
+        using var launch = new LaunchRepo();
+        await using var starts = HostApp.Build(Listed(launch), 0, new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
+        await using var shows = HostApp.Build(Listed(launch), 0);
+
+        Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
+        Assert.Empty(shows.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
+    }
+
+    [Fact]
+    public async Task A_repository_with_no_plan_is_asked_for_nothing()
+    {
+        using var launch = new LaunchRepo();
+        var commands = new Recording(null);
+
+        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
+
+        Assert.Empty(commands.Asked);
+    }
+}

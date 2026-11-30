@@ -1,5 +1,6 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Host;
 using Salon.UI;
 
 namespace Salon.Cli;
@@ -10,7 +11,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks keep their conversations, no Desk can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands, IPlanCommands
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -18,6 +19,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) =>
         Launcher(repository, out var why) is { } launcher
             ? launcher.StartAsync(description, workflow, budget)
+            : Task.FromResult(new CommandOutcome(false, why));
+
+    public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.StartAsync(step.Description, step.Workflow, null, steps: [step.Step])
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>

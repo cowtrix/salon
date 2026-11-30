@@ -94,6 +94,10 @@ public sealed record TaskDropped : PlanEvent
 {
     public required string TaskId { get; init; }
     public string Reason { get; init; } = "";
+
+    /// <summary>Its start failed or was cut off, so no work was done for its steps.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NeverBegan { get; init; }
 }
 
 /// <summary>The repository's checks were run on the plan's branch after a merge.</summary>
@@ -125,6 +129,9 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
     public string? Merged { get; init; }
 
     public bool Dropped { get; init; }
+
+    /// <summary>It was dropped before it began.</summary>
+    public bool NeverBegan { get; init; }
 }
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
@@ -182,7 +189,7 @@ public sealed record PlanState
             },
             TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps)] },
             TaskMerged x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
-            TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true } : t)] },
+            TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             BranchChecked x => this with
             {
                 Checked = [.. Checked, x.Commit],
@@ -192,6 +199,32 @@ public sealed record PlanState
         };
 
         return next with { LastSeq = e.Seq };
+    }
+}
+
+/// <summary>Which steps of an approved plan may be started.</summary>
+public static class PlanSchedule
+{
+    /// <summary>
+    /// The steps to start now, in the order written: each approved, unticked, a task's to do, and after nothing
+    /// that is unmet. A step is started once: one a task began on is not ready again, however that task ended.
+    /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
+    /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
+    /// branch holds it. None while the branch has an escalation.
+    /// </summary>
+    public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
+    {
+        if (!state.Approved || state.Escalation is not null)
+        {
+            return [];
+        }
+
+        return [.. onBranch.Steps.Where(step =>
+            step is { Runs: true, Ticked: false, Gate: false, Planning: false }
+            && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
+            && state.Tasks.All(task => task.NeverBegan || !task.Steps.Contains(step.Letter))
+            && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
+            && step.After.Where(after => after.Thing != onBranch.Address).All(met))];
     }
 }
 

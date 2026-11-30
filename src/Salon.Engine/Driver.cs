@@ -264,7 +264,7 @@ public sealed class Driver
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
-            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.");
+            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.", neverBegan: true);
             throw;
         }
 
@@ -294,7 +294,7 @@ public sealed class Driver
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
             _repo.DeleteBranch(info.TaskBranch, head);
-            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.");
+            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.", neverBegan: true);
             throw;
         }
 

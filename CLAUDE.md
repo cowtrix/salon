@@ -106,9 +106,19 @@ own (SAL011, SAL012). When the review passes, the task's own process merges its 
 the plan's branch, ticks its steps in the plan's document there, and runs the workflow's
 checks on that branch; a failure is recorded in the plan's log as an escalation about the
 branch. Nothing is checked out, and the repository's branch does not move. Work that
-conflicts with the plan's branch escalates the task before it ends. Nothing starts a plan's
-steps by itself yet, and nothing lands a plan: `plans/plan_execution_plan.md` has what is
-decided and, in its steps, what is built.
+conflicts with the plan's branch escalates the task before it ends.
+
+The server starts a plan's steps by itself. A step is ready when it was approved, is
+unticked, no task has begun on it, and every step it comes after is ticked on the plan's
+branch; a step after a task waits until that task's merge is in the plan's branch, and one
+after another plan's step, or after a gate, waits for landings, which are not built. The
+server looks every five seconds and starts a `reviewed` task for each ready step, its
+description the step's line and a sentence naming the step and the plan, as far as
+`running` leaves room. It starts a step once: a step whose task was declined or ended
+unmerged is started again only with `salon task --steps`. Nothing is started while the
+plan's branch has an escalation, and a start that fails is tried again after five minutes.
+`human`, `gate` and `plan` steps are not started. Nothing lands a plan yet: `plans/plan_execution_plan.md` has what is decided
+and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

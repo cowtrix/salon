@@ -89,6 +89,11 @@ public static class HostApp
             }
 
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
+            if (commands is IPlanCommands plans)
+            {
+                services.AddHostedService(provider => new PlanRunner(repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>()));
+            }
+
             if (commands is not null)
             {
                 services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>()));

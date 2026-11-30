@@ -104,7 +104,7 @@ public static class PlanTasks
             var folder = Path.Combine(tasksDirectory, task.TaskId);
             if (!File.Exists(Path.Combine(folder, "events.jsonl")) && TaskLock.Driver(folder) is null)
             {
-                Drop(log, time, task.TaskId, "Its start was cut off.");
+                Drop(log, time, task.TaskId, "Its start was cut off.", neverBegan: true);
             }
         }
     }
@@ -114,12 +114,12 @@ public static class PlanTasks
         path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan;
 
     /// <summary>Gives a task's steps back to the plan, where it holds any. A log that cannot be written is left: the task's own log says how it ended.</summary>
-    public static void Drop(PlanLog? log, TimeProvider time, string taskId, string reason)
+    public static void Drop(PlanLog? log, TimeProvider time, string taskId, string reason, bool neverBegan = false)
     {
         try
         {
             log?.Append(time, state => state.Tasks.Any(t => t.TaskId == taskId && t is { Dropped: false, Merged: null })
-                ? new TaskDropped { TaskId = taskId, Reason = reason }
+                ? new TaskDropped { TaskId = taskId, Reason = reason, NeverBegan = neverBegan }
                 : null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

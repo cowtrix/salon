@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B3 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B4 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -422,11 +422,32 @@ B, the plan's branch:
     until a rejected landing sets the branch back (L4).
   - A task declined after its merge was made and not recorded leaves the plan's log
     saying its step is no one's, though the document says done.
-- [ ] **B4. The server starts what is ready.** A step is ready when the steps it depends
+- [x] **B4. The server starts what is ready.** A step is ready when the steps it depends
   on are ticked on the plan's branch, or, for another plan's, landed. Ready steps are
   given to the owner for a brief and started within the limit on running tasks, each
   once, whatever else happens at the same moment. A server started later takes up what
   waits.
+  Built and verified 2026-11-30, by the second verifier. The server looks every five
+  seconds; what is ready is read from the plan's log and the document on its branch, so
+  nothing is kept that a later server lacks.
+  - Not built, and left to their own steps: there is no owner, so no brief. A task's
+    description is the step's line and a sentence naming the step and the plan (O4).
+    Nothing lands, so a step after another plan's step, or after a gate of its own plan,
+    never starts (L6, L2).
+  - The author's choices, open to the human: every step's task runs `reviewed`; a step
+    is started once, and one whose task was declined or ended unmerged is started again
+    only by hand with `salon task --steps`, until an owner can retry it; nothing starts
+    while the plan's branch has an escalation; a step after a task waits until that
+    task's merge is in the plan's branch; `plan` steps are not started until P4; a start
+    that fails is tried again after five minutes, and nobody is told but the server's
+    log.
+  - Known and left: the server still does not run branch checks that are owed. A task
+    whose process died after it began holds its steps until `salon resume`. A starter the
+    server cannot see as alive (an elevated one) can be taken for cut off in the moment
+    before its log exists, and its step started twice. A step after a task that is
+    recorded as merged only after the plan was approved is seen by the next server, not
+    the running one. No test has two repositories with one that cannot be read, or a
+    repository listed by a linked worktree.
 - [ ] **B5. The plan's branch takes the repository's branch in** when a landing it waits
   on is merged, before a step is dispatched if that branch has moved, and before a
   landing's gate is shown; the checks are run after. A commit on the repository's branch
