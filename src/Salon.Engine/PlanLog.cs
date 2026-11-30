@@ -52,6 +52,13 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
 
     public PlanState State() => PlanState.Fold(Read());
 
+    /// <summary>The log's size and last write, or null where there is no log: cheap to compare between looks.</summary>
+    public (long Length, DateTime Written)? Stamp()
+    {
+        var info = new FileInfo(File);
+        return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
+    }
+
     /// <summary>
     /// Decides on the plan's state as no other write can change it, and appends what was decided, numbered and
     /// timed here. Null from <paramref name="decide"/> appends nothing. Throws <see cref="IOException"/> when the

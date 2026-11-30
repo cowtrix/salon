@@ -335,14 +335,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 try
                 {
                     var log = new PlanLog(path, plan);
-                    var file = new FileInfo(log.File);
-                    var stamp = file.Exists ? (file.Length, file.LastWriteTimeUtc) : (0L, DateTime.MinValue);
                     var before = _read.GetValueOrDefault(name);
-                    if (!file.Exists)
+                    if (log.Stamp() is not { } found)
                     {
                         changed |= _read.Remove(name);
                         continue;
                     }
+
+                    (long, DateTime) stamp = (found.Length, found.Written);
 
                     var state = log.State();
                     if (state is not { Approved: true, Branch: { } branch, Document: { } document })
