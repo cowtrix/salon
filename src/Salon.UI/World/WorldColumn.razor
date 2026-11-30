@@ -214,6 +214,14 @@
             case NodeKind.Board:
                 <ConversationView Id="@node.Id" Board="true" />
                 break;
+            case NodeKind.Plan:
+                if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves moves
+                    && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
+                {
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" />
+                }
+
+                break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
                 <ArchiveControl @key="@($"archive {node.Id}")" Task="task" />
@@ -263,6 +271,11 @@
     public EventCallback OnWiden { get; set; }
 
     private const string AboutDesk = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
+
+    private readonly Dictionary<string, PlanMoveState> _planMoves = [];
+
+    private PlanMoveState MovesOn(string planNode) =>
+        _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState();
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 }

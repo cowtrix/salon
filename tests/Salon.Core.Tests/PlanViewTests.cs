@@ -37,6 +37,43 @@ public class PlanViewTests
     private static PlanStepView Step(PlanView view, string letter) => view.Steps.Single(s => s.Letter == letter);
 
     [Fact]
+    public void A_landing_waits_only_at_the_branchs_tip_and_an_approved_one_says_so()
+    {
+        var landing = new PlanLanding("c", "abc");
+        var shown = Approved(Text) with { Landing = landing };
+
+        var waits = PlanView.Of(Read(Text), shown, "", tip: "abc").Landing!;
+        Assert.Equal(("c", "abc", true, false), (waits.Gate, waits.Commit, waits.Waits, waits.Approved));
+        Assert.Null(PlanView.Of(Read(Text), shown, "", tip: "moved").Landing);
+
+        var approved = shown with { Approving = landing };
+        var held = PlanView.Of(Read(Text), approved, "", tip: "abc").Landing!;
+        Assert.Equal((true, true), (held.Waits, held.Approved));
+        var moved = PlanView.Of(Read(Text), approved, "", tip: "moved").Landing!;
+        Assert.Equal((false, true), (moved.Waits, moved.Approved));
+    }
+
+    [Fact]
+    public void A_change_that_waits_and_the_tasks_under_way_are_shown_and_an_ended_plan_has_no_change()
+    {
+        var waiting = Approved(Text) with
+        {
+            Change = new PlanChange(2, "lines", null, 0, "Why.", [], ["One difference."]),
+            Tasks = [new PlanTask("t", "", ["a"])],
+        };
+
+        var view = PlanView.Of(Read(Text), waiting, "");
+        Assert.Equal((2, "Why."), (view.Change!.Number, view.Change.Why));
+        Assert.Equal(["One difference."], view.Change.Difference);
+        Assert.True(view.TasksUnderWay);
+
+        var declined = PlanView.Of(Read(Text), waiting with { Declined = new PlanDecline("", "", "abc", "tag") }, "");
+        Assert.Null(declined.Change);
+        Assert.True(declined.TasksUnderWay);
+        Assert.False(PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
+    }
+
+    [Fact]
     public void Steps_are_in_document_order_with_their_marks_and_text()
     {
         var view = PlanView.Of(Read(Text), Approved(Text), "Title");

@@ -1,0 +1,165 @@
+@implements IDisposable
+
+@* The moves the person may make on a plan, each only where it applies, and what the last one answered. *@
+@{
+    var plan = Plan.Plan;
+    var repository = Plan.Repository;
+    var address = plan.Address;
+    var runs = plan.Runs;
+
+    // A declined plan, or a finished one, may be declined again while that still ends something.
+    var mayDecline = runs || ((plan.Declined || plan.Finished) && (plan.TasksUnderWay || State.DeclineUnfinished));
+    var busy = State.Busy;
+}
+
+<div class="plan-moves">
+    @if (State.Answer is { } answer)
+    {
+        <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
+    }
+
+    @if (runs && plan.Landing is { } landing)
+    {
+        <section class="plan-landing" aria-label="Landing">
+            <h3>Landing at gate @landing.Gate</h3>
+            <p>@landing.Text</p>
+            @if (landing.Approved)
+            {
+                <p class="muted">Approved, not yet merged.</p>
+                @if (landing.Waits)
+                {
+                    <div class="commands">
+                        <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.ApproveLandingAsync(repository, address))">Approve again</button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="commands">
+                    <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
+                    <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.ApproveLandingAsync(repository, address))">Approve</button>
+                    <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.SendBackLandingAsync(repository, address, _note))">Send back</button>
+                    <button type="button" class="danger" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RejectLandingAsync(repository, address, _note))">Reject</button>
+                </div>
+                <details class="about">
+                    <summary>About</summary>
+                    <p>Send back needs a note. It keeps the work, and the plan's owner is given the note.</p>
+                    <p>Reject discards the work this landing holds, and the plan starts nothing until a change is approved or it is declined.</p>
+                </details>
+            }
+        </section>
+    }
+
+    @if (runs && plan.Change is { } change)
+    {
+        var number = change.Number;
+        <section class="plan-change" aria-label="Change">
+            <h3>Change @number</h3>
+            <p class="why">@change.Why</p>
+            <pre class="output difference">@string.Join("\n", change.Difference)</pre>
+            <div class="commands">
+                <input type="text" aria-label="Reason for rejecting the change" placeholder="Reason, if any" @bind="_changeReason" />
+                <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number))">Approve</button>
+                <button type="button" class="danger" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason))">Reject</button>
+            </div>
+        </section>
+    }
+
+    @if (runs)
+    {
+        <div class="commands plan-budget">
+            <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" placeholder="Tokens" @bind="_tokens" />
+            <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, _tokens ?? 0))">Add budget</button>
+        </div>
+    }
+
+    @if (mayDecline)
+    {
+        @if (_declining)
+        {
+            <div class="commands plan-decline" role="alertdialog" aria-label="Confirm declining the plan">
+                <span><b>Decline?</b> @(runs ? "This ends the plan and its tasks." : "This ends its tasks still under way.")</span>
+                <input type="text" aria-label="Reason for declining" placeholder="Reason, if any" @bind="_declineReason" />
+                <button type="button" class="danger" disabled="@busy" @onclick="() => DeclineAsync(repository, address)">Decline</button>
+                <button type="button" @ref="_keep" @onclick="() => _declining = false">Cancel</button>
+            </div>
+        }
+        else
+        {
+            <div class="commands plan-decline">
+                <button type="button" class="danger" disabled="@busy" @onclick="AskToDecline">Decline…</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private PlanMoveState? _watching;
+    private string _note = "";
+    private string _changeReason = "";
+    private int? _change;
+    private long? _tokens;
+    private bool _declining;
+    private string _declineReason = "";
+    private ElementReference _keep;
+    private bool _focusKeep;
+
+    [Parameter, EditorRequired]
+    public IPlanMoves Moves { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public RepositoryPlan Plan { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public PlanMoveState State { get; set; } = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_watching, State))
+        {
+            Dispose();
+            _watching = State;
+            _watching.Changed += OnMoved;
+        }
+
+        // A reason typed for one change is not sent for the one that took its place.
+        if (_change != Plan.Plan.Change?.Number)
+        {
+            _change = Plan.Plan.Change?.Number;
+            _changeReason = "";
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_watching is not null)
+        {
+            _watching.Changed -= OnMoved;
+            _watching = null;
+        }
+    }
+
+    private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private void AskToDecline()
+    {
+        _declining = true;
+        _focusKeep = true;
+    }
+
+    private Task DeclineAsync(string repository, Address address)
+    {
+        _declining = false;
+        return State.SendAsync(() => Moves.DeclineAsync(repository, address, _declineReason), decline: true);
+    }
+
+    /// <summary>The button that was pressed is gone, so the question takes the focus, on the answer that changes nothing.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusKeep && _declining)
+        {
+            _focusKeep = false;
+            await _keep.FocusAsync();
+        }
+    }
+}

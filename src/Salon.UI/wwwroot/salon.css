@@ -607,6 +607,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .panel { margin-top: 1rem; }
 .column h3 { font-size: 0.95rem; margin: 1.4rem 0 0.5rem; }
 .column .doing { margin: 0 0 0.8rem; }
+.column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
+.column .plan-moves .plan-budget, .column .plan-moves .plan-decline { margin-top: 1.4rem; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }

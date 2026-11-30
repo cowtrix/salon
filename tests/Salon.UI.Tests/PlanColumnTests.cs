@@ -1,0 +1,259 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.World;
+
+namespace Salon.UI.Tests;
+
+public class PlanColumnTests : PlaneContext
+{
+    private static readonly Address First = new("TST", "PL", 1);
+    private static readonly Address Second = new("TST", "PL", 2);
+
+    private static readonly PlanLandingView Waiting = new("d", "The moves land.", "abc123", Waits: true, Approved: false);
+    private static readonly PlanChangeView Change = new(3, "One step more is needed.", ["Step e is added: e text.", "Budget: 500 tokens more, 1500 in all."]);
+
+    private sealed class Moves : IPlanMoves
+    {
+        public List<string> Asked { get; } = [];
+
+        /// <summary>What the next move answers; where null, done with the move's name.</summary>
+        public TaskCompletionSource<CommandOutcome>? Held { get; set; }
+
+        public bool Refuses { get; set; }
+
+        private Task<CommandOutcome> Take(string asked)
+        {
+            Asked.Add(asked);
+            return Held?.Task ?? Task.FromResult(new CommandOutcome(!Refuses, $"Answered: {asked}"));
+        }
+
+        public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Take($"approve {repository} {plan}");
+        public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Take($"send back {plan} '{note}'");
+        public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Take($"reject {plan} '{reason}'");
+        public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Take($"approve change {plan} {number}");
+        public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Take($"reject change {plan} {number} '{reason}'");
+        public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Take($"budget {plan} {tokens}");
+        public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Take($"decline {plan} '{reason}'");
+    }
+
+    private sealed class Feed : ITaskFeed
+    {
+        private readonly FakeFeed _tasks = new();
+
+        public event Action? Changed { add { } remove { } }
+
+        public IReadOnlyList<RepositoryPlan> Plans { get; set; } = [];
+        public IReadOnlyList<RepositoryView> Repositories => _tasks.Repositories;
+        public IReadOnlyList<TaskView> Tasks => [];
+        public string? Problem => null;
+        public TaskView? Find(string repository, string taskId) => null;
+        public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
+        public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult<string?>(null);
+    }
+
+    private readonly Moves _moves = new();
+    private readonly Feed _feed = new();
+
+    private static PlanView Running(Address? address = null) => new() { Address = address ?? First, Title = "T", Runs = true };
+
+    private IRenderedComponent<WorldColumn> Column(bool moves, params PlanView[] plans)
+    {
+        Open("quiet-task", show: false);
+
+        // Registered after the made-up world's, so it is the one the column is given.
+        Services.AddSingleton<ITaskFeed>(_feed);
+        if (moves)
+        {
+            Services.AddSingleton<IPlanMoves>(_moves);
+        }
+
+        _feed.Plans = [.. plans.Select(p => new RepositoryPlan(FakeFeed.Demo, p))];
+        Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans));
+        Session.Select(WorldView.PlanNodeId(FakeFeed.Demo, plans[0].Address));
+        return Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+    }
+
+    private async Task Select(IRenderedComponent<WorldColumn> cut, Address plan)
+    {
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanNodeId(FakeFeed.Demo, plan)));
+        cut.Render();
+    }
+
+    private static List<string> Buttons(IRenderedComponent<WorldColumn> cut) => [.. cut.FindAll(".plan-moves button").Select(b => b.TextContent)];
+
+    private static void Press(IRenderedComponent<WorldColumn> cut, string within, string label) =>
+        cut.FindAll($"{within} button").Single(b => b.TextContent == label).Click();
+
+    private static void Answers(IRenderedComponent<WorldColumn> cut, string expected) =>
+        cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
+
+    [Fact]
+    public void A_waiting_landing_is_approved_sent_back_or_rejected_with_the_note_given()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting });
+
+        Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
+        Assert.Equal(["Approve", "Send back", "Reject", "Add budget", "Decline…"], Buttons(cut));
+
+        Press(cut, ".plan-landing", "Approve");
+        Answers(cut, "Answered: approve demo TST-PL-1");
+        cut.Find(".plan-landing input").Change("Mend it.");
+        Press(cut, ".plan-landing", "Send back");
+        Answers(cut, "Answered: send back TST-PL-1 'Mend it.'");
+        Press(cut, ".plan-landing", "Reject");
+        Answers(cut, "Answered: reject TST-PL-1 'Mend it.'");
+        Assert.Equal(3, _moves.Asked.Count);
+    }
+
+    [Fact]
+    public void An_approved_landing_is_not_decided_anew()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
+
+        Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
+        Assert.Equal(["Approve again", "Add budget", "Decline…"], Buttons(cut));
+        Press(cut, ".plan-landing", "Approve again");
+        Answers(cut, "Answered: approve demo TST-PL-1");
+    }
+
+    [Fact]
+    public void An_approved_landing_the_branch_has_moved_from_offers_nothing()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting with { Waits = false, Approved = true } });
+
+        Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
+        Assert.Empty(cut.FindAll(".plan-landing button"));
+    }
+
+    [Fact]
+    public void A_waiting_change_shows_its_line_and_difference_and_is_decided_by_its_number()
+    {
+        var cut = Column(true, Running() with { Change = Change });
+
+        var section = cut.Find(".plan-change");
+        Assert.Contains("Change 3", section.TextContent);
+        Assert.Contains("One step more is needed.", section.TextContent);
+        Assert.Equal(string.Join("\n", Change.Difference), section.QuerySelector(".difference")!.TextContent);
+        Assert.Empty(cut.FindAll(".plan-landing"));
+
+        Press(cut, ".plan-change", "Approve");
+        Answers(cut, "Answered: approve change TST-PL-1 3");
+        cut.Find(".plan-change input").Change("Not now.");
+        Press(cut, ".plan-change", "Reject");
+        Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
+    }
+
+    [Fact]
+    public void The_budget_is_added_to_by_the_tokens_given()
+    {
+        var cut = Column(true, Running());
+
+        Assert.Equal(["Add budget", "Decline…"], Buttons(cut));
+        cut.Find(".plan-budget input").Change("5000");
+        Press(cut, ".plan-budget", "Add budget");
+        Answers(cut, "Answered: budget TST-PL-1 5000");
+    }
+
+    [Fact]
+    public void Declining_asks_first_and_cancelling_sends_nothing()
+    {
+        var cut = Column(true, Running());
+
+        Press(cut, ".plan-decline", "Decline…");
+        Assert.Equal("alertdialog", cut.Find(".plan-decline").GetAttribute("role"));
+        Press(cut, ".plan-decline", "Cancel");
+        Assert.Empty(_moves.Asked);
+
+        Press(cut, ".plan-decline", "Decline…");
+        cut.Find(".plan-decline input").Change("Not wanted.");
+        Press(cut, ".plan-decline", "Decline");
+        Answers(cut, "Answered: decline TST-PL-1 'Not wanted.'");
+        Assert.Single(_moves.Asked);
+    }
+
+    [Fact]
+    public void A_refusal_is_shown_as_one()
+    {
+        _moves.Refuses = true;
+        var cut = Column(true, Running());
+
+        Press(cut, ".plan-budget", "Add budget");
+        Answers(cut, "Answered: budget TST-PL-1 0");
+        Assert.Equal("alert", cut.Find(".plan-answer").GetAttribute("role"));
+        Assert.Contains("failed", cut.Find(".plan-answer").ClassList);
+    }
+
+    [Fact]
+    public async Task A_move_under_way_is_not_sent_twice_and_its_answer_stays_with_its_plan()
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Running(), Running(Second));
+
+        Press(cut, ".plan-budget", "Add budget");
+        Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
+
+        await Select(cut, Second);
+        Assert.All(cut.FindAll(".plan-moves button"), b => Assert.False(b.HasAttribute("disabled")));
+        Assert.Empty(cut.FindAll(".plan-answer"));
+
+        await Select(cut, First);
+        Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
+
+        await Select(cut, Second);
+        await cut.InvokeAsync(() => _moves.Held.SetResult(new CommandOutcome(true, "Added.")));
+        Assert.Empty(cut.FindAll(".plan-answer"));
+
+        await Select(cut, First);
+        Answers(cut, "Added.");
+        Assert.Equal("status", cut.Find(".plan-answer").GetAttribute("role"));
+        Assert.Single(_moves.Asked);
+
+        await Select(cut, Second);
+        Assert.Empty(cut.FindAll(".plan-answer"));
+    }
+
+    [Fact]
+    public async Task An_answer_that_comes_after_coming_back_is_drawn()
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Running(), Running(Second));
+
+        Press(cut, ".plan-budget", "Add budget");
+        await Select(cut, Second);
+        await Select(cut, First);
+        await cut.InvokeAsync(() => _moves.Held.SetResult(new CommandOutcome(true, "Added.")));
+
+        Answers(cut, "Added.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_ended_plan_with_nothing_under_way_offers_no_move(bool declined)
+    {
+        var cut = Column(true, new PlanView { Address = First, Declined = declined, Finished = !declined });
+
+        Assert.Empty(cut.FindAll(".plan-moves button, .plan-moves input"));
+    }
+
+    [Fact]
+    public void A_declined_plan_with_a_task_not_ended_may_be_declined_again_and_nothing_else()
+    {
+        var cut = Column(true, new PlanView { Address = First, Declined = true, TasksUnderWay = true });
+
+        Assert.Equal(["Decline…"], Buttons(cut));
+        Press(cut, ".plan-decline", "Decline…");
+        Press(cut, ".plan-decline", "Decline");
+        Answers(cut, "Answered: decline TST-PL-1 ''");
+    }
+
+    [Fact]
+    public void With_no_moves_registered_a_plan_offers_none()
+    {
+        var cut = Column(false, Running() with { Landing = Waiting, Change = Change });
+
+        Assert.Contains("TST-PL-1", cut.Find(".column-head").TextContent);
+        Assert.Empty(cut.FindAll(".plan-moves"));
+    }
+}

@@ -379,7 +379,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         return held;
                     }
 
-                    var view = PlanView.Of(ReadPlan(plan, text), state, PlanView.TitleOf(text), Met);
+                    var view = PlanView.Of(ReadPlan(plan, text), state, PlanView.TitleOf(text), Met, tip);
                     _warned.Remove(name);
                     var fresh = new RepositoryPlan(key, view);
                     _read[name] = new Read(stamp, tip, fresh) { Unmet = unmet, At = now };
@@ -426,6 +426,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private static bool Same(PlanView a, PlanView b) =>
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
+            && a.Landing == b.Landing && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First with { TaskIds = [] } == p.Second with { TaskIds = [] } && p.First.TaskIds.SequenceEqual(p.Second.TaskIds));
 
