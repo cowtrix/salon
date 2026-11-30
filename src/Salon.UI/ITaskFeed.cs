@@ -8,9 +8,6 @@ namespace Salon.UI;
 /// </summary>
 public sealed record RepositoryView(string Key, string Path, bool Missing = false, string? Icon = null);
 
-/// <summary>An approved plan, naming the repository (<see cref="RepositoryView.Key"/>) it belongs to.</summary>
-public sealed record RepositoryPlan(string Repository, PlanView Plan);
-
 /// <summary>Everything the pages know about repositories and tasks. They reach no file, process or git themselves.</summary>
 public interface ITaskFeed
 {
