@@ -1623,7 +1623,7 @@ What did not:
 
 - Two of the three mends were for faults of the trial's own making: the briefs that
   had two steps define one type, and a landing check that ran every test project at
-  once. Of the plan's tokens, 31% went to mends.
+  once. Of the plan's tokens, 41% went to its three mends.
 - The escalation that went up after it was mended is in the summary as having gone
   "as far as the user", with the tool's instructions to the owner as its text.
 - An agent's `test` call is cut off at ten minutes, less than one run of the Host
