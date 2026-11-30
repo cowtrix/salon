@@ -1,0 +1,67 @@
+@namespace Salon.UI.World
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* How large the agent's context was at its last turn, and how long the turn under way has run. *@
+@{
+    var running = Since is { } since && Clock is { } clock ? clock.Now - since : (TimeSpan?)null;
+}
+
+@if (ContextTokens is not null || running is not null)
+{
+    <p class="turn-figures muted">
+        @if (ContextTokens is { } tokens)
+        {
+            <span class="context" data-tip="What the agent read at its last turn">Context @Format.Tokens(tokens) tokens</span>
+        }
+
+        @if (running is { } span)
+        {
+            <span class="running" data-tip="How long this turn has run">Running @Format.Duration(span < TimeSpan.Zero ? TimeSpan.Zero : span)</span>
+        }
+    </p>
+}
+
+@code {
+    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+
+    private IDisposable? _ticking;
+    private bool _disposed;
+
+    [Parameter]
+    public long? ContextTokens { get; set; }
+
+    /// <summary>When the turn under way began; null where none is.</summary>
+    [Parameter]
+    public DateTimeOffset? Since { get; set; }
+
+    private IPageClock? Clock => Services.GetService(typeof(IPageClock)) as IPageClock;
+
+    protected override void OnParametersSet()
+    {
+        if (Since is null)
+        {
+            _ticking?.Dispose();
+            _ticking = null;
+        }
+        else
+        {
+            _ticking ??= Clock?.Every(Second, Tick);
+        }
+    }
+
+    private void Tick() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _ticking?.Dispose();
+        _ticking = null;
+    }
+}

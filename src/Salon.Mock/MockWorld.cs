@@ -30,6 +30,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly HashSet<(string Repository, string TaskId)> _archived = [];
     private readonly Dictionary<string, List<ConversationItem>> _said = [];
     private readonly List<Timed> _timeline = [];
+    private readonly Dictionary<string, (long Context, DateTimeOffset? Since)> _turns = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _folders = new(StringComparer.Ordinal) { "/", "/home", Home, Projects, $"{Home}/documents", $"{Home}/documents/notes", $"{Projects}/orchard", $"{Projects}/scratch" };
     private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
     private DateTimeOffset? _origin;
@@ -173,10 +174,31 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     {
         lock (_gate)
         {
-            return _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
+            var conversation = _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
                 : _talkable.Contains(id) ? new Conversation([])
                 : null;
+            return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
+    }
+
+    /// <summary>
+    /// The made-up turns of an agent: a task's agent has its step's attempts, its context standing for the tokens
+    /// the latest to report any used; any other agent has what it said, and the reply it has under way.
+    /// </summary>
+    private Conversation WithTurn(string id, Conversation conversation)
+    {
+        var turn = _turns.GetValueOrDefault(id);
+        var (task, step) = _shown.Tasks
+            .SelectMany(t => t.Steps.Select(s => (Task: t, Step: s)))
+            .FirstOrDefault(x => WorldView.StepNodeId(x.Task.Repository, x.Task.TaskId, x.Step.Step.Id) == id);
+        var attempt = step?.Attempts.Count > 0 ? step.Attempts[^1] : null;
+        var running = task?.DrivenBy is not null && step?.Status == StepStatus.Running && attempt is { FinishedAt: null, Interrupted: false };
+        var used = step?.Attempts.LastOrDefault(a => a.InputTokens > 0)?.InputTokens;
+        return conversation with
+        {
+            ContextTokens = used ?? (turn.Context > 0 ? turn.Context : null),
+            TurnSince = turn.Since ?? (running ? attempt!.StartedAt : null),
+        };
     }
 
     public IReadOnlyList<string> Workflows(string repository) =>
@@ -335,6 +357,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         Say(nodeId, "you", text.Trim(), mine: true);
+        _turns[nodeId] = (_turns.GetValueOrDefault(nodeId).Context, Now);
         At(_elapsed + BeatLength, () => Say(nodeId, node.Label, node.Kind == NodeKind.Desk
             ? "Noted. This Desk is made up, so nothing was started."
             : "Understood. This agent is made up, so nothing changes."));
@@ -447,8 +470,16 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false) =>
+    internal void Say(string id, string from, string text, bool mine = false)
+    {
         Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine), null);
+
+        // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
+        if (!mine)
+        {
+            _turns[id] = (8_000 + (400 * Items(id).Count), null);
+        }
+    }
 
     /// <summary>A thread an agent opens in the conversation with the id given. Returns the item's id.</summary>
     internal string Ask(string conversationId, string from, string question, string background, string blocks) =>

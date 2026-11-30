@@ -198,6 +198,19 @@ public sealed record ConversationState
     /// <summary>The turn that was started and has not finished: under way, or cut off.</summary>
     public int? OpenTurn { get; init; }
 
+    /// <summary>When the turn in <see cref="OpenTurn"/> was started. Null when none is open.</summary>
+    public DateTimeOffset? OpenSince { get; init; }
+
+    /// <summary>
+    /// The tokens the agent's session held at the last model call of its last turn. While a turn is under way and
+    /// has not said, it is the turn before's. Zero where the last turn did not say. Unlike
+    /// <see cref="SessionTokens"/> it is of a turn, and stands when the session is shortened, ended or lost after.
+    /// </summary>
+    public long ContextTokens { get; init; }
+
+    /// <summary>The turn <see cref="ContextTokens"/> was said by.</summary>
+    private int ContextTurn { get; init; }
+
     /// <summary>The number of the last thing said that a turn which succeeded was told of.</summary>
     public long AnsweredUpTo { get; init; }
 
@@ -291,6 +304,7 @@ public sealed record ConversationState
             {
                 Turns = Math.Max(Turns, x.Turn),
                 OpenTurn = x.Turn,
+                OpenSince = x.At,
                 OpenUpTo = x.UpTo,
                 StandingMark = x.Standing,
                 Shortened = false,
@@ -303,6 +317,8 @@ public sealed record ConversationState
             TurnFinished x when x.Turn == OpenTurn && x.Succeeded && HandingOver is { } over && over.Turn == x.Turn => this with
             {
                 OpenTurn = null,
+                OpenSince = null,
+                ContextTokens = ContextTurn == x.Turn ? ContextTokens : 0,
                 AnsweredUpTo = Math.Max(AnsweredUpTo, OpenUpTo),
                 LastProblem = null,
                 HandingOver = null,
@@ -316,6 +332,8 @@ public sealed record ConversationState
             TurnFinished x when x.Turn == OpenTurn => this with
             {
                 OpenTurn = null,
+                OpenSince = null,
+                ContextTokens = ContextTurn == x.Turn ? ContextTokens : 0,
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
                 ProblemAt = x.Succeeded ? ProblemAt : x.Seq,
@@ -345,6 +363,8 @@ public sealed record ConversationState
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
+                ContextTokens = x.SessionTokens > 0 ? x.SessionTokens : ContextTokens,
+                ContextTurn = x.SessionTokens > 0 ? x.Turn : ContextTurn,
                 TokensUsed = TokensUsed + global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens,
                 Spending = Spending.Add(x.Turn == Began.Turn
                     ? new Spent(x.At, Began.Provider, Began.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens)

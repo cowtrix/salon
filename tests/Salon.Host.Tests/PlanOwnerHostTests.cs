@@ -81,6 +81,23 @@ public sealed class PlanOwnerHostTests : IDisposable
     }
 
     [Fact]
+    public void An_owners_conversation_carries_its_last_turns_context_and_when_the_turn_under_way_began()
+    {
+        var none = Feed().Conversation(Node)!;
+        Assert.Equal((null, null), (none.ContextTokens, none.TurnSince));
+
+        Directory.CreateDirectory(Folder);
+        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
+        var began = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = began });
+        store.Append(new TurnUsage { Turn = 1, InputTokens = 90, SessionTokens = 40, Seq = 2, At = began });
+
+        var open = Feed().Conversation(Node)!;
+
+        Assert.Equal(((long?)40, (DateTimeOffset?)began), (open.ContextTokens, open.TurnSince));
+    }
+
+    [Fact]
     public async Task What_is_said_is_kept_when_no_turn_is_given_and_the_answer_says_so()
     {
         var commands = new MachineCommands(_world.List, null, "dotnet", [Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);

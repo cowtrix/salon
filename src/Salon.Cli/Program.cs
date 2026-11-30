@@ -240,6 +240,8 @@ public static class Program
     private sealed class SceneClock(MockWorld world) : IPageClock
     {
         public DateTimeOffset Now => world.Moment;
+
+        public IDisposable Every(TimeSpan period, Action tick) => TimeProvider.System.CreateTimer(_ => tick(), null, period, period);
     }
 
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>

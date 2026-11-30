@@ -136,6 +136,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             Answering = state.OpenTurn is not null,
             Problem = state.OpenTurn is null ? state.LastProblem : null,
             Unanswered = Stale(state, DateTimeOffset.UtcNow),
+            ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
+            TurnSince = state.OpenSince,
         };
     }
 

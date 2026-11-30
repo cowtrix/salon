@@ -21,6 +21,8 @@ public class QueuedStepDetailTests : BunitContext
     private sealed class Clock : IPageClock
     {
         public DateTimeOffset Now { get; set; }
+
+        public IDisposable Every(TimeSpan period, Action tick) => throw new NotSupportedException("A step's detail asks for no tick.");
     }
 
     private static StepView Agent(ToolCallView call) => new()

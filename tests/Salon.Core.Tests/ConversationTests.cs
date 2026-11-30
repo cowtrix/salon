@@ -65,6 +65,49 @@ public class ConversationFoldTests
 
     private static TurnFinished End(int turn, bool ok = true, string problem = "") => new() { Turn = turn, Succeeded = ok, Problem = problem };
 
+    private static TurnUsage Held(int turn, long tokens) => new() { Turn = turn, InputTokens = 100_000, SessionTokens = tokens };
+
+    [Fact]
+    public void A_turn_under_way_is_known_by_when_it_began_until_it_ends()
+    {
+        Assert.Null(Fold(Human("hi")).OpenSince);
+        Assert.Equal(Start.AddSeconds(1), Fold(Human("hi"), Begin(1, 1, fresh: true)).OpenSince);
+        Assert.Null(Fold(Human("hi"), Begin(1, 1, fresh: true), End(1)).OpenSince);
+        Assert.Null(Fold(Human("hi"), Begin(1, 1, fresh: true), End(1, ok: false)).OpenSince);
+    }
+
+    [Fact]
+    public void The_context_is_what_the_last_turns_last_call_held_and_stands_while_the_next_has_not_said()
+    {
+        TaskEvent[] first = [Human("hi"), Begin(1, 1, fresh: true), Held(1, 700), End(1)];
+
+        Assert.Equal(0, Fold(Human("hi"), Begin(1, 1, fresh: true)).ContextTokens);
+        Assert.Equal(700, Fold(first).ContextTokens);
+        Assert.Equal(700, Fold([.. first, Begin(2, 1)]).ContextTokens);
+        Assert.Equal(700, Fold([.. first, Begin(2, 1, fresh: true)]).ContextTokens);
+    }
+
+    [Fact]
+    public void A_last_turn_that_did_not_say_leaves_no_context()
+    {
+        TaskEvent[] second = [Human("hi"), Begin(1, 1, fresh: true), Held(1, 700), End(1), Begin(2, 1)];
+
+        Assert.Equal(0, Fold([.. second, End(2, ok: false)]).ContextTokens);
+        Assert.Equal(0, Fold([.. second, Held(2, 0), End(2)]).ContextTokens);
+    }
+
+    [Fact]
+    public void The_context_of_the_last_turn_stands_when_the_session_is_shortened_handed_over_or_lost()
+    {
+        TaskEvent[] turn = [Human("hi"), Begin(1, 1, fresh: true), Held(1, 700)];
+
+        Assert.Equal(700, Fold([.. turn, new TurnCompressed { Turn = 1 }, End(1)]).ContextTokens);
+        var handed = Fold([.. turn, new HandedOver { Turn = 1, Note = "n" }, End(1)]);
+        Assert.Equal((0L, 700L), (handed.SessionTokens, handed.ContextTokens));
+        var lost = Fold([.. turn, End(1), new SessionLost { SessionId = S1 }]);
+        Assert.Equal((0L, 700L), (lost.SessionTokens, lost.ContextTokens));
+    }
+
     [Fact]
     public void An_empty_log_is_an_empty_conversation()
     {

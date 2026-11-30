@@ -133,6 +133,12 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
     /// <summary>Something said to the agent is unanswered, and no turn is under way or has failed.</summary>
     public bool Unanswered { get; init; }
 
+    /// <summary>How large the agent's context was at its last turn, in tokens. Null where there is no turn or its size is not known.</summary>
+    public long? ContextTokens { get; init; }
+
+    /// <summary>When the turn under way began. Null where none is under way.</summary>
+    public DateTimeOffset? TurnSince { get; init; }
+
     /// <summary>The messages of the main run, in order.</summary>
     public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];
 

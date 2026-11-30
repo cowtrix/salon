@@ -116,6 +116,7 @@
     }
     else if (_feed is not null)
     {
+        <TurnFigures @key="@($"figures {listener.Id}")" ContextTokens="conversation?.ContextTokens" Since="conversation?.TurnSince" />
         <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Docked="true" Writes="false" />
     }
 

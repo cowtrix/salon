@@ -6,4 +6,6 @@ namespace Salon.Host;
 internal sealed class SystemPageClock : IPageClock
 {
     public DateTimeOffset Now => TimeProvider.System.GetUtcNow();
+
+    public IDisposable Every(TimeSpan period, Action tick) => TimeProvider.System.CreateTimer(_ => tick(), null, period, period);
 }

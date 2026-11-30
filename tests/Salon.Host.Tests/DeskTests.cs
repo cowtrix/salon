@@ -934,6 +934,30 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_desks_conversation_carries_its_last_turns_context_and_when_the_turn_under_way_began()
+    {
+        var (_, desks, key) = Feed();
+        var id = WorldView.DeskNodeId(key);
+        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        desks.Refresh();
+        var none = desks.Conversation(id)!;
+        Assert.Equal((null, null), (none.ContextTokens, none.TurnSince));
+
+        var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
+        var began = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 1, Seq = 2, At = began });
+        desks.Refresh();
+        var open = desks.Conversation(id)!;
+        Assert.Equal((null, (DateTimeOffset?)began), (open.ContextTokens, open.TurnSince));
+
+        store.Append(new TurnUsage { Turn = 1, InputTokens = 90, SessionTokens = 40, Seq = 3, At = began });
+        store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = 4, At = began });
+        desks.Refresh();
+        var done = desks.Conversation(id)!;
+        Assert.Equal(((long?)40, null), (done.ContextTokens, done.TurnSince));
+    }
+
+    [Fact]
     public void A_desk_awaits_the_human_and_waits_on_them_while_a_proposal_is_open_and_not_after_it_is_decided()
     {
         var (_, desks, key) = Feed();
