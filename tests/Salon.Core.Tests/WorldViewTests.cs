@@ -495,6 +495,87 @@ public class WorldViewTests
         Assert.Equal((NodeState.Failed, false), (declined.State, declined.Live));
     }
 
+    private static PlanEscalationView Up(string about, string with = Escalations.User, string? task = null, string? step = null, bool open = true) =>
+        new($"{about}:{task}{step}:{with}", about, "Text.", with) { TaskId = task, Step = step, Open = open };
+
+    [Fact]
+    public void An_escalation_is_on_the_node_of_what_it_is_about()
+    {
+        PlanEscalationView[] up =
+        [
+            Up("budget"),
+            Up("branch", Escalations.Desk),
+            Up("conflict", Escalations.Owner),
+            Up("TST-PL-1-1", task: "r"),
+            Up("TST-PL-1b", step: "b"),
+        ];
+        var world = WithPlan(
+            APlan(steps: [PStep("a", PlanStepState.Running, "r"), PStep("b", PlanStepState.Waiting)]) with { Escalations = up },
+            In("demo", "mid-step"));
+
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        var b = world.Find(WorldView.PlanStepNodeId("demo", PlanAddress, "b"))!;
+        var task = world.Find("demo/r")!;
+        Assert.Equal(up[..3], plan.Escalations);
+        Assert.Equal([up[3]], task.Escalations);
+        Assert.Equal([up[4]], b.Escalations);
+        Assert.True(plan.WaitsOnHuman);
+        Assert.True(task.WaitsOnHuman);
+        Assert.True(b.WaitsOnHuman);
+        Assert.All(world.Nodes.Except([plan, task, b]), n => Assert.Empty(n.Escalations));
+    }
+
+    [Theory]
+    [InlineData(Escalations.Owner, true)]
+    [InlineData(Escalations.Desk, true)]
+    [InlineData(Escalations.User, false)]
+    public void An_escalation_not_with_you_or_of_an_ended_plan_marks_nothing(string with, bool open)
+    {
+        var steps = new[] { PStep("a", PlanStepState.Running, "r"), PStep("b", PlanStepState.Waiting) };
+        PlanEscalationView[] up = [Up("budget", with, open: open), Up("t", with, task: "r", open: open), Up("s", with, step: "b", open: open)];
+
+        var without = WithPlan(APlan(steps: steps), In("demo", "mid-step"));
+        var world = WithPlan(APlan(steps: steps) with { Escalations = up }, In("demo", "mid-step"));
+
+        Assert.Equal(without.Nodes.Select(n => (n.Id, n.WaitsOnHuman)), world.Nodes.Select(n => (n.Id, n.WaitsOnHuman)));
+        Assert.Equal(3, world.Nodes.Sum(n => n.Escalations.Count));
+    }
+
+    [Fact]
+    public void A_mark_a_node_has_for_another_reason_stays()
+    {
+        var steps = new[] { PStep("e", PlanStepState.AtGate) with { Gate = true, Human = true } };
+
+        var world = WithPlan(APlan(steps: steps) with { Escalations = [Up("s", Escalations.Owner, step: "e")] });
+
+        Assert.True(world.Find(WorldView.PlanStepNodeId("demo", PlanAddress, "e"))!.WaitsOnHuman);
+    }
+
+    [Fact]
+    public void An_escalation_about_a_node_that_is_not_there_is_on_the_plans_node()
+    {
+        PlanEscalationView[] up = [Up("t", task: "gone", step: null), Up("s", step: "z")];
+
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Waiting)]) with { Escalations = up });
+
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        Assert.Equal(up, plan.Escalations);
+        Assert.True(plan.WaitsOnHuman);
+    }
+
+    [Fact]
+    public void A_task_you_gave_up_is_not_marked_for_its_escalation()
+    {
+        var given = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..12], new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sam" }, new TaskFinished { Outcome = TaskOutcome.Escalated }])
+            with { Repository = "demo" };
+
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Running, given.TaskId)]) with { Escalations = [Up("t", task: given.TaskId)] }, given);
+
+        var task = world.Find($"demo/{given.TaskId}")!;
+        Assert.Single(task.Escalations);
+        Assert.False(task.WaitsOnHuman);
+    }
+
     [Fact]
     public void A_plan_of_a_repository_not_listed_is_left_out()
     {

@@ -73,6 +73,56 @@ public class PlanViewTests
         Assert.False(PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
     }
 
+    private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>
+        new() { Seq = seq, At = Noon, Key = key, About = "about", Text = "text", From = from, Line = line, How = how };
+
+    [Fact]
+    public void Each_escalation_that_stands_has_who_it_is_with_and_what_was_said_in_passing_it()
+    {
+        var state = Approved(Text,
+            new TaskDispatched { Seq = 2, At = Noon, TaskId = "t", Address = "TST-PL-1-1", Steps = ["b"] },
+            Passed(3, "budget:1000", Escalations.Owner, "No tool for it."),
+            Passed(4, "branch:task:abc", Escalations.Owner, how: Escalations.Unanswered),
+            Passed(5, "branch:task:abc", Escalations.Desk, "Yours to see."),
+            Passed(6, "branch:gone", Escalations.Owner, "Of one that no longer stands."));
+        PlanEscalation[] standing =
+        [
+            new("task:t:escalated:1", "TST-PL-1-1", "A task waits."),
+            new("budget:1000", "budget", "The budget is used up."),
+            new("branch:task:abc", "branch", "A check failed."),
+            new("stranded:d:TST-PL-2a", "TST-PL-1d", "Step d cannot be met."),
+        ];
+
+        var shown = PlanView.Of(Read(Text), state, "", escalations: standing).Escalations;
+
+        Assert.Equal(standing.Select(e => (e.Key, e.About, e.Text)), shown.Select(e => (e.Key, e.About, e.Text)));
+        Assert.Equal([Escalations.Owner, Escalations.Desk, Escalations.User, Escalations.Owner], shown.Select(e => e.With));
+        Assert.Equal(["t", null, null, null], shown.Select(e => e.TaskId));
+        Assert.Equal([null, null, null, "d"], shown.Select(e => e.Step));
+        Assert.Empty(shown[0].Passes);
+        Assert.Equal(["The plan's owner passed it up, saying: \"No tool for it.\""], shown[1].Passes);
+        Assert.Equal(state.Passes.Where(p => p.Key == "branch:task:abc").Select(Escalations.Passing), shown[2].Passes);
+        Assert.Equal(2, shown[2].Passes.Count);
+        Assert.Equal([false, false, true, false], shown.Select(e => e.WaitsOnYou));
+        Assert.All(shown, e => Assert.True(e.Open));
+        Assert.True(shown[2].Same(shown[2] with { Passes = [.. shown[2].Passes] }));
+        Assert.False(shown[2].Same(shown[2] with { Passes = [] }));
+        Assert.Empty(PlanView.Of(Read(Text), state, "").Escalations);
+    }
+
+    [Fact]
+    public void An_escalation_of_a_declined_plan_is_shown_and_waits_on_nobody()
+    {
+        var state = Approved(Text,
+            Passed(2, "budget:1000", Escalations.Owner),
+            Passed(3, "budget:1000", Escalations.Desk),
+            new PlanDeclined { Seq = 4, At = Noon, Commit = "abc", Tag = "tag" });
+
+        var shown = Assert.Single(PlanView.Of(Read(Text), state, "", escalations: [new("budget:1000", "budget", "Used up.")]).Escalations);
+
+        Assert.Equal((Escalations.User, false, false), (shown.With, shown.Open, shown.WaitsOnYou));
+    }
+
     [Fact]
     public void Steps_are_in_document_order_with_their_marks_and_text()
     {

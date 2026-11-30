@@ -121,6 +121,9 @@ public sealed record WorldNode
     public IReadOnlyList<string> Marks { get; init; } = [];
 
     public PlanStepState? PlanStepState { get; init; }
+
+    /// <summary>For a plan, a step of one or a task: the plan's escalations shown on it.</summary>
+    public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
 }
 
 /// <summary>An interaction between two nodes. <see cref="Limit"/> is how many times it may happen, when that is bounded.</summary>
@@ -218,6 +221,8 @@ public sealed class WorldView
         // A task of a plan sits beneath the first step, in document order, that covers it.
         var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
+        // Each escalation with the node it is about and the plan's, which takes it where that node is not there.
+        var escalations = new List<(string About, string Plan, PlanEscalationView Escalation)>();
         foreach (var (repository, plan) in (plans ?? []).Where(p => listed.Contains(p.Repository)))
         {
             var planId = PlanNodeId(repository, plan.Address);
@@ -270,6 +275,14 @@ public sealed class WorldView
                     beneath.TryAdd(TaskNodeId(repository, taskId), stepId);
                 }
             }
+
+            foreach (var escalation in plan.Escalations)
+            {
+                var about = escalation.TaskId is { } taskId ? TaskNodeId(repository, taskId)
+                    : escalation.Step is { } letter ? PlanStepNodeId(repository, plan.Address, letter)
+                    : planId;
+                escalations.Add((about, planId, escalation));
+            }
         }
 
         foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
@@ -277,7 +290,36 @@ public sealed class WorldView
             Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)));
         }
 
+        Place(escalations, nodes);
         return new WorldView(nodes, links);
+    }
+
+    /// <summary>
+    /// Puts each escalation on the node it is about, or on its plan's where that is not in the world. One that waits
+    /// on the user marks its node as waiting on the user, unless that is a task the user has ended; no mark is taken
+    /// away.
+    /// </summary>
+    private static void Place(List<(string About, string Plan, PlanEscalationView Escalation)> escalations, List<WorldNode> nodes)
+    {
+        if (escalations.Count == 0)
+        {
+            return;
+        }
+
+        var there = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        var placed = escalations.ToLookup(e => there.Contains(e.About) ? e.About : e.Plan, e => e.Escalation, StringComparer.Ordinal);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            if (placed[node.Id].ToList() is { Count: > 0 } held)
+            {
+                nodes[i] = node with
+                {
+                    Escalations = held,
+                    WaitsOnHuman = node.WaitsOnHuman || (!node.GivenUp && held.Any(e => e.WaitsOnYou)),
+                };
+            }
+        }
     }
 
     /// <summary>No task id begins with '@', so a plan cannot share an id with a task.</summary>

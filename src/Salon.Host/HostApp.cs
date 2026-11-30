@@ -66,7 +66,7 @@ public static class HostApp
     {
         var app = Build(port, services =>
         {
-            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive));
+            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive, dataFolder: desks));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (desks is null)
             {

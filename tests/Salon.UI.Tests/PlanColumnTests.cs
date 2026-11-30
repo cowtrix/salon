@@ -249,6 +249,50 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task The_selected_node_shows_its_escalations_who_has_each_and_each_passing()
+    {
+        var plan = Running() with
+        {
+            Steps = [new PlanStepView { Letter = "b", Text = "Two." }],
+            Escalations =
+            [
+                new("budget:1000", "budget", "The budget is used up.", Escalations.User) { Passes = ["The owner said so.", "The Desk said so."], Open = true },
+                new("branch:task:abc", "branch", "A check failed.", Escalations.Desk) { Passes = ["The owner passed it."], Open = true },
+                new("conflict:abc", "conflict", "It conflicts.", Escalations.Owner) { Open = true },
+                new("stranded:b:x", "TST-PL-1b", "Step b cannot be met.", Escalations.Owner) { Step = "b", Open = true },
+            ],
+        };
+        var cut = Column(false, plan);
+
+        var shown = cut.FindAll(".escalations li");
+        Assert.Equal(["Budget used up", "Branch", "Conflict"], shown.Select(li => li.QuerySelector("b")!.TextContent));
+        Assert.Contains("Waits on you", shown[0].TextContent);
+        Assert.Contains("With the Desk", shown[1].TextContent);
+        Assert.Contains("With the owner", shown[2].TextContent);
+        Assert.Equal(["The owner said so.", "The Desk said so."], shown[0].QuerySelectorAll(".passing").Select(p => p.TextContent));
+        Assert.Empty(shown[2].QuerySelectorAll(".passing"));
+        Assert.Contains("The budget is used up.", shown[0].QuerySelector("details")!.TextContent);
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
+        cut.Render();
+
+        Assert.Equal("Step TST-PL-1b", cut.Find(".escalations li b").TextContent);
+    }
+
+    [Fact]
+    public void An_escalation_of_an_ended_plan_says_so()
+    {
+        var cut = Column(false, new PlanView { Address = First, Declined = true, Escalations = [new("budget:1", "budget", "Used up.", Escalations.User)] });
+
+        Assert.Contains("Plan ended", cut.Find(".escalations li").TextContent);
+        Assert.DoesNotContain("Waits on you", cut.Find(".escalations").TextContent);
+    }
+
+    [Fact]
+    public void A_node_with_no_escalation_shows_no_section_for_them() =>
+        Assert.Empty(Column(false, Running()).FindAll(".escalations"));
+
+    [Fact]
     public void With_no_moves_registered_a_plan_offers_none()
     {
         var cut = Column(false, Running() with { Landing = Waiting, Change = Change });

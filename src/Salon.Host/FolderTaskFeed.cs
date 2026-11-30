@@ -23,6 +23,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly TimeProvider _time;
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
+    private readonly string? _dataFolder;
     private IReadOnlyList<ArchivedTask> _archived = [];
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Watched> _watched = [];
@@ -33,8 +34,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
     /// <param name="archive">Which tasks are archived. Without it none are.</param>
-    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null)
+    /// <param name="dataFolder">Salon's data folder, where plans' owners keep their conversations. Without it a plan's spending counts its tasks alone.</param>
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null)
     {
+        _dataFolder = dataFolder;
         _archive = archive;
         _source = source;
         _logger = logger;
@@ -262,7 +265,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive);
-            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path);
+            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder);
         }
     }
 
@@ -299,12 +302,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>
     /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
     /// or its branch's tip has changed; otherwise the view last made stands, so a quiet repository costs a look at each
-    /// log file's size and time and a resolve of each branch.
+    /// log file's size and time and a resolve of each branch. What stands escalated also moves with the logs of the
+    /// plan's tasks and of its owner, which is what its spending is counted from: when one of those changes in size or
+    /// time, the escalations alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path)
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder)
     {
         private readonly Dictionary<string, Read> _read = [];
         private Salon.SourceControl.IRepository? _repository;
+        private TaskArchive? _tasks;
+        private SpendingLimit? _spending;
 
         public IReadOnlyList<RepositoryPlan> Plans { get; private set; } = [];
 
@@ -357,6 +364,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
+                        if (before.Escalations.Failed ? now - before.Escalations.At < UnmetLook : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths))
+                        {
+                            continue;
+                        }
+
+                        var again = ReadEscalations(logger, name, plan, state, before.Document, before.Escalations);
+                        var updated = before.Plan.Plan with { Escalations = again.Views };
+                        var moved = !Same(before.Plan.Plan, updated);
+                        _read[name] = before with { Escalations = again, Plan = moved ? new RepositoryPlan(key, updated) : before.Plan };
+                        changed |= moved;
                         continue;
                     }
 
@@ -379,18 +396,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         return held;
                     }
 
-                    var view = PlanView.Of(ReadPlan(plan, text), state, PlanView.TitleOf(text), Met, tip);
+                    var read = ReadPlan(plan, text);
+                    var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
+                    var view = PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip) with { Escalations = escalations.Views };
                     _warned.Remove(name);
-                    var fresh = new RepositoryPlan(key, view);
-                    _read[name] = new Read(stamp, tip, fresh) { Unmet = unmet, At = now };
-                    if (before is null || !Same(before.Plan.Plan, view))
-                    {
-                        changed = true;
-                    }
-                    else
-                    {
-                        _read[name] = before with { Unmet = unmet, At = now };
-                    }
+                    var differs = before is null || !Same(before.Plan.Plan, view);
+                    changed |= differs;
+                    var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
+                    _read[name] = new Read(stamp, tip, shown, read, escalations) { Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -405,6 +418,33 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
 
             return changed;
+        }
+
+        /// <summary>
+        /// What stands escalated, read as <c>salon plan show</c> reads it. Where it cannot be read the last reading
+        /// stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
+        /// </summary>
+        private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
+        {
+            var warning = $"{name} escalations";
+            try
+            {
+                var root = _repository!.MainRootFolder;
+                _tasks ??= new TaskArchive(root);
+                _spending ??= SpendingLimit.ForPlans(root, dataFolder, key);
+                var paths = _spending.PlanLogs(plan, state);
+
+                // Looked at before the logs are read, so that what is written meanwhile is seen next time.
+                var logs = SpendingLimit.Stamps(paths);
+                var standing = PlanEscalations.Current(_tasks, state, _spending.Plan(plan, state));
+                _warned.Remove(warning);
+                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, logs);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "What waits of plan {Plan} of {Path} could not be read: {Reason}", name, path, e.Message));
+                return new EscalationRead(last?.Views ?? [], [], "") { Failed = true, At = Environment.TickCount64 };
+            }
         }
 
         /// <summary>Milliseconds before a plan with something unmet outside it is looked at again with nothing of its own moved.</summary>
@@ -428,14 +468,25 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
             && a.Landing == b.Landing && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && a.Steps.Count == b.Steps.Count
-            && a.Steps.Zip(b.Steps).All(p => p.First with { TaskIds = [] } == p.Second with { TaskIds = [] } && p.First.TaskIds.SequenceEqual(p.Second.TaskIds));
+            && a.Steps.Zip(b.Steps).All(p => p.First with { TaskIds = [] } == p.Second with { TaskIds = [] } && p.First.TaskIds.SequenceEqual(p.Second.TaskIds))
+            && a.Escalations.Count == b.Escalations.Count
+            && a.Escalations.Zip(b.Escalations).All(p => p.First.Same(p.Second));
 
         private static PlanDocument ReadPlan(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
 
         /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
-        private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan)
+        private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan, PlanDocument Document, EscalationRead Escalations)
         {
             public bool Unmet { get; init; }
+
+            public long At { get; init; }
+        }
+
+        /// <param name="Paths">The logs the reading depends on, and <paramref name="Logs"/> how they stood before it.</param>
+        private sealed record EscalationRead(IReadOnlyList<PlanEscalationView> Views, IReadOnlyList<string> Paths, string Logs)
+        {
+            /// <summary>It could not be read; <see cref="At"/> is when that was found.</summary>
+            public bool Failed { get; init; }
 
             public long At { get; init; }
         }

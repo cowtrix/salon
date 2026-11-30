@@ -135,6 +135,30 @@
             </div>
         }
 
+        @if (node.Escalations.Count > 0)
+        {
+            <section class="escalations" aria-label="Escalations">
+                <h3>Escalations <span class="count">@node.Escalations.Count</span></h3>
+                <ul>
+                    @foreach (var escalation in node.Escalations)
+                    {
+                        <li @key="@($"{node.Id} {escalation.Key}")">
+                            <b>@EscalationName(escalation)</b>
+                            <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
+                            @foreach (var passing in escalation.Passes)
+                            {
+                                <p class="passing">@passing</p>
+                            }
+                            <details class="about">
+                                <summary>About</summary>
+                                <p>@escalation.Text</p>
+                            </details>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
         @switch (node.Kind)
         {
             case NodeKind.Repository:
@@ -285,4 +309,20 @@
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState();
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
+
+    private static string EscalationName(PlanEscalationView escalation) => escalation.About switch
+    {
+        Escalations.Budget => "Budget used up",
+        Escalations.Branch => "Branch",
+        Escalations.Conflict => "Conflict",
+        _ => $"{(escalation.TaskId is null ? "Step" : "Task")} {escalation.About}",
+    };
+
+    private static string Holder(PlanEscalationView escalation) => !escalation.Open ? "Plan ended"
+        : escalation.With switch
+        {
+            Escalations.User => "Waits on you",
+            Escalations.Desk => "With the Desk",
+            _ => "With the owner",
+        };
 }

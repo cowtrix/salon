@@ -50,6 +50,32 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 /// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
 public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string> Difference);
 
+/// <summary>Something of a plan that stands and waits on someone above its tasks, as the page shows it.</summary>
+/// <param name="Key">The engine's key of it.</param>
+/// <param name="About">What an agent names it by: <c>budget</c>, <c>branch</c>, <c>conflict</c>, a task's reference or a step's address.</param>
+/// <param name="With">Who has it now: <see cref="Escalations.Owner"/>, <see cref="Escalations.Desk"/> or <see cref="Escalations.User"/>.</param>
+public sealed record PlanEscalationView(string Key, string About, string Text, string With)
+{
+    /// <summary>Each passing of it, first to last, as <c>salon plan show</c> says it.</summary>
+    public IReadOnlyList<string> Passes { get; init; } = [];
+
+    /// <summary>The id of the task it is about; null where it is about none.</summary>
+    public string? TaskId { get; init; }
+
+    /// <summary>The letter of the step it is about; null where it is about none.</summary>
+    public string? Step { get; init; }
+
+    /// <summary>The plan is neither finished nor declined.</summary>
+    public bool Open { get; init; }
+
+    /// <summary>It has come to the user, of a plan that goes on.</summary>
+    public bool WaitsOnYou => Open && With == Escalations.User;
+
+    /// <summary>Whether two say the same, their passings compared one by one.</summary>
+    public bool Same(PlanEscalationView other) =>
+        this with { Passes = [] } == other with { Passes = [] } && Passes.SequenceEqual(other.Passes);
+}
+
 /// <summary>A plan as the page shows it, made by a pure function of its document and its state.</summary>
 public sealed record PlanView
 {
@@ -75,16 +101,42 @@ public sealed record PlanView
     /// <summary>A task of the plan has neither merged nor been dropped: declining the plan ends it.</summary>
     public bool TasksUnderWay { get; init; }
 
+    /// <summary>Each escalation of the plan that stands, with whoever has it now.</summary>
+    public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
+
+    /// <summary>
+    /// The escalations that stand, as the engine gives them, each with who has it and what was said in passing it,
+    /// from the plan's state.
+    /// </summary>
+    public static IReadOnlyList<PlanEscalationView> EscalationsOf(PlanDocument document, PlanState state, IReadOnlyList<PlanEscalation> standing)
+    {
+        var open = state.Approved && state.Declined is null && !IsFinished(document, state);
+        return
+        [
+            .. standing.Select(escalation => new PlanEscalationView(
+                escalation.Key, escalation.About, escalation.Text, Core.Escalations.With(state.Passes, escalation.Key))
+            {
+                Passes = [.. state.Passes.Where(pass => pass.Key == escalation.Key).Select(Core.Escalations.Passing)],
+                TaskId = state.Tasks.FirstOrDefault(task => escalation.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal))?.TaskId,
+                Step = escalation.Key.StartsWith("stranded:", StringComparison.Ordinal) ? escalation.Key.Split(':')[1] : null,
+                Open = open,
+            }),
+        ];
+    }
+
+    private static bool IsFinished(PlanDocument document, PlanState state) =>
+        state.Approved && document.LastGate is { } last && state.Landed.Any(landed => landed.Gate == last.Letter);
+
     /// <summary>
     /// The plan as <c>salon plan show</c> reads it. <paramref name="met"/> says of anything else a step comes after
     /// whether it is held; where not given, none is. <paramref name="tip"/> is the commit the plan's branch is at;
-    /// where not given, no landing is known to wait.
+    /// where not given, no landing is known to wait. <paramref name="escalations"/> are those that stand.
     /// </summary>
-    public static PlanView Of(PlanDocument document, PlanState state, string title, Func<After, bool>? met = null, string? tip = null)
+    public static PlanView Of(PlanDocument document, PlanState state, string title, Func<After, bool>? met = null, string? tip = null, IReadOnlyList<PlanEscalation>? escalations = null)
     {
         met ??= _ => false;
         var declined = state.Declined is not null;
-        var finished = state.Approved && document.LastGate is { } last && state.Landed.Any(landed => landed.Gate == last.Letter);
+        var finished = IsFinished(document, state);
         var ready = state.Approved
             ? PlanSchedule.Ready(state, document, met).Select(s => s.Letter).ToHashSet()
             : [];
@@ -116,6 +168,7 @@ public sealed record PlanView
             Landing = declined || finished ? null : LandingOf(document, state, tip),
             Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             TasksUnderWay = state.Tasks.Any(task => !task.Dropped && task.Merged is null),
+            Escalations = EscalationsOf(document, state, escalations ?? []),
         };
     }
 

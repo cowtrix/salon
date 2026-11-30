@@ -59,19 +59,78 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         new(repositoryRoot, time, DeskRoom.Folder(dataFolder, key), Path.Combine(dataFolder, AllowedFileName), sourceControl, PlanNoteFile.Folder(dataFolder, key));
 
     /// <summary>
+    /// For counting a repository's plans over and over: their tasks and, given salon's data folder, their owners.
+    /// It remembers what each log came to.
+    /// </summary>
+    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key) =>
+        new(repositoryRoot, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
+
+    /// <summary>Each log's size and last write, as one text: it differs once any of them has been written to.</summary>
+    public static string Stamps(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>
+    {
+        var info = new FileInfo(log);
+        return info.Exists ? $"{info.Length}@{info.LastWriteTimeUtc.Ticks}" : "-";
+    }));
+
+    /// <summary>
     /// What a plan has used of its budget: every token its tasks reported, whenever and however each ended, and
     /// every token of its owner's turns. A log that cannot be read counts as nothing.
     /// </summary>
-    public PlanSpent Plan(Address plan, PlanState state)
+    public PlanSpent Plan(Address plan, PlanState state) => new(
+        TaskLogs(state).Sum(Used),
+        OwnerLog(plan) is { } owner ? Used(owner) : 0,
+        state.Budget);
+
+    /// <summary>The logs <see cref="Plan"/> counts, whether or not each is there.</summary>
+    public IReadOnlyList<string> PlanLogs(Address plan, PlanState state) =>
+        OwnerLog(plan) is { } owner ? [.. TaskLogs(state), owner] : [.. TaskLogs(state)];
+
+    /// <summary>
+    /// Keeps what each log of a plan came to, and reads it again only when its size or last write has changed: for
+    /// one who counts a plan over and over.
+    /// </summary>
+    public bool Remembers { get; init; }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, long Tokens)> _remembered = new();
+
+    private IEnumerable<string> TaskLogs(PlanState state)
     {
         var tasks = Driver.TasksDirectory(_root);
-        return new PlanSpent(
-            state.Tasks.Select(task => task.TaskId).Distinct().Sum(id => Used(Path.Combine(tasks, id, "events.jsonl"))),
-            plansFolder is null ? 0 : Used(Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile)),
-            state.Budget);
+        return state.Tasks.Select(task => task.TaskId).Distinct().Select(id => Path.Combine(tasks, id, "events.jsonl"));
     }
 
-    private static long Used(string log) => File.Exists(log) ? Spent(log).Sum(s => s.Tokens) : 0;
+    private string? OwnerLog(Address plan) =>
+        plansFolder is null ? null : Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile);
+
+    private long Used(string log)
+    {
+        var info = new FileInfo(log);
+        if (!info.Exists)
+        {
+            return 0;
+        }
+
+        if (!Remembers)
+        {
+            return Spent(log).Sum(s => s.Tokens);
+        }
+
+        var (length, written) = (info.Length, info.LastWriteTimeUtc);
+        if (_remembered.TryGetValue(log, out var kept) && kept.Length == length && kept.Written == written)
+        {
+            return kept.Tokens;
+        }
+
+        // A log that could not be read is not remembered as nothing: it is tried again.
+        if (TrySpent(log) is not { } spent)
+        {
+            return 0;
+        }
+
+        var tokens = spent.Sum(s => s.Tokens);
+        _remembered[log] = (length, written, tokens);
+        return tokens;
+    }
 
     /// <summary>How the repository stands against its limit now. Null when its configuration sets none.</summary>
     public LimitState? Read(SalonConfig config)
@@ -197,7 +256,9 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         return logs.Where(log => File.Exists(log) && File.GetLastWriteTimeUtc(log) >= period.From.UtcDateTime);
     }
 
-    private static IReadOnlyList<Spent> Spent(string log)
+    private static IReadOnlyList<Spent> Spent(string log) => TrySpent(log) ?? [];
+
+    private static IReadOnlyList<Spent>? TrySpent(string log)
     {
         try
         {
@@ -205,7 +266,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            return [];
+            return null;
         }
     }
 

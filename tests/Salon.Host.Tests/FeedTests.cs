@@ -425,6 +425,44 @@ public class FolderTaskFeedTests
         Assert.Contains("left off the page", warning);
     }
 
+    [Fact]
+    public async Task A_plans_escalations_follow_its_tasks_logs_and_what_it_has_spent()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);
+        var log = new PlanLog(repo.Root, plan);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        var feed = Feed(repo);
+        feed.Refresh();
+        Assert.Empty(Assert.Single(feed.Plans).Plan.Escalations);
+
+        // Neither the plan's log nor its branch moves: only the task's own log is written.
+        await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+
+        Assert.True(feed.Refresh());
+        var shown = Assert.Single(feed.Plans).Plan.Escalations;
+        var task = Assert.Single(shown, e => e.TaskId == "of-plan");
+        Assert.Equal(Escalations.Owner, task.With);
+        Assert.Single(shown, e => e.About == Escalations.Budget);
+        Assert.False(feed.Refresh());
+
+        log.Append(TimeProvider.System, _ => new EscalationPassed { Key = task.Key, About = task.About, Text = task.Text, From = Escalations.Owner, Line = "Not mine." });
+
+        Assert.True(feed.Refresh());
+        var passed = Assert.Single(Assert.Single(feed.Plans).Plan.Escalations, e => e.TaskId == "of-plan");
+        Assert.Equal(Escalations.Desk, passed.With);
+        Assert.Contains("Not mine.", Assert.Single(passed.Passes));
+
+        // A task's log that cannot be read leaves the plan on the page.
+        File.WriteAllText(LogPath(repo, "of-plan"), "not an event\nnor this\n");
+
+        Assert.True(feed.Refresh());
+        Assert.DoesNotContain(Assert.Single(feed.Plans).Plan.Escalations, e => e.TaskId == "of-plan");
+    }
+
     private sealed class Capture : Microsoft.Extensions.Logging.ILogger<FolderTaskFeed>
     {
         public List<string> Warnings { get; } = [];

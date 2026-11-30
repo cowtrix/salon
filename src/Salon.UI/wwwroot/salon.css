@@ -587,6 +587,10 @@ main:has(> .world) { max-width: none; padding: 0; }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .waiting-list li { align-items: center; display: flex; gap: 0.6rem; }
+.column .escalations ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+.column .escalations li > b { margin-right: 0.6rem; }
+.column .escalations .passing, .column .escalations details p { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .escalations .passing { margin: 0.3rem 0 0; }
 .column .widen, .column .close { color: var(--muted); position: absolute; top: 0.6rem; }
 .column .widen { right: 0.5rem; }
 .column .close { right: 3rem; }
