@@ -37,6 +37,43 @@ public static class Escalations
     /// <summary>The key a Desk is told of a plan's escalation under.</summary>
     public static string DeskKey(Address plan, string key) => $"plan:{plan}:{key}";
 
+    /// <summary>Whether what a Desk was told under a key is something it is given a turn for. What it is only told of is not.</summary>
+    public static bool Wakes(string key) => key.StartsWith("plan:", StringComparison.Ordinal);
+
+    /// <summary>Marks a Desk's conversation as one that has begun to be told of its repository's plans.</summary>
+    public const string NewsBegun = "news:begun";
+
+    /// <summary>What an owner names its plan's budget being used up by.</summary>
+    public const string Budget = "budget";
+
+    /// <summary>The most a Desk may add to a plan's budget: that part of the budget, rounded down.</summary>
+    public static long TopUp(long budget, double part) => (long)Math.Floor(budget * part);
+
+    /// <summary>
+    /// What a Desk is told of a plan in one line, each with the key it is told once under: a landing merged, a
+    /// landing shown to the user, the plan declined. It is given no turn for these.
+    /// </summary>
+    public static IReadOnlyList<(string Key, string Text)> DeskNews(Address plan, PlanState state)
+    {
+        var news = new List<(string, string)>();
+        foreach (var landed in state.Landed)
+        {
+            news.Add(($"news:{plan}:landed:{landed.Gate}", $"Plan {plan} landed at gate {landed.Gate}: the user approved it, and it is merged into the repository's branch."));
+        }
+
+        if (state.Landing is { } shown)
+        {
+            news.Add(($"news:{plan}:gate:{shown.Gate}:{shown.Commit}", $"Plan {plan} waits at gate {shown.Gate} for the user to approve its landing."));
+        }
+
+        if (state.Declined is not null)
+        {
+            news.Add(($"news:{plan}:declined", $"Plan {plan} was declined by the user, and has ended."));
+        }
+
+        return news;
+    }
+
     /// <summary>What a Desk names a plan's escalation by.</summary>
     public static string DeskAbout(Address plan, string about) => $"{plan}/{about}";
 
@@ -76,9 +113,12 @@ public static class Escalations
     }
 
     /// <summary>What a Desk is told of an escalation that a plan's owner did not settle.</summary>
-    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed) =>
+    /// <param name="mayAdd">The most the Desk may add to the plan's budget for this; null where it may add nothing.</param>
+    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null) =>
         $"Plan {plan} has something its owner did not settle. {escalation.Text} {Passing(passed)} "
-        + "You have no tool that acts on a plan or its tasks. Say what you make of it, above all a cause that lies outside the plan, "
+        + (mayAdd is { } most
+            ? $"You may add to this plan's budget once, by at most {most} tokens and no more than the repository may still spend: call `{Core.Desk.AddPlanBudget}` with `plan` `{plan}` and `tokens`. Salon then has its stopped tasks go on. You have no other tool that acts on a plan or its tasks. If you do not add, say what you make of it, "
+            : "You have no tool that acts on a plan or its tasks. Say what you make of it, above all a cause that lies outside the plan, ")
         + $"and call `{Tool}` with `about` `{DeskAbout(plan, escalation.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without.";
 
     /// <summary>A line as it is kept: on one line, its ends trimmed.</summary>

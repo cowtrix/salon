@@ -76,7 +76,7 @@ public static class PlanCheck
         var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
         output.WriteLine($"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
         var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
-        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.");
+        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");

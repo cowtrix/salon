@@ -41,6 +41,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.InterveneAsync(taskId, Intervention.RaiseBudget, "", tokens)
             : Task.FromResult(new CommandOutcome(false, why));
 
+    public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.InterveneAsync(taskId, Intervention.Resume, "", 0)
+            : Task.FromResult(new CommandOutcome(false, why));
+
     public Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan) =>
         Launcher(repository, out var why) is { } launcher
             ? launcher.OwnerTurnAsync(plan)

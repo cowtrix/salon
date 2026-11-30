@@ -1126,9 +1126,41 @@ E, escalation:
       different looks, and the Desk's turns are spent against the repository's limit,
       not the plan's budget.
     - The process tier has no test of this through a real process.
-- [ ] **E2. An agent acts once on a step.** A further escalation of that step still gives
+- [x] **E2. An agent acts once on a step.** A further escalation of that step still gives
   it a turn, in which its tools for acting are refused. The number is `salon.json`'s, 1
   unless set, and the user acting on the step sets the count back.
+  Built 2026-11-30. A verifier passed it, and found with E5 that the Desk's addition
+  set the count back. That was mended, and passed at its second reading.
+  - The owner's acts are counted in its conversation, for each task: a `retry_task` or
+    an `add_budget` counts when it is asked, and no longer where salon could not do it.
+    `update_task` does not count.
+  - At the number `salon.json` gives in `"escalation": { "acts": N }`, 1 unless set and
+    0 allowed, `retry_task`, `add_budget` and `update_task` are refused for that task.
+    The owner is still told when the task waits again, with a sentence saying it can
+    only pass it up, and `pass_up` is not refused.
+  - When a task comes to wait escalated anew and the owner had asked nothing of it
+    since it was last told of it as an escalation, the user moved it on: the server
+    records that (`ownerActsReset`) and the count for the task begins again. A stop at
+    the plan's budget or the repository's limit between two escalations changes
+    nothing, whoever had the task go on after it.
+  - The author's, open to the human:
+    - The count is kept for a task, not a step. A step has one task unless the user
+      starts another for it, which is the user acting on the step, and a new task is
+      counted from nothing.
+    - Bringing a task up to date is not an act that counts, and is refused with the
+      others once the count is reached.
+    - The Desk has no tool that acts on a step, so nothing is counted for it. Its one
+      addition to a plan's budget is counted for the plan (E5).
+    - A task resumed after it stopped at the plan's budget or the repository's limit,
+      by the user or after the Desk's addition, is not the user acting on it.
+  - Known and left:
+    - Where the user retries a task before it fails again after the owner's own
+      retry, the count is not set back: salon cannot tell whose retry ran.
+    - The owner's standing text says only that it may act so often, not the number.
+    - An owner that asks for a task before salon has told it of that escalation, as
+      on the user's word through `salon plan owner`, is never told of it, and the
+      next escalation then sets its count back.
+    - No test goes through a real process.
 - [x] **E3. A turn that fails or runs out passes the escalation up**, recorded as that.
   Built 2026-11-30, with E1, and passed by a verifier at its second reading. A passing
   is recorded with how it came about: `said`, `unanswered` for a turn that ended well
@@ -1139,10 +1171,57 @@ E, escalation:
     repository's limit. A turn has no budget of its own to run out of.
 - [ ] **E4. On a `cannot_do` the owner may write the brief again**; on an escalation
   about the branch it may dispatch one mend.
-- [ ] **E5. The Desk may add to a plan's budget once**, by at most the fraction
+- [x] **E5. The Desk may add to a plan's budget once**, by at most the fraction
   `salon.json` gives, a quarter unless set, and never past the repository's limit. A
   second call, or one over the fraction, is refused. It is told in one line
   when a plan lands, waits, is declined or asks for more.
+  Built 2026-11-30. A verifier refused it on its first reading: a task resumed after
+  the Desk's addition set the owner's count back, and an addition made was told as not
+  made where the stopped tasks could not then be read. Mended, and passed at its
+  second reading.
+  - `add_plan_budget` (a plan, the tokens) is the Desk's tool. It records what is asked
+    in the Desk's conversation; the server adds it at its next look
+    (`planBudgetRaised` with `desk`), once, and tells the Desk only where it could not.
+  - It is refused for a plan the Desk has added to, while an addition asked for is
+    still to be made, for a plan whose budget being used up has not reached the Desk
+    or has left it, for more than the part `"escalation": { "topUp": 0.25 }` gives of
+    the plan's budget as it then stands, for no more than the plan is over by, and for
+    more than the repository has left of its limit in the period. The server holds to
+    the once and to the part again when it adds.
+  - The Desk is told what it may add when the plan's budget being used up reaches it.
+    While its addition is still to be made the escalation is not passed to the user.
+  - Once it is added and the plan is no longer out, the server resumes each task of the
+    plan that had stopped for the budget, as `salon resume` does.
+  - `salon plan show` says what the Desk added.
+  - The Desk is told in one line, once each, when a plan lands, when a landing is shown
+    to the user, and when a plan is declined. It is given no turn for these: they are
+    read at its next. A plan asking for more is its budget's escalation reaching it.
+  - The author's, open to the human:
+    - The Desk adds only once the plan has used its budget up and its owner has not
+      settled that, not before.
+    - "What the user approved" is read as the plan's budget when the Desk adds, with
+      what the user has added since approving.
+    - "Never past the repository's limit" is read as no more tokens than the repository
+      has left in its period, though the limit is weighted and a plan's budget is not.
+    - The Desk must add more than the plan is over by, so that its one addition is not
+      spent leaving the plan stopped.
+    - The server resumes the stopped tasks after the Desk's addition. After the user's
+      own `salon plan budget` it still does not.
+    - The name `add_plan_budget`.
+  - Known and left:
+    - The limit is checked when the Desk asks, not when the server adds, and not at
+      all where the repository's configuration could not be read.
+    - The server adds though the user has raised the budget since the Desk asked.
+    - The Desk has no turn on an addition the server refused: the escalation goes to
+      the user without the reason.
+    - A task the server could not resume is only logged by the server: the Desk is
+      not told, and the user resumes it. Where the stopped tasks cannot be read after
+      the addition, none is resumed and nothing is logged.
+    - A server that stops between adding and recording it refuses the addition as
+      made already when it starts again, and the tasks are then not resumed.
+    - What had happened to a plan before the Desk was first told of plans is not said.
+    - The page shows none of this (E6, G1).
+    - No test goes through a real process.
 - [ ] **E6. What reaches the user is shown where it began**, with what each agent above
   said, and offers the user's moves there.
 

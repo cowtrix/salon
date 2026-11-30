@@ -153,36 +153,154 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
 
     /// <summary>
     /// What is added to what the owner is told of a task that waits anew, where it has acted on the task as often
-    /// as it may. A task that the owner did not move on since it was last told of it was moved on by someone
-    /// else, and what the owner had done to it is first recorded as counting no longer.
+    /// as it may. A task that the owner did not move on since it was last told of it as an escalation was moved
+    /// on by the user, and what the owner had done to it is first recorded as counting no longer. A stop at the
+    /// plan's budget or the repository's limit between two escalations changes nothing.
     /// </summary>
     private string Acted(ConversationSettings settings, ConversationState conversation, TaskView? task)
     {
-        if (task is null)
+        if (task is null || !Owner.Escalated(task))
         {
             return "";
         }
 
         var acts = conversation.Acts.GetValueOrDefault(task.TaskId);
-        var before = conversation.Told.Where(told => told.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal)).OrderByDescending(told => told.Value).Select(told => told.Key).FirstOrDefault();
+        var before = conversation.Told.Where(told => Owner.EscalatedKey(told.Key, task.TaskId)).OrderByDescending(told => told.Value).Select(told => told.Key).FirstOrDefault();
         if (acts > 0 && before is not null && !conversation.ActedOn.Contains(before))
         {
             _host.Record(settings, new OwnerActsReset { Task = task.TaskId });
             acts = 0;
         }
 
-        return Owner.Escalated(task) && acts >= Acts() ? Owner.ActedOut : "";
+        return acts >= Acts() ? Owner.ActedOut : "";
     }
 
-    private int Acts()
+    private int Acts() => Config()?.EscalationActs ?? EscalationConfig.DefaultActs;
+
+    private SalonConfig? Config()
     {
         try
         {
-            return ConfigLoader.Load(repositoryRoot).EscalationActs;
+            return ConfigLoader.Load(repositoryRoot);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or SalonSetupException)
         {
-            return EscalationConfig.DefaultActs;
+            return null;
+        }
+    }
+
+    /// <summary>What the repository's Desk has asked for that is now to be done: an addition to a plan's budget.</summary>
+    public IReadOnlyList<OwnerAsk> DeskAsks()
+    {
+        var desk = Desk;
+        return Directory.Exists(desk.Directory) ? [.. ConversationHost.Read(desk.Directory).Asks.Where(ask => ask.Kind == Core.Desk.AddPlanBudget)] : [];
+    }
+
+    /// <summary>
+    /// Adds what the Desk asked to a plan's budget, once for a plan and by no more than the Desk may, and records
+    /// in the Desk's conversation how it went, telling it where it could not be done. Gives the plan's tasks
+    /// that had stopped for the budget and may now go on.
+    /// </summary>
+    public IReadOnlyList<string> DeskRaise(OwnerAsk ask)
+    {
+        var desk = Desk;
+        string? why = null;
+        IReadOnlyList<string> stopped = [];
+        try
+        {
+            if (Addresses.Parse(ask.Task) is not { Kind: Addresses.Plan } plan)
+            {
+                why = "it names no plan.";
+            }
+            else
+            {
+                var part = Config()?.EscalationTopUp ?? EscalationConfig.DefaultTopUp;
+                var log = new PlanLog(repositoryRoot, plan);
+                log.Append(_time, state =>
+                {
+                    why = !state.Approved || state.Declined is not null ? "the plan has ended."
+                        : state.DeskAdded > 0 ? "the Desk has added to this plan's budget once already."
+                        : ask.Tokens <= 0 || ask.Tokens > Escalations.TopUp(state.Budget, part) ? $"it is more than the Desk may add, which is {Escalations.TopUp(state.Budget, part)} tokens."
+                        : null;
+                    return why is null ? new PlanBudgetRaised { Tokens = ask.Tokens, By = "the Desk", Desk = true } : null;
+                });
+                if (why is null)
+                {
+                    stopped = Stopped(plan, log);
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            why = e.Message;
+        }
+
+        _host.Record(desk, new OwnerAskSettled { Ask = ask.Seq, Done = why is null, Message = why ?? "" });
+        if (why is not null)
+        {
+            _host.Say(desk, ConversationState.Salon, $"Plan {ask.Task} was not given {ask.Tokens} more tokens, as you asked: {why}");
+        }
+
+        return stopped;
+    }
+
+    /// <summary>The plan's tasks that stopped for its budget, where it is no longer used up. None where that cannot be read.</summary>
+    private IReadOnlyList<string> Stopped(Address plan, PlanLog log)
+    {
+        try
+        {
+            var state = log.State();
+            _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+            return Spending.Plan(plan, state).Out ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
+        }
+        catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Tells the Desk in one line, once each, when a plan of the repository lands, waits at a gate or is declined.
+    /// What had happened before the Desk was first told of plans is recorded as told and not said.
+    /// </summary>
+    private void TellDesk()
+    {
+        var news = new List<(string Key, string Text)>();
+        var any = false;
+        foreach (var plan in Approved())
+        {
+            try
+            {
+                var state = new PlanLog(repositoryRoot, plan).State();
+                any |= state.Approved;
+                news.AddRange(state.Approved ? Escalations.DeskNews(plan, state) : []);
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        var desk = Desk;
+        var told = ConversationHost.Read(desk.Directory);
+        if (!told.Told.ContainsKey(Escalations.NewsBegun))
+        {
+            foreach (var (key, _) in news)
+            {
+                _host.Record(desk, new OwnerTold { Key = key });
+            }
+
+            _host.Record(desk, new OwnerTold { Key = Escalations.NewsBegun });
+            return;
+        }
+
+        foreach (var (key, text) in news.Where(item => !told.Told.ContainsKey(item.Key)))
+        {
+            Tell(desk, key, text);
         }
     }
 
@@ -259,6 +377,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     public (long UpTo, int? OpenTurn)? Pass()
     {
         var desk = Desk;
+        TellDesk();
         foreach (var plan in Approved())
         {
             try
@@ -297,7 +416,14 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                     var key = Escalations.DeskKey(plan, escalation.Key);
                     if (!told.Told.TryGetValue(key, out var line))
                     {
-                        Tell(desk, key, Escalations.DeskText(plan, escalation, state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner)));
+                        long? mayAdd = escalation.About == Escalations.Budget && state.DeskAdded == 0
+                            ? Escalations.TopUp(state.Budget, Config()?.EscalationTopUp ?? EscalationConfig.DefaultTopUp)
+                            : null;
+                        Tell(desk, key, Escalations.DeskText(plan, escalation, state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner), mayAdd));
+                    }
+                    else if (told.Asks.Any(ask => ask.About == key))
+                    {
+                        continue;
                     }
                     else if (told.Passed.TryGetValue(key, out var said))
                     {
@@ -320,7 +446,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         var after = ConversationHost.Read(desk.Directory);
-        return after.Told.Keys.Any(key => Owner.Waits(after, key)) ? (after.Pending.Last().Seq, after.OpenTurn) : null;
+        return after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key)) ? (after.Pending.Last().Seq, after.OpenTurn) : null;
     }
 
     /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>

@@ -250,6 +250,19 @@ user. Each passing is recorded in the plan's log, and `salon plan show` says wha
 with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
 does waits on an agent's turn that was not waiting before.
 
+The owner acts on a task only so often before someone else has: `salon.json`'s
+`"escalation": { "acts": 1 }`, counted for each task over `retry_task` and `add_budget`.
+At that number its tools for the task are refused, it is told so when the task waits
+again, and it passes it up. A task the user moves on from an escalation is counted from
+nothing again.
+
+The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the plan's
+budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`
+gives of the plan's budget, by more than the plan is over, and by no more than the
+repository has left of its limit. The server adds it at its next look and resumes the
+plan's tasks that had stopped for the budget. The Desk is also told in one line, with no
+turn of its own, when a plan lands, waits at a gate or is declined.
+
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs

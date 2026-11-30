@@ -241,11 +241,14 @@ public sealed record StepsStranded : PlanEvent
     public required string After { get; init; }
 }
 
-/// <summary>The person added to the plan's budget.</summary>
+/// <summary>The plan's budget was added to: by the person, or once by the repository's Desk.</summary>
 public sealed record PlanBudgetRaised : PlanEvent
 {
     public required long Tokens { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>The Desk added it, which it may do once for a plan.</summary>
+    public bool Desk { get; init; }
 }
 
 /// <summary>An escalation of the plan went from one agent to the one above it.</summary>
@@ -376,6 +379,9 @@ public sealed record PlanState
     public string? Owed { get; init; }
     public long Budget { get; init; }
 
+    /// <summary>What the repository's Desk has added to the budget. Zero while it has added nothing.</summary>
+    public long DeskAdded { get; init; }
+
     /// <summary>Every passing of an escalation to the agent above, in the order made.</summary>
     public IReadOnlyList<EscalationPass> Passes { get; init; } = [];
     public IReadOnlyList<string> Territory { get; init; } = [];
@@ -436,7 +442,7 @@ public sealed record PlanState
             LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)] },
             BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             PlanDeclined x => this with { Landing = null, Approving = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
-            PlanBudgetRaised x => this with { Budget = Budget + x.Tokens },
+            PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How)] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
             _ => this,

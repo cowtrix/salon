@@ -22,6 +22,10 @@ public interface IPlanCommands
     Task<CommandOutcome> AddBudgetAsync(string repository, string taskId, long tokens) =>
         Task.FromResult(new CommandOutcome(false, "No task's budget can be added to here."));
 
+    /// <summary>Has a task that stopped go on, in the listed repository of that key.</summary>
+    Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>
+        Task.FromResult(new CommandOutcome(false, "No task can be resumed here."));
+
     /// <summary>Gives the Desk of the listed repository of that key its turns on what was said to it, in a process of its own.</summary>
     Task<CommandOutcome> DeskTurnAsync(string repository) =>
         Task.FromResult(new CommandOutcome(false, "No Desk can be given a turn here."));
@@ -175,6 +179,27 @@ public sealed class PlanRunner(
                 }
 
                 news.Settled(plan, ask, outcome.Done, outcome.Message);
+            }
+
+            foreach (var ask in news.DeskAsks())
+            {
+                foreach (var task in news.DeskRaise(ask))
+                {
+                    CommandOutcome outcome;
+                    try
+                    {
+                        outcome = await commands.ResumeTaskAsync(repository.Key, task);
+                    }
+                    catch (Exception e)
+                    {
+                        outcome = new CommandOutcome(false, e.Message);
+                    }
+
+                    if (!outcome.Done)
+                    {
+                        logger?.LogWarning("Task {Task} of {Repository} was not resumed after the Desk added to its plan's budget: {Why}", task, repository.Key, outcome.Message);
+                    }
+                }
             }
         }
         catch (Exception e)

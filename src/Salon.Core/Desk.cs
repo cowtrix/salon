@@ -73,6 +73,9 @@ public static class Desk
     public const string RepositoryState = "repository_state";
     public const string PassUp = Escalations.Tool;
 
+    /// <summary>The tool by which a Desk adds to the budget of a plan that has used its own up, once for a plan.</summary>
+    public const string AddPlanBudget = "add_plan_budget";
+
     /// <summary>The most uncommitted paths <c>repository_state</c> names; the rest are counted.</summary>
     public const int PathsLimit = 50;
 
@@ -145,7 +148,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note, RepositoryState, PassUp];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget];
 
     /// <summary>What a Desk is told of its session's size at a turn, or null where the session is small or its size is not known.</summary>
     /// <param name="compressAt">The size at which the provider is to compress the session, where the repository sets one.</param>
@@ -214,6 +217,9 @@ public static class Desk
         - `{RepositoryState}` tells you the branch checked out, the last commit and which paths are not committed. It changes nothing.
         - `{PassUp}` passes to the user something of a plan that salon has told you its owner did not settle. Give `about` what
           salon named it by and `line` one line for the user, at most {Escalations.LineLimit} characters.
+        - `{AddPlanBudget}` adds to the budget of a plan that salon has told you used its budget up. Give `plan` the plan and
+          `tokens` how many, a whole number. You may do it once for a plan, by no more than salon then said. Salon does
+          it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is

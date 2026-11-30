@@ -52,6 +52,10 @@ public static class Owner
     public static bool Escalated(TaskView task) =>
         task is { Finished: false, Outcome: TaskOutcome.Escalated } or { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } };
 
+    /// <summary>Whether a key the owner was told under is of that task waiting as an escalation, and not stopped at its plan's budget or the repository's limit.</summary>
+    public static bool EscalatedKey(string key, string taskId) =>
+        key.StartsWith($"task:{taskId}:escalated:", StringComparison.Ordinal) || key.StartsWith($"task:{taskId}:stopped for budget:", StringComparison.Ordinal);
+
     /// <summary>What the owner is told after an escalation of a task it has acted on as often as it may.</summary>
     public const string ActedOut = " You have acted on this task as often as you may since the user last acted on it. Your tools for it are refused now: pass it up, saying what you tried.";
 
@@ -117,7 +121,7 @@ public static class Owner
         if (spent is { Out: true })
         {
             events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
-                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it.", "budget"));
+                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it.", Core.Escalations.Budget));
         }
 
         foreach (var task in state.Tasks.Where(task => !task.NeverBegan))

@@ -407,4 +407,196 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("Refused: Task `TST-TK-2` does not wait after stopping at a budget of its own.", string.Join(" ", Answers));
         Assert.Empty(Conversation.Asks);
     }
+
+    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", config, repo.Source);
+
+    private ConversationState DeskConversation => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
+
+    private string[] SaidToDesk => [.. DeskConversation.Lines.Where(l => l.From == ConversationState.Salon).Select(l => l.Text)];
+
+    private string[] DeskAnswers => [.. DeskConversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains("add_plan_budget said", StringComparison.Ordinal)).Select(l => l.Text)];
+
+    private static FakeToolCall AddToPlan(string plan, string tokens) => new() { Tool = Core.Desk.AddPlanBudget, Select = [plan, tokens] };
+
+    private async Task<bool> DeskTurn(SimulatedTestRepo repo, SalonConfig? config, params FakeToolCall[] calls)
+    {
+        var (room, host) = (Desk(repo, config), new ConversationHost(Provider(new FakeReply { When = "did not settle", ToolCalls = [.. calls] })));
+        return await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue);
+    }
+
+    private static IReadOnlyList<EscalationPass> Passes(SimulatedTestRepo repo) => new PlanLog(repo.Root, One).State().Passes;
+
+    /// <summary>A plan at 1,100 of 1,000 tokens, which its owner did not settle and the Desk has been told of.</summary>
+    private async Task<(SimulatedTestRepo Repo, OwnerNews News)> OutAndWithTheDesk()
+    {
+        var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        Assert.Null(news.Pass());
+        await UsedUp(repo);
+        Assert.Single(news.Due());
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider()));
+        Assert.NotNull(news.Pass());
+        Assert.Equal("budget", Assert.Single(Passes(repo)).About);
+        return (repo, news);
+    }
+
+    private sealed class Resuming : IPlanCommands
+    {
+        public List<string> Resumed { get; } = [];
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new CommandOutcome(false, "not here"));
+
+        public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId)
+        {
+            Resumed.Add(taskId);
+            return Task.FromResult(new CommandOutcome(true, ""));
+        }
+    }
+
+    [Fact]
+    public async Task The_desk_adds_to_a_plans_budget_once_within_its_part_and_the_server_has_the_stopped_tasks_go_on()
+    {
+        var (repo, news) = await OutAndWithTheDesk();
+        using var _ = repo;
+        var told = Assert.Single(SaidToDesk);
+        Assert.Contains("The plan has used 1100 tokens of its budget of 1000", told);
+        Assert.Contains("You may add to this plan's budget once, by at most 250 tokens and no more than the repository may still spend: call `add_plan_budget` with `plan` `TST-PL-1` and `tokens`.", told);
+        Assert.Contains("`about` `TST-PL-1/budget`", told);
+
+        Assert.True(await DeskTurn(repo, null,
+            AddToPlan("TST-PL-1", "251"),
+            AddToPlan("TST-PL-1", "100"),
+            AddToPlan("TST-PL-1", "many"),
+            AddToPlan("TST-PL-2", "200"),
+            AddToPlan("TST-TK-1", "200"),
+            new FakeToolCall { Tool = Core.Desk.AddPlanBudget, Select = ["TST-PL-1"] },
+            AddToPlan("TST-PL-1", "200"),
+            AddToPlan("TST-PL-1", "150")));
+
+        var answers = DeskAnswers;
+        Assert.Equal(8, answers.Length);
+        Assert.Contains("Refused: You may add at most 250 tokens to plan TST-PL-1: 25", answers[0]);
+        Assert.Contains("Refused: Plan TST-PL-1 has used 1100 tokens of its budget of 1000. Give more than 100, at most 250.", answers[1]);
+        Assert.Contains("Refused: Give the tokens to add as a whole number, more than 100 and at most 250.", answers[2]);
+        Assert.Contains("Refused: Salon has not told you that plan TST-PL-2 used its budget up", answers[3]);
+        Assert.Contains("Refused: Give `plan` the plan's address", answers[4]);
+        Assert.Contains("not how this tool is called", answers[5]);
+        Assert.Contains("Recorded. Salon adds 200 tokens to the budget of plan TST-PL-1 and has its stopped tasks go on", answers[6]);
+        Assert.Contains("Refused: Salon has still to do what you last asked for plan TST-PL-1.", answers[7]);
+        Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
+        Assert.Null(news.Pass());
+        Assert.Single(Passes(repo));
+
+        var commands = new Resuming();
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => news);
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+
+        var state = new PlanLog(repo.Root, One).State();
+        Assert.Equal((1200, 200), (state.Budget, state.DeskAdded));
+        Assert.Equal(["u"], commands.Resumed);
+        Assert.Empty(DeskConversation.Asks);
+        Assert.Single(SaidToDesk);
+        Assert.Single(Passes(repo));
+        var shown = new StringWriter();
+        PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        Assert.Contains("Budget: 1100 of 1200 tokens used. The Desk added 200 of that budget.", shown.ToString());
+        Assert.DoesNotContain("Waits on you", shown.ToString());
+
+        await Start(repo, "w", "TST-PL-1d", Third);
+        Assert.Single(news.Due());
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider()));
+        Assert.NotNull(news.Pass());
+
+        Assert.Equal(2, SaidToDesk.Length);
+        Assert.Contains("of its budget of 1200", SaidToDesk[1]);
+        Assert.DoesNotContain("add_plan_budget", SaidToDesk[1]);
+        Assert.Contains("You have no tool that acts on a plan or its tasks.", SaidToDesk[1]);
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "500")));
+        Assert.Contains("Refused: You have added to the budget of plan TST-PL-1 once, and may not again.", DeskAnswers[^1]);
+        Assert.Empty(DeskConversation.Asks);
+        Assert.Null(news.Pass());
+        Assert.Equal(Escalations.User, Escalations.With(Passes(repo), Passes(repo)[^1].Key));
+    }
+
+    [Fact]
+    public async Task The_desk_adds_nothing_past_the_repositorys_limit_and_the_part_it_may_add_is_the_repositorys()
+    {
+        var (repo, news) = await OutAndWithTheDesk();
+        using var _ = repo;
+        var tight = SalonJson.ParseConfig("""{ "limit": { "tokens": 1150, "hours": 24 } }""");
+        var half = SalonJson.ParseConfig("""{ "escalation": { "topUp": 0.5 } }""");
+
+        Assert.True(await DeskTurn(repo, tight, AddToPlan("TST-PL-1", "200")));
+
+        Assert.Contains("200 more tokens would take it past that.", Assert.Single(DeskAnswers));
+        Assert.Empty(DeskConversation.Asks);
+
+        new ConversationHost().Say(Desk(repo).Settings, ConversationState.Human, "It did not settle; add what you can.");
+        Assert.True(await DeskTurn(repo, half, AddToPlan("TST-PL-1", "501"), AddToPlan("TST-PL-1", "400")));
+
+        Assert.Contains("Refused: You may add at most 500 tokens to plan TST-PL-1: 50", DeskAnswers[1]);
+        Assert.Contains("Recorded.", DeskAnswers[2]);
+        var ask = Assert.Single(news.DeskAsks());
+
+        Assert.Empty(news.DeskRaise(ask));
+
+        Assert.Equal((1000, 0), (new PlanLog(repo.Root, One).State().Budget, new PlanLog(repo.Root, One).State().DeskAdded));
+        Assert.Empty(news.DeskAsks());
+        Assert.Equal("Plan TST-PL-1 was not given 400 more tokens, as you asked: it is more than the Desk may add, which is 250 tokens.", SaidToDesk[^1]);
+        Assert.Null(news.Pass());
+        Assert.Equal([Escalations.Owner, Escalations.Desk], Passes(repo).Select(pass => pass.From));
+    }
+
+    [Fact]
+    public async Task What_the_desk_asked_is_added_once_though_it_is_done_twice_and_not_to_a_plan_that_has_ended()
+    {
+        var (repo, news) = await OutAndWithTheDesk();
+        using var _ = repo;
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "200")));
+        var ask = Assert.Single(news.DeskAsks());
+
+        Assert.Equal(["u"], news.DeskRaise(ask));
+        Assert.Empty(news.DeskRaise(ask));
+
+        Assert.Equal(1200, new PlanLog(repo.Root, One).State().Budget);
+        Assert.Contains("the Desk has added to this plan's budget once already.", SaidToDesk[^1]);
+
+        var other = Approved();
+        using var __ = other;
+        var ended = new OwnerNews(_data.Path, "other", other.Root, other.Source);
+        new PlanLog(other.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "1111", Tag = "salon/declined/tst/pl-1" });
+        Assert.Empty(ended.DeskRaise(new OwnerAsk(1, Core.Desk.AddPlanBudget, "TST-PL-1", "", "", 200)));
+        Assert.Equal(1000, new PlanLog(other.Root, One).State().Budget);
+    }
+
+    [Fact]
+    public void The_desk_is_told_in_one_line_when_a_plan_waits_lands_or_is_declined_and_is_given_no_turn_for_it()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var log = new PlanLog(repo.Root, One);
+        log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "c", Commit = "1111" });
+
+        Assert.Null(news.Pass());
+        Assert.Empty(SaidToDesk);
+
+        log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "c", Commit = "2222" });
+        Assert.Null(news.Pass());
+        Assert.Null(news.Pass());
+        Assert.Equal(["Plan TST-PL-1 waits at gate c for the user to approve its landing."], SaidToDesk);
+        Assert.False(Desk(repo).EscalationDue());
+
+        log.Append(TimeProvider.System, _ => new LandingMerged { Gate = "c", Commit = "3333", From = "2222" });
+        log.Append(TimeProvider.System, _ => new PlanDeclined { Commit = "3333", Tag = "salon/declined/tst/pl-1" });
+        Assert.Null(news.Pass());
+        Assert.Null(news.Pass());
+
+        Assert.Equal(
+            ["Plan TST-PL-1 landed at gate c: the user approved it, and it is merged into the repository's branch.", "Plan TST-PL-1 was declined by the user, and has ended."],
+            SaidToDesk[1..]);
+        Assert.False(Desk(repo).EscalationDue());
+        Assert.Equal(3, DeskConversation.Pending.Count());
+    }
 }

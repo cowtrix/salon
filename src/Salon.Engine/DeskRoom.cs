@@ -190,7 +190,7 @@ public sealed class DeskRoom
     public bool EscalationDue()
     {
         var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
-        return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Owner.Waits(state, key));
+        return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(state, key));
     }
 
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
@@ -353,6 +353,72 @@ public sealed class DeskRoom
             }
         }
 
+        private ToolCallResult AddPlanBudget(string given, string tokens)
+        {
+            if (Addresses.Parse(given.Trim()) is not { Kind: Addresses.Plan } plan)
+            {
+                return Refused("Give `plan` the plan's address, as salon gave it.");
+            }
+
+            try
+            {
+                var state = new PlanLog(room._archive.Root, plan).State();
+                var conversation = ConversationHost.Read(room.Settings.Directory);
+                var spending = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl);
+                var spent = spending.Plan(plan, state);
+                var key = PlanEscalations.Named(room._archive, state, spent, Escalations.Budget)
+                    .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
+                    .Select(e => Escalations.DeskKey(plan, e.Key))
+                    .FirstOrDefault(key => conversation.Told.ContainsKey(key) && !conversation.Passed.ContainsKey(key));
+                if (state.DeskAdded > 0)
+                {
+                    return Refused($"You have added to the budget of plan {plan} once, and may not again. What it needs now is the user's to give.");
+                }
+
+                if (conversation.Asks.Any(ask => ask.Kind == Desk.AddPlanBudget && ask.Task == plan.ToString()))
+                {
+                    return Refused($"Salon has still to do what you last asked for plan {plan}.");
+                }
+
+                if (key is null)
+                {
+                    return Refused($"Salon has not told you that plan {plan} used its budget up and that it waits on you. You add to a plan's budget only then.");
+                }
+
+                var part = room._config?.EscalationTopUp ?? EscalationConfig.DefaultTopUp;
+                var most = Escalations.TopUp(state.Budget, part);
+                var over = spent.Used - spent.Budget;
+                if (!long.TryParse(tokens.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var more) || more <= 0)
+                {
+                    return Refused($"Give the tokens to add as a whole number, more than {Math.Max(0, over)} and at most {most}.");
+                }
+
+                if (more > most)
+                {
+                    return Refused($"You may add at most {most} tokens to plan {plan}: {part:P0} of its budget of {state.Budget}. {more} is more than that.");
+                }
+
+                if (more <= over)
+                {
+                    return Refused(most > over
+                        ? $"Plan {plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Give more than {over}, at most {most}."
+                        : $"Plan {plan} has used {spent.Used} tokens of its budget of {spent.Budget}, and the most you may add is {most}, which would not bring it under. Pass it up.");
+                }
+
+                if (room._config is { } config && spending.Read(config) is { } limit && more > limit.Limit + limit.Allowed - limit.Spent)
+                {
+                    return Refused($"{spending.Describe(limit)} {more} more tokens would take it past that.");
+                }
+
+                host.Record(room.Settings, new OwnerAsked { Kind = Desk.AddPlanBudget, Task = plan.ToString(), Tokens = more, About = key });
+                return new ToolCallResult($"Recorded. Salon adds {more} tokens to the budget of plan {plan} and has its stopped tasks go on, and tells you only if it could not.", 0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The plan's log could not be read just now: {e.Message}");
+            }
+        }
+
         private ToolCallResult Carry(string tool, IReadOnlyList<string> select) =>
             tool switch
             {
@@ -368,7 +434,8 @@ public sealed class DeskRoom
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
                 Desk.RepositoryState when select.Count == 0 => State(),
                 Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
-                Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
+                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 

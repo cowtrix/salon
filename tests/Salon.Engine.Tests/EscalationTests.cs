@@ -535,6 +535,33 @@ public sealed class EscalationTests : IDisposable
     }
 
     [Fact]
+    public void A_stop_at_the_plans_budget_between_two_escalations_is_not_the_user_acting()
+    {
+        Assert.True(Owner.EscalatedKey("task:u:escalated:1", "u"));
+        Assert.True(Owner.EscalatedKey("task:u:stopped for budget:1", "u"));
+        Assert.False(Owner.EscalatedKey("task:u:stopped at its plan's budget:2", "u"));
+        Assert.False(Owner.EscalatedKey("task:u:stopped at the repository's limit for the period:2", "u"));
+        Assert.False(Owner.EscalatedKey("task:uu:escalated:1", "u"));
+    }
+
+    [Fact]
+    public async Task A_task_that_stopped_at_its_plans_budget_and_went_on_leaves_the_owners_count_as_it_was()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await OwnerTurn(repo, Calls("escalated", Retry("u")));
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        var settings = Room(repo).Settings;
+        new ConversationHost().Record(settings, new OwnerTold { Key = "task:u:stopped at its plan's budget:2", Line = new ConversationHost().Say(settings, ConversationState.Salon, "Task `TST-TK-2`: stopped at its plan's budget.") });
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
+        Assert.Single(news.Due());
+
+        Assert.Equal(1, Conversation.Acts["u"]);
+        Assert.EndsWith(Owner.ActedOut, Salon(Conversation)[^1]);
+    }
+
+    [Fact]
     public async Task The_number_of_acts_is_the_repositorys_and_none_may_be_allowed()
     {
         var (repo, news) = await OneEscalated();
