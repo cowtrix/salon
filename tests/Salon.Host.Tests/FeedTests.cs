@@ -387,6 +387,62 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_step_after_a_step_of_another_plan_reads_ready_when_that_step_is_met_and_waiting_when_not()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [x] **a** Done.\n- [ ] **b** Not done.\n- [ ] **c** (after b; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** (after TST-PL-2a) Met.\n- [ ] **b** (after TST-PL-2b) Unmet.\n- [ ] **c** (after a, b; gate) Land.\n");
+        repo.Commit("Plans");
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        var feed = Feed(repo);
+
+        feed.Refresh();
+
+        var first = feed.Plans.Single(p => p.Plan.Address == new Address("TST", "PL", 1)).Plan;
+        Assert.Equal(PlanStepState.Ready, first.Steps.Single(s => s.Letter == "a").State);
+        Assert.Equal(PlanStepState.Waiting, first.Steps.Single(s => s.Letter == "b").State);
+    }
+
+    [Fact]
+    public void A_plan_that_cannot_be_read_is_warned_of_once_and_left_off()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        repo.Git("branch", "-D", "tst/pl-1");
+        var logger = new Capture();
+        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
+
+        feed.Refresh();
+        feed.Refresh();
+        feed.Refresh();
+
+        Assert.Empty(feed.Plans);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Contains("TST-PL-1", warning);
+        Assert.Contains("left off the page", warning);
+    }
+
+    private sealed class Capture : Microsoft.Extensions.Logging.ILogger<FolderTaskFeed>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    [Fact]
     public async Task The_hosted_loop_picks_up_changes_by_itself()
     {
         using var repo = new TestRepo();

@@ -353,7 +353,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     _repository ??= PlanLandings.Open(path);
                     var tip = _repository.ResolveBranch(branch);
-                    if (before is not null && before.Stamp == stamp && before.Tip == tip && !before.Unmet)
+                    var now = Environment.TickCount64;
+                    if (before is not null && before.Stamp == stamp && before.Tip == tip
+                        && (!before.Unmet || now - before.At < UnmetLook))
                     {
                         continue;
                     }
@@ -361,7 +363,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var text = _repository.ReadFileAt(tip, document);
                     if (text is null)
                     {
-                        logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, branch);
+                        Warn(name, $"{stamp}|{tip}|document", () => logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, branch));
                         changed |= _read.Remove(name);
                         continue;
                     }
@@ -378,12 +380,21 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var view = PlanView.Of(ReadPlan(plan, text), state, PlanView.TitleOf(text), Met);
-                    _read[name] = new Read(stamp, tip, new RepositoryPlan(key, view)) { Unmet = unmet };
-                    changed = true;
+                    _warned.Remove(name);
+                    var fresh = new RepositoryPlan(key, view);
+                    _read[name] = new Read(stamp, tip, fresh) { Unmet = unmet, At = now };
+                    if (before is null || !Same(before.Plan.Plan, view))
+                    {
+                        changed = true;
+                    }
+                    else
+                    {
+                        _read[name] = before with { Unmet = unmet, At = now };
+                    }
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message);
+                    Warn(name, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message));
                     changed |= _read.Remove(name);
                 }
             }
@@ -396,12 +407,36 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
+        /// <summary>Milliseconds before a plan with something unmet outside it is looked at again with nothing of its own moved.</summary>
+        internal const long UnmetLook = 5000;
+
+        private readonly Dictionary<string, string> _warned = [];
+
+        /// <summary>Warns once for each plan and reason; a reason that changes warns again.</summary>
+        private void Warn(string plan, string reason, Action log)
+        {
+            if (_warned.TryGetValue(plan, out var last) && last == reason)
+            {
+                return;
+            }
+
+            _warned[plan] = reason;
+            log();
+        }
+
+        private static bool Same(PlanView a, PlanView b) =>
+            a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
+            && a.Steps.Count == b.Steps.Count
+            && a.Steps.Zip(b.Steps).All(p => p.First with { TaskIds = [] } == p.Second with { TaskIds = [] } && p.First.TaskIds.SequenceEqual(p.Second.TaskIds));
+
         private static PlanDocument ReadPlan(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
 
         /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
         private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan)
         {
             public bool Unmet { get; init; }
+
+            public long At { get; init; }
         }
     }
 
