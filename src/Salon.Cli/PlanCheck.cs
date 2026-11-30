@@ -17,6 +17,11 @@ public static class PlanCheck
             output.WriteLine($"{problem.Plan}: {problem.Message}");
         }
 
+        foreach (var plan in plans.Where(plan => plan.Territory is null && !Approved(repository, plan.Address)))
+        {
+            output.WriteLine($"{plan.Address} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
+        }
+
         foreach (var edges in together.Edges)
         {
             output.WriteLine($"{edges.One} and {edges.Other}: {edges.Count} of their steps come after one another's.");
@@ -28,7 +33,19 @@ public static class PlanCheck
         return problems.Count == 0 ? Program.Ok : Program.Invalid;
     }
 
-    /// <summary><c>salon plan approve</c>: the person approves a plan, with its budget and its territory.</summary>
+    private static bool Approved(string repository, Address plan)
+    {
+        try
+        {
+            return new PlanLog(repository, plan).State().Approved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary><c>salon plan approve</c>: the person approves a plan as its document is committed, territory and all.</summary>
     public static int Approve(string folder, string address, IReadOnlyList<string> flags, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
     {
         var given = new Dictionary<string, string>();
@@ -37,18 +54,28 @@ public static class PlanCheck
             given.TryAdd(flags[i], flags[i + 1]);
         }
 
-        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
-            || flags.Count != 4 || given.Count != 2
-            || !given.TryGetValue("--budget", out var tokens) || !given.TryGetValue("--territory", out var paths)
-            || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var budget))
+        if (given.ContainsKey("--territory"))
         {
-            output.WriteLine("A plan is approved by its address, with a budget in tokens and a territory: salon plan approve SAL-PL-1 --budget 2000000 --territory src/**,tests/**");
+            output.WriteLine("A plan's territory is written in its document, not given here: a line `Territory: src/**, tests/**`, committed with the plan.");
             return Program.Invalid;
         }
 
-        var approved = PlanApprovals.Approve(folder, sourceControl, plan, budget, paths.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), time ?? TimeProvider.System);
+        long? budget = null;
+        if (given.TryGetValue("--budget", out var tokens) && long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asked))
+        {
+            budget = asked;
+        }
+
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan || flags.Count != given.Count * 2 || given.Count != (budget is null ? 0 : 1))
+        {
+            output.WriteLine("A plan is approved by its address, with a budget in tokens where its document names none: salon plan approve SAL-PL-1 [--budget 2000000]");
+            return Program.Invalid;
+        }
+
+        var approved = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
         var steps = approved.Steps.Count(s => !s.Dropped);
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch} from {approved.Into}.");
+        output.WriteLine($"Its tasks may write: {string.Join(", ", approved.Territory)}");
         return Program.Ok;
     }
 

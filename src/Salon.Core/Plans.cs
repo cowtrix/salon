@@ -54,6 +54,7 @@ public enum PlanProblemCode
     UnknownPlan,
     UnknownTask,
     NoGateAfter,
+    BadAsking,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -62,6 +63,12 @@ public sealed record PlanProblem(PlanProblemCode Code, Address Plan, string? Let
 /// <summary>A plan as salon reads it: its steps in the order written, and what could not be read.</summary>
 public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlanProblem> Problems)
 {
+    /// <summary>The paths the plan asks to write within, from its <c>Territory:</c> line; null where it has none.</summary>
+    public IReadOnlyList<string>? Territory { get; init; }
+
+    /// <summary>The tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
+    public long? Budget { get; init; }
+
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
 
     /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
@@ -108,6 +115,12 @@ public static partial class Plans
     [GeneratedRegex(@"^\s*[-*] \[([ xX])\]\s+(.*)$")]
     private static partial Regex Checkbox();
 
+    [GeneratedRegex(@"^Territory:(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex TerritoryLine();
+
+    [GeneratedRegex(@"^Budget:\s*(.*?)(?:\s*tokens)?\.?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex BudgetLine();
+
     /// <summary>Anything that looks like a list item with a box, however it is spaced or marked.</summary>
     [GeneratedRegex(@"^\s*(?:>\s*)*(?:[-*+]|[0-9]+[.)])\s*\[\s*[xX\-]?\s*\](?![(\[])")]
     private static partial Regex AnyBox();
@@ -127,7 +140,45 @@ public static partial class Plans
     public static Address? AddressOf(string fileName) =>
         FileName().Match(fileName) is { Success: true } match ? Addresses.Parse(match.Groups[1].Value) : null;
 
-    /// <summary>Reads a plan's steps from its document. A line inside a fenced block is not read.</summary>
+    /// <summary>
+    /// The paths of a territory written in one line, separated by commas, each as written or in backticks. A full
+    /// stop that ends the line is not part of the last.
+    /// </summary>
+    public static IReadOnlyList<string> TerritoryOf(string line)
+    {
+        line = line.Trim();
+        return [.. (line.EndsWith('.') ? line[..^1] : line).Split(',').Select(path => path.Trim().Trim('`').Trim()).Where(path => path.Length > 0)];
+    }
+
+    /// <summary>
+    /// The document with its <c>Territory:</c> line naming these paths. A document that has no such line is
+    /// given back as it is.
+    /// </summary>
+    public static string WithTerritory(string text, IReadOnlyList<string> territory)
+    {
+        var lines = text.Split('\n');
+        string? fence = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            if (Fence().Match(line) is { Success: true } marks && (fence is not null || marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')))
+            {
+                var mark = marks.Groups[1].Value;
+                fence = fence is null ? mark
+                    : mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0 ? null
+                    : fence;
+            }
+            else if (fence is null && TerritoryLine().IsMatch(line))
+            {
+                lines[i] = $"Territory: {string.Join(", ", territory)}{(lines[i].EndsWith('\r') ? "\r" : "")}";
+                return string.Join('\n', lines);
+            }
+        }
+
+        return text;
+    }
+
+    /// <summary>Reads a plan's steps from its document, and the territory and budget it asks for. A line inside a fenced block is not read.</summary>
     public static PlanDocument Read(Address address, string text)
     {
         var steps = new List<PlanStep>();
@@ -138,6 +189,8 @@ public static partial class Plans
 
         // The checkbox being read: a step's marks and text may run on over the indented lines beneath it.
         (int Line, bool Ticked, string Content)? item = null;
+        IReadOnlyList<string>? territory = null;
+        long? budget = null;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
@@ -183,6 +236,7 @@ public static partial class Plans
             else
             {
                 End();
+                Asked(line, i + 1);
             }
         }
 
@@ -193,7 +247,37 @@ public static partial class Plans
                 $"The block opened with {fence} on line {fenceLine} is never closed, so nothing after it is read."));
         }
 
-        return new PlanDocument(address, steps, problems);
+        return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget };
+
+        void Asked(string line, int at)
+        {
+            if (TerritoryLine().Match(line) is { Success: true } paths)
+            {
+                var given = TerritoryOf(paths.Groups[1].Value);
+                if (territory is not null || given.Count == 0)
+                {
+                    problems.Add(new(PlanProblemCode.BadAsking, address, null, at, territory is not null
+                        ? $"Line {at} gives the plan's territory a second time."
+                        : $"Line {at} gives a territory with no path in it. It is written `Territory: src/**, tests/**`."));
+                }
+
+                territory ??= given;
+            }
+            else if (BudgetLine().Match(line) is { Success: true } tokens)
+            {
+                var digits = tokens.Groups[1].Value.Replace(",", "").Replace("_", "").Replace(" ", "");
+                if (budget is not null || !long.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var asked) || asked <= 0)
+                {
+                    problems.Add(new(PlanProblemCode.BadAsking, address, null, at, budget is not null
+                        ? $"Line {at} gives the plan's budget a second time."
+                        : $"Line {at} gives a budget that is not a number of tokens. It is written `Budget: 2,000,000`."));
+                }
+                else
+                {
+                    budget = asked;
+                }
+            }
+        }
 
         void NotAStep(int at) => problems.Add(new(PlanProblemCode.NotAStep, address, null, at,
             $"Line {at} is a checkbox that is not a step. A step is written `- [ ] **a** (after b; human) text`."));

@@ -13,7 +13,7 @@ public static class PlanChanges
 {
     /// <summary>A territory as given in one line, its paths separated by commas; null where none is given.</summary>
     public static IReadOnlyList<string>? Paths(string? territory) =>
-        (territory ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } paths ? paths : null;
+        Plans.TerritoryOf(territory ?? "") is { Count: > 0 } paths ? paths : null;
 
     /// <summary>
     /// Reads proposed step lines, a territory and tokens to add against a plan as it stands on its branch, and
@@ -55,6 +55,11 @@ public static class PlanChanges
         }
 
         var same = territory is null || territory.SequenceEqual(state.Territory);
+        if (!same)
+        {
+            changedText = Plans.WithTerritory(changedText, territory!);
+        }
+
         if (changed.Touched.Count + changed.Added.Count == 0 && same && budget == 0 && state.Rejected is null && !written)
         {
             return new(null, [], [], ["The change alters nothing of the plan."]);

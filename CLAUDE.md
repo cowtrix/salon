@@ -56,7 +56,7 @@ salon resume <task-id>                                        a task nothing is 
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 salon plan check                                              reads every plan with an address and says what its steps are refused for
-salon plan approve <address> --budget <tokens> --territory <globs>   approves a plan as committed and cuts its branch
+salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
@@ -108,7 +108,13 @@ first, and shows `waiting to start`.
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] **a** (after b, SAL-PL-2c; human) text`, with the
-marks `human`, `spends`, `gate`, `plan` and `dropped`. An approved plan has a branch,
+marks `human`, `spends`, `gate`, `plan` and `dropped`. The document names what the plan
+asks for in lines of their own, outside any step: `Territory: src/**, tests/**`, the paths
+its tasks may write, and `Budget: 2,000,000`, in tokens. A plan that names no territory is
+not approved, and `salon plan check` says so; `--budget` at the approval is used in place of
+the document's, and one or the other is needed. Approving the plan as committed is the
+grant, and the approval prints the territory. An approved change of territory is written
+into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an

@@ -47,12 +47,12 @@ public sealed class PlanCheckTests : IDisposable
     }
 
     [Theory]
-    [InlineData("SAL-PL-1")]
-    [InlineData("SAL-PL-1", "--budget", "ten", "--territory", "src/**")]
+    [InlineData("SAL-PL-1", "--budget")]
+    [InlineData("SAL-PL-1", "--budget", "ten")]
     [InlineData("SAL-PL-1", "--budget", "10", "--budget", "20")]
-    [InlineData("SAL-PL-1", "--budget", "10", "--territory", "src/**", "--more")]
-    [InlineData("SAL-TK-1", "--budget", "10", "--territory", "src/**")]
-    [InlineData("SAL-PL-1a", "--budget", "10", "--territory", "src/**")]
+    [InlineData("SAL-PL-1", "--budget", "10", "--more", "x")]
+    [InlineData("SAL-TK-1", "--budget", "10")]
+    [InlineData("SAL-PL-1a", "--budget", "10")]
     public void Approving_with_arguments_that_make_no_sense_says_how_and_touches_nothing(params string[] args)
     {
         var output = new StringWriter();
@@ -60,7 +60,7 @@ public sealed class PlanCheckTests : IDisposable
         var code = PlanCheck.Approve(_repository, args[0], args[1..], output);
 
         Assert.Equal(Program.Invalid, code);
-        Assert.Contains("salon plan approve SAL-PL-1 --budget", output.ToString());
+        Assert.Contains("salon plan approve SAL-PL-1 [--budget", output.ToString());
         Assert.False(Directory.Exists(Path.Combine(_repository, "docs", "salon", "plan-runs")));
     }
 

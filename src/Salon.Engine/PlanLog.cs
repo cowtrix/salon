@@ -129,6 +129,29 @@ public static class PlanApprovals
     public static PlanApproved Approve(string folder, ISourceControl? sourceControl, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time) =>
         Approve(SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder), plan, budget, territory, time);
 
+    /// <summary>
+    /// Approves the plan with the territory its document names, and with the budget given or else the one the
+    /// document names. Throws where the document names no territory, or no budget is given or named.
+    /// </summary>
+    public static PlanApproved AsWritten(string folder, ISourceControl? sourceControl, Address plan, long? budget, TimeProvider time)
+    {
+        var repository = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder);
+        var document = PlanFiles.PathsOf(repository.MainRootFolder, plan) is [var path] && repository.ReadFileAt(repository.Head(), path) is { } committed
+            ? Plans.Read(plan, committed)
+            : null;
+        if (document is { Territory: null })
+        {
+            throw Refused($"Plan {plan} names no territory. Write a line in its document for the paths its tasks may write, as `Territory: src/**, tests/**`, commit it, and approve again.");
+        }
+
+        if (document is not null && (budget ?? document.Budget) is null)
+        {
+            throw Refused($"Plan {plan} names no budget. Give one with --budget <tokens>, or write a line in its document, as `Budget: 2,000,000`.");
+        }
+
+        return Approve(repository, plan, budget ?? document?.Budget ?? 0, document?.Territory ?? [], time);
+    }
+
     /// <inheritdoc cref="Approve(string, ISourceControl?, Address, long, IReadOnlyList{string}, TimeProvider)"/>
     public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time)
     {

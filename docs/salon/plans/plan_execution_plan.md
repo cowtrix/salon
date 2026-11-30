@@ -361,11 +361,49 @@ P, a plan that is approved:
   Built 2026-11-30: `salon plan approve <address> --budget <tokens> --territory
   <globs>`. The last sentence was settled with B1: the one way to start work for a step
   is `salon task --steps`, which refuses a plan that is not approved. Verified in two
-  parts, the last sentence with B1. The author's choices, open to the human: the budget and the
-  territory are given with the command and are not in the plan's document; a plan is
+  parts, the last sentence with B1. The author's choices, open to the human: a plan is
   approved only as it and every plan it waits on are committed, with none of them
   refused; a territory may not take in a protected path; a plan with no step left to run
   is not approved.
+  Changed 2026-11-30. "The territory seems like something that should be embedded in
+  the plan or tasks themselves, not in our approval command?" (the human, 2026-11-30),
+  and "Let's build it before the trial". A verifier passed it at one reading and named
+  six faults; four are mended and were not read again, and the rest are below.
+  - The plan's document names its territory in a line of its own, `Territory: src/**,
+    tests/**`, at the start of a line, outside any step and any fenced block, its paths
+    separated by commas, each as written or in backticks, a full stop at the line's end
+    left out. It is read from the document as committed. `salon plan approve <address>` grants that and prints it. A
+    plan whose document has no such line is not approved, and `salon plan check` says
+    so of each plan not yet approved, without refusing it.
+  - `--territory` is gone from the command, which says where the territory is written.
+  - The document may name a budget, `Budget: 2,000,000`. `--budget` at the approval is
+    used in its place, and one of the two is needed.
+  - A line that gives either a second time, a territory with no path, or a budget that
+    is not a number above nought, is a problem of the plan, and it is refused as for
+    any other.
+  - An approved change of territory is written into the document's line in the commit
+    that writes the change.
+  - The author's, open to the human:
+    - The budget may be in the document, and the command's wins. How much to spend is
+      the human's at the moment of approving.
+    - The territory is the plan's, not each step's.
+    - A document with no territory is a note of `salon plan check` and not a refusal:
+      a refusal there would also refuse the steps of every plan approved before this.
+  - Known and left:
+    - The log is what holds a running plan's territory. A `Territory:` line edited by
+      hand on the plan's branch changes nothing, and nothing says the two differ.
+    - The `Budget:` line is what was asked. It is not written again when the budget is
+      added to.
+    - A change of territory to a plan whose document has no line for it is recorded in
+      the log and not written into the document.
+    - A path with a comma in it is read as two.
+    - A line of prose that begins `Territory:` or `Budget:`, in either case, is read
+      as the plan's, and one that begins `Budget:` and is no number refuses the plan.
+      A line written in bold, `**Territory:**`, is not read.
+    - A change of territory alone now makes a commit on the plan's branch, so it is
+      refused while that branch is checked out, as a change of steps is.
+    - Nothing yet tells an agent that writes a plan to give it these lines (P4).
+    - No test goes through `salon` itself or a real process.
 - [x] **P2a. A plan has a log and a summary.** What happens to a plan is appended to a
   log in a folder of its own beside the tasks' folders, ignored by git, written only by
   the server and `salon`'s commands under a lock of the file, and a plan's state is read

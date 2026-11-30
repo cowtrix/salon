@@ -38,7 +38,7 @@ public static class Program
         salon merge <task-id>
         salon allow <tokens>
         salon plan check
-        salon plan approve <address> --budget <tokens> --territory <glob>[,<glob>...]
+        salon plan approve <address> [--budget <tokens>]
         salon plan budget <address> <tokens>
         salon plan show <address>
         salon plan decide <address> approve

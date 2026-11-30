@@ -7,6 +7,9 @@ draws it. It is small on purpose, so that a fault in running plans costs little.
 "Are we ready to try salon under this new model?" (the human, 2026-11-30), and to a
 small plan written by hand: "Let's do both".
 
+Territory: src/**, tests/**
+Budget: 4,000,000
+
 ## What is to be built
 
 An approved plan is shown on the page, read-only:
