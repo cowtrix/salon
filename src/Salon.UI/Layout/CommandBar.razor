@@ -11,13 +11,14 @@
 @{
     var line = Bar.Parse(_text);
     var listener = Session.Listener;
+    var name = listener is null ? null : WorldSession.SpeakerName(listener);
     _named = listener?.Id;
     var found = Found(line);
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var answering = !line.IsCommand && conversation is { Answering: true };
-    var placeholder = answering ? $"{listener!.Label} is answering" : listener is null ? "/ for commands" : "Message, or / for commands";
+    var placeholder = answering ? $"{name} is answering" : listener is null ? "/ for commands" : "Message, or / for commands";
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
 }
 
@@ -35,7 +36,7 @@
         }
         else
         {
-            <text>To <b>@listener.Label</b>@(listener.Repository is { } repository && listener.Label != repository ? $" in {repository}" : "")</text>
+            <text>To <b>@name</b>@(listener.Repository is { } repository && name != repository ? $" in {repository}" : "")</text>
         }
     </span>
     @if (answering)
@@ -53,7 +54,7 @@
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <form class="bar" role="search" @onsubmit="SubmitAsync">
-        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(listener?.Label ?? "no one"), or a command beginning with a stroke"
+        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(name ?? "no one"), or a command beginning with a stroke"
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
                   data-tip="Enter sends. Shift+Enter makes a new line." @ref="_box"
                   @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
@@ -72,7 +73,7 @@
                     {
                         <li @key="above.Id"><button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(above.Label.Length > 0 ? above.Label : above.Id, 24)</button></li>
                     }
-                    <li aria-current="true"><b>@listener.Label</b></li>
+                    <li aria-current="true"><b>@name</b></li>
                 </ol>
             }
         </nav>
@@ -287,7 +288,7 @@
 
         if (_feed?.Conversation(listener.Id) is { Answering: true })
         {
-            return new CommandOutcome(false, $"{listener.Label} is still answering. Send again when it has.");
+            return new CommandOutcome(false, $"{WorldSession.SpeakerName(listener)} is still answering. Send again when it has.");
         }
 
         if (Commands is not { } commands)

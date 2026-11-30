@@ -53,6 +53,11 @@ public sealed class OwnerRoom
     public static string Folder(string dataFolder, string repository, Address plan) =>
         Path.Combine(PlanNoteFile.Folder(dataFolder, repository), plan.ToString());
 
+    /// <summary>The note left for a plan's owner, or null where none was left.</summary>
+    /// <exception cref="PlanNoteException">There is a note and it cannot be read.</exception>
+    public static string? Note(string dataFolder, string repository, Address plan) =>
+        new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan).Read();
+
     /// <summary>
     /// Where the plan's branch is checked out for the length of a turn of its owner: the same folder from turn to
     /// turn, apart from the folders of the owners' conversations.

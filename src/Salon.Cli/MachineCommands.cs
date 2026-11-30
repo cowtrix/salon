@@ -9,7 +9,7 @@ namespace Salon.Cli;
 /// Carries out a page's commands for whichever listed repository it names. A task is started and decided by a
 /// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
-/// <paramref name="dataFolder"/>, where Desks keep their conversations, no Desk can be talked to.
+/// <paramref name="dataFolder"/>, where Desks and plans' owners keep their conversations, neither can be talked to.
 /// </summary>
 internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
@@ -90,9 +90,14 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.DeskTurnAsync(repository)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    /// <summary>Says something to a repository's Desk and has it take a turn. Nothing else can be talked to yet.</summary>
+    /// <summary>Says something to a repository's Desk, or to a plan's owner, and has it take a turn. Nothing else can be talked to yet.</summary>
     public async Task<CommandOutcome> SendAsync(string nodeId, string text)
     {
+        if (PlanOf(nodeId) is var (repository, plan))
+        {
+            return await SayToOwnerAsync(repository, plan, text);
+        }
+
         if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
         {
             return new CommandOutcome(false, "That cannot be talked to.");
@@ -115,6 +120,51 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         // What was said is kept whatever becomes of the turn: a Desk that is busy answers it with its next one.
         var turn = await launcher.DeskTurnAsync(Key(nodeId));
         return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
+    /// <summary>The repository and plan whose node the id is. Null for any other id.</summary>
+    private static (string Repository, Address Plan)? PlanOf(string nodeId) =>
+        nodeId.Contains('/', StringComparison.Ordinal)
+        && Addresses.Parse(nodeId[(nodeId.LastIndexOf('/') + 1)..]) is { Kind: Addresses.Plan } plan
+        && WorldView.PlanNodeId(Key(nodeId), plan) == nodeId
+            ? (Key(nodeId), plan)
+            : null;
+
+    private async Task<CommandOutcome> SayToOwnerAsync(string repository, Address plan, string text)
+    {
+        if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new CommandOutcome(false, "Say something first.");
+        }
+
+        try
+        {
+            // The room gives no turn here, so it needs no model: the turn is taken by a process of its own.
+            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "");
+            if (room.Ended() is { } ended)
+            {
+                return new CommandOutcome(false, ended);
+            }
+
+            new ConversationHost().Say(room.Settings, ConversationState.Human, text.Trim());
+        }
+        catch (Exception e) when (e is SalonSetupException { Error: SetupError.NothingToActOn })
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The owner's conversation could not be written to: {e.Message}");
+        }
+
+        // What was said is kept whatever becomes of the turn: an owner that is busy answers it with its next one.
+        var turn = await launcher.OwnerTurnAsync(plan);
+        return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The owner has not taken its turn: {turn.Message}");
     }
 
     /// <summary>Approves a Desk's proposal, which starts the task as previewed or as the text given, or turns it down.</summary>

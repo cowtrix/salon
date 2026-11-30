@@ -6,7 +6,8 @@ namespace Salon.Host;
 
 /// <summary>
 /// The world as tasks give it, with each repository's Desk as its conversation gives it: what was said, what
-/// it has proposed, and whether it is taking a turn. It reads the conversations on a timer and writes nothing.
+/// it has proposed, and whether it is taking a turn; and the same of each plan's owner, with the note left for it.
+/// It reads the conversations on a timer and writes nothing.
 /// </summary>
 public sealed class DeskFeed : BackgroundService, IWorldFeed
 {
@@ -102,15 +103,30 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private static string Signature(DeskNotesView view) =>
         string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}"), "--", .. view.Changes.Select(c => $"{c.At:o}|{c.Kind}|{c.Id}")]);
 
+    /// <summary>The note left for a plan's owner as the last <see cref="Refresh"/> read it.</summary>
+    public OwnerNoteView? OwnerNote(string nodeId) =>
+        PlanOf(nodeId) is not null ? _ownerNotes.GetValueOrDefault(nodeId) : null;
+
+    private volatile IReadOnlyDictionary<string, ConversationState> _owners = new Dictionary<string, ConversationState>();
+    private volatile IReadOnlyDictionary<string, OwnerNoteView> _ownerNotes = new Dictionary<string, OwnerNoteView>();
+
     public Conversation? Conversation(string id)
     {
-        if (Of(id) is not { } state)
+        var agent = "Desk";
+        var state = Of(id);
+        if (state is null && PlanOf(id) is { Plan: { Finished: false, Declined: false } })
+        {
+            agent = "Owner";
+            state = _owners.GetValueOrDefault(id, ConversationState.Initial);
+        }
+
+        if (state is null)
         {
             return null;
         }
 
         var items = state.Lines
-            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From), line.Text, line.At, line.From == ConversationState.Human))))
+            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human))))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p)))))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
@@ -126,7 +142,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The conversation of a repository's Desk as last read, or null when it has none.</summary>
     public ConversationState? State(string repository) => _desks.GetValueOrDefault(repository);
 
-    /// <summary>Reads every listed repository's conversation again. Returns whether any had more in it.</summary>
+    /// <summary>
+    /// Reads every listed repository's conversation again, and every plan's owner's and note. Returns whether any
+    /// conversation had more in it or any note differed.
+    /// </summary>
     public bool Refresh()
     {
         var before = _desks;
@@ -172,13 +191,81 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _desks = desks;
         }
 
-        if (changed || notesChanged)
+        var ownersChanged = RefreshOwners();
+        if (changed || notesChanged || ownersChanged)
         {
             Raise();
         }
 
-        return changed || notesChanged;
+        return changed || notesChanged || ownersChanged;
     }
+
+    /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>
+    private bool RefreshOwners()
+    {
+        var before = _owners;
+        var notesBefore = _ownerNotes;
+        var owners = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
+        var notes = new Dictionary<string, OwnerNoteView>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var (repository, plan) in _tasks.Plans)
+        {
+            var id = WorldView.PlanNodeId(repository, plan.Address);
+            if (ReadOwnerNote(repository, plan.Address) is { } note)
+            {
+                notes[id] = note;
+            }
+
+            changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
+            if (plan.Finished || plan.Declined)
+            {
+                continue;
+            }
+
+            ConversationState state;
+            try
+            {
+                state = ConversationHost.Read(OwnerRoom.Folder(_dataFolder, repository, plan.Address));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(e, "The conversation of the owner of {Plan} of {Repository} could not be read.", plan.Address, repository);
+                state = before.GetValueOrDefault(id, ConversationState.Initial);
+            }
+
+            owners[id] = state;
+            changed |= !before.TryGetValue(id, out var was) || was.LastSeq != state.LastSeq;
+            changed |= Stale(state, DateTimeOffset.UtcNow) ? _stale.Add(id) : _stale.Remove(id);
+        }
+
+        changed |= before.Count != owners.Count || notesBefore.Count != notes.Count;
+        if (changed)
+        {
+            _owners = owners;
+            _ownerNotes = notes;
+        }
+
+        return changed;
+    }
+
+    private OwnerNoteView? ReadOwnerNote(string repository, Core.Address plan)
+    {
+        try
+        {
+            return OwnerRoom.Note(_dataFolder, repository, plan) is { } text ? new OwnerNoteView(text) : null;
+        }
+        catch (PlanNoteException e)
+        {
+            return new OwnerNoteView(null, e.Message);
+        }
+    }
+
+    /// <summary>The plan a node id names, in a repository that is there. Null for anything else.</summary>
+    private RepositoryPlan? PlanOf(string nodeId) =>
+        _tasks.Plans.FirstOrDefault(p => WorldView.PlanNodeId(p.Repository, p.Plan.Address) == nodeId) is { } found
+        && _tasks.Repositories.Any(r => r.Key == found.Repository && !r.Missing)
+            ? found
+            : null;
 
     /// <summary>
     /// Gives the Desk a turn on an escalation of a task it dispatched, once for each. While a turn is open the
@@ -255,6 +342,12 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn and waits on the human while a proposal is open.</summary>
     private static WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
     {
+        // A plan's node is live until the plan is declined or has landed its last gate, which is when it has no owner.
+        if (node is { Kind: NodeKind.Plan, Live: true })
+        {
+            return node with { MayBeTalkedTo = true };
+        }
+
         if (node is not { Kind: NodeKind.Desk, Repository: { } key, State: not NodeState.Failed })
         {
             return node;
@@ -290,10 +383,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Asked.Assembled,
         proposal.Asked.Named);
 
-    private static string Who(string from) => from switch
+    private static string Who(string from, string agent) => from switch
     {
         ConversationState.Human => "you",
-        ConversationState.Agent => "Desk",
+        ConversationState.Agent => agent,
         _ => "salon",
     };
 

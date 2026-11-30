@@ -157,6 +157,12 @@ public sealed record DeskNoteChange(DateTimeOffset At, string Kind, string Id);
 public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, IReadOnlyList<DeskNoteChange> Changes, string? Problem = null);
 
 /// <summary>
+/// The note left for a plan's owner, read only: its <see cref="Text"/>, or in its place the <see cref="Problem"/>
+/// that kept it from being read. Both are plain text.
+/// </summary>
+public sealed record OwnerNoteView(string? Text, string? Problem = null);
+
+/// <summary>
 /// The picture of salon's state, and the detail of the things in it that are no part of a task. A task and its
 /// parts are found in <see cref="ITaskFeed"/> by the repository, task and step their nodes name.
 /// </summary>
@@ -174,6 +180,9 @@ public interface IWorldFeed
 
     /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
     DeskNotesView? Notes(string nodeId) => null;
+
+    /// <summary>The note left for a plan's owner, by the plan's node id. Null where none was left.</summary>
+    OwnerNoteView? OwnerNote(string nodeId) => null;
 
     /// <summary>By the id of a node that may be talked to, or of a link between two that talk. Null when there is none.</summary>
     Conversation? Conversation(string id);

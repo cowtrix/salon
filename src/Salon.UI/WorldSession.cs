@@ -46,7 +46,8 @@ public sealed class WorldSession
     /// <summary>
     /// Who a message goes to when the user does not say: the nearest thing to the selection that may be
     /// talked to. That is the subject itself; for a task its own agent; then the same of each thing the subject
-    /// sits inside, and for a repository its Desk. A selected link counts as the node it starts from.
+    /// sits inside, and for a repository its Desk. So a plan's owner is who is talked to from its plan and from
+    /// whatever sits beneath the plan with no agent of its own. A selected link counts as the node it starts from.
     /// </summary>
     public WorldNode? Listener
     {
@@ -70,6 +71,9 @@ public sealed class WorldSession
             return null;
         }
     }
+
+    /// <summary>What the one talked to at a node is called: a plan's node stands for its owner, any other for itself.</summary>
+    public static string SpeakerName(WorldNode node) => node.Kind == NodeKind.Plan ? $"Owner of {node.Address}" : node.Label;
 
     /// <summary>The way down to a node: its repository first and the node itself last. Empty for an id of nothing.</summary>
     public IReadOnlyList<WorldNode> PathTo(string id)

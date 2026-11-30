@@ -10,13 +10,15 @@
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
     var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
 
-    // Who the bar would write to from here, where that is the thing itself or, for a task, its own agent.
+    // Who the bar would write to from here, where that is the thing itself, for a task its own agent, or the owner
+    // of the plan it is or sits beneath.
+    var owner = Session.Listener is { Kind: NodeKind.Plan } planListener ? planListener : null;
     var speaker = Session.SelectedLink is not null ? null : node switch
     {
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
-        { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo),
-        _ => null,
+        { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
+        _ => owner,
     };
 }
 
@@ -125,7 +127,7 @@
         {
             var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
             <div class="talk">
-                <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {speaker.Label}")</button>
+                <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {WorldSession.SpeakerName(speaker)}")</button>
                 @foreach (var item in open)
                 {
                     <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
@@ -219,6 +221,11 @@
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
                     <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" />
+                }
+
+                @if (World.OwnerNote(node.Id) is { } ownerNote)
+                {
+                    <OwnerNotePanel Note="ownerNote" />
                 }
 
                 break;

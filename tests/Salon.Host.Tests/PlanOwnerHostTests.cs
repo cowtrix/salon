@@ -1,0 +1,150 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using Salon.UI;
+
+namespace Salon.Host.Tests;
+
+[Trait("Tier", "process")]
+public sealed class PlanOwnerHostTests : IDisposable
+{
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n";
+
+    private readonly DeskWorld _world = new(new FakeReply { When = "ping-owner", Say = "The owner answers" });
+
+    public PlanOwnerHostTests()
+    {
+        _world.Launch.Repo.Write(Document, Text);
+        _world.Launch.Repo.Commit("A plan");
+        PlanApprovals.Approve(_world.Launch.Repo.Root, null, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+    }
+
+    public void Dispose()
+    {
+        WaitUntilNoTurn();
+        var plans = PlanNoteFile.Folder(_world.Home, _world.Key);
+        _world.Dispose();
+        try
+        {
+            Directory.Delete(plans, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+        }
+    }
+
+    private string Node => WorldView.PlanNodeId(_world.Key, One);
+
+    private string Folder => OwnerRoom.Folder(_world.Home, _world.Key, One);
+
+    private ConversationState State => ConversationHost.Read(Folder);
+
+    private void WaitUntilNoTurn() =>
+        HeldTask.WaitFor(() => TaskLock.Driver(Folder) is null && !File.Exists(Path.Combine(Folder, TaskLock.OwnerFile)), "the owner's turn to end");
+
+    private DeskFeed Feed()
+    {
+        var tasks = new FolderTaskFeed(_world.List, NullLogger<FolderTaskFeed>.Instance);
+        HeldTask.WaitFor(
+            () =>
+            {
+                tasks.Refresh();
+                return tasks.Plans.Any(p => p.Repository == _world.Key);
+            },
+            "the plan to be read");
+        return new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance);
+    }
+
+    [Fact]
+    public async Task A_message_to_a_plans_node_is_said_to_its_owner_which_takes_a_turn_and_the_page_shows_both()
+    {
+        var outcome = await _world.Machine.SendAsync(Node, "  ping-owner  ");
+
+        Assert.Equal((true, ""), (outcome.Done, outcome.Message));
+        HeldTask.WaitFor(() => State.Lines.Any(l => l.From == ConversationState.Agent), "the owner's answer");
+        WaitUntilNoTurn();
+        Assert.Empty(State.Pending);
+        Assert.Empty(_world.Log);
+
+        var feed = Feed();
+        Assert.True(feed.World.Find(Node)!.MayBeTalkedTo);
+        var said = feed.Conversation(Node)!.Messages;
+        Assert.Equal(("you", "ping-owner", true), (said[0].From, said[0].Text, said[0].Mine));
+        Assert.Equal(("Owner", false), (said[^1].From, said[^1].Mine));
+        Assert.Contains("The owner answers", said[^1].Text);
+    }
+
+    [Fact]
+    public async Task What_is_said_is_kept_when_no_turn_is_given_and_the_answer_says_so()
+    {
+        var commands = new MachineCommands(_world.List, null, "dotnet", [Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);
+
+        var outcome = await commands.SendAsync(Node, "keep this");
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Said. The owner has not taken its turn: ", outcome.Message);
+        Assert.Equal("keep this", Assert.Single(State.Pending).Text);
+    }
+
+    [Fact]
+    public async Task An_empty_message_and_a_plan_with_no_owner_are_refused_and_nothing_is_written()
+    {
+        var empty = await _world.Machine.SendAsync(Node, "  ");
+        var unapproved = await _world.Machine.SendAsync(WorldView.PlanNodeId(_world.Key, new Address("TST", "PL", 9)), "hello");
+        var step = await _world.Machine.SendAsync($"{Node}/a", "hello");
+
+        Assert.Equal((false, "Say something first."), (empty.Done, empty.Message));
+        Assert.Equal((false, "Plan TST-PL-9 is not approved, and has no owner until it is."), (unapproved.Done, unapproved.Message));
+        Assert.Equal((false, "That cannot be talked to."), (step.Done, step.Message));
+        Assert.False(File.Exists(Path.Combine(Folder, ConversationHost.LogFile)));
+    }
+
+    [Fact]
+    public async Task A_declined_plan_may_not_be_talked_to_and_refuses_with_its_reason()
+    {
+        var moves = new PlanMoves(_world.List, _world.Machine, _world.Home, () => { });
+        var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");
+        Assert.True(declined.Done, declined.Message);
+        WaitUntilNoTurn();
+        var lines = State.Lines.Count;
+
+        var outcome = await _world.Machine.SendAsync(Node, "hello");
+
+        Assert.Equal((false, "Plan TST-PL-1 was declined, which ended its owner."), (outcome.Done, outcome.Message));
+        Assert.Equal(lines, State.Lines.Count);
+        var feed = Feed();
+        Assert.False(feed.World.Find(Node)!.MayBeTalkedTo);
+        Assert.Null(feed.Conversation(Node));
+    }
+
+    [Fact]
+    public void The_note_left_for_the_owner_is_read_again_and_one_that_cannot_be_read_says_why()
+    {
+        var feed = Feed();
+        Assert.Null(feed.OwnerNote(Node));
+        var told = 0;
+        feed.Changed += () => told++;
+        var note = new PlanNoteFile(PlanNoteFile.Folder(_world.Home, _world.Key), One);
+
+        note.Write("Mind the scheduler.");
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(new OwnerNoteView("Mind the scheduler."), feed.OwnerNote(Node));
+        Assert.Equal(1, told);
+        Assert.False(feed.Refresh());
+
+        File.Delete(note.FilePath);
+        Directory.CreateDirectory(note.FilePath);
+
+        Assert.True(feed.Refresh());
+        var unread = feed.OwnerNote(Node)!;
+        Assert.Null(unread.Text);
+        Assert.Contains("could not be read", unread.Problem);
+    }
+}

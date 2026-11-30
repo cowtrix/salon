@@ -1,0 +1,19 @@
+@namespace Salon.UI.World
+
+@* The note left for a plan's owner, read only. It is written as text and so is escaped. *@
+<section class="desk-notes owner-note" aria-label="The note for the owner">
+    <h3>Note for the owner</h3>
+    @if (Note.Problem is { } problem)
+    {
+        <div class="banner failed" role="alert">@problem</div>
+    }
+    else
+    {
+        <p class="owner-note-text">@Note.Text</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public OwnerNoteView Note { get; set; } = default!;
+}
