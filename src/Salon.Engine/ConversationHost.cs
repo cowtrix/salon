@@ -9,7 +9,8 @@ namespace Salon.Engine;
 /// <param name="Standing">What the agent is and how it is to behave, told once to each session.</param>
 /// <param name="CompressAt">Session size in tokens at which the provider is to compress. Null leaves it to the provider.</param>
 /// <param name="Aside">Given the conversation as a turn begins: what salon tells the agent at that turn only, or null.</param>
-public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null, Func<ConversationState, string?>? Aside = null);
+/// <param name="Opening">Given the conversation as a session begins: what that session is told after the standing text, or null.</param>
+public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null, Func<ConversationState, string?>? Aside = null, Func<ConversationState, string?>? Opening = null);
 
 /// <summary>
 /// Holds a conversation that outlives the processes that run its turns. Everything said and every turn is in
@@ -121,7 +122,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         var session = state.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(settings.Standing)))[..16];
-        var message = state.Message(first, settings.Standing, again: state.StandingMark != mark, aside: settings.Aside?.Invoke(state));
+        var message = state.Message(first, settings.Standing, again: state.StandingMark != mark, aside: settings.Aside?.Invoke(state), opening: first ? settings.Opening?.Invoke(state) : null);
         state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark, Provider = provider!.Name, Model = settings.Model });
 
         ToolEndpoint? endpoint = null;

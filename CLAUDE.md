@@ -18,7 +18,7 @@ docs/salon/concepts/     concept tickets, <address>.md
 docs/salon/tasks/        one folder per task; only summary.md is committed
 docs/salon/plan-runs/    one folder per approved plan, its log; ignored by git
 <data>/desks/<repository key>/notes.json    the Desk's own notes, and notes.log.jsonl, their change log; on the machine, never in the repository
-<data>/plans/<repository key>/<address>/note.md    the note left for a plan's owner; on the machine, never in the repository
+<data>/plans/<repository key>/<address>/    a plan's owner: note.md, the note left for it, and its conversation; on the machine, never in the repository
 reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
 ```
@@ -58,6 +58,7 @@ salon plan approve <address> --budget <tokens> --territory <globs>   approves a 
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
+salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -185,7 +186,16 @@ note for the agent that will own a plan once it is approved: what was considered
 dropped, where trouble is expected, which code matters most. It names a plan whose document
 is in the step's worktree. The note is at most 4,000 characters, a longer one refused, and
 each call replaces it whole. It is kept for a repository on the machine's list only, and is
-not written again once the plan is approved. Nothing reads it yet: the owner is not built.
+not written again once the plan is approved.
+
+An approved plan has an owner: an agent with a conversation of its own, kept on the machine
+beside the note. A session of it begins with its standing text, the plan as it stands on
+the plan's branch, the note, and the summaries of the plan's tasks; a session that is lost
+begins again the same way. It ends when the plan's last gate has landed or the plan is
+declined, and is given no turn after. Today it is given a turn only by `salon plan owner`,
+has no tools of salon's, and is told of nothing that happens to its plan: salon still starts
+each step with the step's line as its brief. Its turns are not counted against the plan's
+budget or the repository's limit.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

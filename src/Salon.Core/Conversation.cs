@@ -238,7 +238,8 @@ public sealed record ConversationState
     /// <param name="standing">What the agent is and how it is to behave, told once to each session.</param>
     /// <param name="again">The standing text has changed since the session was told it, so a session in being is told it again.</param>
     /// <param name="aside">Something salon has to tell a session in being at this turn only, which is not in the log.</param>
-    public string Message(bool first, string standing, bool again = false, string? aside = null)
+    /// <param name="opening">What a session that begins is told after the standing text, as things then stand. No other session is told it.</param>
+    public string Message(bool first, string standing, bool again = false, string? aside = null, string? opening = null)
     {
         aside = first || string.IsNullOrWhiteSpace(aside) ? null : aside.Trim();
         again &= !first;
@@ -248,6 +249,11 @@ public sealed record ConversationState
         if (first)
         {
             sb.Append(standing.Trim()).Append('\n');
+            if (!string.IsNullOrWhiteSpace(opening))
+            {
+                sb.Append('\n').Append(opening.Trim()).Append('\n');
+            }
+
             if (!string.IsNullOrWhiteSpace(Handover))
             {
                 sb.Append("\n## What you kept\n\nYou ended an earlier session yourself, and wrote this for the sessions after it:\n\n");

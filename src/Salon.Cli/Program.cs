@@ -41,6 +41,7 @@ public static class Program
         salon plan show <address>
         salon plan decide <address> approve
         salon plan decline <address> [--reason <text>]
+        salon plan owner <address> [<text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -127,6 +128,8 @@ public static class Program
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out),
+                ["plan", "owner", var plan] => await OwnerAsync(plan, null),
+                ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),
                 ["plan", "decline", var plan] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, null, Console.Out, EndTaskAsync),
                 ["plan", "decline", var plan, "--reason", var reason] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, reason, Console.Out, EndTaskAsync),
                 ["version"] => PrintVersion(),
@@ -499,6 +502,59 @@ public static class Program
         var limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root);
         Console.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
         return 0;
+    }
+
+    /// <summary>
+    /// Gives the owner of a plan of the current folder's repository a turn on what was said to it. With
+    /// <paramref name="say"/>, that is said to it first, and what it answers is printed.
+    /// </summary>
+    private static async Task<int> OwnerAsync(string address, string? say)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            return Fail(Invalid, $"'{address}' is not the address of a plan.");
+        }
+
+        if (say is not null && string.IsNullOrWhiteSpace(say))
+        {
+            return Fail(Invalid, "Say something.");
+        }
+
+        var root = new TaskArchive(Directory.GetCurrentDirectory()).Root;
+        if (Repositories.Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase)) is not { } listed)
+        {
+            return Fail(SetupFailed, "This repository is not on the machine's list, and a plan's owner is kept there. salon repos add lists it.");
+        }
+
+        var config = ConfigLoader.Load(listed.Path);
+        if ((config.Models.GetValueOrDefault("owner") ?? config.Models.GetValueOrDefault("strong") ?? config.Models.Values.FirstOrDefault()) is not { } model)
+        {
+            return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
+        }
+
+        var room = new OwnerRoom(SalonHome.Root, listed.Key, listed.Path, plan, model, config);
+        if (room.Ended() is { } ended)
+        {
+            return Fail(SetupFailed, ended);
+        }
+
+        var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
+        ChildProcesses.EndWithThisProcess();
+        var host = new ConversationHost(provider);
+        var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
+        if (say is not null)
+        {
+            host.Say(room.Settings, ConversationState.Human, say.Trim());
+        }
+
+        await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config));
+        var state = ConversationHost.Read(room.Settings.Directory);
+        foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
+        {
+            Console.Out.WriteLine(line.Text);
+        }
+
+        return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
 
     /// <summary>

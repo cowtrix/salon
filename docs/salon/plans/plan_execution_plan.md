@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1, L2, L5, L6 and O1 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2, L5, L6, O1 and O2 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -847,10 +847,41 @@ O, the owner:
       an approval between the two can have its note replaced.
     - No test has a write that fails, or the command line giving the driver the data
       folder.
-- [ ] **O2. The owner begins when the plan is approved**, a new session given its
+- [x] **O2. The owner begins when the plan is approved**, a new session given its
   standing text, the plan and the note, and ends when the plan's last landing is merged
   or the plan is declined. A session that is lost begins again the same way, with the
   summaries of the plan's tasks.
+  Built 2026-11-30, and passed by a verifier at its second reading, after it refused
+  the step for an owner told to look for a summary where it is not: `OwnerRoom`, a
+  conversation in `<data>/plans/<repository key>/<address>/`
+  beside the note, and `salon plan owner <address> [<text>]`, which says something to
+  the owner and gives it a turn.
+  - A session that begins is told the standing text, then the plan as it stands on the
+    plan's branch, the note, and each of the plan's tasks with its summary, read as it
+    is when the session begins. A session in being is not told them again.
+  - A plan not approved has no owner. A plan declined, or whose last gate has landed,
+    gives its owner no turn, and a turn asked of the room is recorded in the
+    conversation as refused, with why. The command says why and records nothing.
+  - The author's, open to the human:
+    - "Begins when the plan is approved" is read as: from then it may be given a turn.
+      Approving gives none by itself, since a turn costs tokens and the owner has
+      nothing to act on until a step is ready (O3).
+    - Every session is told the tasks' summaries, not only one that begins again: a
+      first session has none to be told.
+    - The bounds: 40,000 characters of the plan, the note's own 4,000, 3,000 of each
+      summary and 15,000 of all, each cut said, and summaries left out counted.
+    - The owner's model is `models.owner` in `salon.json`, else `strong`, else the
+      first model it names, as the Desk's is found.
+  - Known and left:
+    - Nothing gives the owner a turn but the command (O3), and it has no tools (O4).
+    - Its turns are counted against neither the plan's budget nor the repository's
+      limit, though a turn is refused at the limit (O5).
+    - The command needs the repository on the machine's list, and has no test of its
+      own: the room is tested, the command line is not. It takes any second word as
+      what is said, and is refused in a linked worktree.
+    - No test has a session that begins after the owner hands over; the owner has no
+      tool to hand over with.
+    - It is on no page (G3).
 - [ ] **O3. The owner is given a turn only by events**: a step ready for a brief, a task
   of its plan finished, an escalation, a landing decided, something the user says to it.
 - [ ] **O4. The owner's tools**: brief a ready step, retry a task with a note or after
