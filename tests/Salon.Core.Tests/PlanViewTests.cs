@@ -1,0 +1,197 @@
+using Salon.Core;
+
+namespace Salon.Core.Tests;
+
+public class PlanViewTests
+{
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+    private const string Text = """
+        - [x] **a** One.
+        - [ ] **b** Two.
+        - [ ] **c** (after b) Three.
+        - [ ] **d** (after a) Four.
+        - [ ] **e** (human) The person's.
+        - [ ] **f** (plan, spends) Writes a plan.
+        - [ ] **g** (dropped) Not wanted.
+        - [ ] **h** (gate) Land.
+        """;
+
+    private static PlanDocument Read(string text) => Plans.Read(One, text);
+
+    private static PlanState Approved(string text, params PlanEvent[] then) => PlanState.Fold([new PlanApproved
+    {
+        Seq = 1,
+        At = Noon,
+        Plan = One.ToString(),
+        Branch = One.Branch,
+        Document = "docs/salon/plans/TST-PL-1.md",
+        Base = "c0",
+        Into = "main",
+        Steps = [.. Read(text).Steps.Select(ApprovedStep.Of)],
+        Budget = 1000,
+        Territory = ["src/**"],
+    }, .. then]);
+
+    private static PlanStepView Step(PlanView view, string letter) => view.Steps.Single(s => s.Letter == letter);
+
+    [Fact]
+    public void Steps_are_in_document_order_with_their_marks_and_text()
+    {
+        var view = PlanView.Of(Read(Text), Approved(Text), "Title");
+
+        Assert.Equal(One, view.Address);
+        Assert.Equal("Title", view.Title);
+        Assert.Equal(["a", "b", "c", "d", "e", "f", "g", "h"], view.Steps.Select(s => s.Letter));
+        Assert.Equal("Two.", Step(view, "b").Text);
+        Assert.True(Step(view, "e").Human);
+        Assert.True(Step(view, "f").Planning);
+        Assert.True(Step(view, "f").Spends);
+        Assert.True(Step(view, "g").Dropped);
+        Assert.True(Step(view, "h").Gate);
+        Assert.False(Step(view, "b").Human);
+    }
+
+    [Fact]
+    public void A_ticked_step_is_done_and_a_dropped_one_dropped()
+    {
+        var view = PlanView.Of(Read(Text), Approved(Text), "");
+
+        Assert.Equal(PlanStepState.Done, Step(view, "a").State);
+        Assert.Equal(PlanStepState.Dropped, Step(view, "g").State);
+    }
+
+    [Fact]
+    public void An_unticked_step_with_nothing_unmet_is_ready_and_one_after_an_unticked_step_waits()
+    {
+        var view = PlanView.Of(Read(Text), Approved(Text), "");
+
+        Assert.Equal(PlanStepState.Ready, Step(view, "b").State);
+        Assert.Equal(PlanStepState.Ready, Step(view, "d").State);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "c").State);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "e").State);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "f").State);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "h").State);
+    }
+
+    [Fact]
+    public void A_step_a_task_has_is_running_until_it_is_merged()
+    {
+        var taken = Approved(Text, new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["b"] });
+        var view = PlanView.Of(Read(Text), taken, "");
+
+        Assert.Equal(PlanStepState.Running, Step(view, "b").State);
+        Assert.Equal(["t"], Step(view, "b").TaskIds);
+        Assert.Empty(Step(view, "d").TaskIds);
+
+        var merged = taken.Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1" });
+        var ticked = Text.Replace("- [ ] **b**", "- [x] **b**");
+        var after = PlanView.Of(Read(ticked), merged, "");
+
+        Assert.Equal(PlanStepState.Done, Step(after, "b").State);
+        Assert.Equal(["t"], Step(after, "b").TaskIds);
+        Assert.Equal(PlanStepState.Ready, Step(after, "c").State);
+    }
+
+    [Fact]
+    public void Dropped_tasks_are_not_among_a_steps_task_ids_and_the_step_is_ready_again_where_none_began()
+    {
+        var taken = Approved(Text,
+            new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["b"] },
+            new TaskDropped { Seq = 3, TaskId = "t", NeverBegan = true },
+            new TaskDispatched { Seq = 4, TaskId = "u", Address = "TST-TK-2", Steps = ["b", "d"] });
+        var view = PlanView.Of(Read(Text), taken, "");
+
+        Assert.Equal(["u"], Step(view, "b").TaskIds);
+        Assert.Equal(["u"], Step(view, "d").TaskIds);
+        Assert.Equal(PlanStepState.Running, Step(view, "d").State);
+    }
+
+    [Fact]
+    public void Task_ids_are_in_the_order_started()
+    {
+        var taken = Approved(Text,
+            new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["b"] },
+            new TaskDispatched { Seq = 3, TaskId = "u", Address = "TST-TK-2", Steps = ["b"] });
+
+        Assert.Equal(["t", "u"], Step(PlanView.Of(Read(Text), taken, ""), "b").TaskIds);
+    }
+
+    [Fact]
+    public void A_gate_whose_landing_is_shown_is_at_the_gate_and_once_landed_done()
+    {
+        var all = Text.Replace("- [ ] **b**", "- [x] **b**").Replace("- [ ] **c**", "- [x] **c**").Replace("- [ ] **d**", "- [x] **d**")
+            .Replace("- [ ] **f**", "- [x] **f**");
+        var shown = Approved(all, new LandingChecked { Seq = 2, Gate = "h", Commit = "c1" });
+        var view = PlanView.Of(Read(all), shown, "");
+
+        Assert.Equal(PlanStepState.AtGate, Step(view, "h").State);
+        Assert.True(view.Runs);
+
+        var landed = shown.Apply(new LandingMerged { Seq = 3, Gate = "h", Commit = "c2", From = "m1" });
+        var done = PlanView.Of(Read(all), landed, "");
+
+        Assert.Equal(PlanStepState.Done, Step(done, "h").State);
+        Assert.True(done.Finished);
+        Assert.False(done.Runs);
+        Assert.False(done.Declined);
+    }
+
+    [Fact]
+    public void A_declined_plan_runs_no_more_and_starts_nothing()
+    {
+        var declined = Approved(Text, new PlanDeclined { Seq = 2, Commit = "c1", Tag = "salon/declined/sal/pl-1" });
+        var view = PlanView.Of(Read(Text), declined, "");
+
+        Assert.True(view.Declined);
+        Assert.False(view.Runs);
+        Assert.False(view.Finished);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "b").State);
+    }
+
+    [Fact]
+    public void A_running_plan_runs()
+    {
+        var view = PlanView.Of(Read(Text), Approved(Text), "");
+
+        Assert.True(view.Runs);
+        Assert.False(view.Finished);
+        Assert.False(view.Declined);
+    }
+
+    [Fact]
+    public void A_plan_not_approved_has_no_steps()
+    {
+        var view = PlanView.Of(Read(Text), PlanState.Initial, "T");
+
+        Assert.Empty(view.Steps);
+        Assert.False(view.Runs);
+    }
+
+    [Fact]
+    public void A_stranded_step_waits()
+    {
+        var stranded = Approved(Text, new StepsStranded { Seq = 2, Steps = ["b"], After = "TST-PL-2" });
+
+        Assert.Equal(PlanStepState.Waiting, Step(PlanView.Of(Read(Text), stranded, ""), "b").State);
+    }
+
+    [Fact]
+    public void A_step_after_another_plan_is_ready_once_that_is_met()
+    {
+        var text = "- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (gate) Land.";
+        var state = Approved(text);
+
+        Assert.Equal(PlanStepState.Waiting, Step(PlanView.Of(Read(text), state, ""), "a").State);
+        Assert.Equal(PlanStepState.Ready, Step(PlanView.Of(Read(text), state, "", _ => true), "a").State);
+    }
+
+    [Fact]
+    public void The_title_is_the_first_heading()
+    {
+        Assert.Equal("Plans on the page", PlanView.TitleOf("Intro\n\n# Plans on the page\r\n\n## Later\n# Second"));
+        Assert.Equal("Real", PlanView.TitleOf("```\n# Not\n```\n# Real"));
+        Assert.Equal("", PlanView.TitleOf("no heading\n#nospace"));
+    }
+}
