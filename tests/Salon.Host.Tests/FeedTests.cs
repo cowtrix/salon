@@ -349,6 +349,44 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void An_approved_plan_is_read_from_its_log_and_its_document_on_the_plans_branch()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# The first plan\n\nTerritory: src/**\n\n- [x] **a** One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b; gate) Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
+        var feed = Feed(repo);
+
+        feed.Refresh();
+
+        var read = Assert.Single(feed.Plans);
+        Assert.Equal(repo.Key(), read.Repository);
+        Assert.Equal(plan, read.Plan.Address);
+        Assert.Equal("The first plan", read.Plan.Title);
+        Assert.True(read.Plan.Runs);
+        Assert.Equal([PlanStepState.Done, PlanStepState.Ready, PlanStepState.Waiting], read.Plan.Steps.Select(s => s.State));
+        Assert.Equal(["a", "b", "c"], read.Plan.Steps.Select(s => s.Letter));
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        Directory.CreateDirectory(Path.Combine(repo.Root, "docs", "salon", "plan-runs", "TST-PL-2"));
+        repo.Git("branch", "-D", "tst/pl-1");
+        var feed = Feed(repo);
+
+        feed.Refresh();
+
+        Assert.Empty(feed.Plans);
+    }
+
+    [Fact]
     public async Task The_hosted_loop_picks_up_changes_by_itself()
     {
         using var repo = new TestRepo();

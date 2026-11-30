@@ -286,6 +286,14 @@ public class MockTests
     }
 
     [Fact]
+    public void The_mock_and_test_feeds_give_no_plans()
+    {
+        Assert.Empty(((ITaskFeed)Load("quiet-task")).Plans);
+        Assert.Empty(((ITaskFeed)new FakeFeed()).Plans);
+        Assert.Empty(((ITaskFeed)new ArchiveFeed()).Plans);
+    }
+
+    [Fact]
     public async Task A_quiet_task_plays_to_its_gate_and_stops_there()
     {
         var world = Load("quiet-task");
