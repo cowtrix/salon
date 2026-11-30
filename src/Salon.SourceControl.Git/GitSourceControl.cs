@@ -335,7 +335,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             throw new SourceControlException($"The folder '{folder}' is taken.");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        WorkingCopyFolders.Make(Path.GetDirectoryName(path)!);
         Must(_main, null, "worktree", "add", "--detach", path, id);
         var gitDirectory = Must(path, null, "rev-parse", "--absolute-git-dir").Trim();
         return new WorkingCopy(path, Path.GetFullPath(gitDirectory));

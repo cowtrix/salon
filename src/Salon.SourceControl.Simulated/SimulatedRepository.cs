@@ -297,6 +297,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             throw new SourceControlException($"The folder '{folder}' is taken.");
         }
 
+        WorkingCopyFolders.Make(full);
         Store.WriteTree(full, found.Tree);
         var copy = new CopyState(full, Guid.NewGuid().ToString("N"), found.Id);
         store.Copies[full] = copy;

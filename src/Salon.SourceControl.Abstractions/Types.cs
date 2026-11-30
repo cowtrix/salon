@@ -19,3 +19,29 @@ public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author,
 /// nothing written into the folder afterwards can redirect later operations; callers keep it and pass it back whole.
 /// </summary>
 public sealed record WorkingCopy(string Folder, string Token);
+
+/// <summary>The folders working copies are made in, which tasks of one repository share.</summary>
+public static class WorkingCopyFolders
+{
+    private const int Attempts = 50;
+
+    /// <summary>
+    /// Makes a folder and those above it. A task that ends removes the shared folders above its working copies when
+    /// they are empty, which may happen between one level being made and the next, so a failure is tried again.
+    /// </summary>
+    public static void Make(string folder)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                return;
+            }
+            catch (Exception e) when (attempt < Attempts && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(10);
+            }
+        }
+    }
+}
