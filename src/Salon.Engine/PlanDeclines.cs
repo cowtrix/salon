@@ -10,9 +10,47 @@ namespace Salon.Engine;
 /// <param name="Stranded">Each other plan with steps that can no longer be met, and those steps' letters.</param>
 public sealed record PlanDeclineResult(string Tag, IReadOnlyList<string> Tasks, IReadOnlyList<(Address Plan, IReadOnlyList<string> Steps)> Stranded);
 
+/// <summary>What became of declining a plan and ending its tasks.</summary>
+/// <param name="Left">The tasks that could not be ended. While any is left the plan has no summary of its decline.</param>
+/// <param name="SummaryCommit">The commit on the plan's branch that holds the summary; null where none was made.</param>
+/// <param name="SummaryInFolder">The summary is in the plan's folder, not committed, the plan's branch being checked out.</param>
+public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder);
+
 /// <summary>The person declines an approved plan, which ends it.</summary>
 public static class PlanDeclines
 {
+    /// <summary>
+    /// All that declining a plan does: <see cref="Decline"/>, then each task still under way is ended by
+    /// <paramref name="end"/>, given its id and the reason, which answers whether it was. Where every one was, the
+    /// plan's ended tasks are dropped and its summary written.
+    /// </summary>
+    /// <param name="spending">What counts what the plan has used, for its summary.</param>
+    /// <param name="declined">Told as soon as the plan is recorded declined, before any task is ended.</param>
+    public static async Task<PlanDeclineEnd> DeclineAndEndAsync(
+        IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, TimeProvider time,
+        SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null)
+    {
+        var result = Decline(repository, plan, reason, time);
+        declined?.Invoke(result);
+        var left = new List<string>();
+        foreach (var task in result.Tasks)
+        {
+            if (!await end(task, $"Plan {plan} was declined."))
+            {
+                left.Add(task);
+            }
+        }
+
+        if (left.Count > 0)
+        {
+            return new PlanDeclineEnd(result, left, null, false);
+        }
+
+        PlanTasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), time, Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
+        var (commit, inFolder) = PlanSummaries.Declined(repository, plan, spending, time);
+        return new PlanDeclineEnd(result, left, commit, inFolder);
+    }
+
     /// <summary>
     /// Records the plan as declined and tags its branch where it stands, then records in every other plan of the
     /// repository the steps that waited on what this one will now never land. A task of the plan whose start was

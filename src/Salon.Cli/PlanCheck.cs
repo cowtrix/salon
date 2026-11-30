@@ -375,40 +375,31 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var declined = PlanDeclines.Decline(repository, plan, reason, time ?? TimeProvider.System);
-        output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
-        foreach (var (other, steps) in declined.Stranded)
+        var ended = await PlanDeclines.DeclineAndEndAsync(repository, plan, reason, end, time ?? TimeProvider.System, spending, declined =>
         {
-            output.WriteLine($"{other}: {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)} can no longer be met.");
+            output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
+            foreach (var (other, steps) in declined.Stranded)
+            {
+                output.WriteLine($"{other}: {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)} can no longer be met.");
+            }
+        });
+
+        if (ended.Left is { Count: > 0 } left)
+        {
+            output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
+            return Program.SetupFailed;
         }
 
-        var left = new List<string>();
-        foreach (var task in declined.Tasks)
+        if (ended.SummaryCommit is not null)
         {
-            if (!await end(task, $"Plan {plan} was declined."))
-            {
-                left.Add(task);
-            }
+            output.WriteLine($"Its summary is committed on {plan.Branch}: {PlanSummary.PathOf(plan)}");
+        }
+        else if (ended.SummaryInFolder)
+        {
+            output.WriteLine($"Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.");
         }
 
-        if (left.Count == 0)
-        {
-            PlanTasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), time ?? TimeProvider.System, Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
-            var summary = PlanSummaries.Declined(repository, plan, spending, time ?? TimeProvider.System);
-            if (summary.Commit is not null)
-            {
-                output.WriteLine($"Its summary is committed on {plan.Branch}: {PlanSummary.PathOf(plan)}");
-            }
-            else if (summary.InFolder)
-            {
-                output.WriteLine($"Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.");
-            }
-
-            return Program.Ok;
-        }
-
-        output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
-        return Program.SetupFailed;
+        return Program.Ok;
     }
 
     private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];

@@ -9,10 +9,15 @@ public static class PlanBudgets
 {
     /// <summary>
     /// Records the tokens as added, and gives the plan as it then stands. Throws <see cref="SalonSetupException"/>
-    /// when the plan is not approved or was declined.
+    /// when the plan is not approved or was declined, or the tokens are not more than none.
     /// </summary>
     public static PlanState Raise(IRepository repository, Address plan, long tokens, TimeProvider time)
     {
+        if (tokens <= 0)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"A plan's budget is added to in tokens, more than none, not {tokens}.");
+        }
+
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
