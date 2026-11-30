@@ -1642,5 +1642,9 @@ Known and left:
   approved and not yet merged, is named as under way.
 - `docs/salon/catalogue.json` is left changed and uncommitted by a plan's tasks until
   the landing.
+- "We should note two pieces of missing data in our chat window - no context size,
+  and no duration during thinking." (the human, 2026-12-01). The conversation in the
+  bar's panel shows neither how full the agent's context is nor how long a turn under
+  way has run. Not built.
 - Steps that run side by side and share a type: one line is to say it defines it and
   the other that it uses it. The Desk's lesson, for the next plan written.

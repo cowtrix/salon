@@ -298,4 +298,18 @@ public class CommandTests
             Assert.DoesNotContain(arguments, a => a.Contains("Bash", StringComparison.OrdinalIgnoreCase) || a.Contains("PowerShell", StringComparison.OrdinalIgnoreCase));
         });
     }
+
+    [Fact]
+    public void A_key_for_the_api_is_kept_from_claude_code_unless_salon_is_told_to_use_it()
+    {
+        var environment = new Dictionary<string, string?> { ["ANTHROPIC_API_KEY"] = "k", ["ANTHROPIC_AUTH_TOKEN"] = "t", ["PATH"] = "p" };
+
+        Assert.Equal(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], ClaudeCommand.Dropped(environment));
+        Assert.Empty(ClaudeCommand.Dropped(new Dictionary<string, string?> { ["PATH"] = "p" }));
+
+        environment[ClaudeCommand.UseApiKey] = "1";
+        Assert.Empty(ClaudeCommand.Dropped(environment));
+        environment[ClaudeCommand.UseApiKey] = "0";
+        Assert.Equal(2, ClaudeCommand.Dropped(environment).Count);
+    }
 }

@@ -437,6 +437,10 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
 - A task stays on the build that started it. `decide` and `resume` hand over to that build.
 
+Salon starts Claude Code without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so that an
+agent is charged to the sign-in Claude Code has and not to an API account; a headless run
+uses a key whenever one is in its environment. `SALON_CLAUDE_USE_API_KEY=1` keeps them.
+
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
 
 `Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the shared

@@ -9,6 +9,18 @@ public static class ClaudeCommand
     /// <summary>Claude Code refuses to compress below this session size.</summary>
     public const long CompressFloor = 100_000;
 
+    /// <summary>Set to 1 to have Claude Code use the API key in the environment, where salon would otherwise have it use its own sign-in.</summary>
+    public const string UseApiKey = "SALON_CLAUDE_USE_API_KEY";
+
+    /// <summary>
+    /// The variables salon keeps from Claude Code: with a key or token in its environment a headless run is
+    /// charged to the API account and not to the sign-in Claude Code has.
+    /// </summary>
+    public static IReadOnlyList<string> Dropped(IDictionary<string, string?> environment) =>
+        environment.TryGetValue(UseApiKey, out var keep) && keep == "1"
+            ? []
+            : [.. new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" }.Where(environment.ContainsKey)];
+
     public const string AuthorTools = "Read,Glob,Grep,Edit,Write";
 
     /// <summary>Write is here only so a verifier can use its scratch directory.</summary>
