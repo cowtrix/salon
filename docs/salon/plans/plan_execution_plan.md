@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1, L2, L5, L6, O1 and O2 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2, L5, L6, O1, O2 and O3 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -882,11 +882,68 @@ O, the owner:
     - No test has a session that begins after the owner hands over; the owner has no
       tool to hand over with.
     - It is on no page (G3).
-- [ ] **O3. The owner is given a turn only by events**: a step ready for a brief, a task
+- [x] **O3. The owner is given a turn only by events**: a step ready for a brief, a task
   of its plan finished, an escalation, a landing decided, something the user says to it.
+  Built 2026-11-30, with the `brief` tool of O4, since a step ready for a brief means
+  nothing to an owner that cannot brief it. Passed by a verifier on its second reading.
+  - The server (`OwnerNews`, from the plan runner's five-second look) says each event in
+    the owner's conversation, as salon, and records it as told (`ownerTold`), so that it
+    is said once. Then it starts `salon plan owner <address>` in a process of its own,
+    once for what the owner then has to answer.
+  - The events: a step ready to start; a task of the plan merged, or ended unmerged; a
+    task that waits escalated or stopped for budget, once for each time it comes to
+    stand so; a check failed on the plan's branch after a merge, a taking in or at a
+    landing; a conflict with the repository's branch; a landing merged; a step that
+    can no longer be met. What the user says is `salon plan owner <address> <text>`.
+  - A ready step is held from starting while the turn told of it is to come or under
+    way, until the owner briefs it. It is started with its line once that turn has
+    ended with no brief for it, has failed, was refused (the limit), or could not be
+    given.
+  - The owner's process starts no task: on Windows what it starts ends with it. A brief
+    is a record in the owner's conversation (`ownerBriefed`), and the server starts the
+    step, when it is ready and there is room, with the brief. So the owner can start
+    nothing the server would not.
+  - The author's, open to the human:
+    - What had happened before the owner was first told anything is recorded as told
+      and not said: a session that begins is given the plan and its tasks as they are.
+    - A landing shown, a landing withdrawn and the plan's approval give no turn. "A
+      landing decided" is, today, a landing approved and merged.
+    - An owner that does not brief a step is not an escalation: the step starts with
+      its line, so that no plan waits on an owner that is broken.
+    - A turn is asked for once for each state of what is unanswered. A turn that fails
+      is not asked for again until something more is said.
+  - Known and left:
+    - Each event gives a turn, and each turn costs tokens that nothing counts (O5).
+    - A turn cut off with its process is asked for again only when the server next
+      finds the conversation held by no process; a step it held starts when that turn
+      is closed as failed.
+    - A step that is held takes one of the places `running` leaves for the length of
+      the turn, and a step beyond those places is not put to the owner until one frees.
+    - The server waits on each owner's process to say it has begun, up to a minute,
+      before it looks again.
+    - A turn's process that fails after it has said it began records that, and the
+      step is released. One that is killed outright, or finds the conversation held,
+      records nothing: see the turn cut off, above.
+    - An older build cannot read a conversation that holds `ownerTold` or
+      `ownerBriefed`.
+    - A brief recorded after the server has started the step with its line is never
+      used, though the tool said it would be. That needs the step released while a
+      turn still runs, as when a turn is given again after a lost session.
+    - No test gives the owner a refusal at the limit, or finds its conversation held
+      by another process.
+    - The server tells and wakes only with a data folder, which `salon serve` always
+      has. The process tier has no test of the owner's turn in a process of its own.
 - [ ] **O4. The owner's tools**: brief a ready step, retry a task with a note or after
   another, bring a task up to date, add to a task's budget, propose a change to the plan.
   It has none that decides a review or a gate, and a test holds that.
+  Built 2026-11-30, with O3: `brief`, given one step and the text. It is refused for a
+  step salon has not told the owner is ready, for one that is ticked, for one a task has
+  begun on, ended or not, and for a text that is empty or over 8,000 characters. It
+  records the brief and starts nothing: the server starts the step, and the task's
+  description is the brief and, after it, the step's line as approved. A brief given
+  again before the task starts replaces the last. One brief for several steps is not
+  built. The other tools are not built, and neither is the test that the owner has none
+  that decides.
 - [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
 

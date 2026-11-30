@@ -91,6 +91,25 @@ public sealed record SessionLost : TaskEvent
     public required string SessionId { get; init; }
 }
 
+/// <summary>The owner of a plan has been told of something that happened to the plan, so that it is told once.</summary>
+public sealed record OwnerTold : TaskEvent
+{
+    /// <summary>What it was told of.</summary>
+    public required string Key { get; init; }
+
+    /// <summary>The number of the thing said that told it. Zero where nothing was said: it had happened before the owner began.</summary>
+    public long Line { get; init; }
+}
+
+/// <summary>The owner of a plan has given a step its brief. The server starts the step's task with it.</summary>
+public sealed record OwnerBriefed : TaskEvent
+{
+    /// <summary>The step's address, as <c>SAL-PL-1b</c>.</summary>
+    public required string Step { get; init; }
+
+    public required string Text { get; init; }
+}
+
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
 
@@ -148,7 +167,17 @@ public sealed record ConversationState
     /// <summary>The tasks the agent has been told of, each with how it then stood and how many attempts it had made.</summary>
     public ImmutableHashSet<(string TaskId, string Standing, int Attempts)> Reported { get; init; } = [];
 
+    /// <summary>What the owner of a plan has been told of, each with the number of the thing said that told it.</summary>
+    public ImmutableDictionary<string, long> Told { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+    /// <summary>The briefs the owner of a plan has given, by the step's address. The last given for a step stands.</summary>
+    public ImmutableDictionary<string, string> Briefs { get; init; } = ImmutableDictionary<string, string>.Empty;
+
     public string? LastProblem { get; init; }
+
+    /// <summary>The number of the last turn's failing or refusal in the log. Zero when none has failed or been refused.</summary>
+    public long ProblemAt { get; init; }
+
     public long TokensUsed { get; init; }
 
     /// <summary>Every report of tokens, in the order of the log.</summary>
@@ -202,10 +231,13 @@ public sealed record ConversationState
                 OpenTurn = null,
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
+                ProblemAt = x.Succeeded ? ProblemAt : x.Seq,
                 HandingOver = null,
             },
             HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
-            TurnRefused x => this with { LastProblem = x.Problem },
+            TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq },
+            OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
+            OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,

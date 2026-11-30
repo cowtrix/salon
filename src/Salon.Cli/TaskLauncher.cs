@@ -33,6 +33,10 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     public async Task<CommandOutcome> DeskTurnAsync(string repository) =>
         (await LaunchAsync([Detached, "desk", "turn", repository])).Outcome;
 
+    /// <summary>Has a plan's owner take a turn on whatever has been said to it, in a process of its own.</summary>
+    public async Task<CommandOutcome> OwnerTurnAsync(Address plan) =>
+        (await LaunchAsync([Detached, "plan", "owner", plan.ToString()])).Outcome;
+
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
     /// <param name="steps">The steps of an approved plan the task is for, each as <c>SAL-PL-1b</c>.</param>

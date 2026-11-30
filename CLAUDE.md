@@ -123,7 +123,7 @@ was approved is met once that plan is approved, its own plan's branch taking in 
 that plan was approved at. The
 server looks every five seconds and starts a `reviewed` task for each ready step, its
 description the step's line and a sentence naming the step and the plan, as far as
-`running` leaves room. It starts a step once: a step whose task was declined or ended
+`running` leaves room, once the plan's owner has had its turn on the step (below). It starts a step once: a step whose task was declined or ended
 unmerged is started again only with `salon task --steps`. Nothing is started while the
 plan's branch has an escalation from a task's merge or a taking in, and a start that fails is
 tried again after five minutes.
@@ -192,10 +192,23 @@ An approved plan has an owner: an agent with a conversation of its own, kept on 
 beside the note. A session of it begins with its standing text, the plan as it stands on
 the plan's branch, the note, and the summaries of the plan's tasks; a session that is lost
 begins again the same way. It ends when the plan's last gate has landed or the plan is
-declined, and is given no turn after. Today it is given a turn only by `salon plan owner`,
-has no tools of salon's, and is told of nothing that happens to its plan: salon still starts
-each step with the step's line as its brief. Its turns are not counted against the plan's
-budget or the repository's limit.
+declined, and is given no turn after.
+
+The server tells the owner, once each, of what happens to its plan: a step ready to start,
+a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
+of the plan's branch, a landing merged, a step that can no longer be met. It then gives the
+owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
+Nothing else does, and no timer. What had happened before the owner was first told
+anything is not said to it.
+
+A ready step is put to the owner before it is started. The owner's one tool, `brief`,
+records what the step's task is to be told, and starts nothing: the server starts the
+step's `reviewed` task, by its own rules, with the brief and the step's line after it.
+A brief is refused for a step the owner was not told is ready, one that is ticked, and
+one a task has begun on, ended or not. A step is held for that turn only: where the turn
+ends with no brief for it, fails, is refused or cannot be given, the server starts the
+step with its line, as it does where the server has no data folder. The owner's turns
+are not counted against the plan's budget or the repository's limit.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

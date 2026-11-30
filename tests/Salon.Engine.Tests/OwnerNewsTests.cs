@@ -1,0 +1,392 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Host;
+using Salon.Providers.Fake;
+using Salon.UI;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public sealed class OwnerNewsTests : IDisposable
+{
+    private const string Key = "atlas";
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Plan = "# A plan\n\n- [ ] **a** One \"thing\".\n- [ ] **b** Two.\n- [ ] **c** (after a, b; gate) Land.\n";
+
+    private static readonly Workflow Direct = Templates.Load("direct");
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly TempFolder _data = new();
+    private readonly TempFolder _sessions = new();
+
+    public void Dispose()
+    {
+        _data.Dispose();
+        _sessions.Dispose();
+    }
+
+    private static SimulatedTestRepo Approved(string plan = Plan)
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, plan);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        return repo;
+    }
+
+    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+
+    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+
+    private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
+
+    private static FakeReply Briefs(string when, string step, string text) =>
+        new() { When = when, ToolCalls = [new FakeToolCall { Tool = Owner.Brief, Select = [step, text] }] };
+
+    private List<string> Answers => [.. Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.StartsWith("fake: ", StringComparison.Ordinal)).Select(l => l.Text)];
+
+    private ConversationState Conversation => ConversationHost.Read(OwnerRoom.Folder(_data.Path, Key, One));
+
+    private string[] SaidBySalon => [.. Conversation.Lines.Where(l => l.From == ConversationState.Salon).Select(l => l.Text)];
+
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+
+    private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt? attempt = null) =>
+        repo.DriverWithChecks(new FakeProvider(Script(attempt ?? Passing))).StartAsync(Direct, new TaskOptions { TaskId = id, Steps = [step] });
+
+    [Fact]
+    public async Task A_ready_step_is_put_to_the_owner_once_and_held_until_its_turn_has_ended()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var step = Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1a");
+        Assert.Equal("One \"thing\".", step.Text);
+
+        Assert.True(news.Holds(step));
+        Assert.True(news.Holds(step));
+
+        var said = Assert.Single(SaidBySalon);
+        Assert.StartsWith("Step TST-PL-1a is ready to start. Its line, as the user approved it: \"One 'thing'.\".", said);
+        Assert.Contains("`brief`", said);
+        var due = Assert.Single(news.Due());
+        Assert.Equal((One, Conversation.Pending.Last().Seq, (int?)null), (due.Plan, due.UpTo, due.OpenTurn));
+
+        var provider = Provider();
+        Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
+
+        Assert.Contains("[Salon]\n  Step TST-PL-1a is ready to start.", provider.Turns.Single().Message);
+        Assert.Contains("- `brief` gives a step", provider.Turns.Single().Message);
+        Assert.False(news.Holds(step));
+        Assert.Empty(news.Due());
+        Assert.Single(SaidBySalon);
+        Assert.Empty(Conversation.Briefs);
+        Assert.Equal(step, news.Briefed(step));
+    }
+
+    [Fact]
+    public async Task A_brief_is_recorded_and_the_step_is_then_to_be_started_with_the_brief_and_its_line()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var steps = Scheduler(repo).Next(Noon);
+        Assert.All(steps, step => Assert.True(news.Holds(step)));
+
+        var provider = Provider(Briefs("TST-PL-1a is ready", "TST-PL-1a", "  Write src/ok.txt so that it says pass.  "));
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+
+        Assert.Equal("Write src/ok.txt so that it says pass.", Assert.Single(Conversation.Briefs).Value);
+        Assert.Contains("brief said: Recorded. Salon starts the task of step TST-PL-1a with this brief", Assert.Single(Answers));
+        Assert.Empty(new PlanLog(repo.Root, One).State().Tasks);
+        Assert.Equal(
+            $"Write src/ok.txt so that it says pass.\n\nThe step's line, as the user approved it: One \"thing\".\n\nThis is step TST-PL-1a of the plan in {Document}.",
+            news.Briefed(steps[0]).Description);
+        Assert.Equal(steps[1], news.Briefed(steps[1]));
+    }
+
+    [Fact]
+    public void A_step_is_held_no_longer_once_it_is_briefed_though_the_turn_has_not_ended()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var steps = Scheduler(repo).Next(Noon);
+        Assert.All(steps, step => Assert.True(news.Holds(step)));
+
+        new ConversationHost().Record(Room(repo).Settings, new OwnerBriefed { Step = "TST-PL-1a", Text = "Do it." });
+
+        Assert.False(news.Holds(steps[0]));
+        Assert.True(news.Holds(steps[1]));
+    }
+
+    [Fact]
+    public async Task A_brief_is_refused_for_a_step_not_put_to_the_owner_and_for_a_text_out_of_bounds_and_one_given_again_replaces_the_last()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var first = Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1a");
+        Assert.True(news.Holds(first));
+        var provider = Provider(new FakeReply
+        {
+            When = "is ready",
+            ToolCalls =
+            [
+                new FakeToolCall { Tool = Owner.Brief, Select = ["b", "Not yet put to me."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["c", "A gate."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["zz", "No such step."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a, b", "Two steps."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = [" ", "No step."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a", "  "] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a", new string('x', Owner.BriefLimit + 1)] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a"] },
+                new FakeToolCall { Tool = "propose_task", Select = ["a"] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a", "Do it."] },
+                new FakeToolCall { Tool = Owner.Brief, Select = ["a", "Do it this way."] },
+            ],
+        });
+
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+
+        var answers = Answers;
+        Assert.Equal(11, answers.Count);
+        Assert.All(answers.Take(4), a => Assert.Contains("is not a step of TST-PL-1 that salon has told you is ready", a));
+        Assert.Contains("Name the step to brief", answers[4]);
+        Assert.Contains("Say what the task is to be told", answers[5]);
+        Assert.Contains($"is {Owner.BriefLimit + 1} characters, and may be at most {Owner.BriefLimit}", answers[6]);
+        Assert.Contains("not how this tool is called", answers[7]);
+        Assert.Contains("There is no tool called 'propose_task'", answers[8]);
+        Assert.Contains("Recorded.", answers[9]);
+        Assert.Contains("Recorded.", answers[10]);
+        Assert.Equal("Do it this way.", Assert.Single(Conversation.Briefs).Value);
+        Assert.Equal(11, new EventStore(Path.Combine(OwnerRoom.Folder(_data.Path, Key, One), ConversationHost.LogFile)).ReadAll().OfType<TurnToolCall>().Count());
+    }
+
+    [Fact]
+    public async Task A_brief_is_refused_for_a_step_that_is_done_or_has_a_task_or_whose_task_ended_unmerged()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "t", "TST-PL-1a");
+        await Start(repo, "u", "TST-PL-1b", Failing);
+        var provider = Provider(
+            Briefs("ended and was not merged", "b", "Again."),
+            new FakeReply
+            {
+                When = "is ready",
+                ToolCalls =
+                [
+                    new FakeToolCall { Tool = Owner.Brief, Select = ["a", "Done already."] },
+                    new FakeToolCall { Tool = Owner.Brief, Select = ["b", "Under way."] },
+                ],
+            });
+
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).GiveUpAsync("u");
+        Scheduler(repo).Next(Noon);
+        Assert.Single(news.Due());
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+
+        var answers = Answers;
+        Assert.Equal(3, answers.Count);
+        Assert.Contains("Refused: Step TST-PL-1a is done.", answers[0]);
+        Assert.Contains("Refused: A task has already begun on step TST-PL-1b.", answers[1]);
+        Assert.Contains("Refused: The task of step TST-PL-1b ended and was not merged. Salon does not start a step again by itself: only the user does.", answers[2]);
+        Assert.Empty(Conversation.Briefs);
+    }
+
+    [Fact]
+    public void The_owner_is_told_of_an_escalation_and_a_conflict_of_the_branch_a_landing_and_a_step_never_to_be_met()
+    {
+        var state = PlanState.Initial with
+        {
+            TaskEscalation = new BranchEscalation("1111111111111111", "t", "build", "no"),
+            TookInEscalation = new BranchEscalation("2222", "", "test", "no"),
+            LandingEscalation = new BranchEscalation("3333", "", "process", "no"),
+            Conflict = new BranchConflict("4444", "5555", ["src/a.cs", "src/b.cs"]),
+            Landed = [new PlanLanding("c", "6666")],
+            Stranded = [new StrandedStep("d", "TST-PL-2")],
+        };
+
+        var events = Owner.Events(state, []);
+
+        Assert.Equal(
+            ["branch:task:1111111111111111", "branch:took-in:2222", "branch:landing:3333", "conflict:5555", "landed:c", "stranded:d:TST-PL-2"],
+            events.Select(e => e.Key));
+        Assert.Contains("The check `build` failed on the plan's branch at 111111111111, after task `t` was merged", events[0].Text);
+        Assert.Contains("after it took the repository's branch in", events[1].Text);
+        Assert.Contains("The landing's check `process` failed", events[2].Text);
+        Assert.Contains("conflicts with the plan's branch in: src/a.cs, src/b.cs", events[3].Text);
+        Assert.Contains("approved the landing at gate c", events[4].Text);
+        Assert.Contains("Step d comes after TST-PL-2", events[5].Text);
+    }
+
+    [Fact]
+    public async Task A_turn_that_fails_or_cannot_be_given_holds_the_step_no_longer()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var steps = Scheduler(repo).Next(Noon);
+        Assert.True(news.Holds(steps[0]));
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "is ready", Succeeded = false })));
+
+        Assert.False(news.Holds(steps[0]));
+        Assert.True(news.Holds(steps[1]));
+        news.Refused(One, "The owner could not be given a turn: no salon");
+        Assert.False(news.Holds(steps[1]));
+        Assert.Equal("The owner could not be given a turn: no salon", Conversation.LastProblem);
+    }
+
+    [Fact]
+    public async Task The_owner_is_told_once_of_a_task_merged_a_task_ended_an_escalation_and_a_landing()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        Assert.Equal(2, SaidBySalon.Length);
+
+        await Start(repo, "t", "TST-PL-1a");
+        await Start(repo, "u", "TST-PL-1b", Failing);
+        Assert.Single(news.Due());
+
+        var said = SaidBySalon.Skip(2).ToArray();
+        Assert.Equal(2, said.Length);
+        Assert.Contains(said, s => s.Contains("for step a, passed its review and was merged into the plan's branch.", StringComparison.Ordinal));
+        Assert.Contains(said, s => s.Contains("escalated", StringComparison.Ordinal) && s.Contains("TST-TK-2", StringComparison.Ordinal));
+        Assert.Single(news.Due());
+        Assert.Equal(4, SaidBySalon.Length);
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).GiveUpAsync("u");
+        var scheduler = Scheduler(repo);
+        scheduler.Next(Noon);
+        news.Due();
+        Assert.Contains("for step b, ended and was not merged.", SaidBySalon[4]);
+        Assert.Equal(5, SaidBySalon.Length);
+    }
+
+    [Fact]
+    public async Task What_had_happened_before_the_owner_was_first_told_anything_is_not_said_to_it()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a");
+        var news = News(repo);
+
+        Assert.Empty(news.Due());
+
+        Assert.Empty(SaidBySalon);
+        Assert.Equal(["begun", "merged:t"], Conversation.Told.Keys.Order());
+        Assert.True(news.Holds(Scheduler(repo).Next(Noon).Single()));
+        Assert.Contains("TST-PL-1b is ready", Assert.Single(SaidBySalon));
+    }
+
+    [Fact]
+    public void A_declined_plans_owner_is_told_nothing_and_holds_no_step()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        var step = Scheduler(repo).Next(Noon)[0];
+        PlanDeclines.Decline(repo.Source.Open(repo.Root, new("test", "test@localhost")), One, null, TimeProvider.System);
+
+        Assert.False(news.Holds(step));
+        Assert.Empty(news.Due());
+        Assert.False(Directory.Exists(OwnerRoom.Folder(_data.Path, Key, One)));
+    }
+
+    /// <summary>Starts each step's task to its end, and gives an owner its turn or refuses to.</summary>
+    private sealed class Commands(SimulatedTestRepo repo, Func<Task<bool>>? turn) : IPlanCommands
+    {
+        public List<string> Started { get; } = [];
+
+        public int Turns { get; private set; }
+
+        public async Task<CommandOutcome> StartStepAsync(string repository, StepToStart step)
+        {
+            Started.Add(step.Step);
+            await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = $"s{Started.Count}", Steps = [step.Step], Description = step.Description });
+            return new CommandOutcome(true, "");
+        }
+
+        public async Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan)
+        {
+            Turns++;
+            return turn is null ? new CommandOutcome(false, "no salon") : new CommandOutcome(await turn(), "");
+        }
+    }
+
+    private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
+        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+
+    [Fact]
+    public async Task The_server_gives_the_owner_one_turn_for_ready_steps_and_starts_what_it_did_not_brief()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        var provider = Provider(Briefs("TST-PL-1a is ready", "a", "The owner's brief."));
+        var commands = new Commands(repo, () => room.RunTurnAsync(new ConversationHost(provider)));
+        var runner = Runner(repo, commands);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+
+        Assert.Empty(commands.Started);
+        Assert.Equal(1, commands.Turns);
+        Assert.Equal(["TST-PL-1a"], Conversation.Briefs.Keys);
+
+        Assert.Equal(2, await runner.RunOnceAsync());
+
+        Assert.Equal(["TST-PL-1a", "TST-PL-1b"], commands.Started);
+        Assert.Equal(
+            $"The owner's brief.\n\nThe step's line, as the user approved it: One \"thing\".\n\nThis is step TST-PL-1a of the plan in {Document}.",
+            repo.Events("s1").OfType<TaskStarted>().Single().Description);
+        Assert.StartsWith("Two.\n\nThis is step TST-PL-1b", repo.Events("s2").OfType<TaskStarted>().Single().Description);
+        Assert.Equal(2, commands.Turns);
+        Assert.Contains(SaidBySalon, s => s.Contains("for step a, passed its review and was merged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_owner_that_cannot_be_given_a_turn_is_asked_once_and_its_steps_start_with_their_lines()
+    {
+        using var repo = Approved();
+        var commands = new Commands(repo, null);
+        var runner = Runner(repo, commands);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(1, commands.Turns);
+        Assert.Equal("The owner could not be given a turn: no salon", Conversation.LastProblem);
+
+        Assert.Equal(2, await runner.RunOnceAsync());
+        Assert.Equal(["TST-PL-1a", "TST-PL-1b"], commands.Started);
+        var asked = commands.Turns;
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(asked, commands.Turns);
+    }
+
+    [Fact]
+    public async Task With_no_owners_the_server_starts_each_ready_step_at_once_as_before()
+    {
+        using var repo = Approved();
+        var commands = new Commands(repo, null);
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source);
+
+        Assert.Equal(2, await runner.RunOnceAsync());
+        Assert.Equal(0, commands.Turns);
+        Assert.False(Directory.Exists(Path.Combine(_data.Path, "plans")));
+    }
+
+    [Fact]
+    public void A_step_waits_on_the_owner_only_while_its_telling_is_unanswered_and_no_turn_has_failed_since()
+    {
+        static TaskEvent At(long seq, TaskEvent e) => e with { Seq = seq };
+        TaskEvent[] told = [At(1, new Said { From = ConversationState.Salon, Text = "ready" }), At(2, new OwnerTold { Key = "ready:x", Line = 1 })];
+        TaskEvent[] turn = [At(3, new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 1 })];
+
+        Assert.False(Owner.Waits(ConversationState.Initial, "ready:x"));
+        Assert.True(Owner.Waits(ConversationState.Fold(told), "ready:x"));
+        Assert.True(Owner.Waits(ConversationState.Fold([.. told, .. turn]), "ready:x"));
+        Assert.False(Owner.Waits(ConversationState.Fold([.. told, .. turn, At(4, new TurnFinished { Turn = 1, Succeeded = true })]), "ready:x"));
+        Assert.False(Owner.Waits(ConversationState.Fold([.. told, .. turn, At(4, new TurnFinished { Turn = 1, Succeeded = false })]), "ready:x"));
+        Assert.False(Owner.Waits(ConversationState.Fold([.. told, At(3, new TurnRefused { Problem = "at the limit" })]), "ready:x"));
+        Assert.True(Owner.Waits(ConversationState.Fold([At(1, new TurnRefused { Problem = "earlier" }), At(2, new Said { From = ConversationState.Salon, Text = "ready" }), At(3, new OwnerTold { Key = "ready:x", Line = 2 })]), "ready:x"));
+    }
+}

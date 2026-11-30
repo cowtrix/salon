@@ -93,7 +93,8 @@ public static class HostApp
             {
                 services.AddHostedService(provider => new PlanRunner(
                     repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>(),
-                    resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks))));
+                    resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks)),
+                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path)));
             }
 
             if (commands is not null)

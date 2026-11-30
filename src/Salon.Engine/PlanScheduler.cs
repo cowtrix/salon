@@ -9,6 +9,9 @@ namespace Salon.Engine;
 /// <param name="Step">The step's address, as <c>SAL-PL-1b</c>.</param>
 public sealed record StepToStart(Address Plan, string Step, string Workflow, string Description)
 {
+    /// <summary>The step's line as approved. Empty for a mend.</summary>
+    public string Text { get; init; } = "";
+
     /// <summary>The task mends the plan's branch, in conflict with the repository's, and is for no step: <see cref="Step"/> is the plan.</summary>
     public bool Mend { get; init; }
 }
@@ -277,7 +280,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
-            return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.");
+            return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.") { Text = step.Text };
         })], true, null);
     }
 

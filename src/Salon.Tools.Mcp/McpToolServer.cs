@@ -162,6 +162,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, PlanNotes.Tool, [plan, text], cancellationToken);
 
+    [McpServerTool(Name = Owner.Brief)]
+    [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]
+    public static Task<string> Brief(
+        IHttpContextAccessor accessor,
+        [Description("The step, by its letter or its address.")] string step,
+        [Description("What the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of your conversation.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.Brief, [step, text], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

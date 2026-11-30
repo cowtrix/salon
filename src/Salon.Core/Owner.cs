@@ -18,6 +18,106 @@ public static class Owner
     /// <summary>The most of the plan's document.</summary>
     public const int PlanLimit = 40_000;
 
+    /// <summary>The tool that gives a ready step its brief, which its task is then started with.</summary>
+    public const string Brief = "brief";
+
+    /// <summary>The longest a brief may be, in characters.</summary>
+    public const int BriefLimit = 8_000;
+
+    /// <summary>The owner's tools of salon's.</summary>
+    public static IReadOnlyList<string> Tools { get; } = [Brief];
+
+    /// <summary>Marks a conversation as one whose owner has begun to be told of its plan.</summary>
+    public const string BegunKey = "begun";
+
+    public static string ReadyKey(string step) => $"ready:{step}";
+
+    /// <summary>What the owner is told when a step is ready for a brief.</summary>
+    /// <param name="step">The step's address, as <c>SAL-PL-1b</c>.</param>
+    public static string ReadyText(string step, string line) =>
+        $"Step {step} is ready to start. Its line, as the user approved it: \"{OneLine(line).Replace('"', '\'')}\". "
+        + $"Call `{Brief}` with what its task is to be told, written from the plan's branch as it now stands. "
+        + "If you end this turn without, salon starts the step with that line as its brief.";
+
+    /// <summary>What a briefed step's task is told: the brief, then the step's line and what names the step.</summary>
+    /// <param name="description">What the task would be told with no brief, which begins with the line.</param>
+    public static string Briefed(string brief, string line, string description) =>
+        $"{brief}\n\nThe step's line, as the user approved it: {line}\n\n{(description.StartsWith(line, StringComparison.Ordinal) ? description[line.Length..].TrimStart('\n') : description)}";
+
+    /// <summary>
+    /// Whether what the owner was told under a key still waits on its turn: it was said, no turn has answered it,
+    /// and no turn has failed or been refused since.
+    /// </summary>
+    public static bool Waits(ConversationState conversation, string key) =>
+        conversation.Told.TryGetValue(key, out var line) && line > conversation.AnsweredUpTo && conversation.ProblemAt < line;
+
+    /// <summary>
+    /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
+    /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
+    /// a landing merged, a step that can no longer be met.
+    /// </summary>
+    /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting)
+    {
+        var events = new List<(string, string)>();
+        foreach (var task in state.Tasks.Where(task => !task.NeverBegan))
+        {
+            var name = $"Task `{(task.Address.Length > 0 ? task.Address : task.TaskId)}`";
+            var steps = task.Mend is not null ? "which mends the merge of the repository's branch"
+                : task.Steps.Count == 0 ? "for no step"
+                : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}";
+            if (task.Merged is not null)
+            {
+                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch."));
+            }
+            else if (task.Dropped)
+            {
+                events.Add(($"ended:{task.TaskId}", $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself."));
+            }
+        }
+
+        foreach (var task in waiting.Where(task => task is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded }))
+        {
+            events.Add(($"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}", Desk.Report(task)));
+        }
+
+        if (state.TaskEscalation is { } merged)
+        {
+            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands."));
+        }
+
+        if (state.TookInEscalation is { } tookIn)
+        {
+            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the repository's branch has moved again and the checks pass."));
+        }
+
+        if (state.LandingEscalation is { } landing)
+        {
+            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass."));
+        }
+
+        if (state.Conflict is { } conflict)
+        {
+            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. No step of the plan starts until a mend of it is merged."));
+        }
+
+        foreach (var landed in state.Landed)
+        {
+            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {landed.Gate}, and it is merged into the repository's branch."));
+        }
+
+        foreach (var stranded in state.Stranded)
+        {
+            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {stranded.Letter} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written."));
+        }
+
+        return events;
+    }
+
+    private static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;
+
+    private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>What the owner is and how it is to behave. It does not change while the plan runs.</summary>
     public static string Standing(Address plan, string repository, string folder, string branch, string document, IReadOnlyList<string> tools) => $"""
         You are the owner of plan {plan} of the repository `{repository}`, in salon, an orchestrator that runs coding
@@ -41,8 +141,14 @@ public static class Owner
         decide no review and no gate. You do not change the approved steps, what a step comes after, the gates or
         where tasks may write; a change to any of those is the user's to approve.
 
-        {(tools.Count == 0 ? "You have no tools of salon's." : $"Your tools of salon's: {string.Join(", ", tools.Select(t => $"`{t}`"))}.")}
+        {(tools.Count == 0 ? "You have no tools of salon's." : $"Your tools of salon's:\n{string.Join('\n', tools.Select(ToolLine))}")}
         """;
+
+    private static string ToolLine(string tool) => tool switch
+    {
+        Brief => $"- `{Brief}` gives a step that salon has told you is ready its brief. Give `step` the step and `text` what the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of this conversation. Salon then starts the step's task with it, as soon as the step may start and there is room. The step's line as approved is added for them, and a brief may not ask for more or less than that line does. A brief given again before the task starts replaces the last.",
+        _ => $"- `{tool}`",
+    };
 
     /// <summary>
     /// What a session that begins is told after the standing text: the plan as it stands on its branch, the note

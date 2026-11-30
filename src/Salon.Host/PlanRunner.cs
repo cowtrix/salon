@@ -9,14 +9,21 @@ public interface IPlanCommands
 {
     /// <summary>Starts a task for a ready step of an approved plan, in the listed repository of that key.</summary>
     Task<CommandOutcome> StartStepAsync(string repository, StepToStart step);
+
+    /// <summary>Gives the owner of a plan a turn on what was said to it, in a process of its own, in the listed repository of that key.</summary>
+    Task<CommandOutcome> OwnerTurnAsync(string repository, Core.Address plan) =>
+        Task.FromResult(new CommandOutcome(false, "No owner can be given a turn here."));
 }
 
 /// <summary>
 /// Starts the steps of every listed repository's approved plans as they come ready, every <see cref="Interval"/>.
 /// A plan's log has each step given to one task whoever asks, so a start made twice is refused once. A repository
 /// with no approved plan costs a look at one folder. A plan's branch that took the repository's branch in has
-/// its checks run here, apart from the starting, one run for a plan at a time.
+/// its checks run here, apart from the starting, one run for a plan at a time. Where the plans have owners, each
+/// owner is told what happens to its plan and given a turn on it, and a ready step is the owner's to brief until
+/// that turn has ended: then it is started here with its line.
 /// </summary>
+/// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
     IRepositorySource repositories,
     IPlanCommands commands,
@@ -24,8 +31,12 @@ public sealed class PlanRunner(
     ISourceControl? sourceControl = null,
     TimeSpan? interval = null,
     TimeProvider? time = null,
-    Func<IResourceQueue?>? resources = null) : BackgroundService
+    Func<IResourceQueue?>? resources = null,
+    Func<ListedRepository, OwnerNews?>? owners = null) : BackgroundService
 {
+    private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn)> _asked = [];
+
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
     private readonly Dictionary<string, PlanScheduler> _schedulers = new(StringComparer.OrdinalIgnoreCase);
@@ -67,12 +78,33 @@ public sealed class PlanRunner(
                 }
             }
 
+            if (!_news.TryGetValue(repository.Path, out var news))
+            {
+                _news[repository.Path] = news = owners?.Invoke(repository);
+            }
+
             foreach (var step in next)
             {
+                var briefed = step;
+                try
+                {
+                    if (news?.Holds(step) == true)
+                    {
+                        continue;
+                    }
+
+                    briefed = news?.Briefed(step) ?? step;
+                }
+                catch (Exception e)
+                {
+                    // An owner that cannot be told keeps no step from starting.
+                    logger?.LogWarning(e, "The owner of {Plan} in {Repository} could not be told of {Step}.", step.Plan, repository.Key, step.Step);
+                }
+
                 CommandOutcome outcome;
                 try
                 {
-                    outcome = await commands.StartStepAsync(repository.Key, step);
+                    outcome = await commands.StartStepAsync(repository.Key, briefed);
                 }
                 catch (Exception e)
                 {
@@ -89,9 +121,64 @@ public sealed class PlanRunner(
                     logger?.LogWarning("No task was started for {Step} in {Repository}: {Why}", step.Step, repository.Key, outcome.Message);
                 }
             }
+
+            if (news is not null)
+            {
+                await WakeAsync(repository, news);
+            }
         }
 
         return started;
+    }
+
+    /// <summary>
+    /// Gives each owner with something to answer a turn, once for what it then has to answer. One that cannot be
+    /// given a turn has that recorded in its conversation, and what waited on the turn goes on without it.
+    /// </summary>
+    private async Task WakeAsync(ListedRepository repository, OwnerNews news)
+    {
+        IReadOnlyList<OwnerDue> due;
+        try
+        {
+            due = news.Due();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The owners of the plans of {Repository} could not be told.", repository.Key);
+            return;
+        }
+
+        foreach (var owner in due)
+        {
+            if (_asked.TryGetValue((repository.Path, owner.Plan), out var asked) && asked == (owner.UpTo, owner.OpenTurn))
+            {
+                continue;
+            }
+
+            _asked[(repository.Path, owner.Plan)] = (owner.UpTo, owner.OpenTurn);
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.OwnerTurnAsync(repository.Key, owner.Plan);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            if (!outcome.Done)
+            {
+                logger?.LogWarning("The owner of {Plan} in {Repository} could not be given a turn: {Why}", owner.Plan, repository.Key, outcome.Message);
+                try
+                {
+                    news.Refused(owner.Plan, $"The owner could not be given a turn: {outcome.Message}");
+                }
+                catch (Exception e)
+                {
+                    logger?.LogWarning(e, "That could not be recorded for the owner of {Plan} in {Repository}.", owner.Plan, repository.Key);
+                }
+            }
+        }
     }
 
     private async Task CheckAsync(PlanScheduler scheduler, string repository, Core.Address plan)

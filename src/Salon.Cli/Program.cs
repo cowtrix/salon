@@ -73,7 +73,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "desk", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "desk" or "plan", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -540,14 +540,35 @@ public static class Program
 
         var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
         ChildProcesses.EndWithThisProcess();
-        var host = new ConversationHost(provider);
+        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        {
+            _toolServer = await McpToolServer.StartAsync();
+        }
+
+        var host = new ConversationHost(provider, toolServer: _toolServer);
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
             host.Say(room.Settings, ConversationState.Human, say.Trim());
         }
 
-        await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config));
+        Directory.CreateDirectory(room.Settings.Directory);
+        if (_detachedAs is not null)
+        {
+            Detach($"owner:{plan}", room.Settings.Directory);
+        }
+
+        try
+        {
+            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root).Refusal(config));
+        }
+        catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
+        {
+            // The server was told a turn is under way: what waits on it must not wait on one that never began.
+            host.Refuse(room.Settings, $"The owner's turn could not be given: {e.Message}");
+            throw;
+        }
+
         var state = ConversationHost.Read(room.Settings.Directory);
         foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
         {

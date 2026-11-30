@@ -26,8 +26,8 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
 
     public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
 
-    /// <summary>Records something said to the agent. It is answered by the next turn.</summary>
-    public void Say(ConversationSettings settings, string from, string text)
+    /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
+    public long Say(ConversationSettings settings, string from, string text)
     {
         if (from is not (ConversationState.Human or ConversationState.Salon))
         {
@@ -35,7 +35,14 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         }
 
         Directory.CreateDirectory(settings.Directory);
-        Append(Store(settings.Directory), new Said { From = from, Text = text });
+        return Append(Store(settings.Directory), new Said { From = from, Text = text }).LastSeq;
+    }
+
+    /// <summary>Records that a turn was due and could not be given, by one that never held the conversation's turn.</summary>
+    public void Refuse(ConversationSettings settings, string why)
+    {
+        Directory.CreateDirectory(settings.Directory);
+        Append(Store(settings.Directory), new TurnRefused { Problem = why });
     }
 
     /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
