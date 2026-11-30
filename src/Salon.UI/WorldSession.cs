@@ -338,7 +338,7 @@ public sealed class WorldSession
         string End(string id) => World.Find(id)?.Label ?? id;
     }
 
-    public static string KindName(NodeKind kind) => kind.ToString();
+    public static string KindName(NodeKind kind) => kind == NodeKind.PlanStep ? "Step" : kind.ToString();
 
     public static string KindName(LinkKind kind) => kind switch
     {
@@ -349,7 +349,26 @@ public sealed class WorldSession
         _ => "Spawned",
     };
 
-    public static string StateName(WorldNode node) => node.GivenUp ? "declined" : Idle(node) ? "idle" : StateName(node.State);
+    public static string StateName(WorldNode node) => node.GivenUp ? "declined"
+        : Idle(node) ? "idle"
+        : node is { Kind: NodeKind.PlanStep, PlanStepState: { } step } ? StepStateName(step)
+        : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
+        : StateName(node.State);
+
+    /// <summary>Where a step of a plan stands, as text.</summary>
+    public static string StepStateName(PlanStepState state) => state switch
+    {
+        PlanStepState.AtGate => "at a gate",
+        _ => state.ToString().ToLowerInvariant(),
+    };
+
+    private static string PlanStateName(NodeState state) => state switch
+    {
+        NodeState.Passed => "finished",
+        NodeState.Failed => "declined",
+        NodeState.Running => "running",
+        _ => "approved",
+    };
 
     /// <summary>A Desk with nothing to do: it has no state worth a badge.</summary>
     public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk, State: NodeState.Waiting };

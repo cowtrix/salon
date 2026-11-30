@@ -44,7 +44,7 @@
         var group = Group(node);
         var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
         <div class="branch" @key="node.Id">
-            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id ? "focused" : "")"
+            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id ? "focused" : "")"
                  role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"
                  aria-label="@Session.SpokenNameOf(node)" @onclick="() => Session.Select(node.Id)">
                 @if (inside.Count > 0 && node.Kind != NodeKind.Repository)
@@ -75,7 +75,19 @@
                         <span class="kind" aria-hidden="true"></span>
                     }
 
-                    <span class="what">@Format.Title(node)</span>
+                    @if (node.Kind == NodeKind.PlanStep)
+                    {
+                        <span class="what"><span class="letter">@node.Label</span> @node.Text</span>
+                        @if (node.Marks.Count > 0)
+                        {
+                            <span class="muted role">@string.Join(", ", node.Marks)</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="what">@Format.Title(node)</span>
+                    }
+
                     @if (node.Stalled)
                     {
                         <span class="problem">Stalled</span>
