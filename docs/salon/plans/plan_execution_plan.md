@@ -1598,6 +1598,38 @@ What happened: approved at 12:50 UTC, at its gate at 13:13, with 708,679 tokens 
 on the plan's branch, each having defined a `RepositoryPlan`; the owner dispatched one
 mend, which merged in two minutes; d ran; the landing's checks passed.
 
+It landed at 15:43 UTC, 2 hours 53 minutes after approval, at `2b5626e`. In all:
+five tasks' worth of steps in 23 minutes, then the user's send-back and one mend, a
+landing check that failed and one more mend, and a second landing check that passed.
+1,219,807 tokens: 1,061,294 by seven tasks, 158,513 by the owner. The user approved the
+plan, sent the landing back once and had it approved; nothing else waited on a person.
+
+What worked, each for the first time through real processes:
+
+- Steps started by themselves in the order of the plan, two side by side.
+- The owner briefed each step, and dispatched each of three mends within 20 seconds
+  of being told, none of them needing the Desk or the user.
+- A landing sent back: the note reached the owner, one mend was made, and the gate
+  was shown again.
+- A landing's check that failed: the gate was not shown, the owner was told what the
+  check printed, and its mend found a fault in salon no test had shown, one task
+  removing the shared folder of working copies as another made one under it.
+- The summary, written and committed with the last landing.
+- The mend's reviewer ruled out the plan's own work as the cause of the timeouts, by
+  reading the feed's code. The Desk, before approval, had named the test that the
+  first landing check did not run.
+
+What did not:
+
+- Two of the three mends were for faults of the trial's own making: the briefs that
+  had two steps define one type, and a landing check that ran every test project at
+  once. Of the plan's tokens, 31% went to mends.
+- The escalation that went up after it was mended is in the summary as having gone
+  "as far as the user", with the tool's instructions to the owner as its text.
+- An agent's `test` call is cut off at ten minutes, less than one run of the Host
+  tests on a loaded machine, so no agent could confirm the mend of the timeouts.
+- The machine ran short of memory with the server, one task and a landing check.
+
 What it showed, and what was done:
 
 - An escalation went up while its mend was merged and the checks of that merge were
