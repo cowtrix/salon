@@ -405,4 +405,101 @@ public class WorldViewTests
             Assert.All(world.Nodes.Where(n => n.Parent is not null), n => Assert.NotNull(world.Find(n.Parent!)));
         }
     }
+
+    private static readonly Address PlanAddress = new("TST", "PL", 1);
+
+    private static PlanStepView PStep(string letter, PlanStepState state, params string[] tasks) =>
+        new() { Letter = letter, Text = $"Step {letter}.", State = state, TaskIds = tasks };
+
+    private static PlanView APlan(bool runs = true, bool finished = false, bool declined = false, params PlanStepView[] steps) =>
+        new() { Address = PlanAddress, Title = "Title", Runs = runs, Finished = finished, Declined = declined, Steps = steps };
+
+    private static WorldView WithPlan(PlanView plan, params TaskView[] tasks) =>
+        WorldView.Of(Listed, tasks, [new RepositoryPlan("demo", plan)]);
+
+    [Fact]
+    public void A_world_given_no_plan_maps_as_it_did()
+    {
+        var tasks = new[] { In("demo", "at the gate") };
+
+        var without = WorldView.Of(Listed, tasks);
+        var empty = WorldView.Of(Listed, tasks, []);
+
+        Assert.Equal(without.Nodes, empty.Nodes);
+        Assert.Equal(without.Links, empty.Links);
+        Assert.DoesNotContain(without.Nodes, n => n.Kind is NodeKind.Plan or NodeKind.PlanStep);
+        Assert.Equal("demo", without.Find("demo/r")!.Parent);
+    }
+
+    [Fact]
+    public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
+    {
+        var world = WithPlan(APlan(steps:
+        [
+            PStep("a", PlanStepState.Done),
+            PStep("b", PlanStepState.Running),
+            PStep("c", PlanStepState.Ready),
+            PStep("d", PlanStepState.Waiting),
+            PStep("e", PlanStepState.AtGate) with { Gate = true, Human = true },
+            PStep("f", PlanStepState.Dropped) with { Dropped = true, Spends = true, Planning = true },
+        ]));
+
+        var plan = Assert.Single(world.Children(WorldView.DeskNodeId("demo")));
+        Assert.Equal((NodeKind.Plan, "TST-PL-1", "TST-PL-1 Title", NodeState.Running, true), (plan.Kind, plan.Address, plan.Label, plan.State, plan.Live));
+        Assert.Equal("demo", plan.Repository);
+
+        var steps = world.Children(plan.Id).ToList();
+        Assert.Equal(["a", "b", "c", "d", "e", "f"], steps.Select(s => s.Letter));
+        Assert.All(steps, s => Assert.Equal((NodeKind.PlanStep, "demo"), (s.Kind, s.Repository)));
+        Assert.Equal(
+            [NodeState.Passed, NodeState.Running, NodeState.Waiting, NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Waiting],
+            steps.Select(s => s.State));
+        Assert.Equal(
+            [PlanStepState.Done, PlanStepState.Running, PlanStepState.Ready, PlanStepState.Waiting, PlanStepState.AtGate, PlanStepState.Dropped],
+            steps.Select(s => s.PlanStepState!.Value));
+        Assert.Equal("Step a.", steps[0].Text);
+        Assert.Equal("TST-PL-1a", steps[0].Address);
+        Assert.Equal(["gate", "human"], steps[4].Marks.Order());
+        Assert.Equal(["dropped", "plan", "spends"], steps[5].Marks.Order());
+        Assert.True(steps[4].WaitsOnHuman);
+        Assert.Empty(steps[0].Marks);
+        Assert.Equal(world.Nodes.Count, world.Nodes.Select(n => n.Id).Distinct().Count());
+        Assert.All(world.Nodes.Where(n => n.Parent is not null), n => Assert.NotNull(world.Find(n.Parent!)));
+    }
+
+    [Fact]
+    public void A_task_of_a_plan_is_beneath_the_first_step_that_covers_it_and_nowhere_else()
+    {
+        var world = WithPlan(
+            APlan(steps: [PStep("a", PlanStepState.Done), PStep("b", PlanStepState.Running, "r", "s"), PStep("c", PlanStepState.Running, "r")]),
+            In("demo", "mid-step"),
+            In("demo", "mid-step") with { TaskId = "s" },
+            In("demo", "mid-step") with { TaskId = "plain" });
+
+        var b = WorldView.PlanStepNodeId("demo", PlanAddress, "b");
+        var c = WorldView.PlanStepNodeId("demo", PlanAddress, "c");
+        Assert.Equal(["demo/r", "demo/s"], world.Children(b).Where(n => n.Kind == NodeKind.Task).Select(n => n.Id));
+        Assert.DoesNotContain(world.Children(c), n => n.Kind == NodeKind.Task);
+        Assert.Equal(["demo/plain"], world.Children("demo").Where(n => n.Kind == NodeKind.Task).Select(n => n.Id));
+        Assert.Single(world.Nodes, n => n.Id == "demo/r");
+        Assert.Single(world.Children("demo/r"), n => n.Kind == NodeKind.Agent && n.Label == "implement");
+    }
+
+    [Fact]
+    public void A_finished_or_declined_plan_is_shown_ended()
+    {
+        var finished = WithPlan(APlan(runs: false, finished: true, steps: [PStep("a", PlanStepState.Done)])).Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        var declined = WithPlan(APlan(runs: false, declined: true, steps: [PStep("a", PlanStepState.Waiting)])).Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+
+        Assert.Equal((NodeState.Passed, false), (finished.State, finished.Live));
+        Assert.Equal((NodeState.Failed, false), (declined.State, declined.Live));
+    }
+
+    [Fact]
+    public void A_plan_of_a_repository_not_listed_is_left_out()
+    {
+        var world = WorldView.Of(Listed, [], [new RepositoryPlan("elsewhere", APlan(steps: [PStep("a", PlanStepState.Ready)]))]);
+
+        Assert.DoesNotContain(world.Nodes, n => n.Kind is NodeKind.Plan or NodeKind.PlanStep);
+    }
 }

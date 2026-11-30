@@ -180,7 +180,7 @@ public class PlaneKeyTests : PlaneContext
         var cut = Key();
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
-        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository)))
+        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep)))
         {
             var glyph = PlaneIcons.Kind(new WorldNode { Id = "", Kind = kind });
             Assert.Contains(glyph, drawn);

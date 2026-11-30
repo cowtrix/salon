@@ -148,7 +148,8 @@ public class MockTests
         var nodes = worlds.SelectMany(w => w.Nodes).ToList();
         var links = worlds.SelectMany(w => w.Links).ToList();
 
-        Assert.Equal(Enum.GetValues<NodeKind>(), nodes.Select(n => n.Kind).Distinct().Order());
+        // No scene holds a plan yet: the plane draws none.
+        Assert.Equal(Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Plan or NodeKind.PlanStep)), nodes.Select(n => n.Kind).Distinct().Order());
         Assert.Equal(Enum.GetValues<NodeState>(), nodes.Select(n => n.State).Distinct().Order());
         Assert.Equal(Enum.GetValues<LinkKind>(), links.Select(l => l.Kind).Distinct().Order());
         Assert.Equal(Enum.GetValues<LinkState>(), links.Select(l => l.State).Distinct().Order());

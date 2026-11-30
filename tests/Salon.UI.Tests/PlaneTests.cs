@@ -245,6 +245,37 @@ public abstract class PlaneContext : BunitContext
         world.Nodes.First(n => n.Kind == kind && (where?.Invoke(n) ?? true));
 }
 
+public class PlaneWithAPlanTests : PlaneContext
+{
+    [Fact]
+    public async Task A_world_that_holds_a_plan_with_a_task_beneath_a_step_is_drawn_without_failing()
+    {
+        Open("quiet-task", show: false);
+        var running = Samples.Running() with { Repository = "a" };
+        var plan = new PlanView
+        {
+            Address = new Address("TST", "PL", 1),
+            Title = "A plan",
+            Runs = true,
+            Steps =
+            [
+                new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [running.TaskId] },
+                new PlanStepView { Letter = "b", Text = "Two.", State = PlanStepState.AtGate, Gate = true },
+            ],
+        };
+        var world = WorldView.Of([new("a")], [running, Samples.AtGate() with { Repository = "a" }], [new RepositoryPlan("a", plan)]);
+        Session.Show(world);
+
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+        await Settle(cut, 1, "a");
+
+        Assert.Single(cut.FindAll(".mark.desk"));
+        Assert.NotNull(cut.Instance.Layout.RegionOf("a"));
+        Assert.Equal("", PlaneIcons.Kind(world.Nodes.First(n => n.Kind == NodeKind.Plan)));
+        Assert.Equal("", PlaneIcons.Kind(world.Nodes.First(n => n.Kind == NodeKind.PlanStep)));
+    }
+}
+
 public class PlaneDrawingTests : PlaneContext
 {
     public static TheoryData<string, string[]> Scenes_and_what_they_draw() => new()

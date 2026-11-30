@@ -11,6 +11,8 @@ public enum NodeKind
     Check,
     Board,
     Merge,
+    Plan,
+    PlanStep,
 }
 
 public enum NodeState
@@ -110,6 +112,15 @@ public sealed record WorldNode
     public string? StepId { get; init; }
 
     public int? Attempt { get; init; }
+
+    /// <summary>For a plan step: its letter, the text of its line, its marks (human, spends, gate, plan, dropped) and where it stands.</summary>
+    public string? Letter { get; init; }
+
+    public string? Text { get; init; }
+
+    public IReadOnlyList<string> Marks { get; init; } = [];
+
+    public PlanStepState? PlanStepState { get; init; }
 }
 
 /// <summary>An interaction between two nodes. <see cref="Limit"/> is how many times it may happen, when that is bounded.</summary>
@@ -120,6 +131,9 @@ public sealed record WorldLink(string From, string To, LinkKind Kind, LinkState 
 }
 
 public sealed record WorldRepository(string Key, bool Missing = false);
+
+/// <summary>A plan and the key of the repository it belongs to, as <see cref="WorldRepository"/> keys one.</summary>
+public sealed record RepositoryPlan(string Repository, PlanView Plan);
 
 /// <summary>Everything a picture of salon's state draws: nodes, what each sits inside, and the links between them.</summary>
 public sealed class WorldView
@@ -173,7 +187,7 @@ public sealed class WorldView
     /// stands behind it. A task is labelled by the name its agent gave it, and by the first line of what was
     /// asked until it has one. A task's address is its id until it has a shortcode.
     /// </summary>
-    public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks)
+    public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks, IEnumerable<RepositoryPlan>? plans = null)
     {
         var nodes = new List<WorldNode>();
         var links = new List<WorldLink>();
@@ -201,15 +215,105 @@ public sealed class WorldView
             });
         }
 
+        // A task of a plan sits beneath the first step, in document order, that covers it.
+        var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
+        var seenPlans = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (repository, plan) in (plans ?? []).Where(p => listed.Contains(p.Repository)))
+        {
+            var planId = PlanNodeId(repository, plan.Address);
+            if (!seenPlans.Add(planId))
+            {
+                continue;
+            }
+
+            var ended = plan.Finished || plan.Declined;
+            nodes.Add(new WorldNode
+            {
+                Id = planId,
+                Kind = NodeKind.Plan,
+                Address = plan.Address.ToString(),
+                Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
+                State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running : NodeState.Waiting,
+                Live = !ended,
+                Parent = DeskNodeId(repository),
+                Repository = repository,
+            });
+
+            foreach (var step in plan.Steps)
+            {
+                var stepId = PlanStepNodeId(repository, plan.Address, step.Letter);
+                nodes.Add(new WorldNode
+                {
+                    Id = stepId,
+                    Kind = NodeKind.PlanStep,
+                    Address = $"{plan.Address}{step.Letter}",
+                    Label = step.Letter,
+                    Letter = step.Letter,
+                    Text = step.Text,
+                    Marks = [.. PlanMarks(step)],
+                    PlanStepState = step.State,
+                    State = step.State switch
+                    {
+                        PlanStepState.Done => NodeState.Passed,
+                        PlanStepState.Running => NodeState.Running,
+                        PlanStepState.AtGate => NodeState.AwaitingHuman,
+                        _ => NodeState.Waiting,
+                    },
+                    WaitsOnHuman = step.State == PlanStepState.AtGate,
+                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate,
+                    Parent = planId,
+                    Repository = repository,
+                });
+
+                foreach (var taskId in step.TaskIds)
+                {
+                    beneath.TryAdd(TaskNodeId(repository, taskId), stepId);
+                }
+            }
+        }
+
         foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
         {
-            Add(task, nodes, links);
+            Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)));
         }
 
         return new WorldView(nodes, links);
     }
 
-    private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links)
+    /// <summary>No task id begins with '@', so a plan cannot share an id with a task.</summary>
+    public static string PlanNodeId(string repository, Address plan) => $"{repository}/@plan/{plan}";
+
+    public static string PlanStepNodeId(string repository, Address plan, string letter) => $"{PlanNodeId(repository, plan)}/{letter}";
+
+    private static IEnumerable<string> PlanMarks(PlanStepView step)
+    {
+        if (step.Human)
+        {
+            yield return "human";
+        }
+
+        if (step.Spends)
+        {
+            yield return "spends";
+        }
+
+        if (step.Gate)
+        {
+            yield return "gate";
+        }
+
+        if (step.Planning)
+        {
+            yield return "plan";
+        }
+
+        if (step.Dropped)
+        {
+            yield return "dropped";
+        }
+    }
+
+    private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
@@ -237,7 +341,7 @@ public sealed class WorldView
             },
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
             WaitingFor = !unread && task.WaitsToStart && task.DrivenBy is not null ? WorldNode.WaitingToStart : null,
-            Parent = task.Repository,
+            Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
             GivenUp = task.GivenUp,
             Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
