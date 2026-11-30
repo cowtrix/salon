@@ -69,7 +69,12 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
     /// anything: where salon says what it has to tell.
     /// </param>
     /// <param name="refusal">Asked once a turn is due: why none may be given now, or null. A turn refused is recorded with the reason.</param>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null)
+    /// <param name="prepare">
+    /// Done once a turn is certain to be given, while it is this process's alone: makes what the turn needs, such as
+    /// the folder the agent reads, and what it returns is disposed of when the turn is over, however it ended. Where
+    /// it throws, no turn is given, and the turn is recorded as refused with the exception's message.
+    /// </param>
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null)
     {
         if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
         {
@@ -111,6 +116,20 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
             return false;
         }
 
+        IDisposable? prepared;
+        try
+        {
+            prepared = prepare?.Invoke();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Recorded as any refusal is, so that nothing waits on a turn that cannot be given.
+            Append(store, new TurnRefused { Problem = e.Message });
+            return false;
+        }
+
+        // Disposed of before the turn is let go of, which is declared above and so ends after.
+        using var ready = prepared;
         var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.

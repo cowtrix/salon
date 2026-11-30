@@ -1,5 +1,6 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers;
 using Salon.Providers.Fake;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
@@ -87,6 +88,154 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Equal(Path.Combine(_data.Path, "plans", Key, "TST-PL-1"), room.Settings.Directory);
         Assert.True(File.Exists(Path.Combine(room.Settings.Directory, ConversationHost.LogFile)));
         Assert.DoesNotContain(repo.StatusBesidesCatalogue(), line => !line.Contains("docs/salon/plan-runs/", StringComparison.Ordinal));
+    }
+
+    /// <summary>A provider whose every turn does <paramref name="during"/> with the turn's request and then ends well.</summary>
+    private static Talk.Scripted During(Action<TurnRequest> during) => new(request =>
+    {
+        during(request);
+        return Talk.Events(new AgentFinished("", Succeeded: true));
+    });
+
+    private static async Task<bool> Say(OwnerRoom room, Talk.Scripted provider, string text)
+    {
+        var host = new ConversationHost(provider);
+        host.Say(room.Settings, ConversationState.Human, text);
+        return await room.RunTurnAsync(host);
+    }
+
+    private static bool Within(string path, string folder) =>
+        !Path.GetRelativePath(folder, path).StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(Path.GetRelativePath(folder, path));
+
+    [Fact]
+    public async Task An_owners_turn_reads_what_only_the_plans_branch_holds_in_a_folder_outside_the_repository_that_is_gone_after()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.True(repo.BranchHas("tst/pl-1", "src/ok.txt"));
+        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
+        var status = repo.Status();
+        var branches = repo.SalonBranches();
+        var read = new List<string>();
+        var folders = new List<string>();
+        var provider = During(request =>
+        {
+            folders.Add(request.WorkingDirectory);
+            read.Add(File.ReadAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt")));
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, "stray.txt"), "stray");
+        });
+
+        Assert.True(await Say(room, provider, "hello"));
+        Assert.False(Directory.Exists(folders[0]));
+        Assert.True(await Say(room, provider, "again"));
+
+        Assert.Equal(2, read.Count);
+        Assert.All(read, text => Assert.Equal(repo.Show("tst/pl-1", "src/ok.txt"), text.Trim()));
+        Assert.Equal(folders[0], folders[1]);
+        Assert.Equal(OwnerRoom.CheckoutFolder(_data.Path, Key, One), folders[0]);
+        Assert.False(Within(folders[0], repo.Root));
+        Assert.False(Within(folders[0], room.Settings.Directory));
+        Assert.False(Directory.Exists(folders[1]));
+        Assert.Equal(status, repo.Status());
+        Assert.Equal(branches, repo.SalonBranches());
+        Assert.Equal(0, repo.WorkingCopyCount());
+    }
+
+    [Fact]
+    public async Task Each_turn_sees_the_plans_branch_as_it_then_stands_and_nothing_an_earlier_turn_left()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        var folder = room.Settings.WorkingDirectory;
+        Directory.CreateDirectory(Path.Combine(folder, "src"));
+        File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left by a turn that was cut off");
+        File.SetAttributes(Path.Combine(folder, "src", "left.txt"), FileAttributes.ReadOnly);
+        var seen = new List<(bool Left, bool Merged)>();
+        var provider = During(request => seen.Add((
+            File.Exists(Path.Combine(request.WorkingDirectory, "src", "left.txt")),
+            File.Exists(Path.Combine(request.WorkingDirectory, "src", "ok.txt")))));
+
+        Assert.True(await Say(room, provider, "before"));
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.True(await Say(room, provider, "after"));
+
+        Assert.Equal([(false, false), (false, true)], seen);
+    }
+
+    [Fact]
+    public async Task The_checkout_is_removed_after_a_turn_that_fails_or_is_stopped()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        var there = false;
+        var failing = During(request =>
+        {
+            there = File.Exists(Path.Combine(request.WorkingDirectory, Document));
+            throw new InvalidOperationException("the agent broke");
+        });
+
+        Assert.True(await Say(room, failing, "hello"));
+
+        Assert.True(there);
+        Assert.Equal("the agent broke", ConversationHost.Read(room.Settings.Directory).LastProblem);
+        Assert.False(Directory.Exists(room.Settings.WorkingDirectory));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Say(room, During(_ => throw new OperationCanceledException()), "again"));
+
+        Assert.False(Directory.Exists(room.Settings.WorkingDirectory));
+    }
+
+    [Fact]
+    public async Task A_turn_refused_as_busy_leaves_the_checkout_of_the_turn_under_way()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        Exception? refused = null;
+        var there = false;
+        var provider = During(request =>
+        {
+            refused = Record.Exception(() => Room(repo).RunTurnAsync(new ConversationHost(Provider())).GetAwaiter().GetResult());
+            there = File.Exists(Path.Combine(request.WorkingDirectory, Document));
+        });
+
+        Assert.True(await Say(room, provider, "hello"));
+
+        Assert.Equal(SetupError.TaskBusy, Assert.IsType<SalonSetupException>(refused).Error);
+        Assert.True(there);
+    }
+
+    [Fact]
+    public async Task A_turn_whose_checkout_cannot_be_made_is_refused_and_the_conversation_says_why()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        var folder = room.Settings.WorkingDirectory;
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        File.WriteAllText(folder, "a file where the folder is to be");
+        var provider = Provider();
+
+        Assert.False(await Say(room, provider, "hello"));
+
+        Assert.Empty(provider.Turns);
+        var conversation = ConversationHost.Read(room.Settings.Directory);
+        Assert.StartsWith("The owner's turn could not be given: the plan's branch could not be checked out for it.", conversation.LastProblem);
+        Assert.True(conversation.FailedUpTo >= conversation.Pending.Last().Seq);
+    }
+
+    [Fact]
+    public async Task The_owners_standing_text_says_it_reads_a_checkout_of_the_plans_branch()
+    {
+        using var repo = Approved();
+        var room = Room(repo);
+        var provider = Provider();
+
+        await Say(room, provider, "hello");
+
+        var told = provider.Turns[0].Message.ReplaceLineEndings("\n");
+        Assert.Contains($"A checkout of `tst/pl-1` at its tip when your turn began is at `{room.Settings.WorkingDirectory}`.", told);
+        Assert.DoesNotContain(repo.Root, told);
+        Assert.Equal(room.Settings.Standing, Room(repo).Settings.Standing);
     }
 
     [Fact]

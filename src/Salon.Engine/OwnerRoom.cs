@@ -35,11 +35,12 @@ public sealed class OwnerRoom
             throw new SalonSetupException(SetupError.NothingToActOn, Owner.Ended(plan, PlanState.Initial, null)!);
         }
 
+        var checkout = CheckoutFolder(dataFolder, repository, plan);
         Settings = new ConversationSettings(
             Folder(dataFolder, repository, plan),
-            _repository.MainRootFolder,
+            checkout,
             model,
-            Owner.Standing(plan, repository, _repository.MainRootFolder, branch, document, Owner.Tools),
+            Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
             Opening: _ => Opening());
     }
@@ -52,6 +53,13 @@ public sealed class OwnerRoom
     public static string Folder(string dataFolder, string repository, Address plan) =>
         Path.Combine(PlanNoteFile.Folder(dataFolder, repository), plan.ToString());
 
+    /// <summary>
+    /// Where the plan's branch is checked out for the length of a turn of its owner: the same folder from turn to
+    /// turn, apart from the folders of the owners' conversations.
+    /// </summary>
+    public static string CheckoutFolder(string dataFolder, string repository, Address plan) =>
+        Path.GetFullPath(Path.Combine(dataFolder, "checkouts", repository, plan.ToString()));
+
     /// <summary>Why the plan has no owner to give a turn to now, or null while it has one.</summary>
     public string? Ended()
     {
@@ -61,11 +69,42 @@ public sealed class OwnerRoom
 
     /// <summary>
     /// Gives the owner one turn on what was said to it and is not answered, by the user or by salon. A plan that
-    /// has ended is given none, and the conversation records why.
+    /// has ended is given none, and the conversation records why. For the length of the turn the plan's branch,
+    /// as its tip is when the turn begins, is checked out in the folder the agent reads; where that cannot be done
+    /// no turn is given, and the conversation records why.
     /// </summary>
     /// <param name="refusal">Another reason no turn may be given now, such as the repository's limit.</param>
     public Task<bool> RunTurnAsync(ConversationHost host, CancellationToken cancellationToken = default, Func<string?>? refusal = null) =>
-        host.RunTurnAsync(Settings, new OwnerTools(this, host), cancellationToken, first: () => { }, refusal: () => Ended() ?? refusal?.Invoke(), wakes: () => true);
+        host.RunTurnAsync(Settings, new OwnerTools(this, host), cancellationToken, first: () => { }, refusal: () => Ended() ?? refusal?.Invoke(), wakes: () => true, prepare: CheckOut);
+
+    /// <summary>Writes the files of the plan's branch into the folder the agent reads. Only the holder of the conversation's turn may call it.</summary>
+    private Checkout CheckOut()
+    {
+        var folder = Settings.WorkingDirectory;
+        try
+        {
+            // A turn that was cut off may have left its files, none of which belong to this one.
+            if (!Git.Discard(folder))
+            {
+                throw new IOException($"The folder '{folder}', left by an earlier turn, could not be removed.");
+            }
+
+            var branch = _log.State().Branch ?? throw new IOException("The plan's log names no branch.");
+            _repository.Export(_repository.ResolveBranch(branch), folder);
+            return new Checkout(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException)
+        {
+            Git.Discard(folder);
+            throw new SalonSetupException(SetupError.NothingToActOn, $"The owner's turn could not be given: the plan's branch could not be checked out for it. {e.Message}");
+        }
+    }
+
+    /// <summary>A checkout made for one turn. One a process still holds a file in is left for the next turn to remove.</summary>
+    private sealed class Checkout(string folder) : IDisposable
+    {
+        public void Dispose() => Git.Discard(folder);
+    }
 
     private sealed class OwnerTools(OwnerRoom room, ConversationHost host) : IStepTools
     {

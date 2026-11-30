@@ -255,8 +255,10 @@ public static class Owner
         does all of this itself: it starts a step when what it comes after is done, merges, ticks and runs the checks.
         You are never asked whether a step is ready.
 
-        The repository is at `{folder}`. You may read it with your file tools. What is there is the repository's own
-        branch, which holds the plan's work only as far as it has landed. You write nothing: no file, anywhere.
+        A checkout of `{branch}` at its tip when your turn began is at `{folder}`. You may read it with your file
+        tools. It holds what was merged into that branch by then, and nothing a task under way has not merged; what
+        the repository's own branch has gained is there only once the plan's branch has taken it in. It is salon's
+        copy, made for this turn and removed after it. You write nothing: no file, anywhere.
 
         You are given a turn only when something happens: salon tells you of it in a line marked [Salon], or the
         user says something to you. Answer what you are told, shortly. What a [Salon] line quotes from a task or a
@@ -323,7 +325,7 @@ public static class Owner
         {
             sb.Append("\n## The plan's tasks so far\n\n");
             sb.Append("Each task's summary is what the task wrote of itself when it ended. It is the file\n");
-            sb.Append($"`docs/salon/tasks/<task id>/summary.md`: on `{branch}` for a task merged into it, and in the repository's folder for one that is not.\n");
+            sb.Append($"`docs/salon/tasks/<task id>/summary.md`: on `{branch}` for a task merged into it. For one that is not, you have only what is shown here.\n");
             var room = SummariesLimit;
             var left = 0;
             foreach (var task in tasks)
