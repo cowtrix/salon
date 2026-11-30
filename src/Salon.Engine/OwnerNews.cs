@@ -89,7 +89,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                         _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                     }
 
-                    Tell(settings, key, text + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
+                    Tell(settings, key, text + Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
@@ -147,6 +147,19 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         return asks;
+    }
+
+    public const int PrintedKept = 1500;
+
+    /// <summary>The end of what a check that failed on the plan's branch printed, for the owner told of it under this key; empty for anything else.</summary>
+    private static string Printed(PlanState state, string key)
+    {
+        var failed = key.StartsWith("branch:task:", StringComparison.Ordinal) ? state.TaskEscalation
+            : key.StartsWith("branch:took-in:", StringComparison.Ordinal) ? state.TookInEscalation
+            : key.StartsWith("branch:landing:", StringComparison.Ordinal) ? state.LandingEscalation
+            : null;
+        var output = (failed?.Output ?? "").Trim();
+        return output.Length == 0 ? "" : $"\n\nThe end of what the check printed:\n\n{(output.Length > PrintedKept ? output[^PrintedKept..] : output)}";
     }
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>
@@ -461,6 +474,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                         Passed(log, escalation, Escalations.Owner, said, Escalations.Said);
                     }
                     else if (!Escalations.Held(conversation, state, escalation)
+                        && !Escalations.Rechecking(state, escalation, _time.GetUtcNow())
                         && Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null) is { } how)
                     {
                         Passed(log, escalation, Escalations.Owner, "", how);

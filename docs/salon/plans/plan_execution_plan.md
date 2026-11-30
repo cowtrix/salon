@@ -1586,3 +1586,65 @@ G, the page and the commands:
 - [ ] **G6. (human, spends tokens)** A real plan of several steps with two landings is
   approved once and runs to its last landing, a second plan waiting on its first.
 8. Answered 2026-11-30: see Decided.
+
+## The first trial, 2026-11-30
+
+"Are we ready to try salon under this new model?" (the human, 2026-11-30). `SAL-PL-1`,
+four steps and a gate, written by hand: an approved plan as a node of the world. It is
+not G6, which asks for two landings and a second plan.
+
+What happened: approved at 12:50 UTC, at its gate at 13:13, with 708,679 tokens of
+4,000,000 used. Step a merged; b and c ran together and merged; the build then failed
+on the plan's branch, each having defined a `RepositoryPlan`; the owner dispatched one
+mend, which merged in two minutes; d ran; the landing's checks passed.
+
+What it showed, and what was done:
+
+- An escalation went up while its mend was merged and the checks of that merge were
+  still running. The owner's next turn ended with it standing, and that counted as
+  unanswered. The Desk was given a turn for a fault already mended. Mended 2026-12-01:
+  a check that failed before a mend was merged stays with the owner for an hour after
+  that merge. The checks run again on the merge end it, or fail under another key,
+  which is told to the owner afresh. A verifier refused the first mending, which held
+  it only while the mend's own task ran and so missed a landing's checks, and held it
+  without end while the server owed checks it could not run. Its second reading found
+  the code to hold and one sentence of the instructions untrue, reworded since: the
+  owner's own `pass_up` still goes up at once.
+- `salon plan show` named no task under way. Mended 2026-12-01: it names each.
+- The owner said "I couldn't see the build errors, so the mend's brief is a guess".
+  Mended 2026-12-01: it is told the last 1,500 characters the check printed.
+- The landing ran the build and the first tier only, and step b's tests are process
+  tier, so they had never run. They were run by hand on the plan's branch and passed.
+  `salon.json` now names `process` as a landing check, with the leave the human gave
+  for that edit.
+- "The territory seems like something that should be embedded in the plan" (the
+  human): see P2.
+
+Known and left:
+
+- The owner cannot read its plan's branch: "I couldn't read the merged `PlanView` from
+  the plan's branch". Its briefs for b and c each told the task to define a
+  `RepositoryPlan`, which is what then clashed.
+- "The Desk does not yet have a way to do this itself" (the human, 2026-11-30): it
+  cannot write a plan, check one or put one to the user. It said so when asked.
+- The Desk's turn read about 370,000 tokens each time, against 709,000 for the whole
+  plan, and those are not counted in the plan's budget.
+- The Desk named the plan's shape as the cause and could not see the briefs.
+- Where the checks are never run again after a mend is merged, the failing check
+  goes up an hour after the merge and not before.
+- The hour is fixed, and a landing's checks that take longer than it would see the
+  escalation go up while they run.
+- What a failing check printed is given to the owner as it was printed.
+- Where a landing's check fails, a mend is merged and the mend's own checks then fail,
+  the landing's are not run again: its escalation goes up after the hour beside the
+  new one, though both are one fault.
+- `salon plan show` reads the plan's log alone: a task whose start was cut off, or one
+  approved and not yet merged, is named as under way.
+- `docs/salon/catalogue.json` is left changed and uncommitted by a plan's tasks until
+  the landing.
+- "We should note two pieces of missing data in our chat window - no context size,
+  and no duration during thinking." (the human, 2026-12-01). The conversation in the
+  bar's panel shows neither how full the agent's context is nor how long a turn under
+  way has run. Not built.
+- Steps that run side by side and share a type: one line is to say it defines it and
+  the other that it uses it. The Desk's lesson, for the next plan written.

@@ -425,6 +425,9 @@ public sealed record StrandedStep(string Letter, string After);
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
 
+/// <summary>A mend of the plan's branch as it was merged: when, and the commit each check that then failed had failed at.</summary>
+public sealed record MendMerged(string TaskId, DateTimeOffset At, string? Task, string? TookIn, string? Landing);
+
 /// <summary>The state of a plan, rebuilt by folding its log in order.</summary>
 public sealed record PlanState
 {
@@ -527,6 +530,9 @@ public sealed record PlanState
     /// <summary>The task under way that mends the plan's branch for a check failing on it or a landing sent back: one of the plan for no step and no conflict.</summary>
     public PlanTask? Fixing => Tasks.LastOrDefault(t => t is { Dropped: false, Merged: null, Steps.Count: 0, Mend: null });
 
+    /// <summary>The last mend of the branch to be merged, with the failing checks that stood when it was; null when there was none since a rejection.</summary>
+    public MendMerged? Mended { get; init; }
+
     /// <summary>
     /// The commit the plan's branch was at when it last took the repository's branch in, until checks with no
     /// task are recorded for it: a task's checks of the same commit may be fewer.
@@ -577,6 +583,9 @@ public sealed record PlanState
                 Approving = null,
                 Revising = null,
                 Owed = TookInEscalation is not null && Fixing?.TaskId == x.TaskId ? x.Commit : Owed,
+                Mended = Tasks.LastOrDefault(t => t.TaskId == x.TaskId) is { Steps.Count: 0, Mend: null }
+                    ? new MendMerged(x.TaskId, x.At, TaskEscalation?.Commit, TookInEscalation?.Commit, LandingEscalation?.Commit)
+                    : Mended,
                 SentBack = Tasks.LastOrDefault(t => t.TaskId == x.TaskId) is { Steps.Count: 0, Mend: null, Started: var started } ? [.. SentBack.Where(note => note.Seq > started)] : SentBack,
                 Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)],
             },
@@ -617,6 +626,7 @@ public sealed record PlanState
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
                 Owed = null,
+                Mended = null,
                 Conflict = null,
                 Checked = [],
                 TaskEscalation = null,

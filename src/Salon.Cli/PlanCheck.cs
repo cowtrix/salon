@@ -109,6 +109,11 @@ public static class PlanCheck
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
         }
 
+        foreach (var task in state.Tasks.Where(task => state.Declined is null && task is { Dropped: false, Discarded: false, Merged: null }))
+        {
+            output.WriteLine($"Under way: {(task.Address.Length > 0 ? task.Address : task.TaskId)}, for {(task.Steps.Count == 0 ? "a mend of the branch" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}")}.");
+        }
+
         foreach (var after in state.Stranded.GroupBy(s => s.After))
         {
             output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
