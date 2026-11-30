@@ -79,6 +79,18 @@ public static class PlanCheck
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
         }
 
+        foreach (var after in state.Stranded.GroupBy(s => s.After))
+        {
+            output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
+        }
+
+        if (state.Declined is { } declined)
+        {
+            output.WriteLine($"Declined{(declined.By.Length > 0 ? $" by {declined.By}" : "")}{(declined.Reason.Length > 0 ? $": {declined.Reason}" : ".")}");
+            output.WriteLine($"  {branch} as it stood is tagged {declined.Tag}.");
+            return Program.Ok;
+        }
+
         if (state.Conflict is { } conflict)
         {
             output.WriteLine($"{into} conflicts with {branch} in {string.Join(", ", conflict.Paths)}.");
@@ -137,6 +149,43 @@ public static class PlanCheck
 
         output.WriteLine($"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
         return Program.Ok;
+    }
+
+    /// <summary>
+    /// <c>salon plan decline</c>: the person ends an approved plan. Each task of it still under way is ended by
+    /// <paramref name="end"/>, which answers whether it was.
+    /// </summary>
+    public static async Task<int> DeclineAsync(string folder, string address, string? reason, TextWriter output, Func<string, string, Task<bool>> end, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A plan is declined by its address: salon plan decline SAL-PL-1 --reason \"why\"");
+            return Program.Invalid;
+        }
+
+        var declined = PlanDeclines.Decline(PlanLandings.Open(folder, sourceControl), plan, reason, time ?? TimeProvider.System);
+        output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
+        foreach (var (other, steps) in declined.Stranded)
+        {
+            output.WriteLine($"{other}: {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)} can no longer be met.");
+        }
+
+        var left = new List<string>();
+        foreach (var task in declined.Tasks)
+        {
+            if (!await end(task, $"Plan {plan} was declined."))
+            {
+                left.Add(task);
+            }
+        }
+
+        if (left.Count == 0)
+        {
+            return Program.Ok;
+        }
+
+        output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
+        return Program.SetupFailed;
     }
 
     private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];

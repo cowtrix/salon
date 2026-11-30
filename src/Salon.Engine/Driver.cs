@@ -935,6 +935,12 @@ public sealed class Driver
                         return null;
                     }
 
+                    if (plan.Declined is not null)
+                    {
+                        held = $"Plan {State.Plan} was declined.";
+                        return null;
+                    }
+
                     // Cut off between the plan's log and the task's: the merge is made and recorded there.
                     var mine = plan.Tasks.LastOrDefault(t => t.TaskId == taskId);
                     if (mine?.Merged is { } already)

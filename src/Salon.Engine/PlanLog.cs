@@ -160,7 +160,7 @@ public static class PlanApprovals
         {
             if (state.Approved)
             {
-                throw Refused($"Plan {plan} is approved already.");
+                throw Refused(state.Declined is null ? $"Plan {plan} is approved already." : $"Plan {plan} was declined, which ended it.");
             }
 
             try

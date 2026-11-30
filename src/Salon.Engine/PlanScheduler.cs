@@ -145,7 +145,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             try
             {
                 var log = new PlanLog(root, plan);
-                if (log.State() is not { Approved: true })
+                if (log.State() is not { Approved: true, Declined: null })
                 {
                     continue;
                 }

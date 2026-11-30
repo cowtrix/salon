@@ -40,6 +40,7 @@ public static class Program
         salon plan approve <address> --budget <tokens> --territory <glob>[,<glob>...]
         salon plan show <address>
         salon plan decide <address> approve
+        salon plan decline <address> [--reason <text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -126,6 +127,8 @@ public static class Program
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out),
+                ["plan", "decline", var plan] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, null, Console.Out, EndTaskAsync),
+                ["plan", "decline", var plan, "--reason", var reason] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, reason, Console.Out, EndTaskAsync),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };
@@ -591,6 +594,10 @@ public static class Program
             throw new SalonSetupException(SetupError.WorkflowInvalid, $"'{nameOrPath}' is not a valid workflow document: {e.Message}");
         }
     }
+
+    /// <summary>Ends a task as <c>salon abandon</c> does, by the build that started it.</summary>
+    private static async Task<bool> EndTaskAsync(string taskId, string reason) =>
+        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded;
 
     private static Task<Driver> DriverFor(string taskId)
     {

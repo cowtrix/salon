@@ -52,6 +52,11 @@ public static class PlanTasks
             throw Refused($"Plan {address} is not approved, and a plan that is not approved starts nothing. `salon plan approve {address}` approves it.");
         }
 
+        if (state.Declined is not null)
+        {
+            throw Refused($"Plan {address} was declined, and a declined plan starts nothing.");
+        }
+
         string tip;
         try
         {
@@ -114,6 +119,11 @@ public static class PlanTasks
             throw Refused($"Plan {address} is not approved, and a plan that is not approved starts nothing. `salon plan approve {address}` approves it.");
         }
 
+        if (state.Declined is not null)
+        {
+            throw Refused($"Plan {address} was declined, and a declined plan starts nothing.");
+        }
+
         if (state.Conflict is not { } conflict)
         {
             throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, so there is nothing to mend.");
@@ -144,6 +154,11 @@ public static class PlanTasks
     /// <summary>The record of a task taking its steps, decided as nothing else can write to the plan; throws when another task has one of them.</summary>
     public static TaskDispatched Dispatch(PlanState state, PlanStart start, string taskId, Address address)
     {
+        if (state.Declined is not null)
+        {
+            throw Refused($"Plan {state.Plan} was declined, and a declined plan starts nothing.");
+        }
+
         if (start.Mend is { } mend)
         {
             if (state.Conflict?.From != mend.From)
@@ -185,6 +200,29 @@ public static class PlanTasks
             if (!File.Exists(Path.Combine(folder, "events.jsonl")) && TaskLock.Driver(folder) is null)
             {
                 Drop(log, time, task.TaskId, "Its start was cut off.", neverBegan: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives back the steps of every task whose own log says it ended with nothing merged, where the plan's
+    /// log was not told.
+    /// </summary>
+    public static void DropEnded(PlanLog log, TimeProvider time, string tasksDirectory)
+    {
+        foreach (var task in log.State().Tasks.Where(t => t is { Dropped: false, Merged: null }))
+        {
+            try
+            {
+                var events = Path.Combine(tasksDirectory, task.TaskId, "events.jsonl");
+                if (File.Exists(events) && TaskState.Fold(new EventStore(events).ReadFrom(0).Events) is { Finished: true } ended
+                    && (ended.GivenUp || ended.Outcome != TaskOutcome.Approved))
+                {
+                    Drop(log, time, task.TaskId, ended.GivenUp ? "It was declined." : $"It ended {ended.Outcome}.");
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
             }
         }
     }

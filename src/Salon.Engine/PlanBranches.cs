@@ -85,7 +85,7 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
         TakenIn? taken = null;
         log.Append(_time, plan =>
         {
-            if (plan is not { Approved: true, Branch: { } branch, Into: { } into })
+            if (plan is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into })
             {
                 return null;
             }
@@ -150,14 +150,14 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
     /// </summary>
     public async Task CheckAsync(PlanLog log, CancellationToken cancellationToken = default)
     {
-        if (log.State().Owed is not { } commit)
+        if (log.State() is not { Declined: null, Owed: { } commit })
         {
             return;
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
         var (failed, said) = await RunAsync(log.Plan, config, config.OrdinaryChecks, commit, cancellationToken);
-        log.Append(_time, plan => plan.Owed != commit ? null : new BranchChecked
+        log.Append(_time, plan => plan.Owed != commit || plan.Declined is not null ? null : new BranchChecked
         {
             Commit = commit,
             Failed = failed,

@@ -56,6 +56,7 @@ salon plan check                                              reads every plan w
 salon plan approve <address> --budget <tokens> --territory <globs>   approves a plan as committed and cuts its branch
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
+salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -165,7 +166,17 @@ after the gate start. Where the repository's branch has moved since the gate was
 the approval stands while the server takes that in and runs the checks again, and the plan
 lands without a second asking if they pass; a failure or a conflict withdraws the gate and
 the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
-tries it. A landing can only be approved: revising, rejecting and declining are not built. `plans/plan_execution_plan.md` has what is
+tries it. A landing can only be approved: revising and rejecting are not built.
+
+`salon plan decline SAL-PL-1` ends an approved plan. Its branch is kept and tagged where it
+stood, `salon/declined/sal/pl-1`, and what it had landed stays landed. Nothing of the plan
+starts, is taken in or lands after that, a task of it whose review passes later is not
+merged, and the plan cannot be approved again. The command then ends each task of the plan
+that is running or waits, as `salon abandon` does; one it could not end is named, and
+declining again ends it. Every other approved plan with a step after something the
+declined plan had not landed has those steps recorded in its log as never to be met, which
+`salon plan show` says; the steps wait, and the rest of that plan goes on.
+`plans/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.

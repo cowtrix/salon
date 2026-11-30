@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1, L2 and L6 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2, L5 and L6 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -725,9 +725,56 @@ L, landings:
   it back to the repository's branch, and gives the owner the reason and one proposal.
   The plan waits until that is approved or the plan declined. The steps of the stretch
   are unticked on the branch.
-- [ ] **L5. Declining a plan ends it**, tagged `salon/declined/sal/pl-<n>`, its running
+- [x] **L5. Declining a plan ends it**, tagged `salon/declined/sal/pl-<n>`, its running
   tasks ended as `abandon` ends one. Every plan with a step that can no longer be met has
   an escalation of it.
+  Built 2026-11-30, and passed by a verifier at its second reading, after it refused
+  the step for a start that could take its steps after the plan was declined and for
+  tasks the command could never end: `salon plan decline <address> [--reason <text>]`. The plan's log
+  records `planDeclined` with the tag, put on the plan's branch where it stood. From
+  then the server reads nothing of the plan, so it starts no step, takes nothing in and
+  begins no check, and a check under way records nothing; a start by hand, a mend, a
+  task's merge into the plan's branch, a landing and a second approval of the plan are
+  each refused, a start also where it was begun before the plan was declined and takes
+  its steps after. A task whose start was cut off, or that ended with the plan's log
+  not told, is given up in the plan's log. The command then ends
+  every task of the plan that has neither merged nor ended, as `salon abandon` does and
+  by the build that started the task. Each other approved plan that is not declined has
+  `stepsStranded` recorded for its unticked steps that come after a step of the declined
+  plan that was neither ticked when that plan was approved nor carried by a landing of
+  it, or after the whole plan where its last landing was not merged; `salon plan show`
+  says them.
+  - Not built, and left to their own steps: the escalation reaches no one, there being
+    no owner (E1, O); it is a line in the plan's log and in `salon plan show`. The
+    plan's summary when it is declined (P2a). Declining on the page (G2). A step that
+    comes after a step dropped from another plan: no step is dropped from an approved
+    plan until a change to one can be approved (P3), and the escalation is left to it.
+  - The author's choices, open to the human:
+    - A plan is declined first and its tasks ended after, so nothing new starts or
+      merges while they end. A command cut off between leaves tasks running, and
+      declining again ends them.
+    - A stranded step holds nothing but itself and what comes after it: the plan's
+      other steps go on, and its last gate is never reached.
+    - A declined plan's branch is kept as a task's is, and a declined plan is not
+      approved again.
+    - What the declined plan landed stays in the repository's branch, and a step after
+      a step so landed is still met.
+  - Known and left:
+    - A plan approved after another was declined, with a step after it, has nothing
+      recorded: its step waits, as any step after an unlanded one does.
+    - A step stranded behind another stranded step of its own plan is not named, only
+      the step that comes after the declined plan.
+    - A task whose review passes after its plan was declined and before the command
+      ended it is held unmerged with "Plan was declined", and then ended.
+    - A task approved and cut off before its merge was tried is not ended by the
+      command, which names it at every decline; `salon resume` on it finds the plan
+      declined.
+    - A plan whose log or document could not be read when another was declined has no
+      steps recorded, and nothing says so; declining again records them.
+    - A plan with a step after a declined plan's is still read again at every look.
+    - Tested on the simulated repository only, and the ending of a task only for one
+      that waits; the ending of a running one is `abandon`'s, tested there. No test
+      has a mend refused, a task's merge refused, or the command run from `salon`.
 - [x] **L6. A step that depends on another plan's step** starts only when the landing
   that carries that step is merged and its own plan's branch has taken it in.
   Built 2026-11-30, in the scheduler, and passed by the second verifier at its second
@@ -749,8 +796,9 @@ L, landings:
   - Known and left:
     - A plan with a step that waits on another plan is read again at every look, its
       document from its branch with it.
-    - A plan declined, or a step dropped, that another plan's step comes after leaves
-      that step waiting for good; L5 is to make it an escalation.
+    - A step dropped from a plan that another plan's step comes after leaves that step
+      waiting for good, with nothing said; P3 is to make it an escalation, as L5 does
+      for a plan declined.
     - A step added to the other plan's document after that plan was approved counts
       as carried by the gate it sits under, and a gate added after the last landed
       one moves what "the whole plan" waits for.

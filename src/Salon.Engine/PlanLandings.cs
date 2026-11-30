@@ -33,6 +33,11 @@ public static class PlanLandings
                 throw Refused($"Plan {plan} is not approved.");
             }
 
+            if (state.Declined is not null)
+            {
+                throw Refused($"Plan {plan} was declined, and nothing of it lands.");
+            }
+
             if (state.Landing is not { } landing || repository.ResolveBranch(branch) != landing.Commit)
             {
                 throw Refused($"No landing of {plan} waits. A gate is shown once every step it waits on is done and the landing's checks have passed.");
@@ -55,7 +60,7 @@ public static class PlanLandings
         var landed = new Landed(null, null, true);
         log.Append(time, state =>
         {
-            if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } document, Approving: { Gate: var gate } approving })
+            if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Document: { } document, Approving: { Gate: var gate } approving })
             {
                 return null;
             }
