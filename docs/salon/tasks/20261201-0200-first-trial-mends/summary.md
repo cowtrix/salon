@@ -25,7 +25,10 @@ own." (the human, 2026-12-01)
 
 - `dotnet build`: clean.
 - First tier: 5,436 passed, none failed.
-- Process tier: not run on this change.
+- Process tier, at `97b643b`: 1,059 passed, 1 failed, which passed three times of
+  three when run again alone. It is `ToolProcessTests.A_command_gives_its_exit_code_and_both_streams`:
+  a command's error output was not read within the two seconds salon gives after the
+  command exits. This change does not touch that code.
 - Verifier (a different model, read-only): see below.
 
 ## What the verifier found
@@ -44,6 +47,9 @@ Refused twice, the second time for one sentence.
 
 ## Friction
 
+- With the machine loaded by the process tier itself, two seconds was not long enough
+  to read the end of a command's output. A check's result is not affected, only how
+  much of what it printed is kept.
 - The trial found in 23 minutes what nine slices of simulated tests had not: an
   escalation passed up between a mend's merge and its checks.
 - The Desk raised before approval that step b's test would be process tier and so not
