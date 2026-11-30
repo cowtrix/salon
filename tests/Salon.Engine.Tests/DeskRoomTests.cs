@@ -132,7 +132,7 @@ public class DeskRoomReadingTests
         await desk.Start("t", Passing);
         var before = desk.Repo.Status();
 
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note", "repository_state"], desk.Tools.Names);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], desk.Tools.Names);
         foreach (var tool in new[] { "build", "test", TaskNames.Tool, "start_task", "archive_task", "ask", "choose", "Write" })
         {
             var result = await desk.Result(tool, "x");
