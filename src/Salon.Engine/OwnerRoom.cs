@@ -15,6 +15,7 @@ public sealed class OwnerRoom
     private readonly PlanLog _log;
     private readonly PlanNoteFile _note;
     private readonly SpendingLimit _spending;
+    private readonly int _acts;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
@@ -27,6 +28,7 @@ public sealed class OwnerRoom
         _log = new PlanLog(_repository.MainRootFolder, plan);
         _note = new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan);
         _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl: sourceControl);
+        _acts = config?.EscalationActs ?? EscalationConfig.DefaultActs;
         Plan = plan;
         if (_log.State() is not { Approved: true, Branch: { } branch, Document: { } document })
         {
@@ -182,10 +184,18 @@ public sealed class OwnerRoom
                 return Refused($"Task `{name}` does not wait after escalating.");
             }
 
-            var asks = ConversationHost.Read(room.Settings.Directory).Asks;
-            if (asks.Any(ask => ask.Task == task.TaskId))
+            var conversation = ConversationHost.Read(room.Settings.Directory);
+            if (conversation.Asks.Any(ask => ask.Task == task.TaskId))
             {
                 return Refused($"Salon has still to do what you last asked for task `{name}`.");
+            }
+
+            if (conversation.Acts.GetValueOrDefault(task.TaskId) >= room._acts)
+            {
+                return Refused((room._acts == 0
+                    ? "A plan's owner may not act on a task that waits in this repository."
+                    : $"You have acted on task `{name}` as often as you may since the user last acted on it.")
+                    + $" Pass what waits on it up with `{Escalations.Tool}`, saying what you tried.");
             }
 
             note = note.ReplaceLineEndings("\n").Trim();

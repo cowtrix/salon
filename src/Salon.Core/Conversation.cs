@@ -151,6 +151,13 @@ public sealed record OwnerAskSettled : TaskEvent
     public string Message { get; init; } = "";
 }
 
+/// <summary>Someone other than the owner of a plan moved a task of it on, so what the owner has done to it counts no longer.</summary>
+public sealed record OwnerActsReset : TaskEvent
+{
+    /// <summary>The task's id.</summary>
+    public required string Task { get; init; }
+}
+
 /// <summary>Something the owner of a plan asked for that is not yet done or refused.</summary>
 /// <param name="Seq">The number of the asking in the log.</param>
 public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0, string About = "");
@@ -230,6 +237,12 @@ public sealed record ConversationState
     /// </summary>
     public ImmutableHashSet<string> ActedOn { get; init; } = [];
 
+    /// <summary>
+    /// How many times the owner of a plan has acted on each task, by the task's id, since someone else last moved
+    /// it on: what it asked for that counts and was done or is still to be.
+    /// </summary>
+    public ImmutableDictionary<string, int> Acts { get; init; } = ImmutableDictionary<string, int>.Empty;
+
     public string? LastProblem { get; init; }
 
     /// <summary>The number of the last turn's failing or refusal in the log. Zero when none has failed or been refused.</summary>
@@ -306,12 +319,17 @@ public sealed record ConversationState
             {
                 Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About)),
                 ActedOn = x.About.Length > 0 ? ActedOn.Add(x.About) : ActedOn,
+                Acts = Owner.Counts(x.Kind) ? Acts.SetItem(x.Task, Acts.GetValueOrDefault(x.Task) + 1) : Acts,
             },
             OwnerAskSettled x => this with
             {
                 Asks = Asks.RemoveAll(ask => ask.Seq == x.Ask),
                 ActedOn = Asks.Find(ask => ask.Seq == x.Ask) is { About.Length: > 0 } asked && (!x.Done || asked.Kind == Owner.UpdateTask) ? ActedOn.Remove(asked.About) : ActedOn,
+                Acts = !x.Done && Asks.Find(ask => ask.Seq == x.Ask) is { } undone && Owner.Counts(undone.Kind) && Acts.GetValueOrDefault(undone.Task) > 0
+                    ? Acts.SetItem(undone.Task, Acts[undone.Task] - 1)
+                    : Acts,
             },
+            OwnerActsReset x => this with { Acts = Acts.Remove(x.Task) },
             PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line) },
             TurnUsage x => this with
             {

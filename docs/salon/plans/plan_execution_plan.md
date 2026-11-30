@@ -996,11 +996,11 @@ O, the owner:
   the test is read again. A verifier found it held only the names it listed; it now
   takes every tool salon's tool server offers, and passed at the second reading.
   Not built: proposing a change to the plan (with P3).
-- [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
+- [x] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
   Built 2026-11-30. A verifier passed the code on its second reading and refused the
-  step for the first two readings under "The author's" below, which wait on the human:
-  the step is not ticked until they are accepted or its line is reworded.
+  step for the first two readings under "The author's" below. The human accepted them
+  on 2026-11-30: "All sounds good, let's continue".
   - What a plan has used is counted, not stored: every token its tasks' logs report,
     however each task ended, and every token of its owner's turns (`SpendingLimit.Plan`).
     It is in tokens as a task's budget is, unweighted, and no period bounds it.
@@ -1013,7 +1013,7 @@ O, the owner:
     resume`, which is refused while the plan is still out; `salon budget` is refused
     for it.
   - The owner's turns are now counted against the repository's limit as well.
-  - The author's, open to the human:
+  - The author's, accepted by the human:
     - "The Desk's to give" is not built here: the user gives the budget at approval and
       adds to it with `salon plan budget`. The Desk's one addition is E5.
     - "A task's budget comes out of the plan's" is read as: a task spends the plan's

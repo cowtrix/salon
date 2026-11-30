@@ -65,6 +65,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(OwnerAsked), "ownerAsked")]
 [JsonDerivedType(typeof(OwnerAskSettled), "ownerAskSettled")]
 [JsonDerivedType(typeof(PassedUp), "passedUp")]
+[JsonDerivedType(typeof(OwnerActsReset), "ownerActsReset")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }

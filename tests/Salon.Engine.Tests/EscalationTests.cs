@@ -477,6 +477,107 @@ public sealed class EscalationTests : IDisposable
         Assert.Null(Escalations.Ended(more, 4, held: false, acts: false));
     }
 
+    private static FakeToolCall Retry(string task) => new() { Tool = Owner.RetryTask, Select = [task, "Again.", ""] };
+
+    private static string[] Said(ConversationState conversation, string tool) =>
+        [.. conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains($"{tool} said", StringComparison.Ordinal)).Select(l => l.Text)];
+
+    [Fact]
+    public async Task An_owner_that_has_acted_on_a_task_is_told_when_it_waits_again_and_may_then_only_pass_it_up()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, Calls("escalated", Retry("u")));
+
+        Assert.Equal(1, Conversation.Acts["u"]);
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        Assert.Equal(1, Conversation.Acts["u"]);
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
+        Assert.Single(news.Due());
+        var told = Salon(Conversation)[^1];
+        Assert.EndsWith(Escalations.OwnerEnding("TST-TK-2") + Owner.ActedOut, told);
+        Assert.Equal(1, Conversation.Acts["u"]);
+
+        await OwnerTurn(repo, Calls(
+            "as often as you may",
+            Retry("u"),
+            new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u"] },
+            PassUp("TST-TK-2", "Retried once with a note; it failed the same way.")));
+
+        Assert.Contains("You have acted on task `TST-TK-2` as often as you may since the user last acted on it. Pass what waits on it up with `pass_up`, saying what you tried.", Assert.Single(Said(Conversation, Owner.RetryTask), l => l.Contains("Refused")));
+        Assert.Contains("as often as you may", Assert.Single(Said(Conversation, Owner.UpdateTask)));
+        Assert.Empty(Conversation.Asks);
+        Assert.NotNull(news.Pass());
+        Assert.Equal("Retried once with a note; it failed the same way.", Assert.Single(Passes(repo)).Line);
+    }
+
+    [Fact]
+    public async Task The_user_acting_on_a_task_sets_the_owners_count_back()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await OwnerTurn(repo, Calls("escalated", Retry("u")));
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
+        Assert.Single(news.Due());
+        await OwnerTurn(repo);
+        Assert.NotNull(news.Pass());
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "The user's own.");
+        Assert.Single(news.Due());
+
+        Assert.False(Conversation.Acts.ContainsKey("u"));
+        Assert.EndsWith(Escalations.OwnerEnding("TST-TK-2"), Salon(Conversation)[^1]);
+        await OwnerTurn(repo, Calls("escalated", Retry("u")));
+        Assert.Single(Conversation.Asks);
+        Assert.Equal(1, Conversation.Acts["u"]);
+    }
+
+    [Fact]
+    public async Task The_number_of_acts_is_the_repositorys_and_none_may_be_allowed()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        OwnerRoom With(int acts) => new(_data.Path, Key, repo.Root, One, "model-a", SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""), repo.Source);
+
+        await With(0).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+
+        Assert.Contains("A plan's owner may not act on a task that waits in this repository. Pass what waits on it up", Assert.Single(Said(Conversation, Owner.RetryTask)));
+        Assert.Empty(Conversation.Asks);
+
+        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Try it.");
+        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("Try it", Retry("u")))));
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
+        Assert.Single(news.Due());
+        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        Assert.Equal(2, Conversation.Acts["u"]);
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
+        Assert.Single(news.Due());
+        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+
+        Assert.Empty(Conversation.Asks);
+        Assert.Equal(2, Said(Conversation, Owner.RetryTask).Count(l => l.Contains("as often as you may")) + Said(Conversation, Owner.RetryTask).Count(l => l.Contains("may not act")));
+    }
+
+    [Fact]
+    public void An_act_is_counted_when_it_is_asked_and_not_where_it_could_not_be_done_or_only_brings_a_task_up_to_date()
+    {
+        var asked = ConversationState.Initial.Apply(new OwnerAsked { Seq = 1, Kind = Owner.RetryTask, Task = "u", About = "k" });
+        Assert.Equal(1, asked.Acts["u"]);
+        Assert.Equal(0, asked.Apply(new OwnerAskSettled { Seq = 2, Ask = 1, Done = false }).Acts["u"]);
+        var done = asked.Apply(new OwnerAskSettled { Seq = 2, Ask = 1, Done = true });
+        Assert.Equal(1, done.Acts["u"]);
+        var budget = done.Apply(new OwnerAsked { Seq = 3, Kind = Owner.AddBudget, Task = "u", Tokens = 5 });
+        Assert.Equal(2, budget.Acts["u"]);
+        var updated = budget.Apply(new OwnerAsked { Seq = 4, Kind = Owner.UpdateTask, Task = "u" }).Apply(new OwnerAskSettled { Seq = 5, Ask = 4, Done = false });
+        Assert.Equal(2, updated.Acts["u"]);
+        Assert.Empty(updated.Apply(new OwnerActsReset { Seq = 6, Task = "u" }).Acts);
+        Assert.Equal(2, updated.Apply(new OwnerActsReset { Seq = 6, Task = "other" }).Acts["u"]);
+    }
+
     private sealed class Commands(Func<Task<bool>>? desk) : IPlanCommands
     {
         public int DeskTurns { get; private set; }

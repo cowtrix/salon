@@ -80,9 +80,10 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
 
                 var settings = Settings(plan);
                 var conversation = Begun(plan, settings);
-                foreach (var (key, text) in Owner.Events(state, Waiting(state), Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                var waiting = Waiting(state);
+                foreach (var (key, text) in Owner.Events(state, waiting, Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
-                    Tell(settings, key, text);
+                    Tell(settings, key, text + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
@@ -147,6 +148,41 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         if (Owner.Settled(ask, task is { Address.Length: > 0 } ? task.Address : ask.Task, done, message) is { } text)
         {
             _host.Say(settings, ConversationState.Salon, text);
+        }
+    }
+
+    /// <summary>
+    /// What is added to what the owner is told of a task that waits anew, where it has acted on the task as often
+    /// as it may. A task that the owner did not move on since it was last told of it was moved on by someone
+    /// else, and what the owner had done to it is first recorded as counting no longer.
+    /// </summary>
+    private string Acted(ConversationSettings settings, ConversationState conversation, TaskView? task)
+    {
+        if (task is null)
+        {
+            return "";
+        }
+
+        var acts = conversation.Acts.GetValueOrDefault(task.TaskId);
+        var before = conversation.Told.Where(told => told.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal)).OrderByDescending(told => told.Value).Select(told => told.Key).FirstOrDefault();
+        if (acts > 0 && before is not null && !conversation.ActedOn.Contains(before))
+        {
+            _host.Record(settings, new OwnerActsReset { Task = task.TaskId });
+            acts = 0;
+        }
+
+        return Owner.Escalated(task) && acts >= Acts() ? Owner.ActedOut : "";
+    }
+
+    private int Acts()
+    {
+        try
+        {
+            return ConfigLoader.Load(repositoryRoot).EscalationActs;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            return EscalationConfig.DefaultActs;
         }
     }
 
