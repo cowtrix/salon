@@ -92,6 +92,13 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
 
             var at = repository.ResolveBranch(branch);
             var from = repository.ResolveBranch(into);
+
+            // An approval is for a commit: a branch moved by hand since is not taken in under it.
+            if (plan.Approving is { } approving && approving.Commit != at)
+            {
+                return new LandingWithdrawn { Gate = approving.Gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
+            }
+
             if (repository.IsAncestor(from, at))
             {
                 if (plan.Conflict is null)
@@ -174,7 +181,10 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
         var (failed, said) = await RunAsync(log.Plan, config, config.LandingChecks, commit, cancellationToken);
-        log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = failed, Output = said });
+        if (log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = failed, Output = said }) is LandingChecked { Failed: null })
+        {
+            PlanLandings.WriteDiff(repository, log);
+        }
     }
 
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails.</summary>

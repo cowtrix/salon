@@ -12,6 +12,9 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
+[JsonDerivedType(typeof(LandingApproved), "landingApproved")]
+[JsonDerivedType(typeof(LandingMerged), "landingMerged")]
+[JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -176,6 +179,38 @@ public sealed record LandingChecked : PlanEvent
     public string Output { get; init; } = "";
 }
 
+/// <summary>
+/// The person approved the landing a gate showed. It stands while the repository's branch is taken in again and
+/// the checks run, and ends when the landing is merged or one of those fails.
+/// </summary>
+public sealed record LandingApproved : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    /// <summary>The commit of the plan's branch the gate showed.</summary>
+    public required string Commit { get; init; }
+    public string By { get; init; } = "";
+}
+
+/// <summary>A landing was merged into the repository's branch, its gate ticked.</summary>
+public sealed record LandingMerged : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    /// <summary>The commit both branches were at once it was merged.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary>The commit the repository's branch was at before the merge; where the merge was found made already, the commit it was at then.</summary>
+    public required string From { get; init; }
+}
+
+/// <summary>An approved landing was not merged, and the person is to look again: the plan's branch is not what they approved.</summary>
+public sealed record LandingWithdrawn : PlanEvent
+{
+    public required string Gate { get; init; }
+    public string Reason { get; init; } = "";
+}
+
 /// <summary>A task of a plan, as the plan's log has it.</summary>
 public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<string> Steps)
 {
@@ -243,6 +278,19 @@ public sealed record PlanState
     public PlanLanding? Landing { get; init; }
 
     /// <summary>
+    /// The landing the person approved and that is not yet merged, with the commit of the plan's branch the
+    /// approval is for: the one the gate showed, or what salon's taking in of the repository's branch has left
+    /// since. Null when none is.
+    /// </summary>
+    public PlanLanding? Approving { get; init; }
+
+    /// <summary>The landings merged, each with the commit the repository's branch was left at.</summary>
+    public IReadOnlyList<PlanLanding> Landed { get; init; } = [];
+
+    /// <summary>The commit of the repository's branch that the plan's branch last took in, or was cut at or landed in.</summary>
+    public string? Holds { get; init; }
+
+    /// <summary>
     /// Whether a landing's checks are to be run for a gate reached, the plan's branch being at
     /// <paramref name="tip"/>: not where they passed or failed there and that stands, nor while the branch waits
     /// on anything else.
@@ -286,6 +334,7 @@ public sealed record PlanState
                 Branch = x.Branch,
                 Document = x.Document,
                 Base = x.Base,
+                Holds = x.Base,
                 Into = x.Into,
                 Steps = x.Steps,
                 Budget = x.Budget,
@@ -294,13 +343,14 @@ public sealed record PlanState
                 ApprovedAt = x.At,
             },
             TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [] }] },
-            TaskMerged x => this with { Landing = null, Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
+            TaskMerged x => this with { Landing = null, Approving = null, Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
+                Approving = x.Overtaken || x.Failed is null ? Approving : null,
             },
 
             // The checks of taking in are those any task runs, on a commit that holds each task merged before it.
@@ -310,11 +360,15 @@ public sealed record PlanState
                 Owed = Owed == x.Commit ? null : Owed,
                 TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
+                Approving = x.Failed is null ? Approving : null,
             },
-            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with { Landing = new PlanLanding(x.Gate, x.Commit), LandingEscalation = null },
-            LandingChecked x => this with { Landing = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
-            BranchConflicted x => this with { Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
+            LandingChecked x => this with { Landing = null, Approving = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
+            LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
+            LandingWithdrawn => this with { Landing = null, Approving = null },
+            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)] },
+            BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             _ => this,
         };
 

@@ -367,4 +367,30 @@ public class PlanScheduleTests
         Assert.True(plain.Apply(task).Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1" }).LandingDue("b", "c1"));
         Assert.True(plain.Apply(task).Apply(new TaskDropped { Seq = 3, TaskId = "t" }).LandingDue("b", "c1"));
     }
+
+    [Fact]
+    public void An_approval_of_a_landing_stands_through_a_taking_in_and_ends_when_it_is_merged_or_anything_fails()
+    {
+        var approved = Approved(Gated, new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }, new LandingApproved { Seq = 3, Gate = "b", Commit = "c1" });
+        var tookIn = approved.Apply(new BranchTookIn { Seq = 4, From = "m1", Commit = "c2" });
+
+        Assert.Equal(new PlanLanding("b", "c1"), approved.Approving);
+        Assert.Equal("c0", approved.Holds);
+        Assert.Equal((new PlanLanding("b", "c2"), "m1", null), (tookIn.Approving, tookIn.Holds, tookIn.Landing));
+        Assert.Equal(new PlanLanding("b", "c2"), tookIn.Apply(new BranchChecked { Seq = 5, Commit = "c2" }).Apply(new LandingChecked { Seq = 6, Gate = "b", Commit = "c2" }).Approving);
+        var withdrawn = approved.Apply(new LandingWithdrawn { Seq = 4, Gate = "b" });
+        Assert.Equal((null, null), (withdrawn.Approving, withdrawn.Landing));
+        Assert.Null(tookIn.Apply(new BranchChecked { Seq = 5, Commit = "c2", Failed = "test" }).Approving);
+        Assert.Null(tookIn.Apply(new LandingChecked { Seq = 5, Gate = "b", Commit = "c2", Failed = "process" }).Approving);
+        var conflicted = approved.Apply(new BranchConflicted { Seq = 4, Tip = "c1", From = "m1", Paths = ["src/a.txt"] });
+        Assert.Equal((null, null), (conflicted.Approving, conflicted.Landing));
+        Assert.Null(approved.Apply(new BranchChecked { Seq = 4, Commit = "c1", TaskId = "t", Failed = "test" }).Approving);
+        Assert.Null(approved
+            .Apply(new TaskDispatched { Seq = 4, TaskId = "t", Address = "TST-TK-1", Steps = ["c"] })
+            .Apply(new TaskMerged { Seq = 5, TaskId = "t", Commit = "c2" }).Approving);
+
+        var merged = approved.Apply(new LandingMerged { Seq = 4, Gate = "b", Commit = "c2", From = "c0" });
+        Assert.Equal((null, null, "c2"), (merged.Approving, merged.Landing, merged.Holds));
+        Assert.Equal([new PlanLanding("b", "c2")], merged.Landed);
+    }
 }

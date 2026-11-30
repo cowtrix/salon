@@ -81,6 +81,37 @@ public class PlanRunnerTests
         await runner.Checks;
         Assert.Single(log.Read().OfType<LandingChecked>());
         Assert.DoesNotContain("plan-", launch.Repo.Git("worktree", "list"));
+
+        // The person sees what the landing holds and approves it: the repository's branch is moved up, the gate ticked.
+        var main = launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
+        var was = launch.Repo.Git("rev-parse", "HEAD").Trim();
+        var shown = new StringWriter();
+        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", shown));
+        Assert.Contains("A landing waits at gate c: Land.", shown.ToString());
+        Assert.Contains("salon plan decide TST-PL-1 approve", shown.ToString());
+        Assert.Contains("diff --git", File.ReadAllText(PlanLandings.DiffOf(log, "c")));
+
+        var said = new StringWriter();
+        Assert.Equal(Program.Ok, PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", said));
+
+        var head = launch.Repo.Git("rev-parse", "HEAD").Trim();
+        Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {head[..12]}.", said.ToString());
+        Assert.NotEqual(was, head);
+        Assert.Equal(main, launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim());
+        Assert.Equal(head, launch.Repo.Git("rev-parse", "tst/pl-1").Trim());
+        Assert.Contains("- [x] **c** (gate) Land.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
+        Assert.Contains("- [x] **b** Two.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
+        Assert.Equal([new PlanLanding("c", head)], log.State().Landed);
+        Assert.DoesNotContain("tick-", launch.Repo.Git("worktree", "list"));
+        Assert.Equal(0, await runner.RunOnceAsync());
+        await runner.Checks;
+        Assert.Single(log.Read().OfType<LandingChecked>());
+
+        var again = new StringWriter();
+        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", again));
+        Assert.Contains("3 of 3 steps done.", again.ToString());
+        Assert.Contains("Landed at gate c", again.ToString());
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", new StringWriter())).Message);
     }
 
     [Fact]

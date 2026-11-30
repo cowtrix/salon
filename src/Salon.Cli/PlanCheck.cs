@@ -51,4 +51,93 @@ public static class PlanCheck
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch} from {approved.Into}.");
         return Program.Ok;
     }
+
+    /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
+    public static int Show(string folder, string address, TextWriter output, ISourceControl? sourceControl = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A plan is shown by its address: salon plan show SAL-PL-1");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        var state = log.State();
+        if (state is not { Approved: true, Branch: { } branch, Into: { } into })
+        {
+            output.WriteLine($"Plan {plan} is not approved.");
+            return Program.Invalid;
+        }
+
+        var tip = repository.ResolveBranch(branch);
+        var document = repository.ReadFileAt(tip, state.Document!) is { } text ? Plans.Read(plan, text) : null;
+        var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
+        output.WriteLine($"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
+        foreach (var landed in state.Landed)
+        {
+            output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
+        }
+
+        if (state.Conflict is { } conflict)
+        {
+            output.WriteLine($"{into} conflicts with {branch} in {string.Join(", ", conflict.Paths)}.");
+        }
+
+        if (state.Escalation is { } escalation)
+        {
+            output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");
+        }
+
+        if (state.Landing is { } landing && landing.Commit == tip)
+        {
+            output.WriteLine($"A landing waits at gate {landing.Gate}: {document?.Find(landing.Gate)?.Text}");
+            output.WriteLine($"  {branch} at {Short(tip)} passed the landing's checks. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
+            if (!repository.IsAncestor(repository.ResolveBranch(into), tip))
+            {
+                output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
+            }
+
+            output.WriteLine(state.Approving == landing
+                ? "  It is approved, and not yet merged."
+                : $"  salon plan decide {plan} approve");
+        }
+        else if (state.Approving is { } approving)
+        {
+            output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
+        }
+
+        return Program.Ok;
+    }
+
+    /// <summary><c>salon plan decide &lt;address&gt; approve</c>: the person approves the landing that waits.</summary>
+    public static int Decide(string folder, string address, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A landing is approved by its plan's address: salon plan decide SAL-PL-1 approve");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System);
+        var state = new PlanLog(repository.MainRootFolder, plan).State();
+        if (landed.Commit is { } commit)
+        {
+            output.WriteLine($"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {Short(commit)}.");
+            return Program.Ok;
+        }
+
+        if (landed.Held is { } held)
+        {
+            output.WriteLine($"Approved, and not merged. {held}");
+            output.WriteLine($"Approve again once that is mended: salon plan decide {plan} approve");
+            return Program.SetupFailed;
+        }
+
+        output.WriteLine($"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
+        return Program.Ok;
+    }
+
+    private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
 }

@@ -251,4 +251,369 @@ public class PlanLandingTests
         Assert.NotNull(Log(repo).State().Landing);
         Assert.Equal(["build", "test"], DefaultConfig.LandingChecks);
     }
+
+    private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
+
+    /// <summary>A plan whose first gate is shown, and the scheduler that showed it.</summary>
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler, PlanLanding Shown)> Shown(SalonConfig? config = null)
+    {
+        var repo = Approved(config);
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        return (repo, scheduler, Log(repo).State().Landing!);
+    }
+
+    private static void MoveMain(SimulatedTestRepo repo, string path = "notes.txt", string content = "moved\n")
+    {
+        repo.Write(path, content);
+        repo.CommitPath(path, $"Change {path}");
+    }
+
+    [Fact]
+    public async Task Approving_a_landing_ticks_the_gate_and_merges_the_plans_branch_into_the_repositorys()
+    {
+        var (repo, scheduler, shown) = await Shown();
+        using var _ = repo;
+        var main = repo.CheckedOutBranch()!;
+        Assert.Contains("src/ok.txt", File.ReadAllText(PlanLandings.DiffOf(Log(repo), "b")));
+        var status = repo.Status();
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        var state = Log(repo).State();
+        Assert.Equal((repo.Head(), null, false), (landed.Commit, landed.Held, landed.Waits));
+        Assert.Equal(repo.Head(), Tip(repo));
+        Assert.Equal([shown.Commit], Source(repo).Describe(repo.Head()).Parents);
+        Assert.Equal(main, repo.CheckedOutBranch());
+        Assert.Contains("- [x] **a** One.", repo.Show(main, Document));
+        Assert.Contains("- [x] **b** (after a; gate) Land.", repo.Show(main, Document));
+        Assert.Contains("- [ ] **c** Three.", repo.Show(main, Document));
+        Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
+        Assert.Equal(status, repo.Status());
+        Assert.Equal([new PlanLanding("b", repo.Head())], state.Landed);
+        Assert.Null(state.Landing);
+        Assert.Null(state.Approving);
+        Assert.Equal(repo.Head(), state.Holds);
+        var merged = Assert.Single(Log(repo).Read().OfType<LandingMerged>());
+        Assert.Equal(("b", repo.Head()), (merged.Gate, merged.Commit));
+        Assert.Equal(0, repo.WorkingCopyCount());
+
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+        Assert.Empty(scheduler.Owed(Noon));
+    }
+
+    [Fact]
+    public async Task A_landing_is_approved_only_where_a_gate_is_shown_for_the_branch_as_it_stands()
+    {
+        using var repo = Approved();
+        var (scheduler, _) = Scheduler(repo);
+
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System)).Message);
+        Assert.Contains("not approved", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), new Address("TST", "PL", 2), TimeProvider.System)).Message);
+
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        await Start(repo, "u", "TST-PL-1c");
+
+        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System));
+        Assert.Empty(Log(repo).Read().OfType<LandingApproved>());
+    }
+
+    [Fact]
+    public async Task Approving_after_the_repositorys_branch_moved_takes_it_in_runs_the_checks_and_lands_without_asking_again()
+    {
+        var (repo, scheduler, shown) = await Shown(WithProcess);
+        using var _ = repo;
+        MoveMain(repo);
+        var moved = repo.Head();
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        Assert.Equal((null, null, true), (landed.Commit, landed.Held, landed.Waits));
+        Assert.Equal(shown, Log(repo).State().Approving);
+        Assert.Equal(moved, repo.Head());
+        Assert.Equal(shown.Commit, Tip(repo));
+
+        Assert.Empty(Next(scheduler));
+        var took = Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Equal(moved, repo.Head());
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(new PlanLanding("b", took.Commit), Log(repo).State().Landing);
+        Assert.Equal(moved, repo.Head());
+
+        Assert.Empty(Next(scheduler));
+
+        var state = Log(repo).State();
+        Assert.Equal([new PlanLanding("b", repo.Head())], state.Landed);
+        Assert.Null(state.Approving);
+        Assert.Equal([took.Commit], Source(repo).Describe(repo.Head()).Parents);
+        Assert.Equal(repo.Head(), Tip(repo));
+        Assert.Equal("moved", File.ReadAllText(Path.Combine(repo.Root, "notes.txt")).Trim());
+        Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
+        Assert.Contains("- [x] **b**", repo.Show(repo.CheckedOutBranch()!, Document));
+        Assert.Single(Log(repo).Read().OfType<LandingApproved>());
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
+    public async Task An_approved_landing_whose_checks_fail_once_the_repositorys_branch_is_taken_in_is_withdrawn_and_an_escalation()
+    {
+        var (repo, _, _) = await Shown(WithProcess);
+        using var _1 = repo;
+        MoveMain(repo);
+        var moved = repo.Head();
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var (failing, _) = Scheduler(repo, process: 1);
+
+        Assert.Empty(Next(failing));
+        Assert.Null(await failing.CheckAsync(One));
+        Assert.Equal(new PlanLanding("b", Tip(repo)), Log(repo).State().Approving);
+        Assert.Empty(Next(failing));
+        Assert.Null(await failing.CheckAsync(One));
+
+        var state = Log(repo).State();
+        Assert.Null(state.Approving);
+        Assert.Null(state.Landing);
+        Assert.Equal("process", state.Escalation?.Check);
+        Assert.Empty(Next(failing));
+        Assert.Equal(moved, repo.Head());
+        Assert.Empty(state.Landed);
+        Assert.Contains("- [ ] **b**", repo.Show("tst/pl-1", Document));
+        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System));
+    }
+
+    [Fact]
+    public async Task An_approved_landing_whose_branch_then_conflicts_with_the_repositorys_is_withdrawn_and_a_mend_is_started()
+    {
+        var (repo, scheduler, _) = await Shown();
+        using var _1 = repo;
+        MoveMain(repo, "src/ok.txt", "the repository's\n");
+        var moved = repo.Head();
+
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        var next = scheduler.Next(Noon);
+
+        Assert.True(Assert.Single(next).Mend);
+        var state = Log(repo).State();
+        Assert.Equal(["src/ok.txt"], state.Conflict?.Paths);
+        Assert.Null(state.Approving);
+        Assert.Null(state.Landing);
+        Assert.Equal(moved, repo.Head());
+        Assert.Empty(state.Landed);
+    }
+
+    [Fact]
+    public async Task A_landing_that_would_overwrite_changes_in_the_checkout_is_approved_and_held_until_approved_again()
+    {
+        var (repo, scheduler, shown) = await Shown();
+        using var _1 = repo;
+        var was = repo.Head();
+        repo.Write("src/ok.txt", "mine\n");
+
+        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        Assert.Null(held.Commit);
+        Assert.Contains("not merged", held.Held);
+        Assert.False(held.Waits);
+        Assert.Equal(shown, Log(repo).State().Approving);
+        Assert.Equal((was, shown.Commit), (repo.Head(), Tip(repo)));
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(scheduler));
+        Assert.Equal((was, shown.Commit), (repo.Head(), Tip(repo)));
+        Assert.Empty(Log(repo).Read().OfType<LandingMerged>());
+        Assert.Equal(0, repo.WorkingCopyCount());
+
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        Assert.Equal(repo.Head(), landed.Commit);
+        Assert.Single(Log(repo).Read().OfType<LandingApproved>());
+        Assert.Equal([new PlanLanding("b", repo.Head())], Log(repo).State().Landed);
+    }
+
+    [Fact]
+    public async Task A_landing_is_merged_into_the_repositorys_branch_though_the_checkout_is_on_another()
+    {
+        var (repo, _, _) = await Shown();
+        using var _1 = repo;
+        var main = repo.CheckedOutBranch()!;
+        repo.CreateBranch("elsewhere");
+        repo.CheckOutBranch("elsewhere");
+        var here = repo.Head();
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        Assert.Equal(Source(repo).ResolveBranch(main), landed.Commit);
+        Assert.Equal(Tip(repo), landed.Commit);
+        Assert.Equal(here, repo.Head());
+        Assert.Contains("- [x] **b**", repo.Show(main, Document));
+    }
+
+    [Fact]
+    public async Task A_landing_is_held_while_the_plans_branch_is_checked_out()
+    {
+        var (repo, _, shown) = await Shown();
+        using var _1 = repo;
+        var main = repo.CheckedOutBranch()!;
+        var was = repo.Head();
+        repo.CheckOutBranch("tst/pl-1");
+
+        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+
+        Assert.Contains("is checked out", held.Held);
+        Assert.Equal((was, shown.Commit), (Source(repo).ResolveBranch(main), Tip(repo)));
+    }
+
+    [Fact]
+    public async Task A_landing_merged_and_cut_off_before_it_was_recorded_is_found_and_recorded()
+    {
+        var (repo, scheduler, shown) = await Shown();
+        using var _1 = repo;
+        var source = Source(repo);
+        Log(repo).Append(TimeProvider.System, _ => new LandingApproved { Gate = "b", Commit = shown.Commit });
+        var folder = Path.Combine(Path.GetTempPath(), $"salon-cut-{Guid.NewGuid():N}");
+        var copy = source.AddWorkingCopy(folder, shown.Commit);
+        File.WriteAllText(Path.Combine(copy.Folder, Document), Plans.Tick(One, repo.Show("tst/pl-1", Document), ["b"]));
+        var ticked = source.CommitFile(copy, Document, "tick");
+        source.RemoveWorkingCopy(copy.Folder);
+        Assert.Null(source.Merge(ticked, "land"));
+
+        Assert.Empty(Next(scheduler));
+        Assert.Equal(ticked, Tip(repo));
+        Assert.Empty(Next(scheduler));
+
+        var state = Log(repo).State();
+        Assert.Equal([new PlanLanding("b", ticked)], state.Landed);
+        Assert.Null(state.Approving);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    private static string CommitOnPlan(SimulatedTestRepo repo)
+    {
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        repo.Write("src/by-hand.txt", "unseen\n");
+        repo.CommitPath("src/by-hand.txt", "By hand");
+        var commit = repo.Head();
+        repo.CheckOutBranch(main);
+        return commit;
+    }
+
+    [Fact]
+    public async Task An_approval_does_not_outlive_a_commit_made_by_hand_on_the_plans_branch()
+    {
+        var (repo, scheduler, shown) = await Shown();
+        using var _1 = repo;
+        var was = repo.Head();
+        repo.Write("src/ok.txt", "mine\n");
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Held);
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        var byHand = CommitOnPlan(repo);
+
+        Assert.Empty(Next(scheduler));
+
+        var state = Log(repo).State();
+        Assert.Null(state.Approving);
+        Assert.Null(state.Landing);
+        Assert.Equal("b", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Gate);
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(new PlanLanding("b", byHand), Log(repo).State().Landing);
+        Assert.Empty(Next(scheduler));
+        Assert.Equal((was, byHand), (repo.Head(), Tip(repo)));
+        Assert.Empty(Log(repo).State().Landed);
+    }
+
+    [Fact]
+    public async Task An_approval_that_waits_on_a_taking_in_is_withdrawn_when_the_plans_branch_was_moved_by_hand()
+    {
+        var (repo, scheduler, _) = await Shown();
+        using var _1 = repo;
+        MoveMain(repo);
+        var moved = repo.Head();
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        var byHand = CommitOnPlan(repo);
+
+        Assert.Empty(Next(scheduler));
+
+        Assert.Null(Log(repo).State().Approving);
+        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Equal((moved, byHand), (repo.Head(), Tip(repo)));
+
+        var held = PlanLandings.Land(Source(repo), Log(repo), TimeProvider.System);
+        Assert.Equal((null, null, true), (held.Commit, held.Held, held.Waits));
+        Assert.Equal(moved, repo.Head());
+    }
+
+    [Fact]
+    public async Task An_approved_landing_is_withdrawn_when_the_checks_of_the_taking_in_fail()
+    {
+        var (repo, scheduler, _) = await Shown();
+        using var _1 = repo;
+        MoveMain(repo);
+        var moved = repo.Head();
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        Assert.Empty(Next(scheduler));
+        var took = Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = took.Commit, Failed = "test", Output = "boom" });
+
+        Assert.Empty(Next(scheduler));
+
+        var state = Log(repo).State();
+        Assert.Null(state.Approving);
+        Assert.Null(state.Landing);
+        Assert.Equal("test", state.Escalation?.Check);
+        Assert.Empty(scheduler.Owed(Noon));
+        Assert.Equal(moved, repo.Head());
+    }
+
+    [Fact]
+    public async Task Taking_in_withdraws_an_approval_for_a_commit_the_plans_branch_has_left()
+    {
+        var (repo, _, _) = await Shown();
+        using var _1 = repo;
+        MoveMain(repo);
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        var byHand = CommitOnPlan(repo);
+
+        Assert.Null(new PlanBranches(Source(repo)).TakeIn(Log(repo)));
+
+        Assert.Null(Log(repo).State().Approving);
+        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Equal(byHand, Tip(repo));
+    }
+
+    [Fact]
+    public async Task An_approval_is_withdrawn_when_its_gate_was_ticked_by_hand_and_not_landed()
+    {
+        var (repo, scheduler, shown) = await Shown();
+        using var _1 = repo;
+        var was = repo.Head();
+        repo.Write("src/ok.txt", "mine\n");
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Held);
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        repo.Write(Document, Plans.Tick(One, repo.Show("tst/pl-1", Document), ["b"]));
+        repo.CommitPath(Document, "Ticked by hand");
+        var ticked = repo.Head();
+        repo.CheckOutBranch(main);
+
+        Assert.Empty(Next(scheduler));
+
+        Assert.Null(Log(repo).State().Approving);
+        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Empty(Log(repo).State().Landed);
+        Assert.Equal(was, repo.Head());
+        Assert.Equal(ticked, Tip(repo));
+        Assert.NotEqual(shown.Commit, ticked);
+    }
 }

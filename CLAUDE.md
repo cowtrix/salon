@@ -54,6 +54,8 @@ salon merge <task-id>                                         an approved task w
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 salon plan check                                              reads every plan with an address and says what its steps are refused for
 salon plan approve <address> --budget <tokens> --territory <globs>   approves a plan as committed and cuts its branch
+salon plan show <address>                                     where an approved plan stands, and the landing that waits
+salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
 ```
 
 A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
@@ -110,8 +112,9 @@ conflicts with the plan's branch escalates the task before it ends.
 
 The server starts a plan's steps by itself. A step is ready when it was approved, is
 unticked, no task has begun on it, and every step it comes after is ticked on the plan's
-branch; a step after a task waits until that task's merge is in the plan's branch, and one
-after another plan's step, or after a gate, waits for landings, which are not built. The
+branch; a step after a task waits until that task's merge is in the plan's branch, one
+after a gate until that landing is merged, and one after another plan's step waits for
+good, since that is not built. The
 server looks every five seconds and starts a `reviewed` task for each ready step, its
 description the step's line and a sentence naming the step and the plan, as far as
 `running` leaves room. It starts a step once: a step whose task was declined or ended
@@ -150,9 +153,18 @@ failed are run again only when the branch has moved. A gate shown stands though 
 repository's branch moves. It is withdrawn when a task is merged into the plan's branch,
 and the checks are then run again, or when a task's checks of its merge fail, which is an
 escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
-landings only: `landing` must name it, and a workflow whose check step names it is refused. Nothing decides a landing
-yet, and only the plan's log shows one: `plans/plan_execution_plan.md` has what is decided
-and, in its steps, what is built.
+landings only: `landing` must name it, and a workflow whose check step names it is refused.
+
+`salon plan show SAL-PL-1` says what waits, and where the difference the landing holds is
+written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
+document, the repository's branch is moved up to the plan's branch, and the plan's steps
+after the gate start. Where the repository's branch has moved since the gate was shown,
+the approval stands while the server takes that in and runs the checks again, and the plan
+lands without a second asking if they pass; a failure or a conflict withdraws the gate and
+the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
+tries it. A landing can only be approved: revising, rejecting and declining are not built,
+nor is a step after another plan's landing. `plans/plan_execution_plan.md` has what is
+decided and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

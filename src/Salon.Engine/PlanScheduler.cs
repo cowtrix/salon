@@ -19,6 +19,7 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
 /// and the step waits until the checks of that are recorded. A plan at a gate starts nothing: once its tasks
 /// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
+/// A landing the person approved is merged here where the approval could not merge it at once.
 /// </summary>
 public sealed class PlanScheduler(string folder, ISourceControl? sourceControl = null, TimeProvider? time = null)
 {
@@ -218,6 +219,13 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
         var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
         var document = Plans.Read(plan, text);
+
+        // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
+        if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))
+        {
+            return ([], !Land(log, state), null);
+        }
+
         bool Met(After after) => Holds(tip, after) || Holds(from, after);
 
         // Only whether the plan's branch is checked out can change with no branch or log moving.
@@ -238,7 +246,12 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             // A gate shown stands though the repository's branch moves: that is taken in when the landing is approved.
             if (state.Landing == new PlanLanding(gate.Letter, tip))
             {
-                return ([], true, null);
+                if (state.Approving?.Gate != gate.Letter)
+                {
+                    return ([], true, null);
+                }
+
+                return behind ? TakeIn() : ([], !Land(log, state), null);
             }
 
             return behind ? TakeIn() : ([], true, state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
@@ -261,6 +274,23 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             var address = new StepAddress(plan, step.Letter).ToString();
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.");
         })], true, null);
+    }
+
+    /// <summary>
+    /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,
+    /// nothing more is tried until a branch or the log moves, or the person approves again.
+    /// </summary>
+    private bool Land(PlanLog log, PlanState state)
+    {
+        try
+        {
+            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System);
+        }
+        catch (SourceControlException)
+        {
+        }
+
+        return log.State().LastSeq != state.LastSeq;
     }
 
     /// <summary>

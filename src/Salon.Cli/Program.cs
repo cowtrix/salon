@@ -38,6 +38,8 @@ public static class Program
         salon allow <tokens>
         salon plan check
         salon plan approve <address> --budget <tokens> --territory <glob>[,<glob>...]
+        salon plan show <address>
+        salon plan decide <address> approve
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
@@ -122,6 +124,8 @@ public static class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
+                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out),
+                ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };

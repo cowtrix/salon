@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6 and L1 are built, B5 and B6 for two of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1 and L2 are built, B5 and B6 for two of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -652,10 +652,73 @@ L, landings:
     - With git, one landing's checks are tested through the server; the failure and
       the other orders are tested on the simulated repository. No test moves the
       branch while a landing's checks run.
-- [ ] **L2. Approving a landing merges it.** The gate shows what the plan's branch holds
+- [x] **L2. Approving a landing merges it.** The gate shows what the plan's branch holds
   beyond the repository's. On approval the repository's branch is taken in again if it
   has moved and the checks run; clean and passing, the plan's branch is merged; otherwise
   the gate is withdrawn and it is an escalation.
+  Built 2026-11-30, and passed by the second verifier after the first refused it for an
+  approval that outlived a commit made by hand on the plan's branch: `salon plan show
+  <address>` and `salon plan decide <address> approve`. When a gate is shown salon writes the difference of the plan's branch from
+  the repository's, as the plan's branch last held it, to `landing-<gate>.diff` in the
+  plan's folder. Approving records `landingApproved`, ticks the gate in a commit on the
+  plan's branch, moves the repository's branch up to it, and records `landingMerged`;
+  the steps after the gate then start.
+  - Not built, and left to their own steps: revising, rejecting and declining (L3 to
+    L5); a step after another plan's landing (L6); the gate on the page (G); a plan's
+    summary when its last landing is merged (P2a); telling anyone of a gate withdrawn (E).
+  - The author's choices, open to the human:
+    - The command merges at once where the repository's branch has not moved. Where it
+      has, the command only records the approval, and the server takes the branch in,
+      runs the ordinary checks and the landing's, and merges. With no server running
+      such a landing waits.
+    - The landing is a moving up of the repository's branch and no merge commit, since
+      the plan's branch holds the repository's by then; a checkout whose git is set
+      never to move a branch up makes a commit of it, and both branches are left there. Where the repository's
+      branch is checked out in the main checkout its files are updated, and a merge
+      that would overwrite changes there is not made: the approval stands, and
+      `salon plan decide` again tries it. Where it is not checked out the branch alone
+      is moved.
+    - The gate is ticked by the landing, in a commit that only changes the plan's
+      document, and no check is run on that commit.
+    - An approval ends with no landing when the checks of the taking in or of the
+      landing fail, when the two branches conflict, when a task is merged into the
+      plan's branch, or when a task's checks of its merge fail. The person approves
+      again once a gate is shown again.
+    - An approval is for the commit the gate was shown for, and for what salon's own
+      taking in leaves after it. A plan's branch found moved by hand ends the approval,
+      recorded as `landingWithdrawn`, and the checks are run on it before a gate is
+      shown again.
+  - Known and left:
+    - The difference is a file for a person to read; nothing lists the commits or
+      counts the files. It is written when the gate is shown, and one that could not be
+      written is not tried again.
+    - A landing held by the checkout is tried again by the server only when a branch or
+      the plan's log moves.
+    - The repository's branch checked out in a working copy apart from the main
+      checkout is moved under it.
+    - A plan whose last landing is merged has nothing more to do, and nothing says it is
+      finished.
+    - The repository's branch moving between salon's look and its merge is caught under
+      the plan's lock only against salon's own moves. Where that branch is not checked
+      out a commit by hand in that moment makes the moving up fail, and the server
+      tries when a branch or the log next moves; where it is checked out, a commit made
+      in the instant before the merge is merged with the landing, unchecked.
+    - A merge cut off after the repository's branch moved, where the plan's branch was
+      then moved by hand, ends the approval: the taking in brings the tick, the steps
+      after the gate start, and the log never has that landing as merged.
+    - `landingMerged` found already made has, as where the repository's branch was, the
+      commit that branch was at when it was found.
+    - A gate ticked by hand on the plan's branch while an approval waits ends the
+      approval, unless the repository's branch holds that commit, when it is recorded
+      as the landing merged.
+    - No test has the merge cut off after both branches moved, a git set never to move
+      a branch up, or the repository's branch read again before the merge.
+    - The commit that ticks the gate is made in a working copy of its own, and one left
+      by a process cut off there is not cleared away.
+    - No test has `salon plan show` while an approval waits, the exit code of a landing
+      held, or a failure of git inside the server's merge.
+    - With git, one approval is tested end to end; the taking in after a move, the
+      failures and the cut-off merge are tested on the simulated repository.
 - [ ] **L3. Revising a landing** gives the owner the note, keeps the work, and opens the
   gate again when the mends it dispatches are merged.
 - [ ] **L4. Rejecting a landing** tags the plan's branch `salon/rejected/sal/pl-<n>`, sets
