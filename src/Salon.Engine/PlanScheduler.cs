@@ -22,6 +22,7 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
 /// and the step waits until the checks of that are recorded. A plan at a gate starts nothing: once its tasks
 /// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
+/// A plan whose landing was sent back waits for a mend's merge, and one whose landing was rejected starts nothing.
 /// A landing the person approved is merged here where the approval could not merge it at once.
 /// </summary>
 public sealed class PlanScheduler(string folder, ISourceControl? sourceControl = null, TimeProvider? time = null)
@@ -213,7 +214,13 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
     {
         var plan = log.Plan;
-        if (_repository!.ReadFileAt(tip, state.Document!) is not { } text)
+        if (state.Rejected is not null || _repository!.ReadFileAt(tip, state.Document!) is not { } text)
+        {
+            return ([], true, null);
+        }
+
+        // A branch that has left the landing shown was set back by a rejection cut off before it was recorded.
+        if (state.Landing is { } left && !_repository.IsAncestor(left.Commit, tip))
         {
             return ([], true, null);
         }
@@ -251,8 +258,8 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
         if (PlanSchedule.Reached(asked, document, Met) is { } gate)
         {
-            // A landing is of a branch no task is still to be merged into.
-            if (state.Tasks.Any(task => !task.Dropped && task.Merged is null))
+            // A landing is of a branch no task is still to be merged into, and one sent back waits on a mend.
+            if (state.Tasks.Any(task => !task.Dropped && task.Merged is null) || state.Revising is not null)
             {
                 return ([], true, null);
             }
@@ -345,6 +352,15 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
 
         {(failing.Output.Length > OutputLimit ? failing.Output[^OutputLimit..] : failing.Output)}
+        """;
+
+    /// <summary>What the task that mends a landing the person sent back is told.</summary>
+    public static string ReviseText(PlanState state, Address plan, LandingRevision revising) => $"""
+        Mend the branch of plan {plan}, {state.Branch}. The user was shown what it holds at gate {revising.Gate} and sent it back with the note below. Your worktree is that branch as it stands. Change what the note asks, and nothing more.
+
+        The user's note:
+
+        {revising.Note}
         """;
 
     /// <summary>

@@ -663,7 +663,7 @@ L, landings:
   plan's folder. Approving records `landingApproved`, ticks the gate in a commit on the
   plan's branch, moves the repository's branch up to it, and records `landingMerged`;
   the steps after the gate then start.
-  - Not built, and left to their own steps: revising, rejecting and declining (L3 to
+  - Not built then, and left to their own steps: revising, rejecting and declining (L3 to
     L5); a step after another plan's landing (L6); the gate on the page (G); a plan's
     summary when its last landing is merged (P2a); telling anyone of a gate withdrawn (E).
   - The author's choices, open to the human:
@@ -719,12 +719,95 @@ L, landings:
       held, or a failure of git inside the server's merge.
     - With git, one approval is tested end to end; the taking in after a move, the
       failures and the cut-off merge are tested on the simulated repository.
-- [ ] **L3. Revising a landing** gives the owner the note, keeps the work, and opens the
+- [x] **L3. Revising a landing** gives the owner the note, keeps the work, and opens the
   gate again when the mends it dispatches are merged.
+  Built 2026-11-30, and passed by a verifier at its second reading, after it refused it
+  for a mend that could be started without the user's note.
+  - `salon plan decide <address> revise --reason <text>` records `landingRevised` where
+    a gate is shown for the plan's branch as it stands. The note is at most 2,000
+    characters and may not be empty. The branch is not moved and nothing is tagged.
+  - While the revision stands no gate is shown, the landing's checks are not run and
+    the repository's branch is not taken in.
+  - The owner is told the note under `branch:revise:<gate>:<commit>`, as an escalation
+    of the branch, and may call `mend` for it: the mend's task is told the user's note,
+    a check that fails on the branch if one then does, and then the owner's text.
+    `salon task <workflow> --mend` starts one too, told only what the user gives it.
+  - A task merged into the plan's branch ends the revision. The scheduler then takes
+    the repository's branch in if it has moved, runs the landing's checks, and the gate
+    is shown again for what the branch then holds.
+  - A revision the owner dispatches no mend for, or whose mend ended unmerged, goes up
+    to the Desk and the user as any escalation of the branch does. `salon plan show`
+    says the landing was sent back, with the note, and what mends it.
+  - The author's, open to the human:
+    - "The mends it dispatches" is one mend, the number E2 has. The user sending a
+      landing back counts as the user acting, so the owner's count of mends begins
+      again there. A second mend needs a second sending back.
+    - Any task merged into the plan's branch ends the revision, the user's own
+      `--mend` among them. Nothing checks that the mend did what the note asked: the
+      user sees that at the gate.
+    - Nothing takes a revision back. A user who thinks again starts a mend, or
+      declines the plan.
+    - A landing that is approved and not yet merged may still be sent back or
+      rejected while its gate is shown, and that ends the approval. One whose merge
+      the repository's branch holds already, cut off before it was recorded, may not.
+  - Known and left:
+    - "A note that needs other steps is answered by a proposed change to the plan"
+      waits on P3. The owner is told so in words.
+    - A revision made before the owner was first told anything is not said to it.
+    - The mend's own checks of its merge failing is an escalation of its own, as for
+      any task, and the owner has by then used its one mend.
+    - The page has no Revise (G).
+    - No test goes through a real process, and none has the Desk's turn on a revision.
 - [ ] **L4. Rejecting a landing** tags the plan's branch `salon/rejected/sal/pl-<n>`, sets
   it back to the repository's branch, and gives the owner the reason and one proposal.
   The plan waits until that is approved or the plan declined. The steps of the stretch
   are unticked on the branch.
+  Built in part 2026-11-30, and not to be ticked until the proposal is built (P3, and
+  the rest of O4). A verifier found each claim of what is built true at its second
+  reading.
+  - Built: `salon plan decide <address> reject [--reason <text>]`, where a gate is
+    shown for the plan's branch as it stands. Under the plan's lock the branch is tagged
+    where it stood, `salon/rejected/sal/pl-<n>` or the next free name after it, and
+    moved to where the repository's branch then is; `landingRejected` records the gate,
+    both commits, the tag and the reason. The steps of the stretch are unticked there
+    because the branch no longer holds their ticks.
+  - Built: while the rejection stands the scheduler starts nothing, takes nothing in
+    and runs no check; `salon task --steps` and `--mend` are refused, and so is a merge
+    into the plan's branch. Approving and revising are refused, and rejecting again
+    answers as the first did and records nothing. A task's checks of its merge recorded
+    after the rejection raise nothing.
+    The conflict, the escalations of the branch and the checks owed are cleared, since
+    they were of commits the branch has left.
+  - Built: the owner is told the reason, the tag and that the plan waits. It is not an
+    escalation and nothing goes up. `salon plan show` says the same.
+  - Built: a plan's branch that is checked out is not moved, and the rejection is
+    refused, as it is while a task of the plan is under way. A rejection cut off after
+    the branch was set back and before it was recorded is recorded when asked again,
+    though the repository's branch has moved since, and the server starts nothing of
+    the plan meanwhile.
+  - Not built: the owner's one proposal, and the user's approval of it. Until then a
+    rejected plan can only be declined, and the owner is told to say in its answer what
+    it would propose.
+  - The author's, open to the human:
+    - The branch is set back to where the repository's branch is when the plan is
+      rejected, not to where it was when the gate was shown.
+    - Rejecting ends no task. One started by hand while the gate is shown is to end
+      first.
+    - The tasks of the stretch stay in the plan's log as merged. What P3 approves is
+      to free their steps to be started again.
+  - Known and left:
+    - B3's note that the newest check is told by one commit lying behind another is
+      met by forgetting the commits checked when a landing is rejected.
+    - A plan's branch checked out in a working copy apart from the main checkout is
+      moved under it, as for a landing.
+    - A second rejection of a plan cannot be made, so the tag's next free name is not
+      tested here.
+    - No test has a task's merge refused for a rejected plan, since a rejection is
+      refused while a task is under way.
+    - A rejection cut off before it was recorded, where the plan's branch was then
+      moved by hand, is not found: the tag stands and the log still has the gate.
+    - The Desk is not told of a rejection.
+    - The page has no Reject (G). No test goes through a real process.
 - [x] **L5. Declining a plan ends it**, tagged `salon/declined/sal/pl-<n>`, its running
   tasks ended as `abandon` ends one. Every plan with a step that can no longer be met has
   an escalation of it.

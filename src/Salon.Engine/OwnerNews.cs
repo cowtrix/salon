@@ -83,11 +83,17 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 var waiting = Waiting(state);
                 foreach (var (key, text) in Owner.Events(state, waiting, Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
+                    // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
+                    if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
+                    {
+                        _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
+                    }
+
                     Tell(settings, key, text + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
-                if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null }
+                if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null, Revising: null }
                     && !conversation.Asks.Any(ask => ask.Kind == Owner.Mend))
                 {
                     _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
@@ -144,13 +150,14 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     }
 
     /// <summary>
-    /// The mend an owner asked for, as it is to be started: what salon says of the conflict or of the check that
-    /// fails, and then what the owner said. Null where nothing of the plan's branch is left for a task to mend.
+    /// The mend an owner asked for, as it is to be started: what salon says of the conflict, of the check that
+    /// fails or of the landing sent back, and then what the owner said. Null where nothing of the plan's branch is left for a task to mend.
     /// </summary>
     public StepToStart? MendStep(Address plan, OwnerAsk ask)
     {
         var state = new PlanLog(repositoryRoot, plan).State();
         var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
+            : state.Revising is { } revising ? PlanScheduler.ReviseText(state, plan, revising) + (state.Failing is { } also ? $"\n\n{PlanScheduler.FixText(state, plan, also)}" : "")
             : state.Failing is { } failing ? PlanScheduler.FixText(state, plan, failing)
             : null;
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };

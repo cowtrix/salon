@@ -263,7 +263,7 @@ public sealed class OwnerRoom
 
             if (state.Fixing is { } fixing)
             {
-                return Refused($"The check that failed on the plan's branch is being mended by `{fixing.Address}`.");
+                return Refused($"The plan's branch is being mended by `{fixing.Address}`.");
             }
 
             if (state.Conflict is { } conflict && !PlanScheduler.Mendable(state, room.Plan, conflict))
@@ -276,7 +276,7 @@ public sealed class OwnerRoom
             var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).Where(e => e.About == about).ToList();
             if (waits.Count == 0)
             {
-                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, and it is in no conflict that no task mends.");
+                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing of it is sent back, and it is in no conflict that no task mends.");
             }
 
             if (waits.Any(e => Escalations.With(state.Passes, e.Key) != Escalations.Owner || conversation.Passed.ContainsKey(e.Key)))

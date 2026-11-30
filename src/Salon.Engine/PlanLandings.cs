@@ -28,25 +28,130 @@ public static class PlanLandings
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
-            if (state is not { Approved: true, Branch: { } branch })
-            {
-                throw Refused($"Plan {plan} is not approved.");
-            }
-
-            if (state.Declined is not null)
-            {
-                throw Refused($"Plan {plan} was declined, and nothing of it lands.");
-            }
-
-            if (state.Landing is not { } landing || repository.ResolveBranch(branch) != landing.Commit)
-            {
-                throw Refused($"No landing of {plan} waits. A gate is shown once every step it waits on is done and the landing's checks have passed.");
-            }
-
+            var landing = Waiting(repository, plan, state);
             return state.Approving == landing ? null : new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
         return Land(repository, log, time);
+    }
+
+    /// <summary>The longest a note or a reason at a plan's gate may be, in characters.</summary>
+    public const int NoteLimit = 2_000;
+
+    /// <summary>
+    /// Records that the person sends the landing that waits back with a note. The plan's branch is kept as it is,
+    /// and no gate is shown until a mend is merged into it. Throws <see cref="SalonSetupException"/> when no
+    /// landing waits or the note is empty or too long.
+    /// </summary>
+    public static LandingRevision Revise(IRepository repository, Address plan, string note, TimeProvider time)
+    {
+        note = note.ReplaceLineEndings("\n").Trim();
+        if (note.Length == 0)
+        {
+            throw Refused("A landing is sent back with a note saying what is to change.");
+        }
+
+        if (note.Length > NoteLimit)
+        {
+            throw Refused($"The note is {note.Length} characters, and may be at most {NoteLimit}.");
+        }
+
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        log.Append(time, state =>
+        {
+            var landing = Waiting(repository, plan, state);
+            return new LandingRevised { Gate = landing.Gate, Commit = landing.Commit, Note = note, By = repository.UserName() };
+        });
+        return log.State().Revising!;
+    }
+
+    /// <summary>
+    /// Rejects the landing that waits: the plan's branch is tagged where it stands and set back to the
+    /// repository's branch, so the steps of the stretch are unticked on it, and the plan starts nothing while
+    /// that stands. A rejection cut off after the branch was set back is recorded when asked again. Throws
+    /// <see cref="SalonSetupException"/> when no landing waits or the plan's branch is checked out.
+    /// </summary>
+    public static LandingRejection Reject(IRepository repository, Address plan, string? reason, TimeProvider time)
+    {
+        reason = (reason ?? "").ReplaceLineEndings("\n").Trim();
+        if (reason.Length > NoteLimit)
+        {
+            throw Refused($"The reason is {reason.Length} characters, and may be at most {NoteLimit}.");
+        }
+
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        log.Append(time, state =>
+        {
+            if (state.Rejected is not null)
+            {
+                return null;
+            }
+
+            var landing = Waiting(repository, plan, state, setBack: true);
+            if (state.Tasks.FirstOrDefault(task => task is { Dropped: false, Merged: null }) is { } running)
+            {
+                throw Refused($"Task {(running.Address.Length > 0 ? running.Address : running.TaskId)} of {plan} is still under way. A landing is rejected once it has ended.");
+            }
+
+            var branch = state.Branch!;
+            var at = repository.ResolveBranch(branch);
+            var to = at == landing.Commit ? repository.ResolveBranch(state.Into!) : at;
+            if (at == landing.Commit && repository.CheckedOutBranch() == branch)
+            {
+                throw Refused($"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {state.Into}.");
+            }
+
+            var tag = repository.Tag($"{BranchTagged.Rejected}{branch}", landing.Commit);
+            if (at == landing.Commit)
+            {
+                repository.AdvanceBranch(branch, to, at);
+            }
+
+            return new LandingRejected { Gate = landing.Gate, Commit = landing.Commit, Tag = tag, To = to, Reason = reason, By = repository.UserName() };
+        });
+        return log.State().Rejected!;
+    }
+
+    /// <summary>
+    /// The landing that waits on the person, the plan's branch standing where the gate showed it; throws when
+    /// none does.
+    /// </summary>
+    /// <param name="setBack">
+    /// The plan's branch no longer holding the landing, and standing at or behind the repository's branch, counts
+    /// too: a rejection was cut off there.
+    /// </param>
+    private static PlanLanding Waiting(IRepository repository, Address plan, PlanState state, bool setBack = false)
+    {
+        if (state is not { Approved: true, Branch: { } branch, Into: { } into })
+        {
+            throw Refused($"Plan {plan} is not approved.");
+        }
+
+        if (state.Declined is not null)
+        {
+            throw Refused($"Plan {plan} was declined, and nothing of it lands.");
+        }
+
+        if (state.Rejected is { } rejected)
+        {
+            throw Refused($"The landing of {plan} at gate {rejected.Gate} was rejected.");
+        }
+
+        var at = repository.ResolveBranch(branch);
+        var onto = repository.ResolveBranch(into);
+        if (state.Landing is not { } landing
+            || (at != landing.Commit && !(setBack && !repository.IsAncestor(landing.Commit, at) && repository.IsAncestor(at, onto))))
+        {
+            throw Refused($"No landing of {plan} waits. A gate is shown once every step it waits on is done and the landing's checks have passed.");
+        }
+
+        // A merge cut off before it was recorded is the server's to find, and is not undone here.
+        if (state.Approving is not null && repository.IsAncestor(landing.Commit, onto))
+        {
+            throw Refused($"The landing of {plan} at gate {landing.Gate} was approved, and {into} holds it already.");
+        }
+
+        return landing;
     }
 
     /// <summary>

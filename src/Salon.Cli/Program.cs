@@ -42,6 +42,8 @@ public static class Program
         salon plan budget <address> <tokens>
         salon plan show <address>
         salon plan decide <address> approve
+        salon plan decide <address> revise --reason <text>
+        salon plan decide <address> reject [--reason <text>]
         salon plan decline <address> [--reason <text>]
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
@@ -132,6 +134,9 @@ public static class Program
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out),
+                ["plan", "decide", var plan, "revise", "--reason", var note] => PlanCheck.Revise(Directory.GetCurrentDirectory(), plan, note, Console.Out),
+                ["plan", "decide", var plan, "reject"] => PlanCheck.Reject(Directory.GetCurrentDirectory(), plan, null, Console.Out),
+                ["plan", "decide", var plan, "reject", "--reason", var reason] => PlanCheck.Reject(Directory.GetCurrentDirectory(), plan, reason, Console.Out),
                 ["plan", "owner", var plan] => await OwnerAsync(plan, null),
                 ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),
                 ["plan", "decline", var plan] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, null, Console.Out, EndTaskAsync),

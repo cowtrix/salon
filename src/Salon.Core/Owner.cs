@@ -39,6 +39,9 @@ public static class Owner
     /// <summary>What the owner's mends are counted under, as its acts on a task are under the task.</summary>
     public const string MendSubject = "branch:";
 
+    /// <summary>Whether a key the owner is told under is of a landing the user sent back.</summary>
+    public static bool RevisedKey(string key) => key.StartsWith("branch:revise:", StringComparison.Ordinal);
+
     /// <summary>The longest a note for a retried task may be, in characters.</summary>
     public const int NoteLimit = 2_000;
 
@@ -116,7 +119,7 @@ public static class Owner
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a landing merged, a step that can no longer be met, the plan's budget used up.
+    /// a landing merged, sent back or rejected, a step that can no longer be met, the plan's budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
     /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
@@ -174,6 +177,19 @@ public static class Owner
         if (state.LandingEscalation is { } landing)
         {
             events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass.{MayMend}", Core.Escalations.Branch));
+        }
+
+        if (state.Revising is { } revising)
+        {
+            events.Add(($"branch:revise:{revising.Gate}:{revising.Commit}", $"The user was shown the landing at gate {revising.Gate} and sent it back with this note: \"{OneLine(revising.Note).Replace('"', '\'')}\". "
+                + $"The work is kept, and the gate is shown again once a mend of the plan's branch is merged. Call `{Mend}` with what the mend's task is to be told to change, within the steps as approved. A note that needs other steps is the user's to approve as a change to the plan.", Core.Escalations.Branch));
+        }
+
+        if (state.Rejected is { } rejected)
+        {
+            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {rejected.Gate}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
+                + $"The stretch is discarded: the plan's branch is set back to the repository's branch, where its steps are unticked, and what it held is tagged `{rejected.Tag}`. "
+                + "Nothing of the plan starts until the user approves a change to it, or declines it. Salon cannot yet take a proposal from you: say in your answer what you would propose, the same steps or changed ones, for the user to read.", null));
         }
 
         if (state.Conflict is { } conflict)
@@ -239,7 +255,7 @@ public static class Owner
         RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",
-        Mend => $"- `{Mend}` has salon start one task that mends your plan's branch, where salon has told you a check fails on it or that a conflict's mend ended. Give `text` what that task's agents are to be told, at most {BriefLimit} characters: salon adds what failed, or which files conflict. The task is reviewed and merged as any other of the plan. It is not for a conflict in a file outside where the plan's tasks may write.",
+        Mend => $"- `{Mend}` has salon start one task that mends your plan's branch, where salon has told you a check fails on it, that a conflict's mend ended, or that the user sent a landing back. Give `text` what that task's agents are to be told, at most {BriefLimit} characters: salon adds what failed, or which files conflict. The task is reviewed and merged as any other of the plan. It is not for a conflict in a file outside where the plan's tasks may write.",
         Core.Escalations.Tool => $"- `{Core.Escalations.Tool}` passes something salon has told you of, and that you cannot settle, to the repository's Desk, and from there to the user. Give `about` what salon named it by and `line` one line saying why you could not settle it, at most {Core.Escalations.LineLimit} characters. What you have asked salon to do about is not passed up.",
         _ => $"- `{tool}`",
     };

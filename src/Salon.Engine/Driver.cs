@@ -982,6 +982,12 @@ public sealed class Driver
                         return null;
                     }
 
+                    if (plan.Rejected is not null)
+                    {
+                        held = $"The landing of plan {State.Plan} was rejected, and nothing is merged into its branch while that stands.";
+                        return null;
+                    }
+
                     // Cut off between the plan's log and the task's: the merge is made and recorded there.
                     var mine = plan.Tasks.LastOrDefault(t => t.TaskId == taskId);
                     if (mine?.Merged is { } already)

@@ -59,6 +59,8 @@ salon plan approve <address> --budget <tokens> --territory <globs>   approves a 
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
+salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
+salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
@@ -171,7 +173,21 @@ after the gate start. Where the repository's branch has moved since the gate was
 the approval stands while the server takes that in and runs the checks again, and the plan
 lands without a second asking if they pass; a failure or a conflict withdraws the gate and
 the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
-tries it. A landing can only be approved: revising and rejecting are not built.
+tries it.
+
+`salon plan decide SAL-PL-1 revise --reason <text>` sends the landing back. The plan's branch
+is kept as it is, the gate is no longer shown, and the plan's owner is given the note as an
+escalation of the branch, for which it may dispatch one mend; `salon task <workflow> --mend`
+starts one too. Nothing is taken in meanwhile. Once a task is merged into the plan's branch
+the landing's checks are run and the gate is shown again. A note the owner dispatches no mend
+for goes up as any escalation does.
+
+`salon plan decide SAL-PL-1 reject` discards the stretch. The plan's branch is tagged where
+it stood, `salon/rejected/sal/pl-1`, and set back to the repository's branch, where the steps
+of the stretch are unticked; a plan's branch that is checked out is not moved, and the
+rejection is refused, as it is while a task of the plan is under way. The owner is told the reason. Nothing of the plan starts, is taken in
+or lands while the rejection stands, and only `salon plan decline` ends it: the owner's
+proposal of a change, and the user's approval of it, are not built.
 
 `salon plan decline SAL-PL-1` ends an approved plan. Its branch is kept and tagged where it
 stood, `salon/declined/sal/pl-1`, and what it had landed stays landed. Nothing of the plan
@@ -199,7 +215,8 @@ declined, and is given no turn after.
 
 The server tells the owner, once each, of what happens to its plan: a step ready to start,
 a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
-of the plan's branch, a landing merged, a step that can no longer be met. It then gives the
+of the plan's branch, a landing merged, sent back or rejected, a step that can no longer be
+met. It then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it.
@@ -261,12 +278,14 @@ A task whose agent called `cannot_do` is told to the owner as that, and the note
 `retry_task` may be as long as a brief: that is the brief written again. `mend` is the
 owner's tool for the plan's branch: the server starts one `reviewed` task of the plan,
 told what failed or conflicts and then the owner's text. It is for a conflict that no
-mend is under way for, the server's own having ended or not started, and for a check
-that fails on the branch; `salon task <workflow> --mend`
-starts the same for a failing check, a task for no step cut at the plan's branch. Its
+mend is under way for, the server's own having ended or not started, for a check
+that fails on the branch, and for a landing the user sent back; `salon task <workflow> --mend`
+starts the same for a failing check or a landing sent back, a task for no step cut at the
+plan's branch. Its
 merge ends an escalation from a task's merge by its own checks, has every check run again
 after one from a taking in, and has the landing's run again. The owner's mends are
-counted as its acts are, for the branch, until the branch stands clean.
+counted as its acts are, for the branch, until the branch stands clean, and from nothing
+again when the user sends a landing back.
 
 The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the plan's
 budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`

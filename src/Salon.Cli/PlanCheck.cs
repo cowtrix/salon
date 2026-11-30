@@ -94,6 +94,21 @@ public static class PlanCheck
             return Program.Ok;
         }
 
+        if (state.Rejected is { } rejected)
+        {
+            output.WriteLine($"The landing at gate {rejected.Gate} was rejected{(rejected.By.Length > 0 ? $" by {rejected.By}" : "")}{(rejected.Reason.Length > 0 ? $": {rejected.Reason}" : ".")}");
+            output.WriteLine($"  {branch} as it stood is tagged {rejected.Tag}, and was set back to {into}. The plan starts nothing until it is declined.");
+            output.WriteLine($"  salon plan decline {plan}");
+        }
+
+        if (state.Revising is { } revising)
+        {
+            output.WriteLine($"The landing at gate {revising.Gate} was sent back{(revising.By.Length > 0 ? $" by {revising.By}" : "")}: {revising.Note.ReplaceLineEndings(" ")}");
+            output.WriteLine(state.Fixing is { } fixing
+                ? $"  {fixing.Address} mends it. The gate is shown again once that is merged and the checks pass."
+                : $"  The gate is shown again once a mend is merged: the plan's owner may start one, and so does salon task reviewed --mend {plan} --description <text>");
+        }
+
         if (spent.Out)
         {
             output.WriteLine("The budget is used up: no step starts, and each task stops before its next agent step.");
@@ -134,9 +149,16 @@ public static class PlanCheck
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
 
-            output.WriteLine(state.Approving == landing
-                ? "  It is approved, and not yet merged."
-                : $"  salon plan decide {plan} approve");
+            if (state.Approving == landing)
+            {
+                output.WriteLine("  It is approved, and not yet merged.");
+            }
+            else
+            {
+                output.WriteLine($"  salon plan decide {plan} approve");
+                output.WriteLine($"  salon plan decide {plan} revise --reason <text>");
+                output.WriteLine($"  salon plan decide {plan} reject [--reason <text>]");
+            }
         }
         else if (state.Approving is { } approving)
         {
@@ -200,6 +222,37 @@ public static class PlanCheck
         }
 
         output.WriteLine($"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
+        return Program.Ok;
+    }
+
+    /// <summary><c>salon plan decide &lt;address&gt; revise --reason &lt;text&gt;</c>: the person sends the landing that waits back with a note.</summary>
+    public static int Revise(string folder, string address, string note, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A landing is sent back by its plan's address: salon plan decide SAL-PL-1 revise --reason \"what is to change\"");
+            return Program.Invalid;
+        }
+
+        var revised = PlanLandings.Revise(PlanLandings.Open(folder, sourceControl), plan, note, time ?? TimeProvider.System);
+        output.WriteLine($"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
+        return Program.Ok;
+    }
+
+    /// <summary><c>salon plan decide &lt;address&gt; reject</c>: the person rejects the landing that waits, which discards the stretch.</summary>
+    public static int Reject(string folder, string address, string? reason, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A landing is rejected by its plan's address: salon plan decide SAL-PL-1 reject --reason \"why\"");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var rejected = PlanLandings.Reject(repository, plan, reason, time ?? TimeProvider.System);
+        var state = new PlanLog(repository.MainRootFolder, plan).State();
+        output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
+        output.WriteLine($"The plan starts nothing until it is declined: salon plan decline {plan}");
         return Program.Ok;
     }
 

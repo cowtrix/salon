@@ -85,7 +85,7 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
         TakenIn? taken = null;
         log.Append(_time, plan =>
         {
-            if (plan is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into })
+            if (plan is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Into: { } into })
             {
                 return null;
             }

@@ -11,7 +11,7 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
     /// <summary>For a mend: the commit of the repository's branch it takes in, and the paths left with marks.</summary>
     public (string From, IReadOnlyList<string> Marked)? Mend { get; init; }
 
-    /// <summary>The task mends a check that fails on the plan's branch, and is for no step.</summary>
+    /// <summary>The task mends a check that fails on the plan's branch, or a landing sent back, and is for no step.</summary>
     public bool Fix { get; init; }
 }
 
@@ -58,6 +58,11 @@ public static class PlanTasks
         if (state.Declined is not null)
         {
             throw Refused($"Plan {address} was declined, and a declined plan starts nothing.");
+        }
+
+        if (state.Rejected is { } rejected)
+        {
+            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
         }
 
         string tip;
@@ -127,16 +132,21 @@ public static class PlanTasks
             throw Refused($"Plan {address} was declined, and a declined plan starts nothing.");
         }
 
+        if (state.Rejected is { } rejected)
+        {
+            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+        }
+
         if (state.Conflict is not { } conflict)
         {
-            if (state.Failing is null)
+            if (state.Failing is null && state.Revising is null)
             {
-                throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into} and no check has failed on it, so there is nothing to mend.");
+                throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, no check has failed on it and no landing of it was sent back, so there is nothing to mend.");
             }
 
             if (state.Fixing is { } fixing)
             {
-                throw Refused($"The check that failed on {branch} is being mended by {fixing.Address}.");
+                throw Refused($"{branch} is being mended by {fixing.Address}.");
             }
 
             try
@@ -179,6 +189,11 @@ public static class PlanTasks
             throw Refused($"Plan {state.Plan} was declined, and a declined plan starts nothing.");
         }
 
+        if (state.Rejected is { } rejected)
+        {
+            throw Refused($"The landing of plan {state.Plan} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+        }
+
         if (start.Mend is { } mend)
         {
             if (state.Conflict?.From != mend.From)
@@ -196,14 +211,14 @@ public static class PlanTasks
 
         if (start.Fix)
         {
-            if (state.Failing is null)
+            if (state.Failing is null && state.Revising is null)
             {
-                throw Refused($"No check fails on the branch of plan {state.Plan} any longer, so there is nothing to mend.");
+                throw Refused($"No check fails on the branch of plan {state.Plan} any longer and no landing of it is sent back, so there is nothing to mend.");
             }
 
             if (state.Fixing is { } other)
             {
-                throw Refused($"The check that failed is being mended by {other.Address}.");
+                throw Refused($"The plan's branch is being mended by {other.Address}.");
             }
 
             return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = [] };
