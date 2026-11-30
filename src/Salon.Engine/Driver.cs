@@ -24,6 +24,9 @@ public sealed record TaskOptions
     /// <summary>The steps of a plan the task is for, as they were given. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> Steps { get; init; } = [];
 
+    /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
+    public string? Mend { get; init; }
+
     /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
@@ -170,8 +173,13 @@ public sealed class Driver
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
         var config = ConfigLoader.Load(_repo.RootFolder);
-        var plan = options.Steps.Count > 0
-            ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
+        if (options is { Mend: not null, Steps.Count: > 0 })
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, "A task is for steps of a plan or mends its branch, not both.");
+        }
+
+        var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
+            : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
         ConfigLoader.RequireAtStart(workflow, config, inPlan: plan is not null);
         if (plan is not null)
@@ -280,9 +288,10 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
-                Steps = plan?.Steps,
+                Steps = plan is { Mend: null } ? plan.Steps : null,
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
+                Mend = plan?.Mend?.From,
                 Address = address.ToString(),
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
@@ -722,7 +731,7 @@ public sealed class Driver
                     case StopForBudget stop:
                         Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
                         break;
-                    case Finish { Outcome: TaskOutcome.Approved } when PlanConflicts() is { } conflicts:
+                    case Finish { Outcome: TaskOutcome.Approved } when (MarksLeft() ?? PlanConflicts()) is { } conflicts:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = conflicts });
                         break;
                     case Finish finish:
@@ -877,6 +886,32 @@ public sealed class Driver
             catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
             {
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Which files of a mend still hold a mark of the merge it began with, in words, or that they could not be
+        /// read; null when none does, or for a task that mends nothing.
+        /// </summary>
+        private string? MarksLeft()
+        {
+            if (State.Mend is null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var marked = Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [];
+                var left = marked
+                    .Where(path => Repo.ReadFileAt(State.Head!, path) is { } text
+                        && text.Split('\n').Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line.StartsWith(">>>>>>> ", StringComparison.Ordinal)))
+                    .ToList();
+                return left.Count > 0 ? $"The marks of the merge are still in {string.Join(", ", left)}." : null;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
+            {
+                return $"The files of the merge could not be read for its marks: {e.Message}";
             }
         }
 

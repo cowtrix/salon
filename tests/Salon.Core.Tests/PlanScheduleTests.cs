@@ -180,6 +180,62 @@ public class PlanScheduleTests
     }
 
     [Fact]
+    public void A_conflict_with_the_repositorys_branch_holds_every_step_until_the_branch_has_taken_it_in()
+    {
+        var conflicted = Approved(Text, new BranchConflicted { Seq = 2, Tip = "c0", From = "m1", Paths = ["src/a.txt"] });
+        var mending = conflicted.Apply(new TaskDispatched { Seq = 3, TaskId = "m", Address = "TST-TK-1", Steps = [], Mend = "m1", Marked = ["src/a.txt"] });
+        var merged = mending.Apply(new TaskMerged { Seq = 4, TaskId = "m", Commit = "c2" });
+        var tookIn = merged.Apply(new BranchTookIn { Seq = 5, From = "m1", Commit = "c2" });
+
+        Assert.Equal(("c0", "m1"), (conflicted.Conflict?.Tip, conflicted.Conflict?.From));
+        Assert.Equal(["src/a.txt"], conflicted.Conflict!.Paths);
+        Assert.Null(conflicted.Mending);
+        Assert.Empty(Ready(conflicted, Text));
+        Assert.Equal(("m", null), (mending.Mending?.TaskId, mending.Mending?.Merged));
+        Assert.Equal(["src/a.txt"], mending.Mending!.Marked);
+        Assert.Empty(Ready(mending, Text));
+        Assert.Equal("c2", merged.Mending?.Merged);
+        Assert.Empty(Ready(merged, Text));
+        Assert.Null(tookIn.Conflict);
+        Assert.Equal("c2", tookIn.Owed);
+        Assert.Equal(["b", "d"], Ready(tookIn.Apply(new BranchChecked { Seq = 6, Commit = "c2" }), Text));
+    }
+
+    [Fact]
+    public void A_mend_that_was_dropped_or_is_of_another_commit_mends_nothing()
+    {
+        var conflicted = Approved(Text, new BranchConflicted { Seq = 2, Tip = "c0", From = "m1", Paths = ["src/a.txt"] });
+        var dropped = conflicted
+            .Apply(new TaskDispatched { Seq = 3, TaskId = "m", Address = "TST-TK-1", Steps = [], Mend = "m1" })
+            .Apply(new TaskDropped { Seq = 4, TaskId = "m" });
+        var again = dropped.Apply(new BranchConflicted { Seq = 5, Tip = "c0", From = "m2", Paths = ["src/b.txt"] });
+
+        Assert.Null(dropped.Mending);
+        Assert.NotNull(dropped.Conflict);
+        Assert.Equal("m2", again.Conflict?.From);
+        Assert.Null(again.Mending);
+        Assert.Null(again.Apply(new TaskDispatched { Seq = 6, TaskId = "s", Address = "TST-TK-2", Steps = ["b"] }).Mending);
+    }
+
+    [Fact]
+    public void A_conflict_and_a_mend_are_written_to_the_log_and_read_back()
+    {
+        var conflicted = SalonJson.SerializePlanEvent(new BranchConflicted { Seq = 2, At = Noon, Tip = "c0", From = "m1", Paths = ["src/a.txt"] });
+        var mend = SalonJson.SerializePlanEvent(new TaskDispatched { Seq = 3, At = Noon, TaskId = "m", Address = "TST-TK-1", Steps = [], Mend = "m1", Marked = ["src/a.txt"] });
+        var steps = SalonJson.SerializePlanEvent(new TaskDispatched { Seq = 4, At = Noon, TaskId = "s", Address = "TST-TK-2", Steps = ["b"] });
+
+        Assert.Contains("\"type\":\"branchConflicted\"", conflicted);
+        var read = Assert.IsType<BranchConflicted>(SalonJson.ParsePlanEvent(conflicted));
+        Assert.Equal(("c0", "m1"), (read.Tip, read.From));
+        Assert.Equal(["src/a.txt"], read.Paths);
+        var readMend = Assert.IsType<TaskDispatched>(SalonJson.ParsePlanEvent(mend));
+        Assert.Equal("m1", readMend.Mend);
+        Assert.Equal(["src/a.txt"], readMend.Marked);
+        Assert.DoesNotContain("mend", steps);
+        Assert.DoesNotContain("marked", steps);
+    }
+
+    [Fact]
     public void Nothing_is_ready_in_a_plan_that_is_not_approved()
     {
         Assert.Empty(Ready(PlanState.Initial, Text));

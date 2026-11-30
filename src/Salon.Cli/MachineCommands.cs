@@ -23,7 +23,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.StartAsync(step.Description, step.Workflow, null, steps: [step.Step])
+            ? launcher.StartAsync(step.Description, step.Workflow, null, steps: step.Mend ? null : [step.Step], mend: step.Mend ? step.Plan.ToString() : null)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>

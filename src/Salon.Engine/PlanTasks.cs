@@ -5,7 +5,12 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>What a start for steps of a plan found: the plan as approved, where its branch stands, and the steps written one way.</summary>
-public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOnlyList<string> Steps);
+/// <param name="Tip">The commit the task's branch is cut at.</param>
+public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOnlyList<string> Steps)
+{
+    /// <summary>For a mend: the commit of the repository's branch it takes in, and the paths left with marks.</summary>
+    public (string From, IReadOnlyList<string> Marked)? Mend { get; init; }
+}
 
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
 public static class PlanTasks
@@ -76,9 +81,84 @@ public static class PlanTasks
         return new PlanStart(log, state, tip, steps);
     }
 
+    /// <summary>
+    /// Reads the plan a mend is started for, and makes the commit its branch is cut at: the repository's branch
+    /// merged into the plan's with the marks left in the files that conflict. No branch moves. Throws
+    /// <see cref="SalonSetupException"/> when the plan's branch is in no conflict or is being mended.
+    /// </summary>
+    public static PlanStart ForMend(IRepository repository, string given)
+    {
+        if (Addresses.Parse(given) is not { Kind: Addresses.Plan } address)
+        {
+            throw Refused("A mend is started for a plan, such as SAL-PL-1.");
+        }
+
+        if (!string.Equals(Path.GetFullPath(repository.RootFolder), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))
+        {
+            throw Refused("A task of a plan is started in the repository's main checkout, not in a working copy apart from it.");
+        }
+
+        var log = new PlanLog(repository.MainRootFolder, address);
+        PlanState state;
+        try
+        {
+            state = log.State();
+        }
+        catch (JsonException e)
+        {
+            throw Refused($"The log of plan {address} cannot be read: {e.Message}");
+        }
+
+        if (state is not { Approved: true, Branch: { } branch })
+        {
+            throw Refused($"Plan {address} is not approved, and a plan that is not approved starts nothing. `salon plan approve {address}` approves it.");
+        }
+
+        if (state.Conflict is not { } conflict)
+        {
+            throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, so there is nothing to mend.");
+        }
+
+        if (state.Mending is { } other)
+        {
+            throw Refused($"The conflict of {branch} with {state.Into} {(other.Merged is null ? "is being" : "was")} mended by {other.Address}.");
+        }
+
+        try
+        {
+            var at = repository.ResolveBranch(branch);
+            if (repository.Conflicts(at, conflict.From) is not { Count: > 0 } paths
+                || repository.MergeMarked(at, conflict.From, $"{Git.CommitPrefix}begin the merge of {state.Into}") is not { } marked)
+            {
+                throw Refused($"{branch} as it now stands does not conflict with {state.Into} as it was, so there is nothing to mend.");
+            }
+
+            return new PlanStart(log, state, marked, []) { Mend = (conflict.From, paths) };
+        }
+        catch (SourceControlException e)
+        {
+            throw Refused($"The merge of {state.Into} into {branch} could not be begun: {e.Message}");
+        }
+    }
+
     /// <summary>The record of a task taking its steps, decided as nothing else can write to the plan; throws when another task has one of them.</summary>
     public static TaskDispatched Dispatch(PlanState state, PlanStart start, string taskId, Address address)
     {
+        if (start.Mend is { } mend)
+        {
+            if (state.Conflict?.From != mend.From)
+            {
+                throw Refused($"The branch of plan {state.Plan} is no longer in the conflict this mend was begun for.");
+            }
+
+            if (state.Mending is { } other)
+            {
+                throw Refused($"The conflict is being mended by {other.Address}.");
+            }
+
+            return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = [], Mend = mend.From, Marked = mend.Marked };
+        }
+
         var letters = start.Steps.Select(s => Addresses.ParseStep(s)!.Value.Letter).ToList();
         foreach (var letter in letters)
         {

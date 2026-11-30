@@ -77,6 +77,8 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
     /// <summary>
     /// Merges the repository's branch into the plan's branch where that is clean, and records it, as no other
     /// write to the plan can come between. Null when the plan's branch holds it already. The checks are owed after.
+    /// Where the two conflict nothing is merged and the conflict is recorded, once; a branch found to hold what
+    /// conflicted is recorded as having taken it in.
     /// </summary>
     public TakenIn? TakeIn(PlanLog log)
     {
@@ -92,7 +94,14 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
             var from = repository.ResolveBranch(into);
             if (repository.IsAncestor(from, at))
             {
-                return null;
+                if (plan.Conflict is null)
+                {
+                    return null;
+                }
+
+                // A mend's merge, or one made by hand, left the branch holding what conflicted.
+                taken = new TakenIn(at, null, []);
+                return new BranchTookIn { From = from, Commit = at };
             }
 
             if (repository.CheckedOutBranch() == branch)
@@ -106,6 +115,9 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
             else if (conflicts.Count > 0)
             {
                 taken = new TakenIn(null, $"{into} conflicts with {branch} in {string.Join(", ", conflicts)}.", conflicts);
+                return plan.Conflict is { } known && known.Tip == at && known.From == from
+                    ? null
+                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts };
             }
             else if (repository.MergeCommits(at, from, $"{Git.CommitPrefix}take in {into}") is not { } merged)
             {

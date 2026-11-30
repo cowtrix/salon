@@ -234,7 +234,7 @@ public static class OutcomeWriter
         sb.Append("---\n\n");
         sb.Append($"# Outcome of task {state.TaskId}\n\n");
         sb.Append(state.Plan is { } plan
-            ? $"Accepted when its review passed, with no gate, as a task of {plan} for {string.Join(", ", state.PlanSteps)}.\n"
+            ? $"Accepted when its review passed, with no gate, as a task of {plan} {(state.Mend is null ? $"for {string.Join(", ", state.PlanSteps)}" : "that mends a merge into its branch")}.\n"
             : "Accepted when its last step passed, with no gate.\n");
         return sb.ToString();
     }

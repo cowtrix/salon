@@ -96,6 +96,13 @@ public sealed record TaskStarted : TaskEvent
     /// <summary>The paths the plan's tasks may write, as globs. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Territory { get; init; }
+
+    /// <summary>
+    /// For a task that mends a merge into its plan's branch: the commit of the repository's branch that
+    /// conflicted. The task began from a merge of the two with the marks left in the files.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mend { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

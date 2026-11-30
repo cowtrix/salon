@@ -147,6 +147,57 @@ public class PlanRunnerTests
     }
 
     [Fact]
+    public async Task The_server_starts_a_mend_for_a_branch_in_conflict_and_the_steps_once_its_merge_is_checked()
+    {
+        var resolving = new Salon.Providers.Fake.FakeAttempt { Files = { ["src/existing.txt"] = "both\n", ["src/ok.txt"] = "pass" } };
+        using var launch = new LaunchRepo(fake: Salon.Engine.Tests.TestRepo.Script(resolving));
+        launch.Repo.Write(Document, Text);
+        launch.Repo.Commit("A plan");
+        PlanApprovals.Approve(launch.Repo.Root, null, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var branch = launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
+        launch.Repo.Git("checkout", "-q", "tst/pl-1");
+
+        // Only the one file is committed: the plan's log is in the checkout, and git is not told to ignore it here.
+        launch.Repo.Write("src/existing.txt", "the plan's\n");
+        launch.Repo.Git("commit", "--quiet", "--message", "The plan's change", "--", "src/existing.txt");
+        var was = launch.Repo.Git("rev-parse", "HEAD").Trim();
+        launch.Repo.Git("checkout", "-q", branch);
+        launch.Repo.Write("src/existing.txt", "the repository's\n");
+        launch.Repo.Git("commit", "--quiet", "--message", "The repository's change", "--", "src/existing.txt");
+        var main = launch.Repo.Git("rev-parse", "HEAD").Trim();
+        var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
+        var runner = new PlanRunner(Listed(launch), commands);
+
+        Assert.Equal(1, await runner.RunOnceAsync());
+
+        var (_, step, outcome) = Assert.Single(commands.Asked);
+        Assert.True(step.Mend);
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        launch.WaitUntilAtRest(outcome.TaskId!);
+        var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal(("TST-PL-1", main, "reviewed"), (started.Plan, started.Mend, started.WorkflowId));
+        Assert.Equal($"{was} {main}", launch.Repo.Git("log", "-1", "--format=%P", started.BaseCommit!).Trim());
+        var begun = launch.Repo.Show(started.BaseCommit!, "src/existing.txt");
+        Assert.StartsWith("<<<<<<< ", begun);
+        Assert.Contains("the plan's\n=======\nthe repository's\n>>>>>>> ", begun.ReplaceLineEndings("\n"));
+        Assert.Equal(main, launch.Repo.Git("merge-base", main, "tst/pl-1").Trim());
+        Assert.Equal("both", launch.Repo.Show("tst/pl-1", "src/existing.txt").Trim());
+        Assert.Equal(main, launch.Repo.Git("rev-parse", "HEAD").Trim());
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        var log = new PlanLog(launch.Repo.Root, One);
+        Assert.Null(log.State().Conflict);
+        Assert.Equal(launch.Repo.Git("rev-parse", "tst/pl-1").Trim(), Assert.Single(log.Read().OfType<BranchTookIn>()).Commit);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        await runner.Checks;
+        Assert.Null(log.State().Owed);
+        Assert.Null(log.State().Escalation);
+        Assert.Equal(1, await runner.RunOnceAsync());
+        Assert.Equal("TST-PL-1b", commands.Asked[^1].Step.Step);
+    }
+
+    [Fact]
     public async Task A_repository_with_no_plan_is_asked_for_nothing()
     {
         using var launch = new LaunchRepo();

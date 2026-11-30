@@ -34,6 +34,9 @@ public sealed record TaskState
     /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
 
+    /// <summary>The commit of the repository's branch whose merge into the plan's branch the task mends. Null for any other task.</summary>
+    public string? Mend { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -120,6 +123,7 @@ public sealed record TaskState
                 PlanSteps = x.Steps ?? [],
                 Plan = x.Plan,
                 Territory = x.Territory,
+                Mend = x.Mend,
                 Address = x.Address,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),

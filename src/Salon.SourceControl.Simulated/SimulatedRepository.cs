@@ -225,6 +225,35 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return merged is null || conflicts.Count > 0 ? null : store.Make([a.Id, b.Id], author, message, merged).Id;
     });
 
+    public string? MergeMarked(string ours, string theirs, string message) => Locked<string?>(() =>
+    {
+        var a = store.Find(ours);
+        var b = store.Find(theirs);
+        if (store.Ancestry(a.Id).Contains(b.Id) || store.Ancestry(b.Id).Contains(a.Id))
+        {
+            return null;
+        }
+
+        var (merged, conflicts) = store.MergeTrees(a, b);
+        if (merged is null || conflicts.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var path in conflicts)
+        {
+            a.Tree.TryGetValue(path, out var o);
+            b.Tree.TryGetValue(path, out var t);
+            merged[path] = o is null || t is null
+                ? (o ?? t)!
+                : $"<<<<<<< {a.Id}\n{Ended(o)}=======\n{Ended(t)}>>>>>>> {b.Id}\n";
+        }
+
+        return store.Make([a.Id, b.Id], author, message, merged).Id;
+
+        static string Ended(string text) => text.EndsWith('\n') || text.Length == 0 ? text : text + "\n";
+    });
+
     public bool FileExistsAt(string commit, string path) => Locked(() =>
     {
         if (!store.Commits.TryGetValue(commit, out var found))

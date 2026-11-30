@@ -36,7 +36,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
     /// <param name="steps">The steps of an approved plan the task is for, each as <c>SAL-PL-1b</c>.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null)
+    /// <param name="mend">The plan whose branch, in conflict with the repository's, the task mends.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -95,6 +96,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             if (steps is { Count: > 0 })
             {
                 arguments.AddRange(["--steps", string.Join(',', steps)]);
+            }
+
+            if (mend is not null)
+            {
+                arguments.AddRange(["--mend", mend]);
             }
 
             foreach (var (name, value) in config.ProviderOptions)

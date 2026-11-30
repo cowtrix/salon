@@ -7,7 +7,11 @@ namespace Salon.Engine;
 
 /// <summary>A step of a plan that is ready, and the task to start for it.</summary>
 /// <param name="Step">The step's address, as <c>SAL-PL-1b</c>.</param>
-public sealed record StepToStart(Address Plan, string Step, string Workflow, string Description);
+public sealed record StepToStart(Address Plan, string Step, string Workflow, string Description)
+{
+    /// <summary>The task mends the plan's branch, in conflict with the repository's, and is for no step: <see cref="Step"/> is the plan.</summary>
+    public bool Mend { get; init; }
+}
 
 /// <summary>
 /// Says which steps of a repository's approved plans are to be started now. It keeps nothing but what it can read
@@ -171,6 +175,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// The steps of a plan to start, and whether that holds until the plan's log or a branch moves. Where a step
     /// would start and the repository's branch has moved, the plan's branch takes it in first and nothing starts.
     /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved.
+    /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
     /// </summary>
     private (IReadOnlyList<StepToStart> Ready, bool Settled) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room)
     {
@@ -182,7 +187,18 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
         // What the repository's branch holds, the plan's branch holds once it has taken that in.
         var behind = !_repository.IsAncestor(from, tip);
-        var asked = behind ? state with { TookInEscalation = null } : state;
+        if (state.Conflict is not null && !behind)
+        {
+            new PlanBranches(_repository, time).TakeIn(log);
+            return ([], false);
+        }
+
+        if (state.Mending is { Merged: null })
+        {
+            return ([], true);
+        }
+
+        var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
         var ready = PlanSchedule.Ready(asked, Plans.Read(plan, text), after => Holds(tip, after) || Holds(from, after));
         if (ready.Count > 0 && behind)
         {
@@ -193,7 +209,8 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             }
 
             // Only whether the plan's branch is checked out can change with no branch or log moving.
-            return ([], new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch);
+            var settled = new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
+            return (Mend(log.State()), settled);
         }
 
         return ([.. ready.Select(step =>
@@ -201,6 +218,28 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             var address = new StepAddress(plan, step.Letter).ToString();
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.");
         })], true);
+    }
+
+    /// <summary>
+    /// The mend to start for a plan's branch in conflict, once for each commit of the repository's branch that
+    /// conflicts. None where a file in conflict is one no task of the plan may write: that merge is a person's.
+    /// </summary>
+    private static IReadOnlyList<StepToStart> Mend(PlanState state)
+    {
+        if (state.Conflict is not { } conflict
+            || Addresses.Parse(state.Plan) is not { } plan
+            || state.Tasks.Any(task => task.Mend == conflict.From && !task.NeverBegan)
+            || conflict.Paths.Any(path => !Globs.MatchesAny(state.Territory, path) || PlanTasks.IsDocumentOf(plan, path)))
+        {
+            return [];
+        }
+
+        var description = $"""
+            Mend the merge of {state.Into} into {state.Branch}, the branch of plan {plan}. The two changed the same lines of: {string.Join(", ", conflict.Paths)}.
+
+            Your worktree holds the merge begun. Each of those files has both sides where they differ: the plan's side after a line that begins <<<<<<<, then a line =======, then the side of {state.Into}, ended by a line that begins >>>>>>>. Change each file so that it keeps what both sides meant and holds none of those lines. A file one side deleted has no such lines and is there as the other left it. Do not run git: the merge is finished when your changes are reviewed.
+            """;
+        return [new StepToStart(plan, plan.ToString(), Workflow, description) { Mend = true }];
     }
 
     /// <summary>Whether the plan's branch holds what a step comes after outside its plan: a task once its merge is in the branch.</summary>

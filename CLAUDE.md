@@ -125,10 +125,19 @@ has moved: a merge with nothing checked out, recorded in the plan's log. Every c
 are recorded; a failure is an escalation about the branch, which only the plan's log shows,
 and which ends only when the repository's branch has moved again, is taken in for a step that
 would otherwise start, and the checks pass: a task's checks do not end it. A commit on the
-repository's branch brings nothing about while no step would start. A merge that would
-conflict is not made, nor one into a plan's branch that is checked out, and the plan's steps
-wait. Nothing lands a plan yet: `plans/plan_execution_plan.md` has what is decided
-and, in its steps, what is built.
+repository's branch brings nothing about while no step would start. A plan's branch that is
+checked out is not moved, and the plan's steps wait.
+
+A merge that would conflict is not made. The conflict is recorded in the plan's log, the
+server starts no step of the plan, and it starts one mend: a `reviewed` task of the plan, for no
+step, whose branch begins at a merge of the two with the marks left in the files. Its author
+resolves them as changes to files and runs no git, and a mend that leaves a mark escalates.
+Once its merge is in the plan's branch the conflict is over and every check is run, as after
+any taking in. The server starts a mend once for a conflict; after that
+`salon task <workflow> --mend SAL-PL-1` starts one. It starts none where a file in conflict
+is outside the plan's territory or is the plan's document: that merge is made by hand into
+the plan's branch, and the server finds it there. Nothing lands a plan yet:
+`plans/plan_execution_plan.md` has what is decided and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

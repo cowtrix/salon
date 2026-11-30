@@ -1091,6 +1091,57 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void MergeMarked_makes_a_commit_of_both_with_the_two_sides_between_marks_and_moves_nothing()
+    {
+        var repo = Make();
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"), ("mine.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"), ("only.txt", "theirs\n"));
+        var branch = repo.R.CheckedOutBranch()!;
+
+        var marked = repo.R.MergeMarked(ours, theirs, "Begin the merge");
+
+        Assert.NotNull(marked);
+        var made = repo.R.Describe(marked);
+        Assert.Equal([ours, theirs], made.Parents);
+        Assert.Equal("Begin the merge", made.Subject);
+        var lines = repo.R.ReadFileAt(marked, "a.txt")!.Split('\n');
+        Assert.Equal(5, lines.Length - 1);
+        Assert.StartsWith("<<<<<<< ", lines[0]);
+        Assert.Equal(["ours", "=======", "theirs"], lines[1..4]);
+        Assert.StartsWith(">>>>>>> ", lines[4]);
+        Assert.Equal("ours\n", repo.R.ReadFileAt(marked, "mine.txt"));
+        Assert.Equal("theirs\n", repo.R.ReadFileAt(marked, "only.txt"));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(branch));
+        Assert.False(repo.R.HasUncommittedChanges());
+        Assert.Null(repo.R.UnderWay());
+        Assert.Empty(repo.R.Conflicts(marked, theirs)!);
+        Assert.Empty(repo.R.Conflicts(marked, ours)!);
+    }
+
+    [Fact]
+    public void MergeMarked_makes_nothing_when_the_two_would_merge_cleanly_or_one_is_behind_the_other()
+    {
+        var repo = Make();
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"));
+        var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
+
+        Assert.Null(repo.R.MergeMarked(ours, theirs, "Merge"));
+        Assert.Null(repo.R.MergeMarked(ours, ahead, "Merge"));
+        Assert.Null(repo.R.MergeMarked(ahead, ours, "Merge"));
+        Assert.Null(repo.R.MergeMarked(ours, ours, "Merge"));
+    }
+
+    [Fact]
+    public void MergeMarked_throws_for_a_commit_that_is_not_there()
+    {
+        var repo = Make();
+
+        Fails(() => repo.R.MergeMarked(repo.Base, "0000000000000000000000000000000000000000", "Merge"));
+    }
+
+    [Fact]
     public void Conflicts_names_the_paths_changed_on_both_sides_to_different_content()
     {
         var repo = Make();

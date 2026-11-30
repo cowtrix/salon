@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B5 are built, B5 for one of its three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6 are built, B5 and B6 for one of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -524,9 +524,75 @@ B, the plan's branch:
       claim on the machine, or a server stopped while the checks run. With git, only a
       plan's branch with no work of its own is tested; the merge commit is tested on the
       simulated repository.
-- [ ] **B6. A merge that conflicts** is an escalation about the branch, and no other step
+- [x] **B6. A merge that conflicts** is an escalation about the branch, and no other step
   of the plan starts until it is mended. The mend's worktree is given with the merge
   begun and the marks left in the files.
+  Built and verified 2026-11-30, by the first verifier, for the merge that exists: taking the repository's branch in before a
+  step is dispatched. The conflict is an event of the plan's log, `branchConflicted`, with
+  the two commits and the paths; while it stands no step of the plan is ready. A mend is a
+  task of the plan for no step, `salon task <workflow> --mend SAL-PL-1`. When its merge is
+  in the plan's branch the server records the branch as having taken the repository's in,
+  and every check is owed and run as B5 has it.
+  - Not built, and left to their own steps: the owner, which is to dispatch the mend (E4);
+    until then the server starts it. An escalation that reaches anyone (E): the conflict
+    shows in the plan's log, and in a task once a mend is started. The same for the merges
+    of a landing (L2, L6). A mend for a branch that is clean and fails its checks.
+  - The author's choices, open to the human:
+    - "Salon begins the merge in the mend task's worktree and leaves the marks" is done
+      without a merge under way in any checkout. Salon makes a merge commit of the two
+      branches whose conflicting files hold both sides between the marks, and the mend's
+      branch is cut at it. The worktree has the marks, the author's diff is only its
+      resolutions, and the task is reviewed, checked and merged as any other. The driver
+      knows nothing of a merge in progress.
+    - A mend that would end approved with a mark still in a file it began with escalates
+      and is not merged.
+    - The server starts one mend for each commit of the repository's branch that
+      conflicts, with `reviewed`, its description naming the files and the marks. One
+      that was declined or ended unmerged is started again only by hand.
+    - No mend is started where a file in conflict is outside the plan's territory or is
+      the plan's document, since no task of the plan may write those. A person merges by
+      hand into the plan's branch, and the server finds the branch holding what
+      conflicted and records it.
+    - While a mend runs nothing else of the plan starts and nothing more is taken in. If
+      the repository's branch has moved on by the time the mend is merged, it is taken in
+      again when a step would start, and may conflict again.
+    - A conflict ends, with no mend, when the repository's branch moves to where the
+      merge is clean and a step would start.
+    - The conflict is recorded only when a step would otherwise start, as the taking in
+      is.
+  - Known and left:
+    - A mend's territory is the plan's and its write scope its workflow's. A conflict in
+      a file inside the territory and outside what `reviewed` writes gets a mend that
+      cannot write the file, and escalates as a scope violation.
+    - A file one side deleted and the other changed has no marks: it is kept as changed,
+      and only the description says so.
+    - The marks name the two commits by id, not the branches.
+    - A file that holds a line beginning `<<<<<<< ` or `>>>>>>> ` for its own reasons
+      cannot pass a mend.
+    - The mend's merge is checked twice: its workflow's checks by the task, then every
+      check by the server.
+    - A mend started by hand for a conflict the server has a mend for is refused; one
+      started after the repository's branch moved on mends the commit recorded, not the
+      newest.
+    - The merge commit a refused or failed start made is left in the repository with no
+      branch on it.
+    - A mend declined after it was merged and before the server recorded the taking in
+      leaves that record to the next look, which makes it.
+    - With git, one mend is tested end to end through the server; the refusals and the
+      other orders are tested on the simulated repository.
+    - `salon task --steps` by hand minds no conflict, as it minds no escalation.
+    - A conflict stands for good, and the plan is passed over at every look, if the
+      repository's branch is then deleted.
+    - While the plan's branch is checked out, or git cannot judge the merge, a mend may
+      be started for the conflict recorded though the repository's branch has since
+      moved to where the merge is clean.
+    - The marks are taken to be git's ordinary two sides. A repository set to show the
+      base as well has a third the description does not name, and a conflict of binary
+      files or of renames leaves no mark for salon to find.
+    - Nothing but the plan's log shows that a conflict's one mend was declined.
+    - No test has the repository's branch moving on while a mend runs, a mend started by
+      hand after one was declined, a conflict beside an escalation from a taking in, or,
+      with git, a file one side deleted.
 
 L, landings:
 

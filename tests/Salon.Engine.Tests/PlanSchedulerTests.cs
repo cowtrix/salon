@@ -387,32 +387,244 @@ public class PlanSchedulerTests
         Assert.Empty(scheduler.Owed(Noon));
     }
 
+    /// <summary>The plan's branch and the repository's each change one file their own way. Gives the commit each is left at.</summary>
+    private static (string Plan, string Main) Conflicting(SimulatedTestRepo repo, string path = "src/existing.txt", string before = "")
+    {
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        repo.Write(path, $"{before}the plan's\n");
+        repo.CommitPath(path, "The plan's change");
+        var plan = repo.Head();
+        repo.CheckOutBranch(main);
+        return (plan, CommitOnMain(repo, path, $"{before}the repository's\n"));
+    }
+
+    private static Salon.SourceControl.IRepository Repository(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
+
+    private static Task<TaskResult> Mend(SimulatedTestRepo repo, string id, FakeAttempt attempt) =>
+        repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions { TaskId = id, Mend = "TST-PL-1" });
+
     [Fact]
-    public void A_repositorys_branch_that_conflicts_with_the_plans_is_not_taken_in_and_no_step_starts()
+    public void A_repositorys_branch_that_conflicts_with_the_plans_is_recorded_once_and_what_starts_is_one_mend()
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
-        var main = repo.CheckedOutBranch()!;
-        repo.CheckOutBranch("tst/pl-1");
-        repo.Write("src/existing.txt", "the plan's\n");
-        repo.CommitPath("src/existing.txt", "The plan's change");
-        var was = repo.Head();
-        repo.CheckOutBranch(main);
-        CommitOnMain(repo, "src/existing.txt", "the repository's\n");
+        var (was, main) = Conflicting(repo);
 
-        Assert.Empty(Next(scheduler));
+        var next = scheduler.Next(Noon);
+
+        var mend = Assert.Single(next);
+        Assert.True(mend.Mend);
+        Assert.Equal((One, "TST-PL-1", "reviewed"), (mend.Plan, mend.Step, mend.Workflow));
+        Assert.Contains("src/existing.txt", mend.Description);
+        Assert.Contains("tst/pl-1", mend.Description);
+        var conflict = Plan(repo).Conflict;
+        Assert.Equal((was, main), (conflict?.Tip, conflict?.From));
+        Assert.Equal(["src/existing.txt"], conflict!.Paths);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
 
         // What was found holds until a branch or the log moves: the plan's lock is not asked for again.
         using (new FileStream(Path.Combine(repo.Root, "docs", "salon", "plan-runs", "TST-PL-1", PlanLog.LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             var asked = System.Diagnostics.Stopwatch.StartNew();
-            Assert.Empty(Next(scheduler));
+            Assert.Equal(["TST-PL-1"], Next(scheduler));
             Assert.True(asked.Elapsed < TimeSpan.FromSeconds(5), "The plan's lock was waited for.");
         }
 
-        Assert.Equal(was, repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1"));
-        Assert.Empty(new PlanLog(repo.Root, One).Read().OfType<BranchTookIn>());
+        Assert.Equal(["TST-PL-1"], Next(Scheduler(repo)));
+        Assert.Equal(was, Repository(repo).ResolveBranch("tst/pl-1"));
+        var log = new PlanLog(repo.Root, One).Read();
+        Assert.Single(log.OfType<BranchConflicted>());
+        Assert.Empty(log.OfType<BranchTookIn>());
         Assert.Empty(scheduler.Owed(Noon));
+    }
+
+    [Fact]
+    public async Task A_mend_starts_from_the_merge_with_the_marks_left_and_its_merge_ends_the_conflict_once_checked()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        var (was, main) = Conflicting(repo);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+
+        var result = await Mend(repo, "m", new FakeAttempt { Files = { ["src/existing.txt"] = "both\n", ["src/ok.txt"] = "pass" } });
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        var git = Repository(repo);
+        var started = Assert.IsType<TaskStarted>(repo.Events("m")[0]);
+        Assert.Equal(("TST-PL-1", main), (started.Plan, started.Mend));
+        Assert.Null(started.Steps);
+        Assert.Equal([was, main], git.Describe(started.BaseCommit).Parents);
+        var begun = git.ReadFileAt(started.BaseCommit, "src/existing.txt")!;
+        Assert.StartsWith("<<<<<<< ", begun);
+        Assert.Contains("the plan's\n=======\nthe repository's\n>>>>>>> ", begun);
+        var tip = git.ResolveBranch("tst/pl-1");
+        Assert.True(git.IsAncestor(main, tip));
+        Assert.Equal("both\n", git.ReadFileAt(tip, "src/existing.txt"));
+        Assert.Equal(Text, git.ReadFileAt(tip, Document));
+        var task = Assert.Single(Plan(repo).Tasks);
+        Assert.Equal((main, tip), (task.Mend, task.Merged));
+        Assert.Equal(["src/existing.txt"], task.Marked);
+        Assert.NotNull(Plan(repo).Conflict);
+
+        Assert.Empty(Next(scheduler));
+
+        var took = Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchTookIn>());
+        Assert.Equal((main, tip), (took.From, took.Commit));
+        Assert.Null(Plan(repo).Conflict);
+        Assert.Equal(tip, Plan(repo).Owed);
+        Assert.Empty(Next(scheduler));
+        Assert.Equal([One], scheduler.Owed(Noon));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Null(Plan(repo).Escalation);
+        Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
+    }
+
+    [Fact]
+    public async Task A_mend_that_leaves_a_mark_in_a_file_escalates_and_is_not_merged()
+    {
+        using var repo = Approved();
+        var (was, _) = Conflicting(repo);
+        Assert.Equal(["TST-PL-1"], Next(Scheduler(repo)));
+
+        var result = await Mend(repo, "m", Passing);
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("marks of the merge are still in src/existing.txt", repo.Events("m").OfType<Escalated>().Last().Reason);
+        Assert.Equal(was, Repository(repo).ResolveBranch("tst/pl-1"));
+        Assert.NotNull(Plan(repo).Conflict);
+        Assert.Null(Plan(repo).Mending!.Merged);
+    }
+
+    [Fact]
+    public async Task A_mend_is_started_only_for_a_branch_in_conflict_and_only_one_at_a_time()
+    {
+        using var repo = Approved();
+
+        var none = await Assert.ThrowsAsync<SalonSetupException>(() => Mend(repo, "m", Passing));
+        Assert.Contains("in no conflict", none.Message);
+        var both = await Assert.ThrowsAsync<SalonSetupException>(() =>
+            repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "m", Mend = "TST-PL-1", Steps = ["TST-PL-1b"] }));
+        Assert.Contains("not both", both.Message);
+        var noPlan = await Assert.ThrowsAsync<SalonSetupException>(() =>
+            repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "m", Mend = "TST-PL-1b" }));
+        Assert.Contains("for a plan", noPlan.Message);
+
+        var (_, main) = Conflicting(repo);
+        var scheduler = Scheduler(repo);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "other", Address = "TST-TK-9", Steps = [], Mend = main });
+        repo.Write("docs/salon/tasks/other/events.jsonl", "");
+
+        var second = await Assert.ThrowsAsync<SalonSetupException>(() => Mend(repo, "m", Passing));
+        Assert.Contains("is being mended by TST-TK-9", second.Message);
+        Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "m")));
+    }
+
+    [Fact]
+    public void While_a_mend_runs_nothing_starts_and_nothing_more_is_taken_in_or_recorded()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        var (was, main) = Conflicting(repo);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-1", Steps = [], Mend = main });
+        repo.Write("docs/salon/tasks/m/events.jsonl", "");
+
+        Assert.Empty(Next(scheduler));
+        CommitOnMain(repo, "src/more.txt", "more\n");
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(Scheduler(repo)));
+
+        Assert.Equal(was, Repository(repo).ResolveBranch("tst/pl-1"));
+        Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchConflicted>());
+    }
+
+    [Fact]
+    public void A_mend_that_was_dropped_is_not_started_again_and_one_never_begun_is()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        var (_, main) = Conflicting(repo);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+        var log = new PlanLog(repo.Root, One);
+
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "cut", Address = "TST-TK-1", Steps = [], Mend = main });
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+        Assert.True(Assert.Single(Plan(repo).Tasks).NeverBegan);
+
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-2", Steps = [], Mend = main });
+        log.Append(TimeProvider.System, _ => new TaskDropped { TaskId = "m", Reason = "It was declined." });
+
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(Scheduler(repo)));
+        Assert.NotNull(Plan(repo).Conflict);
+    }
+
+    [Fact]
+    public void No_mend_is_started_for_a_conflict_in_a_file_no_task_of_the_plan_may_write()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        Conflicting(repo, "README.md");
+
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(scheduler));
+
+        Assert.Equal(["README.md"], Plan(repo).Conflict?.Paths);
+
+        using var ofDocument = Approved();
+        Conflicting(ofDocument, Document, Text);
+        Assert.Empty(Next(Scheduler(ofDocument)));
+        Assert.Equal([Document], Plan(ofDocument).Conflict?.Paths);
+    }
+
+    [Fact]
+    public async Task A_conflict_merged_by_hand_into_the_plans_branch_is_over_and_its_checks_are_owed()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        var (was, main) = Conflicting(repo, "README.md");
+        CommitOnMain(repo, "src/ok.txt", "pass\n");
+        main = repo.Head();
+        Assert.Empty(Next(scheduler));
+        var git = Repository(repo);
+        var byHand = git.MergeMarked(was, main, "By hand")!;
+        git.AdvanceBranch("tst/pl-1", byHand, was);
+
+        Assert.Empty(Next(scheduler));
+
+        var state = Plan(repo);
+        Assert.Null(state.Conflict);
+        Assert.Equal(byHand, state.Owed);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
+    }
+
+    [Fact]
+    public async Task A_conflict_ends_when_the_repositorys_branch_moves_to_where_the_merge_is_clean()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        var (was, first) = Conflicting(repo);
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+
+        // A second commit that still conflicts is a conflict of its own, with a mend of its own.
+        var second = CommitOnMain(repo, "src/existing.txt", "the repository's, again\n");
+        Assert.Equal(["TST-PL-1"], Next(scheduler));
+        Assert.Equal((was, second), (Plan(repo).Conflict?.Tip, Plan(repo).Conflict?.From));
+        Assert.NotEqual(first, second);
+
+        CommitOnMain(repo, "src/ok.txt", "pass\n");
+        CommitOnMain(repo, "src/existing.txt", "the plan's\n");
+
+        Assert.Empty(Next(scheduler));
+
+        var state = Plan(repo);
+        Assert.Null(state.Conflict);
+        Assert.NotNull(state.Owed);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
     }
 
     [Fact]

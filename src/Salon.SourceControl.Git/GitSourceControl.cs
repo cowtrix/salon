@@ -247,6 +247,15 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             : null;
     }
 
+    public string? MergeMarked(string ours, string theirs, string message)
+    {
+        var (a, b) = (Resolve(ours), Resolve(theirs));
+        var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
+        return tree.ExitCode == 1 && tree.Stdout.Split('\n', 2)[0].Trim() is { Length: > 0 } marked
+            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", marked, "-p", a, "-p", b, "-m", message).Trim()
+            : null;
+    }
+
     public bool FileExistsAt(string commit, string path) =>
         TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
 

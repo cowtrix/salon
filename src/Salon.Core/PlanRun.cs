@@ -10,6 +10,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(TaskDropped), "taskDropped")]
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
+[JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -77,8 +78,16 @@ public sealed record TaskDispatched : PlanEvent
     public required string TaskId { get; init; }
     public required string Address { get; init; }
 
-    /// <summary>The steps it is for, as letters.</summary>
+    /// <summary>The steps it is for, as letters. None for a mend.</summary>
     public required IReadOnlyList<string> Steps { get; init; }
+
+    /// <summary>For a mend of a merge that conflicted: the commit of the repository's branch it takes in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mend { get; init; }
+
+    /// <summary>For a mend: the paths its branch began with the two sides in, between marks.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Marked { get; init; }
 }
 
 /// <summary>A task's work was merged into the plan's branch and its steps ticked in the plan's document there.</summary>
@@ -109,6 +118,21 @@ public sealed record BranchTookIn : PlanEvent
 
     /// <summary>The commit the plan's branch was at once it held that.</summary>
     public required string Commit { get; init; }
+}
+
+/// <summary>
+/// The repository's branch could not be taken in: the two conflict. No step of the plan starts until the plan's
+/// branch holds that branch.
+/// </summary>
+public sealed record BranchConflicted : PlanEvent
+{
+    /// <summary>The commit the plan's branch was at.</summary>
+    public required string Tip { get; init; }
+
+    /// <summary>The commit of the repository's branch that conflicts with it.</summary>
+    public required string From { get; init; }
+
+    public required IReadOnlyList<string> Paths { get; init; }
 }
 
 /// <summary>The repository's checks were run on the plan's branch after a merge.</summary>
@@ -143,7 +167,16 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
 
     /// <summary>It was dropped before it began.</summary>
     public bool NeverBegan { get; init; }
+
+    /// <summary>The commit of the repository's branch it mends the merge of; null for a task of steps.</summary>
+    public string? Mend { get; init; }
+
+    /// <summary>The paths a mend's branch began with marks in.</summary>
+    public IReadOnlyList<string> Marked { get; init; } = [];
 }
+
+/// <summary>Why the plan's branch waits on a mend: the repository's branch conflicts with it.</summary>
+public sealed record BranchConflict(string Tip, string From, IReadOnlyList<string> Paths);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
@@ -177,6 +210,12 @@ public sealed record PlanState
 
     /// <summary>An escalation about the branch, that of taking in before a task's; null when there is none.</summary>
     public BranchEscalation? Escalation => TookInEscalation ?? TaskEscalation;
+
+    /// <summary>The conflict that keeps the repository's branch from being taken in; null once the plan's branch holds it.</summary>
+    public BranchConflict? Conflict { get; init; }
+
+    /// <summary>The task that mends the conflict, running or merged; null when no one does.</summary>
+    public PlanTask? Mending => Conflict is { } conflict ? Tasks.LastOrDefault(t => !t.Dropped && t.Mend == conflict.From) : null;
 
     /// <summary>
     /// The commit the plan's branch was at when it last took the repository's branch in, until checks with no
@@ -213,7 +252,7 @@ public sealed record PlanState
                 ApprovedBy = x.By,
                 ApprovedAt = x.At,
             },
-            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps)] },
+            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [] }] },
             TaskMerged x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             BranchChecked { TaskId.Length: > 0 } x => this with
@@ -230,7 +269,8 @@ public sealed record PlanState
                 TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
             },
-            BranchTookIn x => this with { Owed = x.Commit },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null },
+            BranchConflicted x => this with { Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             _ => this,
         };
 
@@ -246,12 +286,12 @@ public static class PlanSchedule
     /// that is unmet. A step is started once: one a task began on is not ready again, however that task ended.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
     /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
-    /// branch holds it. None while the branch has an escalation, or checks owed since it took the repository's
-    /// branch in.
+    /// branch holds it. None while the branch has an escalation, a conflict with the repository's branch, or
+    /// checks owed since it took that in.
     /// </summary>
     public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
     {
-        if (!state.Approved || state.Escalation is not null || state.Owed is not null)
+        if (!state.Approved || state.Escalation is not null || state.Conflict is not null || state.Owed is not null)
         {
             return [];
         }

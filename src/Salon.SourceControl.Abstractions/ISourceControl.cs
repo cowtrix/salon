@@ -137,6 +137,16 @@ public interface IRepository
     /// </summary>
     string? MergeCommits(string ours, string theirs, string message);
 
+    /// <summary>
+    /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/> where the two conflict,
+    /// its parents those two in that order, and returns its id. A file both changed holds both sides between the
+    /// marks a merge leaves: a line that begins <c>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</c>, ours, <c>=======</c>, theirs,
+    /// a line that begins <c>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</c>. A file one side removed and the other changed is
+    /// kept as changed, with no mark. No branch moves and no checkout is touched. Null, with nothing made, when
+    /// the two would not conflict or this repository cannot say. Throws when a commit is not there.
+    /// </summary>
+    string? MergeMarked(string ours, string theirs, string message);
+
     /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
     bool FileExistsAt(string commit, string path);
 
