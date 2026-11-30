@@ -988,8 +988,13 @@ O, the owner:
   the repository's limit, for tokens that are not more than the task is over by, and for
   more than the plan has left. The server does it as `salon budget` does, and tells the
   owner only where it could not.
-  Not built: proposing a change to the plan (with P3), and the test that the owner has
-  no tool that decides.
+  Built 2026-11-30: the test that the owner has no tool that decides
+  (`The_owner_has_no_tool_that_decides_a_review_or_a_gate`). It holds the owner's tools
+  to the four above and what the server may do for an owner to those and a start, and
+  has an owner call thirteen names a deciding tool might have, each on a task, the plan
+  and its gate: all are refused and neither log gains a line. A new tool fails it until
+  the test is read again. Not yet put to a verifier.
+  Not built: proposing a change to the plan (with P3).
 - [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
   Built 2026-11-30. A verifier passed the code on its second reading and refused the

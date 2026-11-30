@@ -552,6 +552,42 @@ public sealed class OwnerNewsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_has_no_tool_that_decides_a_review_or_a_gate()
+    {
+        Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget], Owner.Tools);
+        Assert.Equal(
+            ["AddBudgetAsync", "OwnerTurnAsync", "RetryTaskAsync", "StartStepAsync", "UpdateTaskAsync"],
+            typeof(IPlanCommands).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));
+
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        var plan = new PlanLog(repo.Root, One).Read().Count;
+        var task = repo.Events("u").Count;
+        string[] deciding = ["decide", "approve", "reject", "revise", "review", "verdict", "merge", "land", "plan_decide", "approve_landing", ToolCommands.Report, Desk.ProposeTask, Desk.HandOver];
+        var provider = Provider(Asks("escalated", [.. deciding.SelectMany(tool => new[]
+        {
+            new FakeToolCall { Tool = tool, Select = ["u", "approve"] },
+            new FakeToolCall { Tool = tool, Select = ["TST-PL-1", "approve"] },
+            new FakeToolCall { Tool = tool, Select = ["TST-PL-1c", "approve"] },
+        })]));
+
+        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+
+        var answers = Answers;
+        Assert.Equal(deciding.Length * 3, answers.Count);
+        Assert.All(answers, a => Assert.Contains("There is no tool called", a));
+        Assert.Equal(plan, new PlanLog(repo.Root, One).Read().Count);
+        Assert.Equal(task, repo.Events("u").Count);
+        Assert.DoesNotContain(repo.Events("u"), e => e is GateDecided);
+        Assert.DoesNotContain(new PlanLog(repo.Root, One).Read(), e => e is LandingApproved or LandingMerged);
+        Assert.Empty(Conversation.Asks);
+        Assert.Empty(Conversation.Briefs);
+        var commands = new Commands(repo, null);
+        await Runner(repo, commands).RunOnceAsync();
+        Assert.DoesNotContain(commands.Did, did => did.StartsWith("retry", StringComparison.Ordinal) || did.StartsWith("update", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task With_no_owners_the_server_starts_each_ready_step_at_once_as_before()
     {
         using var repo = Approved();
