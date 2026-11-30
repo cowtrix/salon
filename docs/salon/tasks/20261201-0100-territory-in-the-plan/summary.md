@@ -27,7 +27,7 @@ human, 2026-11-30).
 - Process tier: run in full before this change, at `f9ff6a0`: 1,057 passed, 3 failed.
   Two were tests left stale by the Desk's new tools and one a test that lost a race it
   set up; all three are mended and pass. Run again in full after this change, at `407d21d`:
-  1,040 passed, none failed.
+  1,060 passed, none failed.
 - Verifier (a different model, read-only): see below.
 
 ## What the verifier found
