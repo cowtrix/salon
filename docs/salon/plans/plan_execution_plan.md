@@ -1619,6 +1619,17 @@ What it showed, and what was done:
   for that edit.
 - "The territory seems like something that should be embedded in the plan" (the
   human): see P2.
+- The first landing with the process tier failed, 2 of 1,034 tests, both waiting a
+  minute for a Desk to be woken. The check ran every test project at once and each
+  took three to ten times as long as it does alone: 20 to 27 minutes. The owner
+  dispatched a mend in 14 seconds, told what the check printed, and named both causes
+  it could see, the plan's own change to the feed and a loaded machine. Changed
+  2026-12-01: the check runs one test project at a time, `-m:1`. Whether the plan's
+  change is also at fault is the mend's to find.
+- A plan's budget counts tokens in that were not read from the cache, and tokens out,
+  with no weight for the model. `SAL-PL-1` used 988,540 so counted, 1,289,000 with
+  the weights of `salon.json`, and read 6.2 million more from the cache, which no
+  budget or limit counts.
 
 Known and left:
 
