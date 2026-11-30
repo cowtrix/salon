@@ -237,6 +237,19 @@ task, and a task started by a build from before the command cannot be brought up
 own: it adds tokens to that budget, no more than the plan has left, and the server then
 does it as `salon budget` does and tells the owner only where it could not.
 
+What of a plan waits on someone above its tasks goes up one agent at a time: the plan's
+owner, the repository's Desk, the user. It is a task that waits escalated or stopped at a
+budget of its own, a check failed on the plan's branch, a conflict no task mends, a step
+that can no longer be met, or the plan's budget used up. The owner is told of it and
+given a turn. It settles it with a tool of its own, or passes it up with `pass_up` and a
+line; a turn told of it that ends with neither, fails or cannot be given passes it up
+without one, and what has gone up is no longer the owner's to act on.
+The server then tells the Desk, with what the owner said, and gives it a turn; the Desk
+has no tool that acts on a plan, and its `pass_up`, or its turn ending, passes it to the
+user. Each passing is recorded in the plan's log, and `salon plan show` says what is
+with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
+does waits on an agent's turn that was not waiting before.
+
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs

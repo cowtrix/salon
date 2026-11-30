@@ -100,6 +100,21 @@ public static class PlanCheck
             output.WriteLine($"  salon plan budget {plan} <tokens to add>");
         }
 
+        foreach (var waits in PlanEscalations.Current(new TaskArchive(repository.MainRootFolder, sourceControl), state, spent))
+        {
+            var passes = state.Passes.Where(pass => pass.Key == waits.Key).ToList();
+            if (passes.Count == 0)
+            {
+                continue;
+            }
+
+            output.WriteLine($"{(Escalations.With(state.Passes, waits.Key) == Escalations.User ? "Waits on you" : "With the Desk")}: {waits.Text}");
+            foreach (var pass in passes)
+            {
+                output.WriteLine($"  {Escalations.Passing(pass)}");
+            }
+        }
+
         if (state.Conflict is { } conflict)
         {
             output.WriteLine($"{into} conflicts with {branch} in {string.Join(", ", conflict.Paths)}.");

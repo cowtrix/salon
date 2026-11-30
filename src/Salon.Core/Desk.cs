@@ -71,6 +71,7 @@ public static class Desk
     public const string HandOver = "hand_over";
     public const string Note = "note";
     public const string RepositoryState = "repository_state";
+    public const string PassUp = Escalations.Tool;
 
     /// <summary>The most uncommitted paths <c>repository_state</c> names; the rest are counted.</summary>
     public const int PathsLimit = 50;
@@ -144,7 +145,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note, RepositoryState];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ProposeTask, HandOver, Note, RepositoryState, PassUp];
 
     /// <summary>What a Desk is told of its session's size at a turn, or null where the session is small or its size is not known.</summary>
     /// <param name="compressAt">The size at which the provider is to compress the session, where the repository sets one.</param>
@@ -211,6 +212,8 @@ public static class Desk
           the note you give, and the end of this conversation. Nothing else of this session stays in your memory.
         - `{Note}` keeps your own notes about workflows and how tasks are shaped, in your own words.
         - `{RepositoryState}` tells you the branch checked out, the last commit and which paths are not committed. It changes nothing.
+        - `{PassUp}` passes to the user something of a plan that salon has told you its owner did not settle. Give `about` what
+          salon named it by and `line` one line for the user, at most {Escalations.LineLimit} characters.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is

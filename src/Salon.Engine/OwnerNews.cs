@@ -19,8 +19,13 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
 {
     private readonly ConversationHost _host = new(time: time);
     private readonly ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private IRepository? _repository;
     private TaskArchive? _archive;
+
+    private TaskArchive Archive => _archive ??= new TaskArchive(repositoryRoot, _sourceControl);
+
+    private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
     /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
     public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, time, sourceControl);
@@ -207,26 +212,86 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     private void Tell(ConversationSettings settings, string key, string text) =>
         _host.Record(settings, new OwnerTold { Key = key, Line = _host.Say(settings, ConversationState.Salon, text) });
 
-    /// <summary>The plan's tasks that are neither merged nor ended, as their own logs have them.</summary>
-    private List<TaskView> Waiting(PlanState state)
+    private IReadOnlyList<TaskView> Waiting(PlanState state) => PlanEscalations.Waiting(Archive, state);
+
+    /// <summary>
+    /// Passes each escalation of the repository's plans to the agent above the one that has it, once that one has
+    /// passed it up or its turn on it has ended with nothing done about it: from a plan's owner to the Desk,
+    /// which is told of it here, and from the Desk to the user. Gives what tells one state of the Desk's
+    /// conversation from the next when the Desk is due a turn on what it was told here, and null when it is not.
+    /// </summary>
+    public (long UpTo, int? OpenTurn)? Pass()
     {
-        _archive ??= new TaskArchive(repositoryRoot, _sourceControl);
-        var views = new List<TaskView>();
-        foreach (var task in state.Tasks.Where(task => !task.Dropped && task.Merged is null))
+        var desk = Desk;
+        foreach (var plan in Approved())
         {
             try
             {
-                var read = _archive.Events(task.TaskId).ReadFrom(0);
-                if (read.Problem is null)
+                if (Live(plan) is not { } state)
                 {
-                    views.Add(TaskView.Build(task.TaskId, _archive.Workflow(task.TaskId), read.Events));
+                    continue;
+                }
+
+                var log = new PlanLog(repositoryRoot, plan);
+                var settings = Settings(plan);
+                var conversation = ConversationHost.Read(settings.Directory);
+                var escalations = PlanEscalations.Current(Archive, state, Spending.Plan(plan, state));
+                foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner))
+                {
+                    if (!conversation.Told.TryGetValue(escalation.Key, out var line) || line == 0)
+                    {
+                        continue;
+                    }
+
+                    if (conversation.Passed.TryGetValue(escalation.Key, out var said))
+                    {
+                        Passed(log, escalation, Escalations.Owner, said, Escalations.Said);
+                    }
+                    else if (!conversation.ActedOn.Contains(escalation.Key)
+                        && Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null) is { } how)
+                    {
+                        Passed(log, escalation, Escalations.Owner, "", how);
+                    }
+                }
+
+                state = log.State();
+                foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk))
+                {
+                    var told = ConversationHost.Read(desk.Directory);
+                    var key = Escalations.DeskKey(plan, escalation.Key);
+                    if (!told.Told.TryGetValue(key, out var line))
+                    {
+                        Tell(desk, key, Escalations.DeskText(plan, escalation, state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner)));
+                    }
+                    else if (told.Passed.TryGetValue(key, out var said))
+                    {
+                        Passed(log, escalation, Escalations.Desk, said, Escalations.Said);
+                    }
+                    else if (Escalations.Ended(told, line, TaskLock.Driver(desk.Directory) is not null, acts: false) is { } how)
+                    {
+                        Passed(log, escalation, Escalations.Desk, "", how);
+                    }
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
             {
             }
         }
 
-        return views;
+        if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null)
+        {
+            return null;
+        }
+
+        var after = ConversationHost.Read(desk.Directory);
+        return after.Told.Keys.Any(key => Owner.Waits(after, key)) ? (after.Pending.Last().Seq, after.OpenTurn) : null;
     }
+
+    /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>
+    public void DeskRefused(string why) => _host.Refuse(Desk, why);
+
+    private void Passed(PlanLog log, PlanEscalation escalation, string from, string line, string how) =>
+        log.Append(_time, state => state.Passes.Any(pass => pass.Key == escalation.Key && pass.From == from)
+            ? null
+            : new EscalationPassed { Key = escalation.Key, About = escalation.About, Text = escalation.Text, From = from, Line = line, How = how });
 }

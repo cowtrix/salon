@@ -18,6 +18,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(PlanDeclined), "planDeclined")]
 [JsonDerivedType(typeof(StepsStranded), "stepsStranded")]
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
+[JsonDerivedType(typeof(EscalationPassed), "escalationPassed")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -247,6 +248,20 @@ public sealed record PlanBudgetRaised : PlanEvent
     public string By { get; init; } = "";
 }
 
+/// <summary>An escalation of the plan went from one agent to the one above it.</summary>
+public sealed record EscalationPassed : PlanEvent
+{
+    public required string Key { get; init; }
+    public string About { get; init; } = "";
+
+    /// <summary>What the escalation was, as its owner was told of it.</summary>
+    public string Text { get; init; } = "";
+
+    public required string From { get; init; }
+    public string Line { get; init; } = "";
+    public string How { get; init; } = Escalations.Said;
+}
+
 /// <summary>A task of a plan, as the plan's log has it.</summary>
 public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<string> Steps)
 {
@@ -360,6 +375,9 @@ public sealed record PlanState
     /// </summary>
     public string? Owed { get; init; }
     public long Budget { get; init; }
+
+    /// <summary>Every passing of an escalation to the agent above, in the order made.</summary>
+    public IReadOnlyList<EscalationPass> Passes { get; init; } = [];
     public IReadOnlyList<string> Territory { get; init; } = [];
     public string ApprovedBy { get; init; } = "";
     public DateTimeOffset? ApprovedAt { get; init; }
@@ -419,6 +437,7 @@ public sealed record PlanState
             BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             PlanDeclined x => this with { Landing = null, Approving = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens },
+            EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How)] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
             _ => this,
         };

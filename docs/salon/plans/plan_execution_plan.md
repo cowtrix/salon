@@ -991,9 +991,10 @@ O, the owner:
   Built 2026-11-30: the test that the owner has no tool that decides
   (`The_owner_has_no_tool_that_decides_a_review_or_a_gate`). It holds the owner's tools
   to the four above and what the server may do for an owner to those and a start, and
-  has an owner call thirteen names a deciding tool might have, each on a task, the plan
-  and its gate: all are refused and neither log gains a line. A new tool fails it until
-  the test is read again. Not yet put to a verifier.
+  has an owner call every other tool salon serves and some names made up, each on a task,
+  the plan and its gate: all are refused and neither log gains a line. A new tool fails it until
+  the test is read again. A verifier found it held only the names it listed; it now
+  takes every tool salon's tool server offers, and passed at the second reading.
   Not built: proposing a change to the plan (with P3).
 - [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
@@ -1019,9 +1020,9 @@ O, the owner:
       budget and never past it. A task is not handed a share when it starts; it keeps
       the budget `salon.json` gives a task, and the owner may add to that out of what
       the plan has left.
-    - "Running out is an escalation" is, until E1, the tasks stopped, the steps held,
-      the owner told and `salon plan show` saying so. Nothing is recorded in the plan's
-      log, since it can be counted.
+    - "Running out is an escalation" was, until E1, the tasks stopped, the steps held,
+      the owner told and `salon plan show` saying so. Since E1 it goes up as any
+      escalation does: the owner, which has no tool for it, then the Desk, then the user.
     - An owner's turn is not refused at the plan's budget: its turns come only from
       events, and it is how a plan will ask for more (E1, E5).
     - A landing is not held by a budget used up: its checks spend no tokens.
@@ -1052,13 +1053,90 @@ O, the owner:
 
 E, escalation:
 
-- [ ] **E1. An escalation gives each agent above it a turn in order**: the plan's owner,
+- [x] **E1. An escalation gives each agent above it a turn in order**: the plan's owner,
   then the Desk, then the user. An agent that does not settle it passes it up with a
   line.
+  Built 2026-11-30, with E3. A verifier refused it on its first reading: an escalation
+  told while a turn was under way went up as failed when that turn failed, and one could
+  stay with the Desk for good after a turn cut off or a process that failed. Mended, and
+  passed at its second reading, with one more fault found then: an escalation the Desk
+  had answered stayed with it while anything else said to the Desk had no turn. That
+  was mended and passed at a third reading.
+  - An escalation of a plan is: a task of it that waits escalated or stopped at a budget
+    of its own; a check failed on its branch after a task's merge, a taking in or for a
+    landing; a conflict before any mend of it, and again once a mend of it has ended
+    unmerged; a step that can no longer be met; its budget used
+    up (`Owner.Escalations`). A task merged, ended or stopped at the plan's budget or
+    the repository's limit, and a landing merged, are news to the owner and go no
+    further.
+  - The owner is told of each as before, and now also what to name it by. Its tool
+    `pass_up` (what it is about, a line of at most 600 characters) records the passing
+    in its conversation. It is refused for what the owner was not told of, for what has
+    gone up, and for what the owner has asked salon to do something about. Once an
+    escalation of a task has gone up, the owner's tools for that task are refused.
+  - The server, at each look, records in the plan's log (`escalationPassed`) each
+    escalation that has left the owner: with its line where it called `pass_up`;
+    without one where a turn told of it ended, well or not, and nothing the owner asked
+    for it still stands. A turn that failed counts only where it was told of the
+    escalation; what is said during a turn has a turn of its own. It then tells the Desk, once, with what the owner said, and gives the Desk a
+    turn. The Desk's `pass_up`, or its turn ending, is recorded the same way, and the
+    escalation then waits on the user.
+  - `salon plan show` says of each escalation that still stands and has gone up whether
+    it is with the Desk or waits on the user, and what each agent said.
+  - An escalation that no longer stands is passed no further. What was passed stays in
+    the plan's log.
+  - The author's, open to the human:
+    - To settle is to act: the owner asking for a retry or for budget for the task
+      holds the escalation with the owner. Where salon could not do what was asked, the
+      owner is told and has one more turn before it goes up. Bringing a task up to date
+      holds it only until that is done: the owner is told how it went, and has a turn
+      in which to retry.
+    - What has gone up is no longer the owner's to act on, though the user asks it to
+      through `salon plan owner`. This narrows O4's tools.
+    - A turn that ends with nothing done passes the escalation up by itself, with no
+      line. Nothing waits on an agent saying so.
+    - The Desk is given a turn though it can only say what it makes of it: the one
+      thing it may do for a plan is E5.
+    - A conflict is not an escalation while a task mends it.
+    - The name `pass_up`.
+  - Known and left:
+    - What reaches the user is shown by `salon plan show` only. The page, and the
+      user's moves there, are E6.
+    - The owner may act on a step any number of times (E2), and has no brief to write
+      again and no mend to dispatch (E4).
+    - A retry the server made holds the escalation with the owner though the task then
+      does not run again.
+    - An owner told of something before this was built, whose turn has since ended, has
+      it passed up at the server's next look.
+    - What stood before an owner was first told anything is never passed up.
+    - A build from before this cannot read a plan's log that holds `escalationPassed`,
+      so a task of the plan still on such a build fails at its merge.
+    - A turn asked for whose process ends before it records anything is waited for
+      until the server starts again, and for good if it ends so each time.
+    - Where a turn's process is slow to say it began, the server records the turn as
+      one that could not be given, and the escalation may go up as failed though the
+      turn then runs.
+    - A retry after another task holds the escalation with the owner for as long as
+      that other task neither merges nor ends.
+    - A conflict whose mend the server could not start, where a file is outside the
+      territory, is told to the owner as any conflict is.
+    - No test has two plans' escalations with the Desk at once, a retry after another
+      task holding one, or a budget used up going the whole way up.
+    - Each escalation of a plan gives the Desk a turn of its own where they reach it at
+      different looks, and the Desk's turns are spent against the repository's limit,
+      not the plan's budget.
+    - The process tier has no test of this through a real process.
 - [ ] **E2. An agent acts once on a step.** A further escalation of that step still gives
   it a turn, in which its tools for acting are refused. The number is `salon.json`'s, 1
   unless set, and the user acting on the step sets the count back.
-- [ ] **E3. A turn that fails or runs out passes the escalation up**, recorded as that.
+- [x] **E3. A turn that fails or runs out passes the escalation up**, recorded as that.
+  Built 2026-11-30, with E1, and passed by a verifier at its second reading. A passing
+  is recorded with how it came about: `said`, `unanswered` for a turn that ended well
+  with nothing done, and `failed` where a turn told of the escalation failed, or one was
+  refused, as at the repository's limit, or could not be given after it was said.
+  `salon plan show` says which. The same holds for the Desk.
+  - The author's, open to the human: "runs out" is read as a turn refused at the
+    repository's limit. A turn has no budget of its own to run out of.
 - [ ] **E4. On a `cannot_do` the owner may write the brief again**; on an escalation
   about the branch it may dispatch one mend.
 - [ ] **E5. The Desk may add to a plan's budget once**, by at most the fraction

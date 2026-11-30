@@ -22,6 +22,10 @@ public interface IPlanCommands
     Task<CommandOutcome> AddBudgetAsync(string repository, string taskId, long tokens) =>
         Task.FromResult(new CommandOutcome(false, "No task's budget can be added to here."));
 
+    /// <summary>Gives the Desk of the listed repository of that key its turns on what was said to it, in a process of its own.</summary>
+    Task<CommandOutcome> DeskTurnAsync(string repository) =>
+        Task.FromResult(new CommandOutcome(false, "No Desk can be given a turn here."));
+
     /// <summary>Gives the owner of a plan a turn on what was said to it, in a process of its own, in the listed repository of that key.</summary>
     Task<CommandOutcome> OwnerTurnAsync(string repository, Core.Address plan) =>
         Task.FromResult(new CommandOutcome(false, "No owner can be given a turn here."));
@@ -48,6 +52,7 @@ public sealed class PlanRunner(
 {
     private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn)> _asked = [];
+    private readonly Dictionary<string, (long UpTo, int? OpenTurn)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
 
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
@@ -139,6 +144,7 @@ public sealed class PlanRunner(
             {
                 await DoAsync(repository, news);
                 await WakeAsync(repository, news);
+                await PassAsync(repository, news);
             }
         }
 
@@ -223,6 +229,53 @@ public sealed class PlanRunner(
                 {
                     logger?.LogWarning(e, "That could not be recorded for the owner of {Plan} in {Repository}.", owner.Plan, repository.Key);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Passes the escalations of a repository's plans up, and gives the Desk a turn on those that reached it, once
+    /// for what it then has to answer. A Desk that cannot be given one has that recorded, and they go up without it.
+    /// </summary>
+    private async Task PassAsync(ListedRepository repository, OwnerNews news)
+    {
+        (long UpTo, int? OpenTurn)? due;
+        try
+        {
+            due = news.Pass();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The escalations of the plans of {Repository} could not be passed up.", repository.Key);
+            return;
+        }
+
+        if (due is not { } upTo || (_deskAsked.TryGetValue(repository.Path, out var asked) && asked == upTo))
+        {
+            return;
+        }
+
+        _deskAsked[repository.Path] = upTo;
+        CommandOutcome outcome;
+        try
+        {
+            outcome = await commands.DeskTurnAsync(repository.Key);
+        }
+        catch (Exception e)
+        {
+            outcome = new CommandOutcome(false, e.Message);
+        }
+
+        if (!outcome.Done)
+        {
+            logger?.LogWarning("The Desk of {Repository} could not be given a turn: {Why}", repository.Key, outcome.Message);
+            try
+            {
+                news.DeskRefused($"The Desk could not be given a turn: {outcome.Message}");
+            }
+            catch (Exception e)
+            {
+                logger?.LogWarning(e, "That could not be recorded for the Desk of {Repository}.", repository.Key);
             }
         }
     }

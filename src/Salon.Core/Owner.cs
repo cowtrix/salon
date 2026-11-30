@@ -40,7 +40,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Core.Escalations.Tool];
 
     /// <summary>What the owner is told once what it asked for was done or could not be; null where nothing need be said.</summary>
     /// <param name="task">The task as the owner names it.</param>
@@ -75,10 +75,10 @@ public static class Owner
 
     /// <summary>
     /// Whether what the owner was told under a key still waits on its turn: it was said, no turn has answered it,
-    /// and no turn has failed or been refused since.
+    /// and no turn told of it has failed, nor one been refused since.
     /// </summary>
     public static bool Waits(ConversationState conversation, string key) =>
-        conversation.Told.TryGetValue(key, out var line) && line > conversation.AnsweredUpTo && conversation.ProblemAt < line;
+        conversation.Told.TryGetValue(key, out var line) && line > conversation.AnsweredUpTo && conversation.FailedUpTo < line;
 
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
@@ -87,13 +87,24 @@ public static class Owner
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
     /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
-    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null)
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
+        [.. All(state, waiting, spent).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
+
+    /// <summary>
+    /// What of a plan waits on someone above its tasks: a task that waits escalated or stopped at a budget of its
+    /// own, an escalation of the plan's branch, a conflict no task mends, a step that can no longer be met, the
+    /// plan's budget used up.
+    /// </summary>
+    public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
+        [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text))];
+
+    private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent)
     {
-        var events = new List<(string, string)>();
+        var events = new List<(string, string, string?)>();
         if (spent is { Out: true })
         {
             events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
-                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it."));
+                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it.", "budget"));
         }
 
         foreach (var task in state.Tasks.Where(task => !task.NeverBegan))
@@ -104,47 +115,54 @@ public static class Owner
                 : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}";
             if (task.Merged is not null)
             {
-                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch."));
+                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch.", null));
             }
             else if (task.Dropped)
             {
-                events.Add(($"ended:{task.TaskId}", $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself."));
+                events.Add(($"ended:{task.TaskId}", $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself.", null));
             }
         }
 
         foreach (var task in waiting.Where(task => task is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded }))
         {
-            events.Add(($"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}", Desk.Report(task)));
+            events.Add(($"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}", Desk.Report(task),
+                task.Outcome == TaskOutcome.Escalated || task.BudgetStop is { Until: null, Plan: null } ? task.Reference : null));
         }
 
         if (state.TaskEscalation is { } merged)
         {
-            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands."));
+            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands.", "branch"));
         }
 
         if (state.TookInEscalation is { } tookIn)
         {
-            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the repository's branch has moved again and the checks pass."));
+            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the repository's branch has moved again and the checks pass.", "branch"));
         }
 
         if (state.LandingEscalation is { } landing)
         {
-            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass."));
+            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass.", "branch"));
         }
 
         if (state.Conflict is { } conflict)
         {
-            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. No step of the plan starts until a mend of it is merged."));
+            var ended = state.Tasks.Count(task => task.Dropped && task.Mend == conflict.From);
+            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. No step of the plan starts until a mend of it is merged.",
+                state.Mending is null && ended == 0 ? "conflict" : null));
+            if (state.Mending is null && ended > 0)
+            {
+                events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.", "conflict"));
+            }
         }
 
         foreach (var landed in state.Landed)
         {
-            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {landed.Gate}, and it is merged into the repository's branch."));
+            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {landed.Gate}, and it is merged into the repository's branch.", null));
         }
 
         foreach (var stranded in state.Stranded)
         {
-            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {stranded.Letter} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written."));
+            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {stranded.Letter} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written.", $"{state.Plan}{stranded.Letter}"));
         }
 
         return events;
@@ -186,6 +204,7 @@ public static class Owner
         RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",
+        Core.Escalations.Tool => $"- `{Core.Escalations.Tool}` passes something salon has told you of, and that you cannot settle, to the repository's Desk, and from there to the user. Give `about` what salon named it by and `line` one line saying why you could not settle it, at most {Core.Escalations.LineLimit} characters. What you have asked salon to do about is not passed up.",
         _ => $"- `{tool}`",
     };
 

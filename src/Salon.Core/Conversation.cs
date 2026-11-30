@@ -126,6 +126,18 @@ public sealed record OwnerAsked : TaskEvent
 
     /// <summary>The tokens to add to the task's budget, where that is what is asked.</summary>
     public long Tokens { get; init; }
+
+    /// <summary>The key of the escalation this acts on. Empty where it acts on none.</summary>
+    public string About { get; init; } = "";
+}
+
+/// <summary>An agent passed an escalation it was told of to the one above it. The server records it in the plan's log.</summary>
+public sealed record PassedUp : TaskEvent
+{
+    /// <summary>The key the agent was told of it under.</summary>
+    public required string Key { get; init; }
+
+    public string Line { get; init; } = "";
 }
 
 /// <summary>What the owner of a plan asked for was done, or could not be.</summary>
@@ -141,7 +153,7 @@ public sealed record OwnerAskSettled : TaskEvent
 
 /// <summary>Something the owner of a plan asked for that is not yet done or refused.</summary>
 /// <param name="Seq">The number of the asking in the log.</param>
-public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0);
+public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0, string About = "");
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
@@ -209,10 +221,25 @@ public sealed record ConversationState
     /// <summary>What the owner of a plan has asked for that is neither done nor refused, the oldest first.</summary>
     public ImmutableList<OwnerAsk> Asks { get; init; } = ImmutableList<OwnerAsk>.Empty;
 
+    /// <summary>The escalations the agent has passed up, by the key it was told of each under, with its line.</summary>
+    public ImmutableDictionary<string, string> Passed { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>
+    /// The escalations the owner of a plan has asked something for that is still to be done, or that was done
+    /// and may settle it. Bringing a task up to date settles nothing, and holds one only until it is done.
+    /// </summary>
+    public ImmutableHashSet<string> ActedOn { get; init; } = [];
+
     public string? LastProblem { get; init; }
 
     /// <summary>The number of the last turn's failing or refusal in the log. Zero when none has failed or been refused.</summary>
     public long ProblemAt { get; init; }
+
+    /// <summary>
+    /// The number of the last thing said that a turn which failed was told of, or that was said before a turn
+    /// was refused. What was said after it has had no turn at all.
+    /// </summary>
+    public long FailedUpTo { get; init; }
 
     public long TokensUsed { get; init; }
 
@@ -268,14 +295,24 @@ public sealed record ConversationState
                 AnsweredUpTo = x.Succeeded ? Math.Max(AnsweredUpTo, OpenUpTo) : AnsweredUpTo,
                 LastProblem = x.Succeeded ? null : x.Problem,
                 ProblemAt = x.Succeeded ? ProblemAt : x.Seq,
+                FailedUpTo = x.Succeeded ? FailedUpTo : Math.Max(FailedUpTo, OpenUpTo),
                 HandingOver = null,
             },
             HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
-            TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq },
+            TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq, FailedUpTo = Math.Max(FailedUpTo, x.Seq) },
             OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
-            OwnerAsked x => this with { Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens)) },
-            OwnerAskSettled x => this with { Asks = Asks.RemoveAll(ask => ask.Seq == x.Ask) },
+            OwnerAsked x => this with
+            {
+                Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About)),
+                ActedOn = x.About.Length > 0 ? ActedOn.Add(x.About) : ActedOn,
+            },
+            OwnerAskSettled x => this with
+            {
+                Asks = Asks.RemoveAll(ask => ask.Seq == x.Ask),
+                ActedOn = Asks.Find(ask => ask.Seq == x.Ask) is { About.Length: > 0 } asked && (!x.Done || asked.Kind == Owner.UpdateTask) ? ActedOn.Remove(asked.About) : ActedOn,
+            },
+            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,

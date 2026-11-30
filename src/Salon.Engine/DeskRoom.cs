@@ -16,12 +16,14 @@ public sealed class DeskRoom
     private readonly ArchivedTasks _archived;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
+    private readonly string _dataFolder;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
         _config = config;
+        _dataFolder = dataFolder;
         Repository = repository;
         Workflows = workflows;
         _sourceControl = sourceControl ?? SourceRepositories.Default();
@@ -188,7 +190,7 @@ public sealed class DeskRoom
     public bool EscalationDue()
     {
         var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
-        return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any();
+        return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Owner.Waits(state, key));
     }
 
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
@@ -304,6 +306,53 @@ public sealed class DeskRoom
             return false;
         }
 
+        private ToolCallResult PassUp(string about, string line)
+        {
+            line = Escalations.OneLine(line);
+            if (line.Length == 0)
+            {
+                return Refused("Say in a line what the user is to know of it.");
+            }
+
+            if (line.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {line.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            var parts = about.Trim().Split('/', 2);
+            if (parts.Length != 2 || Addresses.Parse(parts[0]) is not { Kind: Addresses.Plan } plan)
+            {
+                return Refused("Give `about` as salon gave it: a plan's address, a stroke, and what waits.");
+            }
+
+            try
+            {
+                var state = new PlanLog(room._archive.Root, plan).State();
+                var conversation = ConversationHost.Read(room.Settings.Directory);
+                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl).Plan(plan, state);
+                var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
+                    .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
+                    .Select(e => Escalations.DeskKey(plan, e.Key))
+                    .Where(key => conversation.Told.ContainsKey(key) && !conversation.Passed.ContainsKey(key))
+                    .ToList();
+                if (mine.Count == 0)
+                {
+                    return Refused($"'{(about.Trim().Length <= 60 ? about.Trim() : about.Trim()[..60])}' names nothing salon has told you of that still waits on you.");
+                }
+
+                foreach (var key in mine)
+                {
+                    host.Record(room.Settings, new PassedUp { Key = key, Line = line });
+                }
+
+                return new ToolCallResult("Recorded. It goes to the user with your line.", 0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The plan's log could not be read just now: {e.Message}");
+            }
+        }
+
         private ToolCallResult Carry(string tool, IReadOnlyList<string> select) =>
             tool switch
             {
@@ -318,7 +367,8 @@ public sealed class DeskRoom
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
                 Desk.RepositoryState when select.Count == 0 => State(),
-                Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
+                Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 

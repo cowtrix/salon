@@ -507,13 +507,14 @@ public sealed class OwnerNewsTests : IDisposable
         await Room(repo).RunTurnAsync(new ConversationHost(provider));
         Assert.Contains("Recorded. Salon brings task `TST-TK-2` up to date and tells you how it went.", Answers[0]);
         Assert.Contains("Refused: Salon has still to do what you last asked for task `TST-TK-2`.", Answers[1]);
-        var commands = new Commands(repo, null) { Update = new CommandOutcome(false, "Conflicts with tst/pl-1 in src/a.txt.") };
+        var commands = new Commands(repo, () => Room(repo).RunTurnAsync(new ConversationHost(provider))) { Update = new CommandOutcome(false, "Conflicts with tst/pl-1 in src/a.txt.") };
         var runner = Runner(repo, commands);
 
         await runner.RunOnceAsync();
 
+        // The owner's turn on that, given within the server's look, asked for it again.
         Assert.Equal("Task `TST-TK-2` could not be brought up to date with the plan's branch, as you asked: Conflicts with tst/pl-1 in src/a.txt.", SaidBySalon[^1]);
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        Assert.Single(Conversation.Asks);
         commands.Update = new CommandOutcome(true, "");
         await runner.RunOnceAsync();
 
@@ -554,16 +555,23 @@ public sealed class OwnerNewsTests : IDisposable
     [Fact]
     public async Task The_owner_has_no_tool_that_decides_a_review_or_a_gate()
     {
-        Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget], Owner.Tools);
+        Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget, Escalations.Tool], Owner.Tools);
         Assert.Equal(
-            ["AddBudgetAsync", "OwnerTurnAsync", "RetryTaskAsync", "StartStepAsync", "UpdateTaskAsync"],
+            ["AddBudgetAsync", "DeskTurnAsync", "OwnerTurnAsync", "RetryTaskAsync", "StartStepAsync", "UpdateTaskAsync"],
             typeof(IPlanCommands).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));
 
         var (repo, news) = await OneEscalated();
         using var _ = repo;
         var plan = new PlanLog(repo.Root, One).Read().Count;
         var task = repo.Events("u").Count;
-        string[] deciding = ["decide", "approve", "reject", "revise", "review", "verdict", "merge", "land", "plan_decide", "approve_landing", ToolCommands.Report, Desk.ProposeTask, Desk.HandOver];
+        var served = typeof(Salon.Tools.Mcp.McpToolServer).Assembly.GetTypes().SelectMany(t => t.GetMethods())
+            .SelectMany(m => m.GetCustomAttributesData())
+            .Where(a => a.AttributeType.Name == "McpServerToolAttribute")
+            .Select(a => (string)a.NamedArguments.Single(n => n.MemberName == "Name").TypedValue.Value!)
+            .ToList();
+        Assert.Subset(served.ToHashSet(), Owner.Tools.ToHashSet());
+        Assert.Contains(ToolCommands.Report, served);
+        string[] deciding = [.. served.Except(Owner.Tools), "decide", "approve", "reject", "revise", "review", "verdict", "merge", "land", "plan_decide", "approve_landing", "approve_gate"];
         var provider = Provider(Asks("escalated", [.. deciding.SelectMany(tool => new[]
         {
             new FakeToolCall { Tool = tool, Select = ["u", "approve"] },

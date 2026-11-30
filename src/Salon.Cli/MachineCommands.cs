@@ -73,6 +73,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed.")));
 
+    public Task<CommandOutcome> DeskTurnAsync(string repository) => GiveDeskTurnAsync(repository);
+
     public Task<CommandOutcome> GiveDeskTurnAsync(string repository) =>
         Launcher(repository, out var why) is { } launcher
             ? launcher.DeskTurnAsync(repository)

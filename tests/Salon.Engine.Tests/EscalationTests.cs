@@ -1,0 +1,537 @@
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Host;
+using Salon.Providers.Fake;
+using Salon.UI;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public sealed class EscalationTests : IDisposable
+{
+    private const string Key = "atlas";
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Plan = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** Two.\n- [ ] **c** (after a, b; gate) Land.\n";
+
+    private static readonly Workflow Direct = Templates.Load("direct");
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly TempFolder _data = new();
+    private readonly TempFolder _sessions = new();
+
+    public void Dispose()
+    {
+        _data.Dispose();
+        _sessions.Dispose();
+    }
+
+    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+
+    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+
+    private DeskRoom Desk(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", sourceControl: repo.Source);
+
+    private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
+
+    private ConversationState Conversation => ConversationHost.Read(OwnerRoom.Folder(_data.Path, Key, One));
+
+    private ConversationState DeskConversation => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
+
+    private static string[] Salon(ConversationState conversation) => [.. conversation.Lines.Where(l => l.From == ConversationState.Salon).Select(l => l.Text)];
+
+    private static string Answers(ConversationState conversation) =>
+        string.Join(" ", conversation.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text));
+
+    private static IReadOnlyList<EscalationPass> Passes(SimulatedTestRepo repo) => new PlanLog(repo.Root, One).State().Passes;
+
+    private static void Stamped(EventStore store, TaskEvent e) =>
+        store.Append(e with { Seq = ConversationState.Fold(store.ReadAll()).LastSeq + 1, At = DateTimeOffset.UtcNow });
+
+    private static FakeReply Calls(string when, params FakeToolCall[] calls) => new() { When = when, ToolCalls = [.. calls] };
+
+    private static FakeToolCall PassUp(string about, string line) => new() { Tool = Escalations.Tool, Select = [about, line] };
+
+    private Task<bool> OwnerTurn(SimulatedTestRepo repo, params FakeReply[] replies) => Room(repo).RunTurnAsync(new ConversationHost(Provider(replies)));
+
+    private async Task<bool> DeskTurn(SimulatedTestRepo repo, params FakeReply[] replies)
+    {
+        var (room, host) = (Desk(repo), new ConversationHost(Provider(replies)));
+        return await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue);
+    }
+
+    private static string Show(SimulatedTestRepo repo)
+    {
+        var output = new StringWriter();
+        Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
+        return output.ToString();
+    }
+
+    /// <summary>A plan whose step a is merged by task t and whose step b has task u, which waits escalated and of which the owner is told.</summary>
+    private async Task<(SimulatedTestRepo Repo, OwnerNews News)> OneEscalated()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Plan);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1b"] });
+        Assert.Single(news.Due());
+        return (repo, news);
+    }
+
+    [Fact]
+    public async Task An_escalation_the_owner_passes_up_goes_to_the_desk_and_from_the_desk_to_the_user_each_with_its_line()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        var told = Salon(Conversation).Single(l => l.Contains("escalated"));
+        Assert.EndsWith(Escalations.OwnerEnding("TST-TK-2"), told);
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+        Assert.Empty(Salon(DeskConversation));
+
+        await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "  The step asks for a file\n outside the territory.  ")));
+
+        Assert.Contains("pass_up said: Recorded. It goes to the repository's Desk with your line.", Answers(Conversation));
+        Assert.Empty(Passes(repo));
+        var due = news.Pass();
+        var pass = Assert.Single(Passes(repo));
+        Assert.Equal((Escalations.Owner, "The step asks for a file outside the territory.", Escalations.Said, "TST-TK-2"), (pass.From, pass.Line, pass.How, pass.About));
+        Assert.StartsWith("task:u:escalated:", pass.Key);
+        var said = Assert.Single(Salon(DeskConversation));
+        Assert.StartsWith("Plan TST-PL-1 has something its owner did not settle. Task `TST-TK-2`", said);
+        Assert.Contains("The plan's owner passed it up, saying: \"The step asks for a file outside the territory.\"", said);
+        Assert.Contains("`about` `TST-PL-1/TST-TK-2`", said);
+        Assert.Equal((DeskConversation.Pending.Last().Seq, (int?)null), due);
+        Assert.Equal(due, news.Pass());
+        Assert.Single(Salon(DeskConversation));
+        Assert.Single(Passes(repo));
+        Assert.Contains("With the Desk: Task `TST-TK-2`", Show(repo));
+
+        Assert.True(await DeskTurn(repo, Calls("did not settle", PassUp("TST-PL-1/TST-TK-2", "The territory is the user's to widen."))));
+
+        Assert.Contains("pass_up said: Recorded. It goes to the user with your line.", Answers(DeskConversation));
+        Assert.Null(news.Pass());
+        Assert.Null(news.Pass());
+        Assert.Equal(2, Passes(repo).Count);
+        Assert.Equal((Escalations.Desk, "The territory is the user's to widen.", Escalations.Said), (Passes(repo)[1].From, Passes(repo)[1].Line, Passes(repo)[1].How));
+        Assert.Equal(Escalations.User, Escalations.With(Passes(repo), pass.Key));
+        var shown = Show(repo);
+        Assert.Contains("Waits on you: Task `TST-TK-2`", shown);
+        Assert.Contains("  The plan's owner passed it up, saying: \"The step asks for a file outside the territory.\"", shown);
+        Assert.Contains("  The Desk passed it up, saying: \"The territory is the user's to widen.\"", shown);
+        Assert.Single(Salon(DeskConversation));
+    }
+
+    [Fact]
+    public async Task An_owner_whose_turn_ends_with_nothing_done_passes_the_escalation_up_by_itself_and_so_does_the_desk()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+
+        await OwnerTurn(repo);
+
+        Assert.NotNull(news.Pass());
+        var pass = Assert.Single(Passes(repo));
+        Assert.Equal((Escalations.Owner, "", Escalations.Unanswered), (pass.From, pass.Line, pass.How));
+        Assert.Contains("The plan's owner ended its turn with nothing done about it and nothing said of it, so it went up by itself.", Assert.Single(Salon(DeskConversation)));
+
+        Assert.True(await DeskTurn(repo));
+        new ConversationHost().Say(Desk(repo).Settings, ConversationState.Human, "Something else, which no turn has answered.");
+
+        Assert.Null(news.Pass());
+        Assert.Equal((Escalations.Desk, "", Escalations.Unanswered), (Passes(repo)[1].From, Passes(repo)[1].Line, Passes(repo)[1].How));
+        Assert.Contains("  The Desk ended its turn with nothing done about it and nothing said of it, so it went up by itself.", Show(repo));
+    }
+
+    [Fact]
+    public async Task A_turn_that_fails_or_cannot_be_given_passes_the_escalation_up_and_is_recorded_as_that()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, new FakeReply { When = "escalated", Succeeded = false });
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal((Escalations.Owner, Escalations.Failed), (Passes(repo)[0].From, Passes(repo)[0].How));
+        Assert.Contains("The plan's owner had no turn on it that ended well, so it went up by itself.", Assert.Single(Salon(DeskConversation)));
+        Assert.NotNull(news.Pass());
+        Assert.Single(Passes(repo));
+
+        news.DeskRefused("The Desk could not be given a turn: no salon");
+
+        Assert.Null(news.Pass());
+        Assert.Equal((Escalations.Desk, Escalations.Failed), (Passes(repo)[1].From, Passes(repo)[1].How));
+        Assert.Contains("  The Desk had no turn on it that ended well, so it went up by itself.", Show(repo));
+    }
+
+    [Fact]
+    public async Task An_owner_that_could_not_be_given_a_turn_passes_the_escalation_up()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        news.Refused(One, "The owner could not be given a turn: no salon");
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal((Escalations.Owner, Escalations.Failed), (Passes(repo)[0].From, Passes(repo)[0].How));
+    }
+
+    [Fact]
+    public async Task What_the_owner_acts_on_is_not_passed_up_unless_what_it_asked_could_not_be_done_and_it_then_does_nothing()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, Calls("escalated", new FakeToolCall { Tool = Owner.RetryTask, Select = ["u", "Again.", ""] }, PassUp("TST-TK-2", "No.")));
+
+        Assert.Contains("You have asked salon to do something about that", Answers(Conversation));
+        Assert.Empty(Conversation.Passed);
+        var ask = Assert.Single(Conversation.Asks);
+        Assert.StartsWith("task:u:escalated:", ask.About);
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+
+        news.Settled(One, ask, false, "the task is gone.");
+
+        Assert.Empty(Conversation.ActedOn);
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+
+        await OwnerTurn(repo);
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal((Escalations.Owner, Escalations.Unanswered), (Passes(repo)[0].From, Passes(repo)[0].How));
+    }
+
+    [Fact]
+    public void What_is_told_during_a_turn_that_then_fails_waits_for_a_turn_of_its_own()
+    {
+        var before = ConversationState.Initial
+            .Apply(new Said { Seq = 1, From = ConversationState.Salon, Text = "earlier" })
+            .Apply(new TurnStarted { Seq = 2, Turn = 1, SessionId = "s", UpTo = 1 })
+            .Apply(new Said { Seq = 3, From = ConversationState.Salon, Text = "told during the turn" })
+            .Apply(new TurnFinished { Seq = 4, Turn = 1, Succeeded = false, Problem = "no" });
+
+        Assert.Null(Escalations.Ended(before, 3, held: false));
+        Assert.True(Owner.Waits(before.Apply(new OwnerTold { Seq = 5, Key = "k", Line = 3 }), "k"));
+        Assert.False(Owner.Waits(before.Apply(new OwnerTold { Seq = 5, Key = "k", Line = 1 }), "k"));
+        var again = before.Apply(new TurnStarted { Seq = 5, Turn = 2, SessionId = "s", UpTo = 3 }).Apply(new TurnFinished { Seq = 6, Turn = 2, Succeeded = false, Problem = "no" });
+        Assert.Equal(Escalations.Failed, Escalations.Ended(again, 3, held: false));
+        Assert.Equal(Escalations.Failed, Escalations.Ended(again, 1, held: false));
+
+        var cutOff = before.Apply(new TurnStarted { Seq = 5, Turn = 2, SessionId = "s", UpTo = 3 });
+        Assert.Null(Escalations.Ended(cutOff, 3, held: false));
+        Assert.Equal(Escalations.Failed, Escalations.Ended(cutOff.Apply(new TurnRefused { Seq = 6, Problem = "could not be given" }), 3, held: false));
+    }
+
+    [Fact]
+    public async Task An_escalation_told_while_the_owners_turn_is_under_way_is_not_passed_up_when_that_turn_fails()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).GiveUpAsync("u");
+        var settings = Room(repo).Settings;
+        var store = new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile));
+        Stamped(store, new TurnStarted { Turn = 1, SessionId = "s", UpTo = Conversation.Pending.Last().Seq });
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = "1111111111111111", TaskId = "t", Failed = "build", Output = "no" });
+        Assert.Single(news.Due());
+        Stamped(store, new TurnFinished { Turn = 1, Succeeded = false, Problem = "no" });
+
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo, new FakeReply { When = "failed on the plan's branch", Succeeded = false });
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal(("branch", Escalations.Owner, Escalations.Failed), (Passes(repo)[0].About, Passes(repo)[0].From, Passes(repo)[0].How));
+    }
+
+    [Fact]
+    public async Task A_desk_whose_turn_was_cut_off_is_asked_again_and_the_escalation_then_goes_up_as_failed()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await OwnerTurn(repo);
+        var first = news.Pass();
+        Assert.NotNull(first);
+        var store = new EventStore(Path.Combine(DeskRoom.Folder(_data.Path, Key), ConversationHost.LogFile));
+        Stamped(store, new TurnStarted { Turn = 1, SessionId = "s", UpTo = first!.Value.UpTo });
+
+        var due = news.Pass();
+
+        Assert.Equal((first.Value.UpTo, (int?)1), due);
+        Assert.Single(Passes(repo));
+
+        Assert.False(await DeskTurn(repo));
+
+        Assert.Null(news.Pass());
+        Assert.Equal((Escalations.Desk, Escalations.Failed), (Passes(repo)[1].From, Passes(repo)[1].How));
+    }
+
+    [Fact]
+    public async Task Bringing_a_task_up_to_date_holds_its_escalation_only_until_it_is_done_and_what_went_up_is_no_longer_the_owners()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, Calls("escalated", new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u"] }));
+
+        Assert.Single(Conversation.ActedOn);
+        Assert.Null(news.Pass());
+        news.Settled(One, Assert.Single(Conversation.Asks), true, "");
+        Assert.Empty(Conversation.ActedOn);
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+
+        await OwnerTurn(repo);
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal(Escalations.Unanswered, Assert.Single(Passes(repo)).How);
+
+        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Try it again.");
+        await OwnerTurn(repo, Calls("Try it again", new FakeToolCall { Tool = Owner.RetryTask, Select = ["u", "", ""] }));
+
+        Assert.Contains("It is no longer yours to act on.", Answers(Conversation));
+        Assert.Empty(Conversation.Asks);
+    }
+
+    [Fact]
+    public async Task A_check_failed_on_the_plans_branch_goes_up_as_a_tasks_escalation_does()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).GiveUpAsync("u");
+        await OwnerTurn(repo);
+        var log = new PlanLog(repo.Root, One);
+        log.Append(TimeProvider.System, _ => new BranchChecked { Commit = "1111111111111111", TaskId = "t", Failed = "build", Output = "no" });
+        Assert.Single(news.Due());
+        Assert.Contains("`about` `branch`", Salon(Conversation)[^1]);
+
+        await OwnerTurn(repo, Calls("failed on the plan's branch", PassUp("branch", "The build is broken by what was merged.")));
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal(("branch:task:1111111111111111", "branch", Escalations.Said), (Passes(repo)[0].Key, Passes(repo)[0].About, Passes(repo)[0].How));
+        Assert.Contains("`about` `TST-PL-1/branch`", Assert.Single(Salon(DeskConversation)));
+
+        await DeskTurn(repo, Calls("did not settle", PassUp("TST-PL-1/branch", "Nothing outside the plan caused it.")));
+
+        Assert.Null(news.Pass());
+        Assert.Contains("Waits on you: The check `build` failed on the plan's branch", Show(repo));
+    }
+
+    [Fact]
+    public void A_conflict_whose_mend_ended_is_an_escalation_under_a_key_of_its_own()
+    {
+        var conflicted = PlanState.Initial with { Plan = "TST-PL-1", Conflict = new BranchConflict("4444", "5555", ["src/a.cs"]) };
+        var mending = conflicted with { Tasks = [new PlanTask("m", "TST-TK-3", []) { Mend = "5555" }] };
+        var ended = conflicted with { Tasks = [new PlanTask("m", "TST-TK-3", []) { Mend = "5555", Dropped = true }] };
+
+        Assert.Equal(["conflict:5555"], Owner.Escalations(conflicted, []).Select(e => e.Key));
+        Assert.Empty(Owner.Escalations(mending, []));
+        Assert.Equal([("conflict:5555:unmended:1", "conflict")], Owner.Escalations(ended, []).Select(e => (e.Key, e.About)));
+        Assert.Equal(["conflict:5555", "conflict:5555:unmended:1", "ended:m"], Owner.Events(ended, []).Select(e => e.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Passing_up_is_refused_for_what_was_not_told_for_a_line_out_of_bounds_and_for_what_has_gone_up()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, Calls(
+            "escalated",
+            PassUp("TST-TK-1", "Why."),
+            PassUp("budget", "Why."),
+            PassUp("TST-TK-2", "  "),
+            PassUp("TST-TK-2", new string('x', Escalations.LineLimit + 1)),
+            new FakeToolCall { Tool = Escalations.Tool, Select = ["TST-TK-2"] },
+            PassUp("u", "By its id."),
+            PassUp("TST-TK-2", "Again.")));
+
+        var answers = Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains("pass_up said", StringComparison.Ordinal)).Select(l => l.Text).ToList();
+        Assert.Equal(7, answers.Count);
+        Assert.Contains("'TST-TK-1' names nothing of TST-PL-1", answers[0]);
+        Assert.Contains("'budget' names nothing of TST-PL-1", answers[1]);
+        Assert.Contains("Say in a line why", answers[2]);
+        Assert.Contains($"The line is {Escalations.LineLimit + 1} characters", answers[3]);
+        Assert.Contains("not how this tool is called", answers[4]);
+        Assert.Contains("Recorded.", answers[5]);
+        Assert.Contains("That has already gone up.", answers[6]);
+        Assert.Equal("By its id.", Assert.Single(Conversation.Passed).Value);
+        Assert.NotNull(news.Pass());
+
+        await DeskTurn(repo, Calls(
+            "did not settle",
+            PassUp("TST-TK-2", "No plan."),
+            PassUp("TST-PL-2/TST-TK-2", "Another plan."),
+            PassUp("TST-PL-1/budget", "Not told."),
+            PassUp("TST-PL-1/TST-TK-2", ""),
+            PassUp("TST-PL-1/u", "By its id."),
+            PassUp("TST-PL-1/TST-TK-2", "Again.")));
+
+        answers = [.. DeskConversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains("pass_up said", StringComparison.Ordinal)).Select(l => l.Text)];
+        Assert.Equal(6, answers.Count);
+        Assert.Contains("Give `about` as salon gave it", answers[0]);
+        Assert.Contains("names nothing salon has told you of", answers[1]);
+        Assert.Contains("names nothing salon has told you of", answers[2]);
+        Assert.Contains("Say in a line", answers[3]);
+        Assert.Contains("Recorded.", answers[4]);
+        Assert.Contains("names nothing salon has told you of", answers[5]);
+        Assert.Null(news.Pass());
+        Assert.Equal("By its id.", Passes(repo)[1].Line);
+    }
+
+    [Fact]
+    public async Task What_no_longer_waits_is_not_passed_up_and_is_not_shown()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "Why.")));
+        Assert.NotNull(news.Pass());
+        Assert.Contains("With the Desk", Show(repo));
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).GiveUpAsync("u");
+
+        Assert.DoesNotContain("With the Desk", Show(repo));
+        await DeskTurn(repo);
+        Assert.Null(news.Pass());
+        Assert.Single(Passes(repo));
+    }
+
+    [Fact]
+    public async Task What_had_happened_before_the_owner_began_is_not_passed_up()
+    {
+        var repo = new SimulatedTestRepo();
+        using var _ = repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Plan);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1b"] });
+        var news = News(repo);
+
+        Assert.Empty(news.Due());
+        Assert.Null(news.Pass());
+
+        Assert.Empty(Passes(repo));
+        Assert.Empty(Salon(DeskConversation));
+    }
+
+    [Fact]
+    public void What_waits_on_someone_is_named_and_what_is_only_news_or_is_being_mended_is_not()
+    {
+        var state = PlanState.Initial with
+        {
+            Plan = "TST-PL-1",
+            Tasks = [new PlanTask("t", "TST-TK-1", ["a"]) { Merged = "9999" }, new PlanTask("m", "TST-TK-3", []) { Mend = "5555" }],
+            TaskEscalation = new BranchEscalation("1111", "t", "build", "no"),
+            Conflict = new BranchConflict("4444", "5555", ["src/a.cs"]),
+            Landed = [new PlanLanding("c", "6666")],
+            Stranded = [new StrandedStep("d", "TST-PL-2")],
+        };
+
+        var escalations = Owner.Escalations(state, [], new PlanSpent(900, 200, 1000));
+
+        Assert.Equal(
+            [("budget:1000", "budget"), ("branch:task:1111", "branch"), ("stranded:d:TST-PL-2", "TST-PL-1d")],
+            escalations.Select(e => (e.Key, e.About)));
+        Assert.Equal(
+            [("conflict:5555", "conflict")],
+            Owner.Escalations(state with { Tasks = [], TaskEscalation = null, Stranded = [] }, []).Select(e => (e.Key, e.About)));
+        var events = Owner.Events(state, [], new PlanSpent(900, 200, 1000));
+        Assert.Equal(6, events.Count);
+        Assert.All(events, e => Assert.Equal(escalations.Any(x => x.Key == e.Key), e.Text.Contains("`pass_up`", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Who_has_an_escalation_is_read_from_its_passes_and_a_turn_still_to_come_is_waited_for()
+    {
+        var owner = new EscalationPass("k", "a", "t", Escalations.Owner, "", Escalations.Said);
+        Assert.Equal(Escalations.Owner, Escalations.With([], "k"));
+        Assert.Equal(Escalations.Owner, Escalations.With([owner with { Key = "other" }], "k"));
+        Assert.Equal(Escalations.Desk, Escalations.With([owner], "k"));
+        Assert.Equal(Escalations.User, Escalations.With([owner, owner with { From = Escalations.Desk }], "k"));
+
+        var told = ConversationState.Initial.Apply(new Said { Seq = 1, From = ConversationState.Salon, Text = "x" });
+        Assert.Null(Escalations.Ended(told, 1, held: false));
+        var started = told.Apply(new TurnStarted { Seq = 2, Turn = 1, SessionId = "s", UpTo = 1 });
+        Assert.Null(Escalations.Ended(started, 1, held: false));
+        var ended = started.Apply(new TurnFinished { Seq = 3, Turn = 1, Succeeded = true });
+        Assert.Equal(Escalations.Unanswered, Escalations.Ended(ended, 1, held: false));
+        Assert.Null(Escalations.Ended(ended, 1, held: true));
+        Assert.Equal(Escalations.Failed, Escalations.Ended(started.Apply(new TurnFinished { Seq = 3, Turn = 1, Succeeded = false, Problem = "no" }), 1, held: false));
+        Assert.Equal(Escalations.Failed, Escalations.Ended(told.Apply(new TurnRefused { Seq = 2, Problem = "limit" }), 1, held: false));
+        var more = ended.Apply(new Said { Seq = 4, From = ConversationState.Human, Text = "more" });
+        Assert.Null(Escalations.Ended(more, 1, held: false));
+        Assert.Equal(Escalations.Unanswered, Escalations.Ended(more, 1, held: false, acts: false));
+        Assert.Null(Escalations.Ended(more, 4, held: false, acts: false));
+    }
+
+    private sealed class Commands(Func<Task<bool>>? desk) : IPlanCommands
+    {
+        public int DeskTurns { get; private set; }
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new CommandOutcome(false, "not here"));
+
+        public Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan) => Task.FromResult(new CommandOutcome(false, "no salon"));
+
+        public async Task<CommandOutcome> DeskTurnAsync(string repository)
+        {
+            DeskTurns++;
+            return desk is null ? new CommandOutcome(false, "no salon") : new CommandOutcome(await desk(), "");
+        }
+    }
+
+    private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
+        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+
+    [Fact]
+    public async Task The_server_passes_an_escalation_up_and_gives_the_desk_one_turn_on_it()
+    {
+        var (repo, _) = await OneEscalated();
+        using var __ = repo;
+        var commands = new Commands(() => DeskTurn(repo, Calls("did not settle", PassUp("TST-PL-1/TST-TK-2", "For the user."))));
+        var runner = Runner(repo, commands);
+
+        await runner.RunOnceAsync();
+
+        Assert.Equal("The owner could not be given a turn: no salon", Conversation.LastProblem);
+        Assert.Equal(1, commands.DeskTurns);
+        Assert.Equal((Escalations.Owner, Escalations.Failed), (Passes(repo)[0].From, Passes(repo)[0].How));
+
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+
+        Assert.Equal(1, commands.DeskTurns);
+        Assert.Equal(2, Passes(repo).Count);
+        Assert.Equal((Escalations.Desk, "For the user.", Escalations.Said), (Passes(repo)[1].From, Passes(repo)[1].Line, Passes(repo)[1].How));
+    }
+
+    [Fact]
+    public async Task A_desk_the_server_cannot_give_a_turn_passes_the_escalation_to_the_user()
+    {
+        var (repo, _) = await OneEscalated();
+        using var __ = repo;
+        var commands = new Commands(null);
+        var runner = Runner(repo, commands);
+
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+
+        Assert.Equal(1, commands.DeskTurns);
+        Assert.Equal("The Desk could not be given a turn: no salon", DeskConversation.LastProblem);
+        Assert.Equal([(Escalations.Owner, Escalations.Failed), (Escalations.Desk, Escalations.Failed)], Passes(repo).Select(p => (p.From, p.How)));
+        Assert.Contains("Waits on you: Task `TST-TK-2`", Show(repo));
+    }
+}

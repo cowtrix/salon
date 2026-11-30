@@ -84,7 +84,8 @@ public sealed class OwnerRoom
                 Owner.RetryTask when select is [{ } task, { } note, { } after] => Ask(Owner.RetryTask, task, note, after),
                 Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
                 Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget => Refused("That is not how this tool is called."),
+                Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -208,7 +209,14 @@ public sealed class OwnerRoom
                 }
             }
 
-            host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "", Tokens = more });
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).FirstOrDefault(e => e.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal));
+            if (waits is not null && (Escalations.With(state.Passes, waits.Key) != Escalations.Owner || ConversationHost.Read(room.Settings.Directory).Passed.ContainsKey(waits.Key)))
+            {
+                return Refused($"You passed up what waits on task `{name}`, or it went up when your turn on it ended. It is no longer yours to act on.");
+            }
+
+            var about = waits;
+            host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "", Tokens = more, About = about?.Key ?? "" });
             return new ToolCallResult(kind == Owner.AddBudget
                 ? $"Recorded. Salon adds {more} tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
                 : kind == Owner.UpdateTask
@@ -216,6 +224,53 @@ public sealed class OwnerRoom
                 : other is { Merged: null }
                     ? $"Recorded. Salon retries task `{name}` once the other is merged into the plan's branch, and tells you only if it could not."
                     : $"Recorded. Salon retries task `{name}`, and tells you only if it could not.", 0);
+        }
+
+        private ToolCallResult PassUp(string about, string line)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
+            }
+
+            line = Escalations.OneLine(line);
+            if (line.Length == 0)
+            {
+                return Refused("Say in a line why you could not settle it.");
+            }
+
+            if (line.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {line.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            var conversation = ConversationHost.Read(room.Settings.Directory);
+            var named = PlanEscalations.Named(room._archive, state, room._spending.Plan(room.Plan, state), about)
+                .Where(e => conversation.Told.TryGetValue(e.Key, out var told) && told > 0)
+                .ToList();
+            if (named.Count == 0)
+            {
+                return Refused($"'{Short(about.Trim())}' names nothing of {room.Plan} that salon has told you of and that still waits. Give `about` as salon gave it.");
+            }
+
+            var mine = named.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner && !conversation.Passed.ContainsKey(e.Key)).ToList();
+            if (mine.Count == 0)
+            {
+                return Refused("That has already gone up.");
+            }
+
+            if (mine.Any(e => conversation.ActedOn.Contains(e.Key)))
+            {
+                return Refused("You have asked salon to do something about that, and it is not passed up while that stands. Salon tells you if it could not be done.");
+            }
+
+            foreach (var escalation in mine)
+            {
+                host.Record(room.Settings, new PassedUp { Key = escalation.Key, Line = line });
+            }
+
+            return new ToolCallResult("Recorded. It goes to the repository's Desk with your line.", 0);
         }
 
         private static PlanTask? Find(PlanState state, string given) =>

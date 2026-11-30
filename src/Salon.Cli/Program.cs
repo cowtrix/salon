@@ -663,6 +663,12 @@ public static class Program
                 // Another has taken up the conversation since this one's turn; what is left is its to answer.
                 break;
             }
+            catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
+            {
+                // The server was told a turn is under way: what waits on it must not wait on one that never began.
+                host.Refuse(room.Settings, $"The Desk's turn could not be given: {e.Message}");
+                throw;
+            }
         }
 
         var state = ConversationHost.Read(room.Settings.Directory);

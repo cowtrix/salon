@@ -198,6 +198,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.AddBudget, [task, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
+    [McpServerTool(Name = Escalations.Tool)]
+    [Description("For a plan's owner or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
+    public static Task<string> PassUp(
+        IHttpContextAccessor accessor,
+        [Description("What waits, named as salon named it.")] string about,
+        [Description("One line saying why it could not be settled here.")] string line,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Escalations.Tool, [about, line], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
