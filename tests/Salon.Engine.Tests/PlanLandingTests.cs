@@ -616,4 +616,80 @@ public class PlanLandingTests
         Assert.Equal(ticked, Tip(repo));
         Assert.NotEqual(shown.Commit, ticked);
     }
+
+    private static readonly Address Two = new("TST", "PL", 2);
+
+    [Fact]
+    public async Task A_step_after_another_plans_step_starts_once_that_landing_is_merged_and_its_own_branch_has_taken_it_in()
+    {
+        const string other = "docs/salon/plans/TST-PL-2-another.md";
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(other, "# Another\n\n- [x] **z** Done before.\n- [ ] **a** First.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** More.\n- [ ] **d** (gate) Land.\n");
+        repo.CommitPath(other, "Another plan");
+        repo.Write(Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** (after TST-PL-2) After all of it.\n- [ ] **c** (after TST-PL-2z) After what was done.\n- [ ] **d** (gate) Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var (scheduler, _) = Scheduler(repo);
+
+        Assert.Equal(["TST-PL-2a", "TST-PL-2c", "TST-PL-1c"], Next(scheduler));
+
+        await Start(repo, "t", "TST-PL-2a");
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(Two));
+        Assert.NotNull(new PlanLog(repo.Root, Two).State().Landing);
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+        Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
+
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+
+        Assert.Equal(["TST-PL-2c"], Next(scheduler));
+        var took = Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Equal(repo.Head(), took.From);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-2c", "TST-PL-1a", "TST-PL-1c"], Next(scheduler));
+        Assert.Equal("pass", repo.Show("tst/pl-1", "src/ok.txt").Trim());
+
+        await Start(repo, "u", "TST-PL-2c");
+        Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(Two));
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+
+        Assert.Empty(Next(scheduler));
+        Assert.Equal(2, Log(repo).Read().OfType<BranchTookIn>().Count());
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-1a", "TST-PL-1b", "TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
+    public async Task A_gate_after_another_plans_step_is_reached_once_that_landing_is_merged_and_taken_in()
+    {
+        const string other = "docs/salon/plans/TST-PL-2-another.md";
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(other, "# Another\n\n- [ ] **a** First.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.CommitPath(other, "Another plan");
+        repo.Write(Document, "# A plan\n\n- [x] **z** Done before.\n- [ ] **a** (after z, TST-PL-2a; gate) Land.\n- [ ] **b** More.\n- [ ] **c** (gate) Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var (scheduler, _) = Scheduler(repo);
+
+        Assert.Equal(["TST-PL-2a", "TST-PL-1b"], Next(scheduler));
+        Assert.Empty(scheduler.Owed(Noon));
+
+        await Start(repo, "t", "TST-PL-2a");
+        Assert.Equal(["TST-PL-1b"], Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(Two));
+        Assert.Equal(["TST-PL-1b"], Next(scheduler));
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+
+        Assert.Empty(Next(scheduler));
+        Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(new PlanLanding("a", Tip(repo)), Log(repo).State().Landing);
+    }
 }

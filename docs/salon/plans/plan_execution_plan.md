@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1 and L2 are built, B5 and B6 for two of the three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2 and L6 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -728,8 +728,43 @@ L, landings:
 - [ ] **L5. Declining a plan ends it**, tagged `salon/declined/sal/pl-<n>`, its running
   tasks ended as `abandon` ends one. Every plan with a step that can no longer be met has
   an escalation of it.
-- [ ] **L6. A step that depends on another plan's step** starts only when the landing
+- [x] **L6. A step that depends on another plan's step** starts only when the landing
   that carries that step is merged and its own plan's branch has taken it in.
+  Built 2026-11-30, in the scheduler, and passed by the second verifier at its second
+  reading, after the first refused it for an untrue sentence, a read that failed being
+  kept, and two claims with no test. A step of another plan is met at a commit when that
+  plan's log has the landing of the gate that carries it and the commit holds that
+  landing's; a whole plan, when its last gate's landing is so. A step met in the
+  repository's branch and not yet in the plan's own is ready, so the plan's branch takes
+  the repository's in and the step starts once the checks are recorded. B5's first
+  moment, "when a landing it waits on is merged", is so folded into its second, before
+  a step is dispatched. A gate that comes after another plan's step is reached the same
+  way.
+  - The author's choices, open to the human:
+    - A step of another plan that was ticked when that plan was approved is met by the
+      commit that plan was approved at: no landing carries it.
+    - A step of a plan that is not approved is never met.
+    - The landing is taken in when the waiting step would start, with room among the
+      running tasks, and not at the moment the landing is merged.
+  - Known and left:
+    - A plan with a step that waits on another plan is read again at every look, its
+      document from its branch with it.
+    - A plan declined, or a step dropped, that another plan's step comes after leaves
+      that step waiting for good; L5 is to make it an escalation.
+    - A step added to the other plan's document after that plan was approved counts
+      as carried by the gate it sits under, and a gate added after the last landed
+      one moves what "the whole plan" waits for.
+    - Two plans that land into different branches: a step of one that comes after the
+      other waits for good.
+    - The other plan's document is read at the path it was approved at. Moved, by hand
+      to `plans/done/` or anywhere, it leaves every step that waits on that plan
+      waiting.
+    - A plan with an unmet step of another plan before an earlier gate, and a later
+      landing approved that the checkout refuses, tries that merge at every look.
+    - Tested on the simulated repository only. No test has a plan approved before the
+      other plan's step was ticked: the taking in before any start covers it, and the
+      commit is asked for besides. No test has the other plan's landing
+      merged and not yet recorded, or a read of the other plan that fails.
 - [ ] **L7. The user may send back a merged task of a running plan.** The owner is given
   the note and dispatches a mend; nothing is unmerged, and nothing waits on the user.
 

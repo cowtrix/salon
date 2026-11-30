@@ -36,6 +36,10 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     private IRepository? _repository;
     private RunningTasks? _running;
 
+    // What a step comes after in another plan is met by that plan's log, which moves with no branch or log of
+    // this plan moving, so what was read while one was unmet is read again at the next look.
+    private bool _unmetPlan;
+
     /// <summary>Gives the machine's queue for memory and processors, which a check with a claim waits in.</summary>
     public Func<IResourceQueue?>? Resources { get; set; }
 
@@ -155,9 +159,10 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
+                    _unmetPlan = false;
                     var (ready, settled, gate) = Read(log, state, tip, from, now, room);
                     read = (state.LastSeq, tip, from, ready, gate);
-                    if (settled)
+                    if (settled && !_unmetPlan)
                     {
                         _read[plan] = read;
                     }
@@ -315,16 +320,38 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         return [new StepToStart(plan, plan.ToString(), Workflow, description) { Mend = true }];
     }
 
-    /// <summary>Whether the plan's branch holds what a step comes after outside its plan: a task once its merge is in the branch.</summary>
+    /// <summary>
+    /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
+    /// of another plan once the landing that carries it is, and a whole plan once its last landing is.
+    /// </summary>
     private bool Holds(string tip, After after)
     {
-        if (after.Thing.Kind == Addresses.Plan)
-        {
-            return false;
-        }
-
         try
         {
+            if (after.Thing.Kind == Addresses.Plan)
+            {
+                var other = new PlanLog(_repository!.MainRootFolder, after.Thing).State();
+                if (other is not { Approved: true, Document: { } path } || _repository.ReadFileAt(tip, path) is not { } text)
+                {
+                    _unmetPlan = true;
+                    return false;
+                }
+
+                // A step done before its plan was approved was never a landing's to carry.
+                if (after.Letter is { } letter && other.Steps.Any(step => step.Letter == letter && step.Ticked))
+                {
+                    var done = other.Base is { } approvedAt && _repository.IsAncestor(approvedAt, tip);
+                    _unmetPlan |= !done;
+                    return done;
+                }
+
+                var document = Plans.Read(after.Thing, text);
+                var gate = after.Letter is null ? document.LastGate : document.GateCarrying(after.Letter);
+                var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && _repository.IsAncestor(landed.Commit, tip));
+                _unmetPlan |= !held;
+                return held;
+            }
+
             var archive = new TaskArchive(_repository!.MainRootFolder, sourceControl);
             if (archive.TaskIdOf(after.Thing) is not { } taskId || archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
             {
@@ -335,6 +362,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or JsonException)
         {
+            _unmetPlan |= after.Thing.Kind == Addresses.Plan;
             return false;
         }
     }

@@ -113,8 +113,11 @@ conflicts with the plan's branch escalates the task before it ends.
 The server starts a plan's steps by itself. A step is ready when it was approved, is
 unticked, no task has begun on it, and every step it comes after is ticked on the plan's
 branch; a step after a task waits until that task's merge is in the plan's branch, one
-after a gate until that landing is merged, and one after another plan's step waits for
-good, since that is not built. The
+after a gate until that landing is merged, and one after another plan's step, or after a
+whole plan, until the landing that carries the step, or the plan's last, is merged and its
+own plan's branch has taken that in. A step of another plan that was ticked when that plan
+was approved is met once that plan is approved, its own plan's branch taking in the commit
+that plan was approved at. The
 server looks every five seconds and starts a `reviewed` task for each ready step, its
 description the step's line and a sentence naming the step and the plan, as far as
 `running` leaves room. It starts a step once: a step whose task was declined or ended
@@ -162,8 +165,7 @@ after the gate start. Where the repository's branch has moved since the gate was
 the approval stands while the server takes that in and runs the checks again, and the plan
 lands without a second asking if they pass; a failure or a conflict withdraws the gate and
 the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
-tries it. A landing can only be approved: revising, rejecting and declining are not built,
-nor is a step after another plan's landing. `plans/plan_execution_plan.md` has what is
+tries it. A landing can only be approved: revising, rejecting and declining are not built. `plans/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.

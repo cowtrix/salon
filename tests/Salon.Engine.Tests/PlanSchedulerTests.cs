@@ -257,16 +257,21 @@ public class PlanSchedulerTests
     }
 
     [Fact]
-    public void A_step_after_another_plans_step_is_not_started()
+    public void A_step_after_a_step_of_a_plan_that_is_not_approved_is_not_started_though_that_step_is_ticked()
     {
         const string two = "docs/salon/plans/TST-PL-2-another.md";
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(two, "# Another\n\n- [ ] **a** First.\n- [ ] **b** (gate) Land.\n");
+        repo.Write(two, "# Another\n\n- [x] **z** Done before.\n- [ ] **a** First.\n- [ ] **b** (gate) Land.\n");
         repo.CommitPath(two, "Another plan");
-        Approve(repo, One, Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** Alone.\n- [ ] **c** (gate) Land.\n");
+        Approve(repo, One, Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** Alone.\n- [ ] **c** (after TST-PL-2z) After what was done.\n- [ ] **d** (gate) Land.\n");
+        var scheduler = Scheduler(repo);
 
-        Assert.Equal(["TST-PL-1b"], Next(Scheduler(repo)));
+        Assert.Equal(["TST-PL-1b"], Next(scheduler));
+
+        PlanApprovals.Approve(repo.Root, repo.Source, new("TST", "PL", 2), 1000, ["src/**", "tests/**"], TimeProvider.System);
+
+        Assert.Equal(["TST-PL-1b", "TST-PL-1c", "TST-PL-2a"], Next(scheduler));
     }
 
     [Fact]
