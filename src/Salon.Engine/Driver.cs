@@ -291,7 +291,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
-                Steps = plan is { Mend: null } ? plan.Steps : null,
+                Steps = plan is { Mend: null, Fix: false } ? plan.Steps : null,
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
                 Mend = plan?.Mend?.From,

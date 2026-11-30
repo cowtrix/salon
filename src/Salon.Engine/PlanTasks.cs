@@ -10,6 +10,9 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 {
     /// <summary>For a mend: the commit of the repository's branch it takes in, and the paths left with marks.</summary>
     public (string From, IReadOnlyList<string> Marked)? Mend { get; init; }
+
+    /// <summary>The task mends a check that fails on the plan's branch, and is for no step.</summary>
+    public bool Fix { get; init; }
 }
 
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
@@ -126,7 +129,24 @@ public static class PlanTasks
 
         if (state.Conflict is not { } conflict)
         {
-            throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, so there is nothing to mend.");
+            if (state.Failing is null)
+            {
+                throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into} and no check has failed on it, so there is nothing to mend.");
+            }
+
+            if (state.Fixing is { } fixing)
+            {
+                throw Refused($"The check that failed on {branch} is being mended by {fixing.Address}.");
+            }
+
+            try
+            {
+                return new PlanStart(log, state, repository.ResolveBranch(branch), []) { Fix = true };
+            }
+            catch (SourceControlException)
+            {
+                throw Refused($"Plan {address} is approved and its branch, {branch}, is gone.");
+            }
         }
 
         if (state.Mending is { } other)
@@ -172,6 +192,21 @@ public static class PlanTasks
             }
 
             return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = [], Mend = mend.From, Marked = mend.Marked };
+        }
+
+        if (start.Fix)
+        {
+            if (state.Failing is null)
+            {
+                throw Refused($"No check fails on the branch of plan {state.Plan} any longer, so there is nothing to mend.");
+            }
+
+            if (state.Fixing is { } other)
+            {
+                throw Refused($"The check that failed is being mended by {other.Address}.");
+            }
+
+            return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = [] };
         }
 
         var letters = start.Steps.Select(s => Addresses.ParseStep(s)!.Value.Letter).ToList();

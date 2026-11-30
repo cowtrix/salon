@@ -95,6 +95,20 @@ public static class Escalations
         : line <= conversation.FailedUpTo ? Failed
         : null;
 
+    /// <summary>What an owner names a check failed on its plan's branch by, and a conflict of it.</summary>
+    public const string Branch = "branch";
+
+    public const string Conflict = "conflict";
+
+    /// <summary>
+    /// Whether an escalation stays with the plan's owner for something it asked for: for a task, what it asked
+    /// that is still to be done or was done; for the plan's branch, a mend it asked for or one under way.
+    /// </summary>
+    public static bool Held(ConversationState owner, PlanState state, PlanEscalation escalation) =>
+        escalation.About is Branch or Conflict
+            ? owner.Asks.Any(ask => ask.Kind == Core.Owner.Mend) || state.Fixing is not null || state.Mending is { Merged: null }
+            : owner.ActedOn.Contains(escalation.Key);
+
     /// <summary>What an owner is told after an escalation.</summary>
     public static string OwnerEnding(string about) =>
         $" If you cannot settle this, call `{Tool}` with `about` `{about}` and a line saying why: it then goes to the repository's Desk, and from there to the user. "

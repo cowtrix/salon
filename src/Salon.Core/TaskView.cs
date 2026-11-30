@@ -180,6 +180,9 @@ public sealed record TaskView
     public IReadOnlyList<LoopView> Loops { get; init; } = [];
     public string? EscalatedStep { get; init; }
     public string? EscalationReason { get; init; }
+
+    /// <summary>The step last finished was one its agent said cannot be done as asked.</summary>
+    public bool Blocked { get; init; }
     public BudgetStop? BudgetStop { get; init; }
 
     /// <summary>The human ended the task where it had stopped or while it ran. <see cref="GivenUpBy"/> is who.</summary>
@@ -485,6 +488,7 @@ public sealed record TaskView
             Loops = [.. workflow.Loops.Select(l => new LoopView(l.From, l.BackTo, l.Limit, state.LoopCounts.GetValueOrDefault(l.From)))],
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
+            Blocked = state.Blocked,
             BudgetStop = budgetStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",

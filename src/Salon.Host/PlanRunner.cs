@@ -165,7 +165,9 @@ public sealed class PlanRunner(
                 CommandOutcome outcome;
                 try
                 {
-                    outcome = ask.Kind == Core.Owner.AddBudget ? await commands.AddBudgetAsync(repository.Key, ask.Task, ask.Tokens)
+                    outcome = ask.Kind == Core.Owner.Mend
+                        ? news.MendStep(plan, ask) is { } mend ? await commands.StartStepAsync(repository.Key, mend) : new CommandOutcome(false, "nothing of the plan's branch is left for a task to mend.")
+                        : ask.Kind == Core.Owner.AddBudget ? await commands.AddBudgetAsync(repository.Key, ask.Task, ask.Tokens)
                         : ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0 ? await commands.UpdateTaskAsync(repository.Key, ask.Task)
                         : new CommandOutcome(true, "");
                     if (outcome.Done && ask.Kind == Core.Owner.RetryTask)

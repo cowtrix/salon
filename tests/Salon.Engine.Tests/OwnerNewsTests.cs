@@ -555,7 +555,7 @@ public sealed class OwnerNewsTests : IDisposable
     [Fact]
     public async Task The_owner_has_no_tool_that_decides_a_review_or_a_gate()
     {
-        Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget, Escalations.Tool], Owner.Tools);
+        Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget, Owner.Mend, Escalations.Tool], Owner.Tools);
         Assert.Equal(
             ["AddBudgetAsync", "DeskTurnAsync", "OwnerTurnAsync", "ResumeTaskAsync", "RetryTaskAsync", "StartStepAsync", "UpdateTaskAsync"],
             typeof(IPlanCommands).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));

@@ -1102,8 +1102,6 @@ E, escalation:
   - Known and left:
     - What reaches the user is shown by `salon plan show` only. The page, and the
       user's moves there, are E6.
-    - The owner may act on a step any number of times (E2), and has no brief to write
-      again and no mend to dispatch (E4).
     - A retry the server made holds the escalation with the owner though the task then
       does not run again.
     - An owner told of something before this was built, whose turn has since ended, has
@@ -1169,8 +1167,60 @@ E, escalation:
   `salon plan show` says which. The same holds for the Desk.
   - The author's, open to the human: "runs out" is read as a turn refused at the
     repository's limit. A turn has no budget of its own to run out of.
-- [ ] **E4. On a `cannot_do` the owner may write the brief again**; on an escalation
+- [x] **E4. On a `cannot_do` the owner may write the brief again**; on an escalation
   about the branch it may dispatch one mend.
+  Built 2026-11-30, and passed by a verifier at its first reading, with doubts that are
+  mended or written below.
+  - A task whose agent called `cannot_do` is told to the owner as that, with a sentence
+    saying it may write the brief again: the note of `retry_task` may then be as long
+    as a brief, 8,000 characters, where another task's is 2,000.
+  - `mend` (the text) is the owner's tool for the plan's branch. It records what is
+    asked; the server starts one `reviewed` task of the plan for it at its next look,
+    as `salon task reviewed --mend` does, and tells the owner only where it could not.
+    The task is told what salon knows, and then the owner's text.
+  - For a conflict whose mend ended unmerged, that is a mend as B6 has it. For a check
+    that fails on the branch, after a task's merge, a taking in or for a landing, it is
+    new: a task of the plan for no step, cut at the plan's branch, told the check and
+    the end of what it said. `--mend` starts one where the branch is in no conflict
+    and a check has failed, and one at a time.
+  - Its merge ends the escalation as each kind ends: its own checks of its merge for a
+    task's; every check, owed at its merge as after a taking in, for a taking in's;
+    the landing's checks, run again as the branch has moved, for a landing's.
+  - `mend` is refused where nothing of the branch waits, where a mend is under way or
+    asked for, where a conflict is in a file outside the territory or in the plan's
+    document, for what has gone up, and once the owner has dispatched as many as
+    `escalation.acts`. That count begins again when the branch stands with no
+    conflict, no failed check and no checks owed.
+  - While a mend is asked for or under way the escalation stays with the owner. One
+    that ends unmerged leaves it to go up at the owner's next turn.
+  - The author's, open to the human:
+    - The brief written again is the note of a retry. The task keeps its first brief,
+      and its agent is given the note after it, as any retry's.
+    - "One mend" is the number E2 has, counted for the plan's branch and not for
+      each escalation of it, so a mend whose checks fail again is not followed by
+      another.
+    - The owner is told it may mend after every escalation of the branch, and that
+      it may only so often; the tool says when it may not.
+    - The name `mend`.
+  - Known and left:
+    - The server still starts the first mend of a conflict, as B6 has it. The owner's
+      `mend` is taken for a conflict once that one has ended, or where the server's
+      start of it failed and no mend runs.
+    - The escalation stays with the owner while any mend of the branch is under way,
+      the user's own among them, and while such a task waits escalated; `pass_up` is
+      then refused as for something the owner asked. The task's own escalation still
+      goes up.
+    - Where the server is told a mend did not start though it then does, the owner's
+      count is given back.
+    - A mend's brief does not name the failing tests one by one: it has the end of
+      the check's output, 3,000 characters.
+    - Between the server starting a mend and the plan's log having its task, an
+      owner's turn that ends lets the escalation go up.
+    - A user who starts a task with `--mend` for a failing check is not counted.
+    - A task of a plan for no step from before this, if any is under way, reads as a
+      mend of checks.
+    - No test runs a mend for a taking in's checks or a landing's through a driver,
+      and none goes through a real process.
 - [x] **E5. The Desk may add to a plan's budget once**, by at most the fraction
   `salon.json` gives, a quarter unless set, and never past the repository's limit. A
   second call, or one over the fraction, is refused. It is told in one line

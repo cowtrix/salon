@@ -372,6 +372,12 @@ public sealed record PlanState
     /// <summary>The task that mends the conflict, running or merged; null when no one does.</summary>
     public PlanTask? Mending => Conflict is { } conflict ? Tasks.LastOrDefault(t => !t.Dropped && t.Mend == conflict.From) : null;
 
+    /// <summary>The check that last failed on the plan's branch and still stands: after a task's merge, a taking in, or for a landing.</summary>
+    public BranchEscalation? Failing => TaskEscalation ?? TookInEscalation ?? LandingEscalation;
+
+    /// <summary>The task under way that mends a check failing on the plan's branch: one of the plan for no step and no conflict.</summary>
+    public PlanTask? Fixing => Tasks.LastOrDefault(t => t is { Dropped: false, Merged: null, Steps.Count: 0, Mend: null });
+
     /// <summary>
     /// The commit the plan's branch was at when it last took the repository's branch in, until checks with no
     /// task are recorded for it: a task's checks of the same commit may be fewer.
@@ -415,7 +421,14 @@ public sealed record PlanState
                 ApprovedAt = x.At,
             },
             TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [] }] },
-            TaskMerged x => this with { Landing = null, Approving = null, Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
+            // A mend of checks that failed after a taking in is checked as a taking in is: a task's own checks may be fewer.
+            TaskMerged x => this with
+            {
+                Landing = null,
+                Approving = null,
+                Owed = TookInEscalation is not null && Fixing?.TaskId == x.TaskId ? x.Commit : Owed,
+                Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)],
+            },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             BranchChecked { TaskId.Length: > 0 } x => this with
             {

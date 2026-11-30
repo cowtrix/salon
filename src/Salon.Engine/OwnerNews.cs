@@ -87,6 +87,12 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
+                if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null }
+                    && !conversation.Asks.Any(ask => ask.Kind == Owner.Mend))
+                {
+                    _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
+                }
+
                 if (conversation.Pending.Any() && TaskLock.Driver(settings.Directory) is null)
                 {
                     due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn));
@@ -135,6 +141,19 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         return asks;
+    }
+
+    /// <summary>
+    /// The mend an owner asked for, as it is to be started: what salon says of the conflict or of the check that
+    /// fails, and then what the owner said. Null where nothing of the plan's branch is left for a task to mend.
+    /// </summary>
+    public StepToStart? MendStep(Address plan, OwnerAsk ask)
+    {
+        var state = new PlanLog(repositoryRoot, plan).State();
+        var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
+            : state.Failing is { } failing ? PlanScheduler.FixText(state, plan, failing)
+            : null;
+        return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
     }
 
     /// <summary>Records that what an owner asked for was done or could not be, and tells the owner where it is to know.</summary>
@@ -402,7 +421,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                     {
                         Passed(log, escalation, Escalations.Owner, said, Escalations.Said);
                     }
-                    else if (!conversation.ActedOn.Contains(escalation.Key)
+                    else if (!Escalations.Held(conversation, state, escalation)
                         && Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null) is { } how)
                     {
                         Passed(log, escalation, Escalations.Owner, "", how);

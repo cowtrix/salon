@@ -86,8 +86,9 @@ public sealed class OwnerRoom
                 Owner.RetryTask when select is [{ } task, { } note, { } after] => Ask(Owner.RetryTask, task, note, after),
                 Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
                 Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
+                Owner.Mend when select is [{ } text] => Mend(text),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Escalations.Tool => Refused("That is not how this tool is called."),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -199,9 +200,9 @@ public sealed class OwnerRoom
             }
 
             note = note.ReplaceLineEndings("\n").Trim();
-            if (note.Length > Owner.NoteLimit)
+            if (note.Length > (view is null ? Owner.NoteLimit : Owner.NoteLimitFor(view)))
             {
-                return Refused($"The note is {note.Length} characters, and may be at most {Owner.NoteLimit}.");
+                return Refused($"The note is {note.Length} characters, and may be at most {(view is null ? Owner.NoteLimit : Owner.NoteLimitFor(view))}.");
             }
 
             PlanTask? other = null;
@@ -234,6 +235,70 @@ public sealed class OwnerRoom
                 : other is { Merged: null }
                     ? $"Recorded. Salon retries task `{name}` once the other is merged into the plan's branch, and tells you only if it could not."
                     : $"Recorded. Salon retries task `{name}`, and tells you only if it could not.", 0);
+        }
+
+        private ToolCallResult Mend(string text)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
+            }
+
+            text = text.ReplaceLineEndings("\n").Trim();
+            if (text.Length == 0)
+            {
+                return Refused("Say what the mend's task is to be told.");
+            }
+
+            if (text.Length > Owner.BriefLimit)
+            {
+                return Refused($"The text is {text.Length} characters, and may be at most {Owner.BriefLimit}.");
+            }
+
+            if (state.Mending is { } mending)
+            {
+                return Refused($"The conflict of the plan's branch {(mending.Merged is null ? "is being" : "was")} mended by `{mending.Address}`.");
+            }
+
+            if (state.Fixing is { } fixing)
+            {
+                return Refused($"The check that failed on the plan's branch is being mended by `{fixing.Address}`.");
+            }
+
+            if (state.Conflict is { } conflict && !PlanScheduler.Mendable(state, room.Plan, conflict))
+            {
+                return Refused("The conflict is in a file no task of the plan may write, or in the plan's document. That merge is the user's to make by hand: pass it up.");
+            }
+
+            var conversation = ConversationHost.Read(room.Settings.Directory);
+            var about = state.Conflict is not null ? Escalations.Conflict : Escalations.Branch;
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).Where(e => e.About == about).ToList();
+            if (waits.Count == 0)
+            {
+                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, and it is in no conflict that no task mends.");
+            }
+
+            if (waits.Any(e => Escalations.With(state.Passes, e.Key) != Escalations.Owner || conversation.Passed.ContainsKey(e.Key)))
+            {
+                return Refused("You passed that up, or it went up when your turn on it ended. It is no longer yours to act on.");
+            }
+
+            if (conversation.Asks.Any(ask => ask.Kind == Owner.Mend))
+            {
+                return Refused("Salon has still to start the mend you last asked for.");
+            }
+
+            if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) >= room._acts)
+            {
+                return Refused((room._acts == 0
+                    ? "A plan's owner may dispatch no mend in this repository."
+                    : "You have dispatched as many mends as you may while the plan's branch has stood so.")
+                    + $" Pass it up with `{Escalations.Tool}`, saying what you tried.");
+            }
+
+            host.Record(room.Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = text, About = waits[0].Key });
+            return new ToolCallResult("Recorded. Salon starts one task to mend the plan's branch with this, and tells you only if it could not.", 0);
         }
 
         private ToolCallResult PassUp(string about, string line)
@@ -270,7 +335,7 @@ public sealed class OwnerRoom
                 return Refused("That has already gone up.");
             }
 
-            if (mine.Any(e => conversation.ActedOn.Contains(e.Key)))
+            if (mine.Any(e => Escalations.Held(conversation, state, e)))
             {
                 return Refused("You have asked salon to do something about that, and it is not passed up while that stands. Salon tells you if it could not be done.");
             }

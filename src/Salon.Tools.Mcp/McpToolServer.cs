@@ -198,6 +198,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.AddBudget, [task, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
+    [McpServerTool(Name = Owner.Mend)]
+    [Description("For a plan's owner: has salon start one task that mends the plan's branch, where a check fails on it or a conflict's mend ended. Salon starts it after the call. Refused from anything else.")]
+    public static Task<string> Mend(
+        IHttpContextAccessor accessor,
+        [Description("What the mend's task is to be told.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.Mend, [text], cancellationToken);
+
     [McpServerTool(Name = Escalations.Tool)]
     [Description("For a plan's owner or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(

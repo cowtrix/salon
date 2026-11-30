@@ -136,7 +136,8 @@ has moved: a merge with nothing checked out, recorded in the plan's log. Every c
 runs is then run on the commit that left, and no step of the plan starts until they
 are recorded; a failure is an escalation about the branch, which only the plan's log shows,
 and which ends only when the repository's branch has moved again, is taken in for a step that
-would otherwise start or for a landing, and the checks pass: a task's checks do not end it. A
+would otherwise start or for a landing, and the checks pass, or when a mend of it is merged and
+they pass: no other task's checks end it. A
 commit on the repository's branch brings nothing about while no step would start and the plan
 is at no gate. A plan's branch that is checked out is not moved, and the plan's steps wait.
 
@@ -255,6 +256,17 @@ The owner acts on a task only so often before someone else has: `salon.json`'s
 At that number its tools for the task are refused, it is told so when the task waits
 again, and it passes it up. A task the user moves on from an escalation is counted from
 nothing again.
+
+A task whose agent called `cannot_do` is told to the owner as that, and the note of its
+`retry_task` may be as long as a brief: that is the brief written again. `mend` is the
+owner's tool for the plan's branch: the server starts one `reviewed` task of the plan,
+told what failed or conflicts and then the owner's text. It is for a conflict that no
+mend is under way for, the server's own having ended or not started, and for a check
+that fails on the branch; `salon task <workflow> --mend`
+starts the same for a failing check, a task for no step cut at the plan's branch. Its
+merge ends an escalation from a task's merge by its own checks, has every check run again
+after one from a taking in, and has the landing's run again. The owner's mends are
+counted as its acts are, for the branch, until the branch stands clean.
 
 The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the plan's
 budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`

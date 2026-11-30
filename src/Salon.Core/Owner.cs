@@ -33,6 +33,12 @@ public static class Owner
     /// <summary>The tool that adds to the budget of a task of the plan that stopped at its own, out of what the plan has left.</summary>
     public const string AddBudget = "add_budget";
 
+    /// <summary>The tool that has salon start one task to mend the plan's branch: a conflict no task mends, or a check that fails on it.</summary>
+    public const string Mend = "mend";
+
+    /// <summary>What the owner's mends are counted under, as its acts on a task are under the task.</summary>
+    public const string MendSubject = "branch:";
+
     /// <summary>The longest a note for a retried task may be, in characters.</summary>
     public const int NoteLimit = 2_000;
 
@@ -40,10 +46,19 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Core.Escalations.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, Core.Escalations.Tool];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
-    public static bool Counts(string kind) => kind is RetryTask or AddBudget;
+    public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
+
+    /// <summary>The longest a retry's note may be: a brief's length for a task that said its work cannot be done as asked.</summary>
+    public static int NoteLimitFor(TaskView task) => task.Blocked ? BriefLimit : NoteLimit;
+
+    /// <summary>What the owner is told after a task that said its work cannot be done as asked.</summary>
+    public static readonly string BriefAgain = $" Its agent said the work cannot be done as asked. You may write its brief again: give `{RetryTask}` the new brief as `note`, at most {BriefLimit} characters, and the task runs again with it.";
+
+    /// <summary>What the owner is told after an escalation of the plan's branch.</summary>
+    public static readonly string MayMend = $" If a change to the plan's files would mend it, call `{Mend}` with what the mend's task is to be told. You may do that only so often.";
 
     /// <summary>The key the owner is told under of a task that waits, as it then stands.</summary>
     public static string TaskKey(TaskView task) => $"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}";
@@ -67,6 +82,7 @@ public static class Owner
         (UpdateTask, false) => $"Task `{task}` could not be brought up to date with the plan's branch, as you asked: {message}",
         (RetryTask, false) => $"Task `{task}` was not retried, as you asked: {message}",
         (AddBudget, false) => $"Task `{task}` was not given {ask.Tokens} more tokens, as you asked: {message}",
+        (Mend, false) => $"No mend was started, as you asked: {message}",
         _ => null,
     };
 
@@ -142,32 +158,32 @@ public static class Owner
 
         foreach (var task in waiting.Where(task => task is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded }))
         {
-            events.Add((TaskKey(task), Desk.Report(task), Escalated(task) ? task.Reference : null));
+            events.Add((TaskKey(task), Desk.Report(task) + (task is { Outcome: TaskOutcome.Escalated, Blocked: true } ? BriefAgain : ""), Escalated(task) ? task.Reference : null));
         }
 
         if (state.TaskEscalation is { } merged)
         {
-            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands.", "branch"));
+            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands.{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.TookInEscalation is { } tookIn)
         {
-            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the repository's branch has moved again and the checks pass.", "branch"));
+            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the checks pass on it again.{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.LandingEscalation is { } landing)
         {
-            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass.", "branch"));
+            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass.{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.Conflict is { } conflict)
         {
             var ended = state.Tasks.Count(task => task.Dropped && task.Mend == conflict.From);
             events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. No step of the plan starts until a mend of it is merged.",
-                state.Mending is null && ended == 0 ? "conflict" : null));
+                state.Mending is null && ended == 0 ? Core.Escalations.Conflict : null));
             if (state.Mending is null && ended > 0)
             {
-                events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.", "conflict"));
+                events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.{MayMend}", Core.Escalations.Conflict));
             }
         }
 
@@ -223,6 +239,7 @@ public static class Owner
         RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",
+        Mend => $"- `{Mend}` has salon start one task that mends your plan's branch, where salon has told you a check fails on it or that a conflict's mend ended. Give `text` what that task's agents are to be told, at most {BriefLimit} characters: salon adds what failed, or which files conflict. The task is reviewed and merged as any other of the plan. It is not for a conflict in a file outside where the plan's tasks may write.",
         Core.Escalations.Tool => $"- `{Core.Escalations.Tool}` passes something salon has told you of, and that you cannot settle, to the repository's Desk, and from there to the user. Give `about` what salon named it by and `line` one line saying why you could not settle it, at most {Core.Escalations.LineLimit} characters. What you have asked salon to do about is not passed up.",
         _ => $"- `{tool}`",
     };

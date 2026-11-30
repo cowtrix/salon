@@ -321,13 +321,31 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             return [];
         }
 
-        var description = $"""
-            Mend the merge of {state.Into} into {state.Branch}, the branch of plan {plan}. The two changed the same lines of: {string.Join(", ", conflict.Paths)}.
-
-            Your worktree holds the merge begun. Each of those files has both sides where they differ: the plan's side after a line that begins <<<<<<<, then a line =======, then the side of {state.Into}, ended by a line that begins >>>>>>>. Change each file so that it keeps what both sides meant and holds none of those lines. A file one side deleted has no such lines and is there as the other left it. Do not run git: the merge is finished when your changes are reviewed.
-            """;
-        return [new StepToStart(plan, plan.ToString(), Workflow, description) { Mend = true }];
+        return [new StepToStart(plan, plan.ToString(), Workflow, MendText(state, plan, conflict)) { Mend = true }];
     }
+
+    /// <summary>Whether a conflict is one a task of the plan may mend: every file in it is in the plan's territory and none is the plan's document.</summary>
+    public static bool Mendable(PlanState state, Address plan, BranchConflict conflict) =>
+        conflict.Paths.All(path => Globs.MatchesAny(state.Territory, path) && !PlanTasks.IsDocumentOf(plan, path));
+
+    /// <summary>What the task that mends a conflict is told.</summary>
+    public static string MendText(PlanState state, Address plan, BranchConflict conflict) => $"""
+        Mend the merge of {state.Into} into {state.Branch}, the branch of plan {plan}. The two changed the same lines of: {string.Join(", ", conflict.Paths)}.
+
+        Your worktree holds the merge begun. Each of those files has both sides where they differ: the plan's side after a line that begins <<<<<<<, then a line =======, then the side of {state.Into}, ended by a line that begins >>>>>>>. Change each file so that it keeps what both sides meant and holds none of those lines. A file one side deleted has no such lines and is there as the other left it. Do not run git: the merge is finished when your changes are reviewed.
+        """;
+
+    /// <summary>The most of a failed check's output that its mend is told, in characters.</summary>
+    public const int OutputLimit = 3_000;
+
+    /// <summary>What the task that mends a check failing on a plan's branch is told.</summary>
+    public static string FixText(PlanState state, Address plan, BranchEscalation failing) => $"""
+        Mend the branch of plan {plan}, {state.Branch}: its check `{failing.Check}` fails at {(failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit)}. Your worktree is that branch as it stands. Change what makes the check fail, and nothing more.
+
+        What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
+
+        {(failing.Output.Length > OutputLimit ? failing.Output[^OutputLimit..] : failing.Output)}
+        """;
 
     /// <summary>
     /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
