@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
@@ -11,6 +12,8 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// <summary>
 /// Says which steps of a repository's approved plans are to be started now. It keeps nothing but what it can read
 /// again: the plans' logs and branches say what is done, so another server finds the same steps waiting.
+/// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
+/// and the step waits until the checks of that are recorded.
 /// </summary>
 public sealed class PlanScheduler(string folder, ISourceControl? sourceControl = null, TimeProvider? time = null)
 {
@@ -20,10 +23,16 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// <summary>How long a step whose start failed is left before it is tried again.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    private readonly Dictionary<Address, (long Seq, string Tip, IReadOnlyList<StepToStart> Ready)> _read = [];
-    private readonly Dictionary<string, DateTimeOffset> _failed = [];
+    private readonly Dictionary<Address, (long Seq, string Tip, string From, IReadOnlyList<StepToStart> Ready)> _read = [];
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = [];
+    private IReadOnlyList<Address> _owed = [];
     private IRepository? _repository;
     private RunningTasks? _running;
+
+    /// <summary>Gives the machine's queue for memory and processors, which a check with a claim waits in.</summary>
+    public Func<IResourceQueue?>? Resources { get; set; }
+
+    internal ICommandRunner? Commands { get; set; }
 
     /// <summary>
     /// The steps to start, those of the plan approved first before the rest and no more than the limit on running
@@ -33,15 +42,14 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         try
         {
-            var ready = Ready().Where(step => !_failed.TryGetValue(step.Step, out var at) || now - at >= Patience).ToList();
-            if (ready.Count == 0)
+            var room = new Lazy<int>(() =>
             {
-                return ready;
-            }
-
-            var root = _repository!.MainRootFolder;
-            var others = (_running ??= new RunningTasks(root, sourceControl)).Others("");
-            return [.. ready.Take(Math.Max(0, ConfigLoader.Load(root).RunningOrDefault - others.Running - others.Waiting.Count))];
+                var root = _repository!.MainRootFolder;
+                var others = (_running ??= new RunningTasks(root, sourceControl)).Others("");
+                return Math.Max(0, ConfigLoader.Load(root).RunningOrDefault - others.Running - others.Waiting.Count);
+            });
+            var ready = Ready(now, room);
+            return ready.Count == 0 ? ready : [.. ready.Take(room.Value)];
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
         {
@@ -52,7 +60,43 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// <summary>A step's start failed: it is left for a while, so that a start that cannot succeed is not made over and over.</summary>
     public void Failed(StepToStart step, DateTimeOffset now) => _failed[step.Step] = now;
 
-    private List<StepToStart> Ready()
+    /// <summary>
+    /// The plans whose branch took the repository's branch in and has not had its checks, as the last
+    /// <see cref="Next"/> found them, without those whose checks could not be run a short while ago.
+    /// </summary>
+    public IReadOnlyList<Address> Owed(DateTimeOffset now) =>
+        [.. _owed.Where(plan => !_failed.TryGetValue(ChecksOf(plan), out var at) || now - at >= Patience)];
+
+    /// <summary>
+    /// Runs the checks a plan's branch is owed and records what they said. Returns why they could not be run,
+    /// and then they are left for a while; null when they were run or none were owed.
+    /// </summary>
+    public async Task<string?> CheckAsync(Address plan, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var repository = _repository ?? SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
+            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke() };
+            if (Commands is not null)
+            {
+                branches.Commands = Commands;
+            }
+
+            await branches.CheckAsync(new PlanLog(repository.MainRootFolder, plan), cancellationToken);
+            return null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _failed[ChecksOf(plan)] = (time ?? TimeProvider.System).GetUtcNow();
+            return e.Message;
+        }
+    }
+
+    private static string ChecksOf(Address plan) => $"checks of {plan}";
+
+    private bool Waits(string step, DateTimeOffset now) => _failed.TryGetValue(step, out var at) && now - at < Patience;
+
+    private List<StepToStart> Ready(DateTimeOffset now, Lazy<int> room)
     {
         var runs = Path.Combine(folder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
         if (_repository is null && !Directory.Exists(runs))
@@ -70,6 +114,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         }
 
         var plans = new List<(DateTimeOffset Approved, Address Plan, IReadOnlyList<StepToStart> Ready)>();
+        var owed = new List<Address>();
         foreach (var name in Directory.GetDirectories(runs).Select(Path.GetFileName))
         {
             if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
@@ -77,8 +122,6 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 continue;
             }
 
-            PlanState state;
-            string tip;
             try
             {
                 var log = new PlanLog(root, plan);
@@ -89,37 +132,75 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
                 // A start cut off after the plan's log had it would hold its steps for good.
                 PlanTasks.DropCutOff(log, time ?? TimeProvider.System, Path.Combine(root, "docs", "salon", "tasks"));
-                state = log.State();
-                tip = _repository.ResolveBranch(state.Branch!);
+                var state = log.State();
+                var tip = _repository.ResolveBranch(state.Branch!);
+
+                // A plan whose repository's branch is gone has nothing to take in, and its steps go on.
+                var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
+                if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
+                {
+                    var (ready, settled) = Read(log, state, tip, from, now, room);
+                    read = (state.LastSeq, tip, from, ready);
+                    if (settled)
+                    {
+                        _read[plan] = read;
+                    }
+                    else
+                    {
+                        _read.Remove(plan);
+                    }
+                }
+
+                if (log.State().Owed is not null)
+                {
+                    owed.Add(plan);
+                }
+
+                plans.Add((state.ApprovedAt!.Value, plan, [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
-                continue;
             }
-
-            if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip)
-            {
-                _read[plan] = read = (state.LastSeq, tip, Read(plan, state, tip));
-            }
-
-            plans.Add((state.ApprovedAt!.Value, plan, read.Ready));
         }
 
+        _owed = owed;
         return [.. plans.OrderBy(p => p.Approved).ThenBy(p => p.Plan.Number).SelectMany(p => p.Ready)];
     }
 
-    private IReadOnlyList<StepToStart> Read(Address plan, PlanState state, string tip)
+    /// <summary>
+    /// The steps of a plan to start, and whether that holds until the plan's log or a branch moves. Where a step
+    /// would start and the repository's branch has moved, the plan's branch takes it in first and nothing starts.
+    /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved.
+    /// </summary>
+    private (IReadOnlyList<StepToStart> Ready, bool Settled) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room)
     {
+        var plan = log.Plan;
         if (_repository!.ReadFileAt(tip, state.Document!) is not { } text)
         {
-            return [];
+            return ([], true);
         }
 
-        return [.. PlanSchedule.Ready(state, Plans.Read(plan, text), after => Holds(tip, after)).Select(step =>
+        // What the repository's branch holds, the plan's branch holds once it has taken that in.
+        var behind = !_repository.IsAncestor(from, tip);
+        var asked = behind ? state with { TookInEscalation = null } : state;
+        var ready = PlanSchedule.Ready(asked, Plans.Read(plan, text), after => Holds(tip, after) || Holds(from, after));
+        if (ready.Count > 0 && behind)
+        {
+            // Nothing is taken in for a step that would not start now.
+            if (ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
+            {
+                return ([], false);
+            }
+
+            // Only whether the plan's branch is checked out can change with no branch or log moving.
+            return ([], new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch);
+        }
+
+        return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.");
-        })];
+        })], true);
     }
 
     /// <summary>Whether the plan's branch holds what a step comes after outside its plan: a task once its merge is in the branch.</summary>

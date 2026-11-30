@@ -79,6 +79,107 @@ public class PlanScheduleTests
     }
 
     [Fact]
+    public void Nothing_is_ready_while_the_checks_of_taking_the_repositorys_branch_in_are_owed()
+    {
+        var took = Approved(Text, new BranchTookIn { Seq = 2, From = "m1", Commit = "c1" });
+        var other = took.Apply(new BranchChecked { Seq = 3, Commit = "c0", TaskId = "t" });
+        var passed = other.Apply(new BranchChecked { Seq = 4, Commit = "c1" });
+        var failed = other.Apply(new BranchChecked { Seq = 4, Commit = "c1", Failed = "test", Output = "no" });
+
+        Assert.Equal("c1", took.Owed);
+        Assert.Empty(Ready(took, Text));
+        Assert.Equal("c1", other.Owed);
+        Assert.Empty(Ready(other, Text));
+        Assert.Null(passed.Owed);
+        Assert.Equal(["b", "d"], Ready(passed, Text));
+        Assert.Null(failed.Owed);
+        Assert.Equal(new BranchEscalation("c1", "", "test", "no"), failed.Escalation);
+        Assert.Empty(Ready(failed, Text));
+
+        var byTask = took.Apply(new BranchChecked { Seq = 3, Commit = "c1", TaskId = "t" });
+        Assert.Equal("c1", byTask.Owed);
+        Assert.Empty(Ready(byTask, Text));
+    }
+
+    [Fact]
+    public void An_escalation_left_by_taking_in_is_ended_by_the_checks_of_taking_in_and_not_by_a_tasks()
+    {
+        var failed = Approved(
+            Text,
+            new BranchTookIn { Seq = 2, From = "m1", Commit = "c1" },
+            new BranchChecked { Seq = 3, Commit = "c1", Failed = "lint", Output = "no" });
+        var taskPassed = failed.Apply(new BranchChecked { Seq = 4, Commit = "c2", TaskId = "t" });
+        var taskFailed = failed.Apply(new BranchChecked { Seq = 4, Commit = "c2", TaskId = "t", Failed = "test" });
+        var tookInAgain = taskPassed
+            .Apply(new BranchTookIn { Seq = 5, From = "m2", Commit = "c3" })
+            .Apply(new BranchChecked { Seq = 6, Commit = "c3" });
+
+        Assert.Equal(new BranchEscalation("c1", "", "lint", "no"), taskPassed.Escalation);
+        Assert.Equal(["c1", "c2"], taskPassed.Checked);
+        Assert.Empty(Ready(taskPassed, Text));
+        Assert.Equal(new BranchEscalation("c1", "", "lint", "no"), taskFailed.Escalation);
+        Assert.Null(tookInAgain.Escalation);
+        Assert.Equal(["b", "d"], Ready(tookInAgain, Text));
+
+        // A task merged after the second taking in, and checked first, does not keep the first one's escalation standing.
+        var overtaken = taskPassed
+            .Apply(new BranchTookIn { Seq = 5, From = "m2", Commit = "c3" })
+            .Apply(new BranchChecked { Seq = 6, Commit = "c4", TaskId = "u" })
+            .Apply(new BranchChecked { Seq = 7, Commit = "c3", Overtaken = true });
+        Assert.Null(overtaken.Owed);
+        Assert.Null(overtaken.Escalation);
+
+        // Nor is that task's failure lost when the second taking in passes after it.
+        var failedAfter = taskPassed
+            .Apply(new BranchTookIn { Seq = 5, From = "m2", Commit = "c3" })
+            .Apply(new BranchChecked { Seq = 6, Commit = "c4", TaskId = "u", Failed = "test", Output = "broke" });
+        Assert.Equal(new BranchEscalation("c1", "", "lint", "no"), failedAfter.Escalation);
+        var thenPassed = failedAfter.Apply(new BranchChecked { Seq = 7, Commit = "c3", Overtaken = true });
+        Assert.Equal(new BranchEscalation("c4", "u", "test", "broke"), thenPassed.Escalation);
+        Assert.Empty(Ready(thenPassed, Text));
+        var thenFailed = failedAfter.Apply(new BranchChecked { Seq = 7, Commit = "c3", Failed = "lint", Overtaken = true });
+        Assert.Equal("c3", thenFailed.Escalation?.Commit);
+        Assert.Equal("u", thenFailed.TaskEscalation?.TaskId);
+    }
+
+    [Fact]
+    public void Checks_of_taking_in_that_pass_end_the_escalation_of_a_task_merged_before_it()
+    {
+        var state = Approved(
+            Text,
+            new BranchChecked { Seq = 2, Commit = "c0", TaskId = "t", Failed = "test" },
+            new BranchTookIn { Seq = 3, From = "m1", Commit = "c1" },
+            new BranchChecked { Seq = 4, Commit = "c1" });
+
+        Assert.Null(state.Escalation);
+        Assert.Equal(["b", "d"], Ready(state, Text));
+    }
+
+    [Fact]
+    public void Checks_of_taking_in_that_pass_and_are_overtaken_leave_a_later_tasks_escalation()
+    {
+        var state = Approved(
+            Text,
+            new BranchTookIn { Seq = 2, From = "m1", Commit = "c1" },
+            new BranchChecked { Seq = 3, Commit = "c2", TaskId = "t", Failed = "test" },
+            new BranchChecked { Seq = 4, Commit = "c1", Overtaken = true });
+
+        Assert.Null(state.Owed);
+        Assert.Equal("t", state.Escalation?.TaskId);
+    }
+
+    [Fact]
+    public void Taking_the_repositorys_branch_in_is_written_to_the_log_and_read_back()
+    {
+        var took = new BranchTookIn { Seq = 2, At = Noon, From = "m1", Commit = "c1" };
+
+        var line = SalonJson.SerializePlanEvent(took);
+
+        Assert.Contains("\"type\":\"branchTookIn\"", line);
+        Assert.Equal(took, SalonJson.ParsePlanEvent(line));
+    }
+
+    [Fact]
     public void Nothing_is_ready_in_a_plan_that_is_not_approved()
     {
         Assert.Empty(Ready(PlanState.Initial, Text));

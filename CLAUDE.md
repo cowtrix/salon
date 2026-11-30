@@ -117,7 +117,17 @@ description the step's line and a sentence naming the step and the plan, as far 
 `running` leaves room. It starts a step once: a step whose task was declined or ended
 unmerged is started again only with `salon task --steps`. Nothing is started while the
 plan's branch has an escalation, and a start that fails is tried again after five minutes.
-`human`, `gate` and `plan` steps are not started. Nothing lands a plan yet: `plans/plan_execution_plan.md` has what is decided
+`human`, `gate` and `plan` steps are not started.
+
+Before the server starts a step, the plan's branch takes in the repository's branch if that
+has moved: a merge with nothing checked out, recorded in the plan's log. Every check of
+`salon.json` is then run on the commit that left, and no step of the plan starts until they
+are recorded; a failure is an escalation about the branch, which only the plan's log shows,
+and which ends only when the repository's branch has moved again, is taken in for a step that
+would otherwise start, and the checks pass: a task's checks do not end it. A commit on the
+repository's branch brings nothing about while no step would start. A merge that would
+conflict is not made, nor one into a plan's branch that is checked out, and the plan's steps
+wait. Nothing lands a plan yet: `plans/plan_execution_plan.md` has what is decided
 and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.

@@ -1,0 +1,174 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>Runs one of a repository's checks in a folder, with its claim on the machine where it has one.</summary>
+internal static class CheckRuns
+{
+    /// <param name="queued">Called once if the claim has to be waited for.</param>
+    /// <param name="granted">Called once the claim is held, waited for or not.</param>
+    public static async Task<(int ExitCode, string Output)> RunAsync(
+        SalonConfig config,
+        string name,
+        string folder,
+        ICommandRunner commands,
+        IResourceQueue? resources,
+        TimeSpan? checkTimeout,
+        string taskId,
+        string stepId,
+        Action<QueuePlace>? queued,
+        Action? granted,
+        CancellationToken cancellationToken)
+    {
+        var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
+        var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
+        var queue = resources is not null && claim.Count > 0 ? resources : null;
+        if (queue?.Budget.Refusal(claim) is { } tooBig)
+        {
+            return (-1, tooBig);
+        }
+
+        IResourceClaim? held = null;
+        try
+        {
+            if (queue is not null)
+            {
+                held = await queue.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim), cancellationToken, queued);
+                granted?.Invoke();
+            }
+
+            var result = await commands.RunAsync(
+                new CommandRequest(config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach),
+                cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return result.End == ToolProcessEnd.TimedOut
+                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]")
+                : (result.ExitCode, result.Output);
+        }
+        finally
+        {
+            held?.Dispose();
+        }
+    }
+}
+
+/// <summary>What became of taking the repository's branch into a plan's branch.</summary>
+/// <param name="Commit">Where the plan's branch was moved to; null when it was not moved.</param>
+/// <param name="Held">Why it was not moved; null when it was.</param>
+/// <param name="Conflicts">The paths the two conflict in, when that is why.</param>
+public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string> Conflicts);
+
+/// <summary>
+/// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
+/// branch does not move.
+/// </summary>
+public sealed class PlanBranches(IRepository repository, TimeProvider? time = null)
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    public IResourceQueue? Resources { get; set; }
+
+    internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
+
+    internal TimeSpan? CheckTimeout { get; set; }
+
+    /// <summary>
+    /// Merges the repository's branch into the plan's branch where that is clean, and records it, as no other
+    /// write to the plan can come between. Null when the plan's branch holds it already. The checks are owed after.
+    /// </summary>
+    public TakenIn? TakeIn(PlanLog log)
+    {
+        TakenIn? taken = null;
+        log.Append(_time, plan =>
+        {
+            if (plan is not { Approved: true, Branch: { } branch, Into: { } into })
+            {
+                return null;
+            }
+
+            var at = repository.ResolveBranch(branch);
+            var from = repository.ResolveBranch(into);
+            if (repository.IsAncestor(from, at))
+            {
+                return null;
+            }
+
+            if (repository.CheckedOutBranch() == branch)
+            {
+                taken = new TakenIn(null, $"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to another branch.", []);
+            }
+            else if (repository.Conflicts(at, from) is not { } conflicts)
+            {
+                taken = new TakenIn(null, "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch.", []);
+            }
+            else if (conflicts.Count > 0)
+            {
+                taken = new TakenIn(null, $"{into} conflicts with {branch} in {string.Join(", ", conflicts)}.", conflicts);
+            }
+            else if (repository.MergeCommits(at, from, $"{Git.CommitPrefix}take in {into}") is not { } merged)
+            {
+                taken = new TakenIn(null, $"{into} could not be merged into {branch}.", []);
+            }
+            else
+            {
+                repository.AdvanceBranch(branch, merged, at);
+                taken = new TakenIn(merged, null, []);
+                return new BranchTookIn { From = from, Commit = merged };
+            }
+
+            return null;
+        });
+
+        return taken;
+    }
+
+    /// <summary>
+    /// Runs every check of the repository on the plan's branch as taking the repository's branch in left it,
+    /// and records what they said in the plan's log. A check that fails is an escalation about the branch.
+    /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed.
+    /// </summary>
+    public async Task CheckAsync(PlanLog log, CancellationToken cancellationToken = default)
+    {
+        if (log.State().Owed is not { } commit)
+        {
+            return;
+        }
+
+        var root = repository.MainRootFolder;
+        var config = ConfigLoader.Load(root);
+        var worktrees = Driver.WorktreeRootOf(root, log.Plan.ToString());
+        repository.RemoveWorkingCopiesUnder(worktrees);
+        string? failed = null;
+        var said = "";
+        if (config.Checks.Count > 0)
+        {
+            var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
+            try
+            {
+                foreach (var name in config.Checks.Keys)
+                {
+                    var (exitCode, output) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, log.Plan.ToString(), "plan", null, null, cancellationToken);
+                    if (exitCode != 0)
+                    {
+                        (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                repository.RemoveWorkingCopiesUnder(worktrees);
+            }
+        }
+
+        log.Append(_time, plan => plan.Owed != commit ? null : new BranchChecked
+        {
+            Commit = commit,
+            Failed = failed,
+            Output = said,
+            Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
+        });
+    }
+}

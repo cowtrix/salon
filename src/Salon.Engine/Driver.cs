@@ -1191,31 +1191,20 @@ public sealed class Driver
         /// </summary>
         private async Task<(int ExitCode, string Output)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
         {
-            var timeout = driver.CheckTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
             var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
-            var queue = driver.Resources is not null && claim.Count > 0 ? driver.Resources : null;
-            if (queue?.Budget.Refusal(claim) is { } tooBig)
-            {
-                return (-1, tooBig);
-            }
-
-            IResourceClaim? held = null;
-            try
-            {
-                if (queue is not null)
+            var waitingSince = 0L;
+            return await CheckRuns.RunAsync(
+                config, name, worktree, driver.Commands, driver.Resources, driver.CheckTimeout, taskId, of?.StepId ?? "plan",
+                place =>
                 {
-                    var waitingSince = 0L;
-                    held = await queue.ClaimAsync(
-                        new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, of?.StepId ?? "plan", claim),
-                        cancellationToken,
-                        place =>
-                        {
-                            waitingSince = Stopwatch.GetTimestamp();
-                            if (of is { } step)
-                            {
-                                Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
-                            }
-                        });
+                    waitingSince = Stopwatch.GetTimestamp();
+                    if (of is { } step)
+                    {
+                        Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
+                    }
+                },
+                () =>
+                {
                     if (waitingSince != 0 && of is { } waited)
                     {
                         Append(new ResourceGranted
@@ -1227,20 +1216,8 @@ public sealed class Driver
                             WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
                         });
                     }
-                }
-
-                var result = await driver.Commands.RunAsync(
-                    new CommandRequest(config.Checks[name], worktree, timeout, int.MaxValue, held is null ? null : held.Attach),
-                    cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                return result.End == ToolProcessEnd.TimedOut
-                    ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]")
-                    : (result.ExitCode, result.Output);
-            }
-            finally
-            {
-                held?.Dispose();
-            }
+                },
+                cancellationToken);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)

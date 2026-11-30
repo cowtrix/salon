@@ -9,6 +9,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(TaskMerged), "taskMerged")]
 [JsonDerivedType(typeof(TaskDropped), "taskDropped")]
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
+[JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -100,12 +101,22 @@ public sealed record TaskDropped : PlanEvent
     public bool NeverBegan { get; init; }
 }
 
+/// <summary>The plan's branch took in the branch the plan lands in. Its checks are owed until they are recorded.</summary>
+public sealed record BranchTookIn : PlanEvent
+{
+    /// <summary>The commit of the repository's branch that was taken in.</summary>
+    public required string From { get; init; }
+
+    /// <summary>The commit the plan's branch was at once it held that.</summary>
+    public required string Commit { get; init; }
+}
+
 /// <summary>The repository's checks were run on the plan's branch after a merge.</summary>
 public sealed record BranchChecked : PlanEvent
 {
     public required string Commit { get; init; }
 
-    /// <summary>The task whose merge was checked.</summary>
+    /// <summary>The task whose merge was checked; empty when the repository's branch was taken in.</summary>
     public string TaskId { get; init; } = "";
 
     /// <summary>The check that failed; null when all passed.</summary>
@@ -155,8 +166,23 @@ public sealed record PlanState
     /// <summary>The commits of the plan's branch the checks were run on.</summary>
     public IReadOnlyList<string> Checked { get; init; } = [];
 
-    /// <summary>An escalation about the branch; null when the checks last passed or were never run.</summary>
-    public BranchEscalation? Escalation { get; init; }
+    /// <summary>What the checks of a task's merge left; null when they last passed or were never run.</summary>
+    public BranchEscalation? TaskEscalation { get; init; }
+
+    /// <summary>
+    /// What the checks of taking the repository's branch in left, with no task. Only such checks end or replace
+    /// it: a task's checks may be fewer.
+    /// </summary>
+    public BranchEscalation? TookInEscalation { get; init; }
+
+    /// <summary>An escalation about the branch, that of taking in before a task's; null when there is none.</summary>
+    public BranchEscalation? Escalation => TookInEscalation ?? TaskEscalation;
+
+    /// <summary>
+    /// The commit the plan's branch was at when it last took the repository's branch in, until checks with no
+    /// task are recorded for it: a task's checks of the same commit may be fewer.
+    /// </summary>
+    public string? Owed { get; init; }
     public long Budget { get; init; }
     public IReadOnlyList<string> Territory { get; init; } = [];
     public string ApprovedBy { get; init; } = "";
@@ -190,11 +216,21 @@ public sealed record PlanState
             TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps)] },
             TaskMerged x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
+            BranchChecked { TaskId.Length: > 0 } x => this with
+            {
+                Checked = [.. Checked, x.Commit],
+                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
+            },
+
+            // The checks of taking in are every check, on a commit that holds each task merged before it.
             BranchChecked x => this with
             {
                 Checked = [.. Checked, x.Commit],
-                Escalation = x.Overtaken ? Escalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
+                Owed = Owed == x.Commit ? null : Owed,
+                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                TaskEscalation = x.Overtaken ? TaskEscalation : null,
             },
+            BranchTookIn x => this with { Owed = x.Commit },
             _ => this,
         };
 
@@ -210,11 +246,12 @@ public static class PlanSchedule
     /// that is unmet. A step is started once: one a task began on is not ready again, however that task ended.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
     /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
-    /// branch holds it. None while the branch has an escalation.
+    /// branch holds it. None while the branch has an escalation, or checks owed since it took the repository's
+    /// branch in.
     /// </summary>
     public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
     {
-        if (!state.Approved || state.Escalation is not null)
+        if (!state.Approved || state.Escalation is not null || state.Owed is not null)
         {
             return [];
         }

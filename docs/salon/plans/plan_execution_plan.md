@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B4 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B5 are built, B5 for one of its three moments, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -448,10 +448,82 @@ B, the plan's branch:
     recorded as merged only after the plan was approved is seen by the next server, not
     the running one. No test has two repositories with one that cannot be read, or a
     repository listed by a linked worktree.
-- [ ] **B5. The plan's branch takes the repository's branch in** when a landing it waits
+- [x] **B5. The plan's branch takes the repository's branch in** when a landing it waits
   on is merged, before a step is dispatched if that branch has moved, and before a
   landing's gate is shown; the checks are run after. A commit on the repository's branch
   starts nothing by itself.
+  Built 2026-11-30, and verified by the fifth verifier after four refusals, for the one
+  moment that exists: before a step is dispatched. The
+  server merges the repository's branch into the plan's branch with nothing checked out,
+  records it in the plan's log, and runs the checks on what that left. A later server
+  finds checks that are owed and runs them.
+  - Not built, and left to their own steps: the two moments of a landing (L2, L6), which
+    have the same merge and checks to call. A merge that conflicts is not made and the
+    plan's steps wait, with nothing recorded and nobody told (B6).
+  - The author's choices, open to the human: no step of the plan starts until the checks
+    of the merge are recorded, where after a task's merge the next step starts while the
+    checks run; the checks are every check of `salon.json`, since no workflow is at hand;
+    the branch is taken in only when a step would otherwise start now and the repository
+    has room among its running tasks, which is how a commit on the repository's branch brings nothing
+    about by itself; a step after a task counts that task's merge in the repository's
+    branch as met, and the plan's branch takes it in before the step starts; checks that
+    could not be run are tried again after five minutes, and only the server's log says
+    so; a failure of these checks is ended or replaced only by the checks of another
+    taking in, whatever a task's checks say before or after, since a task's checks may be
+    fewer, and what a task's checks left is kept apart from it, ended by these checks
+    passing only where the task was merged before the taking in; a branch whose checks failed after it took the repository's branch in takes it
+    in again when that branch moves and a step would start but for the escalation, so a
+    mend committed there ends it, while an escalation left by a task's merge is not ended
+    so; a plan whose repository's branch is gone takes nothing in and
+    its steps go on.
+  - Known and left:
+    - Nothing shows an escalation about a plan's branch but the plan's log, and
+      `salon merge` cannot run these checks again (G, B6).
+    - A server killed between moving the branch and recording it leaves the merge
+      unchecked.
+    - A plan's branch that is checked out is not moved, and one git cannot judge the
+      merge of is not either; the steps wait without a word. While it is checked out the
+      server asks again every five seconds, under the plan's lock.
+    - Room is the repository's, not what plans approved earlier leave: a plan may take
+      the branch in and run the checks for a step that then waits its turn.
+    - An escalation left by a taking in stands for good if the repository's branch is
+      then deleted.
+    - Of two escalations about one branch, a taking in's and a task's, the plan's state
+      gives the taking in's first; the task's shows when that ends. While a task's
+      stands nothing is taken in, so a taking in's beside it waits on the task's.
+    - A task already running is merged into the plan's branch, and its own checks run,
+      while checks are owed or an escalation stands.
+    - Checks that cannot be run are tried every five minutes without end. A check
+      whose claim is more than the machine's budget is recorded as failed, as a task's
+      is.
+    - The checks are those of `salon.json` in the main checkout, not as committed on the
+      plan's branch.
+    - A `salon.json` that cannot be read stops the look at every plan of the repository.
+    - The server still does not run a task's owed checks: only those of a taking in.
+    - Taking in decides on the state read before the plan's lock was had; that is right
+      while the scheduler is its one caller.
+    - A merge git refuses to make after saying it would be clean is not tried again
+      until a branch or the log moves.
+    - While a plan's ready steps wait for room or after a failed start, its document is
+      read from its branch again every five seconds.
+    - The checks run on another thread through the repository the scheduler reads with;
+      the git one starts a process for each call and keeps nothing between them, and
+      nothing tests the two at once.
+    - A step after a task merged into the repository's branch may wait one more move of
+      a branch or the log, where the server looked between the merge and its record.
+    - The repository's branch may move between a step being chosen and its task
+      starting; the task's merge then meets it as F2 has it.
+    - Where these checks pass and a task's merge made before the taking in fails its
+      own a moment earlier, the pass ends that escalation.
+    - Once a landing has checks of its own (L1), "every check of `salon.json`" must
+      leave those out.
+    - A server with no data folder runs these checks outside the machine's resource
+      queue, and in the queue the server's claim is named as a driver's.
+    - `salon task --steps` by hand minds neither an escalation nor owed checks.
+    - No test has a task's merge and a taking in at the same moment, a check with a
+      claim on the machine, or a server stopped while the checks run. With git, only a
+      plan's branch with no work of its own is tested; the merge commit is tested on the
+      simulated repository.
 - [ ] **B6. A merge that conflicts** is an escalation about the branch, and no other step
   of the plan starts until it is mended. The mend's worktree is given with the merge
   begun and the marks left in the files.

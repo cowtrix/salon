@@ -91,7 +91,9 @@ public static class HostApp
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (commands is IPlanCommands plans)
             {
-                services.AddHostedService(provider => new PlanRunner(repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>()));
+                services.AddHostedService(provider => new PlanRunner(
+                    repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>(),
+                    resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks))));
             }
 
             if (commands is not null)

@@ -103,6 +103,50 @@ public class PlanRunnerTests
     }
 
     [Fact]
+    public async Task The_server_takes_the_repositorys_branch_into_the_plans_and_starts_the_step_once_the_checks_have_passed()
+    {
+        using var launch = Approved();
+        launch.Repo.Write("src/ok.txt", "pass\n");
+        launch.Repo.Commit("The repository moves");
+        var main = launch.Repo.Git("rev-parse", "HEAD").Trim();
+        var commands = new Recording(null);
+        var runner = new PlanRunner(Listed(launch), commands);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Empty(commands.Asked);
+        Assert.Equal(main, launch.Repo.Git("rev-parse", "tst/pl-1").Trim());
+        Assert.Equal(main, launch.Repo.Git("rev-parse", "HEAD").Trim());
+
+        await runner.Checks;
+
+        var plan = new PlanLog(launch.Repo.Root, One).State();
+        Assert.Null(plan.Owed);
+        Assert.Null(plan.Escalation);
+        Assert.Equal([main], plan.Checked);
+        Assert.DoesNotContain("plan-", launch.Repo.Git("worktree", "list"));
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal("TST-PL-1b", Assert.Single(commands.Asked).Step.Step);
+    }
+
+    [Fact]
+    public async Task A_repositorys_branch_that_fails_the_plans_checks_once_taken_in_starts_nothing()
+    {
+        using var launch = Approved();
+        launch.Repo.Write("notes.txt", "moved\n");
+        launch.Repo.Commit("The repository moves");
+        var commands = new Recording(null);
+        var runner = new PlanRunner(Listed(launch), commands);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        await runner.Checks;
+
+        Assert.Equal("test", new PlanLog(launch.Repo.Root, One).State().Escalation?.Check);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
+        Assert.Empty(commands.Asked);
+    }
+
+    [Fact]
     public async Task A_repository_with_no_plan_is_asked_for_nothing()
     {
         using var launch = new LaunchRepo();
