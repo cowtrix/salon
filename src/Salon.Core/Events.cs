@@ -88,6 +88,14 @@ public sealed record TaskStarted : TaskEvent
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Steps { get; init; }
+
+    /// <summary>The plan those steps are of, whose branch the task starts from and is merged into. Null for a task that has no plan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Plan { get; init; }
+
+    /// <summary>The paths the plan's tasks may write, as globs. Null for a task that has no plan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Territory { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

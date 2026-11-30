@@ -28,6 +28,12 @@ public sealed record TaskState
     /// <summary>The steps of a plan the task is for. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> PlanSteps { get; init; } = [];
 
+    /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
+    public string? Plan { get; init; }
+
+    /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
+    public IReadOnlyList<string>? Territory { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -112,6 +118,8 @@ public sealed record TaskState
                 Description = x.Description,
                 DispatchedBy = x.DispatchedBy,
                 PlanSteps = x.Steps ?? [],
+                Plan = x.Plan,
+                Territory = x.Territory,
                 Address = x.Address,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),

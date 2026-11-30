@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
-It records what was asked, what has been decided, a proposed shape, and steps. P1 is built, and
-most of P2 and P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
+B1 to B3 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
 
 ## Why
 
@@ -355,14 +355,13 @@ P, a plan that is approved:
   Built with H, mended and verified 2026-11-30. "At or after" is read as: a gate that
   waits on the step, by what it is written after or through other steps, and not one
   merely written below it. The refusal is against the plan depended on.
-- [ ] **P2. A plan is approved.** The approval records the steps, their dependencies, the
+- [x] **P2. A plan is approved.** The approval records the steps, their dependencies, the
   gates, a budget and a territory as approved, and cuts `sal/pl-<n>` from the
   repository's branch. A plan not approved starts nothing.
-  Built 2026-11-30, all but the last sentence: `salon plan approve <address> --budget
-  <tokens> --territory <globs>`. Nothing starts a plan's steps until B4, and `salon task
-  --steps` still takes the steps of any plan, approved or not; B4 is where that is
-  settled. A verifier passed the rest and asked for mends, which a second verifier found
-  made. The author's choices, open to the human: the budget and the
+  Built 2026-11-30: `salon plan approve <address> --budget <tokens> --territory
+  <globs>`. The last sentence was settled with B1: the one way to start work for a step
+  is `salon task --steps`, which refuses a plan that is not approved. Verified in two
+  parts, the last sentence with B1. The author's choices, open to the human: the budget and the
   territory are given with the command and are not in the plan's document; a plan is
   approved only as it and every plan it waits on are committed, with none of them
   refused; a territory may not take in a protected path; a plan with no step left to run
@@ -388,14 +387,41 @@ P, a plan that is approved:
 
 B, the plan's branch:
 
-- [ ] **B1. A task of a plan starts from the plan's branch**, under an address minted
+- [x] **B1. A task of a plan starts from the plan's branch**, under an address minted
   when it is dispatched, and its log names the plan and the steps it is for.
-- [ ] **B2. Inside a plan a workflow ends without a gate of the user's.** The validator
+  Built and verified 2026-11-30: `salon task <workflow> --steps SAL-PL-1b`. The plan's
+  log records the task and its steps under the plan's lock, so of two starts for one step
+  one is refused, and a task that is declined gives its steps back. The author's choices,
+  open to the human: the task's log also carries the plan's territory, and a write
+  outside it is a scope violation, as is a write to the plan's own document; a task of a
+  plan is started only in the repository's main checkout.
+- [x] **B2. Inside a plan a workflow ends without a gate of the user's.** The validator
   allows it only for a task of a plan, and only for a workflow with an independent review
   of its own; one without is refused. Outside a plan SAL009 holds as now.
-- [ ] **B3. A task whose review passed is merged into the plan's branch by the server**,
+  Built and verified 2026-11-30. The author's choices, open to the human: the gate at the
+  end of the workflow given is taken off when the task starts, so the built-in workflows
+  serve inside a plan as they are; any other gate of the user's is refused (SAL011), and
+  so is a workflow with no Verify step (SAL012).
+- [x] **B3. A task whose review passed is merged into the plan's branch by the server**,
   its steps are ticked in the plan's document on that branch, and the repository's checks
   are run on the branch. A failure there is an escalation about the branch.
+  Built 2026-11-30 and verified by a third verifier, after two refused it for how the
+  escalation was recorded and for a live task that could lose its step. Not as written,
+  the author's choices and open to the human: the task's own process makes the merge as
+  its last act, under the plan's lock, and not the server, and `salon merge` makes one
+  that was held; the checks run are those the task's workflow names; the escalation is
+  only recorded in the plan's log, and E gives it to someone. Work that conflicts with
+  the plan's branch escalates the task before it ends. Known and left:
+  - A task merged between another's last look for conflicts and its merge leaves that
+    one approved and not merged. It needs a conflict sent back to its author (F2c).
+  - A process ended while the branch's checks run leaves them unrun until `salon merge`;
+    B4's server should run what is owed.
+  - A plan's branch checked out in a working copy apart from the main checkout is not
+    seen, and is moved under it.
+  - Which check is the newest is told by one commit lying behind another, which holds
+    until a rejected landing sets the branch back (L4).
+  - A task declined after its merge was made and not recorded leaves the plan's log
+    saying its step is no one's, though the document says done.
 - [ ] **B4. The server starts what is ready.** A step is ready when the steps it depends
   on are ticked on the plan's branch, or, for another plan's, landed. Ready steps are
   given to the owner for a brief and started within the limit on running tasks, each

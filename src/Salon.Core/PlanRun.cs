@@ -5,6 +5,10 @@ namespace Salon.Core;
 /// <summary>Something that happened to a plan, one line of its log.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(PlanApproved), "planApproved")]
+[JsonDerivedType(typeof(TaskDispatched), "taskDispatched")]
+[JsonDerivedType(typeof(TaskMerged), "taskMerged")]
+[JsonDerivedType(typeof(TaskDropped), "taskDropped")]
+[JsonDerivedType(typeof(BranchChecked), "branchChecked")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -48,6 +52,9 @@ public sealed record PlanApproved : PlanEvent
     public required string Plan { get; init; }
     public required string Branch { get; init; }
 
+    /// <summary>The plan's document, as a path from the top of the repository with forward slashes.</summary>
+    public required string Document { get; init; }
+
     /// <summary>The commit the branch was cut at.</summary>
     public required string Base { get; init; }
 
@@ -63,6 +70,66 @@ public sealed record PlanApproved : PlanEvent
     public string By { get; init; } = "";
 }
 
+/// <summary>A task was started for steps of the plan, from the plan's branch.</summary>
+public sealed record TaskDispatched : PlanEvent
+{
+    public required string TaskId { get; init; }
+    public required string Address { get; init; }
+
+    /// <summary>The steps it is for, as letters.</summary>
+    public required IReadOnlyList<string> Steps { get; init; }
+}
+
+/// <summary>A task's work was merged into the plan's branch and its steps ticked in the plan's document there.</summary>
+public sealed record TaskMerged : PlanEvent
+{
+    public required string TaskId { get; init; }
+
+    /// <summary>The commit the plan's branch was at once it held the task's work and the ticks.</summary>
+    public required string Commit { get; init; }
+}
+
+/// <summary>A task ended without its work being merged, or never began. Its steps are no one's again.</summary>
+public sealed record TaskDropped : PlanEvent
+{
+    public required string TaskId { get; init; }
+    public string Reason { get; init; } = "";
+}
+
+/// <summary>The repository's checks were run on the plan's branch after a merge.</summary>
+public sealed record BranchChecked : PlanEvent
+{
+    public required string Commit { get; init; }
+
+    /// <summary>The task whose merge was checked.</summary>
+    public string TaskId { get; init; } = "";
+
+    /// <summary>The check that failed; null when all passed.</summary>
+    public string? Failed { get; init; }
+
+    /// <summary>The end of what the failed check said.</summary>
+    public string Output { get; init; } = "";
+
+    /// <summary>
+    /// The checks of a commit that came after this one had already been recorded, so this neither raises an
+    /// escalation about the branch nor ends one: the newest commit checked says how the branch stands.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Overtaken { get; init; }
+}
+
+/// <summary>A task of a plan, as the plan's log has it.</summary>
+public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<string> Steps)
+{
+    /// <summary>The commit of the plan's branch that holds its work; null until it is merged.</summary>
+    public string? Merged { get; init; }
+
+    public bool Dropped { get; init; }
+}
+
+/// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
+public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
+
 /// <summary>The state of a plan, rebuilt by folding its log in order.</summary>
 public sealed record PlanState
 {
@@ -70,9 +137,19 @@ public sealed record PlanState
 
     public string? Plan { get; init; }
     public string? Branch { get; init; }
+    public string? Document { get; init; }
     public string? Base { get; init; }
     public string? Into { get; init; }
     public IReadOnlyList<ApprovedStep> Steps { get; init; } = [];
+
+    /// <summary>Every task started for the plan, in the order started.</summary>
+    public IReadOnlyList<PlanTask> Tasks { get; init; } = [];
+
+    /// <summary>The commits of the plan's branch the checks were run on.</summary>
+    public IReadOnlyList<string> Checked { get; init; } = [];
+
+    /// <summary>An escalation about the branch; null when the checks last passed or were never run.</summary>
+    public BranchEscalation? Escalation { get; init; }
     public long Budget { get; init; }
     public IReadOnlyList<string> Territory { get; init; } = [];
     public string ApprovedBy { get; init; } = "";
@@ -80,6 +157,9 @@ public sealed record PlanState
     public long LastSeq { get; init; }
 
     public bool Approved => ApprovedAt is not null;
+
+    /// <summary>The task that has a step, running or merged; null when the step is no one's.</summary>
+    public PlanTask? TaskOf(string letter) => Tasks.LastOrDefault(t => !t.Dropped && t.Steps.Contains(letter));
 
     public static PlanState Fold(IEnumerable<PlanEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
@@ -91,6 +171,7 @@ public sealed record PlanState
             {
                 Plan = x.Plan,
                 Branch = x.Branch,
+                Document = x.Document,
                 Base = x.Base,
                 Into = x.Into,
                 Steps = x.Steps,
@@ -98,6 +179,14 @@ public sealed record PlanState
                 Territory = x.Territory,
                 ApprovedBy = x.By,
                 ApprovedAt = x.At,
+            },
+            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps)] },
+            TaskMerged x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)] },
+            TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true } : t)] },
+            BranchChecked x => this with
+            {
+                Checked = [.. Checked, x.Commit],
+                Escalation = x.Overtaken ? Escalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
             },
             _ => this,
         };

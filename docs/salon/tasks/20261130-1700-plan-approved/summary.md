@@ -32,7 +32,7 @@ Steps P1, and most of P2 and P2a, of `plans/plan_execution_plan.md`.
 ## Checks
 
 - `dotnet build`: no warnings, no errors.
-- First tier: 5,269 passed, none failed.
+- First tier: 5,169 passed, none failed. (First written as 5,269, a slip found at the next count.)
 - Process tier, run before the last small mend to the log's reader: 1,048 passed and one
   failed, `Salon.Tools.Mcp.Tests.ServerTests.A_client_with_the_token_lists_the_tools_and_calls_each`,
   which expects a list of tools without `fetch` and is from an earlier merged task.

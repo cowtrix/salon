@@ -54,8 +54,9 @@ public static class ConfigLoader
     /// <summary>
     /// <see cref="Require"/>, and for a workflow the Desk assembled, the rules that only such a workflow is held to, against the
     /// configuration as it is now. For starting a task only: a task that has started is pinned to what it started with.
+    /// A task of a plan is given the workflow as it was written, and held to it as it will run: see <see cref="Workflow.WithoutLastUsersGate"/>.
     /// </summary>
-    public static void RequireAtStart(Workflow workflow, SalonConfig config)
+    public static void RequireAtStart(Workflow workflow, SalonConfig config, bool inPlan = false)
     {
         if (workflow.Assembled)
         {
@@ -68,13 +69,13 @@ public static class ConfigLoader
             }
         }
 
-        Require(workflow, config);
+        Require(inPlan ? workflow.WithoutLastUsersGate() : workflow, config, inPlan);
     }
 
     /// <summary>Throws unless the workflow passes the validator and fits the configuration.</summary>
-    public static void Require(Workflow workflow, SalonConfig config)
+    public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false)
     {
-        var violations = Validator.Validate(workflow, Policy.ProtectedPaths(config));
+        var violations = Validator.Validate(workflow, Policy.ProtectedPaths(config), inPlan);
         if (violations.Count > 0)
         {
             throw new SalonSetupException(

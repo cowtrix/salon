@@ -53,7 +53,8 @@ public static class Program
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
         serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.
-        --steps names the steps of one plan a task is for, such as SAL-PL-1a,SAL-PL-1b; they are recorded with the task.
+        --steps names the steps of one approved plan a task is for, such as SAL-PL-1a,SAL-PL-1b. The task starts from the
+        plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for.
         repos lists the repositories the server shows; add takes the current folder unless given a path.

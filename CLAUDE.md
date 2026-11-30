@@ -97,9 +97,18 @@ first, and shows `waiting to start`.
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] **a** (after b, SAL-PL-2c; human) text`, with the
 marks `human`, `spends`, `gate`, `plan` and `dropped`. An approved plan has a branch,
-`sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores. Nothing runs
-a plan yet: `plans/plan_execution_plan.md` has what is decided and, in its steps, what is
-built.
+`sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
+
+A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an
+approved plan. It starts from the plan's branch and may write only within the plan's
+territory. Its workflow runs without the gate at its end, so it must have a review of its
+own (SAL011, SAL012). When the review passes, the task's own process merges its branch into
+the plan's branch, ticks its steps in the plan's document there, and runs the workflow's
+checks on that branch; a failure is recorded in the plan's log as an escalation about the
+branch. Nothing is checked out, and the repository's branch does not move. Work that
+conflicts with the plan's branch escalates the task before it ends. Nothing starts a plan's
+steps by itself yet, and nothing lands a plan: `plans/plan_execution_plan.md` has what is
+decided and, in its steps, what is built.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and

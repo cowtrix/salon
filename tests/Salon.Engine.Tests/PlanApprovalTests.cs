@@ -215,7 +215,7 @@ public class PlanApprovalTests
 
         Assert.Single(log.Read());
         Assert.Null(log.Append(TimeProvider.System, _ => null));
-        var made = log.Append(TimeProvider.System, state => new PlanApproved { Plan = state.Plan!, Branch = "x", Base = "y", Into = "z", Steps = [], Budget = 1, Territory = [] });
+        var made = log.Append(TimeProvider.System, state => new PlanApproved { Plan = state.Plan!, Branch = "x", Document = "d", Base = "y", Into = "z", Steps = [], Budget = 1, Territory = [] });
 
         Assert.Equal(2, made!.Seq);
         Assert.Equal([1L, 2L], log.Read().Select(e => e.Seq));

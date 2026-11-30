@@ -98,6 +98,10 @@ public sealed record Workflow
 
     public Step? FindStep(string id) => Steps.FirstOrDefault(s => s.Id == id);
 
+    /// <summary>The workflow as a task of a plan runs it: without the user's gate at its end, where it has one.</summary>
+    public Workflow WithoutLastUsersGate() =>
+        Steps is [.., { Kind: StepKind.HumanGate, GoesToDesk: false }] ? this with { Steps = [.. Steps.Take(Steps.Count - 1)] } : this;
+
     public int IndexOf(string id)
     {
         for (var i = 0; i < Steps.Count; i++)

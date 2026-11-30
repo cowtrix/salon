@@ -22,7 +22,12 @@ public static class SummaryWriter
         }
 
         sb.Append($"workflow: {state.WorkflowId}\n");
-        sb.Append($"stopped: {Stopped(state.Outcome)}\n");
+        if (state.PlanSteps.Count > 0)
+        {
+            sb.Append($"steps: {string.Join(", ", state.PlanSteps)}\n");
+        }
+
+        sb.Append($"stopped: {(state.Outcome == TaskOutcome.Approved ? "reviewed" : Stopped(state.Outcome))}\n");
         sb.Append($"started: {Stamp(events.FirstOrDefault()?.At)}\n");
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.TaskBranch}\n");
@@ -113,9 +118,9 @@ public static class SummaryWriter
         }
 
         var events = (recorded < 0 ? log : log.Take(recorded)).ToList();
-        if (TaskState.Fold(events).Outcome is TaskOutcome.Approved or TaskOutcome.Rejected)
+        if (TaskState.Fold(events).Outcome is TaskOutcome.Approved or TaskOutcome.Rejected && events.FindLastIndex(e => e is GateDecided) is >= 0 and var decided && decided > events.FindLastIndex(e => e is StepFinished))
         {
-            events = events[..events.FindLastIndex(e => e is GateDecided)];
+            events = events[..decided];
         }
 
         return events;
@@ -181,7 +186,12 @@ public static class OutcomeWriter
     public static string Write(IReadOnlyList<TaskEvent> events)
     {
         var state = TaskState.Fold(events);
-        var decision = events.OfType<GateDecided>().Last();
+        // A gate with steps after it did not end the task: its review did.
+        if (events.LastOrDefault(e => e is GateDecided or StepFinished) is not GateDecided decision)
+        {
+            return Reviewed(state, events);
+        }
+
         var change = TaskState.Fold(SummaryWriter.Process(events)).Head;
         if (change == state.BaseCommit)
         {
@@ -206,6 +216,26 @@ public static class OutcomeWriter
             sb.Append("\n## Reason\n\n").Append(decision.Reason.ReplaceLineEndings("\n").Trim()).Append('\n');
         }
 
+        return sb.ToString();
+    }
+
+    /// <summary>The outcome of a task of a plan, which no person decided: its review passed.</summary>
+    private static string Reviewed(TaskState state, IReadOnlyList<TaskEvent> events)
+    {
+        var change = TaskState.Fold(SummaryWriter.Process(events)).Head;
+        var sb = new StringBuilder();
+        sb.Append("---\n");
+        sb.Append($"task: {state.TaskId}\n");
+        sb.Append("decision: accepted\n");
+        sb.Append("by: review\n");
+        sb.Append($"at: {SummaryWriter.Stamp(events.OfType<TaskFinished>().LastOrDefault()?.At)}\n");
+        sb.Append($"ran: worktree, branch {state.TaskBranch}\n");
+        sb.Append($"change: {(change == state.BaseCommit ? "none" : change)}\n");
+        sb.Append("---\n\n");
+        sb.Append($"# Outcome of task {state.TaskId}\n\n");
+        sb.Append(state.Plan is { } plan
+            ? $"Accepted when its review passed, with no gate, as a task of {plan} for {string.Join(", ", state.PlanSteps)}.\n"
+            : "Accepted when its last step passed, with no gate.\n");
         return sb.ToString();
     }
 }

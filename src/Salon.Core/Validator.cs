@@ -16,11 +16,15 @@ public static partial class Validator
     public const string Structure = "SAL008";
     public const string LastGateNotTheUsers = "SAL009";
     public const string RightOnNonProviderStep = "SAL010";
+    public const string UsersGateInPlan = "SAL011";
+    public const string NoReviewInPlan = "SAL012";
 
     /// <summary>
     /// Structural violations are returned alone: the other rules assume references resolve.
+    /// <paramref name="inPlan"/> holds the workflow to what a task of a plan runs: no gate of the user's, since its
+    /// work is merged into the plan's branch once reviewed, and so a review of its own.
     /// </summary>
-    public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null)
+    public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null, bool inPlan = false)
     {
         protectedPaths ??= Policy.BuiltInProtectedPaths;
 
@@ -96,7 +100,21 @@ public static partial class Validator
             violations.Add(new(LoopWithoutLimit, loop.From, $"The loop from '{loop.From}' has a limit below 1."));
         }
 
-        if (steps.Count == 0 || steps[^1].Kind != StepKind.HumanGate)
+        if (inPlan)
+        {
+            foreach (var gate in steps.Where(s => s.Kind == StepKind.HumanGate && !s.GoesToDesk))
+            {
+                violations.Add(new(UsersGateInPlan, gate.Id,
+                    $"Gate '{gate.Id}' is the user's. A task of a plan has none: its work is merged into the plan's branch once its review has passed."));
+            }
+
+            if (!steps.Any(s => s.Kind == StepKind.Verify))
+            {
+                violations.Add(new(NoReviewInPlan, null,
+                    "The workflow has no Verify step. A task of a plan is merged with no gate of the user's, so its workflow must review its own work."));
+            }
+        }
+        else if (steps.Count == 0 || steps[^1].Kind != StepKind.HumanGate)
         {
             violations.Add(new(NoFinalHumanGate, steps.Count == 0 ? null : steps[^1].Id, "The last step is not a HumanGate."));
         }

@@ -154,6 +154,7 @@ public static class PlanApprovals
         }
 
         var document = plans.Single(p => p.Address == plan);
+        var written = PlanFiles.PathsOf(root, plan).Single();
         var log = new PlanLog(root, plan);
         var made = log.Append(time, state =>
         {
@@ -183,6 +184,7 @@ public static class PlanApprovals
             {
                 Plan = plan.ToString(),
                 Branch = plan.Branch,
+                Document = written,
                 Base = head,
                 Into = into,
                 Steps = [.. document.Steps.Select(ApprovedStep.Of)],

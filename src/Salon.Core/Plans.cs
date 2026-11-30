@@ -236,6 +236,23 @@ public static partial class Plans
         }
     }
 
+    /// <summary>
+    /// The document with the boxes of those steps ticked, and nothing else changed. A letter that is no step of
+    /// it, or one ticked already, changes nothing.
+    /// </summary>
+    public static string Tick(Address address, string text, IReadOnlyCollection<string> letters)
+    {
+        var lines = text.Split('\n');
+        foreach (var step in Read(address, text).Steps.Where(s => !s.Ticked && letters.Contains(s.Letter)))
+        {
+            var line = lines[step.Line - 1];
+            var box = line.IndexOf("[ ]", StringComparison.Ordinal);
+            lines[step.Line - 1] = $"{line[..box]}[x]{line[(box + 3)..]}";
+        }
+
+        return string.Join('\n', lines);
+    }
+
     private static PlanStep ReadMarks(PlanStep step, string marks, Address plan, List<PlanProblem> problems)
     {
         var after = new List<After>();

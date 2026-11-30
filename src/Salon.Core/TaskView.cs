@@ -144,6 +144,9 @@ public sealed record TaskView
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> PlanSteps { get; init; } = [];
 
+    /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
+    public string? Plan { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
     public string? Address { get; init; }
 
@@ -461,6 +464,7 @@ public sealed record TaskView
             Description = state.Description,
             DispatchedBy = state.DispatchedBy,
             PlanSteps = state.PlanSteps,
+            Plan = state.Plan,
             Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,
