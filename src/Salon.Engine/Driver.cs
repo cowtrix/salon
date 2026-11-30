@@ -327,6 +327,22 @@ public sealed class Driver
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
         }
+        else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
+        {
+            if (task.PlanSpent() is not { } spent)
+            {
+                throw new SalonSetupException(SetupError.LimitReached,
+                    $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
+            }
+
+            if (spent.Out)
+            {
+                throw new SalonSetupException(SetupError.LimitReached,
+                    $"Plan {task.State.Plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <tokens>");
+            }
+
+            task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
+        }
 
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         Driving?.Invoke(taskId, task.Directory);
@@ -469,6 +485,12 @@ public sealed class Driver
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
                     $"Task '{taskId}' stopped at the repository's limit for the period, not at a budget of its own. Resume it once more may be spent.");
+            }
+
+            if (task.State.PlanStop)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <tokens>', then resume the task.");
             }
 
             if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
@@ -706,6 +728,19 @@ public sealed class Driver
             }
         }
 
+        /// <summary>How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log cannot be read just now.</summary>
+        public PlanSpent? PlanSpent()
+        {
+            try
+            {
+                return Plan is { } log && log.State() is { Approved: true } state ? driver.Limit.Plan(log.Plan, state) : null;
+            }
+            catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         public async Task<TaskResult> LoopAsync(CancellationToken cancellationToken)
         {
             while (true)
@@ -715,6 +750,9 @@ public sealed class Driver
                 {
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
+                        break;
+                    case RunStep step when step.Step.RunsOnProvider && PlanSpent() is { Out: true } spent:
+                        Append(new BudgetExceeded { Used = spent.Used, Budget = spent.Budget, Plan = State.Plan });
                         break;
                     case RunStep when !_admitted:
                         await AdmitAsync(cancellationToken);

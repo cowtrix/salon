@@ -30,6 +30,9 @@ public static class Owner
     /// <summary>The tool that brings an escalated task of the plan up to date with the plan's branch.</summary>
     public const string UpdateTask = "update_task";
 
+    /// <summary>The tool that adds to the budget of a task of the plan that stopped at its own, out of what the plan has left.</summary>
+    public const string AddBudget = "add_budget";
+
     /// <summary>The longest a note for a retried task may be, in characters.</summary>
     public const int NoteLimit = 2_000;
 
@@ -37,7 +40,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget];
 
     /// <summary>What the owner is told once what it asked for was done or could not be; null where nothing need be said.</summary>
     /// <param name="task">The task as the owner names it.</param>
@@ -46,6 +49,7 @@ public static class Owner
         (UpdateTask, true) => $"Task `{task}` was brought up to date with the plan's branch, as you asked. It still waits.",
         (UpdateTask, false) => $"Task `{task}` could not be brought up to date with the plan's branch, as you asked: {message}",
         (RetryTask, false) => $"Task `{task}` was not retried, as you asked: {message}",
+        (AddBudget, false) => $"Task `{task}` was not given {ask.Tokens} more tokens, as you asked: {message}",
         _ => null,
     };
 
@@ -53,6 +57,9 @@ public static class Owner
     public const string BegunKey = "begun";
 
     public static string ReadyKey(string step) => $"ready:{step}";
+
+    /// <summary>The key the owner is told under that its plan's budget is used up: once for each budget the plan has had.</summary>
+    public static string BudgetKey(long budget) => $"budget:{budget}";
 
     /// <summary>What the owner is told when a step is ready for a brief.</summary>
     /// <param name="step">The step's address, as <c>SAL-PL-1b</c>.</param>
@@ -76,12 +83,19 @@ public static class Owner
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a landing merged, a step that can no longer be met.
+    /// a landing merged, a step that can no longer be met, the plan's budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
-    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting)
+    /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null)
     {
         var events = new List<(string, string)>();
+        if (spent is { Out: true })
+        {
+            events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
+                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it."));
+        }
+
         foreach (var task in state.Tasks.Where(task => !task.NeverBegan))
         {
             var name = $"Task `{(task.Address.Length > 0 ? task.Address : task.TaskId)}`";
@@ -171,6 +185,7 @@ public static class Owner
         Brief => $"- `{Brief}` gives a step that salon has told you is ready its brief. Give `step` the step and `text` what the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of this conversation. Salon then starts the step's task with it, as soon as the step may start and there is room. The step's line as approved is added for them, and a brief may not ask for more or less than that line does. A brief given again before the task starts replaces the last.",
         RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
+        AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",
         _ => $"- `{tool}`",
     };
 

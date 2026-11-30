@@ -18,6 +18,10 @@ public interface IPlanCommands
     Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId) =>
         Task.FromResult(new CommandOutcome(false, "No task can be brought up to date here."));
 
+    /// <summary>Adds to the budget of a task that stopped at it, and has it go on, in the listed repository of that key.</summary>
+    Task<CommandOutcome> AddBudgetAsync(string repository, string taskId, long tokens) =>
+        Task.FromResult(new CommandOutcome(false, "No task's budget can be added to here."));
+
     /// <summary>Gives the owner of a plan a turn on what was said to it, in a process of its own, in the listed repository of that key.</summary>
     Task<CommandOutcome> OwnerTurnAsync(string repository, Core.Address plan) =>
         Task.FromResult(new CommandOutcome(false, "No owner can be given a turn here."));
@@ -66,6 +70,12 @@ public sealed class PlanRunner(
                 _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources };
             }
 
+            if (!_news.TryGetValue(repository.Path, out var news))
+            {
+                _news[repository.Path] = news = owners?.Invoke(repository);
+                scheduler.Spending ??= news?.Spending;
+            }
+
             IReadOnlyList<StepToStart> next;
             try
             {
@@ -84,11 +94,6 @@ public sealed class PlanRunner(
                 {
                     _checking[(repository.Path, plan)] = CheckAsync(scheduler, repository.Key, plan);
                 }
-            }
-
-            if (!_news.TryGetValue(repository.Path, out var news))
-            {
-                _news[repository.Path] = news = owners?.Invoke(repository);
             }
 
             foreach (var step in next)
@@ -150,8 +155,8 @@ public sealed class PlanRunner(
                 CommandOutcome outcome;
                 try
                 {
-                    outcome = ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0
-                        ? await commands.UpdateTaskAsync(repository.Key, ask.Task)
+                    outcome = ask.Kind == Core.Owner.AddBudget ? await commands.AddBudgetAsync(repository.Key, ask.Task, ask.Tokens)
+                        : ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0 ? await commands.UpdateTaskAsync(repository.Key, ask.Task)
                         : new CommandOutcome(true, "");
                     if (outcome.Done && ask.Kind == Core.Owner.RetryTask)
                     {

@@ -22,6 +22,9 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     private IRepository? _repository;
     private TaskArchive? _archive;
 
+    /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
+    public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, time, sourceControl);
+
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 
     /// <summary>
@@ -72,7 +75,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
 
                 var settings = Settings(plan);
                 var conversation = Begun(plan, settings);
-                foreach (var (key, text) in Owner.Events(state, Waiting(state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                foreach (var (key, text) in Owner.Events(state, Waiting(state), Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
                     Tell(settings, key, text);
                 }
@@ -192,7 +195,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         var state = new PlanLog(repositoryRoot, plan).State();
-        foreach (var (key, _) in Owner.Events(state, Waiting(state)))
+        foreach (var (key, _) in Owner.Events(state, Waiting(state), Spending.Plan(plan, state)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }

@@ -110,7 +110,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note">@(spent.Until is null ? "Over budget" : "At limit") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+            <p class="muted note">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
         }
     </div>
 }
@@ -130,6 +130,10 @@ else if (task.BudgetStop is { } stop)
         @if (stop.Until is { } until)
         {
             <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+        }
+        else if (stop.Plan is { } plan)
+        {
+            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
         }
         else
         {

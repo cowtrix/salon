@@ -6,6 +6,7 @@
     var escalated = Task.Outcome == TaskOutcome.Escalated;
     var overBudget = Task.Outcome == TaskOutcome.BudgetExceeded;
     var atLimit = overBudget && Task.BudgetStop is { Until: not null };
+    var atPlan = overBudget && Task.BudgetStop is { Until: null, Plan: not null };
     var unmerged = Task.MergeWaits;
 }
 
@@ -31,6 +32,12 @@ else if (commands is null)
         {
             <code>salon resume @Task.TaskId</code>
             <code>salon allow &lt;tokens&gt;</code>
+            <code>salon abandon @Task.TaskId</code>
+        }
+        else if (atPlan)
+        {
+            <code>salon plan budget @Task.BudgetStop!.Plan &lt;tokens to add&gt;</code>
+            <code>salon resume @Task.TaskId</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (overBudget)
@@ -67,6 +74,13 @@ else if (atLimit)
 {
     <div class="commands">
         <button type="button" disabled="@_busy" data-tip="Once the period has ended or more was allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+    </div>
+}
+else if (atPlan)
+{
+    <div class="commands">
+        <button type="button" disabled="@_busy" data-tip="Once the plan's budget has been added to" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }

@@ -81,7 +81,7 @@ internal static class Format
         TaskOutcome.Approved => "Approved",
         TaskOutcome.Rejected => "Rejected",
         TaskOutcome.Escalated => "Escalated",
-        TaskOutcome.BudgetExceeded => task.BudgetStop is { Until: not null } ? "At limit" : "Over budget",
+        TaskOutcome.BudgetExceeded => task.BudgetStop is { Until: not null } ? "At limit" : task.BudgetStop is { Plan: not null } ? "Plan over budget" : "Over budget",
         _ => task.Outcome.ToString(),
     };
 

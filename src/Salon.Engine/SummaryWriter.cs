@@ -72,9 +72,10 @@ public static class SummaryWriter
         Section(sb, "Loops", events.OfType<LoopIteration>(),
             l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
-        Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Until is null
-            ? $"- stopped at {b.Used} of {b.Budget} tokens"
-            : $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens");
+        Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Until is not null
+            ? $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens"
+            : b.Plan is not null ? $"- stopped at the budget of plan {b.Plan}: {b.Used} of {b.Budget} tokens"
+            : $"- stopped at {b.Used} of {b.Budget} tokens");
         Section(sb, "Brought up to date", events.Where(e => e is BroughtUpToDate or UpToDateHeld), e => e switch
         {
             BroughtUpToDate x when x.Head == x.Base => $"- to {Short(x.Base)}{On(x.With)}, which is its base from there",
@@ -87,7 +88,7 @@ public static class SummaryWriter
         {
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
-            BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit",
+            BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit or its plan's budget",
             BudgetRaised x => $"- raised the budget by {x.Tokens} tokens",
             GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",

@@ -17,6 +17,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
 [JsonDerivedType(typeof(PlanDeclined), "planDeclined")]
 [JsonDerivedType(typeof(StepsStranded), "stepsStranded")]
+[JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -239,6 +240,13 @@ public sealed record StepsStranded : PlanEvent
     public required string After { get; init; }
 }
 
+/// <summary>The person added to the plan's budget.</summary>
+public sealed record PlanBudgetRaised : PlanEvent
+{
+    public required long Tokens { get; init; }
+    public string By { get; init; } = "";
+}
+
 /// <summary>A task of a plan, as the plan's log has it.</summary>
 public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<string> Steps)
 {
@@ -410,6 +418,7 @@ public sealed record PlanState
             LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)] },
             BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             PlanDeclined x => this with { Landing = null, Approving = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
+            PlanBudgetRaised x => this with { Budget = Budget + x.Tokens },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
             _ => this,
         };

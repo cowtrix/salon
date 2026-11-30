@@ -123,6 +123,9 @@ public sealed record OwnerAsked : TaskEvent
 
     /// <summary>The id of the task whose merge it waits for. Empty where it waits for none.</summary>
     public string After { get; init; } = "";
+
+    /// <summary>The tokens to add to the task's budget, where that is what is asked.</summary>
+    public long Tokens { get; init; }
 }
 
 /// <summary>What the owner of a plan asked for was done, or could not be.</summary>
@@ -138,7 +141,7 @@ public sealed record OwnerAskSettled : TaskEvent
 
 /// <summary>Something the owner of a plan asked for that is not yet done or refused.</summary>
 /// <param name="Seq">The number of the asking in the log.</param>
-public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After);
+public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, string After, long Tokens = 0);
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
@@ -271,7 +274,7 @@ public sealed record ConversationState
             TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq },
             OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
-            OwnerAsked x => this with { Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After)) },
+            OwnerAsked x => this with { Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens)) },
             OwnerAskSettled x => this with { Asks = Asks.RemoveAll(ask => ask.Seq == x.Ask) },
             TurnUsage x => this with
             {

@@ -39,6 +39,7 @@ public static class Program
         salon allow <tokens>
         salon plan check
         salon plan approve <address> --budget <tokens> --territory <glob>[,<glob>...]
+        salon plan budget <address> <tokens>
         salon plan show <address>
         salon plan decide <address> approve
         salon plan decline <address> [--reason <text>]
@@ -128,7 +129,8 @@ public static class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
-                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out),
+                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
+                ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out),
                 ["plan", "owner", var plan] => await OwnerAsync(plan, null),
                 ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),

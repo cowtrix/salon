@@ -48,6 +48,9 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
     internal ICommandRunner? Commands { get; set; }
 
+    /// <summary>What counts what a plan has used of its budget. Where none is given, a plan's tasks are counted and its owner's turns are not.</summary>
+    public SpendingLimit? Spending { get; set; }
+
     /// <summary>
     /// The steps to start, those of the plan approved first before the rest and no more than the limit on running
     /// tasks leaves room for. Empty when the repository or its settings cannot be read.
@@ -160,10 +163,13 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
                 // A plan whose repository's branch is gone has nothing to take in, and its steps go on.
                 var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
+
+                // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
+                var spent = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).Plan(plan, state);
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
                     _unmetPlan = false;
-                    var (ready, settled, gate) = Read(log, state, tip, from, now, room);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spent.Out);
                     read = (state.LastSeq, tip, from, ready, gate);
                     if (settled && !_unmetPlan)
                     {
@@ -185,7 +191,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                     owed.Add(plan);
                 }
 
-                plans.Add((state.ApprovedAt!.Value, plan, [.. read.Ready.Where(step => !Waits(step.Step, now))]));
+                plans.Add((state.ApprovedAt!.Value, plan, spent.Out ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -204,7 +210,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
-    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room)
+    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
     {
         var plan = log.Plan;
         if (_repository!.ReadFileAt(tip, state.Document!) is not { } text)
@@ -269,7 +275,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         if (ready.Count > 0 && behind)
         {
             // Nothing is taken in for a step that would not start now.
-            if (ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
+            if (spentOut || ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
             {
                 return ([], false, null);
             }

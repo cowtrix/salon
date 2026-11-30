@@ -68,7 +68,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["brief", "build", "cannot_do", "fetch", "hand_over", "list_tasks", "name_task", "note", "plan_note", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "brief", "build", "cannot_do", "fetch", "hand_over", "list_tasks", "name_task", "note", "plan_note", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));

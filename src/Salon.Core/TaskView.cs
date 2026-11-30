@@ -120,7 +120,8 @@ public sealed record StepView
 public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
-public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null);
+/// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
+public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null);
 
 /// <summary>
 /// Where an approved task's branch stands after a merge was tried: in <paramref name="Into"/> as of
@@ -416,7 +417,7 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
-                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until);
+                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan);
                     break;
                 case BudgetRaised:
                     budgetStop = null;

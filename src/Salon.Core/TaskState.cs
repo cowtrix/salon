@@ -47,6 +47,9 @@ public sealed record TaskState
 
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
     public DateTimeOffset? LimitUntil { get; init; }
+
+    /// <summary>Set while the task waits because its plan's budget was used up.</summary>
+    public bool PlanStop { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
     public string? CurrentStep { get; init; }
@@ -163,7 +166,7 @@ public sealed record TaskState
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
             Escalated => this with { Outcome = TaskOutcome.Escalated },
-            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until },
+            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,
@@ -195,7 +198,7 @@ public sealed record TaskState
             },
             BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
-            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null },
+            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.
             Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true },

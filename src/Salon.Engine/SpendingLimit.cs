@@ -5,13 +5,15 @@ using Salon.Core;
 namespace Salon.Engine;
 
 /// <summary>
-/// What a repository has spent in the period now, counted from its tasks' logs and its Desk's, against the
-/// limit its configuration sets and whatever more the person has allowed for the period.
+/// What a repository has spent in the period now, counted from its tasks' logs, its Desk's and those of its
+/// plans' owners, against the limit its configuration sets and whatever more the person has allowed for the
+/// period. And what one of its plans has used of the plan's own budget, which no period bounds.
 /// </summary>
 /// <param name="deskFolder">Where the repository's Desk keeps its conversation. Without it only tasks are counted.</param>
 /// <param name="allowedFile">The machine's record of what was allowed beyond limits. Without it nothing can be.</param>
 /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, Salon.SourceControl.ISourceControl? sourceControl = null)
+/// <param name="plansFolder">Where the owners of the repository's plans keep their conversations, a folder for each plan. Without it no owner is counted.</param>
+public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, Salon.SourceControl.ISourceControl? sourceControl = null, string? plansFolder = null)
 {
     /// <summary>The source control this limit was given, or git.</summary>
     internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl ?? SourceRepositories.Default();
@@ -37,19 +39,39 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
             return new SpendingLimit(repositoryRoot, time, sourceControl: sourceControl);
         }
 
-        string? desk = null;
+        string? key = null;
         try
         {
             var root = Path.GetFullPath(repositoryRoot);
-            var listed = new RepositoryList(dataFolder, sourceControl).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
-            desk = listed is null ? null : DeskRoom.Folder(dataFolder, listed.Key);
+            key = new RepositoryList(dataFolder, sourceControl).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase))?.Key;
         }
         catch (RepositoryListException)
         {
         }
 
-        return new SpendingLimit(repositoryRoot, time, desk, Path.Combine(dataFolder, AllowedFileName), sourceControl);
+        return key is null
+            ? new SpendingLimit(repositoryRoot, time, allowedFile: Path.Combine(dataFolder, AllowedFileName), sourceControl: sourceControl)
+            : Listed(dataFolder, key, repositoryRoot, time, sourceControl);
     }
+
+    /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
+    public static SpendingLimit Listed(string dataFolder, string key, string repositoryRoot, TimeProvider? time = null, Salon.SourceControl.ISourceControl? sourceControl = null) =>
+        new(repositoryRoot, time, DeskRoom.Folder(dataFolder, key), Path.Combine(dataFolder, AllowedFileName), sourceControl, PlanNoteFile.Folder(dataFolder, key));
+
+    /// <summary>
+    /// What a plan has used of its budget: every token its tasks reported, whenever and however each ended, and
+    /// every token of its owner's turns. A log that cannot be read counts as nothing.
+    /// </summary>
+    public PlanSpent Plan(Address plan, PlanState state)
+    {
+        var tasks = Driver.TasksDirectory(_root);
+        return new PlanSpent(
+            state.Tasks.Select(task => task.TaskId).Distinct().Sum(id => Used(Path.Combine(tasks, id, "events.jsonl"))),
+            plansFolder is null ? 0 : Used(Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile)),
+            state.Budget);
+    }
+
+    private static long Used(string log) => File.Exists(log) ? Spent(log).Sum(s => s.Tokens) : 0;
 
     /// <summary>How the repository stands against its limit now. Null when its configuration sets none.</summary>
     public LimitState? Read(SalonConfig config)
@@ -165,6 +187,11 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         if (deskFolder is not null)
         {
             logs.Add(Path.Combine(deskFolder, ConversationHost.LogFile));
+        }
+
+        if (plansFolder is not null && Directory.Exists(plansFolder))
+        {
+            logs.AddRange(Directory.EnumerateDirectories(plansFolder).Select(d => Path.Combine(d, ConversationHost.LogFile)));
         }
 
         return logs.Where(log => File.Exists(log) && File.GetLastWriteTimeUtc(log) >= period.From.UtcDateTime);

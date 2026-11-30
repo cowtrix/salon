@@ -372,6 +372,12 @@ public sealed record BudgetExceeded : TaskEvent
     /// the period ends. <see cref="Used"/> and <see cref="Budget"/> are then the repository's, in weighted tokens.
     /// </summary>
     public DateTimeOffset? Until { get; init; }
+
+    /// <summary>
+    /// Set when it was the budget of the task's plan that was used up: the plan's address. <see cref="Used"/>
+    /// and <see cref="Budget"/> are then the plan's.
+    /// </summary>
+    public string? Plan { get; init; }
 }
 
 public sealed record TaskFinished : TaskEvent

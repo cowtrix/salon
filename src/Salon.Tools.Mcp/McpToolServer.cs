@@ -189,6 +189,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.UpdateTask, [task], cancellationToken);
 
+    [McpServerTool(Name = Owner.AddBudget)]
+    [Description("For a plan's owner: adds to the budget of a task of its plan that stopped at a budget of its own, out of what the plan has left. Salon does it after the call. Refused from anything else.")]
+    public static Task<string> AddBudget(
+        IHttpContextAccessor accessor,
+        [Description("The task, by its address or its id.")] string task,
+        [Description("How many tokens to add, a whole number.")] long tokens,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.AddBudget, [task, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

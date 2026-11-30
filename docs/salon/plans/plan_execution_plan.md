@@ -983,10 +983,67 @@ O, the owner:
     - What was asked of a plan that has since ended is never settled.
     - The process tier tests `salon update`, and not the server's doing of what an
       owner asked through a real process.
-  Not built: adding to a task's budget (with O5), proposing a change to the plan (with
-  P3), and the test that the owner has no tool that decides.
+  Built 2026-11-30, with O5: `add_budget` (a task, the tokens), for a task that stopped
+  at a budget of its own. It is refused for a task that stopped at the plan's budget or
+  the repository's limit, for tokens that are not more than the task is over by, and for
+  more than the plan has left. The server does it as `salon budget` does, and tells the
+  owner only where it could not.
+  Not built: proposing a change to the plan (with P3), and the test that the owner has
+  no tool that decides.
 - [ ] **O5. A plan's budget is the Desk's to give and its tasks' to draw on.** A task's
   budget comes out of the plan's, and the plan's running out is an escalation.
+  Built 2026-11-30. A verifier passed the code on its second reading and refused the
+  step for the first two readings under "The author's" below, which wait on the human:
+  the step is not ticked until they are accepted or its line is reworded.
+  - What a plan has used is counted, not stored: every token its tasks' logs report,
+    however each task ended, and every token of its owner's turns (`SpendingLimit.Plan`).
+    It is in tokens as a task's budget is, unweighted, and no period bounds it.
+  - Once it is used up, a task of the plan stops before its next agent step
+    (`budgetExceeded` with the plan's address), the server starts no step of the plan,
+    mends among them, takes the repository's branch in for none, and the owner is told
+    once for each budget the plan has had. `salon plan show` says what is used.
+  - `salon plan budget <address> <tokens>` adds to it (`planBudgetRaised` in the plan's
+    log) and, once the plan is no longer out, names the tasks that stopped for it. Such a task goes on with `salon
+    resume`, which is refused while the plan is still out; `salon budget` is refused
+    for it.
+  - The owner's turns are now counted against the repository's limit as well.
+  - The author's, open to the human:
+    - "The Desk's to give" is not built here: the user gives the budget at approval and
+      adds to it with `salon plan budget`. The Desk's one addition is E5.
+    - "A task's budget comes out of the plan's" is read as: a task spends the plan's
+      budget and never past it. A task is not handed a share when it starts; it keeps
+      the budget `salon.json` gives a task, and the owner may add to that out of what
+      the plan has left.
+    - "Running out is an escalation" is, until E1, the tasks stopped, the steps held,
+      the owner told and `salon plan show` saying so. Nothing is recorded in the plan's
+      log, since it can be counted.
+    - An owner's turn is not refused at the plan's budget: its turns come only from
+      events, and it is how a plan will ask for more (E1, E5).
+    - A landing is not held by a budget used up: its checks spend no tokens.
+  - Known and left:
+    - The stop is before an agent step, so a plan overruns its budget by what the steps
+      then running use.
+    - The server does not resume the tasks that stopped once the budget is raised: the
+      user does, one by one.
+    - A build from before this cannot read a plan's log that holds `planBudgetRaised`,
+      so a task still on such a build fails at its merge once the budget is raised.
+    - A task's log that cannot be read just then counts as nothing used.
+    - What the owner added to a task's budget is written in the task's summary as the
+      user's doing, as its retries are.
+    - What the plan has left is checked when the owner asks, not when the server adds.
+    - Without the machine's data folder, as in a test's driver, the owner's turns are
+      not counted.
+    - The page shows the stop on the task. It has no plan to show a budget on (G1).
+    - The process tier has no test of `salon plan budget` through a real process.
+    - A task started by a build from before this never stops at its plan's budget:
+      every command on it is handed to that build.
+    - `/usage` does not show the owners' turns, though the limit counts them, so the
+      page may show a repository under a limit it has reached.
+    - Two things the owner asks for at once may each add up to all the plan has left.
+      The tasks still stop at the plan's budget.
+    - No test holds a mend while the plan is out, has the repository's limit reached
+      at the same moment as the plan's budget, or reaches `SpendingLimit.Of` for a
+      listed repository.
 
 E, escalation:
 

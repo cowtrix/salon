@@ -19,6 +19,16 @@ public sealed record LimitState(Period Period, double Spent, long Limit, long Al
     public bool Reached => Spent >= Limit + Allowed;
 }
 
+/// <summary>How a plan stands against its budget: what its tasks and its owner's turns have used, in tokens, and what it may.</summary>
+public sealed record PlanSpent(long Tasks, long Owner, long Budget)
+{
+    public long Used => Tasks + Owner;
+
+    public long Left => Math.Max(0, Budget - Used);
+
+    public bool Out => Budget > 0 && Used >= Budget;
+}
+
 public static class Spending
 {
     /// <summary>Tokens in less those read from the cache, which are not counted against any budget or limit.</summary>

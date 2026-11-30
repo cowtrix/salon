@@ -53,7 +53,8 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
-    public static int Show(string folder, string address, TextWriter output, ISourceControl? sourceControl = null)
+    /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
+    public static int Show(string folder, string address, TextWriter output, ISourceControl? sourceControl = null, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -74,6 +75,8 @@ public static class PlanCheck
         var document = repository.ReadFileAt(tip, state.Document!) is { } text ? Plans.Read(plan, text) : null;
         var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
         output.WriteLine($"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
+        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.");
         foreach (var landed in state.Landed)
         {
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
@@ -89,6 +92,12 @@ public static class PlanCheck
             output.WriteLine($"Declined{(declined.By.Length > 0 ? $" by {declined.By}" : "")}{(declined.Reason.Length > 0 ? $": {declined.Reason}" : ".")}");
             output.WriteLine($"  {branch} as it stood is tagged {declined.Tag}.");
             return Program.Ok;
+        }
+
+        if (spent.Out)
+        {
+            output.WriteLine("The budget is used up: no step starts, and each task stops before its next agent step.");
+            output.WriteLine($"  salon plan budget {plan} <tokens to add>");
         }
 
         if (state.Conflict is { } conflict)
@@ -117,6 +126,34 @@ public static class PlanCheck
         else if (state.Approving is { } approving)
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
+        }
+
+        return Program.Ok;
+    }
+
+    /// <summary><c>salon plan budget</c>: the person adds to an approved plan's budget, and is told which of its tasks stopped for it.</summary>
+    public static int Budget(string folder, string address, string tokens, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null, SpendingLimit? spending = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
+            || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var more) || more <= 0)
+        {
+            output.WriteLine("A plan's budget is added to by its address, in tokens, more than none: salon plan budget SAL-PL-1 500000");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var state = PlanBudgets.Raise(repository, plan, more, time ?? TimeProvider.System);
+        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        output.WriteLine($"{plan}: {more} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.");
+        if (spent.Out)
+        {
+            output.WriteLine("The budget is still used up.");
+            return Program.Ok;
+        }
+
+        foreach (var task in PlanBudgets.Stopped(repository, state, sourceControl))
+        {
+            output.WriteLine($"  salon resume {task}");
         }
 
         return Program.Ok;

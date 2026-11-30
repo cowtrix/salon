@@ -14,6 +14,7 @@ public sealed class OwnerRoom
     private readonly TaskArchive _archive;
     private readonly PlanLog _log;
     private readonly PlanNoteFile _note;
+    private readonly SpendingLimit _spending;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
@@ -25,6 +26,7 @@ public sealed class OwnerRoom
         _archive = new TaskArchive(repositoryRoot, sourceControl);
         _log = new PlanLog(_repository.MainRootFolder, plan);
         _note = new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan);
+        _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl: sourceControl);
         Plan = plan;
         if (_log.State() is not { Approved: true, Branch: { } branch, Document: { } document })
         {
@@ -81,7 +83,8 @@ public sealed class OwnerRoom
                 Owner.Brief when select is [{ } step, { } text] => Brief(step, text),
                 Owner.RetryTask when select is [{ } task, { } note, { } after] => Ask(Owner.RetryTask, task, note, after),
                 Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask => Refused("That is not how this tool is called."),
+                Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -139,7 +142,7 @@ public sealed class OwnerRoom
             return new ToolCallResult($"Recorded. Salon starts the task of step {address} with this brief as soon as the step may start and there is room.", 0);
         }
 
-        private ToolCallResult Ask(string kind, string given, string note, string after)
+        private ToolCallResult Ask(string kind, string given, string note, string after, string tokens = "")
         {
             var state = room._log.State();
             if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
@@ -153,7 +156,27 @@ public sealed class OwnerRoom
             }
 
             var name = task.Address.Length > 0 ? task.Address : task.TaskId;
-            if (task.Merged is not null || task.Dropped || room.View(task.TaskId) is not { Finished: false, Outcome: TaskOutcome.Escalated })
+            var view = task.Merged is not null || task.Dropped ? null : room.View(task.TaskId);
+            long more = 0;
+            if (kind == Owner.AddBudget)
+            {
+                if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } stop })
+                {
+                    return Refused($"Task `{name}` does not wait after stopping at a budget of its own.");
+                }
+
+                if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= stop.Used - stop.Budget)
+                {
+                    return Refused($"Task `{name}` has used {stop.Used} tokens of a budget of {stop.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, stop.Used - stop.Budget)}.");
+                }
+
+                var spent = room._spending.Plan(room.Plan, state);
+                if (more > spent.Left)
+                {
+                    return Refused($"Plan {room.Plan} has {spent.Left} tokens left of its budget of {spent.Budget}, and {more} is more than that.");
+                }
+            }
+            else if (view is not { Finished: false, Outcome: TaskOutcome.Escalated })
             {
                 return Refused($"Task `{name}` does not wait after escalating.");
             }
@@ -185,8 +208,10 @@ public sealed class OwnerRoom
                 }
             }
 
-            host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "" });
-            return new ToolCallResult(kind == Owner.UpdateTask
+            host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "", Tokens = more });
+            return new ToolCallResult(kind == Owner.AddBudget
+                ? $"Recorded. Salon adds {more} tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
+                : kind == Owner.UpdateTask
                 ? $"Recorded. Salon brings task `{name}` up to date and tells you how it went."
                 : other is { Merged: null }
                     ? $"Recorded. Salon retries task `{name}` once the other is merged into the plan's branch, and tells you only if it could not."

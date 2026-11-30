@@ -404,6 +404,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "declined by the user after stopping for budget",
         { Outcome: TaskOutcome.Escalated } => "escalated",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: not null } => "stopped at its plan's budget",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",
         _ => null,
     };
@@ -579,6 +580,7 @@ public static class Desk
         { Outcome: TaskOutcome.AwaitingGate } => "waiting on the user at a gate",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: { } plan } => $"stopped because plan {plan} has used its budget, waiting to be resumed once the plan has more",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",

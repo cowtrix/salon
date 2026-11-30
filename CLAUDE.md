@@ -57,6 +57,7 @@ salon allow <tokens>                                          lets this reposito
 salon plan check                                              reads every plan with an address and says what its steps are refused for
 salon plan approve <address> --budget <tokens> --territory <globs>   approves a plan as committed and cuts its branch
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
+salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
@@ -208,8 +209,18 @@ step's `reviewed` task, by its own rules, with the brief and the step's line aft
 A brief is refused for a step the owner was not told is ready, one that is ticked, and
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
-step with its line, as it does where the server has no data folder. The owner's turns
-are not counted against the plan's budget or the repository's limit.
+step with its line, as it does where the server has no data folder.
+
+A plan's budget is what its tasks and its owner's turns may use together, in tokens,
+counted from their logs for as long as the plan runs. A task of the plan still has the
+budget `salon.json` gives a task, where it gives one. Once the plan's is used up, each of
+its tasks stops before its next agent step and shows that it stopped at its plan's budget,
+the server starts no step of the plan, and the owner is told. `salon plan show` says what
+is used, and `salon plan budget` adds to it; a task that stopped for it is then resumed
+with `salon resume`, which is refused until the plan has more. The owner's turns are
+counted against the repository's limit too, and are refused at that limit, not at the
+plan's budget. A task started by a build from before plans had budgets does not stop at
+its plan's.
 
 The owner has two tools for a task of its plan that waits escalated. `retry_task` has it
 run its failed work again, with a note, and, given another task of the plan to come
@@ -221,6 +232,10 @@ went. `salon update` merges the plan's branch, or for a task of no plan the bran
 repository is on, into the task's work; one that would conflict is not made, and the
 task says why. Like `retry` and `resume` it is handed to the build that started the
 task, and a task started by a build from before the command cannot be brought up to date.
+
+`add_budget` is the owner's tool for a task of its plan that stopped at a budget of its
+own: it adds tokens to that budget, no more than the plan has left, and the server then
+does it as `salon budget` does and tells the owner only where it could not.
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
