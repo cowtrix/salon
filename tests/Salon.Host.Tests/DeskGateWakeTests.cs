@@ -35,7 +35,9 @@ public class DeskGateWakeTests : IDisposable
         };
         await _repo.Driver(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t", DispatchedBy = dispatchedBy });
         var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast, and nothing here
+        // reads the tasks again: a task not read now would never wake the Desk.
+        HeldTask.WaitFor(() => { tasks.Refresh(); return tasks.Find("one", "t") is not null; }, "the task to be read");
         return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, key => { lock (_woken) { _woken.Add(key); } return Task.CompletedTask; });
     }
 
