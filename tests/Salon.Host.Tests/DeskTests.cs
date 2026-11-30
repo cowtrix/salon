@@ -337,7 +337,8 @@ public class DeskCliTests
 
         Assert.Equal(Program.Ok, turn.ExitCode);
         Assert.Contains("fake turn 1: answered", output);
-        if (taken is not null)
+        // The turn may have taken the conversation back first and answered the second line itself.
+        if (taken is not null && !output.Contains("fake turn 2"))
         {
             Assert.Equal("second", Assert.Single(world.State.Pending).Text);
         }
