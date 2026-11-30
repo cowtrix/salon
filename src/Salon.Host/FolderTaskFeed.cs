@@ -353,7 +353,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     _repository ??= PlanLandings.Open(path);
                     var tip = _repository.ResolveBranch(branch);
-                    if (before is not null && before.Stamp == stamp && before.Tip == tip)
+                    if (before is not null && before.Stamp == stamp && before.Tip == tip && !before.Unmet)
                     {
                         continue;
                     }
@@ -361,17 +361,29 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var text = _repository.ReadFileAt(tip, document);
                     if (text is null)
                     {
+                        logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, branch);
                         changed |= _read.Remove(name);
                         continue;
                     }
 
-                    var view = PlanView.Of(Plans_Read(plan, text), state, PlanView.TitleOf(text));
-                    _read[name] = new Read(stamp, tip, new RepositoryPlan(key, view));
+                    var from = state.Into is { } into && _repository.BranchExists(into) ? _repository.ResolveBranch(into) : tip;
+                    var repository = _repository;
+                    var unmet = false;
+                    var ignored = false;
+                    bool Met(After after)
+                    {
+                        var held = OutsideMet.Holds(repository, null, tip, after, ref ignored) || OutsideMet.Holds(repository, null, from, after, ref ignored);
+                        unmet |= !held;
+                        return held;
+                    }
+
+                    var view = PlanView.Of(ReadPlan(plan, text), state, PlanView.TitleOf(text), Met);
+                    _read[name] = new Read(stamp, tip, new RepositoryPlan(key, view)) { Unmet = unmet };
                     changed = true;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    logger.LogDebug(e, "Reading plan {Plan} of {Path} failed.", name, path);
+                    logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message);
                     changed |= _read.Remove(name);
                 }
             }
@@ -384,9 +396,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
-        private static PlanDocument Plans_Read(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
+        private static PlanDocument ReadPlan(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
 
-        private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan);
+        /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
+        private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan)
+        {
+            public bool Unmet { get; init; }
+        }
     }
 
     private sealed class Watched(string key, string path)

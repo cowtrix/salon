@@ -1,0 +1,60 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
+/// of another plan once the landing that carries it is, and a whole plan once its last landing is. The scheduler
+/// and the page read it the same way.
+/// </summary>
+public static class OutsideMet
+{
+    /// <summary>
+    /// Whether <paramref name="tip"/> holds <paramref name="after"/>. <paramref name="unmetPlan"/> is set when the
+    /// thing is a plan's and is not held, or could not be read.
+    /// </summary>
+    public static bool Holds(IRepository repository, ISourceControl? sourceControl, string tip, After after, ref bool unmetPlan)
+    {
+        try
+        {
+            if (after.Thing.Kind == Addresses.Plan)
+            {
+                var other = new PlanLog(repository.MainRootFolder, after.Thing).State();
+                if (other is not { Approved: true, Document: { } path } || repository.ReadFileAt(tip, path) is not { } text)
+                {
+                    unmetPlan = true;
+                    return false;
+                }
+
+                // A step done before its plan was approved was never a landing's to carry.
+                if (after.Letter is { } letter && other.Steps.Any(step => step.Letter == letter && step.Ticked))
+                {
+                    var done = other.Base is { } approvedAt && repository.IsAncestor(approvedAt, tip);
+                    unmetPlan |= !done;
+                    return done;
+                }
+
+                var document = Plans.Read(after.Thing, text);
+                var gate = after.Letter is null ? document.LastGate : document.GateCarrying(after.Letter);
+                var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && repository.IsAncestor(landed.Commit, tip));
+                unmetPlan |= !held;
+                return held;
+            }
+
+            var archive = new TaskArchive(repository.MainRootFolder, sourceControl);
+            if (archive.TaskIdOf(after.Thing) is not { } taskId || archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
+            {
+                return false;
+            }
+
+            return TaskState.Fold(read.Events).Merge?.Commit is { } commit && repository.IsAncestor(commit, tip);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or JsonException)
+        {
+            unmetPlan |= after.Thing.Kind == Addresses.Plan;
+            return false;
+        }
+    }
+}

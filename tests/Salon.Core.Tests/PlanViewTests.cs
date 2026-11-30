@@ -188,6 +188,16 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_step_waits_after_an_unmet_step_of_another_plan_and_is_ready_after_a_met_one()
+    {
+        var text = "- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (after TST-PL-3a) Two.\n- [ ] **c** (gate) Land.";
+        var view = PlanView.Of(Read(text), Approved(text), "", after => after.Thing.ToString().EndsWith("PL-2"));
+
+        Assert.Equal(PlanStepState.Ready, Step(view, "a").State);
+        Assert.Equal(PlanStepState.Waiting, Step(view, "b").State);
+    }
+
+    [Fact]
     public void The_title_is_the_first_heading()
     {
         Assert.Equal("Plans on the page", PlanView.TitleOf("Intro\n\n# Plans on the page\r\n\n## Later\n# Second"));

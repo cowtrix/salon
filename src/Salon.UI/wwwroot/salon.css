@@ -702,6 +702,9 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .row .twist { background: none; border: 0; color: var(--muted); flex: none; padding: 0; width: 1rem; }
 .outline .row .kind { color: var(--muted); flex: none; font-size: 0.72rem; text-transform: uppercase; width: 4.2rem; }
 .outline .row .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline .row.ended { opacity: 0.55; }
+.outline .row.ended .what { font-style: italic; }
+.outline .row .letter { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; margin-right: 0.35em; }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
 .outline .none { margin: 0.3rem 0.5rem; }
