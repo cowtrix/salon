@@ -8,6 +8,9 @@ namespace Salon.UI;
 /// </summary>
 public sealed record RepositoryView(string Key, string Path, bool Missing = false, string? Icon = null);
 
+/// <summary>An approved plan, naming the repository (<see cref="RepositoryView.Key"/>) it belongs to.</summary>
+public sealed record RepositoryPlan(string Repository, PlanView Plan);
+
 /// <summary>Everything the pages know about repositories and tasks. They reach no file, process or git themselves.</summary>
 public interface ITaskFeed
 {
@@ -25,6 +28,9 @@ public interface ITaskFeed
 
     /// <summary>The archived tasks, newest first: in no list and no count, and found only by looking for them. A snapshot.</summary>
     IReadOnlyList<TaskView> Archived => [];
+
+    /// <summary>The approved plans of every repository, each naming its repository, in the order of the list. A snapshot. A feed that has none gives none.</summary>
+    IReadOnlyList<RepositoryPlan> Plans => [];
 
     /// <summary>A task by its id, archived or not.</summary>
     TaskView? Find(string repository, string taskId);

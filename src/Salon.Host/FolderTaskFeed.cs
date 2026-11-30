@@ -52,6 +52,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public IReadOnlyList<TaskView> Archived => _snapshot.Archived;
 
+    public IReadOnlyList<RepositoryPlan> Plans => _snapshot.PlansOf ?? [];
+
     public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
     public Task<string?> ChangeAsync(string repository, string taskId) =>
@@ -165,6 +167,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 if (!System.IO.Path.Exists(System.IO.Path.Combine(repository.Path, ".git")))
                 {
                     repository.Tasks = null;
+                    repository.Plans = null;
                     repository.SoughtAt = _time.GetTimestamp();
                     changed = true;
                     continue;
@@ -178,6 +181,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 changed |= repository.Tasks.Refresh();
+                changed |= repository.Plans?.Refresh(_logger) ?? false;
             }
 
             changed |= _looked;
@@ -191,7 +195,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     .ToList();
                 var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
-                _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem);
+                _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem,
+                    [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])]);
             }
         }
 
@@ -257,6 +262,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive);
+            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path);
         }
     }
 
@@ -287,7 +293,101 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyList<TaskView> Tasks,
         IReadOnlyList<TaskView> Archived,
         IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
-        string? Problem);
+        string? Problem,
+        IReadOnlyList<RepositoryPlan>? PlansOf = null);
+
+    /// <summary>
+    /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
+    /// or its branch's tip has changed; otherwise the view last made stands, so a quiet repository costs a look at each
+    /// log file's size and time and a resolve of each branch.
+    /// </summary>
+    private sealed class RepositoryPlans(string key, string path)
+    {
+        private readonly Dictionary<string, Read> _read = [];
+        private Salon.SourceControl.IRepository? _repository;
+
+        public IReadOnlyList<RepositoryPlan> Plans { get; private set; } = [];
+
+        /// <summary>Returns whether the plans differ from the last reading.</summary>
+        public bool Refresh(ILogger logger)
+        {
+            var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
+            var changed = false;
+            foreach (var gone in _read.Keys.Except(names).ToList())
+            {
+                _read.Remove(gone);
+                changed = true;
+            }
+
+            foreach (var name in names)
+            {
+                if (Addresses.Parse(name) is not { Kind: Addresses.Plan } plan)
+                {
+                    if (_read.Remove(name))
+                    {
+                        changed = true;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    var log = new PlanLog(path, plan);
+                    var before = _read.GetValueOrDefault(name);
+                    if (log.Stamp() is not { } found)
+                    {
+                        changed |= _read.Remove(name);
+                        continue;
+                    }
+
+                    (long, DateTime) stamp = (found.Length, found.Written);
+
+                    var state = log.State();
+                    if (state is not { Approved: true, Branch: { } branch, Document: { } document })
+                    {
+                        changed |= _read.Remove(name);
+                        continue;
+                    }
+
+                    _repository ??= PlanLandings.Open(path);
+                    var tip = _repository.ResolveBranch(branch);
+                    if (before is not null && before.Stamp == stamp && before.Tip == tip)
+                    {
+                        continue;
+                    }
+
+                    var text = _repository.ReadFileAt(tip, document);
+                    if (text is null)
+                    {
+                        changed |= _read.Remove(name);
+                        continue;
+                    }
+
+                    var view = PlanView.Of(Plans_Read(plan, text), state, PlanView.TitleOf(text));
+                    _read[name] = new Read(stamp, tip, new RepositoryPlan(key, view));
+                    changed = true;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    logger.LogDebug(e, "Reading plan {Plan} of {Path} failed.", name, path);
+                    changed |= _read.Remove(name);
+                }
+            }
+
+            if (changed)
+            {
+                Plans = [.. _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Plan)];
+            }
+
+            return changed;
+        }
+
+        private static PlanDocument Plans_Read(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
+
+        private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan);
+    }
 
     private sealed class Watched(string key, string path)
     {
@@ -296,6 +396,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary>Null until the repository has been found, and again once its folder has gone.</summary>
         public RepositoryTasks? Tasks;
+        public RepositoryPlans? Plans;
         public string? Icon;
         public Task? Seeking;
         public bool Sought;
