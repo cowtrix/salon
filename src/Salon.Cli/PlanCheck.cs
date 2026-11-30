@@ -126,6 +126,18 @@ public static class PlanCheck
                 : $"  The gate is shown again once a mend is merged: the plan's owner may start one, and so does salon task reviewed --mend {plan} --description <text>");
         }
 
+        foreach (var note in state.SentBack)
+        {
+            output.WriteLine($"{(state.Tasks.LastOrDefault(task => task.TaskId == note.TaskId) is { Address.Length: > 0 } sent ? sent.Address : note.TaskId)} was sent back{(note.By.Length > 0 ? $" by {note.By}" : "")}: {note.Note.ReplaceLineEndings(" ")}");
+        }
+
+        if (state.SentBack.Count > 0)
+        {
+            output.WriteLine(state.Fixing is { } mends && state.SentBack.Any(note => note.Seq < mends.Started)
+                ? $"  {mends.Address} mends the plan's branch."
+                : $"  Its work stays merged. The plan's owner may start a mend, and so does salon task reviewed --mend {plan} --description <text>");
+        }
+
         if (spent.Out)
         {
             output.WriteLine("The budget is used up: no step starts, and each task stops before its next agent step.");
@@ -259,6 +271,22 @@ public static class PlanCheck
 
         var revised = PlanLandings.Revise(PlanLandings.Open(folder, sourceControl), plan, note, time ?? TimeProvider.System);
         output.WriteLine($"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
+        return Program.Ok;
+    }
+
+    /// <summary>
+    /// <c>salon decide &lt;task&gt; revise --reason &lt;text&gt;</c> for a task merged into its plan's branch: the note is
+    /// recorded for the plan's owner. Null where the task is not such a one, and the command is the task's own.
+    /// </summary>
+    public static int? SendBack(string folder, string taskId, string note, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        var repository = PlanLandings.Open(folder, sourceControl);
+        if (PlanTasks.SendBack(repository, taskId, note, time ?? TimeProvider.System, sourceControl) is not { } sent)
+        {
+            return null;
+        }
+
+        output.WriteLine($"{taskId} is sent back. Its work stays merged into {sent.Plan.Branch}, and the owner of {sent.Plan} is given the note and may start a mend. Nothing of the plan waits on it.");
         return Program.Ok;
     }
 

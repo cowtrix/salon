@@ -139,9 +139,9 @@ public static class PlanTasks
 
         if (state.Conflict is not { } conflict)
         {
-            if (state.Failing is null && state.Revising is null)
+            if (state is { Failing: null, Revising: null, SentBack.Count: 0 })
             {
-                throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, no check has failed on it and no landing of it was sent back, so there is nothing to mend.");
+                throw Refused($"The branch of plan {address}, {branch}, is in no conflict with {state.Into}, no check has failed on it and no landing or task of it was sent back, so there is nothing to mend.");
             }
 
             if (state.Fixing is { } fixing)
@@ -181,6 +181,83 @@ public static class PlanTasks
         }
     }
 
+    /// <summary>
+    /// Records that the person sends back a task merged into its plan's branch, with a note. Nothing is unmerged
+    /// and nothing of the plan waits. Null where the task is of no plan or is not merged into one. Throws
+    /// <see cref="SalonSetupException"/> where the plan has ended or holds, or the note is empty or too long.
+    /// </summary>
+    public static (Address Plan, TaskNote Note)? SendBack(IRepository repository, string taskId, string note, TimeProvider time, ISourceControl? sourceControl = null)
+    {
+        // Whatever is not plainly a task merged into a plan is left to the task's own command.
+        Address plan;
+        PlanLog log;
+        try
+        {
+            var named = TaskState.Fold(new TaskArchive(repository.MainRootFolder, sourceControl).Events(taskId).ReadFrom(0).Events).Plan;
+            if (Addresses.Parse(named) is not { Kind: Addresses.Plan } of)
+            {
+                return null;
+            }
+
+            plan = of;
+            log = new PlanLog(repository.MainRootFolder, plan);
+            if (log.State().Tasks.LastOrDefault(t => t.TaskId == taskId) is not { Merged: not null })
+            {
+                return null;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            return null;
+        }
+
+        note = note.ReplaceLineEndings("\n").Trim();
+        var made = log.Append(time, state =>
+        {
+            if (state.Tasks.LastOrDefault(t => t.TaskId == taskId) is not { Merged: not null } task)
+            {
+                return null;
+            }
+
+            var name = task.Address.Length > 0 ? task.Address : taskId;
+            if (state is not { Approved: true, Branch: { } branch, Document: { } document })
+            {
+                throw Refused($"Plan {plan} is not approved.");
+            }
+
+            if (state.Rejected is { } rejected)
+            {
+                throw Refused(task.Discarded
+                    ? $"The work of {name} was discarded when the landing of {plan} at gate {rejected.Gate} was rejected."
+                    : $"The landing of {plan} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+            }
+
+            if (task.Discarded)
+            {
+                throw Refused($"The work of {name} was discarded with a landing of {plan} that was rejected.");
+            }
+
+            var text = repository.BranchExists(branch) ? repository.ReadFileAt(repository.ResolveBranch(branch), document) : null;
+            if (Owner.Ended(plan, state, text is null ? null : Plans.Read(plan, text)) is { } ended)
+            {
+                throw Refused($"{name} is merged into {plan}, which no longer runs, so no mend of it can be started. {ended}");
+            }
+
+            if (note.Length == 0)
+            {
+                throw Refused("A merged task is sent back with a note saying what is to change.");
+            }
+
+            if (note.Length > PlanLandings.NoteLimit)
+            {
+                throw Refused($"The note is {note.Length} characters, and may be at most {PlanLandings.NoteLimit}.");
+            }
+
+            return new TaskSentBack { TaskId = taskId, Note = note, By = repository.UserName() };
+        });
+        return made is TaskSentBack ? (plan, log.State().SentBack[^1]) : null;
+    }
+
     /// <summary>The record of a task taking its steps, decided as nothing else can write to the plan; throws when another task has one of them.</summary>
     public static TaskDispatched Dispatch(PlanState state, PlanStart start, string taskId, Address address)
     {
@@ -211,9 +288,9 @@ public static class PlanTasks
 
         if (start.Fix)
         {
-            if (state.Failing is null && state.Revising is null)
+            if (state is { Failing: null, Revising: null, SentBack.Count: 0 })
             {
-                throw Refused($"No check fails on the branch of plan {state.Plan} any longer and no landing of it is sent back, so there is nothing to mend.");
+                throw Refused($"No check fails on the branch of plan {state.Plan} any longer and no landing or task of it is sent back, so there is nothing to mend.");
             }
 
             if (state.Fixing is { } other)

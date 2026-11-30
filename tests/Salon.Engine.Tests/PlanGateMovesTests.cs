@@ -420,4 +420,238 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(PlanSchedule.Ready(rejected with { ApprovedAt = Noon, Steps = [.. document.Steps.Select(ApprovedStep.Of)] }, document, _ => true));
         Assert.Null(PlanSchedule.Reached(rejected with { ApprovedAt = Noon, Steps = [.. document.Steps.Select(ApprovedStep.Of)] }, Plans.Read(One, Text.Replace("[ ] **a**", "[x] **a**")), _ => true));
     }
+
+    [Fact]
+    public async Task A_merged_task_sent_back_is_not_unmerged_holds_nothing_and_its_note_stands_until_a_mend_is_merged()
+    {
+        var (repo, scheduler, _, shown) = await Shown();
+        using var _1 = repo;
+        var said = new StringWriter();
+
+        Assert.Equal(Program.Ok, PlanCheck.SendBack(repo.Root, "t", "  Name the file better.  ", said, repo.Source));
+
+        Assert.Contains("t is sent back. Its work stays merged into tst/pl-1", said.ToString());
+        var state = State(repo);
+        var note = Assert.Single(state.SentBack);
+        Assert.Equal(("t", "Name the file better.", "test"), (note.TaskId, note.Note, note.By));
+        Assert.Equal(shown, state.Landing);
+        Assert.Equal(shown.Commit, Tip(repo));
+        Assert.NotNull(state.Tasks.Single().Merged);
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(scheduler.Owed(Noon));
+        var output = new StringWriter();
+        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        Assert.Contains("TST-TK-1 was sent back by test: Name the file better.", output.ToString());
+        Assert.Contains("salon task reviewed --mend TST-PL-1", output.ToString());
+        Assert.Contains("A landing waits at gate b", output.ToString());
+
+        Assert.Equal(TaskOutcome.Approved, (await StartMend(repo, "m")).Outcome);
+
+        state = State(repo);
+        Assert.Empty(state.SentBack);
+        Assert.Null(state.Landing);
+        Assert.True(repo.BranchHas("tst/pl-1", "src/m.txt"));
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(new PlanLanding("b", Tip(repo)), State(repo).Landing);
+    }
+
+    [Fact]
+    public async Task The_owner_is_given_the_note_of_a_merged_task_sent_back_and_dispatches_its_mend()
+    {
+        var (repo, _, news, _) = await Shown();
+        using var _1 = repo;
+        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Before." });
+        new ConversationHost().Record(Room(repo).Settings, new OwnerAskSettled { Ask = Conversation.Asks[0].Seq, Done = true });
+        Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
+
+        var sent = PlanTasks.SendBack(Source(repo), "t", "Name the file \"better\".", TimeProvider.System, repo.Source)!.Value;
+        Assert.Equal(One, sent.Plan);
+        Assert.Single(news.Due());
+
+        Assert.Contains("The user sent back task `TST-TK-1`, for step a, with this note: \"Name the file 'better'.\"", SaidBySalon[^1]);
+        Assert.Contains("nothing of the plan waits on this", SaidBySalon[^1]);
+        Assert.EndsWith(Escalations.OwnerEnding("branch"), SaidBySalon[^1]);
+        Assert.True(Conversation.Told.ContainsKey($"branch:sent-back:t:{sent.Note.Seq}"));
+        Assert.False(Conversation.Acts.ContainsKey(Owner.MendSubject));
+
+        await OwnerTurn(repo, "sent back task", Mend("Rename src/ok.txt's content."));
+
+        Assert.Contains("Recorded. Salon starts one task to mend the plan's branch with this", Said(Owner.Mend)[0]);
+        Assert.Null(news.Pass());
+        var (plan, ask) = Assert.Single(news.Asks());
+        var step = news.MendStep(plan, ask)!;
+        Assert.True(step.Mend);
+        Assert.Contains("The user sent back task TST-TK-1, whose work is merged into that branch", step.Description);
+        Assert.Contains("The user's note:\n\nName the file \"better\".", step.Description.ReplaceLineEndings("\n"));
+        Assert.EndsWith("From the plan's owner:\n\nRename src/ok.txt's content.", step.Description);
+
+        Assert.Equal(TaskOutcome.Approved, (await StartMend(repo, "m", step.Description)).Outcome);
+        news.Settled(plan, ask, true, "");
+
+        Assert.Empty(State(repo).SentBack);
+        Assert.Single(news.Due());
+        Assert.Null(news.Pass());
+        Assert.Empty(State(repo).Passes);
+    }
+
+    [Fact]
+    public async Task A_merged_task_sent_back_that_the_owner_dispatches_no_mend_for_goes_up_and_the_plan_goes_on()
+    {
+        var (repo, _, news, shown) = await Shown();
+        using var _1 = repo;
+        PlanTasks.SendBack(Source(repo), "t", "Name the file better.", TimeProvider.System, repo.Source);
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo, "sent back task");
+
+        Assert.NotNull(news.Pass());
+        var pass = Assert.Single(State(repo).Passes);
+        Assert.Equal((Escalations.Branch, Escalations.Owner, Escalations.Unanswered), (pass.About, pass.From, pass.How));
+        Assert.Equal(shown, State(repo).Landing);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.Single(State(repo).SentBack);
+    }
+
+    [Fact]
+    public async Task A_task_is_sent_back_through_its_plan_only_where_it_is_merged_into_a_plan_that_runs()
+    {
+        var (repo, _, _, _) = await Shown();
+        using var _1 = repo;
+        var said = new StringWriter();
+
+        Assert.Null(PlanCheck.SendBack(repo.Root, "no-such-task", "A note.", said, repo.Source));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
+        Assert.Equal(TaskOutcome.Escalated, (await driver.StartAsync(Direct, new TaskOptions { TaskId = "f", Steps = ["TST-PL-1c"] })).Outcome);
+        Assert.Null(PlanCheck.SendBack(repo.Root, "f", "A note.", said, repo.Source));
+        await driver.GiveUpAsync("f");
+        Assert.Contains("with a note", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", "  ", said, repo.Source)).Message);
+        Assert.Contains($"may be at most {PlanLandings.NoteLimit}", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", new string('x', PlanLandings.NoteLimit + 1), said, repo.Source)).Message);
+        Assert.Empty(State(repo).SentBack);
+        Assert.Empty(said.ToString());
+
+        PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
+        Assert.Contains("was discarded when the landing of TST-PL-1 at gate b was rejected", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", "A note.", said, repo.Source)).Message);
+
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+        Assert.Empty(State(repo).SentBack);
+    }
+
+    [Fact]
+    public async Task A_note_holds_no_step_and_no_taking_in_and_one_that_went_up_does_not_take_a_later_one_from_the_owner()
+    {
+        var repo = new SimulatedTestRepo();
+        using var _1 = repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] **a** One.\n- [ ] **c** Three.\n- [ ] **e** Five.\n- [ ] **d** (gate) Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
+
+        PlanTasks.SendBack(Source(repo), "t", "First.", TimeProvider.System, repo.Source);
+
+        Assert.Equal(["TST-PL-1e"], Next(scheduler));
+        MoveMain(repo);
+        Assert.Empty(Next(scheduler));
+        Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(["TST-PL-1e"], Next(scheduler));
+
+        Assert.NotEmpty(news.Due());
+        await OwnerTurn(repo, "sent back task");
+        Assert.NotNull(news.Pass());
+        Assert.Single(State(repo).Passes);
+
+        PlanTasks.SendBack(Source(repo), "u", "Second.", TimeProvider.System, repo.Source);
+        Assert.Single(news.Due());
+        await OwnerTurn(repo, "Second.", Mend("Do the second."));
+
+        Assert.Contains("Recorded.", Said(Owner.Mend)[0]);
+        var (plan, ask) = Assert.Single(news.Asks());
+        Assert.Contains($"branch:sent-back:u:", ask.About);
+        var step = news.MendStep(plan, ask)!;
+        Assert.Contains("First.", step.Description);
+        Assert.Contains("Second.", step.Description);
+    }
+
+    [Fact]
+    public async Task A_landed_task_is_not_sent_back_while_a_rejected_landing_holds_its_plan()
+    {
+        var (repo, scheduler, _, _) = await Shown();
+        using var _1 = repo;
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        PlanTasks.SendBack(Source(repo), "t", "Kept.", TimeProvider.System, repo.Source);
+        PlanTasks.SendBack(Source(repo), "u", "Dropped.", TimeProvider.System, repo.Source);
+        var output = new StringWriter();
+        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        Assert.Contains("The plan's owner may start a mend", output.ToString());
+
+        PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
+
+        Assert.Equal(["t"], State(repo).SentBack.Select(note => note.TaskId));
+        Assert.Contains("the plan starts nothing while that stands", Assert.Throws<SalonSetupException>(() => PlanTasks.SendBack(Source(repo), "t", "A note.", TimeProvider.System, repo.Source)).Message);
+        Assert.Contains("was discarded when the landing", Assert.Throws<SalonSetupException>(() => PlanTasks.SendBack(Source(repo), "u", "A note.", TimeProvider.System, repo.Source)).Message);
+        Assert.Null(PlanTasks.SendBack(Source(repo), "not a task id!", "A note.", TimeProvider.System, repo.Source));
+    }
+
+    [Fact]
+    public async Task A_task_of_a_plan_that_has_ended_is_not_sent_back()
+    {
+        var repo = new SimulatedTestRepo();
+        using var _1 = repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (gate) Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+
+        Assert.Contains("which no longer runs", Assert.Throws<SalonSetupException>(() => PlanTasks.SendBack(Source(repo), "t", "A note.", TimeProvider.System, repo.Source)).Message);
+
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+        Assert.Contains("which no longer runs", Assert.Throws<SalonSetupException>(() => PlanTasks.SendBack(Source(repo), "t", "A note.", TimeProvider.System, repo.Source)).Message);
+    }
+
+    [Fact]
+    public void A_note_on_a_merged_task_is_ended_only_by_a_mend_started_after_it()
+    {
+        PlanEvent[] events =
+        [
+            new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [], Budget = 1000, Territory = ["src/**"] },
+            new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] },
+            new TaskMerged { TaskId = "one", Commit = "m1" },
+            new LandingMerged { Gate = "b", Commit = "l1", From = "base" },
+            new TaskDispatched { TaskId = "early", Address = "TST-TK-2", Steps = [] },
+            new TaskDispatched { TaskId = "three", Address = "TST-TK-3", Steps = ["c"] },
+            new TaskDispatched { TaskId = "conflict", Address = "TST-TK-4", Steps = [], Mend = "x" },
+            new TaskSentBack { TaskId = "one", Note = "First.", By = "ann" },
+            new TaskMerged { TaskId = "early", Commit = "m2" },
+            new TaskMerged { TaskId = "three", Commit = "m3" },
+            new TaskMerged { TaskId = "conflict", Commit = "m4" },
+            new TaskSentBack { TaskId = "three", Note = "Second.", By = "ann" },
+        ];
+        events = [.. events.Select((e, index) => e with { Seq = index + 1 })];
+        var state = PlanState.Fold(events);
+
+        Assert.Equal(["one", "three"], state.SentBack.Select(note => note.TaskId));
+        Assert.True(Owner.Escalations(state, []).All(e => e.About == Escalations.Branch && Owner.RevisedKey(e.Key)));
+        Assert.Equal(["branch:sent-back:one:8", "branch:sent-back:three:12"], Owner.Escalations(state, []).Select(e => e.Key));
+
+        var rejected = state.Apply(new LandingRejected { Gate = "d", Commit = "m4", Tag = Tag, To = "l1", Seq = 13 });
+        Assert.Equal(["one"], rejected.SentBack.Select(note => note.TaskId));
+
+        var mended = state.Apply(new TaskDispatched { TaskId = "late", Address = "TST-TK-5", Steps = [], Seq = 13 }).Apply(new TaskMerged { TaskId = "late", Commit = "m5", Seq = 14 });
+        Assert.Empty(mended.SentBack);
+        Assert.Contains("- Task TST-TK-1 was sent back after it was merged by ann: First.", PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000)));
+    }
 }

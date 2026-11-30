@@ -106,6 +106,7 @@ public static class Program
             {
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
+                ["decide", var taskId, "revise", "--reason", var note] when PlanCheck.SendBack(Directory.GetCurrentDirectory(), taskId, note, Console.Out) is { } sentBack => sentBack,
                 ["decide" or "resume" or "retry" or "budget" or "abandon" or "update", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),

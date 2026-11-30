@@ -363,6 +363,15 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         {revising.Note}
         """;
 
+    /// <summary>What the task that mends the plan's branch for a merged task the person sent back is told.</summary>
+    public static string SentBackText(PlanState state, Address plan, TaskNote note) => $"""
+        Mend the branch of plan {plan}, {state.Branch}. The user sent back task {(state.Tasks.LastOrDefault(task => task.TaskId == note.TaskId) is { Address.Length: > 0 } task ? task.Address : note.TaskId)}, whose work is merged into that branch, with the note below. Your worktree is that branch as it stands. Change what the note asks, and nothing more.
+
+        The user's note:
+
+        {note.Note}
+        """;
+
     /// <summary>
     /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
     /// of another plan once the landing that carries it is, and a whole plan once its last landing is.

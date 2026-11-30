@@ -93,7 +93,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
-                if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null, Revising: null }
+                if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null, Revising: null, SentBack.Count: 0 }
                     && !conversation.Asks.Any(ask => ask.Kind == Owner.Mend))
                 {
                     _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
@@ -149,17 +149,34 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         return asks;
     }
 
+    /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>
+    private static string? Told(PlanState state, Address plan)
+    {
+        List<string> told = [];
+        if (state.Revising is { } revising)
+        {
+            told.Add(PlanScheduler.ReviseText(state, plan, revising));
+        }
+
+        told.AddRange(state.SentBack.Select(note => PlanScheduler.SentBackText(state, plan, note)));
+        if (state.Failing is { } failing)
+        {
+            told.Add(PlanScheduler.FixText(state, plan, failing));
+        }
+
+        return told.Count == 0 ? null : string.Join("\n\n", told);
+    }
+
     /// <summary>
-    /// The mend an owner asked for, as it is to be started: what salon says of the conflict, of the check that
-    /// fails or of the landing sent back, and then what the owner said. Null where nothing of the plan's branch is left for a task to mend.
+    /// The mend an owner asked for, as it is to be started: what salon says of the conflict, of what the user sent
+    /// back or of the check that fails, and then what the owner said. Null where nothing of the plan's branch is
+    /// left for a task to mend.
     /// </summary>
     public StepToStart? MendStep(Address plan, OwnerAsk ask)
     {
         var state = new PlanLog(repositoryRoot, plan).State();
         var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
-            : state.Revising is { } revising ? PlanScheduler.ReviseText(state, plan, revising) + (state.Failing is { } also ? $"\n\n{PlanScheduler.FixText(state, plan, also)}" : "")
-            : state.Failing is { } failing ? PlanScheduler.FixText(state, plan, failing)
-            : null;
+            : Told(state, plan);
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
     }
 

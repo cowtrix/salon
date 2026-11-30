@@ -1018,8 +1018,58 @@ L, landings:
       other plan's step was ticked: the taking in before any start covers it, and the
       commit is asked for besides. No test has the other plan's landing
       merged and not yet recorded, or a read of the other plan that fails.
-- [ ] **L7. The user may send back a merged task of a running plan.** The owner is given
+- [x] **L7. The user may send back a merged task of a running plan.** The owner is given
   the note and dispatches a mend; nothing is unmerged, and nothing waits on the user.
+  Built 2026-11-30, and passed by a verifier at its second reading, after it refused it
+  for an owner that could mend no later note once one had gone up.
+  - `salon decide <task> revise --reason <text>`, for a task merged into its plan's
+    branch, records `taskSentBack` in the plan's log, with the note, at most 2,000
+    characters and not empty. For any other task, and where the task's log or its
+    plan's cannot be read, the command is the task's own, as before. No branch moves
+    and nothing is tagged.
+  - The plan is held by nothing: steps start, the repository's branch is taken in, and
+    a gate is shown and may land with the note standing.
+  - The owner is told under `branch:sent-back:<task>:<n>`, as an escalation of the
+    branch, and may call `mend` for it: the mend's task is told a landing's note if one
+    was sent back, each task's note, a check that fails if one does, and then the
+    owner's text. `salon task <workflow> --mend` starts one too, told only what the
+    user gives it. An escalation of the branch that went up earlier does not take a
+    later note from the owner.
+  - The note stands until a task for no step and no conflict, started after it, is
+    merged into the plan's branch. `salon plan show` says it, and names a mend under
+    way that was started after it.
+  - A note the owner dispatches no mend for goes up to the Desk and the user as any
+    escalation of the branch does.
+  - Refused: a task whose work a rejected landing discarded, any task while a rejected
+    landing holds the plan, and a task of a plan that was declined or has landed its
+    last gate.
+  - The author's, open to the human:
+    - The command is `salon decide <task> revise`, the one a task at a gate is sent
+      back with. Which it is rests on whether the task is merged into a plan.
+    - "Dispatches a mend" is one mend, as for a landing sent back, and sending a task
+      back counts as the user acting: the owner's count of mends begins again.
+    - A gate may be shown and land while a note stands. Holding it would make the
+      plan wait on the user, which the decision rules out.
+    - A task already landed in the repository's branch may be sent back while the
+      plan runs: the mend lands with the next gate.
+    - Nothing takes a note back.
+  - Known and left:
+    - Nothing checks that the mend did what the note asked, nor that it was told the
+      note: a `--mend` by hand is told only what the user gives it, and an owner's mend
+      asked for a moment before a note is made is told nothing of that note. Either
+      ends it.
+    - A note ended by a mend whose work a rejected landing then discards does not
+      stand again, and no one is told.
+    - A note standing when the plan's last gate lands, or when the plan is declined,
+      is never mended, and no one is told so.
+    - A note still standing after its mend ended unmerged goes up, and stays in
+      `salon plan show` until some mend is merged.
+    - A mend under way for a failing check when the note is made does not end it.
+    - A task whose log cannot be read is taken for a task of no plan.
+    - A task started by a build from before this cannot read the plan's log once it
+      holds the new event.
+    - The page has no such move (G).
+    - No test goes through `salon` itself or a real process.
 
 O, the owner:
 

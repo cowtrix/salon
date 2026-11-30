@@ -8,6 +8,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(TaskDispatched), "taskDispatched")]
 [JsonDerivedType(typeof(TaskMerged), "taskMerged")]
 [JsonDerivedType(typeof(TaskDropped), "taskDropped")]
+[JsonDerivedType(typeof(TaskSentBack), "taskSentBack")]
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
@@ -121,6 +122,17 @@ public sealed record TaskDropped : PlanEvent
     /// <summary>Its start failed or was cut off, so no work was done for its steps.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NeverBegan { get; init; }
+}
+
+/// <summary>
+/// The person sent a task back after it was merged into the plan's branch. Nothing is unmerged: the note stands
+/// until a mend of the branch started after it is merged.
+/// </summary>
+public sealed record TaskSentBack : PlanEvent
+{
+    public required string TaskId { get; init; }
+    public required string Note { get; init; }
+    public string By { get; init; } = "";
 }
 
 /// <summary>The plan's branch took in the branch the plan lands in. Its checks are owed until they are recorded.</summary>
@@ -377,7 +389,14 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
 
     /// <summary>Its work was in a landing the person rejected: its steps are no one's again.</summary>
     public bool Discarded { get; init; }
+
+    /// <summary>Where in the plan's log it was started.</summary>
+    public long Started { get; init; }
 }
+
+/// <summary>The person's note on a merged task they sent back.</summary>
+/// <param name="Seq">Where in the plan's log it was sent back.</param>
+public sealed record TaskNote(string TaskId, string Note, string By, long Seq);
 
 /// <summary>A change to a plan that waits on the person.</summary>
 public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>? Territory, long Budget, string Why, IReadOnlyList<string> Touches, IReadOnlyList<string> Difference);
@@ -454,6 +473,9 @@ public sealed record PlanState
 
     /// <summary>The landing the person sent back, until a task is merged into the plan's branch; null when none is.</summary>
     public LandingRevision? Revising { get; init; }
+
+    /// <summary>The merged tasks the person sent back, each until a mend of the branch started after it is merged.</summary>
+    public IReadOnlyList<TaskNote> SentBack { get; init; } = [];
 
     /// <summary>The landing the person rejected, which holds the plan; null when none is.</summary>
     public LandingRejection? Rejected { get; init; }
@@ -547,7 +569,7 @@ public sealed record PlanState
                 ApprovedBy = x.By,
                 ApprovedAt = x.At,
             },
-            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [] }] },
+            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [], Started = x.Seq }] },
             // A mend of checks that failed after a taking in is checked as a taking in is: a task's own checks may be fewer.
             TaskMerged x => this with
             {
@@ -555,8 +577,10 @@ public sealed record PlanState
                 Approving = null,
                 Revising = null,
                 Owed = TookInEscalation is not null && Fixing?.TaskId == x.TaskId ? x.Commit : Owed,
+                SentBack = Tasks.LastOrDefault(t => t.TaskId == x.TaskId) is { Steps.Count: 0, Mend: null, Started: var started } ? [.. SentBack.Where(note => note.Seq > started)] : SentBack,
                 Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)],
             },
+            TaskSentBack x => this with { SentBack = [.. SentBack, new TaskNote(x.TaskId, x.Note, x.By, x.Seq)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             // The commit a task's checks were run on is one a rejected landing's branch has left.
             BranchChecked { TaskId.Length: > 0 } when Rejected is not null => this,
@@ -598,6 +622,7 @@ public sealed record PlanState
                 TaskEscalation = null,
                 TookInEscalation = null,
                 LandingEscalation = null,
+                SentBack = [.. SentBack.Where(note => Tasks.Take(LandedTasks).Any(task => task.TaskId == note.TaskId))],
                 Tasks = [.. Tasks.Select((task, index) => index >= LandedTasks ? task with { Discarded = true } : task)],
             },
             ChangeProposed x => this with

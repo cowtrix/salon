@@ -154,6 +154,7 @@ public static class PlanSummary
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
         TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",
+        TaskSentBack x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} was sent back after it was merged{By(x.By)}: {OneLine(x.Note)}",
         LandingRevised x => $"The landing at gate {x.Gate} was sent back.",
         LandingRejected x => $"The landing at gate {x.Gate} was rejected.",
         LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",

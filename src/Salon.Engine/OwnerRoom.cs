@@ -277,10 +277,12 @@ public sealed class OwnerRoom
             var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).Where(e => e.About == about).ToList();
             if (waits.Count == 0)
             {
-                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing of it is sent back, and it is in no conflict that no task mends.");
+                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing or task of it is sent back, and it is in no conflict that no task mends.");
             }
 
-            if (waits.Any(e => Escalations.With(state.Passes, e.Key) != Escalations.Owner || conversation.Passed.ContainsKey(e.Key)))
+            // One that went up does not take what came about since from the owner.
+            var mine = waits.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner && !conversation.Passed.ContainsKey(e.Key)).ToList();
+            if (mine.Count == 0)
             {
                 return Refused("You passed that up, or it went up when your turn on it ended. It is no longer yours to act on.");
             }
@@ -298,7 +300,7 @@ public sealed class OwnerRoom
                     + $" Pass it up with `{Escalations.Tool}`, saying what you tried.");
             }
 
-            host.Record(room.Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = text, About = waits[0].Key });
+            host.Record(room.Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = text, About = mine[0].Key });
             return new ToolCallResult("Recorded. Salon starts one task to mend the plan's branch with this, and tells you only if it could not.", 0);
         }
 
