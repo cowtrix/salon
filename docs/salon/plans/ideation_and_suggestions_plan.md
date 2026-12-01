@@ -547,9 +547,13 @@ fresh, and the exchange stays in the task's log. The human, 2026-12-01: "A, stan
 texts steps 1–2 first". So P is begun once steps 1 and 2 of `standing_texts_plan.md` are
 done, and P6's texts are templates from the first.
 
-- [ ] **P1. A planning task is given its plan's address.** A task of the `plan` workflow
+- [x] **P1. A planning task is given its plan's address.** A task of the `plan` workflow
   is given a `PL` address from the catalogue when it starts, beside its `TK` one, and
-  records it in its first event. The planner is told it and the file to write,
+  records it in its first event. The human, 2026-12-01, of both addresses or `PL` alone:
+  "A, both addresses". Built 2026-12-01: `TaskStarted.WritesPlan`, minted above every
+  plan number in the catalogue, the tasks' files, the plans' documents (`done/` too) and
+  `plan-runs/`. A number held only by a plan document on a branch that never reached the
+  checkout, with the catalogue and its mark both lost, could be given again. The planner is told it and the file to write,
   `docs/salon/plans/SAL-PL-<n>-<slug>.md`. An address given to a task that ends unmerged
   is not given again.
 - [ ] **P2. `ask` and `choose` for a planning step.** Each call is recorded in the task's

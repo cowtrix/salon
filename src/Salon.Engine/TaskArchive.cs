@@ -43,12 +43,20 @@ public sealed class TaskArchive
     public string? TaskIdOf(Address address) =>
         TaskIds().FirstOrDefault(id => AddressOf(id) == address);
 
-    /// <summary>The highest number among the repository's tasks' addresses of a prefix and kind; nought when none has one.</summary>
+    /// <summary>
+    /// The highest number of a prefix and kind among the addresses the repository's tasks were given, their own and
+    /// the plans they write; nought when none has one.
+    /// </summary>
     public long HighestAddress(string prefix, string kind) =>
-        TaskIds().Select(AddressOf).OfType<Address>().Where(a => a.Prefix == prefix && a.Kind == kind).Select(a => a.Number).DefaultIfEmpty(0).Max();
+        TaskIds().SelectMany(Given).Where(a => a.Prefix == prefix && a.Kind == kind).Select(a => a.Number).DefaultIfEmpty(0).Max();
 
     /// <summary>A task's address as its own file gives it. Null for a task that has none, or whose file cannot be read.</summary>
-    private Address? AddressOf(string taskId)
+    private Address? AddressOf(string taskId) => Info(taskId) is { } info ? Addresses.Parse(info.Address) : null;
+
+    private IEnumerable<Address> Given(string taskId) =>
+        Info(taskId) is { } info ? new[] { info.Address, info.WritesPlan }.Select(Addresses.Parse).OfType<Address>() : [];
+
+    private TaskInfo? Info(string taskId)
     {
         try
         {
@@ -59,7 +67,7 @@ public sealed class TaskArchive
                 throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
             }
 
-            return Addresses.Parse(TaskInfoJson.Read(File.ReadAllText(path)).Address);
+            return TaskInfoJson.Read(File.ReadAllText(path));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
         {

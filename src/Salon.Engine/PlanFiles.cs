@@ -18,6 +18,22 @@ public static class PlanFiles
                 .Select(name => $"{Plans.Folder}/{name}")];
     }
 
+    /// <summary>
+    /// The highest number of a prefix's plans in a checkout: the plans' documents, those finished in <c>done/</c>
+    /// among them, and the folders of the plans' runs. Nought when there is none.
+    /// </summary>
+    public static long HighestNumber(string checkout, string prefix)
+    {
+        var plans = Path.Combine(checkout, Plans.Folder);
+        var names = new[] { plans, Path.Combine(plans, "done") }.Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.md")).Select(Path.GetFileName)
+            .Select(name => Plans.AddressOf(name!));
+        var runs = Path.Combine(checkout, PlanRuns.Folder);
+        var logged = Directory.Exists(runs) ? Directory.EnumerateDirectories(runs).Select(Path.GetFileName).Select(Addresses.Parse) : [];
+        return names.Concat(logged).OfType<Address>().Where(a => a.Prefix == prefix && a.Kind == Addresses.Plan)
+            .Select(a => a.Number).DefaultIfEmpty(0).Max();
+    }
+
     /// <summary>Every such plan under a folder that holds the repository's files, in the order of their numbers.</summary>
     public static IReadOnlyList<PlanDocument> Read(string checkout)
     {

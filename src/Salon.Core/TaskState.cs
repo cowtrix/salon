@@ -40,6 +40,9 @@ public sealed record TaskState
     /// <summary>The task's address. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
+    /// <summary>The address of the plan the task writes. Null for a task not of the <c>plan</c> workflow.</summary>
+    public string? WritesPlan { get; init; }
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -128,6 +131,7 @@ public sealed record TaskState
                 Territory = x.Territory,
                 Mend = x.Mend,
                 Address = x.Address,
+                WritesPlan = x.WritesPlan,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,

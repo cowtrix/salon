@@ -44,6 +44,13 @@ public static class PromptBuilder
             sb.Append("\n## Task\n\n").Append(Quote(state.Description)).Append('\n');
         }
 
+        if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
+        {
+            sb.Append("\n## The plan's address\n\n");
+            sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
+            sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
+        }
+
         if (state.Notes.TryGetValue(step.Id, out var note))
         {
             sb.Append("\n## A note from the person who looks after this task\n\n");

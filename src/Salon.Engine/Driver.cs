@@ -49,6 +49,10 @@ public sealed record TaskInfo
 
     /// <summary>The task's address; null in tasks from before addresses were given.</summary>
     public string? Address { get; init; }
+
+    /// <summary>The address of the plan the task writes; null for a task not of the <c>plan</c> workflow.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WritesPlan { get; init; }
 }
 
 internal static class TaskInfoJson
@@ -221,12 +225,19 @@ public sealed class Driver
 
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
+        Address? writes = null;
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
-            address = new Catalogue(_repo.RootFolder, prefix, _sourceControl).Mint(Addresses.Task, new TaskArchive(_repo.RootFolder, _sourceControl).HighestAddress(prefix, Addresses.Task));
+            var catalogue = new Catalogue(_repo.RootFolder, prefix, _sourceControl);
+            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            address = catalogue.Mint(Addresses.Task, archive.HighestAddress(prefix, Addresses.Task));
+            if (workflow.Id == Plans.Workflow && plan is null)
+            {
+                writes = catalogue.Mint(Addresses.Plan, Math.Max(archive.HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(_repo.RootFolder, prefix)));
+            }
         }
-        catch (CatalogueException e)
+        catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
@@ -242,6 +253,7 @@ public sealed class Driver
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
             Address = address.ToString(),
+            WritesPlan = writes?.ToString(),
         };
 
         try
@@ -298,6 +310,7 @@ public sealed class Driver
                 Territory = plan?.State.Territory,
                 Mend = plan?.Mend?.From,
                 Address = address.ToString(),
+                WritesPlan = writes?.ToString(),
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,

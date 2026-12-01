@@ -107,6 +107,9 @@ public static partial class Plans
 {
     public const string Folder = "docs/salon/plans";
 
+    /// <summary>The workflow whose task writes a new plan, and is given the plan's address when it starts.</summary>
+    public const string Workflow = "plan";
+
     public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped"];
 
     [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]

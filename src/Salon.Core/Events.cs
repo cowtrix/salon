@@ -91,6 +91,10 @@ public sealed record TaskStarted : TaskEvent
     /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
+    /// <summary>For a task of the <c>plan</c> workflow, the address the catalogue gave the plan it writes. Null for any other task.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WritesPlan { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Steps { get; init; }
