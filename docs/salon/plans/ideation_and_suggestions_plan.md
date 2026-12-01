@@ -600,12 +600,24 @@ done, and P6's texts are templates from the first.
   agent's texts are; the questions of a task that has ended are closed; a reply typed in a
   terminal may not begin with `--`. Until P5 the step that runs again is told nothing of
   the answers.
-- [ ] **P5. The planner runs again.** Once no question that blocks is open, the planning
+- [x] **P5. The planner runs again.** Once no question that blocks is open, the planning
   step runs again in the same worktree, its draft there, given every question with its
   thread. It writes each answer into the plan's "Decided" with the person's words and the
   date. A step may ask in at most two rounds (`limit` on the step, 2 unless given); after
   that a call to `ask` or `choose` is refused and the plan is written with what is still
   open under "Open".
+  Built 2026-12-01: `Step.Limit`, refused on any step but an author and below 1;
+  `Questions.Round`, `NoMore` and `Earlier`; the templates `answers.md` and
+  `no-more-questions.md`, and `questions.md` saying which round this is of how many. The
+  attempt that runs again starts from the commit of the attempt that asked, so its draft
+  is in its worktree; it is given each question it put at earlier attempts, the person's
+  words fenced with who and the date, the option taken by its letter and label, a
+  withdrawal, and "No answer yet" for one still open. The author's choices, open to the
+  human: a round is an attempt that put anything to the person, a fork it went on past
+  included; the rounds are counted over the whole task, so a review that sends the plan
+  back does not give more; past the limit the tools are still offered and each call is
+  refused with the reason, which the step's text says beforehand. Whether the planner
+  does write each answer into "Decided" is the agent's to do, and is seen first in P9.
 - [ ] **P6. The `plan` workflow.** A planner, strong, writing `docs/salon/plans/**` and
   `docs/salon/concepts/**` and not `design.md`, told what a plan is here by a standing
   text of its own; it may propose reworking as much of the behaviour as the request

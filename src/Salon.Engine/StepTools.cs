@@ -63,6 +63,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
 
+    /// <summary>Why a question put by this attempt is refused though the step may ask; null while it may.</summary>
+    private readonly string? _noMoreQuestions;
+
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     /// <param name="naming">Whether this attempt may name the task.</param>
@@ -88,8 +91,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string? planNotes = null,
         IPageLooker? looker = null,
         string? scratch = null,
-        bool asking = false)
+        bool asking = false,
+        string? noMoreQuestions = null)
     {
+        _noMoreQuestions = noMoreQuestions;
         _looker = looker ?? new PageLooker();
         _scratch = scratch;
         _planNotes = planNotes;
@@ -682,6 +687,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         if (!Names.Contains(tool))
         {
             return Refuse(tool, given, "Only the author of a planning task puts questions to the person.");
+        }
+
+        if (_noMoreQuestions is not null)
+        {
+            return Refuse(tool, given, _noMoreQuestions);
         }
 
         static string Clean(string? text) => (text ?? "").ReplaceLineEndings("\n").Trim();

@@ -1416,7 +1416,8 @@ public sealed class Driver
                 planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null,
                 looker: driver.Looker,
                 scratch: scratch,
-                asking: Questions.OfferedTo(step, workflow));
+                asking: Questions.OfferedTo(step, workflow),
+                noMoreQuestions: Questions.NoMore(State, step, action.Attempt));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

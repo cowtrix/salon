@@ -175,6 +175,15 @@ public static partial class Validator
                 violations.Add(new(Structure, step.Id, $"Gate '{step.Id}' goes to '{step.GoesTo}', which is neither '{GateTo.User}' nor '{GateTo.Desk}'."));
             }
 
+            if (step.Limit is not null && step.Kind != StepKind.Author)
+            {
+                violations.Add(new(Structure, step.Id, $"Step '{step.Id}' has a limit of rounds of questions, and only an author may."));
+            }
+            else if (step.Limit is < 1)
+            {
+                violations.Add(new(Structure, step.Id, $"Step '{step.Id}' has a limit of {step.Limit} rounds of questions, and needs at least 1."));
+            }
+
             if (step.Kind == StepKind.Check && step.Checks.Count == 0)
             {
                 violations.Add(new(Structure, step.Id, $"Check step '{step.Id}' names no checks."));

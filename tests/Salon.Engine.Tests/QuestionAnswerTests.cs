@@ -152,6 +152,40 @@ public class QuestionAnswerTests
     }
 
     [Fact]
+    public async Task The_step_runs_again_from_its_draft_told_the_answers_and_after_two_rounds_is_refused_more_and_told_so()
+    {
+        var repo = new SimulatedTestRepo();
+        using var _ = repo;
+        var asking = SimulatedTestRepo.Passing with { ToolCalls = [Ask] };
+        var provider = new FakeProvider(SimulatedTestRepo.Script(asking, asking, asking));
+        var driver = repo.DriverWithChecks(provider);
+        var result = await driver.StartAsync(Planning, new TaskOptions { TaskId = "asking" });
+
+        long Open() => TaskState.Fold(repo.Events(result.TaskId)).Unanswered.Single().Seq;
+        await driver.AnswerAsync(result.TaskId, Open(), "The team.");
+        var second = await driver.AnswerAsync(result.TaskId, Open(), "", withdraw: true);
+
+        var authors = provider.Requests.Where(r => r.Kind == AgentStepKind.Author).ToList();
+        Assert.Equal(3, authors.Count);
+        Assert.Contains("this attempt is round 1.", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("what the person said", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("this attempt is round 2.", authors[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains($", said:\n~~~\nThe team.\n~~~", authors[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("## No more questions", authors[2].Prompt, StringComparison.Ordinal);
+        Assert.Contains("withdrew it", authors[2].Prompt, StringComparison.Ordinal);
+
+        var events = repo.Events(result.TaskId);
+        var refused = Assert.Single(events.OfType<ToolCallRefused>());
+        Assert.Equal((Questions.Ask, 3), (refused.Tool, refused.Attempt));
+        Assert.Contains("asked in 2 rounds", refused.Reason, StringComparison.Ordinal);
+        Assert.Equal(2, events.OfType<QuestionAsked>().Count());
+        Assert.Equal(TaskOutcome.AwaitingGate, second.Outcome);
+
+        var first = events.OfType<StepFinished>().First(f => f is { StepId: "implement", Attempt: 1 });
+        Assert.Equal(first.Commit, events.OfType<StepStarted>().Single(s => s is { StepId: "implement", Attempt: 2 }).BaseCommit);
+    }
+
+    [Fact]
     public async Task The_questions_of_a_declined_task_are_closed()
     {
         var (repo, result, provider, questions) = await Asked(Ask);

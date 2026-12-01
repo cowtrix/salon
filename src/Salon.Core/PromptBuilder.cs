@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Salon.Core;
@@ -69,6 +70,11 @@ public static class PromptBuilder
             {
                 SentBack(sb, attempt, from, state, config);
             }
+
+            if (Questions.Earlier(state, step, attempt) is { Count: > 0 } asked)
+            {
+                sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked) })).Append('\n');
+            }
         }
 
         if (step.Kind == StepKind.Verify)
@@ -125,7 +131,16 @@ public static class PromptBuilder
 
             if (tools.Contains(Questions.Ask))
             {
-                sb.Append('\n').Append(Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose })).Append('\n');
+                var rounds = Questions.LimitOf(step).ToString(CultureInfo.InvariantCulture);
+                sb.Append('\n').Append(Questions.NoMore(state, step, attempt) is null
+                    ? Texts.Fill("questions", new Dictionary<string, string>
+                    {
+                        ["ask"] = Questions.Ask,
+                        ["choose"] = Questions.Choose,
+                        ["rounds"] = rounds,
+                        ["round"] = Questions.Round(state, step, attempt).ToString(CultureInfo.InvariantCulture),
+                    })
+                    : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
             }
 
             Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true);
@@ -193,6 +208,73 @@ public static class PromptBuilder
             sb.Append(Fenced(Clip.Tail(check.Output, CheckOutputLimit))).Append('\n');
         }
     }
+
+    /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
+    private static string Threads(IReadOnlyList<QuestionThread> threads)
+    {
+        var sb = new StringBuilder();
+        foreach (var thread in threads)
+        {
+            sb.Append($"### Question {thread.Number}\n\n");
+            switch (thread.Put)
+            {
+                case QuestionAsked q:
+                    sb.Append(Fenced(q.Question)).Append('\n');
+                    if (q.Background.Length > 0)
+                    {
+                        sb.Append("\nBackground:\n").Append(Fenced(q.Background)).Append('\n');
+                    }
+
+                    sb.Append("\nIt blocks:\n").Append(Fenced(q.Blocks)).Append('\n');
+                    break;
+                case ChoicesOffered c:
+                    sb.Append("A choice:\n").Append(Fenced(c.Fork)).Append("\n\n");
+                    foreach (var o in c.Options)
+                    {
+                        sb.Append($"- {o.Id}: {OneLine(o.Label)}. Leads to: {OneLine(o.LeadsTo)}. To undo: {OneLine(o.CostToUndo)}.{(o.Id == c.Elevated ? " You elevated it." : "")}\n");
+                    }
+
+                    break;
+            }
+
+            sb.Append('\n');
+            var options = (thread.Put as ChoicesOffered)?.Options ?? [];
+            foreach (var reply in thread.Replies)
+            {
+                var who = reply.By.Length > 0 ? OneLine(reply.By) : "The person";
+                var date = reply.At.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                if (reply.Option is { } letter)
+                {
+                    var label = options.FirstOrDefault(o => o.Id == letter)?.Label ?? letter;
+                    sb.Append($"{who}, {date}, took option {letter}, {OneLine(label)}{(reply.Text.Length > 0 ? ", and said:" : ".")}\n");
+                }
+                else
+                {
+                    sb.Append($"{who}, {date}, said:\n");
+                }
+
+                if (reply.Text.Length > 0)
+                {
+                    sb.Append(Fenced(reply.Text)).Append('\n');
+                }
+            }
+
+            if (thread.Withdrawn is { } withdrawn)
+            {
+                sb.Append($"{(withdrawn.By.Length > 0 ? OneLine(withdrawn.By) : "The person")} withdrew it, {withdrawn.At.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.\n");
+            }
+            else if (thread.Open)
+            {
+                sb.Append("No answer yet.\n");
+            }
+
+            sb.Append('\n');
+        }
+
+        return sb.ToString().TrimEnd('\n');
+    }
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 
     /// <summary>Text from outside salon goes in a fence longer than any in the text, so it cannot pass for a section of the prompt.</summary>
     private static string Fenced(string text)

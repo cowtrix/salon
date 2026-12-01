@@ -72,6 +72,10 @@ public sealed record Step
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<StepRight>? Rights { get; init; }
 
+    /// <summary>In how many rounds an author may put questions to the person: <see cref="Questions.Rounds"/> where none is given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Limit { get; init; }
+
     /// <summary>Whether this is a gate that goes to the Desk.</summary>
     [JsonIgnore]
     public bool GoesToDesk => Kind == StepKind.HumanGate && GoesTo == GateTo.Desk;

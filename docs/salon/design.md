@@ -386,7 +386,11 @@ be capable of rendering mcp-driven widgets like threads and choices."
   on the person (P3). The task's page shows each as a thread, and the person replies,
   takes an option, follows up or withdraws there or with `salon answer`, each a
   `questionReplied` or `questionWithdrawn` event; once none that blocks is open the step
-  runs again (P4). What that run is told of the answers is not built.
+  runs again (P4), from its draft, told each question it put with what the person said,
+  who said it and when, and to write the answers into the plan's "Decided". A step asks in
+  at most two rounds, an attempt that asks being one, or as many as its `limit` says;
+  after that `ask` and `choose` are refused and it is told to put what is undecided under
+  "Open" (P5).
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.

@@ -29,6 +29,25 @@ public static class Questions
     /// <summary>The longest any one text of a question may be, in characters. A longer one is refused, never cut.</summary>
     public const int Longest = 2000;
 
+    /// <summary>In how many rounds a step may ask where it sets no <see cref="Step.Limit"/>. A round is an attempt that put something to the person.</summary>
+    public const int Rounds = 2;
+
+    public static int LimitOf(Step step) => step.Limit ?? Rounds;
+
+    /// <summary>The round attempt <paramref name="attempt"/> of the step would ask in: one more than the earlier attempts that asked.</summary>
+    public static int Round(TaskState state, Step step, int attempt) =>
+        1 + state.Questions.Where(q => q.StepId == step.Id && q.Attempt < attempt).Select(q => q.Attempt).Distinct().Count();
+
+    /// <summary>Why attempt <paramref name="attempt"/> of the step may put nothing more to the person, or null while it may.</summary>
+    public static string? NoMore(TaskState state, Step step, int attempt) =>
+        Round(state, step, attempt) <= LimitOf(step)
+            ? null
+            : $"This step has asked in {LimitOf(step)} rounds, which is as many as it may. Write the plan, with what is still undecided under \"Open\".";
+
+    /// <summary>What the step put to the person at its earlier attempts, each with its thread, in the order put.</summary>
+    public static IReadOnlyList<QuestionThread> Earlier(TaskState state, Step step, int attempt) =>
+        [.. state.Threads.Where(t => t.Put.StepId == step.Id && t.Put.Attempt < attempt)];
+
     public const int FewestOptions = 2;
     public const int MostOptions = 6;
 
