@@ -96,15 +96,25 @@ the plan, before the arrows task".
 - [ ] **3** The Desk's standing text, the owner's and the mends' are templates. What each
       gives is the same, character for character, as before: a test compares them with
       the text as it was, kept in the test for this step and removed in the next commit.
+
+      Taken into `SAL-PL-3`, as `SAL-PL-3b`.
 - [ ] **4** A step's standing text, `step.md`, put first in every step's prompt. Tests of
       `PromptBuilder`.
+
+      Taken into `SAL-PL-3`, as `SAL-PL-3c`.
 - [ ] **5** `contextFiles` defaults to none. Tests, and a first-tier test that both of
       `ClaudeCommand`'s commands pass `--restricted`, saying why.
+
+      Taken into `SAL-PL-3`, as `SAL-PL-3d`.
 - [ ] **6** `CLAUDE.md` and `design.md` say where salon's texts are and that a
       repository's files reach a step only by `contextFiles`. The invariant on I/O says
       what a resource is.
+
+      Taken into `SAL-PL-3`, as `SAL-PL-3h`.
 - [ ] **7** (human) Run the process tier and install; the arrows task is then given to
       the Desk on the new build.
+
+      Taken into `SAL-PL-3`, as `SAL-PL-3j`.
 
 ## Known and left
 
