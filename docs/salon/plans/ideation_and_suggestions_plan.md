@@ -543,8 +543,9 @@ author's but for open points 1 and 2, answered. Questions are design.md section 
 built against the made-up world (`AskWidget`, `ChooseWidget`, `AskView.razor`, the
 `questions` scene) and whose tools are not. The planner runs again with its answers
 rather than keeping a session open while the person is away: every step already starts
-fresh, and the exchange stays in the task's log. P6's role text is written as a template
-once `standing_texts_plan.md` has its `Texts`.
+fresh, and the exchange stays in the task's log. The human, 2026-12-01: "A, standing
+texts steps 1–2 first". So P is begun once steps 1 and 2 of `standing_texts_plan.md` are
+done, and P6's texts are templates from the first.
 
 - [ ] **P1. A planning task is given its plan's address.** A task of the `plan` workflow
   is given a `PL` address from the catalogue when it starts, beside its `TK` one, and
