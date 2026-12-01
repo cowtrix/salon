@@ -45,7 +45,9 @@ the plan, before the arrows task".
   workflow and how it works (step 5, "The words of a step"). What `PromptBuilder` now
   says of the write scope, the tools and the verdict stays where it is.
 - **`contextFiles` defaults to none.** A repository may still name files, and they are
-  given as now. Salon's own `salon.json` names `docs/salon/agents.md` (step 3).
+  given as now. Salon names no file and expects none at any place: what a project tells
+  the agents working on it is the project's own. This repository, as one such project,
+  names its `AGENTS.md` (step 3).
 - **Claude Code is started so that it reads no `CLAUDE.md` of the worktree.** Step 1
   found that `--restricted`, which salon already passes, does this. No flag is added; a
   test keeps it.
@@ -91,7 +93,8 @@ the plan, before the arrows task".
       templates built into the test assembly. A file's last line break is not part of its
       text, so a template matches a string in code exactly. Salon's own library is empty
       until step 3, and the test over each of its templates passes on none till then.
-Steps 3 to 13 were set out again on 2026-12-02, built by hand in this order: priming
+
+Steps 3 to 11 were set out again on 2026-12-02, built by hand in this order: priming
 first, tried on a task that has nothing to do with priming, then the rest. They take in
 R1, R2 and R11 of `desk_and_dogfooding_plan.md`. A planning task wrote them twice first:
 SAL-PL-3 (SAL-TK-102), which asked nothing, and SAL-TK-103, whose round 2 draft (commit
@@ -105,11 +108,16 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
 
 - Reach: these steps and R1, R2 and R11; the old step 7's arrows task dropped, being
   merged (SAL-TK-99, SAL-TK-101).
-- In place of `CLAUDE.md`, nothing by default; salon's repository names a short file of
-  rules for agents. Then: "it is better for us to have things like coding standards
-  defined in an `agents.md`." So `docs/salon/agents.md` holds the conventions, the build
-  and test commands, the tiers and the invariants; `CLAUDE.md` brings it in and keeps how
-  salon is run and worked on by hand.
+- Salon, the product: in place of `CLAUDE.md`, a step is given nothing of the repository
+  by default, only the files its `contextFiles` names.
+- This repository: it names a short file of rules for agents. Then: "it is better for us
+  to have things like coding standards defined in an `agents.md`." And: "be careful with
+  our wording here, and clear in the distinction between" the file "in `salon`
+  (dogfooding) and" one "in another project built with `salon` - repo level priming
+  information for that project." So this repository's `AGENTS.md`, at its root, holds the
+  conventions, build and test commands, tiers and invariants of salon's code;
+  `CLAUDE.md` brings it in and keeps how salon is run and worked on by hand. Salon's own
+  texts name no such file.
 - Moving texts into templates is shown to change no word by temporary tests comparing old
   and new, deleted after.
 - A step's standing text: "Let's just make sure that steps are only informed they are in a
@@ -123,10 +131,11 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
 - R1 is for the reviewers of `reviewed`, `docs` and assembled workflows.
 - `design.md` is brought in line after; `CLAUDE.md` is the human's.
 
-- [ ] **3** `docs/salon/agents.md`: the conventions, build and test commands, test tiers,
-      invariants and that warnings are errors, moved out of `CLAUDE.md`, which brings it
-      in with `@docs/salon/agents.md` and keeps the rest. `docs/salon/salon.json` names it
-      in `contextFiles`, which the build in use reads already.
+- [x] **3** (this repository) `AGENTS.md` at the root: the conventions, build and test
+      commands, test tiers, invariants and that warnings are errors of salon's code, moved
+      out of `CLAUDE.md`, which brings it in with `@AGENTS.md` and keeps the rest.
+      `docs/salon/salon.json` names it in `contextFiles`, which the build in use reads
+      already. Steps 4 to 10 change salon, the product.
 - [ ] **4** `contextFiles` defaults to none, and a repository that names files has them
       as before, tested both ways. A first-tier test in a file of its own in the Claude
       Code provider's tests shows that `ClaudeCommand.Arguments` and `TurnArguments` both
@@ -160,7 +169,8 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       account last time", and told that its last message takes that one's place and must
       stand whole; shown once where it sent itself back. Tests of each case.
 - [ ] **11** `CLAUDE.md` and `design.md` say where salon's texts are, that a repository's
-      files reach a step only by `contextFiles`, and what a step's prompt carries. The
+      files reach a step only by `contextFiles`, which salon leaves empty and names no
+      place for, and what a step's prompt carries. The
       invariant on I/O says that reading a resource built into the assembly is not I/O.
       R1, R2 and R11 of `desk_and_dogfooding_plan.md` are ticked.
 

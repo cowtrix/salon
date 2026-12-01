@@ -1,0 +1,71 @@
+# Working on salon's code
+
+Salon is an agent orchestrator in .NET, with a Blazor page served by a local `salon`
+server. It reaches Claude Code only through a provider adapter.
+
+## Where things are
+
+```
+src/Salon.Core/          the model of tasks, workflows, plans and the page's state; no I/O
+src/Salon.Core/Texts/    what salon tells its agents, as Markdown templates
+src/Salon.Engine/        the driver, git, checks, plans' scheduling; built-in workflows in Templates/
+src/Salon.Host/          the server: reads repositories' folders, makes the page's moves
+src/Salon.UI/            the page: World/ (interaction), Plane/ (the plane skin), Components/
+src/Salon.Cli/           the `salon` command
+src/Salon.Launcher/      the `salon` on the path, which starts the installed version in use
+src/Salon.Providers.*    the provider abstraction and adapters: ClaudeCode, and Fake for tests
+src/Salon.SourceControl.*    the source control abstraction: Git, and Simulated for tests
+src/Salon.Tools.Mcp/     the tools salon offers its agents
+src/Salon.Mock/          made-up worlds for the page
+tests/Salon.*.Tests/     the tests; StubClaude and StubSalon stand in for those programs
+docs/salon/design.md     the design: what is decided and why
+docs/salon/plans/        plans; a step's task may be one of these
+```
+
+## Build and test
+
+```
+dotnet build                 warnings are errors
+dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"    the first tier: starts no process, about 15 seconds
+dotnet test --filter "Tier!=slow&Tier!=live"    with the tests that start git, salon or a server: 8 to 20 minutes
+```
+
+A test is in the first tier unless it carries `[Trait("Tier", …)]`: `process` when it starts
+a process or waits seconds on a real clock, `slow` when it publishes a build, `live` when it
+spends money. `TestTierTests` fails for an unmarked test that reaches a process;
+`docs/salon/plans/test_tiers_plan.md` has the rest. Run the tests of what you changed; the
+process tier only where you changed what starts git, salon or a server.
+
+The build treats analyzer warnings as errors. Fix the warning; do not suppress it.
+
+## Invariants
+
+- `Salon.Core` does no I/O: no files, processes, network or clock reads. Reading a resource
+  built into the assembly is not I/O.
+- `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
+  reached only through `Salon.Providers.Abstractions`.
+- `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
+  and acts through `Salon.Engine`. `HostSourceTests` scans its source for `File.`,
+  `FileInfo`, `Process`, `Driver` and the like.
+- Nothing outside `src/Salon.UI/Plane/` knows where anything is drawn; a test scans for it.
+- Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`, `workflows/`,
+  `roles/`, or anything under `docs/salon/tasks/` or `docs/salon/plan-runs/`. Only the
+  driver writes under `tasks/`, only salon's commands and server under `plan-runs/`, and
+  only salon's allocator writes `catalogue.json`.
+- `Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the
+  shared compiler, so a build or test run leaves no idle process holding memory. Keep them
+  off.
+
+## Conventions
+
+- Write as the code around you writes: its names, its layout, its density.
+- Comments state what the code cannot: a non-obvious invariant, constraint or consequence.
+  No narration of how a decision was reached, no explanation of the language, no bare
+  reference to a plan's section. Where a neighbour carries no comment, a peer usually
+  should not.
+- Text salon shows or tells, and documentation: plain short sentences, British spelling. A
+  person's words are quoted with the date.
+- On the page, words cost the reader. A label is a short, usual noun phrase or verb:
+  "Notes", "Add budget". No sentence stands on a view to explain it; what needs saying goes
+  in a tip of a few words or behind a disclosure.
+- A test's name says what holds, as a sentence: `A_plan_not_approved_waits_on_the_user`.

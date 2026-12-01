@@ -27,6 +27,7 @@
       "settle": 6
     }
   },
+  "contextFiles": ["AGENTS.md"],
   "budget": 0,
   "compressAt": 200000,
   "prefix": "SAL"

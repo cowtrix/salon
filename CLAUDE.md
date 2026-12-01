@@ -23,12 +23,18 @@ reports/, research_notes/  prior-art research behind the design
 agent-council-spec.md    the original spec. A source of ideas, superseded by design.md.
 ```
 
+## Working on the code
+
+@AGENTS.md
+
+`AGENTS.md` is this repository's own: the layout, build and test commands, test tiers,
+invariants and conventions of salon's code. Tasks salon runs on this repository are given
+it, which `docs/salon/salon.json` names in `contextFiles`. What follows here is for working
+on salon by hand.
+
 ## Build and test
 
 ```
-dotnet build                 warnings are errors
-dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"    the first tier: starts no process, about 15 seconds
-dotnet test --filter "Tier!=slow&Tier!=live"    with the tests that start git, salon or a server: 8 to 20 minutes
 dotnet test                  all of it; the slow tier publishes a build, about a minute each
 dotnet run --project src/Salon.Cli -- validate direct
 dotnet run --project src/Salon.Cli -- serve    a server from the source tree; needs SALON_HOME, see "The server"
@@ -36,11 +42,6 @@ dotnet run --project src/Salon.Cli -- serve --mock <scene>    a made-up world on
 ```
 
 A running `salon serve` from the source tree holds the build output open: stop it before building.
-
-A test is in the first tier unless it carries `[Trait("Tier", …)]`: `process` when it starts a
-process or waits seconds on a real clock, `slow` when it publishes a build, `live` when it spends
-money. `TestTierTests` fails for an unmarked test that reaches a process. `plans/test_tiers_plan.md`
-has the rest.
 
 ## A task that waits
 
@@ -476,9 +477,6 @@ uses a key whenever one is in its environment. `SALON_CLAUDE_USE_API_KEY=1` keep
 
 `nuget.config` pins the package source to nuget.org; machine-level sources are ignored here.
 
-`Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the shared
-compiler, so a build or test run leaves no idle process holding memory. Keep them off.
-
 ## Process
 
 Salon is built with the process it implements (design.md section 14). Until the engine can run
@@ -498,13 +496,3 @@ its own work, that process is followed by hand:
 - **Commit messages** are short (under 100 words), a plain functional description of what
   changed, with no agent credit or co-author lines.
 - When every required step of a plan is verified, move it to `plans/done/`.
-
-## Invariants of the codebase
-
-- `Salon.Core` does no I/O: no files, processes, network or clock reads.
-- `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
-  reached only through `Salon.Providers.Abstractions`.
-- Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`, `workflows/`, `roles/`,
-  or anything under `tasks/` or `plan-runs/`. Only the driver writes under `tasks/`, only
-  salon's commands and server under `plan-runs/`, and only salon's allocator writes
-  `catalogue.json`.
