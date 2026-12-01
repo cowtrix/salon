@@ -309,7 +309,13 @@ say so (open point 7).
 
 ## Open
 
-1. **Is ideation a workflow of its own, or the `docs` workflow told to plan?** The author
+1. **Answered 2026-12-01**, the human: "Yes, I think the distinction makes sense. `docs` is
+   for bringing documentation in line with the reality of the project, whereas `plan` is
+   speculative and shouldn't feel as bound by that reality (i.e. a plan can rework a
+   significant chunk of the behaviour)". So `plan` is a workflow of its own (P6). Its
+   review holds what a plan says the code does now to the code, and does not hold what
+   the plan proposes to it. As first asked:
+   **Is ideation a workflow of its own, or the `docs` workflow told to plan?** The author
    leans to its own: its review asks a different thing (is the plan true of the code, are
    its steps checkable), and its author should not be able to edit `design.md`.
 2. **Does the Desk decide to plan first, or does the person ask?** The author leans to the
@@ -529,9 +535,8 @@ F1, a task that waits on a task:
   first; both are approved at once, and the second starts from the first's merge.
 
 P, a planning task that asks before it writes. Written 2026-12-01. The shape is the
-author's: open points 1 and 2 are taken as the author leans (a workflow of its own; the
-Desk proposes a plan when the work is large or undecided), and P6 and P7 wait on the
-human saying so. Questions are design.md section 3's `ask` and `choose`, whose page is
+author's but for open point 1, answered. P7 takes open point 2 as the author leans, and
+waits on the human saying so. Questions are design.md section 3's `ask` and `choose`, whose page is
 built against the made-up world (`AskWidget`, `ChooseWidget`, `AskView.razor`, the
 `questions` scene) and whose tools are not. The planner runs again with its answers
 rather than keeping a session open while the person is away: every step already starts
@@ -563,12 +568,13 @@ once `standing_texts_plan.md` has its `Texts`.
   date. A step may ask in at most two rounds (`limit` on the step, 2 unless given); after
   that a call to `ask` or `choose` is refused and the plan is written with what is still
   open under "Open".
-- [ ] **P6. The `plan` workflow** (waits on open point 1). A planner, strong, writing
-  `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md`, told what a plan
-  is here by a standing text of its own; then a check that runs `salon plan check` on the
-  worktree and sends a refused plan back to the planner with what was refused; then a
-  review that holds the plan against the code (does what it says the code shows hold, is
-  each step checkable, is each answer recorded); then the gate.
+- [ ] **P6. The `plan` workflow.** A planner, strong, writing `docs/salon/plans/**` and
+  `docs/salon/concepts/**` and not `design.md`, told what a plan is here by a standing
+  text of its own; it may propose reworking as much of the behaviour as the request
+  needs. Then a check that runs `salon plan check` on the worktree and sends a refused
+  plan back to the planner with what was refused. Then a review: does what the plan says
+  the code does now hold, is each step checkable, is each answer recorded. It does not
+  refuse a plan for departing from the code or the design. Then the gate.
 - [ ] **P7. The Desk proposes a plan first** (waits on open point 2). Its standing text
   says to propose a `plan` task for work that is multi-file, multi-concept or not yet
   decided, and to say why, and to ask only what it needs to shape that task: the planner
