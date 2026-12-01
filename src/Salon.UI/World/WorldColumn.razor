@@ -258,6 +258,39 @@
                     <OwnerNotePanel Note="ownerNote" />
                 }
 
+                <h3>Steps</h3>
+                <ul class="waiting-list plan-steps">
+                    @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
+                    {
+                        <li @key="one.Id">
+                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @Format.Cut(one.Text ?? "", 60)</button>
+                            <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                        </li>
+                    }
+                </ul>
+                break;
+            case NodeKind.PlanStep:
+                <p class="step-text">@node.Text</p>
+                @if (node.Marks.Count > 0)
+                {
+                    <p class="muted">@string.Join(", ", node.Marks)</p>
+                }
+
+                var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
+                <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
+                @if (stepTasks.Count > 0)
+                {
+                    <ul class="waiting-list step-tasks">
+                        @foreach (var one in stepTasks)
+                        {
+                            <li @key="one.Id">
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
+                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                            </li>
+                        }
+                    </ul>
+                }
+
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>

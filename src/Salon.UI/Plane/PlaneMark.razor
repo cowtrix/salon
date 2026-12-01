@@ -14,7 +14,14 @@
    role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
     <title>@SpokenText</title>
-    <circle class="body" r="@PlaneIcons.N(r)" />
+    @if (Node.Kind == NodeKind.Plan)
+    {
+        <rect class="body" x="@PlaneIcons.N(-r)" y="@PlaneIcons.N(-r)" width="@PlaneIcons.N(2 * r)" height="@PlaneIcons.N(2 * r)" rx="@PlaneIcons.N(r * 0.3)" />
+    }
+    else
+    {
+        <circle class="body" r="@PlaneIcons.N(r)" />
+    }
     @if (Node is { Kind: NodeKind.Task, Progress: { Total: > 0 } progress })
     {
         <circle class="progress" r="@PlaneIcons.N(r + 5)" pathLength="100" stroke-dasharray="@PlaneIcons.N(100d * progress.Done / progress.Total) 100" transform="rotate(-90)" />
@@ -30,7 +37,7 @@
     }
     else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })
     {
-        <PlaneText Class="icon letter" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@letter" />
+        <PlaneText Class="letter" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@letter" />
     }
     else if (Node.Icon is { Length: > 0 } icon)
     {

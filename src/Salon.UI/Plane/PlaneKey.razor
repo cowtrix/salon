@@ -7,6 +7,7 @@
     <ul>
         <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: sign is state, ring is progress</li>
         <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="5" /></svg> Small task: finished</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><rect class="shape" x="-9" y="-9" width="18" height="18" rx="3" /></svg> Plan: a square</li>
         @foreach (var (node, means) in Kinds)
         {
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="glyph" d="@PlaneIcons.Kind(node)" /></svg> @means</li>
@@ -27,7 +28,6 @@
     private static readonly (WorldNode Node, string Means)[] Kinds =
     [
         (Of(NodeKind.Desk), "Desk: the repository's agent"),
-        (Of(NodeKind.Plan), "Plan: its steps fan out"),
         (Of(NodeKind.Agent, "author"), "Author: an agent that writes"),
         (Of(NodeKind.Agent, "verify"), "Review: an agent that reviews"),
         (Of(NodeKind.Check), "Check: commands that are run"),

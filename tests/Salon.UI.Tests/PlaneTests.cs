@@ -273,6 +273,19 @@ public class PlaneWithAPlanTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_plan_is_a_square_and_a_task_a_circle_and_a_steps_letter_is_not_drawn_as_an_icon()
+    {
+        Open("plans");
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+        var marks = Marks(cut);
+
+        Assert.All(marks.Values.Where(m => Kind(m) == "plan"), m => Assert.Equal("rect", m.QuerySelector(".body")!.LocalName));
+        Assert.All(marks.Values.Where(m => Kind(m) == "task"), m => Assert.Equal("circle", m.QuerySelector(".body")!.LocalName));
+        Assert.All(marks.Values.SelectMany(m => m.QuerySelectorAll(".letter")), letter => Assert.DoesNotContain("icon", letter.ClassList));
+    }
+
+    [Fact]
     public async Task A_task_of_no_plan_and_a_task_of_a_plan_are_both_on_the_plane()
     {
         Open("plans");

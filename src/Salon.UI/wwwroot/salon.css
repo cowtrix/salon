@@ -761,7 +761,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.task .body { fill: color-mix(in srgb, var(--status) 7%, var(--panel)); stroke-width: 3; }
 .mark.repository .body, .mark.desk .body { stroke-width: 6; }
 .mark.plan .body { stroke-width: 4; }
-.mark .icon.letter { fill: var(--text); font-weight: 700; }
+.mark .letter { dominant-baseline: central; fill: var(--text); font-weight: 600; pointer-events: none; text-anchor: middle; }
 .mark.over .body { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35)); }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }
 .mark.selected > .body { stroke: var(--accent); stroke-width: 6; }
