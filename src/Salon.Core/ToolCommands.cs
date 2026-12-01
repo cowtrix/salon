@@ -344,7 +344,8 @@ public static class ToolCommands
 
     private static ToolCommand Settings(SalonConfig config, string tool) => tool == Build ? config.Tools.Build : config.Tools.Test;
 
-    private static string? Command(SalonConfig config, string tool) =>
+    /// <summary>The command <see cref="Build"/> or <see cref="Test"/> runs, before any selection of tests.</summary>
+    public static string? Command(SalonConfig config, string tool) =>
         Settings(config, tool).Command ?? config.Checks.GetValueOrDefault(tool);
 
     private static ToolPlan Refuse(string reason) => new(null, reason);

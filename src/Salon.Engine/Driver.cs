@@ -1438,7 +1438,8 @@ public sealed class Driver
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Role = step.Role,
-                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config),
+                    // Every step runs in a working copy made for it.
+                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,

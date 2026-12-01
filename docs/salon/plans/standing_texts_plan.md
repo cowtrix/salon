@@ -140,12 +140,14 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       as before, tested both ways. A first-tier test in a file of its own in the Claude
       Code provider's tests shows that `ClaudeCommand.Arguments` and `TurnArguments` both
       pass `--restricted`, saying why.
-- [ ] **5** `step.md`, first in the prompt of every Author and Verify step, then the role:
+- [x] **5** `step.md`, first in the prompt of every Author and Verify step, then the role:
       the goal, the step's place, its workflow and how it works. `PromptBuilder.Build` is
       given the task's workflow and whether the step's folder is a copy made for it; the
       place is read from `TaskState` (a plan's steps, a mend, proposed by the Desk, or
       started by the user); the workflow's steps and loops are listed with the step's own
-      marked, a plan task's without its last gate. Words as under "The words of a step",
+      marked, a plan task's without its last gate, each check with its command; the
+      `build` and `test` tools say the command each runs, and `test` tells an author to
+      run only what it added or may have broken. Words as under "The words of a step",
       settled with the human before they are written. Tests of each place, the list and
       the worktree line present and absent.
 - [ ] **6** The step's rules (R11): an author is told, beside its write scope, the plan's
@@ -176,8 +178,20 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
 
 ## The words of a step
 
-Proposed by SAL-TK-103's planner, with the human's answer to question 52 worked in; not
-yet approved. Step 5 settles them with the human.
+Proposed by SAL-TK-103's planner, with the human's answer to question 52 worked in, then
+changed with the human, 2026-12-02: no commits, branches or merges in place of "Run no
+git"; the project's own files "where any are given"; and the goal on the quality of the
+work, not its cost: "We should probably focus on quality of code over brevity of
+execution." Then: what a task cannot settle "should just say that it escalates for a
+decision"; the plan's owner named only where there is one; an author told to use its build
+and test tools, which "## Running things" says already; the worktree named only where it is
+one; each check and the `build` and `test` tools named with the command they run: "do we
+give agents visibility as to what those commands actually do? ... otherwise the agent
+must infer a relationship to a build pipeline or test framework - fine perhaps if there is
+only one in the project, but that is not a guaranteed fact." And: the implementer should
+"not run the full test suite - it should run tests it has added and any it suspects are
+broken from its changes, but otherwise assume that the test run is happening after its
+turn has ended." Written so in step 5, 2026-12-02.
 
 `step.md`:
 
@@ -186,11 +200,11 @@ You are the agent of one step of a task in salon, an orchestrator that runs codi
 
 ## The goal
 
-Salon works toward the good of this project: mostly the work the user means to have done, done soundly and at the least cost in steps, in models and in the user's attention. Your step is one part of that. Where what you are asked is not good for the project, say so in your last message.
+Salon works toward the good of this project: the work the user means to have done, done well. Work done well is correct, is clear to the next person who reads it, and fits the code around it. Your step is one part of that. Where what you are asked is not good for the project, say so in your last message.
 
 ## Your place
 
-The user decides what is done. The repository has a Desk, a long-standing agent the user talks to, which proposes tasks. An approved plan has an owner, an agent that looks after the plan's tasks. A task takes one piece of work through the steps of a workflow. You are step `{{step}}` of task `{{task}}`. {{place}}
+The user decides what is done. The repository has a Desk, a long-standing agent the user talks to, which proposes tasks. A task takes one piece of work through the steps of a workflow. You are step `{{step}}` of task `{{task}}`. {{place}} What the task cannot settle, it escalates for a decision.
 
 ## The workflow
 
@@ -199,11 +213,9 @@ This task runs the workflow `{{workflow}}`. Its steps, in order:
 
 ## How you work
 
-{{worktree}}Change the project's files only where this prompt says you may. Run no git: salon commits, merges and discards work itself.
+{{worktree}}Change the project's files only where this prompt says you may. Make no commits, branches or merges: salon does those itself.
 
-Where the workflow has checks, salon runs them itself, and those results are the ones that count.
-
-Write as the project writes: follow the conventions its code and any of its files given below show.
+Write as the project writes: follow the conventions of its code, and of the project's own files where any are given.
 
 Your last message is kept as your step's result, and people and later steps may read it. Say what you did or found, what you left undone and why, and what you could not verify.
 ```
@@ -211,27 +223,43 @@ Your last message is kept as your step's result, and people and later steps may 
 `{{place}}`, one of:
 
 - A plan's step: "The task does step `<address>` of plan `<plan>`, which the user
-  approved. Once its review passes, salon merges it into the plan's branch, and the user
-  sees it at a gate of the plan. What the task cannot settle goes to the plan's owner,
-  then the Desk, then the user."
+  approved. An approved plan has an owner, an agent that looks after the plan's tasks.
+  Once this task's review passes, salon merges it into the plan's branch, and the user
+  sees it at a gate of the plan."
 - A mend: the same, beginning "The task mends the branch of plan `<plan>`, which the user
   approved."
-- From the Desk: "The Desk proposed this task and the user approved it. What it cannot
-  settle goes to the Desk, and the user decides."
-- Otherwise: "The user started this task. What it cannot settle goes to the user."
+- From the Desk: "The Desk proposed this task and the user approved it."
+- Otherwise: "The user started this task."
+
+The plan's owner is named only to a plan's task or a mend.
+
+What the step may run, and that salon's own checks are the ones that count, is said
+already under "## Running things", which `PromptBuilder` writes for every step.
 
 `{{steps}}`, a line for each step with "(you)" on the step's own, then each loop:
 
 ```markdown
 - `implement`: an author, which changes files (you)
-- `check`: salon runs the checks `build`, `test`
+- `check`: salon runs the checks `build` (`dotnet build`) and `test` (`dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"`)
 - `review`: a reviewer of `implement`
 - `approve`: the user decides
 If `check` fails, the task goes back to `implement`, at most 2 times.
 ```
 
-`{{worktree}}`, only where salon made the step's folder as a copy: "You work in a
-worktree: a copy of the project made for your step from the task's branch. "
+Each check is named with the command `salon.json` gives it, so that a step knows what
+`build` and `test` mean in this project and need not guess at its build or test tools.
+The same holds under "## Running things": `build` and `test` say the command each runs.
+
+Under "## Running things", where `test` can be narrowed: "Run the tests you added and those
+your change may have broken, by name. Do not run the whole suite: salon runs the
+workflow's checks after your step." Where it cannot: "It runs every test, so call it only
+where you need to know before you finish: salon runs the workflow's checks after your
+step." The line that ends the section, "Use them to find out whether the work is right
+before you finish", stays.
+
+`{{worktree}}`, only where salon made the step's folder as a copy, which `Driver` says
+when it builds the prompt; otherwise nothing: "You work in a worktree: a copy of the
+project made for your step from the task's branch.", and a space after it.
 
 To an author run again (step 10): "Your last message takes the place of that one. Make it
 stand whole: say all that holds of the work now, not only what changed."
