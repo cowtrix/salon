@@ -403,6 +403,10 @@ be capable of rendering mcp-driven widgets like threads and choices."
   steps that can be checked, and to each answer being under "Decided"; not to the code or
   the design where it proposes to change them. Then the gate. Its two steps are named
   only by it: an assembled workflow may not.
+- A Desk that has the `plan` workflow is told (`Texts/plan-first.md`, P7) to propose a
+  `plan` task first for work that touches many files or more than one concept or is not
+  yet decided, and to say why; to plan where the user asks and not where they say no plan
+  is needed; and to ask only what shapes the task, leaving the rest to the planner.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.

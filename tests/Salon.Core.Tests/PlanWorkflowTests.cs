@@ -91,6 +91,21 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void A_desk_with_the_plan_workflow_is_told_to_propose_a_plan_first_and_when_not_to()
+    {
+        string Standing(params string[] workflows) => System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", workflows), @"\s+", " ");
+
+        var standing = Standing("direct", "docs", Plans.Workflow);
+
+        Assert.Contains("or whose shape is not yet decided, is planned before it is built. Propose a `plan` task for it first, and say in `why` what makes it so.", standing, StringComparison.Ordinal);
+        Assert.Contains("Where the user asks for a plan, propose one. Where they say none is needed, propose the work as tasks.", standing, StringComparison.Ordinal);
+        Assert.Contains("Ask the user only what you need to shape the `plan` task", standing, StringComparison.Ordinal);
+        Assert.Contains("the planner, which asks once it has read the code", standing, StringComparison.Ordinal);
+        Assert.True(standing.IndexOf("Put larger work to the user as several tasks", StringComparison.Ordinal) < standing.IndexOf("is planned before it is built", StringComparison.Ordinal));
+        Assert.DoesNotContain("planned before it is built", Standing("direct", "docs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_reviewer_of_a_task_that_asked_is_given_each_question_with_what_the_person_said()
     {
         var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);

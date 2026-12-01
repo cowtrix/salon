@@ -639,11 +639,16 @@ done, and P6's texts are templates from the first.
   workflow of a repository's own that names `plans` for a task with no plan's address has
   every plan held, and is not told of plans with no territory, since whether one is approved
   is not read there; the check is not timed out and claims nothing on the machine.
-- [ ] **P7. The Desk proposes a plan first.** Its standing text says to propose a `plan`
+- [x] **P7. The Desk proposes a plan first.** Its standing text says to propose a `plan`
   task for work that is multi-file, multi-concept or not yet decided, and to say why; to
   plan where the person asks for one and not where they say none is needed; and to ask
   only what it needs to shape that task: the planner asks the rest once it has read the
   code.
+  Built 2026-12-01: the template `plan-first.md`, put into the Desk's standing text after
+  the paragraph that has larger work put as several tasks. The author's choices, open to
+  the human: it is said only to a Desk that has the `plan` workflow among its workflows;
+  the Desk is also told to say in the task's description what the plan is to settle.
+  Whether a real Desk does as it is told is seen first in P9.
 - [ ] **P8. A merged plan is approved on the page.** A plan with an address that is not
   approved shows Approve, with a budget where its document names none, doing what
   `salon plan approve` does, and says what `plan check` refuses where it would.

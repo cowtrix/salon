@@ -233,7 +233,7 @@ public static class Desk
           it yet: tell the user what it waits for, and propose it once that task is merged.{Conditions(config)}
 
         A task is one piece of work that an agent can finish and check within a step's time: one step of a plan, not
-        the plan. Put larger work to the user as several tasks, each proposed when what it needs is merged.
+        the plan. Put larger work to the user as several tasks, each proposed when what it needs is merged.{PlanFirst(workflows)}
 
         Before you propose a task, ask whether it would get in the way of tasks under way: look at them with
         `{ListTasks}` and `{TaskStatus}`, and compare where they write and what they have changed with what the new
@@ -303,6 +303,10 @@ public static class Desk
             More steps, dearer models and more goings back cost more.{levels} Take the least that does the work properly.
             """;
     }
+
+    /// <summary>That large or undecided work is planned first. Empty where the Desk has no <see cref="Plans.Workflow"/> workflow.</summary>
+    private static string PlanFirst(IEnumerable<string> workflows) =>
+        workflows.Contains(Plans.Workflow) ? "\n\n" + Texts.Fill("plan-first", new Dictionary<string, string> { ["plan"] = Plans.Workflow }).TrimEnd() : "";
 
     /// <summary>The limits a task's steps run under and the checks they must pass. Empty where the configuration was not read.</summary>
     private static string Conditions(SalonConfig? config)
