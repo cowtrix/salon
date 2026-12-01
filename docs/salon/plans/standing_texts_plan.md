@@ -24,9 +24,9 @@ the plan, before the arrows task".
   interpolated string, with parts built by `Shapes`, `Conditions`, `Assembling` and
   `OfferedRights`. The owner's is `Owner.Standing` (`Owner.cs:247`). What a mend is told
   is `PlanScheduler.MendText`, `FixText`, `ReviseText` and `SentBackText`.
-- `ClaudeCommand` starts Claude Code in the step's worktree and passes nothing about its
-  settings or memory files. Whether Claude Code then loads the worktree's `CLAUDE.md` of
-  itself is not known.
+- `ClaudeCommand` starts Claude Code in the step's worktree with `--restricted`, and so a
+  step reads no `CLAUDE.md` of its own, the repository's or the user's (step 1). Every
+  `CLAUDE.md` a step sees today is the one salon puts in its prompt.
 
 ## Shape (the author's, open to the human)
 
@@ -48,15 +48,44 @@ the plan, before the arrows task".
   scope, the tools and the verdict stays where it is.
 - **`contextFiles` defaults to none.** A repository may still name files, and they are
   given as now. Salon's own `salon.json` names none.
-- **Claude Code is started so that it reads no `CLAUDE.md` of the worktree**, if step 1
-  finds it does, by whatever flag or setting does that and nothing more. The user's own
-  settings, and the sign-in, stay as they are.
+- **Claude Code is started so that it reads no `CLAUDE.md` of the worktree.** Step 1
+  found that `--restricted`, which salon already passes, does this. No flag is added; a
+  test keeps it.
 
 ## Steps
 
-- [ ] **1** Find out, with a real Claude Code started as a step is, whether it loads the
+- [x] **1** Find out, with a real Claude Code started as a step is, whether it loads the
       worktree's `CLAUDE.md`, and which flag or setting stops that alone. Recorded here,
       with the command and what it showed.
+
+      Done 2026-12-01 on Claude Code 2.1.333, Haiku, signed in with no API key in the
+      environment. A step's flags as `ClaudeCommand.cs:95-102` gives them:
+      `claude -p --output-format json --model haiku --restricted --permission-mode
+      acceptEdits --permission-prompts none --tools Read,Glob,Grep,Edit,Write --add-dir
+      <scratch> --strict-mcp-config --disable-slash-commands --no-session-persistence
+      "<question>"`. The question asked, without tools, whether the instructions held a
+      heading of the repository's `CLAUDE.md` ("Invariants of the codebase") and one of the
+      user's own (`~/.claude/CLAUDE.md`, "Proactive context compaction"). In the temp
+      folder it asked instead for a codeword that folder's `CLAUDE.md` gave.
+
+      | Started in | Flags | Repository's | User's |
+      |---|---|---|---|
+      | salon's checkout | the step's | NO | NO |
+      | salon's checkout | the step's less `--restricted` | YES | YES |
+      | a new repository in a temp folder | the step's | NO | NO |
+      | a new repository in a temp folder | the step's less `--restricted` | NO | YES |
+
+      So a step reads neither, and `--restricted` alone stops both. Its help says it
+      "ignores user, project and local settings files" and does not name `CLAUDE.md`;
+      that it covers `CLAUDE.md` is what the runs show. The temp folder's own `CLAUDE.md`
+      was not read even without the flag, most likely because Claude Code had not been
+      told to trust that folder, though no run tested that; it is why the question was
+      asked again in salon's checkout. The runs wrote `json` where a step writes
+      `stream-json`, which bears on the output only. One run each, the model's own
+      answer the measure. The
+      Desk's and owner's command (`ClaudeCommand.cs:67-74`) passes `--restricted` too, and
+      was not run here. `--bare` also skips `CLAUDE.md`, but signs in only by API key, and
+      `--safe-mode` turns off MCP servers, which salon's tools are.
 - [ ] **2** `Texts`: templates as resources of `Salon.Core`, `Fill` and its refusals.
       Tests.
 - [ ] **3** The Desk's standing text, the owner's and the mends' are templates. What each
@@ -64,9 +93,8 @@ the plan, before the arrows task".
       the text as it was, kept in the test for this step and removed in the next commit.
 - [ ] **4** A step's standing text, `step.md`, put first in every step's prompt. Tests of
       `PromptBuilder`.
-- [ ] **5** `contextFiles` defaults to none; Claude Code is started as step 1 found. Tests,
-      and a process-tier test that a step's agent is not given the worktree's
-      `CLAUDE.md` where step 1 found it was.
+- [ ] **5** `contextFiles` defaults to none. Tests, and a first-tier test that both of
+      `ClaudeCommand`'s commands pass `--restricted`, saying why.
 - [ ] **6** `CLAUDE.md` and `design.md` say where salon's texts are and that a
       repository's files reach a step only by `contextFiles`. The invariant on I/O says
       what a resource is.
@@ -78,5 +106,7 @@ the plan, before the arrows task".
 - A repository that relied on `CLAUDE.md` reaching its steps loses that until it names
   the file in `contextFiles`. On this machine only salon's own repository is listed.
 - The roles in `StepLibrary` stay one line each in code.
-- The Desk is started in the repository's folder, not a worktree; whether it too reads
-  `CLAUDE.md` of itself is part of step 1, and stopping it is in step 5.
+- The Desk is started in the repository's folder, not a worktree, with `--restricted`;
+  by step 1 it reads no `CLAUDE.md` of itself, though its command was not run.
+- The user's own `~/.claude/CLAUDE.md` does not reach salon's agents either. Whatever of
+  it they should follow is for salon's texts to say.
