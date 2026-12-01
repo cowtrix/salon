@@ -214,7 +214,8 @@ public static class Program
                 address => held.Announce(address, Version),
                 new MachineFolders(repositories),
                 archive: archive,
-                desks: SalonHome.Root);
+                desks: SalonHome.Root,
+                build: BuildLabel(Version, Revision));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -234,7 +235,7 @@ public static class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world));
+    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision));
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
     private sealed class SceneClock(MockWorld world) : IPageClock
@@ -383,10 +384,29 @@ public static class Program
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
-    public static string Version { get; } = typeof(Program).Assembly
+    public static string Version { get; } = Metadata("SalonVersion")!;
+
+    /// <summary>The commit checked out when this was built, where git could tell it.</summary>
+    internal static string? Revision { get; } = Metadata("SalonRevision");
+
+    /// <summary>
+    /// The build as the page names it: an installed build's version, and for a build of the source tree "dev" with the
+    /// commit it was built at, if known. Such a build may hold changes that are not committed.
+    /// </summary>
+    internal static string BuildLabel(string version, string? revision)
+    {
+        if (version != HandOver.Dev || string.IsNullOrEmpty(revision))
+        {
+            return version;
+        }
+
+        return $"{version} {revision[..Math.Min(12, revision.Length)]}";
+    }
+
+    private static string? Metadata(string key) => typeof(Program).Assembly
         .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), inherit: false)
         .Cast<System.Reflection.AssemblyMetadataAttribute>()
-        .First(a => a.Key == "SalonVersion").Value!;
+        .FirstOrDefault(a => a.Key == key)?.Value;
 
     private static RepositoryList Repositories => new(SalonHome.Root);
 

@@ -33,9 +33,10 @@ public static class HostApp
         IFolders? folders = null,
         CancellationToken cancellationToken = default,
         ArchivedTasks? archive = null,
-        string? desks = null)
+        string? desks = null,
+        string? build = null)
     {
-        await using var app = Build(repositories, port, commands, folders, archive, desks);
+        await using var app = Build(repositories, port, commands, folders, archive, desks, build);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -62,9 +63,10 @@ public static class HostApp
         Build(FixedRepositories.Of(repositoryPath), port, commands);
 
     /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
-    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null)
+    /// <param name="build">What the page's header calls the build serving it. Without it the header names none.</param>
+    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null)
     {
-        var app = Build(port, services =>
+        var app = Build(port, build, services =>
         {
             services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive, dataFolder: desks));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
@@ -117,8 +119,9 @@ public static class HostApp
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
     /// <param name="machine">The machine's budget as the page shows it, when the caller has one to give.</param>
     /// <param name="clock">The time the page reckons elapsed times by, when the caller keeps its own.</param>
-    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null) =>
-        Build(port, services =>
+    /// <param name="build">What the page's header calls the build serving it, when the caller names one.</param>
+    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null, string? build = null) =>
+        Build(port, build, services =>
         {
             services.AddSingleton(feed);
             services.AddSingleton(world);
@@ -147,7 +150,7 @@ public static class HostApp
     /// <summary>For a host whose commands make no move on a plan: each is refused.</summary>
     private sealed class NoPlanMoves : IPlanMoves;
 
-    private static WebApplication Build(int port, Action<IServiceCollection> register)
+    private static WebApplication Build(int port, string? build, Action<IServiceCollection> register)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -174,6 +177,11 @@ public static class HostApp
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<TooltipService>();
         register(builder.Services);
+        if (build is not null)
+        {
+            builder.Services.AddSingleton(new PageBuild(build));
+        }
+
         builder.Services.TryAddSingleton<IPageClock, SystemPageClock>();
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
