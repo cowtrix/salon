@@ -132,6 +132,9 @@ public sealed record TaskState
     /// <summary>Why the task was last not brought up to date; null once it was, or once it runs again.</summary>
     public string? NotUpToDate { get; init; }
 
+    /// <summary>The address of the task this one, escalated, is to be retried after; null when it waits on none.</summary>
+    public string? WaitsOn { get; init; }
+
     /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
     public string? Tag { get; init; }
     public long LastSeq { get; init; }
@@ -203,15 +206,17 @@ public sealed record TaskState
                 CurrentStep = x.StepId,
                 Phase = StepPhase.InProgress,
                 Outcome = TaskOutcome.AwaitingGate,
+                WaitsOn = null,
             },
             GateDecided x => x.Approved
-                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running }
-                : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = TaskOutcome.Rejected },
+                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running, WaitsOn = null }
+                : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = TaskOutcome.Rejected, WaitsOn = null },
             GateSentBack x => this with
             {
                 CurrentStep = x.BackTo,
                 Phase = StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
+                WaitsOn = null,
                 SentBackBy = x.StepId,
                 Notes = Noted(x.BackTo, x.Note),
                 SummaryRecorded = false,
@@ -227,13 +232,15 @@ public sealed record TaskState
                 Notes = Noted(x.StepId, x.Note),
                 GivenUp = false,
                 NotUpToDate = null,
+                WaitsOn = null,
             },
+            WaitSet x => this with { WaitsOn = x.Address },
             BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
-            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false },
+            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.
-            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
-            TaskFinished x => this with { Outcome = x.Outcome, Finished = true },
+            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
+            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },

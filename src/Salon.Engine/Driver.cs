@@ -497,6 +497,45 @@ public sealed class Driver
         });
 
     /// <summary>
+    /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
+    /// stays escalated and nothing is run. A wait it had is replaced.
+    /// </summary>
+    public Task<TaskResult> RetryAfterAsync(string taskId, string after, string? note = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
+        }
+
+        if (Addresses.Parse(after) is not { Kind: Addresses.Task } address)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"'{after}' is not the address of a task. Only a task's address can be waited on, such as SAL-TK-7.");
+        }
+
+        var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+        if (archive.TaskIdOf(address) is not { } otherId)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
+        }
+
+        if (otherId == taskId)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' cannot wait on itself, {address}.");
+        }
+
+        if (TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events) is { GivenUp: true } or { Outcome: TaskOutcome.Rejected } or { Finished: true, Outcome: not TaskOutcome.Approved })
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} ended without being merged, so nothing waits on it.");
+        }
+
+        task.Append(new WaitSet { Address = address.ToString(), Note = (note ?? "").Trim(), By = _repo.UserName() });
+        return Task.FromResult(task.Result());
+    }
+
+    /// <summary>
     /// Brings a task that waits after escalating up to the commit the repository is on, or for a task of a plan
     /// the commit the plan's branch is at, which is its base from then on. A task that has changed nothing has its branch moved there; one with work of its own has that
     /// commit merged into its branch, unless that would conflict. The task goes on waiting either way.

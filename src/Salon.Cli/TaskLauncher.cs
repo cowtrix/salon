@@ -43,6 +43,23 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             ? (await LaunchAsync(["update", taskId], ends: [Program.Ok])).Outcome
             : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
+    /// <summary>Records that an escalated task waits for the task at <paramref name="after"/> to be merged. Done when it is recorded; nothing is run.</summary>
+    public async Task<CommandOutcome> RetryAfterAsync(string taskId, string after, string note)
+    {
+        if (!Validator.IsValidTaskId(taskId))
+        {
+            return new CommandOutcome(false, $"'{taskId}' is not a task id.");
+        }
+
+        List<string> arguments = [Detached, "retry", taskId, "--after", after];
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            arguments.AddRange(["--note", note.Trim()]);
+        }
+
+        return (await LaunchAsync(arguments, ends: [Program.Ok])).Outcome;
+    }
+
     /// <summary>
     /// Ends a task as <c>salon abandon</c> does, and waits for that to be over: <c>abandon</c> exits with the
     /// outcome the task ended with. False when it was not ended, or not within the time a command is given.

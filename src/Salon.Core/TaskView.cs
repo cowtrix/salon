@@ -209,6 +209,9 @@ public sealed record TaskView
     /// <summary>Why the task was last not brought up to date; null when nothing stands in the way.</summary>
     public string? NotUpToDate { get; init; }
 
+    /// <summary>The address of the task this one, escalated, is to be retried after; null when it waits on none.</summary>
+    public string? WaitsOn { get; init; }
+
     /// <summary>Since when the task has waited its turn to run; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
@@ -513,6 +516,7 @@ public sealed record TaskView
             OutcomeCommit = outcomeCommit,
             Merge = state.Merge,
             NotUpToDate = state.NotUpToDate,
+            WaitsOn = state.WaitsOn,
             QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,

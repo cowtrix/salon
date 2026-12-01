@@ -37,6 +37,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(GateDecided), "gateDecided")]
 [JsonDerivedType(typeof(GateSentBack), "gateSentBack")]
 [JsonDerivedType(typeof(Retried), "retried")]
+[JsonDerivedType(typeof(WaitSet), "waitSet")]
 [JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
@@ -419,6 +420,17 @@ public sealed record Retried : TaskEvent
 {
     public required string StepId { get; init; }
     public required string From { get; init; }
+    public string Note { get; init; } = "";
+    public string By { get; init; } = "";
+}
+
+/// <summary>
+/// The human said an escalated task is to be retried after <see cref="Address"/>, another task, is merged. The task
+/// stays escalated and nothing is run; the wait lasts until the task leaves its escalation or the human sets another.
+/// </summary>
+public sealed record WaitSet : TaskEvent
+{
+    public required string Address { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
 }

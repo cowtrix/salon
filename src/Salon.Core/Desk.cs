@@ -593,6 +593,7 @@ public static class Desk
         { Finished: true } => $"finished, {StandingOf(task)}{InLastCommit(task, check)}",
         { Outcome: TaskOutcome.AwaitingGate } => "waiting on the user at a gate",
         { WaitsOnAnswers: true } => "waiting on the user's answers to what its planner asked",
+        { Outcome: TaskOutcome.Escalated, WaitsOn: { } after } => $"escalated, waiting on the user, who has it wait for {after} to be merged before it is retried",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: { } plan } => $"stopped because plan {plan} has used its budget, waiting to be resumed once the plan has more",

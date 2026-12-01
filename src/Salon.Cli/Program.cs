@@ -31,6 +31,7 @@ public static class Program
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
+        salon retry <task-id> --after <task address> [--note <text>]
         salon budget <task-id> <tokens>
         salon update <task-id>
         salon abandon <task-id> [--reason <text>]
@@ -73,6 +74,7 @@ public static class Program
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
+        retry --after records that an escalated task waits for another task to be merged; it runs nothing yet. Only a task's address is taken.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
         --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
         the task is in hand, and from then on writes to driver.out in the task folder.
@@ -118,6 +120,9 @@ public static class Program
                 ["decide", var taskId, "revise", "--reason", var note, "--to", var step] => Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, step)),
                 ["retry", var taskId] => Report(await (await DriverFor(taskId)).RetryAsync(taskId)),
                 ["retry", var taskId, "--note", var note] => Report(await (await DriverFor(taskId)).RetryAsync(taskId, note)),
+                ["retry", var taskId, "--after", var after] => await RetryAfterAsync(taskId, after, null),
+                ["retry", var taskId, "--after", var after, "--note", var note] => await RetryAfterAsync(taskId, after, note),
+                ["retry", var taskId, "--note", var note, "--after", var after] => await RetryAfterAsync(taskId, after, note),
                 ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
@@ -343,7 +348,8 @@ public static class Program
         var known = asked
             is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
             or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
-            or ["retry", _] or ["retry", _, "--note", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
+            or ["retry", _, "--note", _, "--after", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
             || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
             || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
                 && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
@@ -555,6 +561,13 @@ public static class Program
         var result = await (await DriverFor(taskId)).AnswerAsync(taskId, question, text, option, withdraw);
         Console.Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
         return Report(result);
+    }
+
+    private static async Task<int> RetryAfterAsync(string taskId, string after, string? note)
+    {
+        var result = await (await DriverFor(taskId)).RetryAfterAsync(taskId, after, note);
+        Console.Out.WriteLine($"task {result.TaskId}: waits for {Addresses.Parse(after)} to be merged, then to be retried");
+        return Ok;
     }
 
     private static async Task<int> UpdateAsync(string taskId)
