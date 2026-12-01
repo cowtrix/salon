@@ -39,16 +39,18 @@ public class PlaneScenePageTests : PlaneContext
         Assert.All(dashes, d => Assert.Equal(100, d[0] + d[1], 0.011));
         Assert.Single(dashes.Select(d => d[0]).Distinct());
 
+        // A rect's path begins after its top left corner, so its first piece is set on to the middle of its top.
+        var toTop = shape == "rect" ? 70 / (5.6 + (0.6 * Math.PI)) : 0;
         var length = dashes[0][0];
         var gap = (100d / count) - length;
         Assert.Equal(count == 1 ? 0 : Math.Min(3, 100d / count / 3), gap, 0.006);
         for (var i = 0; i < count; i++)
         {
-            Assert.Equal((i * 100d / count) + (gap / 2), starts[i], 0.011);
+            Assert.Equal((i * 100d / count) + (gap / 2) + toTop, starts[i], 0.011);
             Assert.True(i == 0 || starts[i] >= starts[i - 1] + length - 0.011, $"pieces {i - 1} and {i} of {count} overlap");
         }
 
-        Assert.True(starts[^1] + length <= 100.011, "the last piece runs on over the first");
+        Assert.True(starts[^1] + length <= 100.011 + starts[0], "the last piece runs on over the first");
 
         var wide = Number(pieces[0].GetAttribute("stroke-width"));
         Assert.All(pieces, p => Assert.Equal(wide, Number(p.GetAttribute("stroke-width"))));

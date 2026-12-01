@@ -30,8 +30,10 @@ what a thing holds, "segmented arc pieces around the circular shape" in place of
 ## Checks
 
 - `dotnet build`: clean.
-- First tier: 5,726 passed, none failed (Core 1,526, UI 3,150, Engine 920, Host 55,
+- First tier: 5,727 passed, none failed (Core 1,526, UI 3,151, Engine 920, Host 55,
   provider 75).
+- Process tier: not run to its end. It was started, and stopped by the machine for want
+  of memory. Nothing is installed until it has been run.
 - The page was looked at by the author through a headless browser on the mock scene
   `plans`: the top, a plan's scene part way through the passage and at rest, a step's, a
   task's, and Escape back out part way and at rest.
@@ -53,6 +55,21 @@ now that the passage carries the picture's bounds.
 - Proxies take no key. Left, and in the plan.
 - `resize` is still called on a change of scene, though the passage carries the bounds.
   Left: harmless.
+
+## What the verifier found
+
+A different model, read-only, read `c56fd17` against the plan. Steps 1, 2, 4 and 5:
+verified. Step 3: refused.
+
+- Two gates of one column, each with a step beside it, had their Desks on one point.
+  Mended: the second stands beneath the first. A test of it.
+- After the keyboard was used, a press left the dashes of focus, the plane still having
+  the browser's focus. Mended: the module marks the plane `pointed` on a press or the
+  wheel, and the stylesheet draws no dashes then.
+- A plan's ring began at its top left corner, a circle's at the top. Mended.
+- Left, and in the plan: a gate's line down runs behind a step under it; an early turn of
+  the wheel in a passage jumps a little; going two scenes at once opens from the nearest
+  mark that was drawn.
 
 ## Friction
 

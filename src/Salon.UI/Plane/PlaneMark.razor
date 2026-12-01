@@ -14,6 +14,9 @@
     var ring = r + 6 + (wide / 2);
     var piece = 100d / Math.Max(1, held.Length);
     var gap = held.Length > 1 ? Math.Min(3, piece / 3) : 0;
+
+    // A rect is drawn from the end of its top left corner: this much of 100 further on is the middle of its top.
+    var toTop = Node.Kind == NodeKind.Plan ? 70 / (5.6 + (0.6 * Math.PI)) : 0;
 }
 
 <g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "")"
@@ -32,7 +35,7 @@
     @for (var i = 0; i < held.Length; i++)
     {
         var dashes = $"{PlaneIcons.N(piece - gap)} {PlaneIcons.N(100 - piece + gap)}";
-        var offset = PlaneIcons.N(-((i * piece) + (gap / 2)));
+        var offset = PlaneIcons.N(-((i * piece) + (gap / 2) + toTop));
         if (Node.Kind == NodeKind.Plan)
         {
             <rect @key="i" class="held @held[i]" x="@PlaneIcons.N(-ring)" y="@PlaneIcons.N(-ring)" width="@PlaneIcons.N(2 * ring)" height="@PlaneIcons.N(2 * ring)" rx="@PlaneIcons.N(ring * 0.3)"

@@ -429,9 +429,17 @@ public sealed class PlaneLayout
                 var key = beside ? $"{holder}@out:{gate.Id}" : $"{holder}@out";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
-                    proxy = new Proxy(key, holder, beside
+                    var place = beside
                         ? new Mark(key, at.X, box.Y + box.Height + ProxyGap + PartRadius, PartRadius)
-                        : new Mark(key, box.CentreX + away, box.CentreY, PartRadius));
+                        : new Mark(key, box.CentreX + away, box.CentreY, PartRadius);
+
+                    // Two gates of one column: the second's stands beneath the first's.
+                    while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
+                    {
+                        place = place with { Y = place.Y + ProxyPitch };
+                    }
+
+                    proxy = new Proxy(key, holder, place);
                     _proxies.Add(proxy);
                 }
 

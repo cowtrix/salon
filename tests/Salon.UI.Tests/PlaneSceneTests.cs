@@ -443,6 +443,20 @@ public class PlaneSceneTests
         Assert.False(InScene.Within(bound, new Mark("m", 430, 0, 80)));
     }
 
+    [Fact]
+    public void Two_gates_of_one_column_with_a_step_beside_each_have_the_Desk_beneath_them_one_under_the_other()
+    {
+        // One step, two gates after it in one column, and a step after each gate.
+        var world = MadePlan.World(5, s => s is 1 or 2 ? [0] : s == 3 ? [1] : s == 4 ? [2] : [], gate: s => s is 1 or 2);
+
+        var layout = InScene.AssertSound(world, MadePlan.Plan);
+        var (first, second) = (layout.FlowOut(MadePlan.Step(1))!.Mark, layout.FlowOut(MadePlan.Step(2))!.Mark);
+
+        Assert.Equal(layout.Find(MadePlan.Step(1))!.X, layout.Find(MadePlan.Step(2))!.X);
+        Assert.Equal(first.X, second.X);
+        Assert.True(Math.Abs(first.Y - second.Y) >= 2 * PlaneLayout.PartRadius);
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 1)]

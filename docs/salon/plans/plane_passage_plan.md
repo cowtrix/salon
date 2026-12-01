@@ -48,7 +48,8 @@ The human, 2026-12-01, of build `79ae358`:
     from its last. So a task's ring of parts has its gap at the left, not the top.
   - No line ends at a bound's edge, and none runs out of view.
 - **The dashes of focus** are drawn only while the keyboard is in use on the plane, as
-  the accent already was. After a click or the wheel nothing is dashed.
+  the accent already was. After a click or the wheel nothing is dashed, until an arrow,
+  Enter or Tab is pressed: the module marks the plane `pointed` meanwhile.
 - **A ring in place of dots.** A closed plan, step, task or agent has a ring round its
   mark cut into one piece for each thing it holds, in order from the top, clockwise,
   each coloured by state; a piece that runs pulses. A plan's ring is square as it is.
@@ -57,7 +58,7 @@ The human, 2026-12-01, of build `79ae358`:
 
 ## Steps
 
-- [ ] **1** The dashes of focus show only under `:focus-visible`. Test of the stylesheet.
+- [ ] **1** The dashes of focus show only under `:focus-visible`, and not after a press or the wheel. Test of the stylesheet and of the module's text.
 - [ ] **2** `PlaneMark` draws the ring of pieces and no dots; a mark with a ring has no arc of progress and no turning arc; the key says so. Tests.
 - [ ] **3** `PlaneLayout`: a plan's bound is a square with nothing outside it; a task's parts leave their gap at the left; proxies have places outside the bound that overlap nothing, and the picture's bounds hold them. Tests over made worlds and every mock scene.
 - [ ] **4** `Plane.razor` draws the proxies, runs flow and outside links to them, and selects the thing when one is pressed; no line ends at the bound's edge or far off. Tests.
@@ -73,3 +74,10 @@ The human, 2026-12-01, of build `79ae358`:
 - A wide plan's steps are smaller on the screen than they were, the square being as high
   as it is wide.
 - An agent with one attempt has a whole ring round its circle.
+- The line from a gate to its Desk beneath runs straight down, behind any step under the
+  gate.
+- A turn of the wheel or a move by key in the first moments of a passage holds the view
+  to its limits at once, which shows as a small jump.
+- Going two scenes at once, as from the top to a task of a plan by the column, the scene
+  opens from the mark of the plan, the nearest thing that was drawn.
+- Escape alone does not bring the dashes back after a press: an arrow, Enter or Tab does.

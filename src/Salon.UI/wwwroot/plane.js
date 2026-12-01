@@ -184,6 +184,7 @@ export function start(element, page, options) {
             return;
         }
         e.preventDefault();
+        element.classList.add('pointed');
         state.byWheel = true;
         const rect = element.getBoundingClientRect();
         const px = e.clientX - rect.left, py = e.clientY - rect.top;
@@ -255,6 +256,7 @@ export function start(element, page, options) {
             clearTimeout(state.settle);
             report();
         }
+        element.classList.add('pointed');
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };
         state.dragged = false;
     };
@@ -295,8 +297,12 @@ export function start(element, page, options) {
         }
     };
 
-    // The keys the plane moves by must not also scroll the page.
+    // The keys the plane moves by must not also scroll the page. One of them, or Enter or Tab, says the keyboard
+    // is in use, which a press or the wheel takes back: the stylesheet marks the focus only meanwhile.
     state.onKey = (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter', 'Tab'].includes(e.key)) {
+            element.classList.remove('pointed');
+        }
         if (e.target === element && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
             e.preventDefault();
         }
