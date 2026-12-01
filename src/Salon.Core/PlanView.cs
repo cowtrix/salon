@@ -35,6 +35,9 @@ public sealed record PlanStepView
     /// <summary>The tasks of the plan that cover the step, not dropped, in the order started.</summary>
     public IReadOnlyList<string> TaskIds { get; init; } = [];
 
+    /// <summary>The letters of the steps of its own plan it is written after.</summary>
+    public IReadOnlyList<string> After { get; init; } = [];
+
     public PlanStepState State { get; init; }
 }
 
@@ -153,6 +156,7 @@ public sealed record PlanView
                 Planning = step.Planning,
                 Dropped = step.Dropped,
                 TaskIds = [.. state.Tasks.Where(t => !t.Dropped && t.Steps.Contains(step.Letter)).Select(t => t.TaskId)],
+                After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
                 State = StateOf(step, state, ready, stranded),
             }).ToList()
             : [];

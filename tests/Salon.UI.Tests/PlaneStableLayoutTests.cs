@@ -7,9 +7,8 @@ using SkinPlane = Salon.UI.Plane.Plane;
 namespace Salon.UI.Tests;
 
 /// <summary>
-/// The invariants of a stable plane (plane_stable_layout_plan, step A): what is opened, closed or zoomed out of
-/// moves no mark that is not one of the opened node's own parts. They state what the plan wants; a test the layout
-/// does not yet meet is skipped, naming the step that makes it pass, and loses its skip there.
+/// The invariants of a stable plane (plane_stable_layout_plan, as plane_scenes_plan keeps it): the same world and
+/// the same scope are always drawn the same, and going into a scene and out of it moves no mark of the top.
 /// </summary>
 internal static class Stable
 {
@@ -26,25 +25,6 @@ internal static class Stable
         }
 
         return places;
-    }
-
-    /// <summary>Every node inside the given ones, to any depth: what opening them draws, as against what is already there.</summary>
-    public static HashSet<string> Inside(WorldView world, params string[] ids)
-    {
-        var inside = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<string>(ids);
-        while (pending.TryPop(out var next))
-        {
-            foreach (var child in world.Children(next))
-            {
-                if (inside.Add(child.Id))
-                {
-                    pending.Push(child.Id);
-                }
-            }
-        }
-
-        return inside;
     }
 
     /// <summary>
@@ -84,13 +64,9 @@ internal static class Stable
     }
 }
 
-public class PlaneStableLayoutTests
+public class PlaneStableLayoutTests : PlaneContext
 {
-    private static readonly Func<string, bool> Closed = _ => false;
-
-    public static TheoryData<string> SceneNames() => ["thirty-live", "sixty-finished", "three-repositories"];
-
-    private static Func<string, bool> Open(params string[] ids) => ids.Contains;
+    public static TheoryData<string> SceneNames() => ["thirty-live", "sixty-finished", "three-repositories", "plans"];
 
     private static string Live(int live, string which) => Made.TaskId("r", which switch
     {
@@ -99,20 +75,52 @@ public class PlaneStableLayoutTests
         _ => $"L{live - 1:00}",
     });
 
-    /// <summary>Opening, then closing again: what is opened changes nothing outside its own parts, and closing gives back what was.</summary>
-    private static void AssertNothingMoves(WorldView world, Func<string, bool> before, Func<string, bool> after, string[] opened, string what)
+    private IRenderedComponent<SkinPlane> Draw(WorldView world)
     {
-        var shut = PlaneLayout.Of(world, before);
-        var open = PlaneLayout.Of(world, after);
-        var closedAgain = PlaneLayout.Of(world, before);
-        var parts = Stable.Inside(world, opened);
+        Open("quiet-task", show: false);
+        Session.Show(world);
+        return Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+    }
 
-        Assert.Null(Stable.Moved(Stable.Places(shut), Stable.Places(closedAgain), []));
-        Assert.True(parts.Count > 0 || opened.Length == 0, $"{what}: nothing is inside {string.Join(", ", opened)}");
-        var opening = Stable.Moved(Stable.Places(shut), Stable.Places(open), parts);
-        Assert.True(opening is null, $"{what}: opening moved: {opening}");
-        var closing = Stable.Moved(Stable.Places(open), Stable.Places(closedAgain), parts);
-        Assert.True(closing is null, $"{what}: closing moved: {closing}");
+    private static Dictionary<string, (double X, double Y)> Standing(IRenderedComponent<SkinPlane> cut, WorldView world)
+    {
+        cut.Render(p => p.Add(x => x.World, world));
+        return Stable.Places(cut.Instance.Layout);
+    }
+
+    /// <summary>
+    /// Each thing selected in turn, then every scene left: a scene holds what its scope holds and nothing of the
+    /// top, and the top comes back with every mark and region where it was.
+    /// </summary>
+    private void AssertNothingMoves(WorldView world, string what, params string[] selected)
+    {
+        var cut = Draw(world);
+        var before = Standing(cut, world);
+        var regions = cut.Instance.Layout.Regions.ToList();
+        var bounds = cut.Instance.Layout.Bounds;
+        Assert.NotEmpty(regions);
+
+        foreach (var id in selected)
+        {
+            Session.Select(id);
+            var scope = Session.Scope;
+            Assert.True(scope is not null, $"{what}: {id} is in no scene");
+            var scene = Standing(cut, world);
+            Assert.Equal(world.Children(scope).Select(n => n.Id).Order(StringComparer.Ordinal), scene.Keys.Order(StringComparer.Ordinal));
+            Assert.Empty(cut.Instance.Layout.Regions);
+            Assert.Equal(PlaneLayout.Of(world, scope).Marks.OrderBy(m => m.Id, StringComparer.Ordinal), cut.Instance.Layout.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
+        }
+
+        for (var left = 0; Session.Scope is not null; left++)
+        {
+            Assert.True(left < 4, $"{what}: the top is not come to");
+            Session.Leave();
+        }
+
+        var moved = Stable.Moved(before, Standing(cut, world), []);
+        Assert.True(moved is null, $"{what}: {moved}");
+        Assert.Equal(regions, cut.Instance.Layout.Regions);
+        Assert.Equal(bounds, cut.Instance.Layout.Bounds);
     }
 
     private static WorldView Made2(int live, int finished, int parts = 4, int attempts = 2) =>
@@ -124,96 +132,84 @@ public class PlaneStableLayoutTests
     [InlineData(30, 5, "first")]
     [InlineData(30, 25, "middle")]
     [InlineData(50, 0, "last")]
-    public void Opening_and_closing_a_live_task_moves_no_mark_outside_its_parts(int live, int finished, string which)
-    {
-        var world = Made2(live, finished);
-        var task = Live(live, which);
-
-        AssertNothingMoves(world, Closed, Open(task), [task], $"{live} live, {finished} finished, {which} opened");
-    }
+    public void Going_into_a_live_tasks_scene_and_coming_out_leaves_every_mark_of_the_top_where_it_was(int live, int finished, string which) =>
+        AssertNothingMoves(Made2(live, finished), $"{live} live, {finished} finished, {which}", Live(live, which));
 
     [Theory]
     [InlineData(9, 5, "F02")]
     [InlineData(30, 25, "F00")]
     [InlineData(30, 25, "F19")]
     [InlineData(1, 3, "F01")]
-    public void Opening_and_closing_a_finished_task_moves_no_mark_outside_its_parts(int live, int finished, string which)
-    {
-        var world = Made2(live, finished);
-        var task = Made.TaskId("r", which);
-
-        AssertNothingMoves(world, Closed, Open(task), [task], $"{live} live, {finished} finished, {which} opened");
-    }
+    public void Going_into_a_finished_tasks_scene_and_coming_out_leaves_every_mark_of_the_top_where_it_was(int live, int finished, string which) =>
+        AssertNothingMoves(Made2(live, finished), $"{live} live, {finished} finished, {which}", Made.TaskId("r", which));
 
     [Theory]
     [InlineData(30, 1)]
-    public void Opening_and_closing_an_agent_in_the_middle_of_a_fan_moves_no_mark_outside_its_attempts(int live, int part) =>
-        AgentOpens(live, part);
-
-    [Theory]
     [InlineData(9, 0)]
     [InlineData(9, 3)]
     [InlineData(30, 3)]
-    public void Opening_and_closing_an_agent_at_the_end_of_a_fan_moves_no_mark_outside_its_attempts(int live, int part) =>
-        AgentOpens(live, part);
-
-    private static void AgentOpens(int live, int part)
+    public void Selecting_an_agent_and_then_an_attempt_of_it_stays_in_the_tasks_scene_and_coming_out_leaves_the_top_where_it_was(int live, int part)
     {
         var world = Made2(live, 5, parts: 4, attempts: 4);
         var task = Live(live, "middle");
-        var agent = $"{task}/p{part}";
 
-        AssertNothingMoves(world, Open(task), Open(task, agent), [agent], $"{live} live, agent {part} opened");
+        AssertNothingMoves(world, $"{live} live, agent {part}", task, $"{task}/p{part}", $"{task}/p{part}/a2");
     }
 
     [Theory]
+    [InlineData(9, 5, "L03,L04")]
+    [InlineData(30, 25, "L00,L29,F03")]
+    [InlineData(50, 8, "L03,L20,L41")]
+    public void Going_from_one_tasks_scene_to_anothers_and_coming_out_leaves_every_mark_of_the_top_where_it_was(int live, int finished, string set) =>
+        AssertNothingMoves(Made2(live, finished, parts: 6), set, [.. set.Split(',').Select(n => Made.TaskId("r", n))]);
+
+    [Theory]
     [MemberData(nameof(SceneNames))]
-    public void Opening_and_closing_a_live_task_of_a_scene_moves_no_mark_outside_its_parts(string name)
+    public void Going_into_the_scene_of_a_live_task_of_a_mock_scene_and_coming_out_leaves_every_mark_of_the_top_where_it_was(string name)
     {
         var world = Scenes.Load(name)!.World;
         var live = world.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true }).ToList();
         Assert.NotEmpty(live);
-        var task = live[live.Count / 2].Id;
 
-        AssertNothingMoves(world, Closed, Open(task), [task], $"{name}, {task} opened");
+        AssertNothingMoves(world, name, live[live.Count / 2].Id);
     }
 
     [Theory]
     [MemberData(nameof(SceneNames))]
-    public void Opening_and_closing_a_finished_task_of_a_scene_moves_no_mark_outside_its_parts(string name)
+    public void Going_into_the_scene_of_a_finished_task_of_a_mock_scene_and_coming_out_leaves_every_mark_of_the_top_where_it_was(string name)
     {
         var world = Scenes.Load(name)!.World;
-        var shown = PlaneLayout.Of(world);
-        var task = world.Nodes.First(n => n is { Kind: NodeKind.Task, Live: false } && shown.Find(n.Id) is not null && world.Children(n.Id).Any()).Id;
+        var task = world.Nodes.First(n => n is { Kind: NodeKind.Task, Live: false } && world.Children(n.Id).Any()).Id;
 
-        AssertNothingMoves(world, Closed, Open(task), [task], $"{name}, {task} opened");
+        AssertNothingMoves(world, name, task);
     }
 
     [Theory]
     [InlineData("sixty-finished")]
     [InlineData("three-repositories")]
-    public void Opening_and_closing_an_agent_of_a_scene_that_has_attempts_moves_no_mark_outside_them(string name) => AgentOfScene(name);
-
-    [Theory]
     [InlineData("thirty-live")]
-    public void Opening_and_closing_an_agent_of_a_scene_whose_agents_have_no_attempts_moves_nothing(string name) => AgentOfScene(name);
-
-    private static void AgentOfScene(string name)
+    public void Selecting_an_agent_of_a_mock_scene_shows_its_tasks_scene_and_coming_out_leaves_the_top_where_it_was(string name)
     {
         var world = Scenes.Load(name)!.World;
         var task = world.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true } && world.Children(n.Id).Any(c => c.Kind == NodeKind.Agent));
         var agent = world.Children(task.Id).First(c => c.Kind == NodeKind.Agent).Id;
-        var parts = Stable.Inside(world, agent);
 
-        var shut = PlaneLayout.Of(world, Open(task.Id));
-        var open = PlaneLayout.Of(world, Open(task.Id, agent));
+        AssertNothingMoves(world, name, agent);
+    }
 
-        Assert.Null(Stable.Moved(Stable.Places(shut), Stable.Places(open), parts));
-        Assert.Null(Stable.Moved(Stable.Places(open), Stable.Places(PlaneLayout.Of(world, Open(task.Id))), parts));
+    [Fact]
+    public void Going_down_through_a_plan_a_step_and_a_task_and_coming_out_leaves_every_mark_of_the_top_where_it_was()
+    {
+        var world = Scenes.Load("plans")!.World;
+        var plan = world.Nodes.First(n => n is { Kind: NodeKind.Plan, Live: true });
+        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any());
+        var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
+
+        AssertNothingMoves(world, "plans", plan.Id, step.Id, task.Id);
     }
 }
 
-/// <summary>A wheel zoom-out that steps the selection out, on the plane as a component (as <see cref="PlaneStepOutTests"/> does).</summary>
+/// <summary>A wheel zoom-out on the plane as a component (as <see cref="PlaneStepOutTests"/> does).</summary>
 public class PlaneStableZoomTests : PlaneContext
 {
     private const string Repo = "r";
@@ -222,16 +218,11 @@ public class PlaneStableZoomTests : PlaneContext
 
     private WorldView _world = null!;
 
-    private IRenderedComponent<SkinPlane> Draw(string? selected)
+    private IRenderedComponent<SkinPlane> Draw()
     {
         Open("quiet-task", show: false);
         _world = Made.World(new Shape(Repo, 9, 5, Parts: 3, Attempts: 1), new Shape("other", 2, 0));
         Session.Show(_world);
-        if (selected is not null)
-        {
-            Session.Select(selected);
-        }
-
         return Render<SkinPlane>(p => p.Add(x => x.World, _world).Add(x => x.Session, Session));
     }
 
@@ -249,27 +240,31 @@ public class PlaneStableZoomTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_wheel_zoom_out_that_steps_the_selection_out_of_a_task_moves_no_mark_that_stood_before()
+    public async Task A_wheel_zoom_out_that_leaves_a_tasks_scene_gives_the_top_with_every_mark_where_it_stood()
     {
-        var cut = Draw(Task);
+        var cut = Draw();
         var before = Standing(cut);
-        var around = cut.Instance.Layout.Reach(_world, Task)!.Value;
-        Assert.Contains(before.Keys, id => id.StartsWith(Task + "/", StringComparison.Ordinal));
-        await Rest(cut, around, 1);
+        Session.Select(Task);
+        var scene = Standing(cut);
+        Assert.Equal(_world.Children(Task).Select(n => n.Id), scene.Keys);
+        var bound = cut.Instance.Layout.Bound!.Box;
+        await Rest(cut, bound, 1);
 
-        await Rest(cut, Times(around, 2.5), 0.4);
+        await Rest(cut, Times(bound, 2.5), 0.4);
         var after = Standing(cut);
 
-        Assert.Equal(Repo, Session.Selected);
+        Assert.Null(Session.Scope);
+        Assert.Null(Session.Selected);
+        Assert.Equal(Task, Session.Focus);
         Assert.DoesNotContain(after.Keys, id => id.StartsWith(Task + "/", StringComparison.Ordinal));
-        var moved = Stable.Moved(before, after, [.. before.Keys.Where(id => !after.ContainsKey(id))]);
+        var moved = Stable.Moved(before, after, []);
         Assert.True(moved is null, $"zooming out moved: {moved}");
     }
 
     [Fact]
     public async Task A_wheel_zoom_out_with_nothing_selected_moves_no_mark()
     {
-        var cut = Draw(null);
+        var cut = Draw();
         var before = Standing(cut);
         var region = cut.Instance.Layout.RegionOf(Repo)!.Box;
         await Rest(cut, region, 1);

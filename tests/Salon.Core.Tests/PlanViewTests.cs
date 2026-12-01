@@ -291,4 +291,26 @@ public class PlanViewTests
         Assert.Equal("Real", PlanView.TitleOf("```\n# Not\n```\n# Real"));
         Assert.Equal("", PlanView.TitleOf("no heading\n#nospace"));
     }
+
+    [Fact]
+    public void A_step_carries_the_letters_of_the_steps_of_its_own_plan_it_is_written_after_and_nothing_of_another_plan()
+    {
+        const string text = """
+            - [x] **a** One.
+            - [ ] **b** (after a) Two.
+            - [ ] **c** (after a, b, TST-PL-2c) Three.
+            - [ ] **d** (after TST-PL-2c, TST-PL-2) Four.
+            - [ ] **e** (after c; gate) Land.
+            """;
+        Assert.Equal(3, Read(text).Steps.Single(s => s.Letter == "c").After.Count);
+        Assert.Equal(2, Read(text).Steps.Single(s => s.Letter == "d").After.Count);
+
+        var view = PlanView.Of(Read(text), Approved(text), "");
+
+        Assert.Empty(Step(view, "a").After);
+        Assert.Equal(["a"], Step(view, "b").After);
+        Assert.Equal(["a", "b"], Step(view, "c").After);
+        Assert.Empty(Step(view, "d").After);
+        Assert.Equal(["c"], Step(view, "e").After);
+    }
 }

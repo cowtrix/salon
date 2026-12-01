@@ -382,7 +382,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 
 ```
 /                          leads to the skin last opened in this browser, the plane at first
-/plane                     salon as a plane: each repository a tree about its Desk; selecting a task opens it out
+/plane                     salon as a plane: each repository a tree about its Desk; selecting a plan, a step or a task shows its inside alone
 /list                      the same world as nested lists
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width
@@ -395,6 +395,10 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   address and the right-hand column, the same under every skin. A **skin** draws the world
   and reports what the person did: `Salon.UI/Plane/` and `World/Outline.razor`. Nothing
   outside `Plane/` may know where anything is drawn; a test scans for it.
+- **The plane draws one scene at a time.** `WorldSession.Scope` is the nearest plan, plan
+  step or task that holds something, at or above the selection. `PlaneLayout.Of(world,
+  scope)` lays out that thing's inside within its bound, and the top where there is no
+  scope. Nothing is drawn over anything else. `plans/plane_scenes_plan.md` has the rest.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.

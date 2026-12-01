@@ -37,7 +37,7 @@ public abstract class SkinContract : PlaneContext
     protected bool HasMessage => Column.QuerySelector(".talk button.message") is not null && Column.QuerySelector("form.say, textarea") is null;
 
     /// <summary>Opens what a node sits inside, so that a skin that folds things away shows it.</summary>
-    protected async Task Reveal(string nodeId)
+    protected virtual async Task Reveal(string nodeId)
     {
         await Page.InvokeAsync(() =>
         {
@@ -58,6 +58,9 @@ public abstract class SkinContract : PlaneContext
     }
 
     protected WorldNode Find(Func<WorldNode, bool> where) => World.World.Nodes.First(where);
+
+    /// <summary>The keys that take focus from a thing to the first thing inside it.</summary>
+    protected virtual void GoInto() => Press("Enter");
 
     [Fact]
     public async Task Selecting_a_node_marks_it_and_only_it_and_shows_it_in_the_column()
@@ -153,7 +156,7 @@ public abstract class SkinContract : PlaneContext
         Press("ArrowRight");
         Assert.Equal(task.Id, Session.Focus);
 
-        Press("Enter");
+        GoInto();
         Assert.Equal(part.Id, Session.Focus);
         Assert.True(OnPage(part.Id));
         Assert.True(IsFocused(part.Id));
@@ -185,31 +188,12 @@ public abstract class SkinContract : PlaneContext
 
         Press("Escape");
         Assert.Null(Session.Selected);
+        await Page.InvokeAsync(() => Session.ClearTo(gate.Id));
 
         Press(" ");
 
         Assert.Equal(gate.Id, Session.Selected);
         Assert.True(IsSelected(gate.Id));
-    }
-
-    [Fact]
-    public async Task An_agents_attempts_appear_when_it_is_selected_and_go_when_the_selection_is_cleared()
-    {
-        await Start("review-loop");
-        var agent = Find(n => n.Kind == NodeKind.Agent && n.Live == false && World.World.Children(n.Id).Count() > 1);
-        var attempts = World.World.Children(agent.Id).Select(a => a.Id).ToList();
-        await Reveal(agent.Id);
-        Assert.All(attempts, a => Assert.False(OnPage(a)));
-
-        Click(agent.Id);
-
-        Assert.All(attempts, a => Assert.True(OnPage(a)));
-        Assert.True(IsSelected(agent.Id));
-
-        Press("Escape");
-
-        Assert.All(attempts, a => Assert.False(OnPage(a)));
-        Assert.True(OnPage(agent.Id));
     }
 
     [Fact]
@@ -352,14 +336,63 @@ public class PlaneSkinContractTests : SkinContract
 
     protected override void Press(string key) => _page!.Find(".plane").KeyDown(new KeyboardEventArgs { Key = key });
 
-    protected override bool IsSelected(string nodeId) => Marks(_page!).TryGetValue(nodeId, out var mark) && mark.ClassList.Contains("selected");
+    /// <summary>A selected thing is a mark, or the thing the scene is of with no mark in it selected.</summary>
+    protected override bool IsSelected(string nodeId) => Marks(_page!).TryGetValue(nodeId, out var mark)
+        ? mark.ClassList.Contains("selected")
+        : BoundOf(_page!) == nodeId && _page!.FindAll(".mark.selected").Count == 0;
 
     protected override bool IsFocused(string nodeId) =>
         Marks(_page!).TryGetValue(nodeId, out var mark)
             ? mark.ClassList.Contains("focused")
-            : _page!.FindAll($"g.region[data-repository='{nodeId}'] circle.region-box.focused").Count > 0;
+            : _page!.FindAll($"g.region[data-repository='{nodeId}'] circle.region-box.focused").Count > 0
+                || _page!.FindAll(".bound.focused").Any(b => b.GetAttribute("data-of") == nodeId);
 
     protected override bool OnPage(string nodeId) => Marks(_page!).ContainsKey(nodeId);
+
+    /// <summary>The scene a thing stands in is drawn: that of what holds it, or the top.</summary>
+    protected override Task Reveal(string nodeId) => Page.InvokeAsync(() =>
+    {
+        if (Session.World.Find(nodeId)?.Parent is { } parent && Session.HoldsScene(parent))
+        {
+            Session.Select(parent);
+        }
+        else
+        {
+            Session.Clear();
+        }
+    });
+
+    /// <summary>Enter on a thing shows its scene, with focus on its bound; Enter again goes to the first thing in it.</summary>
+    protected override void GoInto()
+    {
+        Press("Enter");
+        Assert.True(IsFocused(Session.Focus!));
+        Assert.Equal(Session.Focus, BoundOf(_page!));
+        Press("Enter");
+    }
+
+    [Fact]
+    public async Task A_selected_agent_stands_in_its_tasks_scene_with_a_dot_for_each_attempt_and_no_attempt_is_drawn()
+    {
+        await Start("review-loop");
+        var agent = Find(n => n.Kind == NodeKind.Agent && n.Live == false && World.World.Children(n.Id).Count() > 1);
+        var attempts = World.World.Children(agent.Id).Select(a => a.Id).ToList();
+        await Reveal(agent.Id);
+        Assert.All(attempts, a => Assert.False(OnPage(a)));
+
+        Click(agent.Id);
+
+        Assert.All(attempts, a => Assert.False(OnPage(a)));
+        Assert.True(IsSelected(agent.Id));
+        Assert.Equal(agent.Parent, BoundOf(_page!));
+        Assert.Equal(attempts.Count, Marks(_page!)[agent.Id].QuerySelectorAll("circle.held").Length);
+
+        Press("Escape");
+
+        Assert.Null(BoundOf(_page!));
+        Assert.False(OnPage(agent.Id));
+        Assert.True(OnPage(agent.Parent!));
+    }
 }
 
 public class OutlineSkinContractTests : SkinContract
@@ -393,6 +426,26 @@ public class OutlineSkinContractTests : SkinContract
     protected override bool IsFocused(string nodeId) => Row(nodeId)?.ClassList.Contains("focused") ?? false;
 
     protected override bool OnPage(string nodeId) => Row(nodeId) is not null;
+
+    [Fact]
+    public async Task An_agents_attempts_appear_when_it_is_selected_and_go_when_the_selection_is_cleared()
+    {
+        await Start("review-loop");
+        var agent = Find(n => n.Kind == NodeKind.Agent && n.Live == false && World.World.Children(n.Id).Count() > 1);
+        var attempts = World.World.Children(agent.Id).Select(a => a.Id).ToList();
+        await Reveal(agent.Id);
+        Assert.All(attempts, a => Assert.False(OnPage(a)));
+
+        Click(agent.Id);
+
+        Assert.All(attempts, a => Assert.True(OnPage(a)));
+        Assert.True(IsSelected(agent.Id));
+
+        Press("Escape");
+
+        Assert.All(attempts, a => Assert.False(OnPage(a)));
+        Assert.True(OnPage(agent.Id));
+    }
 }
 
 public class SkinSeamTests

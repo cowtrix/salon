@@ -74,16 +74,21 @@ public class PlaneStateTests : PlaneContext
     public async Task A_running_agent_has_a_turning_ring_and_no_other_agent_has_one()
     {
         var mock = Open("swarm");
-        OpenEveryTask();
 
         var cut = RenderPlane();
         await Settle(cut, 1, "demo");
 
-        var agents = Marks(cut).Where(m => Kind(m.Value) == "agent").ToList();
+        var agents = new List<(bool Running, bool Turning)>();
+        foreach (var task in mock.World.Nodes.Where(n => n.Kind == NodeKind.Task && mock.World.Children(n.Id).Any()))
+        {
+            Enter(cut, task.Id);
+            agents.AddRange(Marks(cut).Where(m => Kind(m.Value) == "agent")
+                .Select(a => (mock.World.Find(a.Key)!.State == NodeState.Running, a.Value.Children.Any(c => c.ClassList.Contains("turning")))));
+        }
 
-        Assert.Contains(agents, a => mock.World.Find(a.Key)!.State == NodeState.Running);
-        Assert.Contains(agents, a => mock.World.Find(a.Key)!.State != NodeState.Running);
-        Assert.All(agents, a => Assert.Equal(mock.World.Find(a.Key)!.State == NodeState.Running, a.Value.Children.Any(c => c.ClassList.Contains("turning"))));
+        Assert.Contains(agents, a => a.Running);
+        Assert.Contains(agents, a => !a.Running);
+        Assert.All(agents, a => Assert.Equal(a.Running, a.Turning));
     }
 
     [Fact]

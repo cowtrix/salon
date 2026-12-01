@@ -583,4 +583,66 @@ public class WorldViewTests
 
         Assert.DoesNotContain(world.Nodes, n => n.Kind is NodeKind.Plan or NodeKind.PlanStep);
     }
+
+    private static string StepId(string letter, int plan = 1) => WorldView.PlanStepNodeId("demo", PlanAddress with { Number = plan }, letter);
+
+    private static List<(string From, string To, LinkState State)> Before(WorldView world) =>
+        [.. world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => (l.From, l.To, l.State))];
+
+    [Fact]
+    public void A_step_has_a_link_from_each_step_of_its_plan_it_comes_after_in_the_state_of_the_later_step()
+    {
+        var world = WithPlan(APlan(steps:
+        [
+            PStep("a", PlanStepState.Done),
+            PStep("b", PlanStepState.Done) with { After = ["a"] },
+            PStep("c", PlanStepState.Running) with { After = ["a", "b"] },
+            PStep("d", PlanStepState.AtGate) with { After = ["c"], Gate = true },
+            PStep("e", PlanStepState.Ready) with { After = ["d"] },
+            PStep("f", PlanStepState.Waiting) with { After = ["e"] },
+            PStep("g", PlanStepState.Dropped) with { After = ["a"], Dropped = true },
+        ]));
+
+        Assert.Equal(
+            [
+                (StepId("a"), StepId("b"), LinkState.Done),
+                (StepId("a"), StepId("c"), LinkState.Live),
+                (StepId("b"), StepId("c"), LinkState.Live),
+                (StepId("c"), StepId("d"), LinkState.Live),
+                (StepId("d"), StepId("e"), LinkState.Waiting),
+                (StepId("e"), StepId("f"), LinkState.Waiting),
+                (StepId("a"), StepId("g"), LinkState.Waiting),
+            ],
+            Before(world));
+        Assert.Equal(world.Links.Count, world.Links.Select(l => l.Id).Distinct().Count());
+        Assert.All(world.Links, link => Assert.Same(link, world.FindLink(link.Id)));
+        Assert.All(world.Links, link => Assert.Equal((NodeKind.PlanStep, NodeKind.PlanStep), (world.Find(link.From)!.Kind, world.Find(link.To)!.Kind)));
+    }
+
+    [Fact]
+    public void A_step_after_a_letter_its_plan_has_not_or_after_itself_has_no_link_for_that_and_a_letter_given_twice_has_one()
+    {
+        var world = WithPlan(APlan(steps:
+        [
+            PStep("a", PlanStepState.Done) with { After = ["a"] },
+            PStep("b", PlanStepState.Ready) with { After = ["z", "b", "a", "a"] },
+            PStep("c", PlanStepState.Waiting) with { After = ["q"] },
+        ]));
+
+        Assert.Equal([(StepId("a"), StepId("b"), LinkState.Waiting)], Before(world));
+    }
+
+    [Fact]
+    public void A_plan_whose_steps_come_after_none_has_no_such_link_and_two_plans_with_the_same_letters_are_linked_each_within_itself()
+    {
+        Assert.Empty(Before(WithPlan(APlan(steps: [PStep("a", PlanStepState.Done), PStep("b", PlanStepState.Ready)]))));
+
+        var one = APlan(steps: [PStep("a", PlanStepState.Done), PStep("b", PlanStepState.Running) with { After = ["a"] }]);
+        var two = one with { Address = PlanAddress with { Number = 2 }, Steps = [PStep("a", PlanStepState.Ready), PStep("b", PlanStepState.Waiting) with { After = ["a"] }] };
+        var world = WorldView.Of(Listed, [], [new RepositoryPlan("demo", one), new RepositoryPlan("demo", two)]);
+
+        Assert.Equal(
+            [(StepId("a"), StepId("b"), LinkState.Live), (StepId("a", 2), StepId("b", 2), LinkState.Waiting)],
+            Before(world));
+    }
 }

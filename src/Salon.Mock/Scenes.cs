@@ -461,20 +461,20 @@ public static class Scenes
 
         world.AddPlan("demo", "The importer reads dates", finished: true,
             Step("a", "The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
-            Step("b", "A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)),
-            Step("c", "The importer's dates land.", PlanStepState.Done, gate: true));
+            Step("b", "A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
+            Step("c", "The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
         world.AddPlan("demo", "The export may be resumed", finished: false,
             Step("a", "An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
             Step("b", "The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
-            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, export),
-            Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress),
-            Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true),
-            Step("f", "A failed webhook is tried again.", PlanStepState.Waiting),
-            Step("g", "The cache is bounded.", PlanStepState.Waiting),
-            Step("h", "The rest lands.", PlanStepState.Waiting, gate: true));
+            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] },
+            Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
+            Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
+            Step("f", "A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
+            Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
+            Step("h", "The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

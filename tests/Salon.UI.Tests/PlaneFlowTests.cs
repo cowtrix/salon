@@ -46,15 +46,11 @@ public class PlaneFlowTests : PlaneContext
         return new WorldView(nodes, []);
     }
 
-    private IRenderedComponent<SkinPlane> Draw(WorldView world, params string[] opened)
+    private IRenderedComponent<SkinPlane> Draw(WorldView world, string? selected = null)
     {
         Open("quiet-task", show: false);
         Session.Show(world);
-        foreach (var id in opened)
-        {
-            Session.Open(id);
-        }
-
+        Session.Select(selected);
         return Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
     }
 
@@ -62,19 +58,21 @@ public class PlaneFlowTests : PlaneContext
         [.. cut.FindAll(selector).Select(s => s.GetAttribute("data-of") ?? "")];
 
     [Fact]
-    public void An_opened_task_of_five_steps_has_one_arrow_out_to_the_first_step_and_one_back_from_the_merge()
+    public void A_tasks_scene_of_five_steps_has_one_arrow_in_to_the_first_step_and_one_out_from_the_merge()
     {
         var cut = Draw(Build(5), Task);
 
         var steps = Enumerable.Range(0, 5).Select(Step).Append(MergeId).ToList();
         var flow = cut.FindAll("path.spoke").Where(s => steps.Contains(s.GetAttribute("data-of") ?? "")).ToList();
 
+        Assert.Equal(steps.Order(), Marks(cut).Keys.Order());
         Assert.Equal(2, flow.Count);
+        Assert.Equal(2, cut.FindAll("path.spoke").Count);
         var (way, back) = (Assert.Single(cut.FindAll("path.spoke.out")), Assert.Single(cut.FindAll("path.spoke.back")));
         Assert.Equal(Step(0), way.GetAttribute("data-of"));
         Assert.Equal(MergeId, back.GetAttribute("data-of"));
-        Assert.Equal("url(#plane-arrow)", way.GetAttribute("marker-start"));
-        Assert.Equal("url(#plane-arrow)", back.GetAttribute("marker-start"));
+        Assert.Equal("url(#plane-arrow)", way.GetAttribute("marker-end"));
+        Assert.Equal("url(#plane-arrow)", back.GetAttribute("marker-end"));
         Assert.NotNull(cut.Find("marker#plane-arrow"));
         Assert.Equal("true", way.GetAttribute("aria-hidden"));
         Assert.Equal("true", back.GetAttribute("aria-hidden"));
@@ -82,18 +80,25 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void An_arrow_starts_and_ends_at_the_edges_of_the_marks_it_joins()
+    public void The_arrow_in_runs_from_the_bounds_edge_to_the_edge_of_the_first_step_and_the_arrow_out_from_the_last_to_the_bounds_edge()
     {
         var cut = Draw(Build(5), Task);
         var layout = cut.Instance.Layout;
+        var bound = layout.Bound!;
+        var centre = new Mark("", bound.Box.CentreX, bound.Box.CentreY, 0);
         var way = Assert.Single(cut.FindAll("path.spoke.out")).GetAttribute("d")!;
         var back = Assert.Single(cut.FindAll("path.spoke.back")).GetAttribute("d")!;
 
-        // The out arrow is drawn from the step to the task; the back arrow from the task to the merge.
-        Assert.Equal(layout.Find(Step(0))!.R, DistanceAt(way, first: true, layout.Find(Step(0))!), 0.1);
-        Assert.Equal(layout.Find(Task)!.R, DistanceAt(back, first: true, layout.Find(Task)!), 0.1);
-        Assert.Contains(" Q", way);
-        Assert.Contains(" Q", back);
+        Assert.False(bound.Square);
+        Assert.Equal(bound.Box.Width / 2, DistanceAt(way, first: true, centre), 0.1);
+        Assert.Equal(layout.Find(Step(0))!.R + 3, DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
+        Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(back, first: true, layout.Find(MergeId)!), 0.1);
+        Assert.Equal(bound.Box.Width / 2, DistanceAt(back, first: false, centre), 0.1);
+        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", way);
+        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", back);
+
+        // The first step stands right of the top and the last left of it: the flow goes round clockwise.
+        Assert.True(layout.Find(Step(0))!.X > 0 && layout.Find(MergeId)!.X < 0);
     }
 
     private static double DistanceAt(string d, bool first, Mark mark)
@@ -117,41 +122,43 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void A_board_of_a_task_keeps_its_straight_line()
+    public void A_board_of_a_task_stands_in_the_tasks_scene_and_has_no_line()
     {
         var cut = Draw(Build(3, board: true), Task);
         var board = $"{Task}/@board/b";
 
-        var line = Assert.Single(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") == board);
-
-        Assert.DoesNotContain("out", line.ClassList);
-        Assert.DoesNotContain("back", line.ClassList);
-        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
+        Assert.Contains(board, Marks(cut).Keys);
+        Assert.DoesNotContain(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") == board);
+        Assert.Equal([Step(0)], Of(cut, "path.spoke.out"));
+        Assert.Equal([MergeId], Of(cut, "path.spoke.back"));
     }
 
     [Fact]
-    public void A_task_that_is_not_opened_has_no_flow_lines()
+    public void The_top_has_no_flow_lines()
     {
         var cut = Draw(Build(5));
 
+        Assert.NotEmpty(Marks(cut));
         Assert.Empty(cut.FindAll("path.spoke.out"));
         Assert.Empty(cut.FindAll("path.spoke.back"));
         Assert.DoesNotContain(cut.FindAll("path.spoke"), s => (s.GetAttribute("data-of") ?? "").StartsWith(Task + "/", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void The_attempts_of_an_opened_agent_keep_their_straight_lines()
+    public void The_attempts_of_a_selected_agent_have_neither_marks_nor_lines_and_the_agent_has_a_dot_for_each()
     {
-        var cut = Draw(Build(3, attempts: true), Task, Step(0));
-        var layout = cut.Instance.Layout;
+        var cut = Draw(Build(3, attempts: true), Step(0));
 
+        Assert.Equal(Task, cut.Instance.Layout.Scope);
         foreach (var attempt in new[] { $"{Step(0)}/a0", $"{Step(0)}/a1" })
         {
-            var line = Assert.Single(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") == attempt);
-            Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
-            Assert.DoesNotContain("out", line.ClassList);
-            Assert.Equal(layout.Find(Step(0))!.R, DistanceAt(line.GetAttribute("d")!, first: true, layout.Find(Step(0))!), 0.1);
+            Assert.DoesNotContain(attempt, Marks(cut).Keys);
+            Assert.DoesNotContain(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") == attempt);
         }
+
+        Assert.Equal(2, Marks(cut)[Step(0)].QuerySelectorAll("circle.held").Length);
+        Assert.Empty(Marks(cut)[Step(1)].QuerySelectorAll("circle.held"));
+        Assert.Contains("selected", Marks(cut)[Step(0)].ClassList);
     }
 
     [Fact]

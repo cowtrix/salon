@@ -76,6 +76,53 @@ public sealed class WorldSession
     /// <summary>What the one talked to at a node is called: a plan's node stands for its owner, any other for itself.</summary>
     public static string SpeakerName(WorldNode node) => node.Kind == NodeKind.Plan ? $"Owner of {node.Address}" : node.Label;
 
+    /// <summary>
+    /// The thing whose inside the selection is in: the nearest plan, plan step or task that holds something, at or
+    /// above what is selected. An agent is none: its attempts hold nothing. A selected link counts as what its start
+    /// sits inside. Null at the top.
+    /// </summary>
+    public string? Scope => ScopeAt(SelectedLink is { } link ? Parent(link.From) : SelectedNode);
+
+    /// <summary>Whether a thing has an inside to be shown: selecting it makes it the scope.</summary>
+    public bool HoldsScene(string id) => World.Find(id) is { } node && ScopeAt(node) == id;
+
+    private string? ScopeAt(WorldNode? node)
+    {
+        for (var steps = 0; node is not null && steps <= World.Nodes.Count; steps++, node = Parent(node.Id))
+        {
+            if (node.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && World.Children(node.Id).Any())
+            {
+                return node.Id;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Goes up one: selects what holds the scope, as far as that has a scope of its own, and otherwise nothing.
+    /// Focus is left on what was come out of.
+    /// </summary>
+    public void Leave()
+    {
+        if (Scope is not { } scope)
+        {
+            Clear();
+            return;
+        }
+
+        if (ScopeAt(Parent(scope)) is { } above)
+        {
+            Selected = above;
+            Focus = scope;
+            Changed?.Invoke();
+        }
+        else
+        {
+            ClearTo(scope);
+        }
+    }
+
     /// <summary>The way down to a node: its repository first and the node itself last. Empty for an id of nothing.</summary>
     public IReadOnlyList<WorldNode> PathTo(string id)
     {
@@ -345,6 +392,7 @@ public sealed class WorldSession
             LinkKind.Reviews => "reviews",
             LinkKind.SendsBack => "sends work back to",
             LinkKind.TalksTo => "talks to",
+            LinkKind.ComesBefore => "comes before",
             _ => "spawned",
         };
         var count = link is { Kind: LinkKind.SendsBack, Limit: { } limit } ? $", {link.Count} of {limit}" : "";
@@ -361,6 +409,7 @@ public sealed class WorldSession
         LinkKind.Reviews => "Reviews",
         LinkKind.SendsBack => "Sends back",
         LinkKind.TalksTo => "Talks to",
+        LinkKind.ComesBefore => "Comes before",
         _ => "Spawned",
     };
 

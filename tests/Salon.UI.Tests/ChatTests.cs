@@ -922,19 +922,19 @@ public class WaitingSignTests : PlaneContext
         Open("questions");
         var agent = World.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
         var task = World.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
-        Session.Open(task);
         var cut = RenderPlane();
         await Settle(cut, 1, "demo");
 
-        foreach (var id in new[] { agent, task })
+        // The task stands at the top and the agent in the task's scene.
+        foreach (var id in new[] { task, agent })
         {
             var waits = Waits(cut, id)!;
             Assert.Contains("sign-awaiting", waits.ClassList);
             Assert.Equal(AwaitingPath, waits.QuerySelector("path")!.GetAttribute("d"));
             Assert.NotEqual(NodeState.AwaitingHuman, World.World.Find(id)!.State);
+            Assert.All(Marks(cut).Where(m => m.Key != id), m => Assert.Null(m.Value.QuerySelector(".sign.waits")));
+            Enter(cut, task);
         }
-
-        Assert.All(Marks(cut).Where(m => m.Key != agent && m.Key != task), m => Assert.Null(m.Value.QuerySelector(".sign.waits")));
 
         await World.AnswerAsync(agent, "w4", "one-row", null);
         await World.AnswerAsync(agent, "w2", null, "Skip it.");
@@ -943,6 +943,8 @@ public class WaitingSignTests : PlaneContext
         cut.Render(p => p.Add(x => x.World, World.World));
 
         Assert.Null(Waits(cut, agent));
+        Session.Show(World.World);
+        Enter(cut, null);
         Assert.Null(Waits(cut, task));
     }
 

@@ -39,24 +39,47 @@ public class WheelOnlyStepOutTests : PlaneContext
 
     private Box Around(IRenderedComponent<SkinPlane> cut, string id) => cut.Instance.Layout.Reach(_world, id)!.Value;
 
+    /// <summary>The task is selected, its scene drawn, and the view come to rest on the scene's bound.</summary>
     private async Task<(IRenderedComponent<SkinPlane> Cut, Box Out)> TaskAtItsFit()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
-        await Rest(cut, around, 1, false);
-        await cut.InvokeAsync(() => Session.Select(Task));
-        return (cut, Times(around, 2.5));
+        Enter(cut, Task);
+        var bound = cut.Instance.Layout.Bound!.Box;
+        await Rest(cut, bound, 1, false);
+        return (cut, Times(bound, 2.5));
     }
 
     [Fact]
-    public async Task A_glide_to_another_repository_from_the_sidebar_changes_nothing_however_far_it_zooms_out()
+    public async Task A_glide_to_a_part_from_outside_the_plane_changes_nothing_however_far_it_zooms_out()
     {
         var (cut, wide) = await TaskAtItsFit();
 
-        await cut.InvokeAsync(() => Session.GoTo("other"));
+        await cut.InvokeAsync(() => Session.GoTo(Part));
         await Rest(cut, wide, 0.4, false);
 
         Assert.Equal(Task, Session.Selected);
+        Assert.Equal(Task, Session.Scope);
+    }
+
+    [Fact]
+    public async Task Going_to_another_repository_from_the_sidebar_leaves_the_scene_for_the_top_and_puts_the_view_on_that_repository()
+    {
+        var (cut, wide) = await TaskAtItsFit();
+        var shows = Script.Of("show").Count();
+
+        await cut.InvokeAsync(() => Session.GoTo("other"));
+        cut.Render(p => p.Add(x => x.World, _world));
+
+        Assert.Null(Session.Selected);
+        Assert.Equal("other", Session.Focus);
+        Assert.Null(cut.Instance.Layout.Scope);
+        cut.WaitForAssertion(() => Assert.Equal(shows + 1, Script.Of("show").Count()));
+        Assert.Equal(cut.Instance.Layout.RegionOf("other")!.Box, Script.Of("show").Last()[1]);
+
+        await Rest(cut, wide, 0.4, false);
+
+        Assert.Null(Session.Selected);
+        Assert.Equal("other", Session.Focus);
     }
 
     [Fact]
@@ -76,7 +99,7 @@ public class WheelOnlyStepOutTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_same_settle_with_the_wheel_turned_steps_out_and_a_settle_not_by_wheel_after_it_does_nothing_more()
+    public async Task The_same_settle_with_the_wheel_turned_leaves_the_scene_and_a_settle_not_by_wheel_after_it_does_nothing_more()
     {
         var (cut, wide) = await TaskAtItsFit();
         for (var i = 0; i < 6 && Session.Focus != Desk; i++)
@@ -85,28 +108,35 @@ public class WheelOnlyStepOutTests : PlaneContext
         }
 
         await Rest(cut, wide, 0.4, true);
+        cut.Render(p => p.Add(x => x.World, _world));
 
-        Assert.Equal(Repo, Session.Selected);
+        Assert.Null(Session.Selected);
+        Assert.Equal(Task, Session.Focus);
+        Assert.Null(cut.Instance.Layout.Scope);
 
         await Rest(cut, Times(wide, 2), 0.1, false);
 
-        Assert.Equal(Repo, Session.Selected);
+        Assert.Null(Session.Selected);
+        Assert.Equal(Task, Session.Focus);
     }
 
     [Fact]
-    public async Task A_part_selected_and_zoomed_out_until_the_repository_fits_twice_over_selects_nothing_and_closes_its_task()
+    public async Task A_part_selected_and_zoomed_out_until_its_tasks_bound_fits_twice_over_selects_nothing_and_leaves_the_tasks_scene()
     {
         var cut = Draw();
         var region = cut.Instance.Layout.RegionOf(Repo)!.Box;
         await Rest(cut, region, 1, false);
-        await cut.InvokeAsync(() => Session.Select(Part));
+        Enter(cut, Part);
         Assert.True(Session.IsOpened(Task));
+        Assert.Equal(Task, cut.Instance.Layout.Scope);
         var moves = Script.Of("moveTo").Count();
 
         await Rest(cut, Times(region, 2.5), 0.2, true);
+        cut.Render(p => p.Add(x => x.World, _world));
 
         Assert.Null(Session.Selected);
-        Assert.Equal(Repo, Session.Focus);
+        Assert.Equal(Task, Session.Focus);
+        Assert.Null(cut.Instance.Layout.Scope);
         Assert.False(Session.IsOpened(Task));
         Assert.Equal(moves, Script.Of("moveTo").Count());
     }

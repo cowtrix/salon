@@ -12,11 +12,11 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
     public bool Holds(double x, double y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
 }
 
-/// <summary>
-/// Where a node is drawn: a circle. One that is <see cref="Over"/> is drawn above the picture and may cover
-/// its neighbours.
-/// </summary>
-public sealed record Mark(string Id, double X, double Y, double R, bool Over = false);
+/// <summary>Where a node is drawn: a circle, or for a plan the square about it.</summary>
+public sealed record Mark(string Id, double X, double Y, double R);
+
+/// <summary>The outline of a scene: the thing whose inside is drawn, as a circle within the box or, for a plan, the box itself.</summary>
+public sealed record Bound(string Id, Box Box, bool Square);
 
 /// <summary>
 /// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its mark
@@ -25,9 +25,9 @@ public sealed record Mark(string Id, double X, double Y, double R, bool Over = f
 public sealed record Region(string Repository, Box Box, Mark? Earlier, int EarlierCount);
 
 /// <summary>
-/// Where everything in a world is drawn on the plane: each repository a tree about its centre, as large as what
-/// is in it. Worked out, never simulated: the same world with the same things opened is always drawn the same.
-/// What is opened decides only which marks are added (an opened task's parts, an opened agent's attempts): every other mark and every region stands where it stands with nothing opened.
+/// Where a scene of a world is drawn on the plane. With no scope it is the top: each repository a tree about its
+/// centre, as large as what is in it. With a scope it is the inside of that one thing, within its bound, and nothing
+/// else. Worked out, never simulated: the same world and the same scope are always drawn the same.
 /// </summary>
 public sealed class PlaneLayout
 {
@@ -39,11 +39,11 @@ public sealed class PlaneLayout
     public const double TaskRadius = 80;
     public const double FinishedRadius = 28;
     public const double PartRadius = 38;
-    public const double AttemptRadius = 20;
     public const double FirstRing = 380;
     public const double RingStep = 240;
-    public const double StepRadius = 30;
-    public const double SmallStepRadius = 18;
+
+    /// <summary>The room kept between a scene's bound and the edge of the picture.</summary>
+    public const double BoundMargin = 150;
 
     /// <summary>The room kept above the top row of regions, for the names written over their circles.</summary>
     public const double NameHeader = 100;
@@ -59,15 +59,16 @@ public sealed class PlaneLayout
     private const double FinishedPitch = (2 * FinishedRadius) + 20;
     private const double FinishedArcStep = 80;
     private const double PartPitch = (2 * PartRadius) + 70;
-    private const double FanReach = 260;
-    private const double WidestFan = 2.6;
-    private const double AttemptReach = 110;
+    private const double ColumnPitch = (2 * TaskRadius) + 150;
+    private const double RowPitch = (2 * TaskRadius) + 110;
+    private const double WidestBand = 2200;
+    private const double SmallestBound = 300;
 
-    /// <summary>The widest a plan's fan of steps opens, and the clear angle kept each side of a running plan's share.</summary>
-    private const double WidestPlanFan = 2.4;
-    private const double PlanMargin = 0.12;
-    private const double StepGap = 18;
-    private const double LiveGap = 60;
+    /// <summary>The room a scene keeps between its outermost marks and its bound, for the words under them.</summary>
+    private const double BoundPad = 110;
+
+    /// <summary>The angle left clear at the top of a task's ring of parts, where its flow comes in and goes out.</summary>
+    private const double FlowGap = 0.9;
 
     /// <summary>The clear angle kept each side of the finished tasks' share of the circle.</summary>
     private const double WedgeMargin = 0.35;
@@ -83,17 +84,21 @@ public sealed class PlaneLayout
 
     public IReadOnlyList<Region> Regions => _regions;
 
+    /// <summary>The thing whose inside this is a picture of; null at the top.</summary>
+    public string? Scope => Bound?.Id;
+
+    public Bound? Bound { get; private set; }
+
     public IReadOnlyCollection<Mark> Marks => _marks.Values;
 
     /// <summary>The whole picture, for the furthest the view may zoom out.</summary>
-    public Box Bounds => _regions.Count == 0
+    public Box Bounds => Bound is { Box: var box }
+        ? new Box(box.X - BoundMargin, box.Y - BoundMargin - NameHeader, box.Width + (2 * BoundMargin), box.Height + (2 * BoundMargin) + NameHeader)
+        : _regions.Count == 0
         ? new Box(0, 0, SmallestRegion, SmallestRegion)
         : new Box(0, -NameHeader, _regions.Max(r => r.Box.X + r.Box.Width), NameHeader + _regions.Max(r => r.Box.Y + r.Box.Height));
 
-    /// <summary>
-    /// Null for a node that has no place of its own: a finished task behind "earlier", a part of a task that is
-    /// not opened, an attempt of an agent that is not.
-    /// </summary>
+    /// <summary>Null for a node that is not in the scene, and for a finished task behind "earlier".</summary>
     public Mark? Find(string id) => _marks.GetValueOrDefault(id);
 
     public Region? RegionOf(string repository) => _regions.FirstOrDefault(r => r.Repository == repository);
@@ -124,11 +129,16 @@ public sealed class PlaneLayout
         return left > right ? null : new Box(left - margin, top - margin, right - left + (2 * margin), bottom - top + (2 * margin));
     }
 
-    /// <param name="opened">Whether a task's parts, or an agent's attempts, are to be drawn. None are when not given.</param>
-    public static PlaneLayout Of(WorldView world, Func<string, bool>? opened = null)
+    /// <param name="scope">The thing whose inside is to be drawn. The top is drawn when not given, or when it holds nothing.</param>
+    public static PlaneLayout Of(WorldView world, string? scope = null)
     {
-        opened ??= _ => false;
         var layout = new PlaneLayout();
+        if (scope is not null && world.Find(scope) is { Kind: NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task } within && world.Children(scope).Any())
+        {
+            layout.Bound = Scene(world, within, layout._marks);
+            return layout;
+        }
+
         var (x, y, rowHeight, index) = (0d, 0d, 0d, 0);
         foreach (var repository in world.Children(null).Where(n => n.Kind == NodeKind.Repository))
         {
@@ -137,7 +147,7 @@ public sealed class PlaneLayout
                 (x, y, rowHeight) = (0, y + rowHeight + RegionGap, 0);
             }
 
-            var local = Place(world, repository, opened);
+            var local = Place(world, repository);
             var size = 2 * local.Half;
             var (cx, cy) = (x + local.Half, y + local.Half);
             foreach (var mark in local.Marks)
@@ -155,10 +165,129 @@ public sealed class PlaneLayout
         static Mark Moved(Mark mark, double dx, double dy) => mark with { X = Math.Round(mark.X + dx, 2), Y = Math.Round(mark.Y + dy, 2) };
     }
 
+    /// <summary>The inside of one thing, drawn about (0, 0), and the bound that holds it.</summary>
+    private static Bound Scene(WorldView world, WorldNode within, Dictionary<string, Mark> marks)
+    {
+        var inside = world.Children(within.Id).ToList();
+        switch (within.Kind)
+        {
+            case NodeKind.Plan:
+                return PlanScene(world, within, inside, marks);
+            case NodeKind.Task:
+            {
+                var flow = inside.Where(IsFlow).ToList();
+                var rest = inside.Except(flow).ToList();
+                for (var i = 0; i < rest.Count; i++)
+                {
+                    marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * ((2 * BoardRadius) + 50), 2), 0, BoardRadius);
+                }
+
+                var least = rest.Count == 0 ? 0 : ((rest.Count - 1) * (BoardRadius + 25)) + BoardRadius + PartRadius + 60;
+                return Round(within, Ring(flow, PartRadius, PartPitch, FlowGap, least, alone: rest.Count == 0, marks));
+            }
+
+            default:
+                return Round(within, Ring(inside, TaskRadius, TaskPitch + 40, 0, 0, alone: true, marks));
+        }
+
+        static Bound Round(WorldNode within, double reach)
+        {
+            var half = Math.Max(SmallestBound, Math.Ceiling(reach + BoundPad));
+            return new Bound(within.Id, new Box(-half, -half, 2 * half, 2 * half), Square: false);
+        }
+    }
+
+    /// <summary>A part of a task that is a step of its flow, or its merge, as against a board or the like.</summary>
+    public static bool IsFlow(WorldNode node) => node.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Merge;
+
+    /// <summary>
+    /// Marks in order clockwise round a ring about (0, 0), with <paramref name="gap"/> of the circle left clear at the
+    /// top, and how far the furthest reaches. One <paramref name="alone"/> stands at the centre.
+    /// </summary>
+    private static double Ring(List<WorldNode> nodes, double r, double pitch, double gap, double least, bool alone, Dictionary<string, Mark> marks)
+    {
+        if (nodes.Count == 0)
+        {
+            return least;
+        }
+
+        if (nodes.Count == 1 && alone)
+        {
+            marks[nodes[0].Id] = new Mark(nodes[0].Id, 0, 0, r);
+            return r;
+        }
+
+        var around = (2 * Math.PI) - gap;
+        var radius = Math.Max(Math.Max(least, pitch * 1.1), pitch * nodes.Count / around);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var (x, y) = Polar(radius, (-Math.PI / 2) + (gap / 2) + (around * (i + (gap > 0 ? 0.5 : 0)) / nodes.Count));
+            marks[nodes[i].Id] = new Mark(nodes[i].Id, x, y, r);
+        }
+
+        return radius + r;
+    }
+
+    /// <summary>
+    /// A plan's steps in columns by what they come after, a step with nothing before it in the first, and a gate
+    /// last in its column. More columns than fit a band go on in a band beneath, as lines of text do.
+    /// </summary>
+    private static Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
+    {
+        var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
+        var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && ids.Contains(l.From) && ids.Contains(l.To)).ToLookup(l => l.To, l => l.From);
+        var depth = steps.ToDictionary(s => s.Id, _ => 0, StringComparer.Ordinal);
+
+        // As many passes as there are steps: a circle, which a plan may not have, then ends too.
+        for (var pass = 1; pass < steps.Count; pass++)
+        {
+            foreach (var step in steps)
+            {
+                depth[step.Id] = Math.Min(steps.Count - 1, before[step.Id].Select(b => depth[b] + 1).DefaultIfEmpty(0).Max());
+            }
+        }
+
+        var columns = steps.GroupBy(s => depth[s.Id]).OrderBy(g => g.Key)
+            .Select(g => g.OrderBy(s => s.Marks.Contains("gate")).ToList()).ToList();
+        var tallest = columns.Count == 0 ? 1 : columns.Max(c => c.Count);
+        var across = columns.Count;
+        if (columns.Count * ColumnPitch > WidestBand)
+        {
+            across = Enumerable.Range(1, columns.Count)
+                .First(k => k * ColumnPitch >= Math.Ceiling((double)columns.Count / k) * tallest * RowPitch || k == columns.Count);
+        }
+
+        var bands = Math.Max(1, (int)Math.Ceiling((double)columns.Count / Math.Max(1, across)));
+        var bandHeight = tallest * RowPitch;
+        for (var c = 0; c < columns.Count; c++)
+        {
+            var x = ((c % across) - ((Math.Min(across, columns.Count) - 1) / 2d)) * ColumnPitch;
+            var top = ((c / across) - ((bands - 1) / 2d)) * bandHeight;
+            for (var row = 0; row < columns[c].Count; row++)
+            {
+                var y = top + ((row - ((columns[c].Count - 1) / 2d)) * RowPitch);
+                marks[columns[c][row].Id] = new Mark(columns[c][row].Id, Math.Round(x, 2), Math.Round(y, 2), TaskRadius);
+            }
+        }
+
+        // Anything else a plan holds stands in a row beneath its steps.
+        var rest = inside.Except(steps).ToList();
+        var low = (bands * bandHeight / 2) + PartRadius;
+        for (var i = 0; i < rest.Count; i++)
+        {
+            marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * PartPitch, 2), Math.Round(low, 2), PartRadius);
+        }
+
+        var halfWide = Math.Max(Math.Max(1, Math.Min(across, columns.Count)) * ColumnPitch / 2, (rest.Count * PartPitch / 2) + BoundPad);
+        var halfHigh = (bands * bandHeight / 2) + (rest.Count > 0 ? PartPitch : 0);
+        return new Bound(plan.Id, new Box(-halfWide, -halfHigh, 2 * halfWide, 2 * halfHigh), Square: true);
+    }
+
     /// <summary>One repository, drawn about (0, 0).</summary>
     private sealed record Local(List<Mark> Marks, Mark? Earlier, int EarlierCount, double Half);
 
-    private static Local Place(WorldView world, WorldNode repository, Func<string, bool> opened)
+    private static Local Place(WorldView world, WorldNode repository)
     {
         var inside = world.Children(repository.Id).ToList();
         var marks = new List<Mark> { new(repository.Id, 0, 0, CentreRadius) };
@@ -171,15 +300,15 @@ public sealed class PlaneLayout
             marks.Add(new Mark(boards[i].Id, x, y, BoardRadius));
         }
 
-        // A plan sits inside the Desk. One that runs has a share of the circle; one that has ended is small, before the finished tasks.
+        // A plan sits inside the Desk. One that runs takes a place on a ring as a live task does; of those that have ended only the last few are drawn, small, before the finished tasks. The list has them all.
         var plans = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).Where(n => n.Kind == NodeKind.Plan).ToList();
-        // A plan that has ended with a task of it still live is drawn as one that runs, so that the task has a mark. Of the rest only the last few are drawn; the list has them all.
+        // A plan that has ended with a task of it still live stands with those that run, so that the task can be reached.
         var running = plans.Where(p => p.Live || world.Children(p.Id).SelectMany(step => world.Children(step.Id)).Any(n => n is { Kind: NodeKind.Task, Live: true })).ToList();
         var ended = plans.Except(running).OrderBy(p => Addresses.Parse(p.Address)?.Number ?? 0).TakeLast(EndedPlansShown).ToList();
 
-        // The world gives the newest first; the oldest live task comes first round the circle.
+        // The world gives the newest first; the oldest live task comes first round the circle, after the plans.
         var tasks = inside.Where(n => n.Kind == NodeKind.Task).ToList();
-        var live = tasks.Where(t => t.Live).Reverse().ToList();
+        List<WorldNode> live = [.. running, .. tasks.Where(t => t.Live).Reverse()];
         var finished = tasks.Where(t => !t.Live)
             .OrderByDescending(t => t.ChangedAt ?? DateTimeOffset.MinValue).ThenBy(t => t.Id, StringComparer.Ordinal)
             .ToList();
@@ -187,45 +316,11 @@ public sealed class PlaneLayout
         var earlierCount = finished.Count - (shown.Count - ended.Count);
         var smallCount = shown.Count + (earlierCount > 0 ? 1 : 0);
 
-        // Every task stands where it stands with nothing opened: the rings, the wedge and the angles are
-        // worked out from the world alone. Opening a task only adds its fan, over the picture.
         var first = FirstRing;
         var wedge = Wedge(smallCount, first);
-        var closed = new List<(WorldNode Task, Mark Mark)>();
-
-        // The running plans stand further out until they leave the live tasks room on the circle.
-        var around = (2 * Math.PI) - wedge;
-        var planRing = first;
-        var fans = running.Select(plan => PlanFan(world, plan, planRing, small: false)).ToList();
-        for (var tries = 0; tries < 200 && fans.Sum(f => f.Share) > around - (live.Count > 0 ? 1 : 0); tries++)
-        {
-            planRing += RingStep;
-            fans = [.. running.Select(plan => PlanFan(world, plan, planRing, small: false))];
-        }
-
-        var taken = Math.Min(fans.Sum(f => f.Share), around);
-        var squeeze = fans.Count == 0 ? 1 : taken / fans.Sum(f => f.Share);
-        var bearing = (Math.PI / 2) + (wedge / 2);
-        foreach (var fan in fans)
-        {
-            var share = fan.Share * squeeze;
-            foreach (var mark in fan.Marks)
-            {
-                var turned = Turned(mark, bearing + (share / 2));
-                marks.Add(turned);
-                if (world.Find(mark.Id) is { Kind: NodeKind.Task } task && mark.R >= TaskRadius)
-                {
-                    closed.Add((task, turned));
-                }
-            }
-
-            bearing += share;
-        }
-
-        // Live tasks keep some of the circle however many plans there are.
-        var free = Math.Max(around - taken, live.Count > 0 ? 0.6 : 0);
+        var free = (2 * Math.PI) - wedge;
         var whole = Rings(live.Count, free, first);
-        var start = (Math.PI / 2) + (wedge / 2) + taken;
+        var start = (Math.PI / 2) + (wedge / 2);
         var ringOf = 0;
         var inRing = 0;
         for (var i = 0; i < live.Count; i++)
@@ -236,9 +331,7 @@ public sealed class PlaneLayout
             }
 
             var (x, y) = Polar(first + (ringOf * RingStep), start + (free * (inRing + 0.5) / whole[ringOf]));
-            var mark = new Mark(live[i].Id, x, y, TaskRadius);
-            marks.Add(mark);
-            closed.Add((live[i], mark));
+            marks.Add(new Mark(live[i].Id, x, y, TaskRadius));
             inRing++;
         }
 
@@ -258,12 +351,7 @@ public sealed class PlaneLayout
                     var (x, y) = Polar(radius, from + (inner * (place + 0.5) / holds));
                     if (placed < shown.Count)
                     {
-                        var mark = new Mark(shown[placed].Id, x, y, FinishedRadius);
-                        marks.Add(mark);
-                        if (shown[placed].Kind == NodeKind.Task)
-                        {
-                            closed.Add((shown[placed], mark));
-                        }
+                        marks.Add(new Mark(shown[placed].Id, x, y, FinishedRadius));
                     }
                     else
                     {
@@ -275,109 +363,7 @@ public sealed class PlaneLayout
 
         var extent = marks.Append(earlier).OfType<Mark>().Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
 
-        // The region is sized from the closed picture and the largest fan each task could open to, as if it
-        // were opened, so that opening anything changes no region.
-        foreach (var (task, mark) in closed)
-        {
-            extent = Math.Max(extent, Math.Sqrt((mark.X * mark.X) + (mark.Y * mark.Y)) + FanExtent(world, task));
-        }
-
-        // An ended plan's steps and tasks are drawn only when it is opened, over the picture, and the region is sized as if it were.
-        foreach (var plan in ended)
-        {
-            var at = marks.First(m => m.Id == plan.Id);
-            var radius = Math.Sqrt((at.X * at.X) + (at.Y * at.Y));
-            var fan = PlanFan(world, plan, radius, small: true).Marks
-                .Where(m => m.Id != plan.Id).Select(m => Turned(m, Math.Atan2(at.Y, at.X)) with { Over = true }).ToList();
-            extent = fan.Aggregate(extent, (far, m) => Math.Max(far, Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R));
-            if (opened(plan.Id))
-            {
-                marks.AddRange(fan);
-            }
-        }
-
-        // What is opened only adds its fan: marks over the picture, fanned out along the task's own bearing.
-        foreach (var (task, mark) in closed.Where(c => opened(c.Task.Id)).ToList())
-        {
-            marks.AddRange(Fan(world, task, mark, opened));
-        }
-
         return new Local(marks, earlier, earlierCount, Math.Max(SmallestRegion / 2, Math.Ceiling(extent + RegionMargin)));
-    }
-
-    /// <summary>A plan with its steps and their tasks, drawn along the x axis, and the angle of the circle it needs there.</summary>
-    private sealed record PlanMarks(List<Mark> Marks, double Share);
-
-    /// <summary>
-    /// A plan at <paramref name="ring"/> from the centre, its steps in a fan about it opening away from the centre,
-    /// and each step's tasks beyond the step on the step's bearing. A step is as wide as what stands beyond it. A
-    /// <paramref name="small"/> one is an ended plan's: every mark small.
-    /// </summary>
-    private static PlanMarks PlanFan(WorldView world, WorldNode plan, double ring, bool small)
-    {
-        var (planRadius, stepRadius) = small ? (FinishedRadius, SmallStepRadius) : (TaskRadius, StepRadius);
-        var steps = world.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep)
-            .Select(step => (Step: step, Tasks: world.Children(step.Id).Where(n => n.Kind == NodeKind.Task).ToList())).ToList();
-        var marks = new List<Mark> { new(plan.Id, ring, 0, planRadius) };
-
-        double Size(WorldNode task) => small ? SmallStepRadius : task.Live ? TaskRadius : FinishedRadius;
-
-        // A live task has its name under it and its ring about it, and is given room for both.
-        double Clear(WorldNode task) => !small && task.Live ? LiveGap : StepGap;
-
-        // The steps stand as near the plan as lets every step and every task beyond it clear its neighbours.
-        var reach = planRadius + stepRadius + (small ? 50 : 90);
-        List<double> widths = [];
-        for (var tries = 0; tries < 60; tries++, reach += 20)
-        {
-            widths = [.. steps.Select(s =>
-            {
-                var width = ((2 * stepRadius) + StepGap) / reach;
-                var from = reach + stepRadius;
-                foreach (var task in s.Tasks)
-                {
-                    from += Clear(task) + Size(task);
-                    width = Math.Max(width, ((2 * Size(task)) + Clear(task)) / from);
-                    from += Size(task);
-                }
-
-                return width;
-            })];
-            if (widths.Sum() <= WidestPlanFan)
-            {
-                break;
-            }
-        }
-
-        // The first step stands furthest anticlockwise, so that a plan left of the Desk reads downward and one beneath it left to right.
-        var bearing = widths.Sum() / 2;
-        foreach (var ((step, tasks), width) in steps.Zip(widths))
-        {
-            var way = bearing - (width / 2);
-            bearing -= width;
-            marks.Add(new Mark(step.Id, ring + (reach * Math.Cos(way)), reach * Math.Sin(way), stepRadius));
-            var from = reach + stepRadius;
-            foreach (var task in tasks)
-            {
-                var size = Size(task);
-                from += Clear(task) + size;
-                marks.Add(new Mark(task.Id, ring + (from * Math.Cos(way)), from * Math.Sin(way), size));
-                from += size;
-            }
-        }
-
-        var half = marks.Max(m =>
-        {
-            var far = Math.Sqrt((m.X * m.X) + (m.Y * m.Y));
-            return Math.Abs(Math.Atan2(m.Y, m.X)) + Math.Asin(Math.Min(1, m.R / far));
-        });
-        return new PlanMarks(marks, 2 * (half + PlanMargin));
-    }
-
-    private static Mark Turned(Mark mark, double by)
-    {
-        var (cos, sin) = (Math.Cos(by), Math.Sin(by));
-        return mark with { X = Math.Round((mark.X * cos) - (mark.Y * sin), 2), Y = Math.Round((mark.X * sin) + (mark.Y * cos), 2) };
     }
 
     /// <summary>How many live tasks stand on each ring, the oldest innermost: as few rings as hold them, filled evenly.</summary>
@@ -416,68 +402,6 @@ public sealed class PlaneLayout
         var arcs = WedgeArcs(count);
         var length = Enumerable.Range(0, arcs).Sum(arc => WedgeRadius(first, arc));
         return Math.Max(0.25, FinishedPitch * (count + arcs) / length);
-    }
-
-    /// <summary>How far from a task's centre the parts of its fan stand.</summary>
-    private static double FanDistance(int parts) => Math.Max(FanReach, PartPitch * (parts - 1) / WidestFan);
-
-    /// <summary>
-    /// The furthest any mark of a task's fan could lie from the task's own centre, with every part opened:
-    /// worked out from the world, never from what is opened.
-    /// </summary>
-    private static double FanExtent(WorldView world, WorldNode task)
-    {
-        var parts = world.Children(task.Id).ToList();
-        if (parts.Count == 0)
-        {
-            return TaskRadius;
-        }
-
-        var far = PartRadius;
-        if (parts.Any(p => world.Children(p.Id).Any()))
-        {
-            far = Math.Max(far, AttemptReach + AttemptRadius);
-        }
-
-        return Math.Max(TaskRadius, FanDistance(parts.Count) + far);
-    }
-
-    /// <summary>
-    /// The parts of an opened task, and the attempts of its opened parts, fanned out from the task's mark along
-    /// its own bearing from the centre. They take no share of the circle and are drawn over the picture.
-    /// </summary>
-    private static List<Mark> Fan(WorldView world, WorldNode task, Mark at, Func<string, bool> opened)
-    {
-        var marks = new List<Mark>();
-        var phi = Math.Atan2(at.Y, at.X);
-        var (cos, sin) = (Math.Cos(phi), Math.Sin(phi));
-
-        Mark Out(string id, double x, double y, double r, bool over) =>
-            new(id, Math.Round(at.X + (x * cos) - (y * sin), 2), Math.Round(at.Y + (x * sin) + (y * cos), 2), r, over);
-
-        var parts = world.Children(task.Id).ToList();
-        var reach = FanDistance(parts.Count);
-        var step = PartPitch / reach;
-        for (var i = 0; i < parts.Count; i++)
-        {
-            var bearing = (i - ((parts.Count - 1) / 2d)) * step;
-            var (px, py) = (reach * Math.Cos(bearing), reach * Math.Sin(bearing));
-            marks.Add(Out(parts[i].Id, px, py, PartRadius, true));
-            if (!opened(parts[i].Id))
-            {
-                continue;
-            }
-
-            var attempts = world.Children(parts[i].Id).ToList();
-            var turn = attempts.Count > 1 ? Math.Min(0.58, Math.Max(1.75 / (attempts.Count - 1), (2 * AttemptRadius + 1) / AttemptReach)) : 0;
-            for (var a = 0; a < attempts.Count; a++)
-            {
-                var way = bearing + ((a - ((attempts.Count - 1) / 2d)) * turn);
-                marks.Add(Out(attempts[a].Id, px + (AttemptReach * Math.Cos(way)), py + (AttemptReach * Math.Sin(way)), AttemptRadius, true));
-            }
-        }
-
-        return marks;
     }
 
     private static (double X, double Y) Polar(double radius, double angle) =>

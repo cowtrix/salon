@@ -1,6 +1,6 @@
 # The plane as scenes
 
-Selecting a plan, a task or an agent on the plane shows its inside, inside its own bound,
+Selecting a plan, a step or a task on the plane shows its inside, inside its own bound,
 and nothing else. It replaces the fans, which spread a thing's parts over its neighbours.
 
 ## Why
@@ -41,15 +41,29 @@ Asked 2026-12-01, the human chose both:
   centre, live tasks and running plans on the rings, finished ones small at the foot.
   A running plan takes one place on a ring, as a task does. The region is sized for
   what stands in it, no longer for every fan opened.
-- **A plan's scene**: the plan's bound, a rounded square. Its steps stand inside in
-  rows, in the order of the document, each as large as a task. A step's tasks are the
-  dots inside the step. Lines show flow, not belonging: from the bound's edge into each
-  step that comes after nothing, from a step to each step that comes after it, and from
-  a gate back to the bound's edge.
-- **A step's scene**: its tasks, each as a task is drawn at the top.
-- **A task's scene**: its parts in the order of its flow, with the links between them
-  that are drawn now, and its boards. An agent's attempts are its dots.
-- **An agent's scene**: its attempts.
+- **A plan's scene**: the plan's bound, a rounded rectangle. Its steps stand inside in
+  columns by what they come after: a step that comes after nothing in the first column,
+  a step one further right than the last step it comes after, a gate lowest in its
+  column. Each is as large as a task, with the start of its line under it. Columns that
+  would make the scene very wide go on in a band beneath, as lines of text do. A step's
+  tasks are the dots inside the step. Lines show flow, not belonging: from the bound's
+  left edge into each step that comes after nothing, from a step to each step that
+  comes after it, and from a gate out to the bound's edge.
+- **A step's scene**: its tasks on a ring, each at a live task's size, finished or not.
+- **A task's scene**: its parts clockwise in the order of its flow, with a gap at the
+  top where a line comes in to the first and goes out from the last, the links between
+  them that were drawn before, and its boards at the centre. An agent's attempts are its
+  dots.
+- **An agent has no scene.** Its attempts hold nothing: they are its dots, and the
+  column shows them.
+- **A link with an end that is not drawn** is drawn to what is drawn and holds that
+  end: at the top a task whose agent asks the Desk has a line to the Desk. In a scene
+  an end outside it is far off the picture, and the line runs from its source out of
+  view. A link whose two ends are in one closed thing is not drawn.
+- **Leaving for the top** puts the view where it was when the top was left, where that
+  still shows what was come out of.
+- **Keys**: Escape goes up one scene. Enter on a thing that holds something goes into
+  it. Focus stays on what was come out of.
 - **The world carries what a step comes after**, as links between step nodes of a kind
   of their own, so the plane draws flow from the world and reads no plan.
 - A selected thing that is not a container (a step with no task, a check, an attempt)
@@ -67,16 +81,31 @@ Asked 2026-12-01, the human chose both:
 ## Steps
 
 - [ ] **1** `WorldView.Of` gives a link from each step to each step of its plan that comes after it, of a kind of its own; `PlanStepView` carries what a step comes after. Tests.
-- [ ] **2** `WorldSession.Scope`: the container the selection is in or is; tests for a plan, a step with and without tasks, a task, a part, an agent with attempts, an attempt, a link, nothing.
-- [ ] **3** `PlaneLayout.Of(world, scope)`: the top scene without fans; a scene for a plan, a step, a task and an agent, each within its bound; no two marks of a scene overlap and none leaves the bound; tests over made worlds and every mock scene.
+- [ ] **2** `WorldSession.Scope`: the container the selection is in or is; tests for a plan, a step with and without tasks, a task, a part, an agent with attempts (its task), an attempt, a link, nothing.
+- [ ] **3** `PlaneLayout.Of(world, scope)`: the top scene without fans; a scene for a plan, a step and a task, each within its bound; no two marks of a scene overlap and none leaves the bound; tests over made worlds and every mock scene.
 - [ ] **4** `Plane.razor` draws the scope's scene alone: the bound with the container's name, flow lines in a plan's scene, the task's links in a task's scene; the view fits the bound when the scope changes; Escape and zooming out go up one.
 - [ ] **5** A closed plan, task or agent shows a dot for each thing inside it, by state.
 - [ ] **6** The tests of fans are replaced by tests of scenes; none is deleted without one that says the same of the new picture, or a line in the task summary saying why it no longer applies.
 - [ ] **7** (human) The human has looked at it with a plan that runs.
 
+## Changed on seeing it
+
+The human, 2026-12-01, of the first build: "we shouldn't dedicate a whole scene to leaf
+objects, and also we should show external links shooting off screen from the source".
+So an agent, whose attempts hold nothing, is no scene, and a link to something outside a
+scene runs out of view and does not stop at the bound. A step's scene is kept: a task
+holds something.
+
 ## Known and left
 
 - An animated passage from a mark to its scene. The view moves; the marks do not grow
   out of the mark that was selected.
-- More than about forty steps in a plan's scene, or forty parts in a task's, are drawn
-  smaller, not paged.
+- A scene is never paged. One with many things has a larger bound, and the view that
+  fits it shows them smaller.
+- A plan's task is not on the top scene. One that waits on the person is counted at the
+  Desk and is a dot of its step, two scenes down; the column's list leads to it.
+- A step nearly always has one task, and its scene is that one task. The step is still a
+  scene of its own, so that going in is the same everywhere.
+- A gate's line out, and a link over two columns, may pass behind a step that stands in
+  the way. Lines are drawn under marks.
+- A small mark, such as a finished task at the foot of a repository, has no dots.

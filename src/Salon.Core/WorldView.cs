@@ -32,6 +32,7 @@ public enum LinkKind
     SendsBack,
     TalksTo,
     Spawned,
+    ComesBefore,
 }
 
 public enum LinkState
@@ -273,6 +274,16 @@ public sealed class WorldView
                 foreach (var taskId in step.TaskIds)
                 {
                     beneath.TryAdd(TaskNodeId(repository, taskId), stepId);
+                }
+
+                foreach (var before in step.After.Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
+                {
+                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, step.State switch
+                    {
+                        PlanStepState.Done => LinkState.Done,
+                        PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
+                        _ => LinkState.Waiting,
+                    }));
                 }
             }
 

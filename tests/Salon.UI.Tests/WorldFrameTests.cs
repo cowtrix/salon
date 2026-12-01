@@ -119,7 +119,7 @@ public class WorldFrameTests : PlaneContext
         var plane = RenderPage();
         plane.WaitForState(() => plane.FindAll(".mark").Count > 0);
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Contains("selected", Marks(plane)[task.Id].ClassList);
+        Assert.Equal(task.Id, plane.Find(".bound").GetAttribute("data-of"));
         Assert.Equal(Format.Title(task), plane.Find("aside.column h2").TextContent);
 
         Session.Clear();

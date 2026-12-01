@@ -33,7 +33,23 @@ public class PlanePageTests : PlaneContext
         var cut = Page();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
+        Assert.Equal(World.World.Children(task.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(cut.FindAll(".mark.selected"));
+    }
+
+    [Fact]
+    public void The_address_with_a_part_in_it_opens_the_page_on_its_tasks_scene_with_that_part_selected()
+    {
+        Open("three-repositories");
+        var part = World.World.Children(FirstOf(World.World, NodeKind.Task, n => n.Live).Id).First();
+        Navigation.NavigateTo($"/plane?at={Uri.EscapeDataString(part.Id)}");
+
+        var cut = Page();
+
+        Assert.Equal(part.Id, Session.Selected);
+        Assert.Equal(part.Parent, BoundOf(cut));
+        Assert.Contains("selected", Marks(cut)[part.Id].ClassList);
         Assert.Single(cut.FindAll(".mark.selected"));
     }
 
@@ -61,19 +77,20 @@ public class PlanePageTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(task.Id, At(Navigation.Uri)));
         Assert.Equal(task.Id, Session.Selected);
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
-        Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
 
         Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find(".plane").Click());
 
         Assert.Equal(task.Id, Session.Selected);
         Assert.Equal(task.Id, At(Navigation.Uri));
-        Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
 
         cut.Find("button.close").Click();
 
         cut.WaitForAssertion(() => Assert.Null(At(Navigation.Uri)));
         Assert.Null(Session.Selected);
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
+        Assert.Null(BoundOf(cut));
         Assert.DoesNotContain("selected", Marks(cut)[task.Id].ClassList);
     }
 
@@ -87,7 +104,14 @@ public class PlanePageTests : PlaneContext
         Marks(cut)[task.Id].Click();
 
         cut.WaitForAssertion(() => Assert.Equal(task.Id, Session.Selected));
-        Assert.Contains("selected", Marks(cut)[task.Id].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
+
+        var part = Marks(cut).Keys.First();
+        Marks(cut)[part].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(part, Session.Selected));
+        Assert.Contains("selected", Marks(cut)[part].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
     }
 
     [Fact]

@@ -101,17 +101,21 @@ public class PlaneFollowTests : PlaneContext
         await Settle(cut, 1, "demo");
         Assert.All(Marks(cut).Values, m => Assert.Equal("false", m.GetAttribute("aria-pressed")));
         var task = FirstOf(World.World, NodeKind.Task);
+        var part = World.World.Children(task.Id).First();
 
-        Session.Select(task.Id);
-        cut.Render(p => p.Add(x => x.World, World.World));
+        Enter(cut, task.Id);
+        Assert.NotEmpty(Marks(cut));
+        Assert.All(Marks(cut).Values, m => Assert.Equal("false", m.GetAttribute("aria-pressed")));
+
+        Enter(cut, part.Id);
 
         var marks = Marks(cut);
-        Assert.Equal("true", marks[task.Id].GetAttribute("aria-pressed"));
-        Assert.All(marks.Where(m => m.Key != task.Id), m => Assert.Equal("false", m.Value.GetAttribute("aria-pressed")));
+        Assert.Equal("true", marks[part.Id].GetAttribute("aria-pressed"));
+        Assert.All(marks.Where(m => m.Key != part.Id), m => Assert.Equal("false", m.Value.GetAttribute("aria-pressed")));
     }
 
     [Fact]
-    public void A_repository_level_board_sits_between_the_desk_and_the_first_ring_and_is_not_drawn_over_anything()
+    public void A_repository_level_board_sits_between_the_desk_and_the_first_ring_and_lies_on_no_other_mark()
     {
         Open("concept");
         var cut = RenderPlane();
@@ -122,10 +126,9 @@ public class PlaneFollowTests : PlaneContext
         var desk = layout.Find(WorldView.DeskNodeId("demo"))!;
         var apart = Math.Sqrt(Math.Pow(mark.X - desk.X, 2) + Math.Pow(mark.Y - desk.Y, 2));
 
-        Assert.False(mark.Over);
         Assert.True(apart > desk.R + mark.R);
         Assert.True(apart + mark.R < PlaneLayout.FirstRing - PlaneLayout.TaskRadius);
-        Assert.All(layout.Marks.Where(m => m.Id != board.Id && !m.Over && !m.Id.EndsWith("@earlier", StringComparison.Ordinal) && m.Id != desk.Id && m.Id != "demo"),
+        Assert.All(layout.Marks.Where(m => m.Id != board.Id && !m.Id.EndsWith("@earlier", StringComparison.Ordinal) && m.Id != desk.Id && m.Id != "demo"),
             other => Assert.True(Math.Sqrt(Math.Pow(mark.X - other.X, 2) + Math.Pow(mark.Y - other.Y, 2)) >= mark.R + other.R, other.Id));
     }
 
@@ -182,34 +185,57 @@ public class PlaneFollowTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_task_behind_earlier_is_stood_for_by_its_region_and_the_module_is_asked_to_go_there()
+    public async Task A_task_behind_earlier_that_has_focus_is_stood_for_by_its_region_and_gone_to_the_module_is_asked_to_go_there()
     {
         var mock = Open("sixty-finished");
         var page = LivePage();
         var plane = page.FindComponent<SkinPlane>().Instance;
         var hidden = mock.World.Nodes.First(n => n.Kind == NodeKind.Task && plane.Layout.Find(n.Id) is null);
 
-        await page.InvokeAsync(() => Session.Select(hidden.Id));
+        await page.InvokeAsync(() => Session.ClearTo(hidden.Id));
 
         var region = plane.Layout.RegionOf("demo")!.Box;
         page.WaitForAssertion(() => Assert.Equal("region:demo", page.Find(".plane").GetAttribute("aria-activedescendant")));
         Assert.NotNull(page.Find("[id='region:demo']"));
+
+        await page.InvokeAsync(() => Session.GoTo(hidden.Id));
+
         page.WaitForAssertion(() => Assert.Contains(Script.Of("moveTo"), call => region.Equals(call[1])));
     }
 
     [Fact]
-    public void An_address_naming_a_task_behind_earlier_opens_the_plane_on_its_region()
+    public async Task A_task_behind_earlier_that_is_selected_is_shown_by_its_scene_and_the_plane_stands_on_the_bound()
     {
         var mock = Open("sixty-finished");
-        var hidden = mock.World.Nodes.First(n => n.Kind == NodeKind.Task && PlaneLayout.Of(mock.World).Find(n.Id) is null);
+        var page = LivePage();
+        var plane = page.FindComponent<SkinPlane>().Instance;
+        var hidden = mock.World.Nodes.First(n => n.Kind == NodeKind.Task && plane.Layout.Find(n.Id) is null && mock.World.Children(n.Id).Any());
+
+        await page.InvokeAsync(() => Session.Select(hidden.Id));
+
+        page.WaitForAssertion(() => Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant")));
+        Assert.Equal(hidden.Id, page.Find($"[id='{SkinPlane.BoundId}']").GetAttribute("data-of"));
+        Assert.Equal(mock.World.Children(hidden.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(page).Keys.Order(StringComparer.Ordinal));
+        page.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], plane.Layout));
+        Assert.Empty(Script.Of("moveTo"));
+    }
+
+    [Fact]
+    public void An_address_naming_a_task_behind_earlier_opens_the_plane_on_its_scene()
+    {
+        var mock = Open("sixty-finished");
+        var hidden = mock.World.Nodes.First(n => n.Kind == NodeKind.Task && PlaneLayout.Of(mock.World).Find(n.Id) is null && mock.World.Children(n.Id).Any());
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/plane?at={Uri.EscapeDataString(hidden.Id)}");
 
         var page = LivePage();
 
-        var region = page.FindComponent<SkinPlane>().Instance.Layout.RegionOf("demo")!.Box;
+        var layout = page.FindComponent<SkinPlane>().Instance.Layout;
         var start = Assert.Single(Script.Of("start"));
-        Assert.Equal(region, start[2]!.GetType().GetProperty("show")!.GetValue(start[2]));
-        Assert.Equal("region:demo", page.Find(".plane").GetAttribute("aria-activedescendant"));
+        var shown = Assert.IsType<Box>(start[2]!.GetType().GetProperty("show")!.GetValue(start[2]));
+        Assert.Equal(hidden.Id, layout.Scope);
+        Assert.True(shown.X <= layout.Bound!.Box.X && shown.Y <= layout.Bound.Box.Y && shown.X + shown.Width >= layout.Bound.Box.X + layout.Bound.Box.Width && shown.Y + shown.Height >= layout.Bound.Box.Y + layout.Bound.Box.Height);
+        Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant"));
+        Assert.Empty(page.FindAll(".region"));
     }
 
     [Theory]
@@ -229,49 +255,65 @@ public class PlaneFollowTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_task_selected_outside_the_plane_moves_the_view_to_it_and_its_parts_in_view_or_not()
+    public async Task A_task_selected_outside_the_plane_is_shown_by_its_scene_wherever_the_view_was_and_cleared_the_top_is_shown_where_it_stands()
     {
         Open("three-repositories");
         var page = LivePage();
         var plane = page.FindComponent<SkinPlane>().Instance;
         var task = FirstOf(World.World, NodeKind.Task, n => n is { Live: true, Repository: "demo" });
         var atlas = plane.Layout.RegionOf("atlas")!.Box;
+        var demo = plane.Layout.RegionOf("demo")!.Box;
         await page.InvokeAsync(() => plane.ViewSettled(atlas.CentreX - 500, atlas.CentreY - 500, 1000, 1000, 0.4));
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
 
         await page.InvokeAsync(() => Session.Select(task.Id));
 
-        page.WaitForAssertion(() => Assert.Equal(plane.Layout.Reach(World.World, task.Id), Assert.Single(Script.Of("moveTo"))[1]));
+        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        Assert.Equal(task.Id, plane.Layout.Scope);
+        AssertShowsScene(Script.Of("show").Single()[1], plane.Layout);
 
-        var mark = plane.Layout.Find(task.Id)!;
-        await page.InvokeAsync(() => plane.ViewSettled(mark.X - 500, mark.Y - 500, 1000, 1000, 0.4));
         await page.InvokeAsync(() => Session.Clear());
+
+        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        Assert.Null(plane.Layout.Scope);
+        Assert.Equal(demo, Script.Of("show").Last()[1]);
+
         await page.InvokeAsync(() => Session.Select(task.Id));
 
-        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+        page.WaitForAssertion(() => Assert.Equal(3, Script.Of("show").Count()));
+        Assert.Empty(Script.Of("moveTo"));
     }
 
     [Fact]
-    public async Task A_part_selected_outside_the_plane_moves_the_view_only_when_it_is_out_of_it()
+    public async Task A_part_selected_outside_the_plane_shows_its_tasks_scene_and_in_that_scene_moves_the_view_only_when_it_is_out_of_it()
     {
         Open("three-repositories");
         var page = LivePage();
         var plane = page.FindComponent<SkinPlane>().Instance;
         var part = FirstOf(World.World, NodeKind.Agent, n => n is { Repository: "demo" } && World.World.Find(n.Parent!)!.Live);
+        var other = World.World.Children(part.Parent).First(n => n.Id != part.Id);
         var bounds = plane.Layout.Bounds;
         await page.InvokeAsync(() => plane.ViewSettled(bounds.X, bounds.Y, bounds.Width, bounds.Height, 0.1));
 
         await page.InvokeAsync(() => Session.Select(part.Id));
 
+        page.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], plane.Layout));
+        Assert.Equal(part.Parent, plane.Layout.Scope);
         Assert.NotNull(plane.Layout.Find(part.Id));
         Assert.Empty(Script.Of("moveTo"));
 
-        await page.InvokeAsync(() => Session.Clear());
-        var atlas = plane.Layout.RegionOf("atlas")!.Box;
-        await page.InvokeAsync(() => plane.ViewSettled(atlas.CentreX - 100, atlas.CentreY - 100, 200, 200, 2));
+        var scene = plane.Layout.Bounds;
+        await page.InvokeAsync(() => plane.ViewSettled(scene.X, scene.Y, scene.Width, scene.Height, 0.5));
+        await page.InvokeAsync(() => Session.Select(other.Id));
+        await page.InvokeAsync(() => { });
+        Assert.Empty(Script.Of("moveTo"));
+
+        await page.InvokeAsync(() => plane.ViewSettled(scene.X - 9000, scene.Y - 9000, 200, 200, 2));
         await page.InvokeAsync(() => Session.Select(part.Id));
 
-        page.WaitForAssertion(() => Assert.Equal(plane.Layout.Reach(World.World, part.Parent!), Assert.Single(Script.Of("moveTo"))[1]));
+        page.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(plane.Layout.Bound!.Box), Assert.Single(Script.Of("moveTo"))[1]));
+        Assert.Single(Script.Of("show"));
     }
 }
 

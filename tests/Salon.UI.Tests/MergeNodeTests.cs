@@ -35,12 +35,14 @@ public class MergeNodeTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_plane_draws_the_merge_mark_with_its_spoken_name_once_the_task_is_opened()
+    public async Task The_plane_draws_the_merge_mark_with_its_spoken_name_in_its_tasks_scene()
     {
         Open("merge-held");
         var held = World.World.Nodes.Single(n => n.Kind == NodeKind.Merge && n.State == NodeState.AwaitingHuman);
         await Task.CompletedTask;
-        Session.Open(held.Parent!);
+        var top = RenderPlane();
+        Assert.Empty(top.FindAll($"[id='{PlaneMark.ElementId(held.Id)}']"));
+        Session.Select(held.Parent!);
         var cut = RenderPlane();
 
         var mark = cut.Find($"[id='{PlaneMark.ElementId(held.Id)}']");

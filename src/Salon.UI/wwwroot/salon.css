@@ -731,6 +731,10 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .plane:focus-visible .region-box.focused { stroke: var(--accent); stroke-dasharray: 30 20; }
 .region-box.current { stroke: color-mix(in srgb, var(--accent) 55%, transparent); }
 .region-box.missing { stroke: var(--failed); stroke-dasharray: 40 24; }
+.bound { cursor: pointer; }
+.bound-box { fill: color-mix(in srgb, var(--panel) 45%, transparent); stroke: var(--line); stroke-width: 4; }
+.plane:focus-visible .bound.focused .bound-box { stroke: var(--accent); stroke-dasharray: 30 20; }
+.bound-name { fill: var(--muted); font-size: 34px; font-weight: 600; pointer-events: none; text-anchor: middle; }
 .region-arc { fill: none; stroke: none; pointer-events: none; }
 .region-name { fill: var(--muted); font-size: 40px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 
@@ -762,7 +766,12 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.repository .body, .mark.desk .body { stroke-width: 6; }
 .mark.plan .body { stroke-width: 4; }
 .mark .letter { dominant-baseline: central; fill: var(--text); font-weight: 600; pointer-events: none; text-anchor: middle; }
-.mark.over .body { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35)); }
+.mark .held { fill: var(--waiting); pointer-events: none; }
+.mark .held.running { fill: var(--running); }
+.mark .held.awaiting { fill: var(--awaiting); }
+.mark .held.passed { fill: var(--passed); }
+.mark .held.failed { fill: var(--failed); }
+.mark .held.escalated { fill: var(--escalated); }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }
 .mark.selected > .body { stroke: var(--accent); stroke-width: 6; }
 .mark.focused > .body { stroke-dasharray: 6 4; }
@@ -780,10 +789,9 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .sign-stalled circle, .mark .sign-awaiting.waiting-count circle, .mark .sign-awaiting.waits circle { fill: var(--awaiting); }
 .mark .sign text { dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: 700; text-anchor: middle; }
 .mark .label { dominant-baseline: hanging; fill: var(--text); font-size: 13px; paint-order: stroke; pointer-events: none; stroke: var(--plane); stroke-width: 4; text-anchor: middle; }
-.mark.task .label, .mark.plan .label { font-size: 21px; font-weight: 600; }
+.mark.task .label, .mark.plan .label, .mark.planstep .label { font-size: 21px; font-weight: 600; }
 .mark.desk .label, .mark.repository .label { font-size: 30px; font-weight: 700; }
 .mark.attempt .label { font-size: 10px; }
-.mark.planstep .label { font-size: 16px; font-weight: 600; }
 .plane.far .mark .label { display: none; }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { display: block; font-size: 60px; }
 
@@ -803,6 +811,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.reviews, .link.talksto { stroke-dasharray: 7 3; }
 .link.sendsback { stroke: var(--awaiting); }
 .link.spawned { stroke-dasharray: 1 4; stroke-linecap: round; }
+.link.comesbefore.done { stroke: var(--passed); }
 .link.live.talksto, .link.live.handsoverto { animation: plane-flow 1.2s linear infinite; stroke-dasharray: 7 3; }
 .link.selected { stroke: var(--accent); stroke-width: 5; }
 

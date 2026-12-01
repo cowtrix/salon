@@ -61,26 +61,22 @@ public class PlaneSpokeTests : PlaneContext
     private bool IsFlowPart(WorldNode node) =>
         node.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Merge && node.Parent is { } p && World.World.Find(p)!.Kind == NodeKind.Task;
 
-    private async Task<IRenderedComponent<SkinPlane>> Drawn(string scene, bool everyTaskOpened = false)
+    private async Task<IRenderedComponent<SkinPlane>> Drawn(string scene)
     {
         Open(scene);
-        if (everyTaskOpened)
-        {
-            OpenEveryTask();
-        }
-
         var cut = RenderPlane();
         await Settle(cut, 1, World.Repositories[0].Key);
         return cut;
     }
 
     [Theory]
-    [InlineData("three-repositories", true)]
-    [InlineData("sixty-finished", false)]
-    [InlineData("concept", false)]
-    public async Task Every_mark_but_the_centre_has_a_line_from_the_edge_of_what_it_sits_inside_to_its_own_edge(string scene, bool opened)
+    [InlineData("three-repositories")]
+    [InlineData("sixty-finished")]
+    [InlineData("concept")]
+    [InlineData("plans")]
+    public async Task Every_mark_of_the_top_but_the_centre_has_a_line_from_the_edge_of_what_it_sits_inside_to_its_own_edge(string scene)
     {
-        var cut = await Drawn(scene, opened);
+        var cut = await Drawn(scene);
         var layout = cut.Instance.Layout;
         var spokes = Spokes(cut);
         var marks = Marks(cut);
@@ -120,40 +116,51 @@ public class PlaneSpokeTests : PlaneContext
         Assert.Equal(spokes.Count + earlier, cut.FindAll("path.spoke:not(.out):not(.back)").Count);
     }
 
-    [Fact]
-    public async Task A_part_has_its_line_to_its_task_and_an_attempt_to_its_agent()
+    [Theory]
+    [InlineData("review-loop")]
+    [InlineData("three-repositories")]
+    [InlineData("plans")]
+    public async Task In_a_scene_nothing_has_a_line_to_what_holds_it_and_the_only_lines_are_the_flow_in_and_out(string scene)
     {
-        Open("review-loop");
-        var agent = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Children(n.Id).Any());
-        Session.Select(agent.Id);
-        var cut = RenderPlane();
-        await Settle(cut, 1, "demo");
-        var attempt = World.World.Children(agent.Id).First();
+        var cut = await Drawn(scene);
+        var holders = InScene.Holders(World.World);
 
-        var spokes = Spokes(cut);
+        Assert.NotEmpty(holders);
+        foreach (var scope in holders)
+        {
+            Enter(cut, scope);
 
-        Assert.Contains(attempt.Id, spokes.Keys);
-        var line = Spoke.Match(spokes[attempt.Id].GetAttribute("d")!);
-        var from = cut.Instance.Layout.Find(agent.Id)!;
-        Assert.Equal(from.R, Math.Sqrt(Math.Pow(Number(line, "x1") - from.X, 2) + Math.Pow(Number(line, "y1") - from.Y, 2)), 0.1);
+            Assert.NotEmpty(Marks(cut));
+            Assert.Empty(Spokes(cut));
+            Assert.Empty(cut.FindAll("path.spoke:not(.out):not(.back)"));
+            Assert.All(cut.FindAll("path.spoke"), line => Assert.Contains(line.GetAttribute("data-of")!, Marks(cut).Keys));
+        }
     }
 
     [Fact]
     public async Task A_line_is_neither_named_nor_focusable_nor_a_link_and_is_given_to_the_stylesheet_as_well()
     {
-        var cut = await Drawn("three-repositories", true);
+        var cut = await Drawn("three-repositories");
 
-        var spokes = cut.FindAll("path.spoke");
-
-        Assert.NotEmpty(spokes);
-        Assert.All(spokes, s =>
+        void AssertPlain()
         {
-            Assert.Equal("true", s.GetAttribute("aria-hidden"));
-            Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(s.HasAttribute(a), $"a line has {a}"));
-            Assert.DoesNotContain("link", s.ClassList);
-            Assert.Equal($"d: path('{s.GetAttribute("d")}')", s.GetAttribute("style"));
-        });
-        Assert.Empty(cut.FindAll("path.spoke title"));
+            var spokes = cut.FindAll("path.spoke");
+
+            Assert.NotEmpty(spokes);
+            Assert.All(spokes, s =>
+            {
+                Assert.Equal("true", s.GetAttribute("aria-hidden"));
+                Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(s.HasAttribute(a), $"a line has {a}"));
+                Assert.DoesNotContain("link", s.ClassList);
+                Assert.Equal($"d: path('{s.GetAttribute("d")}')", s.GetAttribute("style"));
+            });
+            Assert.Empty(cut.FindAll("path.spoke title"));
+        }
+
+        AssertPlain();
+        Enter(cut, World.World.Nodes.First(n => n.Kind == NodeKind.Task && World.World.Children(n.Id).Any(PlaneLayout.IsFlow)).Id);
+        Assert.NotEmpty(cut.FindAll("path.spoke.out"));
+        AssertPlain();
         Assert.Matches(@"\.spoke\b[^{]*\{[^}]*pointer-events:\s*none", Sources.Wwwroot("salon.css"));
     }
 
@@ -173,7 +180,7 @@ public class PlaneSpokeTests : PlaneContext
     [Fact]
     public async Task Pressing_on_a_line_changes_no_selection()
     {
-        var cut = await Drawn("three-repositories", true);
+        var cut = await Drawn("three-repositories");
 
         var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task);
         await cut.InvokeAsync(() => Session.Select(task.Id));
@@ -229,16 +236,21 @@ public class PlaneByStateNotZoomTests : PlaneContext
     public async Task What_is_drawn_is_the_same_at_every_zoom_the_module_reports()
     {
         Open("three-repositories");
-        Session.Select(FirstOf(World.World, NodeKind.Task, n => n.Live).Id);
         var cut = RenderPlane();
-        await Settle(cut, 1, "demo");
-        var at = cut.Find(".plane-view").InnerHtml;
 
-        foreach (var zoom in new[] { 0.05, 0.29, 0.31, 0.7, 2 })
+        foreach (var selected in new[] { null, FirstOf(World.World, NodeKind.Task, n => n.Live).Id })
         {
-            await Settle(cut, zoom, "demo");
+            Enter(cut, selected);
+            await Settle(cut, 1, 0, 0);
+            var at = cut.Find(".plane-view").InnerHtml;
+            Assert.Contains("mark", at);
 
-            Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
+            foreach (var zoom in new[] { 0.05, 0.29, 0.31, 0.7, 2 })
+            {
+                await Settle(cut, zoom, 0, 0);
+
+                Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
+            }
         }
     }
 }
@@ -284,44 +296,50 @@ public class PlaneFitTests : PlaneContext
     }
 
     [Fact]
-    public void Selecting_a_task_asks_the_script_to_fit_it_with_its_parts()
+    public void Selecting_a_task_shows_the_script_its_scene_with_every_part_in_it()
     {
         var cut = Live("three-repositories");
         var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true } && World.World.Children(n.Id).Count() > 1);
 
         Choose(cut, task.Id);
 
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        var box = Assert.IsType<Box>(Script.Of("moveTo").Single()[1]);
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        Assert.Empty(Script.Of("moveTo"));
+        var box = Assert.IsType<Box>(Script.Of("show").Single()[1]);
         var layout = cut.Instance.Layout;
-        Assert.Equal(layout.Reach(World.World, task.Id), box);
+        Assert.Equal(task.Id, layout.Scope);
+        AssertShowsScene(box, layout);
         Assert.All(World.World.Children(task.Id), part =>
         {
             var mark = layout.Find(part.Id)!;
             Assert.True(box.Holds(mark.X - mark.R, mark.Y - mark.R) && box.Holds(mark.X + mark.R, mark.Y + mark.R), $"{part.Id} is outside the box asked for");
         });
-        var own = layout.Find(task.Id)!;
-        Assert.True(box.Width > 2 * own.R + 400 || box.Height > 2 * own.R + 400);
     }
 
     [Fact]
-    public async Task Selecting_a_part_that_is_in_view_asks_for_nothing_and_one_out_of_view_asks_for_its_task()
+    public async Task Selecting_a_part_shows_its_tasks_scene_and_in_that_scene_one_in_view_asks_for_nothing_and_one_out_of_view_asks_for_the_scene()
     {
         var cut = Live("three-repositories");
         var part = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Find(n.Parent!)!.Live && n.Repository == "demo");
+        var other = World.World.Children(part.Parent).First(n => n.Id != part.Id);
         await SettleOver(cut, 0.1);
 
         await cut.InvokeAsync(() => Choose(cut, part.Id));
 
+        Assert.Equal(part.Parent, cut.Instance.Layout.Scope);
         Assert.NotNull(cut.Instance.Layout.Find(part.Id));
+        cut.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], cut.Instance.Layout));
         Assert.Empty(Script.Of("moveTo"));
 
-        await cut.InvokeAsync(() => Session.Clear());
-        cut.Render(p => p.Add(x => x.World, World.World));
+        await SettleOver(cut, 0.5);
+        await cut.InvokeAsync(() => Choose(cut, other.Id));
+        Assert.Empty(Script.Of("moveTo"));
+
         await cut.InvokeAsync(() => cut.Instance.ViewSettled(-5000, -5000, 100, 100, 2));
         await cut.InvokeAsync(() => Choose(cut, part.Id));
 
-        cut.WaitForAssertion(() => Assert.Equal(cut.Instance.Layout.Reach(World.World, part.Parent!), Assert.Single(Script.Of("moveTo"))[1]));
+        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Bound!.Box), Assert.Single(Script.Of("moveTo"))[1]));
+        Assert.Single(Script.Of("show"));
     }
 
     [Fact]
@@ -337,21 +355,23 @@ public class PlaneFitTests : PlaneContext
     }
 
     [Fact]
-    public void Selecting_a_task_after_another_lays_the_plane_out_again_and_asks_for_the_new_one()
+    public void Selecting_a_task_after_another_lays_the_plane_out_again_and_shows_the_new_ones_scene()
     {
         var cut = Live("thirty-live");
         var tasks = World.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" }).Take(2).ToList();
 
         Choose(cut, tasks[0].Id);
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        var first = cut.Instance.Layout.Find(tasks[0].Id);
+        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        Assert.Equal(tasks[0].Id, cut.Instance.Layout.Scope);
+        Assert.NotNull(cut.Instance.Layout.Find(World.World.Children(tasks[0].Id).First().Id));
         Choose(cut, tasks[1].Id);
-        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
 
-        Assert.Equal(cut.Instance.Layout.Reach(World.World, tasks[1].Id), Script.Of("moveTo").Last()[1]);
-        Assert.NotNull(first);
+        Assert.Equal(tasks[1].Id, cut.Instance.Layout.Scope);
+        AssertShowsScene(Script.Of("show").Last()[1], cut.Instance.Layout);
         Assert.NotNull(cut.Instance.Layout.Find(World.World.Children(tasks[1].Id).First().Id));
         Assert.Null(cut.Instance.Layout.Find(World.World.Children(tasks[0].Id).First().Id));
+        Assert.Empty(Script.Of("moveTo"));
     }
 }
 
@@ -762,25 +782,26 @@ public class PlaneLinkFollowTests : PlaneContext
     public async Task A_selected_link_that_is_in_view_asks_the_module_for_nothing_and_one_out_of_view_asks_for_where_it_starts()
     {
         Open("swarm");
-        OpenEveryTask();
         var cut = RenderPlane();
         cut.WaitForState(() => cut.FindAll(".mark").Count > 0);
+        var link = World.World.Links.First(l => World.World.Find(l.From)!.Parent is { } task && task == World.World.Find(l.To)!.Parent && World.World.Find(task)!.Kind == NodeKind.Task);
+        var within = World.World.Find(link.From)!.Parent!;
+        Enter(cut, within);
         await SettleOver(cut, 0.1);
-        var link = World.World.Links.First(l => cut.Instance.Layout.Find(l.From) is not null && cut.Instance.Layout.Find(l.To) is not null);
+        Assert.NotNull(cut.Instance.Layout.Find(link.From));
+        Assert.NotNull(cut.Instance.Layout.Find(link.To));
 
-        Session.Select(link.Id);
-        cut.Render(p => p.Add(x => x.World, World.World));
+        Enter(cut, link.Id);
 
         Assert.NotNull(Session.SelectedLink);
         Assert.Empty(Script.Of("moveTo"));
 
-        Session.Clear();
-        cut.Render(p => p.Add(x => x.World, World.World));
+        Enter(cut, within);
         await cut.InvokeAsync(() => cut.Instance.ViewSettled(-9000, -9000, 100, 100, 2));
-        Session.Select(link.Id);
-        cut.Render(p => p.Add(x => x.World, World.World));
+        Enter(cut, link.Id);
 
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
+        Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Bound!.Box), Script.Of("moveTo").Single()[1]);
     }
 }
 
@@ -801,7 +822,7 @@ public class PlaneKeyboardFollowTests : PlaneContext
     }
 
     [Fact]
-    public async Task Keys_that_open_a_task_ask_for_the_box_of_the_new_layout_and_Escape_asks_for_the_closed_one()
+    public async Task Enter_on_a_task_shows_its_scene_and_again_goes_to_its_first_part_and_Escape_shows_the_top_with_focus_on_the_task()
     {
         Open("three-repositories");
         var page = RenderPage();
@@ -815,6 +836,7 @@ public class PlaneKeyboardFollowTests : PlaneContext
         Press(plane, "Escape");
         Assert.Null(Session.Selected);
         Assert.Equal(a.Id, Session.Focus);
+        page.WaitForAssertion(() => Assert.Null(plane.Instance.Layout.Scope));
         await page.InvokeAsync(() => plane.Instance.ViewSettled(-9000, -9000, 100, 100, 2));
         lock (Script.Calls)
         {
@@ -827,21 +849,35 @@ public class PlaneKeyboardFollowTests : PlaneContext
         page.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
         Assert.Equal(plane.Instance.Layout.Reach(World.World, b.Id), Script.Of("moveTo").Single()[1]);
         Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
+        Assert.Empty(Script.Of("show"));
 
         Press(plane, "Enter");
 
-        Assert.Equal(World.World.Children(b.Id).First().Id, Session.Focus);
-        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+        Assert.Equal(b.Id, Session.Selected);
+        Assert.Equal(b.Id, Session.Focus);
+        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
         var layout = plane.Instance.Layout;
-        var box = Assert.IsType<Box>(Script.Of("moveTo").Last()[1]);
-        Assert.Equal(layout.Reach(World.World, b.Id), box);
+        Assert.Equal(b.Id, layout.Scope);
+        var box = Assert.IsType<Box>(Script.Of("show").Single()[1]);
+        AssertShowsScene(box, layout);
         AssertBoxHolds(box, layout, World.World, b.Id);
+        Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant"));
+
+        Press(plane, "Enter");
+
+        Assert.Equal(Session.Children(b.Id)[0].Id, Session.Focus);
+        Assert.Equal(b.Id, Session.Selected);
+        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
+        Assert.Equal(SkinPlane.Frame(layout.Bound!.Box), Script.Of("moveTo").Last()[1]);
 
         Press(plane, "Escape");
 
+        Assert.Null(Session.Selected);
         Assert.Equal(b.Id, Session.Focus);
-        page.WaitForAssertion(() => Assert.Equal(3, Script.Of("moveTo").Count()));
+        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        Assert.Null(plane.Instance.Layout.Scope);
         Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
-        Assert.Equal(plane.Instance.Layout.Reach(World.World, b.Id), Script.Of("moveTo").Last()[1]);
+        Assert.Equal(plane.Instance.Layout.RegionOf("demo")!.Box, Script.Of("show").Last()[1]);
+        Assert.Equal(2, Script.Of("moveTo").Count());
     }
 }

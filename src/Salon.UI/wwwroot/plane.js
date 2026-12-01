@@ -123,6 +123,7 @@ export function start(element, page, options) {
 
     state.set = set;
     state.halt = halt;
+    state.told = settle;
     state.fit = (box, moving) => {
         if (!sized()) {
             state.wanted = box;
@@ -301,6 +302,16 @@ export function resize(element, bounds) {
     const state = planes.get(element);
     if (state) {
         state.bounds = bounds;
+    }
+}
+
+// Another picture is drawn: the view is put on the box at once, with no glide from where it was.
+export function show(element, box) {
+    const state = planes.get(element);
+    if (state) {
+        state.halt();
+        state.fit(box);
+        state.told();
     }
 }
 

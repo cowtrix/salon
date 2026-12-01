@@ -23,9 +23,9 @@ public class PlaneRegionCircleTests
             {
                 foreach (var parts in new[] { 0, 3 })
                 {
-                    foreach (var opened in new[] { "none", "first", "all" })
+                    foreach (var scenes in new[] { "none", "first", "all" })
                     {
-                        data.Add(live, finished, parts, opened);
+                        data.Add(live, finished, parts, scenes);
                     }
                 }
             }
@@ -67,37 +67,40 @@ public class PlaneRegionCircleTests
 
     [Theory]
     [MemberData(nameof(SceneNames))]
-    public void Every_mark_of_a_scene_lies_in_the_circle_of_its_repository_and_the_name_is_clear_of_marks(string scene)
+    public void Every_mark_of_a_mock_scene_lies_in_the_circle_of_its_repository_at_the_top_and_in_its_bound_in_a_scene(string scene)
     {
         var world = Scenes.Load(scene)!.World;
-        var everyTask = world.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Agent).Select(n => n.Id).ToHashSet();
 
-        AssertCircle(world, PlaneLayout.Of(world), $"{scene} shut");
-        AssertCircle(world, PlaneLayout.Of(world, everyTask.Contains), $"{scene} opened");
+        AssertCircle(world, PlaneLayout.Of(world), $"{scene}, the top");
+        Assert.All(InScene.Holders(world), id => InScene.AssertSound(world, id, $"{scene}, {id}"));
     }
 
     [Theory]
     [MemberData(nameof(Shapes))]
-    public void Every_mark_of_a_made_up_repository_lies_in_its_circle_and_the_name_is_clear_of_marks(int live, int finished, int parts, string opened)
+    public void Every_mark_of_a_made_up_repository_lies_in_its_circle_and_every_mark_of_a_scene_in_its_bound(int live, int finished, int parts, string scenes)
     {
         var world = Made.World(new Shape("r", live, finished, parts, Attempts: parts > 0 ? 2 : 0), new Shape("s", 3, 2, parts), new Shape("t", 1, 0, parts, Desk: false), new Shape("a-repository-with-a-long-name", 2, 1, parts));
-        Func<string, bool>? open = opened switch
+        var holders = InScene.Holders(world);
+        var into = scenes switch
         {
-            "first" => id => id == Made.TaskId("r", live > 0 ? "L00" : "F00"),
-            "all" => _ => true,
-            _ => null,
+            "first" => holders.Where(id => id == Made.TaskId("r", live > 0 ? "L00" : "F00")).ToList(),
+            "all" => holders,
+            _ => [],
         };
 
-        AssertCircle(world, PlaneLayout.Of(world, open), $"{live}/{finished}/{parts}/{opened}");
+        AssertCircle(world, PlaneLayout.Of(world), $"{live}/{finished}/{parts}");
+        Assert.Equal(parts == 0 ? 0 : live + finished + 5 + 1 + 3, holders.Count);
+        Assert.Equal(scenes == "none" || parts == 0 ? 0 : scenes == "all" ? holders.Count : live + finished > 0 ? 1 : 0, into.Count);
+        Assert.All(into, id => InScene.AssertSound(world, id, $"{live}/{finished}/{parts}, {id}"));
     }
 
     [Fact]
-    public void A_repository_with_a_single_open_task_and_parts_fits_the_circle()
+    public void A_repository_with_a_single_task_of_many_parts_fits_its_circle_and_the_tasks_scene_its_bound()
     {
         var world = Made.World(new Shape("r", 1, 0, Parts: 12, Attempts: 6));
-        var task = Made.TaskId("r", "L00");
 
-        AssertCircle(world, PlaneLayout.Of(world, id => id == task || id.StartsWith(task + "/", StringComparison.Ordinal)), "twelve parts");
+        AssertCircle(world, PlaneLayout.Of(world), "twelve parts, the top");
+        Assert.Equal(12, InScene.AssertSound(world, Made.TaskId("r", "L00")).Marks.Count);
     }
 }
 
@@ -326,27 +329,35 @@ public class PlaneLinkCurveTests : PlaneContext
 
     [Theory]
     [MemberData(nameof(PlaneRegionCircleTests.SceneNames), MemberType = typeof(PlaneRegionCircleTests))]
-    public async Task No_two_links_drawn_on_the_plane_have_the_same_path(string scene)
+    public async Task No_two_links_drawn_at_the_top_or_in_any_one_scene_have_the_same_path(string scene)
     {
         Open(scene);
-        OpenEveryTask();
         var cut = RenderPlane();
         await SettleOver(cut, 0.5);
 
-        var drawn = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
+        foreach (var scope in InScene.Holders(World.World).Prepend(null))
+        {
+            Enter(cut, scope);
+            Assert.Equal(scope, cut.Instance.Layout.Scope);
 
-        Assert.Equal(drawn.Count, drawn.Distinct().Count());
+            var drawn = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
+
+            Assert.Equal(LinksDrawn(World.World, Marks(cut).Keys, scope is not null).Count, drawn.Count);
+            Assert.Equal(drawn.Count, drawn.Distinct().Count());
+        }
     }
 
     [Fact]
     public async Task A_review_link_and_a_sends_back_link_between_the_same_two_parts_are_drawn_apart()
     {
         Open("review-loop");
-        OpenEveryTask();
         var cut = RenderPlane();
         await SettleOver(cut, 0.5);
         var pairs = World.World.Links.GroupBy(l => string.Join('|', new[] { l.From, l.To }.Order())).Where(g => g.Count() > 1).ToList();
         Assert.NotEmpty(pairs);
+        var task = World.World.Find(pairs[0].First().From)!.Parent!;
+        Assert.All(pairs, g => Assert.All(g, l => Assert.True(World.World.Find(l.From)!.Parent == task && World.World.Find(l.To)!.Parent == task)));
+        Enter(cut, task);
 
         var drawn = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
 
@@ -376,9 +387,9 @@ public class PlaneLinkCurveTests : PlaneContext
         var (p0, p1) = (Made.TaskId("r", "L00") + "/p0", Made.TaskId("r", "L00") + "/p1");
         var linked = new WorldView(world.Nodes, [new WorldLink(p0, p1, LinkKind.HandsOverTo, LinkState.Done), new WorldLink(p0, p1, LinkKind.Reviews, LinkState.Done), new WorldLink(p1, p0, LinkKind.SendsBack, LinkState.Live)]);
         Session.Show(linked);
-        Session.Open(Made.TaskId("r", "L00"));
         var cut = Render<SkinPlane>(p => p.Add(x => x.World, linked).Add(x => x.Session, Session));
         await Settle(cut, 0.5, "r");
+        Enter(cut, Made.TaskId("r", "L00"));
 
         var drawn = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
 
@@ -440,15 +451,17 @@ public class PlaneStepOutTests : PlaneContext
 
     private static readonly string Part = Task + "/p0";
 
+    /// <summary>A task that holds nothing, and so has no scene.</summary>
+    private static readonly string Bare = Made.TaskId("bare", "L01");
+
     private WorldView _world = null!;
 
     private IRenderedComponent<SkinPlane> Draw(params WorldLink[] links)
     {
         Open("quiet-task", show: false);
-        var made = Made.World(new Shape(Repo, 3, 0, Parts: 2, Attempts: 1), new Shape("other", 2, 0));
+        var made = Made.World(new Shape(Repo, 3, 0, Parts: 2, Attempts: 1), new Shape("other", 2, 0), new Shape("bare", 3, 0, Parts: 0));
         _world = new WorldView(made.Nodes, links);
         Session.Show(_world);
-        Session.Open(Task);
         return Render<SkinPlane>(p => p.Add(x => x.World, _world).Add(x => x.Session, Session));
     }
 
@@ -460,77 +473,117 @@ public class PlaneStepOutTests : PlaneContext
 
     private Box Around(IRenderedComponent<SkinPlane> cut, string id) => cut.Instance.Layout.Reach(_world, id)!.Value;
 
-    private static Box Region(IRenderedComponent<SkinPlane> cut) => cut.Instance.Layout.RegionOf(Repo)!.Box;
+    private static Box Region(IRenderedComponent<SkinPlane> cut, string repository = Repo) => cut.Instance.Layout.RegionOf(repository)!.Box;
 
-    [Fact]
-    public async Task A_selected_task_steps_out_to_its_repository_when_the_view_is_zoomed_out_to_hold_it_twice_over()
+    /// <summary>The thing is selected, the scene it is in drawn, and the box of that scene's bound given.</summary>
+    private Box Into(IRenderedComponent<SkinPlane> cut, string id)
     {
-        var cut = Draw();
-        var around = Around(cut, Task);
-        Assert.True(2.5 * Math.Max(around.Width, around.Height) < 2 * Math.Min(Region(cut).Width, Region(cut).Height), "the repository must be the bigger thing");
-        await Rest(cut, around, 1);
-        Session.Select(Task);
+        Enter(cut, id);
+        Assert.Equal(Task, cut.Instance.Layout.Scope);
+        return cut.Instance.Layout.Bound!.Box;
+    }
 
-        await Rest(cut, around, 1);
-        Assert.Equal(Task, Session.Selected);
-
-        await Rest(cut, Times(around, 2.5), 0.4);
-
-        Assert.Equal(Repo, Session.Selected);
+    private void AssertLeft()
+    {
+        Assert.Null(Session.Scope);
+        Assert.Null(Session.Selected);
+        Assert.Equal(Task, Session.Focus);
     }
 
     [Fact]
-    public async Task A_task_seen_less_than_twice_over_stays_selected_when_zoomed_out()
+    public async Task A_tasks_scene_is_left_for_the_top_when_the_view_is_zoomed_out_to_hold_its_bound_twice_over()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
+        var bound = Into(cut, Task);
+
+        await Rest(cut, bound, 1);
+        Assert.Equal(Task, Session.Selected);
+
+        await Rest(cut, Times(bound, 2.5), 0.4);
+
+        AssertLeft();
+    }
+
+    [Fact]
+    public async Task A_selected_task_that_holds_nothing_steps_out_to_its_repository_when_the_view_is_zoomed_out_to_hold_it_twice_over()
+    {
+        var cut = Draw();
+        var around = Around(cut, Bare);
+        Assert.True(2.5 * Math.Max(around.Width, around.Height) < 2 * Math.Min(Region(cut, "bare").Width, Region(cut, "bare").Height), "the repository must be the bigger thing");
         await Rest(cut, around, 1);
-        Session.Select(Task);
+        Enter(cut, Bare);
+        Assert.Null(cut.Instance.Layout.Scope);
+
+        await Rest(cut, around, 1);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, Times(around, 2.5), 0.4);
+
+        Assert.Equal("bare", Session.Selected);
+    }
+
+    [Fact]
+    public async Task A_tasks_scene_whose_bound_is_seen_less_than_twice_over_is_not_left_when_zoomed_out()
+    {
+        var cut = Draw();
+        var bound = Into(cut, Task);
+        await Rest(cut, bound, 1);
+
+        await Rest(cut, Times(bound, 1.9), 0.5);
+
+        Assert.Equal(Task, Session.Selected);
+        Assert.Equal(Task, Session.Scope);
+    }
+
+    [Fact]
+    public async Task A_selected_task_that_holds_nothing_seen_less_than_twice_over_stays_selected_when_zoomed_out()
+    {
+        var cut = Draw();
+        var around = Around(cut, Bare);
+        await Rest(cut, around, 1);
+        Enter(cut, Bare);
 
         await Rest(cut, Times(around, 1.9), 0.5);
 
-        Assert.Equal(Task, Session.Selected);
+        Assert.Equal(Bare, Session.Selected);
     }
 
     [Fact]
-    public async Task A_selected_part_jumps_past_its_task_to_the_repository()
+    public async Task With_a_part_selected_zooming_out_leaves_its_tasks_scene_for_the_top()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
+        var bound = Into(cut, Part);
         Assert.NotNull(cut.Instance.Layout.Find(Part));
-        await Rest(cut, around, 1);
-        Session.Select(Part);
+        await Rest(cut, bound, 1);
 
-        await Rest(cut, Times(around, 2.5), 0.4);
+        await Rest(cut, Times(bound, 2.5), 0.4);
 
-        Assert.Equal(Repo, Session.Selected);
+        AssertLeft();
     }
 
     [Fact]
-    public async Task An_attempt_selected_steps_out_the_same_way()
+    public async Task With_an_attempt_selected_zooming_out_leaves_the_scene_the_same_way()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
-        await Rest(cut, around, 1);
-        Session.Select(Part + "/a0");
+        var bound = Into(cut, Part + "/a0");
+        await Rest(cut, bound, 1);
 
-        await Rest(cut, Times(around, 2.5), 0.4);
+        await Rest(cut, Times(bound, 2.5), 0.4);
 
-        Assert.Equal(Repo, Session.Selected);
+        AssertLeft();
     }
 
     [Fact]
-    public async Task A_selected_link_steps_out_from_the_thing_it_starts_from()
+    public async Task With_a_link_selected_zooming_out_leaves_the_scene_it_starts_in()
     {
         var link = new WorldLink(Part, Task + "/p1", LinkKind.HandsOverTo, LinkState.Done);
         var cut = Draw(link);
-        var around = Around(cut, Task);
-        await Rest(cut, around, 1);
-        Session.Select(link.Id);
+        var bound = Into(cut, link.Id);
+        await Rest(cut, bound, 1);
 
-        await Rest(cut, Times(around, 2.5), 0.4);
+        await Rest(cut, Times(bound, 2.5), 0.4);
 
-        Assert.Equal(Repo, Session.Selected);
+        AssertLeft();
     }
 
     [Fact]
@@ -539,7 +592,7 @@ public class PlaneStepOutTests : PlaneContext
         var cut = Draw();
         var region = Region(cut);
         await Rest(cut, region, 1);
-        Session.Select(Repo);
+        Enter(cut, Repo);
 
         await Rest(cut, region, 1);
         Assert.Equal(Repo, Session.Selected);
@@ -555,7 +608,7 @@ public class PlaneStepOutTests : PlaneContext
         var cut = Draw();
         var region = Region(cut);
         await Rest(cut, region, 1);
-        Session.Select(Repo);
+        Enter(cut, Repo);
 
         await Rest(cut, Times(region, 1.5), 0.6);
 
@@ -563,13 +616,11 @@ public class PlaneStepOutTests : PlaneContext
     }
 
     [Fact]
-    public async Task Zooming_in_or_staying_at_the_same_zoom_never_changes_the_selection()
+    public async Task Zooming_in_or_staying_at_the_same_zoom_never_leaves_a_scene()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
-        var wide = Times(around, 5);
+        var wide = Times(Into(cut, Task), 5);
         await Rest(cut, wide, 0.4);
-        Session.Select(Task);
 
         await Rest(cut, wide, 0.4);
         Assert.Equal(Task, Session.Selected);
@@ -584,17 +635,39 @@ public class PlaneStepOutTests : PlaneContext
         Assert.Equal(Task, Session.Selected);
 
         await Rest(cut, wide, 0.3);
-        Assert.Equal(Repo, Session.Selected);
+        AssertLeft();
     }
 
     [Fact]
-    public async Task A_view_already_nearly_at_the_furthest_zoom_in_does_not_take_the_thing_for_small()
+    public async Task Zooming_in_or_staying_at_the_same_zoom_never_changes_the_selection_at_the_top()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
-        var wide = Times(around, 5);
+        var wide = Times(Around(cut, Bare), 4);
+        await Rest(cut, wide, 0.4);
+        Enter(cut, Bare);
+
+        await Rest(cut, wide, 0.4);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, wide, 0.4 - 0.00005);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, wide, 1.0);
+        Assert.Equal(Bare, Session.Selected);
+
         await Rest(cut, wide, 2.0);
-        Session.Select(Task);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, wide, 0.3);
+        Assert.Equal("bare", Session.Selected);
+    }
+
+    [Fact]
+    public async Task A_view_already_nearly_at_the_furthest_zoom_in_does_not_take_a_scene_for_small()
+    {
+        var cut = Draw();
+        var wide = Times(Into(cut, Task), 5);
+        await Rest(cut, wide, 2.0);
 
         await Rest(cut, wide, 1.9);
         Assert.Equal(Task, Session.Selected);
@@ -603,7 +676,25 @@ public class PlaneStepOutTests : PlaneContext
         Assert.Equal(Task, Session.Selected);
 
         await Rest(cut, wide, 1.0);
-        Assert.Equal(Repo, Session.Selected);
+        AssertLeft();
+    }
+
+    [Fact]
+    public async Task A_view_already_nearly_at_the_furthest_zoom_in_does_not_take_a_thing_at_the_top_for_small()
+    {
+        var cut = Draw();
+        var wide = Times(Around(cut, Bare), 4);
+        await Rest(cut, wide, 2.0);
+        Enter(cut, Bare);
+
+        await Rest(cut, wide, 1.9);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, wide, 1.2);
+        Assert.Equal(Bare, Session.Selected);
+
+        await Rest(cut, wide, 1.0);
+        Assert.Equal("bare", Session.Selected);
     }
 
     [Fact]
@@ -617,41 +708,64 @@ public class PlaneStepOutTests : PlaneContext
 
         Assert.Null(Session.Selected);
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
     }
 
     [Fact]
-    public async Task After_a_step_out_the_script_is_not_asked_to_move_the_view_and_focus_follows_the_selection()
+    public async Task After_a_step_out_of_a_scene_the_script_is_shown_the_top_and_not_asked_to_move_and_focus_is_on_what_was_left()
     {
         Open("three-repositories");
         var page = RenderPage();
         page.WaitForState(() => page.FindAll(".mark").Count > 0);
         var plane = page.FindComponent<SkinPlane>().Instance;
-        var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" });
+        var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" } && World.World.Children(n.Id).Any());
         await page.InvokeAsync(() => Session.Select(task.Id));
-        page.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        var around = (Box)Script.Of("moveTo").Single()[1]!;
-        await page.InvokeAsync(() => plane.ViewSettled(around.X, around.Y, around.Width, around.Height, 1));
+        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        var bound = plane.Layout.Bound!.Box;
+        await page.InvokeAsync(() => plane.ViewSettled(bound.X, bound.Y, bound.Width, bound.Height, 1));
 
-        var out_ = Times(around, 2.5);
+        var out_ = Times(bound, 2.5);
         await page.InvokeAsync(() => plane.ViewSettled(out_.X, out_.Y, out_.Width, out_.Height, 0.4, true));
         await page.InvokeAsync(() => { });
 
-        page.WaitForAssertion(() => Assert.Equal("demo", Session.Selected));
-        Assert.Equal("demo", Session.Focus);
-        Assert.Single(Script.Of("moveTo"));
+        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        Assert.Null(Session.Selected);
+        Assert.Equal(task.Id, Session.Focus);
+        Assert.Null(plane.Layout.Scope);
+        Assert.Empty(Script.Of("moveTo"));
     }
 
     [Fact]
-    public async Task A_step_out_of_the_task_to_its_repository_is_followed_by_the_view_remaining_where_it_is()
+    public async Task A_step_out_of_a_tasks_scene_puts_the_view_back_on_the_top_as_it_was_left_and_asks_for_no_move()
     {
         var cut = Draw();
-        var around = Around(cut, Task);
+        var top = Region(cut);
+        await Rest(cut, top, 1);
+        var bound = Into(cut, Task);
+        await Rest(cut, bound, 1);
+        var calls = Script.Calls.Count;
+
+        await Rest(cut, Times(bound, 2.5), 0.4);
+        cut.Render(p => p.Add(x => x.World, _world));
+
+        cut.WaitForAssertion(() => Assert.Contains(Script.Calls.Skip(calls), c => c.Name == "show"));
+        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start");
+        Assert.Equal(top, Assert.Single(Script.Calls.Skip(calls), c => c.Name == "show").Arguments[1]);
+    }
+
+    [Fact]
+    public async Task A_step_out_of_a_task_at_the_top_to_its_repository_is_followed_by_the_view_remaining_where_it_is()
+    {
+        var cut = Draw();
+        var around = Around(cut, Bare);
         await Rest(cut, around, 1);
-        Session.Select(Task);
+        Enter(cut, Bare);
         var calls = Script.Calls.Count;
 
         await Rest(cut, Times(around, 2.5), 0.4);
+        cut.Render(p => p.Add(x => x.World, _world));
 
-        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start");
+        Assert.Equal("bare", Session.Selected);
+        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
     }
 }
