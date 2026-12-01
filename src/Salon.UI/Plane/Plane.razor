@@ -100,7 +100,7 @@
                 {
                     var name = Label(node, layout);
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@name" NameAt="@(name is null ? null : layout.NameAt(node.Id, name))"Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                               Label="@name" NameAt="@(name is null ? null : layout.NameAt(node.Id, name))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
 

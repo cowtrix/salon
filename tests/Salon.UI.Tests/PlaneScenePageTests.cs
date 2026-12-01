@@ -173,7 +173,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var lanes = links.Select(l => layout.RouteOf(l.Link.Id)?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
-        static bool JustOff((double X, double Y) end, Mark mark, params double[] off) =>off.Any(by => Math.Abs(Far(end, mark) - mark.R - by) < 0.1);
+        static bool JustOff((double X, double Y) end, Mark mark, params double[] off) => off.Any(by => Math.Abs(Far(end, mark) - mark.R - by) < 0.1);
 
         var picture = layout.Picture;
         Assert.All(cut.FindAll("path.spoke, path.link"), line =>
