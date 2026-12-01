@@ -186,20 +186,29 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       place for, and what a step's prompt carries. The
       invariant on I/O says that reading a resource built into the assembly is not I/O.
       R1, R2 and R11 of `desk_and_dogfooding_plan.md` are ticked.
-- [ ] **12** (to be settled) An author stopped at its time keeps what it wrote. The human,
-      2026-12-02, on step 6's "a step stopped at its time keeps nothing it wrote": "This
-      seems wasteful, no? What if we were 95% the way there?" Today the provider kills the
-      process at `stepTimeoutMinutes`, the attempt fails, nothing is committed, and the
-      task escalates; a retry starts again from the task's last commit. Of 166 tasks, one
-      author was stopped so (20261129-0201-reviewed: 12 files changed in 30 minutes,
-      escalated, then declined). Proposed: what the stopped attempt wrote within its scope
-      is committed to the task's branch as that attempt's, marked as stopped at its time;
-      the task escalates as now; the attempt run again begins from that commit and is told
-      "Your last attempt was stopped at its time. What it wrote is in your working copy:
-      go on from it.", as a planner run again is told of its draft. A verifier stopped so
-      keeps nothing, having nothing to keep. `step.md`'s rule then says so. Open: whether
-      the driver runs the author once more by itself before escalating, and whether a
-      retry may ask to begin again from the last commit instead.
+- [x] **12** An author stopped at its time keeps what it wrote. The human, 2026-12-02, on
+      step 6's "a step stopped at its time keeps nothing it wrote": "This seems wasteful,
+      no? What if we were 95% the way there?" Of 166 tasks, one author was stopped so
+      (20261129-0201-reviewed: 12 files changed in 30 minutes, escalated, then declined).
+      Settled with the human, 2026-12-02 ("Your recommendations here sound good"): what the
+      stopped attempt wrote within its scope is committed to the task's branch as that
+      attempt's, `StepFinished.TimedOut` set; the driver runs the author once more by
+      itself, told "Your last attempt was stopped at its time. What it wrote is in your
+      working copy: go on from it."; stopped twice in a row, the task escalates, the work
+      still kept, and a retry goes on from it too; a retry stopped again escalates at once. No
+      retry begins again from before it. An author stopped before it wrote anything fails
+      as any attempt does, and is not run again by itself. A
+      verifier stopped so keeps nothing and is not run again by itself. The time rule of
+      step 6 says so, and so does the Desk's line on a step's time. Tests in
+      `StoppedAtItsTimeTests` (the driver), `StepRulesTests` and the provider's timeout
+      test.
+- [ ] **13** A reviewer sent round a loop again is shown what the earlier reviews of the
+      work said, as the author was told it. The human, 2026-12-02: "We should also consider
+      that a reviewer might benefit from being able to see the previous review iterations
+      message back to the Implementer". Built with step 9, which gives a reviewer the
+      author's account: together the reviewer sees what it asked for and what the author
+      says it did. To settle then: every earlier review or the last only, and whether it is
+      told not to hold to them where the work has moved on.
 
 ## The words of a step
 

@@ -87,6 +87,9 @@ public sealed record TaskState
     /// <summary>Per step, the number of the last attempt that finished.</summary>
     public ImmutableDictionary<string, int> FinishedAttempts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>Per step, how many of its attempts in a row were stopped at their time, up to its last.</summary>
+    public ImmutableDictionary<string, int> TimeOuts { get; init; } = ImmutableDictionary<string, int>.Empty;
+
     /// <summary>Per loop, keyed by its From step. Reset only when the human has an escalated task try again.</summary>
     public ImmutableDictionary<string, int> LoopCounts { get; init; } = ImmutableDictionary<string, int>.Empty;
 
@@ -181,6 +184,7 @@ public sealed record TaskState
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),
+                TimeOuts = x.TimedOut ? TimeOuts.SetItem(x.StepId, TimeOuts.GetValueOrDefault(x.StepId) + 1) : TimeOuts.Remove(x.StepId),
                 Results = Results.SetItem(x.StepId, x.Result),
                 Notes = Notes.Remove(x.StepId),
             },
@@ -218,6 +222,7 @@ public sealed record TaskState
                 Phase = StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
+                TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
                 Notes = Noted(x.StepId, x.Note),
                 GivenUp = false,

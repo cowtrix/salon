@@ -1423,6 +1423,7 @@ public sealed class Driver
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
             var succeeded = false;
+            var timedOut = false;
             try
             {
                 endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
@@ -1479,6 +1480,7 @@ public sealed class Driver
                         case AgentFinished finished:
                             result = finished.Result;
                             succeeded = finished.Succeeded;
+                            timedOut = finished.TimedOut;
                             break;
                     }
                 }
@@ -1543,7 +1545,17 @@ public sealed class Driver
 
             string? commit = null;
             var asking = succeeded && State.Unanswered.Any(q => q.StepId == step.Id);
-            if (succeeded)
+            var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
+            if (stopped)
+            {
+                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt}, stopped at its time)\n\nTask {taskId}");
+                if (commit is not null)
+                {
+                    Advance(Repo, State.TaskBranch!, commit, head);
+                    Check(DriverPoint.AfterCommit, action);
+                }
+            }
+            else if (succeeded)
             {
                 commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
                 if (commit is not null)
@@ -1561,7 +1573,7 @@ public sealed class Driver
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, Commit = commit, Result = result, Files = files });
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()

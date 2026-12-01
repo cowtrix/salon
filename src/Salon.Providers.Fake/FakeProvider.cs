@@ -25,6 +25,9 @@ public sealed record FakeAttempt
     public string Result { get; init; } = "done";
     public bool Succeeded { get; init; } = true;
 
+    /// <summary>The attempt ends as one stopped at its time does, its files written.</summary>
+    public bool TimedOut { get; init; }
+
     /// <summary>When set, the provider throws this message after writing its files.</summary>
     public string? Throw { get; init; }
 }
@@ -197,6 +200,6 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             throw new InvalidOperationException(attempt.Throw);
         }
 
-        yield return new AgentFinished(attempt.Result, attempt.Succeeded);
+        yield return new AgentFinished(attempt.Result, attempt.Succeeded && !attempt.TimedOut, attempt.TimedOut);
     }
 }

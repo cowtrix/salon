@@ -323,7 +323,7 @@ public static class Desk
             """;
         return $"""
 
-            - A step has {config.StepTimeoutMinutes} minutes, and one call of a tool within it {config.ToolTimeoutMinutes}. A step stopped at its time keeps nothing it wrote.{checks}
+            - A step has {config.StepTimeoutMinutes} minutes, and one call of a tool within it {config.ToolTimeoutMinutes}. An author stopped at its time keeps what it wrote and is run once more to go on from it; one stopped twice escalates.{checks}
             """;
     }
 

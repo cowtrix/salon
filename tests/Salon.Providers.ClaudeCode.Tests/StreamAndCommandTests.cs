@@ -205,7 +205,9 @@ public class StreamTests
         var finished = End(Requests.Author(), new ProcessEnd(-1, "", TimeSpan.FromMinutes(30)), Success);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.TimedOut);
         Assert.Equal("claude was stopped after 30 minutes without finishing.", finished.Result);
+        Assert.False(End(Requests.Author(), new ProcessEnd(1, "", null), Success).TimedOut);
     }
 
     [Theory]

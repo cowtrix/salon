@@ -365,6 +365,10 @@ public sealed record StepFinished : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Asking { get; init; }
 
+    /// <summary>An author stopped at its time that had written something: it failed, and what it wrote within its scope is committed for the next attempt to go on from.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TimedOut { get; init; }
+
     /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
     /// Null in a log written before this was recorded.

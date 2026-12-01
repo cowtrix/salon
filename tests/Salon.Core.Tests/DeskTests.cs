@@ -225,7 +225,7 @@ public class DeskStandingTests
 
         var standing = Flat(Desk.Standing("a", "f", [], null, config));
 
-        Assert.Contains("- A step has 45 minutes, and one call of a tool within it 7. A step stopped at its time keeps nothing it wrote.", standing);
+        Assert.Contains("- A step has 45 minutes, and one call of a tool within it 7. An author stopped at its time keeps what it wrote and is run once more to go on from it; one stopped twice escalates.", standing);
         Assert.Contains("- The checks are `build` (`make`), `test` (`make test`). One still running after 60 minutes is stopped and fails.", standing);
         Assert.DoesNotContain("minutes", Desk.Standing("a", "f", []));
         Assert.DoesNotContain("The checks are", Desk.Standing("a", "f", [], null, SalonJson.ParseConfig("""{ "models": { "strong": "m" } }""")));

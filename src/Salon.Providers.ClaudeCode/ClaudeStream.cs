@@ -136,7 +136,7 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
             error = error[^ErrorTail..];
         }
 
-        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false);
+        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false, TimedOut: end.TimedOutAfter is not null);
     }
 
     private IReadOnlyList<AgentEvent> Assistant(JsonElement root)

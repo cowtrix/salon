@@ -66,14 +66,25 @@ public class StepRulesTests
     [Fact]
     public void Every_step_is_told_its_time_and_one_with_tools_the_time_of_a_call()
     {
-        Assert.Contains("## Time\n\nThis step has 45 minutes. Salon stops it then, and a step stopped at its time keeps nothing it wrote. One call of a tool may take 7 minutes.\n",
+        Assert.Contains("## Time\n\nThis step has 45 minutes. Salon stops it then, keeps what it has written, and runs it once more to go on from there. One call of a tool may take 7 minutes.\n",
             PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"], config: Config), StringComparison.Ordinal);
 
         var toolless = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", tools: [], config: Config);
-        Assert.Contains("This step has 45 minutes. Salon stops it then, and a step stopped at its time keeps nothing it wrote.\n", toolless, StringComparison.Ordinal);
+        Assert.Contains("## Time\n\nThis step has 45 minutes. Salon stops it then.\n", toolless, StringComparison.Ordinal);
         Assert.DoesNotContain("One call of a tool", toolless, StringComparison.Ordinal);
+        Assert.Contains("This step has 45 minutes. Salon stops it then.\n", PromptBuilder.Build(Implement with { WriteScope = [] }, 1, Alone, [], config: Config), StringComparison.Ordinal);
 
         Assert.DoesNotContain("## Time", PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_author_run_again_after_it_was_stopped_at_its_time_is_told_to_go_on_from_what_it_wrote()
+    {
+        var stopped = Alone with { FinishedAttempts = Alone.FinishedAttempts.SetItem("implement", 1), TimeOuts = Alone.TimeOuts.SetItem("implement", 1) };
+
+        Assert.Contains("\n## Your last attempt\n\nYour last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n",
+            PromptBuilder.Build(Implement, 2, stopped, [], config: Config), StringComparison.Ordinal);
+        Assert.DoesNotContain("## Your last attempt", PromptBuilder.Build(Implement, 2, Alone, [], config: Config), StringComparison.Ordinal);
     }
 
     [Fact]

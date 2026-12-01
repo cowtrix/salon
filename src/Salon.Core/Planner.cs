@@ -74,6 +74,13 @@ public static class Planner
                     return new Escalate(state.CurrentStep!, $"Cannot be done as asked: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
                 }
 
+                if (state.TimeOuts.GetValueOrDefault(state.CurrentStep!) is var stopped and > 0)
+                {
+                    return stopped == 1
+                        ? Start(workflow.FindStep(state.CurrentStep!)!, state)
+                        : new Escalate(state.CurrentStep!, $"Stopped at its time {stopped} times in a row");
+                }
+
                 var loop = workflow.Loops.FirstOrDefault(l => l.From == state.CurrentStep);
                 var used = loop is null ? 0 : state.LoopCounts.GetValueOrDefault(loop.From);
                 if (loop is not null && used < loop.Limit)

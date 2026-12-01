@@ -144,7 +144,8 @@ public enum CompressionTrigger
 public sealed record AgentSessionCompressed(CompressionTrigger Trigger, long TokensBefore) : AgentEvent;
 
 /// <summary>The last event of a step. For a Verify step, <see cref="Succeeded"/> is the verdict.</summary>
-public sealed record AgentFinished(string Result, bool Succeeded) : AgentEvent;
+/// <param name="TimedOut">The agent was stopped at the step's time, what it wrote standing as it was.</param>
+public sealed record AgentFinished(string Result, bool Succeeded, bool TimedOut = false) : AgentEvent;
 
 public interface IAgentProvider
 {

@@ -98,6 +98,12 @@ public static class PromptBuilder
                 SentBack(sb, attempt, from, state, config);
             }
 
+            if (attempt > 1 && state.TimeOuts.ContainsKey(step.Id))
+            {
+                sb.Append("\n## Your last attempt\n\n");
+                sb.Append("Your last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n");
+            }
+
             if (Questions.Earlier(state, step, attempt) is { Count: > 0 } asked)
             {
                 sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked, "You") })).Append('\n');
@@ -139,7 +145,10 @@ public static class PromptBuilder
         if (config is not null)
         {
             sb.Append("\n## Time\n\n");
-            sb.Append($"This step has {config.StepTimeoutMinutes} minutes. Salon stops it then, and a step stopped at its time keeps nothing it wrote.");
+            sb.Append($"This step has {config.StepTimeoutMinutes} minutes. Salon stops it then");
+            sb.Append(step is { Kind: StepKind.Author, WriteScope.Count: > 0 }
+                ? ", keeps what it has written, and runs it once more to go on from there."
+                : ".");
             sb.Append(tools is { Count: > 0 } ? $" One call of a tool may take {config.ToolTimeoutMinutes} minutes.\n" : "\n");
         }
 
