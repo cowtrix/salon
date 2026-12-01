@@ -116,6 +116,8 @@ public sealed class Driver
     /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
     internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
 
+    internal IPageLooker Looker { get; set; } = new PageLooker();
+
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
 
@@ -1366,7 +1368,9 @@ public sealed class Driver
                 driver.Resources,
                 taskId,
                 driver.Commands,
-                planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null);
+                planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null,
+                looker: driver.Looker,
+                scratch: scratch);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

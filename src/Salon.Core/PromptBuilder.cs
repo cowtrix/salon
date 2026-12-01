@@ -116,7 +116,7 @@ public static class PromptBuilder
                 sb.Append($"The note may be at most {PlanNotes.Longest} characters; a longer one is refused. Each call replaces the note whole.\n");
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool))], selectTests);
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
@@ -127,7 +127,7 @@ public static class PromptBuilder
         return sb.ToString();
     }
 
-    private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests)
+    private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests, bool lookTakesView)
     {
         sb.Append("\n## Running things\n\n");
         if (tools.Count == 0)
@@ -145,6 +145,7 @@ public static class PromptBuilder
                 ToolCommands.Test when selectTests => "- `test` runs the project's tests. Give `select` a list of test class or method names to run only those. It returns a report of what failed, where one can be made from its output, and the whole output where not.\n",
                 ToolCommands.Test => "- `test` runs all of the project's tests. It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not.\n",
                 ToolCommands.Report => "- `report` gives one failed test's whole message, trace and output from a `build` or `test` call you have made. Give `test` the name of a failed test as the report lists it, and optionally `call`, the number of the call in this attempt (the latest by default). Give `log` as true for the tail of that call's log instead, which is how to see the log of a run that has no report or broke off. It runs nothing.\n",
+                ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served.\n",
                 _ => $"- `{tool}`\n",
             });
         }

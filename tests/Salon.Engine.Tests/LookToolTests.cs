@@ -1,0 +1,194 @@
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine.Tests;
+
+public sealed class LookToolTests
+{
+    private sealed class FakeLooker : IPageLooker
+    {
+        public List<LookJob> Jobs { get; } = [];
+
+        public Func<LookJob, LookResult> Gives { get; set; } = job => new LookResult(
+            [.. job.Request.Paths.Select((path, i) => new LookedPage(path, Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png"), "Title", [], null))],
+            null, "", TimeSpan.FromSeconds(2), ToolProcessEnd.Completed);
+
+        public Task<LookResult> LookAsync(LookJob job, CancellationToken cancellationToken)
+        {
+            Jobs.Add(job);
+            return Task.FromResult(Gives(job));
+        }
+    }
+
+    private static SalonConfig Config => SimulatedTestRepo.DefaultConfig with
+    {
+        Tools = new ToolsConfig { Look = new LookTool { Serve = "serve {view} {port}" } },
+    };
+
+    private static Step Author => new() { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
+
+    private static Step Reviewer => new() { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] };
+
+    private static (StepTools Tools, List<TaskEvent> Log, FakeLooker Looker, string Worktree) Make(
+        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null)
+    {
+        var log = new List<TaskEvent>();
+        var looker = new FakeLooker();
+        var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
+        var folder = Directory.CreateTempSubdirectory("salon-look-").FullName;
+        var tools = new StepTools(
+            config, step, 1, source.AddWorkingCopy(folder, source.Head()),
+            source, TimeSpan.FromMinutes(3), outside ?? (_ => []),
+            e =>
+            {
+                var stamped = e with { Seq = log.Count + 1 };
+                log.Add(stamped);
+                return stamped;
+            },
+            commands: commands,
+            looker: looker,
+            scratch: scratch);
+        return (tools, log, looker, folder);
+    }
+
+    [Fact]
+    public async Task An_author_and_a_verifier_are_offered_look_where_the_project_serves_a_page_and_not_otherwise()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (author, _, _, _) = Make(repo, Config, Author);
+        var (reviewer, _, _, _) = Make(repo, Config, Reviewer);
+        var (unserved, _, _, _) = Make(repo, SimulatedTestRepo.DefaultConfig, Author);
+        var (documents, _, _, _) = Make(repo, Config, Author, commands: false);
+        await using var a = author;
+        await using var b = reviewer;
+        await using var c = unserved;
+        await using var d = documents;
+
+        Assert.Contains(ToolCommands.Look, author.Names);
+        Assert.Contains(ToolCommands.Look, reviewer.Names);
+        Assert.DoesNotContain(ToolCommands.Look, unserved.Names);
+        Assert.DoesNotContain(ToolCommands.Look, documents.Names);
+    }
+
+    [Fact]
+    public async Task A_look_is_handed_to_the_looker_with_the_worktree_and_the_scratch_folder_and_is_recorded()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, worktree) = Make(repo, Config, Author);
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "true", "800", "600", "/plane", "/list"], CancellationToken.None);
+
+        var job = Assert.Single(looker.Jobs);
+        Assert.Equal("serve plans {port}", job.Request.Serve);
+        Assert.Equal(["/plane", "/list"], job.Request.Paths);
+        Assert.Equal((800, 600, true), (job.Request.Width, job.Request.Height, job.Request.Dark));
+        Assert.Equal((worktree, "scratch", TimeSpan.FromMinutes(3)), (job.WorkingDirectory, job.Folder, job.Timeout));
+        var started = Assert.Single(log.OfType<ToolCallStarted>());
+        Assert.Equal(ToolCommands.Look, started.Tool);
+        Assert.Equal(started.Seq, job.Call);
+        var finished = Assert.Single(log.OfType<ToolCallFinished>());
+        Assert.Equal((started.Seq, 0, ToolCallFinished.Completed, 2000L), (finished.Call, finished.ExitCode, finished.End, finished.DurationMs));
+        Assert.False(result.Refused);
+        Assert.Equal(0, result.ExitCode);
+        Assert.StartsWith("look took 2.0 seconds.", result.Text, StringComparison.Ordinal);
+        Assert.Contains($"/plane\n  Picture: {Path.Combine("scratch", "looks", $"{started.Seq}-1.png")}\n  Title: Title", result.Text, StringComparison.Ordinal);
+        Assert.Contains($"{started.Seq}-2.png", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Read a picture's file to see it.", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_that_was_not_served_is_said_with_what_the_command_printed_and_the_call_has_failed()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+        looker.Gives = _ => new LookResult([], "The command that serves the page ended with code 1 before the page answered.", "no build output here", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("No page was looked at: The command that serves the page ended with code 1", result.Text, StringComparison.Ordinal);
+        Assert.Contains("no build output here", result.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Read a picture's file", result.Text, StringComparison.Ordinal);
+        Assert.Equal(1, Assert.Single(log.OfType<ToolCallFinished>()).ExitCode);
+    }
+
+    [Fact]
+    public async Task A_page_with_no_picture_fails_the_call_and_what_it_wrote_to_the_console_is_given()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+        looker.Gives = _ => new LookResult(
+            [new LookedPage("/a", "a.png", "A", ["TypeError: x\nat y"], null), new LookedPage("/b", null, "", [], "The page did not load: net::ERR_FAILED")],
+            null, "", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/a", "/b"], CancellationToken.None);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("  Error on its console: TypeError: x at y", result.Text, StringComparison.Ordinal);
+        Assert.Contains("/b\n  The page did not load: net::ERR_FAILED", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Read a picture's file to see it.", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_look_that_timed_out_has_no_exit_code_and_is_recorded_as_timed_out()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+        looker.Gives = _ => new LookResult([], "It took longer than a tool call may.", "", TimeSpan.FromSeconds(180), ToolProcessEnd.TimedOut);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Null(result.ExitCode);
+        Assert.Equal(ToolCallFinished.TimedOut, Assert.Single(log.OfType<ToolCallFinished>()).End);
+    }
+
+    [Fact]
+    public async Task A_look_is_refused_and_nothing_started_for_a_bad_call_no_scratch_folder_documentation_or_files_out_of_scope()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (bad, badLog, badLooker, _) = Make(repo, Config, Author);
+        var (nowhere, _, nowhereLooker, _) = Make(repo, Config, Author, scratch: null);
+        var (documents, _, documentsLooker, _) = Make(repo, Config, Author, commands: false);
+        var (unserved, _, unservedLooker, _) = Make(repo, SimulatedTestRepo.DefaultConfig, Author);
+        var (outside, _, outsideLooker, _) = Make(repo, Config, Author, outside: _ => ["docs/x.md"]);
+        await using var a = bad;
+        await using var b = nowhere;
+        await using var c = documents;
+        await using var d = unserved;
+        await using var e = outside;
+
+        var badResult = await bad.CallAsync(ToolCommands.Look, ["plans", "", "", "", "http://other.example/"], CancellationToken.None);
+        var nowhereResult = await nowhere.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+        var documentsResult = await documents.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+        var unservedResult = await unserved.CallAsync(ToolCommands.Look, ["", "", "", "", "/"], CancellationToken.None);
+        var outsideResult = await outside.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.All(new[] { badResult, nowhereResult, documentsResult, unservedResult, outsideResult }, r => Assert.True(r.Refused));
+        Assert.Contains("is not a path", badResult.Text, StringComparison.Ordinal);
+        Assert.Contains("nowhere to put a picture", nowhereResult.Text, StringComparison.Ordinal);
+        Assert.Contains("documentation", documentsResult.Text, StringComparison.Ordinal);
+        Assert.Contains("serves no page", unservedResult.Text, StringComparison.Ordinal);
+        Assert.Contains("docs/x.md", outsideResult.Text, StringComparison.Ordinal);
+        Assert.All(new[] { badLooker, nowhereLooker, documentsLooker, unservedLooker, outsideLooker }, l => Assert.Empty(l.Jobs));
+        Assert.Equal(ToolCommands.Look, Assert.Single(badLog.OfType<ToolCallRefused>()).Tool);
+        Assert.Empty(badLog.OfType<ToolCallStarted>());
+    }
+
+    [Fact]
+    public async Task A_look_is_not_a_call_that_report_can_be_asked_about()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, _, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        var report = await tools.CallAsync(ToolCommands.Report, ["", "", "true"], CancellationToken.None);
+
+        Assert.True(report.Refused);
+        Assert.Contains("No build or test call has been made", report.Text, StringComparison.Ordinal);
+    }
+}

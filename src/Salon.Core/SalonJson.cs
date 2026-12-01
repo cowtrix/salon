@@ -513,7 +513,7 @@ public static class SalonJson
         return readers;
     }
 
-    /// <summary>Checks the <c>claims</c> of tools.build and tools.test, and puts each in its plain form for the reader.</summary>
+    /// <summary>Checks the <c>claims</c> of each of <c>tools</c>, and puts each in its plain form for the reader.</summary>
     private static void ToolClaims(JsonNode? document)
     {
         if (document is not JsonObject root || root["tools"] is not JsonObject tools)
@@ -521,7 +521,7 @@ public static class SalonJson
             return;
         }
 
-        foreach (var tool in new[] { ToolCommands.Build, ToolCommands.Test })
+        foreach (var tool in new[] { ToolCommands.Build, ToolCommands.Test, ToolCommands.Look })
         {
             if (tools[tool] is not JsonObject settings || !settings.ContainsKey("claims"))
             {

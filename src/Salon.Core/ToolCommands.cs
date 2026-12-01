@@ -20,11 +20,55 @@ public sealed record ToolCommand
     public IReadOnlyDictionary<string, int>? Claims { get; init; }
 }
 
+/// <summary>How a page of the project is served for <c>look</c>.</summary>
+public sealed record LookTool
+{
+    public const int DefaultSettle = 4;
+
+    /// <summary>The command line that serves the page until it is stopped. <c>{port}</c> marks the port, <c>{view}</c> the name the caller gives.</summary>
+    public string Serve { get; init; } = "";
+
+    /// <summary>Environment variables of the command. <c>{home}</c> in a value is an empty folder made for the call.</summary>
+    public IReadOnlyDictionary<string, string> Env { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Seconds a page is given after it loads before its picture is taken.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Settle { get; init; }
+
+    /// <summary>The browser's executable. Null looks for one installed on the machine.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Browser { get; init; }
+
+    /// <summary>What a call claims of the machine.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? Claims { get; init; }
+}
+
 public sealed record ToolsConfig
 {
     public ToolCommand Build { get; init; } = new();
     public ToolCommand Test { get; init; } = new();
+
+    /// <summary>Null when the project serves no page to look at.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LookTool? Look { get; init; }
 }
+
+/// <summary>One call to <c>look</c>, ready to be carried out but for the port and the folder.</summary>
+/// <param name="Serve">The command line, with <c>{port}</c> still in it.</param>
+/// <param name="Env">The environment, with <c>{home}</c> still in its values.</param>
+public sealed record LookRequest(
+    string Serve,
+    IReadOnlyDictionary<string, string> Env,
+    IReadOnlyList<string> Paths,
+    int Width,
+    int Height,
+    bool Dark,
+    int Settle,
+    string? Browser);
+
+/// <summary>What a call to <c>look</c> comes to: a request, or the reason it is refused.</summary>
+public sealed record LookPlan(LookRequest? Request, string? Refusal);
 
 /// <summary>What a tool call comes to: a command line to run, or the reason it is refused.</summary>
 public sealed record ToolPlan(string? CommandLine, string? Refusal);
@@ -37,6 +81,16 @@ public static class ToolCommands
 
     /// <summary>Asks for more about a call to <c>build</c> or <c>test</c>. It runs nothing.</summary>
     public const string Report = "report";
+
+    /// <summary>Takes pictures of pages the project serves.</summary>
+    public const string Look = "look";
+    public const string PortPlaceholder = "{port}";
+    public const string ViewPlaceholder = "{view}";
+    public const string HomePlaceholder = "{home}";
+    public const int MostPaths = 6;
+    public const int LongestPath = 500;
+    public const int DefaultWidth = 1440;
+    public const int DefaultHeight = 900;
     public const string NamePlaceholder = "{name}";
     public const string SelectionPlaceholder = "{selection}";
     public const int LongestName = 200;
@@ -54,7 +108,108 @@ public static class ToolCommands
             tools.Add(Report);
         }
 
+        if (config.Tools.Look is not null)
+        {
+            tools.Add(Look);
+        }
+
         return tools;
+    }
+
+    /// <summary>
+    /// A call to <c>look</c>, as the tool server hands it over: the view, "true" for dark, the width and the height,
+    /// each empty where not given, and then the paths.
+    /// </summary>
+    public static LookPlan Looking(SalonConfig config, IReadOnlyList<string> given)
+    {
+        static LookPlan No(string reason) => new(null, reason);
+
+        if (config.Tools.Look is not { } look)
+        {
+            return No("This project serves no page to look at.");
+        }
+
+        var view = (given.ElementAtOrDefault(0) ?? "").Trim();
+        var dark = string.Equals((given.ElementAtOrDefault(1) ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        var paths = given.Skip(4).Select(p => (p ?? "").Trim()).ToList();
+        var hasView = look.Serve.Contains(ViewPlaceholder, StringComparison.Ordinal);
+        if (hasView && !IsViewName(view))
+        {
+            return No(view.Length == 0
+                ? "Give a view: the name of what the project is to serve."
+                : $"'{Shown(view)}' is not a view. A view is 1 to 60 letters, digits, '.', '_' and '-'.");
+        }
+
+        if (!hasView && view.Length > 0)
+        {
+            return No("This project's page takes no view. Leave it out.");
+        }
+
+        if (Size(given.ElementAtOrDefault(2), DefaultWidth, 320, 3840) is not { } width)
+        {
+            return No("The width is a whole number from 320 to 3840.");
+        }
+
+        if (Size(given.ElementAtOrDefault(3), DefaultHeight, 240, 2160) is not { } height)
+        {
+            return No("The height is a whole number from 240 to 2160.");
+        }
+
+        if (paths.Count is 0 or > MostPaths)
+        {
+            return No($"Give 1 to {MostPaths} paths; {paths.Count} were given.");
+        }
+
+        if (paths.FirstOrDefault(p => !IsPath(p)) is { } bad)
+        {
+            return No($"'{Shown(bad)}' is not a path. A path begins with one '/', has no space or backslash, and is at most {LongestPath} characters.");
+        }
+
+        return new LookPlan(
+            new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser),
+            null);
+    }
+
+    private static int? Size(string? text, int otherwise, int least, int most) =>
+        string.IsNullOrWhiteSpace(text) ? otherwise
+        : int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var size) && size >= least && size <= most ? size
+        : null;
+
+    private static bool IsViewName(string view) =>
+        view is { Length: > 0 and <= 60 } && view.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
+
+    private static bool IsPath(string path) =>
+        path is { Length: > 0 and <= LongestPath } && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal)
+        && !path.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\');
+
+    private static string? LookProblem(LookTool look)
+    {
+        if (look.Serve is null || look.Env is null || look.Env.Any(e => e.Value is null))
+        {
+            return "tools.look contains a null where a value is required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(look.Serve) || !look.Serve.Contains(PortPlaceholder, StringComparison.Ordinal))
+        {
+            return $"tools.look.serve must be a command line containing {PortPlaceholder}.";
+        }
+
+        if ($"{look.Serve}{look.Browser}{string.Concat(look.Env.Keys)}{string.Concat(look.Env.Values)}".Any(char.IsControl))
+        {
+            return "tools.look has a control character.";
+        }
+
+        if (look.Env.Keys.FirstOrDefault(k => k.Length == 0 || !k.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')) is { } key)
+        {
+            return $"tools.look.env names '{Shown(key)}', which is not the name of a variable.";
+        }
+
+        if (look.Settle is < 0 or > 60)
+        {
+            return "tools.look.settle is a number of seconds from 0 to 60.";
+        }
+
+        return look.Browser is { } browser && string.IsNullOrWhiteSpace(browser) ? "tools.look.browser is empty." : null;
     }
 
     /// <summary>
@@ -112,6 +267,7 @@ public static class ToolCommands
     public static IReadOnlyDictionary<string, int> Claims(SalonConfig config, string tool) =>
         tool is Build or Test
             ? Settings(config, tool).Claims ?? config.CheckClaims.GetValueOrDefault(tool) ?? NoClaims
+            : tool == Look ? config.Tools.Look?.Claims ?? NoClaims
             : NoClaims;
 
     private static readonly IReadOnlyDictionary<string, int> NoClaims = new Dictionary<string, int>();
@@ -121,6 +277,11 @@ public static class ToolCommands
     /// <summary>What is wrong with the tool settings, or null.</summary>
     public static string? Problem(SalonConfig config)
     {
+        if (config.Tools.Look is { } look && LookProblem(look) is { } problem)
+        {
+            return problem;
+        }
+
         foreach (var (tool, settings) in new[] { (Build, config.Tools.Build), (Test, config.Tools.Test) })
         {
             if (settings is null || settings.Each is null || settings.Join is null)

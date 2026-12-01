@@ -68,7 +68,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["add_budget", "add_plan_budget", "brief", "build", "cannot_do", "fetch", "hand_over", "list_tasks", "mend", "name_task", "note", "pass_up", "plan_note", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "brief", "build", "cannot_do", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -102,6 +102,22 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["call", "log", "test"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.False(tool.JsonSchema.TryGetProperty("required", out var required) && required.GetArrayLength() > 0);
         Assert.Contains("Runs nothing", tool.Description);
+    }
+
+    [Fact]
+    public async Task The_look_tool_needs_only_paths_and_passes_the_view_dark_and_size_before_them()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var plain = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a", "/b?c=d" } });
+        var full = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["view"] = "plans", ["dark"] = true, ["width"] = 800, ["height"] = 600 });
+
+        Assert.Equal("ran look ,,,,/a,/b?c=d", Text(plain));
+        Assert.Equal("ran look plans,true,800,600,/a", Text(full));
+        var tool = Assert.Single(tools, t => t.Name == "look");
+        Assert.Equal(["dark", "height", "paths", "view", "width"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["paths"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
     }
 
     [Fact]

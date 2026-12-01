@@ -639,6 +639,13 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   test's whole message, trace and output, or the tail of the log. The page shows a check or
   a call as a line with its failures, and the log behind a disclosure. Not built: a check
   whose run broke off is not run again.
+- **Built 2026-12-01** (`plans/look_plan.md`): **`look` takes pictures of the project's
+  page.** A project that has a page says in `tools.look` of `salon.json` what command
+  serves it. Salon starts that command in the step's worktree on a free port, has a
+  headless browser of the machine's load each path the agent gives, writes a picture of
+  each into the step's scratch directory, and stops both. It is offered as `build` is, to
+  authors and verifiers alike, and is held to the same rules. The agent reads a picture's
+  file to see it. It cannot press or type: a state of the page is reached by its address.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
 - **To come: `ask` and `choose`,** the conversation tools by which a user-facing agent raises

@@ -349,6 +349,16 @@ none before its review. Such an author, and the reviewer of nothing but such aut
 offered no `build`, `test` or `report`. A concept ticket is
 `docs/salon/concepts/<address>.md`.
 
+`salon.json` may say how the project's page is served, in `tools`:
+`"look": { "serve": "<command with {port}, and {view} where it serves more than one thing>",
+"env": { "NAME": "{home}" }, "settle": 6 }`. Every step offered `build` is then offered
+`look`: it gives paths, each beginning with `/`, and salon runs the command in the step's
+worktree on a free port, has headless Edge or Chrome take a picture of each path, and stops
+both. The pictures are files in the step's scratch directory, which the agent reads to see.
+`{home}` is an empty folder made for the call, `settle` the seconds a page is given before
+its picture, `browser` the browser's executable where salon is not to look for one, and
+`claims` what a call claims of the machine. `plans/look_plan.md` has the rest.
+
 ## The server
 
 ```

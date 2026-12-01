@@ -60,12 +60,15 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private WebFetcher? _fetcher;
     private int _fetches;
     private readonly string? _planNotes;
+    private readonly IPageLooker _looker;
+    private readonly string? _scratch;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     /// <param name="naming">Whether this attempt may name the task.</param>
     /// <param name="commands">Whether the step is offered the project's build and test.</param>
     /// <param name="planNotes">Where the repository's plans keep their notes on this machine. Null when it has nowhere.</param>
+    /// <param name="scratch">The step's scratch directory, where the pictures of a look go. Null when it has none.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -82,8 +85,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string taskId = "",
         ICommandRunner? runner = null,
         WebFetcher? fetcher = null,
-        string? planNotes = null)
+        string? planNotes = null,
+        IPageLooker? looker = null,
+        string? scratch = null)
     {
+        _looker = looker ?? new PageLooker();
+        _scratch = scratch;
         _planNotes = planNotes;
         _fetcher = fetcher;
         _runner = runner ?? ShellCommandRunner.Instance;
@@ -188,7 +195,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return PlanNote(select);
             }
 
-            if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report)
+            if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
             {
                 return Refuse(tool, select, "This step's work is documentation, and it is given no build or test.");
             }
@@ -198,7 +205,19 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Report(select);
             }
 
-            var plan = ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows());
+            LookRequest? look = null;
+            if (tool == ToolCommands.Look)
+            {
+                var looking = ToolCommands.Looking(_config, select);
+                if (looking.Request is null || _scratch is null)
+                {
+                    return Refuse(tool, select, looking.Refusal ?? "This step has nowhere to put a picture.");
+                }
+
+                look = looking.Request;
+            }
+
+            var plan = look is null ? ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows()) : new ToolPlan(look.Serve, null);
             if (plan.CommandLine is null)
             {
                 return Refuse(tool, select, plan.Refusal!);
@@ -251,9 +270,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     }
                 }
 
-                var result = await _runner.RunAsync(
-                    new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach),
-                    stop.Token);
+                var result = look is null
+                    ? await _runner.RunAsync(
+                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach),
+                        stop.Token)
+                    : Looked(await _looker.LookAsync(
+                        new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
+                        stop.Token));
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
@@ -272,7 +295,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
                 var report = ReportOf(tool, result);
                 var number = _calls.Count + 1;
-                _calls.Add(new RecordedCall(number, tool, result.Output, report));
+                if (look is null)
+                {
+                    _calls.Add(new RecordedCall(number, tool, result.Output, report));
+                }
+
                 return new ToolCallResult(Describe(tool, result, changed, report, number), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
@@ -304,6 +331,47 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         await _turn.WaitAsync();
         _closed = true;
         _turn.Release();
+    }
+
+    /// <summary>What a look came to, as a command's result: code 0 where every page has its picture.</summary>
+    private static ToolProcessResult Looked(LookResult looked)
+    {
+        var text = new System.Text.StringBuilder();
+        if (looked.Failure is { } failure)
+        {
+            text.Append($"No page was looked at: {failure}\n");
+            if (!string.IsNullOrWhiteSpace(looked.Served))
+            {
+                text.Append($"\nWhat the command that serves the page printed:\n{Clip.Tail(looked.Served, PromptBuilder.CheckOutputLimit)}\n");
+            }
+        }
+
+        foreach (var page in looked.Pages)
+        {
+            text.Append($"{page.Path}\n");
+            if (page.File is not null)
+            {
+                text.Append($"  Picture: {page.File}\n  Title: {page.Title}\n");
+            }
+
+            if (page.Failure is not null)
+            {
+                text.Append($"  {page.Failure}\n");
+            }
+
+            foreach (var error in page.Errors)
+            {
+                text.Append($"  Error on its console: {error.ReplaceLineEndings(" ")}\n");
+            }
+        }
+
+        if (looked.Pages.Any(p => p.File is not null))
+        {
+            text.Append("\nRead a picture's file to see it.\n");
+        }
+
+        var seen = looked.Failure is null && looked.Pages.All(p => p.File is not null);
+        return new ToolProcessResult(seen ? 0 : 1, text.ToString(), looked.Duration, looked.End);
     }
 
     /// <summary>The most of a fetched body that is kept in the log.</summary>
@@ -488,6 +556,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         {
             ToolProcessEnd.TimedOut => $"{tool} was stopped after {seconds} seconds, the longest a tool call may run.",
             ToolProcessEnd.Stopped => $"{tool} was stopped before it finished.",
+            _ when tool == ToolCommands.Look => $"look took {seconds} seconds.",
             _ => $"{tool} exited with code {result.ExitCode} after {seconds} seconds.",
         };
         var left = changed.Count == 0
