@@ -278,6 +278,13 @@ public class PlaneLinkCurveTests : PlaneContext
 
     private static double Apart(double ax, double ay, double bx, double by) => Math.Sqrt(Math.Pow(ax - bx, 2) + Math.Pow(ay - by, 2));
 
+    /// <summary>Where any drawn link starts and ends, whether it is one bent line or goes round in a lane.</summary>
+    private static (double X1, double Y1, double X2, double Y2) DrawnEnds(string d)
+    {
+        var shape = PlanePath.Of(d);
+        return (shape[0].X, shape[0].Y, shape[^1].X, shape[^1].Y);
+    }
+
     public static TheoryData<double, double, double, double> Pairs() => new()
     {
         { 0, 0, 400, 0 },
@@ -386,7 +393,7 @@ public class PlaneLinkCurveTests : PlaneContext
             var links = group.ToList();
             var ds = links.Select(l => cut.FindAll("path.link").First(p => p.GetAttribute("aria-label") == Session.SpokenName(l)).GetAttribute("d")!).ToList();
             Assert.Equal(ds.Count, ds.Distinct().Count());
-            var starts = ds.Select(Ends).ToList();
+            var starts = ds.Select(DrawnEnds).ToList();
             for (var i = 0; i < starts.Count; i++)
             {
                 for (var j = i + 1; j < starts.Count; j++)
@@ -413,7 +420,7 @@ public class PlaneLinkCurveTests : PlaneContext
 
         Assert.Equal(3, drawn.Count);
         Assert.Equal(3, drawn.Distinct().Count());
-        var ends = drawn.Select(Ends).ToList();
+        var ends = drawn.Select(DrawnEnds).ToList();
         Assert.Equal(3, ends.Select(e => (e.X1, e.Y1)).Distinct().Count());
         Assert.Equal(3, ends.Select(e => (e.X2, e.Y2)).Distinct().Count());
     }

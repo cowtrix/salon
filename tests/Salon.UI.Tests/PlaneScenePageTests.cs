@@ -164,18 +164,27 @@ public class PlaneScenePageTests : PlaneContext
         foreach (var group in links.GroupBy(l => Session.SpokenName(l.Link)))
         {
             var drawn = paths.Where(p => p.GetAttribute("aria-label") == group.Key).ToList();
-            Assert.All(drawn, p => Assert.Contains(group, l => Far(Ends(p).From, l.From!) <= l.From!.R + 3.1 && Far(Ends(p).To, l.To!) <= l.To!.R + 3.1));
+            Assert.All(drawn, p => Assert.Contains(group, l => layout.RouteOf(l.Link.Id) is { } route
+                // In a lane: from the part's edge and to just off it, or from and to just past what is drawn about it.
+                ? p.GetAttribute("d") == route.Path
+                    && JustOff(Ends(p).From, l.From!, 0, PlaneLanes.Clear) && JustOff(Ends(p).To, l.To!, PlaneLanes.Near, PlaneLanes.Clear)
+                : Far(Ends(p).From, l.From!) <= l.From!.R + 3.1 && Far(Ends(p).To, l.To!) <= l.To!.R + 3.1));
         }
+
+        var lanes = links.Select(l => layout.RouteOf(l.Link.Id)?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+        static bool JustOff((double X, double Y) end, Mark mark, params double[] off) =>off.Any(by => Math.Abs(Far(end, mark) - mark.R - by) < 0.1);
 
         var picture = layout.Picture;
         Assert.All(cut.FindAll("path.spoke, path.link"), line =>
         {
             var (from, to) = Ends(line);
+            var off = lanes.Contains(line.GetAttribute("d")!) ? PlaneLanes.Clear : 3;
             Assert.All(new[] { from, to }, end =>
             {
                 Assert.True(FromEdge(bound, end) > 20, $"{what}: a line ends at the bound's edge, at {end.X}, {end.Y}");
                 Assert.True(picture.Holds(end.X, end.Y), $"{what}: a line ends out of the picture, at {end.X}, {end.Y}");
-                Assert.Contains(marks.Keys.Select(id => layout.Find(id)!).Concat(layout.Proxies.Select(p => p.Mark)), m => Far(end, m) >= m.R - 0.1 && Far(end, m) <= m.R + 3.1);
+                Assert.Contains(marks.Keys.Select(id => layout.Find(id)!).Concat(layout.Proxies.Select(p => p.Mark)), m => Far(end, m) >= m.R - 0.1 && Far(end, m) <= m.R + off + 0.1);
             });
         });
     }

@@ -107,7 +107,7 @@
 
     @if (Label is { Length: > 0 })
     {
-        <PlaneText Class="label" Y="@PlaneIcons.N(held.Length > 0 ? r + wide + 14 : r + 8)" Text="@Label" />
+        <PlaneText Class="label" X="@(NameAt is { } at ? PlaneIcons.N(at.X) : null)" Y="@PlaneIcons.N(NameAt?.Y ?? (held.Length > 0 ? r + wide + 14 : r + 8))" Text="@Label" />
     }
 </g>
 
@@ -129,6 +129,10 @@
     /// <summary>The words under the mark, when it has any.</summary>
     [Parameter]
     public string? Label { get; set; }
+
+    /// <summary>Where the words stand, from the mark's centre to the middle of their top, when that is not under it.</summary>
+    [Parameter]
+    public (double X, double Y)? NameAt { get; set; }
 
     /// <summary>The node as it is read aloud, when the caller knows the world it is in.</summary>
     [Parameter]
@@ -159,7 +163,7 @@
 
     internal static string ProxyId(string key) => $"proxy:{key}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy, NameAt);
 
     private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
 

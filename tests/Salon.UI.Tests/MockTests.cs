@@ -69,9 +69,34 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "review-loop", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
+            ["quiet-task", "queue", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
+    }
+
+    [Fact]
+    public void The_workflow_of_the_loops_scene_passes_the_validator_and_every_one_of_its_loops_has_sent_work_back()
+    {
+        var workflow = MockWorkflows.Loops;
+        var world = Load("loops");
+
+        Assert.Empty(Validator.Validate(workflow));
+        Assert.Equal(8, workflow.Steps.Count);
+
+        // Each loop as the places of the step it goes back to and the step it starts at.
+        int Place(string id) => workflow.Steps.Select(s => s.Id).ToList().IndexOf(id);
+        var loops = workflow.Loops.Select(l => (To: Place(l.BackTo), From: Place(l.From))).ToList();
+        Assert.Equal(5, loops.Count);
+        Assert.Contains(loops, a => loops.Any(b => a.To > b.To && a.From < b.From));
+        Assert.Contains(loops, a => loops.Any(b => a.To < b.To && b.To < a.From && a.From < b.From));
+        Assert.Equal(StepKind.HumanGate, workflow.Steps[^1].Kind);
+        Assert.Contains((0, workflow.Steps.Count - 2), loops);
+
+        var task = world.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
+        Assert.Equal(
+            workflow.Loops.Select(l => ($"{task}/{l.From}", $"{task}/{l.BackTo}")).Order(),
+            world.World.Links.Where(l => l.Kind == LinkKind.SendsBack).Select(l => (l.From, l.To)).Order());
+        Assert.Equal(4, world.World.Links.Count(l => l.Kind == LinkKind.Reviews));
     }
 
     [Theory]

@@ -83,9 +83,14 @@
                         continue;
                     }
 
-                    var nth = between.GetValueOrDefault((from.Id, to.Id));
-                    between[(from.Id, to.Id)] = nth + 1;
-                    var curve = Curve(from, to, nth);
+                    var curve = layout.RouteOf(link.Id)?.Path;
+                    if (curve is null)
+                    {
+                        var nth = between.GetValueOrDefault((from.Id, to.Id));
+                        between[(from.Id, to.Id)] = nth + 1;
+                        curve = Curve(from, to, nth);
+                    }
+
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
@@ -93,8 +98,9 @@
 
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
+                    var name = Label(node, layout);
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@Label(node, layout)" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                               Label="@name" NameAt="@(name is null ? null : layout.NameAt(node.Id, name))"Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
 
