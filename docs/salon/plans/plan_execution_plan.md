@@ -1691,3 +1691,71 @@ Known and left:
   way has run. Not built.
 - Steps that run side by side and share a type: one line is to say it defines it and
   the other that it uses it. The Desk's lesson, for the next plan written.
+
+## The second trial, 2026-12-01
+
+"When salon completes, see if you can move it on to the next tasks" (the human,
+2026-12-01). `SAL-PL-2`, six steps and two gates, written by hand: a plan on the page
+may be acted on. It is G2, G3 and E6, with the owner's sight of its branch and the chat
+window's two figures. Its budget was set low on purpose: "Perhaps setting to a slightly
+starved budget will allow us to test our top-up mechanism?" (the human, 2026-12-01).
+
+What happened: approved at 15:45 UTC, landed at its last gate at 00:43, at `d29c0ad`.
+Six tasks, `SAL-TK-93` to `98`, each passed its review at its first attempt and merged.
+No mend, no check failed on the branch, no landing sent back. Both landings passed the
+build, the first tier and the process tier. 2,248,574 tokens of 2,500,000: 1,919,603 by
+the tasks, 328,971 by the owner. 46 files under `src` and `tests`, 2,861 lines added.
+The user approved the plan and both landings; the budget stopped it twice.
+
+What worked:
+
+- Two gates in one plan, the steps after the first starting once it landed.
+- The line of each step saying which defines a shared type and which uses it. The
+  fault of the first trial did not come back.
+- The owner read its plan's branch from step a on.
+- The budget's second stop, at 2,121,794 of 2,000,000: the owner passed it up, the Desk
+  added 500,000, and the server resumed the task. No person was asked.
+- The owner and the Desk each gave a figure and the exact command for it.
+
+What did not:
+
+- The budget's first stop, at 1,371,628 of 1,000,000. The Desk may add a quarter,
+  250,000, and must add more than the plan is over, 371,628. It could add nothing and
+  passed to the user. 1,000,000 was added by hand.
+- The plan ended with 2,500,000, over the 2,000,000 the human gave as the limit ("we
+  can extend it up to 2 million at the limit", 2026-12-01). The Desk's rule knows of no
+  such limit.
+- The summary's Friction says only that the budget was added to, not that a top-up
+  failed or why.
+
+What it showed:
+
+- A task stops only before its next agent step, so a plan goes over by as much as one
+  agent step uses, about 300,000 here. The Desk's top-up works only where that is under
+  its part of the budget: 37% over at 1,000,000, 6% over at 2,000,000.
+- A landing's checks under way are shown nowhere. Gate d's took 13 minutes and gate
+  h's 37, and in that time the log, `salon plan show` and the page say nothing: "What's
+  happening now? Seems idle" (the human, 2026-12-01).
+- The process tier at a landing grows with every plan: 37 minutes at gate h.
+- `salon plan show` printed nothing at four looks while the plan was busy. Not seen
+  again in three tries by hand, and not run down.
+- The owner's estimates of what the rest would cost ran low.
+- "Really we need the whole 'show plan as child of desk, tasks of plan as child of that
+  child' thing to visualize the state properly in our web UI" (the human, 2026-12-01).
+  `SAL-PL-1` built it; the server then running was a build from before it. Both plans'
+  page work is in `d29c0adad95b`, installed 2026-12-01.
+
+Known and left:
+
+- Handover between attempts: "We might also want to consider if handover would be
+  necessary for task steps which go through many stages (e.g. an implementer that does
+  6 iterations or something)" (the human, 2026-12-01). Not tried: no task went past its
+  first attempt.
+- Steps b to g were read by salon's reviewers and passed the landings' checks. No
+  verifier outside salon has read them, and the page has not been looked at by hand.
+- Where a mend is put on the page is not checked: the plan had none.
+- A sign that a landing's checks are under way: not built.
+- A stop that leaves room for the step to come, or a top-up measured against what the
+  plan is over: not decided.
+- The Desk's turns are still outside a plan's budget, and the budget still has no
+  weight for the model.
