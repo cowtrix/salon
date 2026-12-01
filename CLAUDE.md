@@ -401,7 +401,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   scope. Nothing is drawn over anything else. A thing outside the scene that a line runs to
   is a proxy beside the bound (`PlaneLayout.Proxies`). On a change of scene the page writes
   `data-passage` and `plane.js` moves the view from the mark to its scene or back.
-  `plans/done/plane_scenes_plan.md` and `plans/plane_passage_plan.md` have the rest.
+  `plans/done/plane_scenes_plan.md` and `plans/done/plane_passage_plan.md` have the rest.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.

@@ -63,7 +63,7 @@ The human, 2026-12-01, of build `79ae358`:
 - [x] **3** `PlaneLayout`: a plan's bound is a square with nothing outside it; a task's parts leave their gap at the left; proxies have places outside the bound that overlap nothing, and the picture's bounds hold them. Tests over made worlds and every mock scene.
 - [x] **4** `Plane.razor` draws the proxies, runs flow and outside links to them, and selects the thing when one is pressed; no line ends at the bound's edge or far off. Tests.
 - [x] **5** Passage: the page writes it with the scene, `plane.js` puts the new scene where the mark or the bound was and glides; a cut where neither scene holds the other, and with reduced motion. Tests of the attribute; the glide looked at in a browser.
-- [ ] **6** (human) The human has looked at it.
+- [x] **6** (human) The human has looked at it. Looked 2026-12-01, build `818329e`: "This is fit for purpose for now".
 
 ## Known and left
 
