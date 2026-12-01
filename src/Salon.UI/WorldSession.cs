@@ -431,6 +431,7 @@ public sealed class WorldSession
         NodeState.Passed => "finished",
         NodeState.Failed => "declined",
         NodeState.Running => "running",
+        NodeState.AwaitingHuman => "not approved",
         _ => "approved",
     };
 

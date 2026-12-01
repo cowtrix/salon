@@ -114,7 +114,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     {
         var agent = "Desk";
         var state = Of(id);
-        if (state is null && PlanOf(id) is { Plan: { Finished: false, Declined: false } })
+        if (state is null && PlanOf(id) is { Plan: { Finished: false, Declined: false, Unapproved: false } })
         {
             agent = "Owner";
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
@@ -219,7 +219,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             }
 
             changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
-            if (plan.Finished || plan.Declined)
+            if (plan.Finished || plan.Declined || plan.Unapproved)
             {
                 continue;
             }
@@ -345,7 +345,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private static WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
     {
         // A plan's node is live until the plan is declined or has landed its last gate, which is when it has no owner.
-        if (node is { Kind: NodeKind.Plan, Live: true })
+        // A plan awaiting the user is one not yet approved, which has no owner either.
+        if (node is { Kind: NodeKind.Plan, Live: true, State: not NodeState.AwaitingHuman })
         {
             return node with { MayBeTalkedTo = true };
         }

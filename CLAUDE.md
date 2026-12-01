@@ -59,7 +59,7 @@ salon answer <task-id> <question> --option <letter> [<text>]  takes an option of
 salon answer <task-id> <question> --withdraw                  withdraws an open question
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 salon plan check                                              reads every plan with an address and says what its steps are refused for
-salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch
+salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same
 salon plan show <address>                                     where an approved plan stands, and the landing that waits
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds

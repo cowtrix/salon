@@ -18,6 +18,39 @@
         <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
     }
 
+    @if (plan.Unapproved)
+    {
+        <section class="plan-approval" aria-label="Approval">
+            @if (plan.Refusals.Count > 0)
+            {
+                <ul class="plan-refusals" aria-label="Refused for">
+                    @foreach (var refusal in plan.Refusals)
+                    {
+                        <li>@refusal</li>
+                    }
+                </ul>
+            }
+
+            <dl class="plan-asks">
+                <dt>Territory</dt>
+                <dd>@(plan.Territory.Count > 0 ? string.Join(", ", plan.Territory) : "None")</dd>
+                @if (plan.Budget is { } budget)
+                {
+                    <dt>Budget</dt>
+                    <dd>@budget.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</dd>
+                }
+            </dl>
+            <div class="commands">
+                @if (plan.Budget is null)
+                {
+                    <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Budget" @bind="_budget" @bind:event="oninput" />
+                }
+                <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || (plan.Budget is null && _budget is not > 0))"
+                        @onclick="() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, plan.Budget is null ? _budget : null))">Approve</button>
+            </div>
+        </section>
+    }
+
     @if (runs && plan.Landing is { } landing)
     {
         <section class="plan-landing" aria-label="Landing">
@@ -99,6 +132,7 @@
     private string _changeReason = "";
     private int? _change;
     private long? _tokens;
+    private long? _budget;
     private bool _declining;
     private string _declineReason = "";
     private ElementReference _keep;

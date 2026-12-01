@@ -407,6 +407,13 @@ be capable of rendering mcp-driven widgets like threads and choices."
   `plan` task first for work that touches many files or more than one concept or is not
   yet decided, and to say why; to plan where the user asks and not where they say no plan
   is needed; and to ask only what shapes the task, leaving the rest to the planner.
+- A plan with an address in the checkout that was never approved is on the page (P8),
+  waiting on the user, with its steps, its territory and budget, and what approving it
+  would be refused for. Approve does what `salon plan approve` does, with a budget asked
+  for where the document names none, and is disabled while anything is refused. What the
+  page cannot see from the checkout, such as a plan it comes after with uncommitted
+  changes or a branch of the plan's name already there, the approval refuses with its
+  own message.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.

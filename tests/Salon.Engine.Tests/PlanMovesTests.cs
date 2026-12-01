@@ -70,7 +70,42 @@ public class PlanMovesTests
     private static void Done(string said, CommandOutcome outcome)
     {
         Assert.True(outcome.Done, outcome.Message);
-        Assert.Contains(said, outcome.Message);
+        Assert.True(outcome.Message.Contains(said, StringComparison.Ordinal), outcome.Message);
+    }
+
+    private static SimulatedTestRepo Committed(string text)
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, text);
+        repo.CommitPath(Document, "A plan");
+        return repo;
+    }
+
+    [Fact]
+    public async Task A_plan_is_approved_from_the_page_as_salon_plan_approve_does_with_the_budget_given_where_its_document_names_none()
+    {
+        using var repo = Committed("Territory: src/**, tests/**\n\n" + Text);
+        var told = 0;
+
+        Refused("names no budget", await Moves(repo).ApprovePlanAsync(Key, One, null));
+        var outcome = await Moves(repo, changed: () => told++).ApprovePlanAsync(Key, One, 50_000);
+
+        Done("TST-PL-1 approved: 4 steps, 50000 tokens, on branch tst/pl-1. Its tasks may write: src/**, tests/**", outcome);
+        Assert.Equal((true, 50_000L), (State(repo).Approved, State(repo).Budget));
+        Assert.Equal(1, told);
+        Refused("approved already", await Moves(repo).ApprovePlanAsync(Key, One, 50_000));
+    }
+
+    [Fact]
+    public async Task A_plan_is_approved_with_its_documents_budget_and_one_the_check_refuses_is_not()
+    {
+        using var repo = Committed("Territory: src/**\nBudget: 7,000\n\n" + Text);
+        Done("7000 tokens", await Moves(repo).ApprovePlanAsync(Key, One, null));
+
+        using var bare = Committed("Budget: 7,000\n\n- [ ] **a** One.\n");
+        Refused("names no territory", await Moves(bare).ApprovePlanAsync(Key, One, null));
+        Assert.False(new PlanLog(bare.Root, One).State().Approved);
     }
 
     [Fact]

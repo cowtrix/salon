@@ -412,12 +412,67 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
             }
 
+            changed |= RefreshUnapproved(logger, names);
             if (changed)
             {
-                Plans = [.. _read.OrderBy(r => r.Value.Plan.Plan.Address.Number).ThenBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Plan)];
+                Plans = [.. _read.Values.Select(r => r.Plan).Concat(_unapproved)
+                    .OrderBy(p => p.Plan.Address.Number).ThenBy(p => p.Plan.Address.ToString(), StringComparer.Ordinal)];
             }
 
             return changed;
+        }
+
+        private string _unapprovedStamp = "";
+        private IReadOnlyList<RepositoryPlan> _unapproved = [];
+
+        /// <summary>
+        /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
+        /// document, the logs there are, <c>salon.json</c> or the commit checked out has changed; with no plan's document, git is not asked.
+        /// </summary>
+        private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
+        {
+            const string warning = "unapproved plans";
+            try
+            {
+                var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
+                _repository ??= PlanLandings.Open(path);
+                var files = PlanFiles.Stamp(path);
+                var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
+                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head]);
+                if (stamp == _unapprovedStamp)
+                {
+                    return false;
+                }
+
+                var read = PlanFiles.Texts(path).Select(f => (File: f.Name, f.Text, Document: ReadPlan(Salon.Core.Plans.AddressOf(f.Name)!.Value, f.Text))).ToList();
+                var plans = read.Select(r => r.Document).ToList();
+                IReadOnlyList<string> guarded;
+                try
+                {
+                    guarded = Policy.ProtectedPaths(ConfigLoader.Load(path));
+                }
+                catch (SalonSetupException)
+                {
+                    guarded = Policy.BuiltInProtectedPaths;
+                }
+
+                _unapproved = [.. read.Where(r => !logged.Contains(r.Document.Address)).Select(r =>
+                {
+                    var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
+                    var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
+                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted));
+                })];
+                _unapprovedStamp = stamp;
+                _warned.Remove(warning);
+                return true;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "The plans of {Path} that are not approved are left off the page: {Reason}", path, e.Message));
+                var had = _unapproved.Count > 0;
+                (_unapproved, _unapprovedStamp) = ([], "");
+                return had;
+            }
         }
 
         /// <summary>

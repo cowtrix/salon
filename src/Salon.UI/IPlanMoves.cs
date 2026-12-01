@@ -10,6 +10,12 @@ namespace Salon.UI;
 public interface IPlanMoves
 {
     /// <summary>
+    /// Approves a plan that was never approved, as its document is committed, with the territory it names. The budget
+    /// is used in place of the document's; null takes the document's.
+    /// </summary>
+    Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => Refused();
+
+    /// <summary>
     /// Approves the landing that waits. Done when it lands, or when the approval is recorded and the server will
     /// land it; not done, though recorded, when it could not be merged as things stand.
     /// </summary>

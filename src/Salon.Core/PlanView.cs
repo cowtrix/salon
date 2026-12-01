@@ -93,6 +93,18 @@ public sealed record PlanView
 
     public bool Declined { get; init; }
 
+    /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
+    public bool Unapproved { get; init; }
+
+    /// <summary>For a plan not approved: what approving it would be refused for as it stands; empty where nothing would.</summary>
+    public IReadOnlyList<string> Refusals { get; init; } = [];
+
+    /// <summary>For a plan not approved: the tokens its document asks for; null where it names none.</summary>
+    public long? Budget { get; init; }
+
+    /// <summary>For a plan not approved: the paths its document asks its tasks may write; empty where it names none.</summary>
+    public IReadOnlyList<string> Territory { get; init; } = [];
+
     public IReadOnlyList<PlanStepView> Steps { get; init; } = [];
 
     /// <summary>The landing that waits, or is approved and not merged; null when there is neither.</summary>
@@ -145,8 +157,7 @@ public sealed record PlanView
             : [];
         var stranded = state.Stranded.Select(s => s.Letter).ToHashSet();
 
-        var steps = state.Approved
-            ? document.Steps.Select(step => new PlanStepView
+        var steps = document.Steps.Select(step => new PlanStepView
             {
                 Letter = step.Letter,
                 Text = step.Text,
@@ -158,8 +169,7 @@ public sealed record PlanView
                 TaskIds = [.. state.Tasks.Where(t => !t.Dropped && t.Steps.Contains(step.Letter)).Select(t => t.TaskId)],
                 After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
                 State = StateOf(step, state, ready, stranded),
-            }).ToList()
-            : [];
+            }).ToList();
 
         return new PlanView
         {
@@ -173,6 +183,28 @@ public sealed record PlanView
             Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             TasksUnderWay = state.Tasks.Any(task => !task.Dropped && task.Merged is null),
             Escalations = EscalationsOf(document, state, escalations ?? []),
+        };
+    }
+
+    /// <summary>
+    /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
+    /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
+    /// given at the approval. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// </summary>
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted)
+    {
+        var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
+        if (uncommitted)
+        {
+            refusals.Add("Its document has changes that are not committed.");
+        }
+
+        return Of(document, PlanState.Initial, title) with
+        {
+            Unapproved = true,
+            Refusals = refusals,
+            Budget = document.Budget,
+            Territory = document.Territory ?? [],
         };
     }
 

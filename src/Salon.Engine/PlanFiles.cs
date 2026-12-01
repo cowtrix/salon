@@ -34,6 +34,31 @@ public static class PlanFiles
             .Select(a => a.Number).DefaultIfEmpty(0).Max();
     }
 
+    /// <summary>The documents of the plans folder that are a plan, each by its file's name and with its text, in the order of their names.</summary>
+    public static IReadOnlyList<(string Name, string Text)> Texts(string checkout)
+    {
+        var folder = Path.Combine(checkout, Plans.Folder);
+        return !Directory.Exists(folder)
+            ? []
+            : [.. Directory.EnumerateFiles(folder, "*.md")
+                .Where(path => Plans.AddressOf(Path.GetFileName(path)) is not null)
+                .Order(StringComparer.Ordinal)
+                .Select(path => (Path.GetFileName(path), File.ReadAllText(path)))];
+    }
+
+    /// <summary>A mark of the plans' documents and of <c>salon.json</c> as they stand on disk, which changes when either is written.</summary>
+    public static string Stamp(string checkout)
+    {
+        var folder = Path.Combine(checkout, Plans.Folder);
+        var files = Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.md").Where(path => Plans.AddressOf(Path.GetFileName(path)) is not null).Order(StringComparer.Ordinal).Select(path => new FileInfo(path))
+            : [];
+        var config = new FileInfo(Path.Combine(checkout, SalonConfig.RelativePath));
+        return string.Join("|", [
+            .. files.Select(f => $"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}"),
+            config.Exists ? $"{config.Length}:{config.LastWriteTimeUtc.Ticks}" : ""]);
+    }
+
     /// <summary>Every such plan under a folder that holds the repository's files, in the order of their numbers.</summary>
     public static IReadOnlyList<PlanDocument> Read(string checkout)
     {

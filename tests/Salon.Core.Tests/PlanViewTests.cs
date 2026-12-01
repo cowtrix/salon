@@ -248,12 +248,49 @@ public class PlanViewTests
     }
 
     [Fact]
-    public void A_plan_not_approved_has_no_steps()
+    public void A_plan_not_approved_shows_its_steps_none_ready_with_what_it_asks_and_what_approving_it_would_be_refused_for()
     {
-        var view = PlanView.Of(Read(Text), PlanState.Initial, "T");
+        const string Asks = "Territory: src/**, tests/**\nBudget: 5,000\n\n" + Text;
+        var view = PlanView.OfUnapproved(Read(Asks), [Read(Asks)], "T", [], uncommitted: false);
 
-        Assert.Empty(view.Steps);
-        Assert.False(view.Runs);
+        Assert.True(view.Unapproved);
+        Assert.False(view.Runs || view.Finished || view.Declined);
+        Assert.Equal(["a", "b", "c", "d", "e", "f", "g", "h"], view.Steps.Select(s => s.Letter));
+        Assert.Equal(PlanStepState.Done, Step(view, "a").State);
+        Assert.Equal(PlanStepState.Dropped, Step(view, "g").State);
+        Assert.All(view.Steps.Where(s => s.Letter is not ("a" or "g")), s => Assert.Equal(PlanStepState.Waiting, s.State));
+        Assert.Equal(5000L, view.Budget);
+        Assert.Equal(["src/**", "tests/**"], view.Territory);
+        Assert.Empty(view.Refusals);
+    }
+
+    [Fact]
+    public void A_plan_not_approved_waits_on_the_user_in_the_world_and_an_approved_one_does_not()
+    {
+        PlanView Shown(bool unapproved) => new() { Address = One, Title = "T", Unapproved = unapproved, Runs = !unapproved };
+        WorldNode Node(PlanView plan) =>
+            WorldView.Of([new("r")], [], [new RepositoryPlan("r", plan)]).Nodes.Single(n => n.Kind == NodeKind.Plan);
+
+        Assert.Equal((NodeState.AwaitingHuman, true, true), (Node(Shown(true)).State, Node(Shown(true)).WaitsOnHuman, Node(Shown(true)).Live));
+        Assert.Equal((NodeState.Running, false), (Node(Shown(false)).State, Node(Shown(false)).WaitsOnHuman));
+    }
+
+    [Fact]
+    public void A_plan_not_approved_says_what_approving_it_would_be_refused_for_and_asks_no_budget_of_its_document()
+    {
+        const string NoGate = "- [ ] **a** One.\n";
+        var bare = PlanView.OfUnapproved(Read(NoGate), [Read(NoGate)], "T", [], uncommitted: true);
+
+        Assert.Null(bare.Budget);
+        Assert.Empty(bare.Territory);
+        Assert.Contains(bare.Refusals, r => r.Contains("must be a gate", StringComparison.Ordinal));
+        Assert.Contains("A plan is approved with a territory: the paths its tasks may write.", bare.Refusals);
+        Assert.Contains("Its document has changes that are not committed.", bare.Refusals);
+        Assert.DoesNotContain(bare.Refusals, r => r.Contains("budget", StringComparison.Ordinal));
+
+        const string Guarded = "Territory: docs/salon/salon.json\n\n- [ ] **a** (gate) Land.\n";
+        Assert.Contains("The territory 'docs/salon/salon.json' overlaps the protected path 'docs/salon/salon.json'.",
+            PlanView.OfUnapproved(Read(Guarded), [Read(Guarded)], "T", ["docs/salon/salon.json"], uncommitted: false).Refusals);
     }
 
     [Fact]

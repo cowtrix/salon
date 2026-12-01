@@ -239,7 +239,9 @@ public sealed class WorldView
                 Kind = NodeKind.Plan,
                 Address = plan.Address.ToString(),
                 Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
-                State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running : NodeState.Waiting,
+                State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
+                    : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
+                WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
                 Parent = DeskNodeId(repository),
                 Repository = repository,

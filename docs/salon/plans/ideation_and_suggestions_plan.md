@@ -649,9 +649,24 @@ done, and P6's texts are templates from the first.
   the human: it is said only to a Desk that has the `plan` workflow among its workflows;
   the Desk is also told to say in the task's description what the plan is to settle.
   Whether a real Desk does as it is told is seen first in P9.
-- [ ] **P8. A merged plan is approved on the page.** A plan with an address that is not
+- [x] **P8. A merged plan is approved on the page.** A plan with an address that is not
   approved shows Approve, with a budget where its document names none, doing what
   `salon plan approve` does, and says what `plan check` refuses where it would.
+  Built 2026-12-01: `PlanView.OfUnapproved`, with `Unapproved`, `Refusals`, `Budget` and
+  `Territory`; the server reads every plan document with an address in the checkout that
+  has no log (`PlanFiles.Texts`, `PlanFiles.Stamp`), again only when a document,
+  `salon.json`, a log or the commit checked out changes; `IPlanMoves.ApprovePlanAsync`,
+  which the host makes with `PlanApprovals.AsWritten` as the command does. The plan's node
+  shows its steps, none ready, and the column shows its territory, its budget or a field
+  for one, what approving it would be refused for, and Approve. The author's choices, open
+  to the human: what is refused is what the approval would refuse (`PlanRuns.Refusals`,
+  which holds the plan and the plans it comes after, and the territory against the
+  protected paths), and a document that differs from what is committed, while what the
+  checkout does not show (uncommitted changes in a plan it comes after or `salon.json`, the
+  branch, no branch checked out) is left to the approval's own refusal; Approve is
+  disabled while anything is refused; a plan not approved waits on the user on every view,
+  and has no owner to talk to; "Merged" is read as committed in the checkout, so a plan
+  written by hand and committed is shown the same way.
 - [ ] **P9. (human, spends tokens)** A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.

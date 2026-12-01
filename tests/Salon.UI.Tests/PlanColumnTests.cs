@@ -28,6 +28,7 @@ public class PlanColumnTests : PlaneContext
             return Held?.Task ?? Task.FromResult(new CommandOutcome(!Refuses, $"Answered: {asked}"));
         }
 
+        public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => Take($"approve plan {plan} {budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "as written"}");
         public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Take($"approve {repository} {plan}");
         public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Take($"send back {plan} '{note}'");
         public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Take($"reject {plan} '{reason}'");
@@ -87,6 +88,48 @@ public class PlanColumnTests : PlaneContext
 
     private static void Answers(IRenderedComponent<WorldColumn> cut, string expected) =>
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
+
+    private static PlanView Unapproved(long? budget, params string[] refusals) =>
+        new() { Address = First, Title = "T", Unapproved = true, Budget = budget, Territory = ["src/**"], Refusals = refusals };
+
+    [Fact]
+    public void A_plan_not_approved_is_approved_with_its_documents_budget_and_offers_nothing_else()
+    {
+        var cut = Column(true, Unapproved(5_000));
+
+        Assert.Equal(["Approve"], Buttons(cut));
+        Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
+        Assert.Empty(cut.FindAll(".plan-approval input"));
+        Assert.Empty(cut.FindAll(".plan-refusals"));
+        Assert.Equal("not approved", WorldSession.StateName(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!));
+
+        Press(cut, ".plan-approval", "Approve");
+        Answers(cut, "Answered: approve plan TST-PL-1 as written");
+    }
+
+    [Fact]
+    public void A_plan_whose_document_names_no_budget_is_approved_only_once_one_is_given()
+    {
+        var cut = Column(true, Unapproved(null));
+
+        var approve = cut.FindAll(".plan-approval button").Single();
+        Assert.True(approve.HasAttribute("disabled"));
+        cut.Find(".plan-approval input").Input("20000");
+
+        Press(cut, ".plan-approval", "Approve");
+        Answers(cut, "Answered: approve plan TST-PL-1 20000");
+    }
+
+    [Fact]
+    public void A_plan_the_check_refuses_says_why_and_cannot_be_approved()
+    {
+        var cut = Column(true, Unapproved(5_000, "The last step of the plan that is not the person's must be a gate, so that everything in it lands."));
+
+        Assert.Contains("must be a gate", cut.Find(".plan-refusals").TextContent);
+        Assert.True(cut.FindAll(".plan-approval button").Single().HasAttribute("disabled"));
+        Assert.Empty(_moves.Asked);
+    }
 
     [Fact]
     public void A_waiting_landing_is_approved_sent_back_or_rejected_with_the_note_given()

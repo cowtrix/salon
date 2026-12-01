@@ -371,6 +371,38 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_plan_never_approved_is_read_from_the_checkout_with_what_approving_it_would_be_refused_for()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\n- [ ] **a** One.\n");
+        repo.Write("docs/salon/plans/old_plan.md", "# Not addressed\n");
+        repo.Commit("Plans");
+        var feed = Feed(repo);
+
+        feed.Refresh();
+
+        Assert.Equal(["TST-PL-1", "TST-PL-2"], feed.Plans.Select(p => p.Plan.Address.ToString()));
+        var first = feed.Plans[0].Plan;
+        Assert.Equal((true, false, "First", (long?)null), (first.Unapproved, first.Runs, first.Title, first.Budget));
+        Assert.Equal(["src/**"], first.Territory);
+        Assert.Empty(first.Refusals);
+        Assert.Equal(["a", "b"], first.Steps.Select(s => s.Letter));
+        Assert.Contains("A plan is approved with a territory: the paths its tasks may write.", feed.Plans[1].Plan.Refusals);
+        Assert.False(feed.Refresh());
+
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First, changed\n\nTerritory: src/**\n\n- [ ] **a** (gate) Land.\n");
+        Assert.True(feed.Refresh());
+        Assert.Contains("Its document has changes that are not committed.", feed.Plans[0].Plan.Refusals);
+
+        repo.Commit("Changed");
+        PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), 1000, TimeProvider.System);
+        feed.Refresh();
+
+        Assert.Equal([(false, true), (true, false)], feed.Plans.Select(p => (p.Plan.Unapproved, p.Plan.Runs)));
+    }
+
+    [Fact]
     public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
     {
         using var repo = new TestRepo();
