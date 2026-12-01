@@ -14,6 +14,11 @@ queues for availability when the machine has not got it.
 - The user: each tool call should claim and then release workload budget, and queue for the
   availability of those resources. That is the whole of what is decided.
 
+- The user, 2026-12-01: "Static claims seem like the wrong tool for this - a command's
+  resource footprint is both demonstrated, and changing over time." A claim is to come from
+  what the command was measured to take. "Measured claims" below has the shape, and section
+  F the steps; the user: "Yes, this is worth folding into the plan."
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -305,6 +310,47 @@ Each has the author's leaning, then the alternatives.
   `Processes` start commands, and to `ChildProcesses`), or accept that the claim is dropped with
   the driver and the memory is briefly over-promised. The first leaves an orphan running, as now;
   it only stops the queue from granting its memory away.
+
+## Measured claims (2026-12-01; the author's, open to the user)
+
+What stands today, read from the code and the repository:
+
+- A command claims only what `salon.json` declares for it. Salon's own `salon.json` declares
+  nothing, so on this repository the queue admits every command at once.
+- The budget is three quarters of the machine's whole memory, or what `budget.json` says. It
+  does not see what anything outside salon holds.
+- Nothing measures what a command took.
+
+The shape:
+
+- **Every command is measured.** When a build, a test run, a look or a check ends, the peak
+  memory and the processor time of everything it started are recorded with it. On Windows a
+  job object gives both; elsewhere the command's process tree is sampled.
+- **The claim is an estimate from recent runs.** The machine keeps the last few peaks of each
+  kind of call in each repository. A call claims the largest of them and a margin. A
+  selected test run is a kind apart from a whole one.
+- **A call is admitted against what is free now.** It starts when its estimate fits in the
+  machine's free memory, less a reserve, less what the claims already admitted have not yet
+  taken up. The last is why the queue's file stays: two builds that begin together see the
+  same free memory.
+- **A declared claim stands in place of the estimate.** It is for a command with no history
+  and for one the user wants held down. `budget.json` still caps the whole.
+- **Memory decides, processors do not.** Too many commands at once are slow; too little
+  memory ends them. Both are measured; the queue waits on memory, and `running` bounds how
+  many tasks work at once.
+
+Open to the user:
+
+- **(l) A call with no history.** The author leans to a fixed default claim, a quarter of the
+  budget, used until the first run is measured. The alternative is that it runs alone.
+- **(m) How many runs, what margin, what reserve.** The author leans to the last five runs, a
+  quarter over the largest, and a reserve of a tenth of the machine's memory. To be set from
+  what F1 records, not before.
+- **(n) Processors.** The author leans to stop queueing on them, as above. The alternative
+  keeps the declared `cpus` claim as it is and estimates none.
+- **(o) What an admitted command has yet to take.** Its estimate less what its process tree
+  holds now. That needs the tree's present memory read by whoever asks, which is the job
+  object's on Windows and a walk of the tree elsewhere.
 
 ## Status
 
@@ -612,10 +658,32 @@ Still waiting:
 - [ ] **E3** This plan's open points are each answered, or moved to Stretch, before the plan is
       moved to `plans/done/`.
 
+### F. Measured claims
+
+- [ ] **F1** `ToolProcess.RunShellAsync` gives the peak memory and the processor time of
+      everything the command started. `ToolCallFinished` and a check's record carry them.
+      Process-tier test with a command that takes a known amount in a child of its own.
+- [ ] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call from its recent
+      peaks, as settled in Open (l) and (m). A declared claim is used in its place. Tests.
+- [ ] **F3** The machine keeps the recent peaks of each kind of call in each repository, in
+      the data folder under the queue's lock: `build`, `test` whole, `test` selected, `look`,
+      and each check by name. Tests, with two processes writing at once.
+- [ ] **F4** The memory a claim is admitted against is what the machine has free, less the
+      reserve, less what admitted claims have yet to take up, and never above `budget.json`.
+      The arithmetic is in `Salon.Core` and tested there; the readings are `Salon.Engine`'s.
+- [ ] **F5** `StepTools` and `Driver.RunChecks` claim the estimate where nothing is declared,
+      and record the peak when the command ends. Tests with a queue that starts nothing, and
+      one with two real drivers whose second command waits for the first's memory.
+- [ ] **F6** The host's view of the machine gives, for each claim held, the estimate and
+      what the command holds now. Test.
+- [ ] **F7** `CLAUDE.md` and `design.md` say how a claim is come by.
+- [ ] **F8** (human, spends) Two real tasks on this repository test at once with no claim
+      declared, and one waits for the other.
+
 ### Stretch
 
-- [ ] **S1** Calibration: the peak memory and the time of each command are recorded, and
-      `validate` or the page suggests a cost from them.
+- [x] **S1** Calibration. Taken into section F on 2026-12-01: the measurement is the claim,
+      not a suggestion.
 - [ ] **S2** Named exclusive resources (Open (a)).
 - [ ] **S3** Bounded jumping of small claims (Open (d)).
 - [ ] **S4** A limit on tasks running at once (`ideation_and_suggestions_plan.md` open point 6),
