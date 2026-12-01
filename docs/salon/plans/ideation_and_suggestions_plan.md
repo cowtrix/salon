@@ -46,6 +46,17 @@ run beside what.
   superseded: the plan is approved, not its tasks. F1e and F1f stay, keyed on steps, and
   F1 as written may still serve a task that has no plan.
 
+- 2026-12-01, the human, of a planning task: "A missing piece here is the back-and-forth
+  clarification before we write the plan. The user prompt to begin a plan doesn't
+  necessarily contain all relevant information, and the agent will likely have several
+  open questions to solve by the user's input." Asked whether the questions should be
+  for planning tasks only at first: "Yes, planning tasks only first. An implementer that
+  hits an open question means we didn't drill down on the plan well enough before
+  starting - it's more of a failure that should be escalated, than the usual way of doing
+  things." So only a planning step may ask the person, and an author of any other step
+  that cannot go on without an answer calls `cannot_do`, which escalates, as now. P below
+  is the author's shape for the rest.
+
 ## What the code shows
 
 Ideation:
@@ -304,7 +315,10 @@ say so (open point 7).
 2. **Does the Desk decide to plan first, or does the person ask?** The author leans to the
    Desk proposing a plan when the work is large or undecided, and saying why, with the
    person free to say "just build it".
-3. **How is a plan refined: at the gate only (B1), or with open points answered on the
+3. **Answered 2026-12-01**, by the human's words under "Decided": both. The planner asks
+   while it writes, as threads (P below, which takes the place of B2), and the gate
+   refines as now. As first asked:
+   **How is a plan refined: at the gate only (B1), or with open points answered on the
    page (B2)?**
 4. **Does a batch start as one approval, or each task approved on its own?** The human,
    2026-11-26, on the Desk starting work: "a preview of said proposal should need approval
@@ -513,6 +527,58 @@ F1, a task that waits on a task:
   as soon as it is approved.
 - [ ] **F1i. (human, spends tokens)** A real Desk proposes two tasks, the second after the
   first; both are approved at once, and the second starts from the first's merge.
+
+P, a planning task that asks before it writes. Written 2026-12-01. The shape is the
+author's: open points 1 and 2 are taken as the author leans (a workflow of its own; the
+Desk proposes a plan when the work is large or undecided), and P6 and P7 wait on the
+human saying so. Questions are design.md section 3's `ask` and `choose`, whose page is
+built against the made-up world (`AskWidget`, `ChooseWidget`, `AskView.razor`, the
+`questions` scene) and whose tools are not. The planner runs again with its answers
+rather than keeping a session open while the person is away: every step already starts
+fresh, and the exchange stays in the task's log. P6's role text is written as a template
+once `standing_texts_plan.md` has its `Texts`.
+
+- [ ] **P1. A planning task is given its plan's address.** A task of the `plan` workflow
+  is given a `PL` address from the catalogue when it starts, beside its `TK` one, and
+  records it in its first event. The planner is told it and the file to write,
+  `docs/salon/plans/SAL-PL-<n>-<slug>.md`. An address given to a task that ends unmerged
+  is not given again.
+- [ ] **P2. `ask` and `choose` for a planning step.** Each call is recorded in the task's
+  log as a question with an id. `ask`: the question, its background, and what it blocks.
+  `choose`: the fork, a closed list of options with what each leads to and costs to undo,
+  the option elevated and why or none, any stake the agent has, and whether the plan may
+  be written on the elevated option meanwhile. Refused from every step but the author of
+  a `plan` workflow. The boards' `ask` of section 9 is not built; this one keeps the name.
+- [ ] **P3. The task waits on its questions.** A planning step that ends with a question
+  open that blocks ends neither as passed nor as failed: no check or review runs, the task
+  waits on the person, and its node carries the sign of it. A `choose` that does not block
+  is shown and waits on nothing.
+- [ ] **P4. The person answers.** On the task's page each question is a thread: a reply
+  answers it, a further reply follows it up, and a question may be withdrawn by the
+  person. Each is recorded in the task's log with the time. An answer to choices that is
+  none of the options is a reply like any other.
+- [ ] **P5. The planner runs again.** Once no question that blocks is open, the planning
+  step runs again in the same worktree, its draft there, given every question with its
+  thread. It writes each answer into the plan's "Decided" with the person's words and the
+  date. A step may ask in at most two rounds (`limit` on the step, 2 unless given); after
+  that a call to `ask` or `choose` is refused and the plan is written with what is still
+  open under "Open".
+- [ ] **P6. The `plan` workflow** (waits on open point 1). A planner, strong, writing
+  `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md`, told what a plan
+  is here by a standing text of its own; then a check that runs `salon plan check` on the
+  worktree and sends a refused plan back to the planner with what was refused; then a
+  review that holds the plan against the code (does what it says the code shows hold, is
+  each step checkable, is each answer recorded); then the gate.
+- [ ] **P7. The Desk proposes a plan first** (waits on open point 2). Its standing text
+  says to propose a `plan` task for work that is multi-file, multi-concept or not yet
+  decided, and to say why, and to ask only what it needs to shape that task: the planner
+  asks the rest once it has read the code.
+- [ ] **P8. A merged plan is approved on the page.** A plan with an address that is not
+  approved shows Approve, with a budget where its document names none, doing what
+  `salon plan approve` does, and says what `plan check` refuses where it would.
+- [ ] **P9. (human, spends tokens)** A real Desk is asked for something not yet planned,
+  proposes a `plan` task, the planner asks, the person answers on the page, and the plan
+  that reaches the gate passes `salon plan check` and is approved from the page.
 
 F2, a started task brought up to date:
 
