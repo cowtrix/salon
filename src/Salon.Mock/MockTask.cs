@@ -280,12 +280,13 @@ internal static class Scripts
     /// <summary>
     /// The whole life of a task under a workflow, up to its gate. <paramref name="failsOnce"/> names a step whose
     /// first try fails and is sent back by its loop; <paramref name="escalatesAt"/> one that fails and ends the
-    /// task; after <paramref name="overBudgetAt"/> the task is stopped for its budget.
+    /// task; after <paramref name="overBudgetAt"/> the task is stopped for its budget. With
+    /// <paramref name="everyLoopOnce"/> each step that starts a loop fails the first time it is reached.
     /// </summary>
-    public static List<Beat> Of(Workflow workflow, string? failsOnce = null, string? escalatesAt = null, string? overBudgetAt = null, string? failingCheck = null, string? checkOutput = null)
+    public static List<Beat> Of(Workflow workflow, string? failsOnce = null, string? escalatesAt = null, string? overBudgetAt = null, string? failingCheck = null, string? checkOutput = null, bool everyLoopOnce = false)
     {
         var beats = new List<Beat> { task => task.Begin() };
-        var sentBack = false;
+        var sentBack = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < workflow.Steps.Count; i++)
         {
             var step = workflow.Steps[i];
@@ -295,7 +296,7 @@ internal static class Scripts
                 break;
             }
 
-            var loop = step.Id == failsOnce && !sentBack ? workflow.Loops.FirstOrDefault(l => l.From == step.Id) : null;
+            var loop = (everyLoopOnce || step.Id == failsOnce) && !sentBack.Contains(step.Id) ? workflow.Loops.FirstOrDefault(l => l.From == step.Id) : null;
             var fails = step.Id == escalatesAt || loop is not null;
             Add(beats, step, i, !fails, failingCheck, checkOutput);
             if (step.Id == escalatesAt)
@@ -312,7 +313,7 @@ internal static class Scripts
 
             if (loop is not null)
             {
-                sentBack = true;
+                sentBack.Add(step.Id);
                 beats[^1] += task => task.Back(loop);
                 i = workflow.IndexOf(loop.BackTo) - 1;
             }

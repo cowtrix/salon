@@ -45,6 +45,34 @@ internal static class MockWorkflows
     /// <summary>Six agents, a check and a gate.</summary>
     public static readonly Workflow Six = Crew("six", 5, review: false);
 
+    /// <summary>
+    /// Eight steps and five loops: two nested (the build's inside the review's), two crossing (the review's and the
+    /// trial's), a short one for the documents, and one from the last step before the gate back to the first.
+    /// </summary>
+    public static readonly Workflow Loops = new()
+    {
+        Id = "loops",
+        Steps =
+        [
+            new Step { Id = "design", Kind = StepKind.Author, Role = "Design the change.", Model = "strong", WriteScope = ["design/**"] },
+            new Step { Id = "implement", Kind = StepKind.Author, Role = "Implement the design.", Model = "strong", WriteScope = ["src/**"], Inputs = ["design"] },
+            new Step { Id = "build", Kind = StepKind.Check, Checks = ["build"] },
+            new Step { Id = "review", Kind = StepKind.Verify, Role = "Review the design and the change.", Model = "verifier", Verifies = ["design", "implement"], Inputs = ["design", "implement"] },
+            new Step { Id = "document", Kind = StepKind.Author, Role = "Write the documents.", Model = "cheap", WriteScope = ["guide/**"], Inputs = ["implement"] },
+            new Step { Id = "trial", Kind = StepKind.Check, Checks = ["test"] },
+            new Step { Id = "audit", Kind = StepKind.Verify, Role = "Check the whole against what was asked.", Model = "verifier", Verifies = ["implement", "document"], Inputs = ["implement", "document"] },
+            new Step { Id = "approve", Kind = StepKind.HumanGate },
+        ],
+        Loops =
+        [
+            new Loop("build", "implement", 2),
+            new Loop("review", "design", 2),
+            new Loop("document", "review", 2),
+            new Loop("trial", "build", 2),
+            new Loop("audit", "design", 2),
+        ],
+    };
+
     /// <summary>What a page may start a task with.</summary>
     public static readonly Workflow[] Offered = [Direct, Light, Reviewed];
 
@@ -80,6 +108,7 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("review-loop", "a review loop", false), ReviewLoop),
+        (new("loops", "one task at its gate whose five loops have each sent work back", false), ManyLoops),
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
@@ -183,6 +212,16 @@ public static class Scenes
 
         // Eleven beats: the review has failed and sent the work back, and the second try is under way.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 11, Minutes(6)));
+    }
+
+    /// <summary>Played to its gate, so that every loop has been taken and nothing on the plane moves.</summary>
+    private static void ManyLoops(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var task = world.AddTask("demo", MockWorkflows.Loops, Want(2), Scripts.Of(MockWorkflows.Loops, everyLoopOnce: true), 1000, Minutes(40));
+
+        // The audit has a last word, so that the scene moves as the others do.
+        world.At(TimeSpan.FromSeconds(4), () => world.Say(world.StepNode(task, "audit"), "audit", "All of it holds up now; it is at the gate for you."));
     }
 
     private static void Swarm(MockWorld world)

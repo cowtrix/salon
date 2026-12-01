@@ -84,6 +84,19 @@ public sealed class PlaneLayout
     private const double ProxyTurn = 0.3;
     private const double LabelRoom = 40;
 
+    /// <summary>The least distance between the centres of two parts of a task's ring, for the names inside it.</summary>
+    private const double RingPitch = 170;
+
+    /// <summary>The room a task's ring leaves between its parts' names and the boards within it.</summary>
+    private const double NameRoom = 110;
+
+    /// <summary>The room kept between a scene's bound and the furthest lane of a link.</summary>
+    private const double LanePad = 40;
+
+    /// <summary>A part's name inside its ring, as wide as each of its letters and as high as a line of it.</summary>
+    private const double LetterWide = 7.2;
+    private const double LineHigh = 16;
+
     /// <summary>The clear angle kept each side of the finished tasks' share of the circle.</summary>
     private const double WedgeMargin = 0.35;
 
@@ -91,6 +104,8 @@ public sealed class PlaneLayout
     private readonly List<Region> _regions = [];
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
+    private readonly HashSet<string> _ringed = [];
+    private Dictionary<string, Route> _routes = [];
 
     private PlaneLayout()
     {
@@ -118,6 +133,27 @@ public sealed class PlaneLayout
     /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
     public Proxy? ProxyFor(WorldView world, string id) =>
         Scope is { } scope && Outside(world, scope, id) is { } of ? _proxies.FirstOrDefault(p => p.Key == of) : null;
+
+    /// <summary>The lane a link is drawn in; null for a link drawn straight from the one mark to the other.</summary>
+    public Route? RouteOf(string link) => _routes.GetValueOrDefault(link);
+
+    /// <summary>
+    /// Where the name of a part of a task's ring stands, from the part's centre to the middle of the top of its
+    /// words: inside the ring, clear of the part, so that nothing outside the ring runs through it. Null for any
+    /// other mark, whose name is under it.
+    /// </summary>
+    public (double X, double Y)? NameAt(string id, string name)
+    {
+        if (!_ringed.Contains(id) || Find(id) is not { } mark)
+        {
+            return null;
+        }
+
+        var far = Math.Max(1, Math.Sqrt((mark.X * mark.X) + (mark.Y * mark.Y)));
+        var (ux, uy) = (-mark.X / far, -mark.Y / far);
+        var out_ = mark.R + PlaneLanes.Clear + (Math.Abs(ux) * name.Length * LetterWide / 2) + (Math.Abs(uy) * LineHigh / 2);
+        return (Math.Round(ux * out_, 2), Math.Round((uy * out_) - (LineHigh / 2), 2));
+    }
 
     /// <summary>How round the corners of a plan's bound are: as a plan's mark, to a limit.</summary>
     public static double Corner(Box box) => Math.Min(120, 0.15 * box.Width);
@@ -187,7 +223,7 @@ public sealed class PlaneLayout
         var layout = new PlaneLayout();
         if (scope is not null && world.Find(scope) is { Kind: NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task } within && world.Children(scope).Any())
         {
-            layout.Bound = Scene(world, within, layout._marks);
+            layout.Bound = layout.Scene(world, within);
             layout.PlaceProxies(world, within);
             return layout;
         }
@@ -219,8 +255,9 @@ public sealed class PlaneLayout
     }
 
     /// <summary>The inside of one thing, drawn about (0, 0), and the bound that holds it.</summary>
-    private static Bound Scene(WorldView world, WorldNode within, Dictionary<string, Mark> marks)
+    private Bound Scene(WorldView world, WorldNode within)
     {
+        var marks = _marks;
         var inside = world.Children(within.Id).ToList();
         switch (within.Kind)
         {
@@ -236,7 +273,20 @@ public sealed class PlaneLayout
                 }
 
                 var least = rest.Count == 0 ? 0 : ((rest.Count - 1) * (BoardRadius + 25)) + BoardRadius + PartRadius + 60;
-                return Round(within, Ring(flow, PartRadius, PartPitch, FlowGap, Math.PI, least, alone: rest.Count == 0, marks));
+                if (rest.Count > 0 && flow.Count > 1)
+                {
+                    least += NameRoom;
+                }
+
+                var reach = Ring(flow, PartRadius, flow.Count > 1 ? RingPitch : PartPitch, FlowGap, Math.PI, least, alone: rest.Count == 0, marks);
+                if (flow.Count > 1)
+                {
+                    _ringed.UnionWith(flow.Select(n => n.Id));
+                    _routes = Lanes(world, [.. flow.Select(n => marks[n.Id])]);
+                    reach = Math.Max(reach, _routes.Values.Select(r => r.Lane + LanePad - BoundPad).DefaultIfEmpty(0).Max());
+                }
+
+                return Round(within, reach);
             }
 
             default:
@@ -247,6 +297,43 @@ public sealed class PlaneLayout
         {
             var half = Math.Max(SmallestBound, Math.Ceiling(reach + BoundPad));
             return new Bound(within.Id, new Box(-half, -half, 2 * half, 2 * half), Square: false);
+        }
+    }
+
+    /// <summary>The lanes of the send-backs and reviews between two parts of a ring, an end inside a part being the part's.</summary>
+    private static Dictionary<string, Route> Lanes(WorldView world, List<Mark> ring)
+    {
+        var places = ring.Select((mark, place) => (mark.Id, place)).ToDictionary(p => p.Id, p => p.place, StringComparer.Ordinal);
+        var links = new List<(string Id, int From, int To)>();
+        foreach (var link in world.Links.Where(l => PlaneLanes.InLanes(l.Kind)))
+        {
+            if (Place(link.From) is { } from && Place(link.To) is { } to && from != to)
+            {
+                links.Add((link.Id, from, to));
+            }
+        }
+
+        // A part that holds something has a ring of it drawn about its mark.
+        return PlaneLanes.Of(ring, [.. ring.Select(m => (world.Children(m.Id).Any(), PlaneLanes.Signs(world.Find(m.Id)!, m.R).ToList()))], links);
+
+        int? Place(string id)
+        {
+            for (var steps = 0; steps <= world.Nodes.Count && world.Find(id) is { } node; steps++)
+            {
+                if (places.TryGetValue(id, out var place))
+                {
+                    return place;
+                }
+
+                if (node.Parent is not { } parent)
+                {
+                    break;
+                }
+
+                id = parent;
+            }
+
+            return null;
         }
     }
 
