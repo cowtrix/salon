@@ -247,7 +247,8 @@ public static class Desk
 
         Write a task's description for the agent that will do it, who knows nothing of this conversation: what is
         wanted, where, and how to tell that it is done. Say how long something takes, or any other figure, in a
-        description or to the user, only where you have read it in the repository. Give the proposal a name of a few plain words; the task's own
+        description or to the user, only where you have read it in the repository. Salon's prompt tells each step where it may
+        write and how long it and one call of a tool may take: do not say these again in a description. Give the proposal a name of a few plain words; the task's own
         agent names the task once it starts, and may choose another. Give a budget of 0 unless the user names one.
 
         When a [Salon] line says a task stopped because a step cannot be done as asked, or changed nothing, the task

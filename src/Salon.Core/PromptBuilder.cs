@@ -68,9 +68,29 @@ public static class PromptBuilder
         if (step.Kind == StepKind.Author)
         {
             sb.Append("\n## Where you may write\n\n");
-            sb.Append(step.WriteScope.Count == 0
-                ? "This step may not create or change any file.\n"
-                : $"You may create or change files only where these patterns match: {string.Join(", ", step.WriteScope.Select(p => $"`{p}`"))}.\n");
+            if (step.WriteScope.Count == 0)
+            {
+                sb.Append("This step may not create or change any file.\n");
+            }
+            else
+            {
+                sb.Append($"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
+                if (state.Territory is { } territory)
+                {
+                    sb.Append($"Of those, only paths within the plan's territory may be changed: {Listed(territory)}.\n");
+                }
+
+                if (state.Plan is { } ofPlan)
+                {
+                    sb.Append($"You may not change the plan's own document, `{Plans.Folder}/{ofPlan}-*.md`.\n");
+                }
+
+                if (config is not null)
+                {
+                    sb.Append($"These may never be changed: {Listed(Policy.ProtectedPaths(config))}.\n");
+                }
+            }
+
             sb.Append("If anything else is created or changed, the whole attempt is discarded.\n");
 
             if (attempt > 1 && state.SentBackBy is { } from)
@@ -86,6 +106,9 @@ public static class PromptBuilder
 
         if (step.Kind == StepKind.Verify)
         {
+            sb.Append("\n## Where you may write\n\n");
+            sb.Append("You may create or change no file of the project. If any is created or changed, the whole attempt is discarded.\n");
+
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
@@ -111,6 +134,13 @@ public static class PromptBuilder
             sb.Append("\n## Your verdict\n\n");
             sb.Append("Give a verdict of `pass` or `fail`, and your findings as a list. Each finding says what is wrong and where.\n");
             sb.Append("A verdict of `fail` needs at least one finding.\n");
+        }
+
+        if (config is not null)
+        {
+            sb.Append("\n## Time\n\n");
+            sb.Append($"This step has {config.StepTimeoutMinutes} minutes. Salon stops it then, and a step stopped at its time keeps nothing it wrote.");
+            sb.Append(tools is { Count: > 0 } ? $" One call of a tool may take {config.ToolTimeoutMinutes} minutes.\n" : "\n");
         }
 
         if (tools is not null)
@@ -290,6 +320,8 @@ public static class PromptBuilder
     }
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ");
+
+    private static string Listed(IEnumerable<string> patterns) => string.Join(", ", patterns.Select(p => $"`{p}`"));
 
     /// <summary>Text from outside salon goes in a fence longer than any in the text, so it cannot pass for a section of the prompt.</summary>
     private static string Fenced(string text)

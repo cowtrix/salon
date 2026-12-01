@@ -159,7 +159,7 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       run only what it added or may have broken. Words as under "The words of a step",
       settled with the human before they are written. Tests of each place, the list and
       the worktree line present and absent.
-- [ ] **6** The step's rules (R11): an author is told, beside its write scope, the plan's
+- [x] **6** The step's rules (R11): an author is told, beside its write scope, the plan's
       territory and that the plan's document may not be changed where it is a plan's task,
       and the protected paths; a verifier that it changes no file; every step its minutes,
       and one offered tools the minutes of one call. Only rules salon holds the step to are
@@ -275,14 +275,18 @@ project made for your step from the task's branch.", and a space after it.
 To an author run again (step 10): "Your last message takes the place of that one. Make it
 stand whole: say all that holds of the work now, not only what changed."
 
-The step's rules (step 6):
+The step's rules (step 6), each one salon holds the step to:
 
 - An author in a plan's task: "Of those, only paths within the plan's territory may be
-  changed: <paths>." and "You may not change the plan's own document."
-- An author: "These may never be changed: <protected paths>."
-- A verifier: "You may create or change no file of the project."
-- Every step, under "## Time": "This step has N minutes. A step stopped at its time keeps
-  nothing it wrote." With tools: "One call of a tool may take M minutes."
+  changed: <paths>." and "You may not change the plan's own document,
+  `docs/salon/plans/<plan>-*.md`."
+- An author with a write scope: "These may never be changed: <protected paths>." Then, as
+  before: "If anything else is created or changed, the whole attempt is discarded."
+- A verifier, under "## Where you may write": "You may create or change no file of the
+  project. If any is created or changed, the whole attempt is discarded."
+- Every step, under "## Time": "This step has N minutes. Salon stops it then, and a step
+  stopped at its time keeps nothing it wrote." With tools: "One call of a tool may take M
+  minutes."
 - The Desk, in its paragraph on a task's description: "Salon's prompt tells each step
   where it may write and how long it and one call of a tool may take: do not say these
   again in a description."

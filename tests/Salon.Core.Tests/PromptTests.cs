@@ -154,11 +154,13 @@ public class PromptTests
     public void A_retry_with_no_reader_or_no_configuration_is_given_the_tail_as_before()
     {
         var state = FailedCheck(FailedRun);
-        var plain = PromptBuilder.Build(Implement, 2, state, []);
+        var unconfigured = PromptBuilder.Build(Implement, 2, state, []);
+        var plain = PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig());
 
+        Assert.Contains("The end of its output:", unconfigured);
+        Assert.Contains("Starting test execution", unconfigured);
         Assert.Contains("The end of its output:", plain);
         Assert.Contains("Starting test execution", plain);
-        Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig()));
         Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" } }));
     }
 
@@ -167,7 +169,7 @@ public class PromptTests
     {
         var state = FailedCheck("one\ntwo\n");
 
-        Assert.Equal(PromptBuilder.Build(Implement, 2, state, []), PromptBuilder.Build(Implement, 2, state, [], config: Reading));
+        Assert.Equal(PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig()), PromptBuilder.Build(Implement, 2, state, [], config: Reading));
     }
 
     [Fact]
@@ -249,6 +251,10 @@ public class PromptTests
             ## Task
 
             > Do it.
+
+            ## Where you may write
+
+            You may create or change no file of the project. If any is created or changed, the whole attempt is discarded.
 
             ## The change
 

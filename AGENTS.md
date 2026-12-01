@@ -43,7 +43,8 @@ The build treats analyzer warnings as errors. Fix the warning; do not suppress i
 Each says the test that holds it. One held by no test is held by these words alone.
 
 - `Salon.Core` does no I/O: no files, processes, network or clock reads. Reading a resource
-  built into the assembly is not I/O. `ArchitectureTests`, with `ForbiddenApiScanner`.
+  built into the assembly is not I/O. `ArchitectureTests` in `tests/Salon.Core.Tests/`,
+  with `ForbiddenApiScanner`.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
   reached only through `Salon.Providers.Abstractions`. `ConversationArchitectureTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
