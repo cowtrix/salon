@@ -279,22 +279,22 @@
     {
         if (Session.Listener?.Id != _named)
         {
-            return new CommandOutcome(false, "Who this goes to has just changed. Look at the name beside the box, then send again.");
+            return new CommandOutcome(false, "Recipient changed. Check, then send again.");
         }
 
         if (Session.Listener is not { } listener)
         {
-            return new CommandOutcome(false, "There is no one to talk to here. Select an agent or a Desk first, or begin with / for a command.");
+            return new CommandOutcome(false, "No one to talk to. Select an agent or a Desk, or type / for a command.");
         }
 
         if (_feed?.Conversation(listener.Id) is { Answering: true })
         {
-            return new CommandOutcome(false, $"{WorldSession.SpeakerName(listener)} is still answering. Send again when it has.");
+            return new CommandOutcome(false, $"{WorldSession.SpeakerName(listener)} is still answering.");
         }
 
         if (Commands is not { } commands)
         {
-            return new CommandOutcome(false, "This server only shows; it sends nothing.");
+            return new CommandOutcome(false, "Read-only server.");
         }
 
         return await commands.SendAsync(listener.Id, text);
@@ -308,7 +308,7 @@
             case Bar.Names.Help:
                 return new CommandOutcome(false, "");
             case Bar.Names.Unarchive when line.Argument.Length == 0:
-                return new CommandOutcome(false, "Name a task to unarchive, or pick one from the list.");
+                return new CommandOutcome(false, "Name a task to unarchive.");
             case Bar.Names.Close:
                 Session.Clear();
                 return new CommandOutcome(true, "");
@@ -327,7 +327,7 @@
                     ? await PickAsync(line, first)
                     : new CommandOutcome(false, line.Argument.Length == 0 ? "Type what to find." : $"Nothing matches '{line.Argument}'.");
             default:
-                return new CommandOutcome(false, $"There is no command /{line.Name}. /help lists them.");
+                return new CommandOutcome(false, $"There is no command /{line.Name}. Try /help.");
         }
     }
 
@@ -336,12 +336,12 @@
         var node = Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode;
         if (node is not { Repository: { } repository, TaskId: { } taskId } || Tasks.Find(repository, taskId) is not { } task)
         {
-            return new CommandOutcome(false, "Select a task, or something in one, to archive it.");
+            return new CommandOutcome(false, "Select a task to archive.");
         }
 
         if (Commands is not { } commands)
         {
-            return new CommandOutcome(false, "This server only shows; it archives nothing.");
+            return new CommandOutcome(false, "Read-only server.");
         }
 
         var outcome = await commands.ArchiveAsync(repository, taskId, true);
@@ -359,7 +359,7 @@
             {
                 outcome = Commands is { } commands
                     ? await commands.ArchiveAsync(repository, taskId, false)
-                    : new CommandOutcome(false, "This server only shows; it archives nothing.");
+                    : new CommandOutcome(false, "Read-only server.");
                 outcome = outcome.Done ? outcome with { Message = $"Unarchived {taskId}." } : outcome;
             }
             else

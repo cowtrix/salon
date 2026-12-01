@@ -58,7 +58,7 @@ else if (commands is null)
 else if (unmerged)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="Merge the task's branch into the branch the repository is on" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
+        <button type="button" disabled="@_busy" data-tip="Merge into the current branch" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="Never merge" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
@@ -66,21 +66,21 @@ else if (escalated)
 {
     <div class="commands">
         <input type="text" aria-label="Note for the agent" placeholder="Note, if any" @bind="_note" />
-        <button type="button" disabled="@_busy" data-tip="Run the failed work again, with its loop's limit once more" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
+        <button type="button" disabled="@_busy" data-tip="Run the failed step again" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (atLimit)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="Once the period has ended or more was allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        <button type="button" disabled="@_busy" data-tip="After the period ends or more is allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }
 else if (atPlan)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="Once the plan's budget has been added to" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        <button type="button" disabled="@_busy" data-tip="After adding to the plan's budget" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }

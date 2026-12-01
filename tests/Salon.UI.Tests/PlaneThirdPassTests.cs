@@ -202,7 +202,7 @@ public class PlaneKeyTests : PlaneContext
         var small = cut.FindAll(".plane-key li").Single(li => li.QuerySelector("circle.shape")?.GetAttribute("r") == "5");
 
         Assert.Contains("finished", small.TextContent);
-        Assert.Contains("foot", small.TextContent);
+        Assert.Contains("finished", small.TextContent);
     }
 
     [Fact]

@@ -88,6 +88,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
+        (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), Plans),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
     ];
 
@@ -441,6 +442,44 @@ public static class Scenes
 
         // A third task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>
+    private static void Plans(MockWorld world)
+    {
+        world.AddRepository("demo");
+
+        MockTask Done(int n, int minutes)
+        {
+            var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(minutes));
+            task.Decide(true, "you", "", MockWorld.Start - Minutes(minutes) + Minutes(20));
+            return task;
+        }
+
+        static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
+            new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
+
+        world.AddPlan("demo", "The importer reads dates", finished: true,
+            Step("a", "The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
+            Step("b", "A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)),
+            Step("c", "The importer's dates land.", PlanStepState.Done, gate: true));
+
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
+        world.AddPlan("demo", "The export may be resumed", finished: false,
+            Step("a", "An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
+            Step("b", "The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
+            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, export),
+            Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress),
+            Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true),
+            Step("f", "A failed webhook is tried again.", PlanStepState.Waiting),
+            Step("g", "The cache is bounded.", PlanStepState.Waiting),
+            Step("h", "The rest lands.", PlanStepState.Waiting, gate: true));
+
+        Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
+        world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));
+        world.Play(export);
+        world.Play(progress);
     }
 
     private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>

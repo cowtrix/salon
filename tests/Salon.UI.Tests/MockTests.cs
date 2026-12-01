@@ -69,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "review-loop", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "merge-held"],
+            ["quiet-task", "queue", "review-loop", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }
@@ -102,7 +102,7 @@ public class MockTests
     public void A_scenes_tasks_are_folded_from_events_and_mapped_as_real_ones_are(string name)
     {
         var world = Load(name);
-        var mapped = WorldView.Of(world.Repositories.Select(r => new WorldRepository(r.Key)), world.Tasks);
+        var mapped = WorldView.Of(world.Repositories.Select(r => new WorldRepository(r.Key)), world.Tasks, world.Plans);
 
         Assert.NotEmpty(world.Tasks);
         Assert.All(world.Tasks, task =>
@@ -116,7 +116,8 @@ public class MockTests
             var shown = world.World.Find(node.Id);
             Assert.NotNull(shown);
             Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State }, shown);
+            Assert.Equal(node.Marks, shown.Marks);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
@@ -148,8 +149,7 @@ public class MockTests
         var nodes = worlds.SelectMany(w => w.Nodes).ToList();
         var links = worlds.SelectMany(w => w.Links).ToList();
 
-        // No scene holds a plan yet: the plane draws none.
-        Assert.Equal(Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Plan or NodeKind.PlanStep)), nodes.Select(n => n.Kind).Distinct().Order());
+        Assert.Equal(Enum.GetValues<NodeKind>(), nodes.Select(n => n.Kind).Distinct().Order());
         Assert.Equal(Enum.GetValues<NodeState>(), nodes.Select(n => n.State).Distinct().Order());
         Assert.Equal(Enum.GetValues<LinkKind>(), links.Select(l => l.Kind).Distinct().Order());
         Assert.Equal(Enum.GetValues<LinkState>(), links.Select(l => l.State).Distinct().Order());

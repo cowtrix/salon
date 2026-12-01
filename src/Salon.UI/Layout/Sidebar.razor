@@ -10,14 +10,14 @@
     var world = (Services.GetService(typeof(IWorldFeed)) as IWorldFeed)?.World;
     int Waiting(string repository) => world is null
         ? tasks.Count(t => t.Repository == repository && Format.Waiting(t))
-        : world.Children(repository).Count(n => n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Desk);
+        : world.Nodes.Count(n => n.Repository == repository && n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Desk or NodeKind.Plan or NodeKind.PlanStep);
     var everywhere = repositories.Sum(r => Waiting(r.Key));
 }
 
 <aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
     <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" data-tip="@(_collapsed ? "Show sidebar" : "Hide sidebar")" aria-label="@(_collapsed ? "Show sidebar" : "Hide sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
     <nav class="side-nav">
-        <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" data-tip="Every repository, in the view last opened">
+        <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" data-tip="All repositories">
             <span class="repo-icon all" aria-hidden="true">◎</span>
             <span class="name">All tasks</span>
             @if (everywhere > 0)
@@ -25,7 +25,7 @@
                 <span class="count waiting-on-you" data-tip="Waiting on you">@everywhere</span>
             }
         </a>
-        <a class="side-link @(Path == Usage.Address ? "active" : "")" aria-current="@(Path == Usage.Address ? "page" : null)" href="@Usage.Address" data-tip="What was spent, by model and by day">
+        <a class="side-link @(Path == Usage.Address ? "active" : "")" aria-current="@(Path == Usage.Address ? "page" : null)" href="@Usage.Address" data-tip="Spending">
             <span class="repo-icon all" aria-hidden="true">∑</span>
             <span class="name">Usage</span>
         </a>

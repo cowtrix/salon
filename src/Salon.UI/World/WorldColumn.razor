@@ -165,8 +165,10 @@
                 <RepositoryDetail Repository="@node.Id" />
                 break;
             case NodeKind.Desk:
-                var held = Session.World.Children(node.Repository).ToList();
-                var waiting = held.Where(n => n.Kind == NodeKind.Task && n.WaitsOnHuman).ToList();
+                // A plan's tasks are beneath its steps, so the Desk counts the whole repository and not only what is directly in it.
+                var held = Session.World.Nodes.Where(n => n.Repository == node.Repository
+                    && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
+                var waiting = held.Where(n => n.Kind != NodeKind.Board && n.WaitsOnHuman).ToList();
                 @if (node.Problem is { } wrong)
                 {
                     <div class="banner failed" role="alert">@wrong</div>
@@ -180,6 +182,10 @@
                 <dl class="facts desk-facts">
                     <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
                     <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
+                    @if (held.Any(n => n is { Kind: NodeKind.Plan, Live: true }))
+                    {
+                        <div><dt>Plans</dt><dd>@held.Count(n => n is { Kind: NodeKind.Plan, Live: true })</dd></div>
+                    }
                     <div><dt>Boards</dt><dd>@held.Count(n => n.Kind == NodeKind.Board)</dd></div>
                 </dl>
                 @if (waiting.Count > 0)
@@ -189,7 +195,7 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? one.Address : one.Label)</button>
                                 @if (one.State != NodeState.AwaitingHuman)
                                 {
                                     <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
@@ -233,7 +239,7 @@
                 </dl>
                 @if (task is not null && node.WaitsOnHuman)
                 {
-                    <p class="muted">Merge it from the task's page, or with <code>salon merge @task.Reference</code>.</p>
+                    <p class="muted">Merge on the task's page, or <code>salon merge @task.Reference</code></p>
                 }
 
                 break;
@@ -301,7 +307,7 @@
     [Parameter]
     public EventCallback OnWiden { get; set; }
 
-    private const string AboutDesk = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
+    private const string AboutDesk = "The repository's agent. It proposes tasks and starts none without approval.";
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 

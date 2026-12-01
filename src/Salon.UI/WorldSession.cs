@@ -17,6 +17,7 @@ public enum FocusMove
 public sealed class WorldSession
 {
     private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _plansSeen = new(StringComparer.Ordinal);
 
     public WorldView World { get; private set; } = WorldView.Empty;
 
@@ -114,6 +115,16 @@ public sealed class WorldSession
         }
 
         _opened.RemoveWhere(id => world.Find(id) is null);
+
+        // What holds a plan that runs is opened once, when the plan is first seen, and may be closed after.
+        foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan, Live: true, Parent: not null }))
+        {
+            if (_plansSeen.Add(plan.Id))
+            {
+                _opened.Add(plan.Parent!);
+            }
+        }
+
         if (Repository is null || world.Find(Repository) is null)
         {
             Repository = Children(null).FirstOrDefault()?.Id;

@@ -395,6 +395,12 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   address and the right-hand column, the same under every skin. A **skin** draws the world
   and reports what the person did: `Salon.UI/Plane/` and `World/Outline.razor`. Nothing
   outside `Plane/` may know where anything is drawn; a test scans for it.
+- **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
+  "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
+  how it works: the reader learns that once. No sentence stands on a view to explain it.
+  What needs saying goes in a tip of a few words or behind a disclosure, and a message
+  the page answers with is one short sentence. Text written for an agent, such as a
+  heading in its standing text, is not shown on the page.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
@@ -409,7 +415,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`, `sixty-finished`,
-  `thirty-live`, `fifty-live`. Scenes with a Desk or a board show proposals, and say so.
+  `thirty-live`, `fifty-live`, `plans`. Scenes with a Desk or a board show proposals, and say so.
 
 ## Installing
 

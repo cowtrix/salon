@@ -12,7 +12,7 @@
     <p class="turn-figures muted">
         @if (ContextTokens is { } tokens)
         {
-            <span class="context" data-tip="What the agent read at its last turn">Context @Format.Tokens(tokens) tokens</span>
+            <span class="context" data-tip="Size at the last turn">Context @Format.Tokens(tokens) tokens</span>
         }
 
         @if (running is { } span)

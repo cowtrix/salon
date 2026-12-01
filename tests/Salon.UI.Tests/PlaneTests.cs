@@ -247,11 +247,182 @@ public abstract class PlaneContext : BunitContext
 
 public class PlaneWithAPlanTests : PlaneContext
 {
+    private WorldNode Plan(bool live) => World.World.Nodes.First(n => n.Kind == NodeKind.Plan && n.Live == live);
+
+    private List<WorldNode> Beneath(WorldNode plan) =>
+        [.. World.World.Children(plan.Id).SelectMany(step => World.World.Children(step.Id).Prepend(step))];
+
     [Fact]
-    public async Task A_world_that_holds_a_plan_with_a_task_beneath_a_step_is_drawn_without_failing()
+    public async Task A_plan_that_runs_is_drawn_with_its_steps_and_each_task_of_a_step()
+    {
+        Open("plans");
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+        var marks = Marks(cut);
+        var plan = Plan(live: true);
+        var beneath = Beneath(plan);
+
+        Assert.Equal("plan", Kind(marks[plan.Id]));
+        Assert.Contains(beneath, n => n.Kind == NodeKind.Task && n.Live);
+        Assert.Contains(beneath, n => n.Kind == NodeKind.Task && !n.Live);
+        Assert.Equal(8, beneath.Count(n => n.Kind == NodeKind.PlanStep));
+        Assert.All(beneath, node => Assert.Contains(node.Id, marks.Keys));
+        Assert.All(beneath.Append(plan), node => Assert.Single(cut.FindAll("path.spoke"), p => p.GetAttribute("data-of") == node.Id));
+        Assert.Contains(plan.Address!, marks[plan.Id].TextContent);
+        Assert.All(beneath.Where(n => n.Kind == NodeKind.PlanStep && !n.Marks.Contains("gate")), step => Assert.Equal(step.Letter, marks[step.Id].QuerySelector(".letter")!.TextContent));
+    }
+
+    [Fact]
+    public async Task A_task_of_no_plan_and_a_task_of_a_plan_are_both_on_the_plane()
+    {
+        Open("plans");
+        Session.Select(Plan(live: false).Id);
+        var cut = RenderPlane();
+        await Settle(cut, 1, "demo");
+
+        Assert.Equal(
+            World.World.Nodes.Where(n => n.Kind == NodeKind.Task).Select(n => n.Id).Order(StringComparer.Ordinal),
+            Marks(cut).Where(m => Kind(m.Value) == "task").Select(m => m.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_plan_that_has_ended_is_small_and_shows_what_is_beneath_it_only_when_opened()
+    {
+        Open("plans");
+        var plan = Plan(live: false);
+        var beneath = Beneath(plan);
+        var closed = PlaneLayout.Of(World.World);
+        var opened = PlaneLayout.Of(World.World, id => id == plan.Id);
+
+        Assert.Equal(PlaneLayout.FinishedRadius, closed.Find(plan.Id)!.R);
+        Assert.NotEmpty(beneath);
+        Assert.All(beneath, node => Assert.Null(closed.Find(node.Id)));
+        Assert.All(beneath, node => Assert.True(opened.Find(node.Id)!.Over));
+        Assert.All(closed.Marks, mark => Assert.Equal(mark, opened.Find(mark.Id)));
+        Assert.Equal(closed.Regions, opened.Regions);
+        Assert.All(beneath, node => Assert.True(opened.RegionOf("demo")!.Box.Holds(opened.Find(node.Id)!.X, opened.Find(node.Id)!.Y)));
+    }
+
+    [Fact]
+    public void No_mark_of_a_plan_lies_on_another_mark()
+    {
+        Open("plans");
+        var layout = PlaneLayout.Of(World.World, id => World.World.Find(id) is { Kind: NodeKind.Plan });
+        var marks = layout.Marks.Where(m => World.World.Find(m.Id) is { Kind: not NodeKind.Repository }).ToList();
+
+        Assert.All(marks, a => Assert.All(marks.Where(b => b != a && !(a.Over ^ b.Over)), b => Assert.True(Made.Apart(a, b) >= a.R + b.R - 0.05, $"{a.Id} lies on {b.Id}")));
+    }
+
+    /// <summary>A repository with a Desk, plans beneath it, each step with the tasks given, newest first, and loose tasks.</summary>
+    private static WorldView Crowd(int running, int ended, int steps, bool[] stepTasksLive, int liveLoose, int finishedLoose, bool declinedWithLiveTask = false)
+    {
+        var nodes = new List<WorldNode>
+        {
+            new() { Id = "r", Kind = NodeKind.Repository, Label = "r", Repository = "r" },
+            new() { Id = WorldView.DeskNodeId("r"), Kind = NodeKind.Desk, Label = "Desk", Parent = "r", Repository = "r" },
+        };
+        for (var p = 0; p < running + ended; p++)
+        {
+            var live = p < running;
+            var plan = $"r/@plan/P{p:000}";
+            nodes.Add(new WorldNode { Id = plan, Kind = NodeKind.Plan, Label = plan, Address = $"TST-PL-{p + 1}", Parent = WorldView.DeskNodeId("r"), Repository = "r", Live = live });
+            for (var s = 0; s < steps; s++)
+            {
+                var step = $"{plan}/s{s:00}";
+                nodes.Add(new WorldNode { Id = step, Kind = NodeKind.PlanStep, Label = $"s{s}", Letter = "a", Parent = plan, Repository = "r" });
+                for (var t = 0; t < stepTasksLive.Length; t++)
+                {
+                    var name = $"P{p:000}s{s:00}t{t}";
+                    var taskLive = (live && stepTasksLive[t]) || (declinedWithLiveTask && !live && p == running && s == 0 && t == 0);
+                    nodes.Add(new WorldNode { Id = Made.TaskId("r", name), Kind = NodeKind.Task, Label = name, Parent = step, Repository = "r", TaskId = name, Live = taskLive });
+                }
+            }
+        }
+
+        for (var i = 0; i < liveLoose + finishedLoose; i++)
+        {
+            var name = $"loose{i:00}";
+            nodes.Add(new WorldNode { Id = Made.TaskId("r", name), Kind = NodeKind.Task, Label = name, Parent = "r", Repository = "r", TaskId = name, Live = i < liveLoose, ChangedAt = Made.Clock.AddMinutes(-i) });
+        }
+
+        return new WorldView(nodes, []);
+    }
+
+    private static void AssertNoneOverlap(WorldView world, PlaneLayout layout)
+    {
+        var marks = layout.Marks.Where(m => world.Find(m.Id) is { Kind: not NodeKind.Repository } && !m.Over).ToList();
+        for (var i = 0; i < marks.Count; i++)
+        {
+            for (var j = i + 1; j < marks.Count; j++)
+            {
+                Assert.True(Made.Apart(marks[i], marks[j]) >= marks[i].R + marks[j].R - 0.05, $"{marks[i].Id} lies on {marks[j].Id}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, 0, 0)]
+    [InlineData(1, 8, 2, 0, 0)]
+    [InlineData(1, 24, 1, 3, 5)]
+    [InlineData(2, 8, 2, 4, 25)]
+    [InlineData(3, 5, 2, 9, 3)]
+    public void Running_plans_their_steps_and_every_task_stand_clear_of_one_another(int running, int steps, int tasksOfAStep, int liveLoose, int finishedLoose)
+    {
+        // The newer task of each step is finished and the older still live, the widest a step can be.
+        bool[] tasks = tasksOfAStep switch { 0 => [], 1 => [true], _ => [false, true] };
+        var world = Crowd(running, 2, steps, tasks, liveLoose, finishedLoose);
+        var layout = PlaneLayout.Of(world);
+
+        AssertNoneOverlap(world, layout);
+        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task && (n.Live || n.Parent == "r") && n.Id.CompareTo(Made.TaskId("r", "loose20")) != 0), task =>
+            Assert.True(layout.Find(task.Id) is not null || (!task.Live && task.Parent == "r"), $"{task.Id} has no mark"));
+        var region = layout.RegionOf("r")!.Box;
+        Assert.All(layout.Marks, m => Assert.True(Math.Sqrt(Math.Pow(m.X - region.CentreX, 2) + Math.Pow(m.Y - region.CentreY, 2)) + m.R <= (region.Width / 2) + 0.05, $"{m.Id} is outside the region"));
+    }
+
+    [Theory]
+    [InlineData(0, 90, 2, 30)]
+    [InlineData(5, 45, 2, 0)]
+    [InlineData(9, 0, 6, 0)]
+    public void However_many_plans_there_are_the_layout_is_made_and_live_tasks_have_marks(int running, int ended, int liveLoose, int finishedLoose)
+    {
+        var world = Crowd(running, ended, 8, [false, true], liveLoose, finishedLoose);
+        var layout = PlaneLayout.Of(world);
+
+        Assert.All(world.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true }), task => Assert.NotNull(layout.Find(task.Id)));
+        Assert.True(world.Nodes.Count(n => n is { Kind: NodeKind.Plan, Live: false } && layout.Find(n.Id) is not null) <= PlaneLayout.EndedPlansShown);
+        Assert.All(layout.Marks, m => Assert.True(double.IsFinite(m.X) && double.IsFinite(m.Y)));
+        AssertNoneOverlap(world, layout);
+    }
+
+    [Fact]
+    public void The_ended_plans_drawn_are_the_newest_by_number_whatever_order_they_come_in()
+    {
+        var made = Crowd(0, 12, 1, [], 0, 0);
+        var plans = made.Nodes.Where(n => n.Kind == NodeKind.Plan).OrderBy(n => n.Address, StringComparer.Ordinal).ToList();
+        var world = new WorldView([.. made.Nodes.Where(n => n.Kind != NodeKind.Plan), .. plans], []);
+        var layout = PlaneLayout.Of(world);
+
+        Assert.Equal(
+            Enumerable.Range(7, 6).Select(n => $"TST-PL-{n}"),
+            plans.Where(p => layout.Find(p.Id) is not null).Select(p => p.Address).OrderBy(a => int.Parse(a![7..], System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void A_live_task_of_a_plan_that_has_ended_has_a_mark_with_nothing_opened()
+    {
+        var world = Crowd(0, 1, 3, [true], 0, 0, declinedWithLiveTask: true);
+        var layout = PlaneLayout.Of(world);
+        var task = world.Nodes.Single(n => n is { Kind: NodeKind.Task, Live: true });
+
+        Assert.Equal(PlaneLayout.TaskRadius, layout.Find(task.Id)!.R);
+        AssertNoneOverlap(world, layout);
+    }
+
+    [Fact]
+    public async Task A_gate_that_waits_on_the_person_is_counted_at_the_Desk()
     {
         Open("quiet-task", show: false);
-        var running = Samples.Running() with { Repository = "a" };
         var plan = new PlanView
         {
             Address = new Address("TST", "PL", 1),
@@ -259,20 +430,33 @@ public class PlaneWithAPlanTests : PlaneContext
             Runs = true,
             Steps =
             [
-                new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [running.TaskId] },
+                new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Done },
                 new PlanStepView { Letter = "b", Text = "Two.", State = PlanStepState.AtGate, Gate = true },
             ],
         };
-        var world = WorldView.Of([new("a")], [running, Samples.AtGate() with { Repository = "a" }], [new RepositoryPlan("a", plan)]);
+        var world = WorldView.Of([new("a")], [], [new RepositoryPlan("a", plan)]);
         Session.Show(world);
 
         var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
         await Settle(cut, 1, "a");
 
-        Assert.Single(cut.FindAll(".mark.desk"));
-        Assert.NotNull(cut.Instance.Layout.RegionOf("a"));
-        Assert.Equal("", PlaneIcons.Kind(world.Nodes.First(n => n.Kind == NodeKind.Plan)));
-        Assert.Equal("", PlaneIcons.Kind(world.Nodes.First(n => n.Kind == NodeKind.PlanStep)));
+        Assert.Equal("1", cut.Find(".mark.desk .waiting-count").TextContent.Trim());
+        Assert.Equal(PlaneIcons.Kind(new WorldNode { Id = "g", Kind = NodeKind.Gate }), PlaneIcons.Kind(world.Nodes.First(n => n.Letter == "b")));
+    }
+
+    [Fact]
+    public void The_list_opens_a_Desk_that_holds_a_plan_that_runs_and_it_may_be_closed()
+    {
+        Open("plans");
+        var desk = WorldView.DeskNodeId("demo");
+
+        Assert.True(Session.IsOpened(desk));
+        Assert.NotEmpty(RenderList().FindAll(".row.is-plan"));
+
+        Session.Open(desk, false);
+        Session.Show(World.World);
+
+        Assert.False(Session.IsOpened(desk));
     }
 }
 

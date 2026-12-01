@@ -24,6 +24,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly List<MockTask> _tasks = [];
     private readonly Dictionary<string, int> _minted = [];
     private readonly List<WorldNode> _extras = [];
+    private readonly List<RepositoryPlan> _plans = [];
     private readonly Dictionary<string, string> _doing = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
@@ -35,7 +36,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
     private DateTimeOffset? _origin;
     private TimeSpan _elapsed;
-    private volatile Shown _shown = new([], [], [], WorldView.Empty);
+    private volatile Shown _shown = new([], [], [], [], WorldView.Empty);
 
     internal MockWorld(string scene, string about, bool proposal)
     {
@@ -71,6 +72,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     public IReadOnlyList<TaskView> Tasks => _shown.Tasks;
 
     public IReadOnlyList<TaskView> Archived => _shown.Archived;
+
+    public IReadOnlyList<RepositoryPlan> Plans => _shown.Plans;
 
     public WorldView World => _shown.World;
 
@@ -416,6 +419,22 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return task;
     }
 
+    /// <summary>An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.</summary>
+    internal void AddPlan(string repository, string title, bool finished, params PlanStepView[] steps)
+    {
+        var number = 1 + _plans.Count(p => p.Repository == repository);
+        _plans.Add(new RepositoryPlan(repository, new PlanView
+        {
+            Address = new Address(Prefix(repository), Addresses.Plan, number),
+            Title = title,
+            Runs = !finished,
+            Finished = finished,
+            Steps = steps,
+            Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
+            TasksUnderWay = !finished,
+        }));
+    }
+
     /// <summary>The repository's Desk, which may be talked to.</summary>
     internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
     {
@@ -564,7 +583,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var listed = _repositories.Select(r => r.Key).ToHashSet();
         TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
-        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks);
+        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, _plans);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =
@@ -582,7 +601,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             nodes = [.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? n with { WaitsOnHuman = true } : n)];
         }
 
-        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. _plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
         _machine = ShowsMachine ? MachineOf(tasks, codes) : MachineView.Empty;
     }
 
@@ -640,7 +659,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     private static string Name(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
 
-    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, WorldView World);
+    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<RepositoryPlan> Plans, WorldView World);
 
     private sealed class Timed
     {

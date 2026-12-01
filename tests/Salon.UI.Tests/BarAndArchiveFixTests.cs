@@ -561,7 +561,7 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         Assert.Empty(_commands.Sent);
-        Assert.Contains("has just changed", Said(cut));
+        Assert.Contains("Recipient changed", Said(cut));
         Assert.Contains("failed", cut.Find(".bar-said").ClassList);
         Assert.Equal("hello", Value(cut));
         Assert.Equal("To a in r", To(cut));

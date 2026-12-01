@@ -43,8 +43,8 @@
                 </div>
                 <details class="about">
                     <summary>About</summary>
-                    <p>Send back needs a note. It keeps the work, and the plan's owner is given the note.</p>
-                    <p>Reject discards the work this landing holds, and the plan starts nothing until a change is approved or it is declined.</p>
+                    <p>Send back keeps the work and gives the owner your note.</p>
+                    <p>Reject discards this landing's work and holds the plan.</p>
                 </details>
             }
         </section>
@@ -78,7 +78,7 @@
         @if (_declining)
         {
             <div class="commands plan-decline" role="alertdialog" aria-label="Confirm declining the plan">
-                <span><b>Decline?</b> @(runs ? "This ends the plan and its tasks." : "This ends its tasks still under way.")</span>
+                <span><b>Decline?</b> @(runs ? "Ends the plan and its tasks." : "Ends its running tasks.")</span>
                 <input type="text" aria-label="Reason for declining" placeholder="Reason, if any" @bind="_declineReason" />
                 <button type="button" class="danger" disabled="@busy" @onclick="() => DeclineAsync(repository, address)">Decline</button>
                 <button type="button" @ref="_keep" @onclick="() => _declining = false">Cancel</button>

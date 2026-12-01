@@ -655,7 +655,7 @@ public class DeskColumnTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
         var held = World.World.Children("demo").ToList();
 
-        Assert.StartsWith("The repository's own agent.", Column(cut).QuerySelector(".column-head button.about")!.GetAttribute("data-tip"));
+        Assert.StartsWith("The repository's agent.", Column(cut).QuerySelector(".column-head button.about")!.GetAttribute("data-tip"));
         Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Equal(
             new Dictionary<string, string>

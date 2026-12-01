@@ -231,7 +231,7 @@ public class OneChatBarTests : BunitContext
         Type(cut, "/nonsense");
         Submit(cut);
 
-        Assert.Equal("There is no command /nonsense. /help lists them.", cut.Find(".bar-panel .bar-said.failed").TextContent);
+        Assert.Equal("There is no command /nonsense. Try /help.", cut.Find(".bar-panel .bar-said.failed").TextContent);
         Assert.Empty(cut.FindAll("form.bar .bar-said"));
         Assert.Equal("/nonsense", Box(cut));
 
@@ -549,7 +549,7 @@ public class OneChatBarTests : BunitContext
         Submit(cut);
 
         Assert.Empty(_commands.Sent);
-        Assert.Contains("has just changed", cut.Find(".bar-panel .bar-said.failed").TextContent);
+        Assert.Contains("Recipient changed", cut.Find(".bar-panel .bar-said.failed").TextContent);
         Assert.Equal("hello", Box(cut));
         Assert.False(cut.Find("textarea.bar-input").HasAttribute("disabled"));
     }

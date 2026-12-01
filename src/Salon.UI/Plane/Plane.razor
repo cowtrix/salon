@@ -120,7 +120,7 @@
     protected override void OnParametersSet()
     {
         // The layout follows the session only to add or remove the fan of what is opened; no other mark moves.
-        var opened = string.Join('\n', World.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Agent && Session.IsOpened(n.Id)).Select(n => n.Id));
+        var opened = string.Join('\n', World.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Agent or NodeKind.Plan && Session.IsOpened(n.Id)).Select(n => n.Id));
         if (ReferenceEquals(World, _laidOut) && opened == _opened)
         {
             return;
@@ -324,12 +324,15 @@
         NodeKind.Repository => node.Id,
         NodeKind.Desk => "Desk",
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
+        NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 28) : null,
+        NodeKind.PlanStep => node.Marks.Contains("gate") ? node.Letter : null,
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => Format.Cut(node.Label, 14),
     };
 
     private static int Waiting(WorldView world, WorldNode centre) =>
-        world.Children(centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository).Count(n => n.WaitsOnHuman);
+        world.Nodes.Count(n => n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Desk or NodeKind.Plan or NodeKind.PlanStep
+            && n.Repository == (centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository));
 
     private void OpenList(string repository) => Navigation.NavigateTo($"r/{repository}");
 
@@ -415,7 +418,7 @@
         return Session.SelectedNode switch
         {
             null => Task.CompletedTask,
-            { Kind: NodeKind.Repository or NodeKind.Desk or NodeKind.Task } node => MoveToAsync(node.Id),
+            { Kind: NodeKind.Repository or NodeKind.Desk or NodeKind.Task or NodeKind.Plan } node => MoveToAsync(node.Id),
             var node => BringIntoViewAsync(node.Id),
         };
     }

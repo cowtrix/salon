@@ -198,7 +198,7 @@ public class CommandBarTests : BunitContext
         Type(cut, "hi");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("only shows", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("Read-only", Said(cut)));
         Assert.Empty(_commands.Sent);
     }
 
@@ -546,6 +546,6 @@ public class CommandBarTests : BunitContext
         Type(cut, "/unarchive another");
         cut.Find("ul.found li button").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("archives nothing", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("Read-only", Said(cut)));
     }
 }

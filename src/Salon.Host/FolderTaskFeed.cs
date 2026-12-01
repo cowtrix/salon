@@ -414,7 +414,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
             if (changed)
             {
-                Plans = [.. _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Plan)];
+                Plans = [.. _read.OrderBy(r => r.Value.Plan.Plan.Address.Number).ThenBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Plan)];
             }
 
             return changed;

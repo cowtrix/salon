@@ -5,8 +5,8 @@
     <summary>Key</summary>
     <h3>Marks</h3>
     <ul>
-        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: the sign in it is its state, the ring round it how far it has got</li>
-        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="5" /></svg> Small task at the foot of a repository: one that has finished</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: sign is state, ring is progress</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="5" /></svg> Small task: finished</li>
         @foreach (var (node, means) in Kinds)
         {
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="glyph" d="@PlaneIcons.Kind(node)" /></svg> @means</li>
@@ -19,19 +19,20 @@
             var (name, path) = PlaneIcons.Sign(state);
             <li class="@name"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@path" /></svg> @States[state]</li>
         }
-        <li class="stalled"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@PlaneIcons.Stalled" /></svg> Stalled: running with nothing driving it</li>
+        <li class="stalled"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@PlaneIcons.Stalled" /></svg> Stalled: nothing is driving it</li>
     </ul>
 </details>
 
 @code {
     private static readonly (WorldNode Node, string Means)[] Kinds =
     [
-        (Of(NodeKind.Desk), "Desk: the repository's own agent"),
+        (Of(NodeKind.Desk), "Desk: the repository's agent"),
+        (Of(NodeKind.Plan), "Plan: its steps fan out"),
         (Of(NodeKind.Agent, "author"), "Author: an agent that writes"),
         (Of(NodeKind.Agent, "verify"), "Review: an agent that reviews"),
         (Of(NodeKind.Check), "Check: commands that are run"),
         (Of(NodeKind.Gate), "Gate: a decision of yours"),
-        (Of(NodeKind.Merge), "Merge: a task's branch joining the one the repository is on"),
+        (Of(NodeKind.Merge), "Merge: into the repository's branch"),
         (Of(NodeKind.Attempt),"Attempt: one run of an agent"),
         (Of(NodeKind.Board), "Board: where agents leave notes"),
     ];

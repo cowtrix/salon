@@ -432,7 +432,7 @@ public class DisclosureTests : PlaneContext
 
         var column = RenderList().Find("aside.column");
 
-        const string tip = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
+        const string tip = "The repository's agent. It proposes tasks and starts none without approval.";
         var about = column.QuerySelector(".column-head button.about")!;
         Assert.Equal("button", about.GetAttribute("type"));
         Assert.Equal(tip, about.GetAttribute("data-tip"));
@@ -456,7 +456,7 @@ public class DisclosureTests : PlaneContext
         var head = RenderList().Find("aside.column .column-head");
 
         Assert.Equal("Not available yet", head.QuerySelector(".unavailable")!.TextContent);
-        Assert.StartsWith("The repository's own agent.", head.QuerySelector("button.about")!.GetAttribute("data-tip"));
+        Assert.StartsWith("The repository's agent.", head.QuerySelector("button.about")!.GetAttribute("data-tip"));
     }
 
     private IRenderedComponent<ProposalView> Proposal(ProposalWidget widget) =>
@@ -514,7 +514,7 @@ public class DisclosureTests : PlaneContext
         Assert.DoesNotContain("Change it if it is not right", cut.Markup);
         var box = cut.Find("textarea");
         Assert.Equal("Task description", box.GetAttribute("aria-label"));
-        Assert.Equal("What the task's agent is asked", box.GetAttribute("data-tip"));
+        Assert.Equal("The agent's brief", box.GetAttribute("data-tip"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Equal(["Start the task", "Start nothing"], cut.FindAll("form button").Select(b => b.GetAttribute("data-tip")));
     }
@@ -545,7 +545,7 @@ public class DisclosureTests : PlaneContext
         var odd = Proposal(Widget(where: "<b>elsewhere</b>")).FindAll("dl.facts dd")[2];
 
         Assert.Equal("After t-7", after.FirstChild!.TextContent);
-        Assert.Equal("Starts as soon as you approve", after.GetAttribute("data-tip"));
+        Assert.Equal("Starts on approval", after.GetAttribute("data-tip"));
         Assert.Equal("<b>elsewhere</b>", odd.FirstChild!.TextContent);
         Assert.Empty(odd.QuerySelectorAll("b"));
         Assert.False(odd.HasAttribute("data-tip"));
@@ -576,7 +576,7 @@ public class ArchivedBannerWordsTests : BunitContext
 
         Assert.Equal(classes, cut.Find("div").ClassName);
         Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
-        Assert.Equal("Hidden from every view; /find still finds it", cut.Find("span").GetAttribute("data-tip"));
+        Assert.Equal("Hidden; /find still finds it", cut.Find("span").GetAttribute("data-tip"));
         Assert.Equal(["Unarchive"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.DoesNotContain("every view", cut.Find("div").TextContent);
         Assert.DoesNotContain("Bring back", cut.Markup);

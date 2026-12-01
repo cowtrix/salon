@@ -32,8 +32,8 @@ public static class Bar
 
     public static IReadOnlyList<BarCommand> Commands { get; } =
     [
-        new(Names.Find, "/find <words>", "Find anything by its name or address, archived tasks too"),
-        new(Names.Archive, "/archive", "Archive the task the selection is in"),
+        new(Names.Find, "/find <words>", "Find by name or address, archived too"),
+        new(Names.Archive, "/archive", "Archive the selected task"),
         new(Names.Unarchive, "/unarchive <words>", "Unarchive a task"),
         new(Names.View, "/view <name>", "See salon another way: " + string.Join(", ", Skins.All.Select(s => s.Label.ToLowerInvariant()))),
         new(Names.Close, "/close", "Select nothing"),

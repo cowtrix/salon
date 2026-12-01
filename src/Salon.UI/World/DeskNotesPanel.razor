@@ -3,14 +3,13 @@
 @* The Desk's notes, read only. Every text is written as text and so is escaped; nothing here is markup. *@
 <section class="desk-notes" aria-label="The Desk's notes">
     <h3>Notes</h3>
-    <p class="muted notes-heading">@Notes.Heading</p>
     @if (Notes.Problem is { } problem)
     {
         <div class="banner failed" role="alert">@problem</div>
     }
     else if (Notes.Entries.Count == 0)
     {
-        <p class="muted">The Desk has no notes yet.</p>
+        <p class="muted">No notes yet.</p>
     }
     else
     {

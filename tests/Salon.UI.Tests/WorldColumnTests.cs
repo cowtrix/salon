@@ -307,7 +307,7 @@ public class WorldColumnTests : PlaneContext
     public async Task The_desk_hint_is_a_button_whose_description_is_the_tip_and_the_head_is_named_aloud()
     {
         var cut = List("three-repositories");
-        const string tip = "The repository's own agent. Talk to it about the repository; it proposes tasks and starts none without your approval.";
+        const string tip = "The repository's agent. It proposes tasks and starts none without approval.";
 
         var hint = Column(cut).QuerySelector(".column-head button.about")!;
 

@@ -760,6 +760,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .body { fill: color-mix(in srgb, var(--status) 16%, var(--panel)); stroke: var(--status); stroke-width: 2.5; }
 .mark.task .body { fill: color-mix(in srgb, var(--status) 7%, var(--panel)); stroke-width: 3; }
 .mark.repository .body, .mark.desk .body { stroke-width: 6; }
+.mark.plan .body { stroke-width: 4; }
+.mark .icon.letter { fill: var(--text); font-weight: 700; }
 .mark.over .body { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35)); }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }
 .mark.selected > .body { stroke: var(--accent); stroke-width: 6; }
@@ -778,9 +780,10 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .sign-stalled circle, .mark .sign-awaiting.waiting-count circle, .mark .sign-awaiting.waits circle { fill: var(--awaiting); }
 .mark .sign text { dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: 700; text-anchor: middle; }
 .mark .label { dominant-baseline: hanging; fill: var(--text); font-size: 13px; paint-order: stroke; pointer-events: none; stroke: var(--plane); stroke-width: 4; text-anchor: middle; }
-.mark.task .label { font-size: 21px; font-weight: 600; }
+.mark.task .label, .mark.plan .label { font-size: 21px; font-weight: 600; }
 .mark.desk .label, .mark.repository .label { font-size: 30px; font-weight: 700; }
 .mark.attempt .label { font-size: 10px; }
+.mark.planstep .label { font-size: 16px; font-weight: 600; }
 .plane.far .mark .label { display: none; }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { display: block; font-size: 60px; }
 

@@ -23,7 +23,9 @@ public class DeskNotesPanelTests : BunitContext
 
         var cut = Render(view);
 
-        Assert.Equal(Heading, cut.Find("p.notes-heading").TextContent);
+        Assert.Empty(cut.FindAll("p.notes-heading"));
+        Assert.DoesNotContain(Heading, cut.Markup);
+        Assert.Equal("Notes", cut.Find("h3").TextContent);
         Assert.Equal(["rules", "incidents", "facts", "Latest changes"], cut.FindAll("h4").Select(h => h.TextContent));
         var rule = cut.FindAll("ul.notes-list")[0].QuerySelector("li")!;
         Assert.Equal("r1", rule.QuerySelector("code.note-id")!.TextContent);
@@ -40,7 +42,7 @@ public class DeskNotesPanelTests : BunitContext
     {
         var cut = Render(new DeskNotesView(Heading, [], []));
 
-        Assert.Contains("The Desk has no notes yet.", cut.Markup);
+        Assert.Contains("No notes yet.", cut.Markup);
         Assert.Empty(cut.FindAll("ul"));
     }
 

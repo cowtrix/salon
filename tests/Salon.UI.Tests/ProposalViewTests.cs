@@ -69,8 +69,8 @@ public class ProposalViewTests : BunitContext
 
     [Theory]
     [InlineData("main", "Main tree", "Runs in a worktree of its own")]
-    [InlineData("after:t-1", "After t-1", "Starts as soon as you approve")]
-    [InlineData("alongside", "Own worktree", "Runs beside other tasks in a worktree of its own, merged back when approved")]
+    [InlineData("after:t-1", "After t-1", "Starts on approval")]
+    [InlineData("alongside", "Own worktree", "Own worktree, merged on approval")]
     [InlineData("somewhere else", "somewhere else", null)]
     public void Where_it_would_run_is_short_and_its_caveat_is_the_title(string where, string shown, string? caveat)
     {
@@ -521,7 +521,7 @@ public class AssembledProposalViewTests : BunitContext
         var cut = Render(WithRight("""{ "name": "web-read", "any": true }"""));
 
         Assert.Equal("web-read: any host", cut.Find("ol.assembled .tag.right").TextContent.Trim());
-        Assert.Equal("A step here can read the whole web. Approving grants that.", Plain(cut.Find("p.banner").TextContent));
+        Assert.Equal("Approving grants unrestricted web access.", Plain(cut.Find("p.banner").TextContent));
     }
 
     [Fact]
@@ -559,7 +559,7 @@ public class AssembledProposalViewTests : BunitContext
             named with { Steps = [named.Steps[0] with { Rights = [new StepRight { Name = "web-read", Any = true }] }, named.Steps[1]] });
         var wide = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: open)).Add(x => x.CanAnswer, true));
 
-        Assert.Contains("can read the whole web", Plain(wide.Find("p.banner").TextContent));
+        Assert.Contains("unrestricted web access", Plain(wide.Find("p.banner").TextContent));
     }
 
     [Fact]

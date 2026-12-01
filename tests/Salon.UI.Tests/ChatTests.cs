@@ -1215,7 +1215,7 @@ public class TaskDetailParityTests : BunitContext
         var detail = Column(Samples.Running() with { Problem = "line 4 cannot be read" }).Find("aside.column .column-detail");
 
         var banner = detail.QuerySelector(".banner.failed[role=alert]")!.TextContent;
-        Assert.Contains("The log cannot be read past a point.", banner);
+        Assert.Contains("Log cut short.", banner);
         Assert.Contains("line 4 cannot be read", banner);
     }
 }

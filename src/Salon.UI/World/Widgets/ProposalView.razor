@@ -71,7 +71,7 @@
 
                         @if (step.GoesToDesk)
                         {
-                            <span class="tag" data-tip="The Desk is given a turn here; you still decide">Desk</span>
+                            <span class="tag" data-tip="The Desk reviews here; you decide">Desk</span>
                         }
                     </li>
                 }
@@ -105,7 +105,7 @@
 
         @if (RightsOf(proposal).Any(r => r.Any))
         {
-            <p class="banner failed" role="alert">A step here can read the whole web. Approving grants that.</p>
+            <p class="banner failed" role="alert">Approving grants unrestricted web access.</p>
         }
 
         @if (proposal.Why.Length > 0)
@@ -120,7 +120,7 @@
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
                 <label>Description
-                    <textarea rows="8" aria-label="Task description" data-tip="What the task's agent is asked" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
+                    <textarea rows="8" aria-label="Task description" data-tip="The agent's brief" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
                 </label>
                 <button type="submit" class="primary" data-tip="Start the task" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve</button>
                 <button type="button" data-tip="Start nothing" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
@@ -190,7 +190,7 @@
         right.Any ? $"{right.Name}: any host" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name}: {string.Join(", ", hosts)}" : right.Name;
 
     private static string RightNote(StepRight right) =>
-        right.Any ? "Can read the whole web. Approving the task grants this" : $"A right the step would hold; approving the task grants it";
+        right.Any ? "Unrestricted web access, granted on approval" : $"Granted on approval";
 
     private static string Where(string where) => where switch
     {
@@ -203,9 +203,9 @@
     /// <summary>What the place chosen means, for whoever asks.</summary>
     private static string? WhereNote(string where) => where switch
     {
-        Desk.Alongside => "Runs beside other tasks in a worktree of its own, merged back when approved",
+        Desk.Alongside => "Own worktree, merged on approval",
         Desk.MainTree => "Runs in a worktree of its own",
-        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Starts as soon as you approve",
+        _ when where.StartsWith(Desk.After, StringComparison.Ordinal) => "Starts on approval",
         _ => null,
     };
 
