@@ -516,6 +516,17 @@ public class PlaneWithAPlanTests : PlaneContext
     }
 
     [Fact]
+    public void A_plan_that_has_ended_with_a_task_still_live_stands_on_the_ring_as_large_as_one_that_runs()
+    {
+        var world = Crowd(0, 1, 3, [true], 0, 0, declinedWithLiveTask: true);
+        var task = world.Nodes.Single(n => n is { Kind: NodeKind.Task, Live: true });
+        var plan = world.Find(world.Find(task.Parent!)!.Parent!)!;
+        Assert.False(plan.Live);
+
+        Assert.Equal(PlaneLayout.TaskRadius, PlaneLayout.Of(world).Find(plan.Id)!.R);
+    }
+
+    [Fact]
     public async Task A_gate_that_waits_on_the_person_is_counted_at_the_Desk()
     {
         Open("quiet-task", show: false);

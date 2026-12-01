@@ -292,6 +292,38 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_task_with_one_part_has_its_line_in_from_the_left_and_its_line_out_to_the_right_and_they_share_no_ground(bool board)
+    {
+        List<WorldNode> nodes =
+        [
+            new() { Id = "r", Kind = NodeKind.Repository, Repository = "r" },
+            new() { Id = "r/t", Kind = NodeKind.Task, Parent = "r", Repository = "r", Live = true },
+            new() { Id = "r/t/a", Kind = NodeKind.Agent, Parent = "r/t", Repository = "r" },
+        ];
+        if (board)
+        {
+            nodes.Add(new() { Id = "r/t/@board/b", Kind = NodeKind.Board, Parent = "r/t", Repository = "r" });
+        }
+
+        var cut = Draw(new WorldView(nodes, []));
+        Enter(cut, "r/t");
+
+        var layout = cut.Instance.Layout;
+        var part = layout.Find("r/t/a")!;
+        var (start, into) = Ends(cut.Find("path.spoke.out"));
+        var (from, end) = Ends(cut.Find("path.spoke.back"));
+        Assert.All(new[] { start, into, from, end }, at => Assert.Equal(part.Y, at.Y, 0.5));
+        Assert.True(start.X < into.X && into.X < part.X, "the line in comes from the left");
+        Assert.True(part.X < from.X && from.X < end.X, "the line out goes to the right");
+        var radius = layout.Bound!.Box.Width / 2;
+        var centre = new Mark("", layout.Bound.Box.CentreX, layout.Bound.Box.CentreY, 0);
+        Assert.Equal(radius, Far(start, centre), 0.5);
+        Assert.Equal(radius, Far(end, centre), 0.5);
+    }
+
+    [Theory]
     [InlineData("concept")]
     [InlineData("swarm")]
     public async Task A_link_between_an_agent_and_the_Desk_ends_at_the_tasks_mark_at_the_top_and_in_the_tasks_scene_runs_between_the_agent_and_far_out_of_the_picture(string scene)
@@ -437,7 +469,7 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.Equal(steps, dots.Count);
         Assert.All(dots, d => Assert.True(d.R > 0 && Math.Sqrt((d.X * d.X) + (d.Y * d.Y)) + d.R <= r, $"a dot at {d.X}, {d.Y} leaves the mark"));
-        Assert.All(dots, d => Assert.True(d.Y > 0, "a dot stands in the upper half, where the glyph is"));
+        Assert.All(dots, d => Assert.True(d.Y > 0, "a dot stands in the upper half, where the sign is"));
         for (var i = 0; i < dots.Count; i++)
         {
             for (var j = i + 1; j < dots.Count; j++)

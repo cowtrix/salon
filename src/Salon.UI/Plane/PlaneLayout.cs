@@ -129,7 +129,7 @@ public sealed class PlaneLayout
         return left > right ? null : new Box(left - margin, top - margin, right - left + (2 * margin), bottom - top + (2 * margin));
     }
 
-    /// <param name="scope">The thing whose inside is to be drawn. The top is drawn when not given, or when it holds nothing.</param>
+    /// <param name="scope">The thing whose inside is to be drawn. The top is drawn when not given, when it holds nothing, and when it is no plan, plan step or task.</param>
     public static PlaneLayout Of(WorldView world, string? scope = null)
     {
         var layout = new PlaneLayout();

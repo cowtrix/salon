@@ -791,7 +791,6 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .label { dominant-baseline: hanging; fill: var(--text); font-size: 13px; paint-order: stroke; pointer-events: none; stroke: var(--plane); stroke-width: 4; text-anchor: middle; }
 .mark.task .label, .mark.plan .label, .mark.planstep .label { font-size: 21px; font-weight: 600; }
 .mark.desk .label, .mark.repository .label { font-size: 30px; font-weight: 700; }
-.mark.attempt .label { font-size: 10px; }
 .plane.far .mark .label { display: none; }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { display: block; font-size: 60px; }
 

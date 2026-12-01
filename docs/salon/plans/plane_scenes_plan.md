@@ -80,11 +80,11 @@ Asked 2026-12-01, the human chose both:
 
 ## Steps
 
-- [ ] **1** `WorldView.Of` gives a link from each step to each step of its plan that comes after it, of a kind of its own; `PlanStepView` carries what a step comes after. Tests.
-- [ ] **2** `WorldSession.Scope`: the container the selection is in or is; tests for a plan, a step with and without tasks, a task, a part, an agent with attempts (its task), an attempt, a link, nothing.
-- [ ] **3** `PlaneLayout.Of(world, scope)`: the top scene without fans; a scene for a plan, a step and a task, each within its bound; no two marks of a scene overlap and none leaves the bound; tests over made worlds and every mock scene.
-- [ ] **4** `Plane.razor` draws the scope's scene alone: the bound with the container's name, flow lines in a plan's scene, the task's links in a task's scene; the view fits the bound when the scope changes; Escape and zooming out go up one.
-- [ ] **5** A closed plan, task or agent shows a dot for each thing inside it, by state.
+- [x] **1** `WorldView.Of` gives a link from each step to each step of its plan that comes after it, of a kind of its own; `PlanStepView` carries what a step comes after. Tests.
+- [x] **2** `WorldSession.Scope`: the container the selection is in or is; tests for a plan, a step with and without tasks, a task, a part, an agent with attempts (its task), an attempt, a link, nothing.
+- [x] **3** `PlaneLayout.Of(world, scope)`: the top scene without fans; a scene for a plan, a step and a task, each within its bound; no two marks of a scene overlap and none leaves the bound; tests over made worlds and every mock scene.
+- [x] **4** `Plane.razor` draws the scope's scene alone: the bound with the container's name, flow lines in a plan's scene, the task's links in a task's scene; the view fits the bound when the scope changes; Escape and zooming out go up one.
+- [x] **5** A closed plan, task or agent shows a dot for each thing inside it, by state.
 - [ ] **6** The tests of fans are replaced by tests of scenes; none is deleted without one that says the same of the new picture, or a line in the task summary saying why it no longer applies.
 - [ ] **7** (human) The human has looked at it with a plan that runs.
 
@@ -109,3 +109,7 @@ holds something.
 - A gate's line out, and a link over two columns, may pass behind a step that stands in
   the way. Lines are drawn under marks.
 - A small mark, such as a finished task at the foot of a repository, has no dots.
+- Two running plans beside one another on a ring may cross at the corners of their
+  squares by under two units. The corners are rounded, and it does not show.
+- With nine or more dots, the last dot of the second row may touch the sign that a thing
+  waits on the person.

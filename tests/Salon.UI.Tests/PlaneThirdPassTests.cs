@@ -178,17 +178,18 @@ public class PlaneKeyTests : PlaneContext
     }
 
     [Fact]
-    public void The_key_draws_the_glyph_of_every_kind_of_mark_but_the_task_which_shows_its_state()
+    public void The_key_draws_the_glyph_of_every_kind_of_mark_that_has_one_and_none_for_an_attempt_which_has_no_mark()
     {
         var cut = Key();
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
-        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep)))
+        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt)))
         {
             var glyph = PlaneIcons.Kind(new WorldNode { Id = "", Kind = kind });
             Assert.Contains(glyph, drawn);
         }
 
+        Assert.DoesNotContain(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Attempt }), drawn);
         Assert.Contains(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Agent, Role = "verify" }), drawn);
         Assert.Contains(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Agent, Role = "author" }), drawn);
         Assert.Equal(drawn.Distinct().Count(), drawn.Count);

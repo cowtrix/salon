@@ -398,7 +398,6 @@
             return new Mark("", mark.X + (Math.Cos(way) * beyond), mark.Y + (Math.Sin(way) * beyond), 0);
         }
 
-
         var (cx, cy) = (bound.Box.CentreX, bound.Box.CentreY);
         var (dx, dy) = (mark.X - cx, mark.Y - cy);
         var away = Math.Sqrt((dx * dx) + (dy * dy));
@@ -422,11 +421,17 @@
         if (within.Kind == NodeKind.Task)
         {
             var flow = world.Children(within.Id).Where(PlaneLayout.IsFlow).ToList();
-            if (flow.Count > 0 && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
+            if (flow.Count == 1 && layout.Find(flow[0].Id) is { } only)
+            {
+                // One part alone has its line in from the left of the bound and its line out to the right.
+                var half = Math.Sqrt(Math.Max(0, Math.Pow(bound.Box.Width / 2, 2) - Math.Pow(only.Y - bound.Box.CentreY, 2)));
+                yield return (only.Id, "out", Line(new Mark("", bound.Box.CentreX - half, only.Y, 0), only with { R = only.R + 3 }));
+                yield return (only.Id, "back", Line(only, new Mark("", bound.Box.CentreX + half, only.Y, 0)));
+            }
+            else if (flow.Count > 1 && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
             {
                 yield return (first.Id, "out", Line(Edge(bound, first), first with { R = first.R + 3 }));
-                // One part alone has its line in from above and its line out beneath.
-                yield return (last.Id, "back", Line(last, flow.Count == 1 ? new Mark("", last.X, bound.Box.Y + bound.Box.Height, 0) : Edge(bound, last)));
+                yield return (last.Id, "back", Line(last, Edge(bound, last)));
             }
 
             yield break;
