@@ -73,7 +73,7 @@ public sealed record SalonConfig
     public RightsConfig? Rights { get; init; }
 
     /// <summary>Repository paths whose text is placed in every prompt. A file that does not exist is skipped.</summary>
-    public IReadOnlyList<string> ContextFiles { get; init; } = ["CLAUDE.md"];
+    public IReadOnlyList<string> ContextFiles { get; init; } = [];
 
     /// <summary>Session size in tokens at which a provider is asked to compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }

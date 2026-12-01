@@ -136,7 +136,7 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       out of `CLAUDE.md`, which brings it in with `@AGENTS.md` and keeps the rest.
       `docs/salon/salon.json` names it in `contextFiles`, which the build in use reads
       already. Steps 4 to 10 change salon, the product.
-- [ ] **4** `contextFiles` defaults to none, and a repository that names files has them
+- [x] **4** `contextFiles` defaults to none, and a repository that names files has them
       as before, tested both ways. A first-tier test in a file of its own in the Claude
       Code provider's tests shows that `ClaudeCommand.Arguments` and `TurnArguments` both
       pass `--restricted`, saying why.

@@ -370,9 +370,10 @@ public class PromptTests
     }
 
     [Fact]
-    public void Context_files_default_to_the_project_instructions()
+    public void No_file_of_the_repository_is_given_unless_context_files_names_it()
     {
-        Assert.Equal(["CLAUDE.md"], SalonJson.ParseConfig("{}").ContextFiles);
+        Assert.Empty(SalonJson.ParseConfig("{}").ContextFiles);
+        Assert.Empty(new SalonConfig().ContextFiles);
         Assert.Equal(["docs/a.md"], SalonJson.ParseConfig("""{ "contextFiles": ["docs/a.md"] }""").ContextFiles);
     }
 
