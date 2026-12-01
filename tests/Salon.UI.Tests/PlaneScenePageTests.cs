@@ -469,7 +469,7 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.Equal(steps, dots.Count);
         Assert.All(dots, d => Assert.True(d.R > 0 && Math.Sqrt((d.X * d.X) + (d.Y * d.Y)) + d.R <= r, $"a dot at {d.X}, {d.Y} leaves the mark"));
-        Assert.All(dots, d => Assert.True(d.Y > 0, "a dot stands in the upper half, where the sign is"));
+        Assert.All(dots, d => Assert.True(d.Y > 0, "a dot stands above the middle, where the glyph is"));
         for (var i = 0; i < dots.Count; i++)
         {
             for (var j = i + 1; j < dots.Count; j++)

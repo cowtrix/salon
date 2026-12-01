@@ -33,7 +33,9 @@ screen from the source".
 - `dotnet build`: clean.
 - First tier: 5,661 passed, none failed (Core 1,526, UI 3,085, Engine 920, Host 55,
   provider 75).
-- Process tier: see below.
+- Process tier: 1,074 passed and one failed, `UsageHostTests.The_server_serves_the_usage_page_with_what_a_task_spent_and_the_limit_with_a_way_to_allow_more`,
+  at ten seconds in a run of twenty minutes. Run again alone it passed in six. The change
+  does not touch the usage page; the cause was not looked for.
 - The page was looked at by the author through a headless browser, on the mock scenes
   `plans` and `concept`: the top, a plan's scene, a step's, a task's, and a link that runs
   out of view. Not yet by the human.
@@ -59,7 +61,7 @@ A different model, read-only, read the commit against the plan.
 - Steps 1 to 5: verified. It worked the geometry through and found no overlap in a scene
   and nothing outside a bound. Two running plans' squares on a ring may cross at the
   corners by under two units, which the rounding of the corners hides.
-- Step 6: refused. No summary carried the reasons for the two deleted tests. One test had
+- Step 6: refused, and verified at the second reading. No summary carried the reasons for the two deleted tests. One test had
   lost its point: nothing any longer said that a plan which has ended with a task still
   live stands on the ring. Both mended: this summary, and a test of that.
 - A task with one part and a board had its line in and its line out on one segment. They
