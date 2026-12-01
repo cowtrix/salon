@@ -377,7 +377,7 @@ public class PlaneSceneTests
         var layout = InScene.AssertSound(world, task);
         var marks = Enumerable.Range(0, parts).Select(p => layout.Find($"{task}/p{p}")!).ToList();
 
-        Assert.All(marks, m => Assert.Equal(PlaneLayout.PartRadius, m.R));
+        Assert.All(marks, m => Assert.Equal(PlaneLayout.StepRadius, m.R));
         if (parts == 1)
         {
             Assert.Equal((0, 0), (marks[0].X, marks[0].Y));
@@ -391,7 +391,7 @@ public class PlaneSceneTests
         Assert.True(turns[0] > 0.2 && turns[^1] < (2 * Math.PI) - 0.2, "a part stands where the flow comes in and goes out");
         Assert.Equal(turns[0], (2 * Math.PI) - turns[^1], 2);
         var ring = Made.Apart(marks[0], new Mark("", 0, 0, 0));
-        Assert.All(marks, m => Assert.Equal(ring, Made.Apart(m, new Mark("", 0, 0, 0)), 1));
+        Assert.All(marks, m => Assert.Equal(ring, Made.Apart(m, new Mark("", 0, 0, 0)), 0.05));
         Assert.True(marks[0].Y < 0 && marks[^1].Y > 0, "the first part is not over the gap at the left or the last not under it");
         Assert.True(parts < 5 || (marks[0].X < 0 && marks[^1].X < 0), "the first and the last part are not the nearest to the left");
     }

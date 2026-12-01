@@ -6,22 +6,15 @@ namespace Salon.UI.Plane;
 public sealed record Route(string Path, double Lane);
 
 /// <summary>
-/// Where the send-backs and reviews between the parts of a task's ring are drawn: each out from the part it leaves,
-/// round the outside of the ring in a lane, and in to the part it reaches. A lane is outside every mark, and the
-/// parts' names stand inside the ring, so none runs under either. Each end at a part has a way in of its own, and
-/// two links share a lane only where no part lies between both, so no two lie on one another. They cross where
-/// their parts do.
+/// Where the send-backs and reviews between the steps of a task's ring are drawn: each out from the step it leaves,
+/// round the outside of the ring in a lane, and in to the step it reaches. A lane is outside every mark, so none
+/// runs under one. Each end at a step has a way in of its own, and two links share a lane only where no step lies
+/// between both, so no two lie on one another. They cross where their steps do.
 /// </summary>
 public static class PlaneLanes
 {
-    /// <summary>How far outside a part's circle all that is drawn of the part ends: the ring of what it holds and its signs.</summary>
-    public const double Clear = 13;
-
-    /// <summary>How far outside a part's circle an arrow ends at a part with no ring about it.</summary>
-    public const double Near = 3;
-
-    /// <summary>The room between the furthest a part reaches and the first lane, for a corner and an arrow's head.</summary>
-    private const double Lead = 26;
+    /// <summary>The room between where the furthest arrow ends and the first lane, for a corner and the arrow's head.</summary>
+    private const double Lead = 24;
 
     public const double Spacing = 18;
 
@@ -33,29 +26,10 @@ public static class PlaneLanes
 
     public static bool InLanes(LinkKind kind) => kind is LinkKind.SendsBack or LinkKind.Reviews;
 
-    /// <summary>
-    /// The circles of the signs on a part's mark, from its centre, as <c>PlaneMark</c> draws them: its state at the
-    /// upper right, that it waits on the human at the lower right, and that it has stalled at the upper left.
-    /// </summary>
-    public static IEnumerable<(double X, double Y, double R)> Signs(WorldNode part, double r)
-    {
-        var (at, size) = (r * 0.72, 8 * Math.Clamp(r / 28, 0.45, 2.2));
-        yield return (at, -at, size);
-        if (part.WaitsOnHuman && part.State != NodeState.AwaitingHuman)
-        {
-            yield return (at, at, size);
-        }
-
-        if (part.Stalled)
-        {
-            yield return (-at, -at, size);
-        }
-    }
-
-    /// <param name="ring">The parts of the ring in order clockwise from the left, all about (0, 0) at one distance.</param>
-    /// <param name="parts">For each of the ring, whether a ring of what it holds is drawn about it, and the signs on it.</param>
-    /// <param name="links">The links to draw, each between two different parts of the ring by their places in it.</param>
-    internal static Dictionary<string, Route> Of(IReadOnlyList<Mark> ring, IReadOnlyList<(bool Held, List<(double X, double Y, double R)> Signs)> parts, IReadOnlyList<(string Id, int From, int To)> links)
+    /// <param name="ring">The steps of the ring in order clockwise from the left, all about (0, 0) at one distance.</param>
+    /// <param name="signs">For each of the ring, the signs on it.</param>
+    /// <param name="links">The links to draw, each between two different steps of the ring by their places in it.</param>
+    internal static Dictionary<string, Route> Of(IReadOnlyList<Mark> ring, IReadOnlyList<List<PlacedSign>> signs, IReadOnlyList<(string Id, int From, int To)> links)
     {
         var routes = new Dictionary<string, Route>(StringComparer.Ordinal);
         if (links.Count == 0)
@@ -89,7 +63,7 @@ public static class PlaneLanes
         }
 
         var radius = Math.Sqrt((ring[0].X * ring[0].X) + (ring[0].Y * ring[0].Y));
-        var first = radius + ring.Max(m => m.R) + Clear + Lead;
+        var first = radius + ring.Max(m => PlaneShape.Arrival(PlaneShape.HeldReach(m.R))) + Lead;
         for (var i = 0; i < links.Count; i++)
         {
             var (id, from, to) = links[i];
@@ -105,17 +79,14 @@ public static class PlaneLanes
         // A link leaves from the part's own circle, as every link does, unless a sign of the part lies on its way out.
         (double Angle, double Out) Start(int part, double aside)
         {
-            var (near, clear) = (At(part, aside, ring[part].R), At(part, aside, ring[part].R + Clear));
-            var covered = Enumerable.Range(0, 9).Select(n => near.Out + ((clear.Out - near.Out) * n / 8)).Any(out_ => OnSign(part, near.Angle, out_, 1.5));
+            var (near, clear) = (At(part, aside, ring[part].R), At(part, aside, PlaneShape.HeldReach(ring[part].R) + 1));
+            var covered = Enumerable.Range(0, 17).Select(n => near.Out + ((clear.Out - near.Out) * n / 16)).Any(out_ => OnSign(part, near.Angle, out_, 1.5));
             return covered ? clear : near;
         }
 
-        // An arrow ends just off the part's circle, and further off where a ring or a sign would cover its head.
-        (double Angle, double Out) Arrival(int part, double aside)
-        {
-            var near = At(part, aside, ring[part].R + Near);
-            return parts[part].Held || OnSign(part, near.Angle, near.Out, 3) ? At(part, aside, ring[part].R + Clear) : near;
-        }
+        // An arrow ends just past all that is drawn about the part, so that the whole of its head is seen.
+        (double Angle, double Out) Arrival(int part, double aside) =>
+            At(part, aside, PlaneShape.Arrival(PlaneShape.HeldReach(ring[part].R)));
 
         // The point of a way into a part that is a distance from the part's centre: its angle from the ring's centre,
         // and its distance from that.
@@ -128,7 +99,7 @@ public static class PlaneLanes
         bool OnSign(int part, double angle, double out_, double room)
         {
             var (x, y) = ((out_ * Math.Cos(angle)) - ring[part].X, (out_ * Math.Sin(angle)) - ring[part].Y);
-            return parts[part].Signs.Any(s => Math.Sqrt(Math.Pow(x - s.X, 2) + Math.Pow(y - s.Y, 2)) < s.R + room);
+            return signs[part].Any(s => Math.Sqrt(Math.Pow(x - s.X, 2) + Math.Pow(y - s.Y, 2)) < s.R + room);
         }
     }
 

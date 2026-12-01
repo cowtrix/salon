@@ -45,6 +45,9 @@ public sealed class PlaneLayout
     public const double TaskRadius = 80;
     public const double FinishedRadius = 28;
     public const double PartRadius = 38;
+
+    /// <summary>A step of a task's flow in the task's scene: large enough for its name inside it.</summary>
+    public const double StepRadius = 68;
     public const double FirstRing = 380;
     public const double RingStep = 240;
 
@@ -84,18 +87,14 @@ public sealed class PlaneLayout
     private const double ProxyTurn = 0.3;
     private const double LabelRoom = 40;
 
-    /// <summary>The least distance between the centres of two parts of a task's ring, for the names inside it.</summary>
-    private const double RingPitch = 170;
+    /// <summary>The room between what two neighbouring steps of a task's ring draw, for the arrow from one to the next.</summary>
+    private const double StepRoom = 30;
 
-    /// <summary>The room a task's ring leaves between its parts' names and the boards within it.</summary>
-    private const double NameRoom = 110;
+    /// <summary>The room between what a step draws and a board within the ring.</summary>
+    private const double BoardRoom = 40;
 
     /// <summary>The room kept between a scene's bound and the furthest lane of a link.</summary>
     private const double LanePad = 40;
-
-    /// <summary>A part's name inside its ring, as wide as each of its letters and as high as a line of it.</summary>
-    private const double LetterWide = 7.2;
-    private const double LineHigh = 16;
 
     /// <summary>The clear angle kept each side of the finished tasks' share of the circle.</summary>
     private const double WedgeMargin = 0.35;
@@ -104,7 +103,7 @@ public sealed class PlaneLayout
     private readonly List<Region> _regions = [];
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
-    private readonly HashSet<string> _ringed = [];
+    private readonly HashSet<string> _steps = [];
     private Dictionary<string, Route> _routes = [];
 
     private PlaneLayout()
@@ -137,23 +136,8 @@ public sealed class PlaneLayout
     /// <summary>The lane a link is drawn in; null for a link drawn straight from the one mark to the other.</summary>
     public Route? RouteOf(string link) => _routes.GetValueOrDefault(link);
 
-    /// <summary>
-    /// Where the name of a part of a task's ring stands, from the part's centre to the middle of the top of its
-    /// words: inside the ring, clear of the part, so that nothing outside the ring runs through it. Null for any
-    /// other mark, whose name is under it.
-    /// </summary>
-    public (double X, double Y)? NameAt(string id, string name)
-    {
-        if (!_ringed.Contains(id) || Find(id) is not { } mark)
-        {
-            return null;
-        }
-
-        var far = Math.Max(1, Math.Sqrt((mark.X * mark.X) + (mark.Y * mark.Y)));
-        var (ux, uy) = (-mark.X / far, -mark.Y / far);
-        var out_ = mark.R + PlaneLanes.Clear + (Math.Abs(ux) * name.Length * LetterWide / 2) + (Math.Abs(uy) * LineHigh / 2);
-        return (Math.Round(ux * out_, 2), Math.Round((uy * out_) - (LineHigh / 2), 2));
-    }
+    /// <summary>Whether a mark is a step of a task's flow in the task's scene, which <see cref="PlaneShape"/> draws as such.</summary>
+    public bool IsStep(string id) => _steps.Contains(id);
 
     /// <summary>How round the corners of a plan's bound are: as a plan's mark, to a limit.</summary>
     public static double Corner(Box box) => Math.Min(120, 0.15 * box.Width);
@@ -272,16 +256,13 @@ public sealed class PlaneLayout
                     marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * ((2 * BoardRadius) + 50), 2), 0, BoardRadius);
                 }
 
-                var least = rest.Count == 0 ? 0 : ((rest.Count - 1) * (BoardRadius + 25)) + BoardRadius + PartRadius + 60;
-                if (rest.Count > 0 && flow.Count > 1)
-                {
-                    least += NameRoom;
-                }
+                var drawn = PlaneShape.HeldReach(StepRadius);
+                var least = rest.Count == 0 ? 0 : ((rest.Count - 1) * (BoardRadius + 25)) + BoardRadius + drawn + BoardRoom;
 
-                var reach = Ring(flow, PartRadius, flow.Count > 1 ? RingPitch : PartPitch, FlowGap, Math.PI, least, alone: rest.Count == 0, marks);
+                var reach = Ring(flow, StepRadius, (2 * drawn) + StepRoom, FlowGap, Math.PI, least, alone: rest.Count == 0, marks);
+                _steps.UnionWith(flow.Select(n => n.Id));
                 if (flow.Count > 1)
                 {
-                    _ringed.UnionWith(flow.Select(n => n.Id));
                     _routes = Lanes(world, [.. flow.Select(n => marks[n.Id])]);
                     reach = Math.Max(reach, _routes.Values.Select(r => r.Lane + LanePad - BoundPad).DefaultIfEmpty(0).Max());
                 }
@@ -313,8 +294,7 @@ public sealed class PlaneLayout
             }
         }
 
-        // A part that holds something has a ring of it drawn about its mark.
-        return PlaneLanes.Of(ring, [.. ring.Select(m => (world.Children(m.Id).Any(), PlaneLanes.Signs(world.Find(m.Id)!, m.R).ToList()))], links);
+        return PlaneLanes.Of(ring, [.. ring.Select(m => PlaneShape.Signs(world.Find(m.Id)!, m.R, step: true).ToList())], links);
 
         int? Place(string id)
         {

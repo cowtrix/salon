@@ -95,9 +95,9 @@ public class PlaneFlowTests : PlaneContext
         Assert.Equal(Repo, layout.FlowIn.Of);
         Assert.True(Made.Apart(holder, centre) - holder.R > bound.Box.Width / 2, "the proxy is not outside the bound");
         Assert.Equal(holder.R, DistanceAt(way, first: true, holder), 0.1);
-        Assert.Equal(layout.Find(Step(0))!.R + 3, DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
+        Assert.Equal(Into(cut, layout.Find(Step(0))!), DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
         Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(back, first: true, layout.Find(MergeId)!), 0.1);
-        Assert.Equal(holder.R + 3, DistanceAt(back, first: false, holder), 0.1);
+        Assert.Equal(Into(cut, holder), DistanceAt(back, first: false, holder), 0.1);
         Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", way);
         Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", back);
 
@@ -122,9 +122,9 @@ public class PlaneFlowTests : PlaneContext
         var back = Assert.Single(cut.FindAll("path.spoke.back"));
         var (holder, part) = (cut.Instance.Layout.FlowIn!.Mark, cut.Instance.Layout.Find(Step(0))!);
         Assert.Equal(holder.R, DistanceAt(way.GetAttribute("d")!, first: true, holder), 0.1);
-        Assert.Equal(part.R + 3, DistanceAt(way.GetAttribute("d")!, first: false, part), 0.1);
+        Assert.Equal(Into(cut, part), DistanceAt(way.GetAttribute("d")!, first: false, part), 0.1);
         Assert.Equal(part.R, DistanceAt(back.GetAttribute("d")!, first: true, part), 0.1);
-        Assert.Equal(holder.R + 3, DistanceAt(back.GetAttribute("d")!, first: false, holder), 0.1);
+        Assert.Equal(Into(cut, holder), DistanceAt(back.GetAttribute("d")!, first: false, holder), 0.1);
 
         Assert.Equal(Step(0), way.GetAttribute("data-of"));
         Assert.Equal(Step(0), back.GetAttribute("data-of"));

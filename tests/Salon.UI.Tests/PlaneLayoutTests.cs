@@ -377,7 +377,7 @@ public class PlaneLayoutTests
 
         var layout = InScene.AssertSound(world, task);
 
-        Assert.Equal(PlaneLayout.PartRadius, layout.Find($"{task}/p1")!.R);
+        Assert.Equal(PlaneLayout.StepRadius, layout.Find($"{task}/p1")!.R);
         Assert.All(Enumerable.Range(0, 4), a => Assert.Null(layout.Find($"{task}/p1/a{a}")));
         AssertSeparate(world, PlaneLayout.Of(world), "the top");
     }
@@ -419,7 +419,7 @@ public class PlaneLayoutTests
 
         var layout = InScene.AssertSound(world, task);
 
-        Assert.All(world.Children(task), n => Assert.Equal(PlaneLayout.PartRadius, layout.Find(n.Id)!.R));
+        Assert.All(world.Children(task), n => Assert.Equal(PlaneLayout.StepRadius, layout.Find(n.Id)!.R));
         Assert.Equal(PlaneLayout.FinishedRadius, PlaneLayout.Of(world).Find(task)!.R);
     }
 
@@ -437,7 +437,7 @@ public class PlaneLayoutTests
         var parts = world.Children(task).Select(p => layout.Find(p.Id)!).ToList();
 
         Assert.Equal(6, parts.Count);
-        Assert.All(parts, p => Assert.Equal(PlaneLayout.PartRadius, p.R));
+        Assert.All(parts, p => Assert.Equal(PlaneLayout.StepRadius, p.R));
         Assert.All(Tasks(world), n => Assert.Null(layout.Find(n.Id)));
         Assert.Null(layout.Find("r"));
 

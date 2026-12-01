@@ -87,9 +87,13 @@ public class PlaneScenePageTests : PlaneContext
         return dx > 0 || dy > 0 ? Math.Sqrt(Math.Pow(Math.Max(0, dx), 2) + Math.Pow(Math.Max(0, dy), 2)) : Math.Min(-dx, -dy);
     }
 
-    /// <summary>A line's end is at the edge of a mark, or just off it where an arrow's head is.</summary>
+    /// <summary>A line that leaves a mark begins at its edge.</summary>
     private static void AssertAt((double X, double Y) end, Mark mark, string what) =>
         Assert.True(Far(end, mark) >= mark.R - 0.1 && Far(end, mark) <= mark.R + 3.1, $"{what}: an end at {end.X}, {end.Y} is {Far(end, mark):0.0} from {mark.Id}, of radius {mark.R}");
+
+    /// <summary>An arrow into a mark ends just off it, where its head is.</summary>
+    private void AssertInto(IRenderedComponent<SkinPlane> cut, (double X, double Y) end, Mark mark, string what) =>
+        Assert.True(Math.Abs(Far(end, mark) - Into(cut, mark)) < 0.1, $"{what}: an arrow's end at {end.X}, {end.Y} is {Far(end, mark):0.0} from {mark.Id}, not {Into(cut, mark):0.0}");
 
     /// <summary>
     /// The lines of a scene as drawn: flow between the proxy of what holds it and its steps or parts, each link
@@ -136,12 +140,12 @@ public class PlaneScenePageTests : PlaneContext
             Assert.All(ins, line =>
             {
                 AssertAt(Ends(line).From, holder.Mark, what);
-                AssertAt(Ends(line).To, layout.Find(line.GetAttribute("data-of")!)!, what);
+                AssertInto(cut, Ends(line).To, layout.Find(line.GetAttribute("data-of")!)!, what);
             });
             Assert.All(backs, line =>
             {
                 AssertAt(Ends(line).From, layout.Find(line.GetAttribute("data-of")!)!, what);
-                AssertAt(Ends(line).To, layout.FlowOut(line.GetAttribute("data-of")!)!.Mark, what);
+                AssertInto(cut, Ends(line).To, layout.FlowOut(line.GetAttribute("data-of")!)!.Mark, what);
             });
         }
         else
@@ -150,9 +154,9 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Equal([flow[0].Id], ins.Select(l => l.GetAttribute("data-of")));
             Assert.Equal([flow[^1].Id], backs.Select(l => l.GetAttribute("data-of")));
             AssertAt(Ends(ins[0]).From, holder.Mark, what);
-            AssertAt(Ends(ins[0]).To, layout.Find(flow[0].Id)!, what);
+            AssertInto(cut, Ends(ins[0]).To, layout.Find(flow[0].Id)!, what);
             AssertAt(Ends(backs[0]).From, layout.Find(flow[^1].Id)!, what);
-            AssertAt(Ends(backs[0]).To, holder.Mark, what);
+            AssertInto(cut, Ends(backs[0]).To, holder.Mark, what);
         }
 
         var links = world.Links
@@ -165,26 +169,30 @@ public class PlaneScenePageTests : PlaneContext
         {
             var drawn = paths.Where(p => p.GetAttribute("aria-label") == group.Key).ToList();
             Assert.All(drawn, p => Assert.Contains(group, l => layout.RouteOf(l.Link.Id) is { } route
-                // In a lane: from the part's edge and to just off it, or from and to just past what is drawn about it.
+                // In a lane: from the part's edge, or from just past what is drawn about it, to where an arrow into it ends.
                 ? p.GetAttribute("d") == route.Path
-                    && JustOff(Ends(p).From, l.From!, 0, PlaneLanes.Clear) && JustOff(Ends(p).To, l.To!, PlaneLanes.Near, PlaneLanes.Clear)
-                : Far(Ends(p).From, l.From!) <= l.From!.R + 3.1 && Far(Ends(p).To, l.To!) <= l.To!.R + 3.1));
+                    && JustOff(Ends(p).From, l.From!, l.From!.R, PastHeld(l.From!)) && JustOff(Ends(p).To, l.To!, Into(cut, l.To!))
+                : Far(Ends(p).From, l.From!) <= l.From!.R + 3.1 && JustOff(Ends(p).To, l.To!, Into(cut, l.To!))));
         }
 
         var lanes = links.Select(l => layout.RouteOf(l.Link.Id)?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
-        static bool JustOff((double X, double Y) end, Mark mark, params double[] off) => off.Any(by => Math.Abs(Far(end, mark) - mark.R - by) < 0.1);
+        static bool JustOff((double X, double Y) end, Mark mark, params double[] off) => off.Any(by => Math.Abs(Far(end, mark) - by) < 0.1);
+
+        // A step further than this from a lane's start would leave the lane hanging in the air.
+        static double PastHeld(Mark mark) => mark.R + 6 + Math.Max(4, mark.R * 0.11) + 1;
 
         var picture = layout.Picture;
         Assert.All(cut.FindAll("path.spoke, path.link"), line =>
         {
             var (from, to) = Ends(line);
-            var off = lanes.Contains(line.GetAttribute("d")!) ? PlaneLanes.Clear : 3;
+            var lane = lanes.Contains(line.GetAttribute("d")!);
             Assert.All(new[] { from, to }, end =>
             {
                 Assert.True(FromEdge(bound, end) > 20, $"{what}: a line ends at the bound's edge, at {end.X}, {end.Y}");
                 Assert.True(picture.Holds(end.X, end.Y), $"{what}: a line ends out of the picture, at {end.X}, {end.Y}");
-                Assert.Contains(marks.Keys.Select(id => layout.Find(id)!).Concat(layout.Proxies.Select(p => p.Mark)), m => Far(end, m) >= m.R - 0.1 && Far(end, m) <= m.R + off + 0.1);
+                Assert.Contains(marks.Keys.Select(id => layout.Find(id)!).Concat(layout.Proxies.Select(p => p.Mark)), m =>
+                    Far(end, m) >= m.R - 0.1 && (Far(end, m) <= (lane ? PastHeld(m) : m.R + 3) + 0.1 || JustOff(end, m, Into(cut, m))));
             });
         });
     }
@@ -508,9 +516,9 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Equal(holder.Y, part.Y, 0.01);
         Assert.True(holder.X + holder.R < layout.Bound!.Box.X && layout.Bound.Box.X < part.X - part.R, "the proxy is not outside the bound at the left of the part");
         Assert.Equal(holder.R, Far(start, holder), 0.1);
-        Assert.Equal(part.R + 3, Far(into, part), 0.1);
+        AssertInto(cut, into, part, "one part");
         Assert.Equal(part.R, Far(from, part), 0.1);
-        Assert.Equal(holder.R + 3, Far(end, holder), 0.1);
+        AssertInto(cut, end, holder, "one part");
 
         // Each bends to its own side of the straight line between the two.
         double Bend(string selector) => Number(System.Text.RegularExpressions.Regex.Match(cut.Find(selector).GetAttribute("d")!, @"^M-?[\d.]+ -?[\d.]+ Q-?[\d.]+ (?<y>-?[\d.]+) -?[\d.]+ -?[\d.]+$").Groups["y"].Value) - part.Y;
@@ -549,9 +557,11 @@ public class PlaneScenePageTests : PlaneContext
         var mark = layout.Find(agent.Id)!;
         (a, b) = Ends(Path());
         var (near, far) = fromAgent ? (a, b) : (b, a);
-        Assert.InRange(Far(near, mark), mark.R - 0.1, mark.R + 3.1);
         var proxy = layout.ProxyFor(world, desk)!.Mark;
-        Assert.InRange(Far(far, proxy), proxy.R - 0.1, proxy.R + 3.1);
+        var (leaves, arrives) = fromAgent ? (mark, proxy) : (proxy, mark);
+        AssertAt(a, leaves, scene);
+        AssertInto(cut, b, arrives, scene);
+        Assert.Equal(fromAgent ? (a, b) : (b, a), (near, far));
         Assert.True(Made.Apart(proxy, centre) >= (box.Width / 2) + proxy.R);
         Assert.Contains("proxy", cut.Find($"[id='{PlaneMark.ProxyId(desk)}']").ClassList);
         Assert.Contains(link.Kind.ToString().ToLowerInvariant(), Path().ClassList);
@@ -586,8 +596,8 @@ public class PlaneScenePageTests : PlaneContext
         foreach (var (link, proxy) in new[] { (across, second), (behind, hidden) })
         {
             (from, to) = Ends(cut.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link)));
-            Assert.Equal(PlaneLayout.PartRadius, Far(from, layout.Find(link.From)!), 0.1);
-            Assert.Equal(PlaneLayout.PartRadius + 3, Far(to, layout.ProxyFor(world, proxy)!.Mark), 0.1);
+            Assert.Equal(PlaneLayout.StepRadius, Far(from, layout.Find(link.From)!), 0.1);
+            AssertInto(cut, to, layout.ProxyFor(world, proxy)!.Mark, "the first task");
         }
 
         AssertLines(cut, "the first task");
@@ -596,7 +606,7 @@ public class PlaneScenePageTests : PlaneContext
         layout = cut.Instance.Layout;
         Assert.Equal([Session.SpokenName(across)], cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")));
         (from, to) = Ends(cut.Find("path.link"));
-        Assert.Equal(PlaneLayout.PartRadius + 3, Far(to, layout.Find($"{second}/p0")!), 0.1);
+        AssertInto(cut, to, layout.Find($"{second}/p0")!, "the second task");
         Assert.Equal(first, layout.ProxyFor(world, across.From)!.Key);
         Assert.Equal(PlaneLayout.PartRadius, Far(from, layout.ProxyFor(world, first)!.Mark), 0.1);
         Assert.True(layout.Picture.Holds(from.X, from.Y));
