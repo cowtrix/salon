@@ -433,10 +433,10 @@ public sealed class PlaneLayout
                         ? new Mark(key, at.X, box.Y + box.Height + ProxyGap + PartRadius, PartRadius)
                         : new Mark(key, box.CentreX + away, box.CentreY, PartRadius);
 
-                    // Two gates of one column: the second's stands beneath the first's.
+                    // Two gates of one column: the second's stands beside the first's, off the first's line.
                     while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
                     {
-                        place = place with { Y = place.Y + ProxyPitch };
+                        place = place with { X = place.X + ProxyPitch };
                     }
 
                     proxy = new Proxy(key, holder, place);

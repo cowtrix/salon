@@ -58,11 +58,11 @@ The human, 2026-12-01, of build `79ae358`:
 
 ## Steps
 
-- [ ] **1** The dashes of focus show only under `:focus-visible`, and not after a press or the wheel. Test of the stylesheet and of the module's text.
-- [ ] **2** `PlaneMark` draws the ring of pieces and no dots; a mark with a ring has no arc of progress and no turning arc; the key says so. Tests.
-- [ ] **3** `PlaneLayout`: a plan's bound is a square with nothing outside it; a task's parts leave their gap at the left; proxies have places outside the bound that overlap nothing, and the picture's bounds hold them. Tests over made worlds and every mock scene.
-- [ ] **4** `Plane.razor` draws the proxies, runs flow and outside links to them, and selects the thing when one is pressed; no line ends at the bound's edge or far off. Tests.
-- [ ] **5** Passage: the page writes it with the scene, `plane.js` puts the new scene where the mark or the bound was and glides; a cut where neither scene holds the other, and with reduced motion. Tests of the attribute; the glide looked at in a browser.
+- [x] **1** The dashes of focus show only under `:focus-visible`, and not after a press or the wheel. Test of the stylesheet and of the module's text.
+- [x] **2** `PlaneMark` draws the ring of pieces and no dots; a mark with a ring has no arc of progress and no turning arc; the key says so. Tests.
+- [x] **3** `PlaneLayout`: a plan's bound is a square with nothing outside it; a task's parts leave their gap at the left; proxies have places outside the bound that overlap nothing, and the picture's bounds hold them. Tests over made worlds and every mock scene.
+- [x] **4** `Plane.razor` draws the proxies, runs flow and outside links to them, and selects the thing when one is pressed; no line ends at the bound's edge or far off. Tests.
+- [x] **5** Passage: the page writes it with the scene, `plane.js` puts the new scene where the mark or the bound was and glides; a cut where neither scene holds the other, and with reduced motion. Tests of the attribute; the glide looked at in a browser.
 - [ ] **6** (human) The human has looked at it.
 
 ## Known and left
@@ -81,3 +81,4 @@ The human, 2026-12-01, of build `79ae358`:
 - Going two scenes at once, as from the top to a task of a plan by the column, the scene
   opens from the mark of the plan, the nearest thing that was drawn.
 - Escape alone does not bring the dashes back after a press: an arrow, Enter or Tab does.
+  A Tab into the plane from elsewhere does not either, the key being pressed elsewhere.

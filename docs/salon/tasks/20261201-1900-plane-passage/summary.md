@@ -62,7 +62,7 @@ A different model, read-only, read `c56fd17` against the plan. Steps 1, 2, 4 and
 verified. Step 3: refused.
 
 - Two gates of one column, each with a step beside it, had their Desks on one point.
-  Mended: the second stands beneath the first. A test of it.
+  Mended: the second stands beside the first. A test of it.
 - After the keyboard was used, a press left the dashes of focus, the plane still having
   the browser's focus. Mended: the module marks the plane `pointed` on a press or the
   wheel, and the stylesheet draws no dashes then.
@@ -70,6 +70,10 @@ verified. Step 3: refused.
 - Left, and in the plan: a gate's line down runs behind a step under it; an early turn of
   the wheel in a passage jumps a little; going two scenes at once opens from the nearest
   mark that was drawn.
+
+At the second reading, of `560528c`: steps 1, 2, 3 and 5 verified. The mend had put the
+second gate's Desk under the first's, on the second gate's own line; it now stands
+beside. A Tab into the plane does not bring the dashes back: left, and in the plan.
 
 ## Friction
 
