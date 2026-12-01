@@ -71,7 +71,9 @@ not load with the exception for `127.0.0.1` taken out. No test holds it.
 
 - Salon's own `salon.json` has `tools.look` since, written by hand with the human's leave
   (step 6). The installed build, `818329e`, reads the file and ignores the setting; the
-  first tier passed with it in. No build that offers `look` is installed.
+  first tier passed with it in.
+- The whole process tier was run after that, a project at a time: 1,083 passed, none
+  failed, in 44 minutes. `044eb23` was then installed, which offers `look`.
 - No agent of salon's has called `look`. Whether Claude Code, started as a step is, reads
   a picture from its scratch directory is not known: step 7.
 

@@ -339,6 +339,14 @@ The shape:
   memory ends them. Both are measured; the queue waits on memory, and `running` bounds how
   many tasks work at once.
 
+One measurement, 2026-12-01, by hand: `dotnet test -m:1 --filter "Tier=process"` on this
+repository, 1,083 tests, 44 minutes, on a machine of 31.7 GB with 10.8 GB free at the
+start. Sampled every three seconds, everything it started held 1.9 GB at most, as a sum
+of working sets, and free memory never fell below 9.2 GB. So one run of the tier, a
+project at a time, does not press this machine. The run the machine stopped for low
+memory on 2026-12-01 was started without `-m:1`, and what else the machine held then was
+not recorded: its cause is not known.
+
 Open to the user:
 
 - **(l) A call with no history.** The author leans to a fixed default claim, a quarter of the
