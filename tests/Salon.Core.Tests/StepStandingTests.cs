@@ -150,4 +150,21 @@ public class StepStandingTests
         Assert.Contains("It runs `make all`.", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build"], config: told), StringComparison.Ordinal);
         Assert.DoesNotContain("It runs", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build", "test"]), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_test_tool_says_what_it_runs_given_a_selection()
+    {
+        var selecting = new SalonConfig
+        {
+            Models = Config.Models,
+            Checks = Config.Checks,
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "dotnet test --filter {selection}", Each = "FullyQualifiedName~{name}", Join = "|" } },
+        };
+
+        Assert.Contains(
+            "Give `select` a list of test class or method names to run only those: it then runs `dotnet test --filter \"FullyQualifiedName~<name>|…\"`. It returns",
+            PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: selecting),
+            StringComparison.Ordinal);
+        Assert.Contains("to run only those. It returns", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: Config), StringComparison.Ordinal);
+    }
 }

@@ -208,6 +208,7 @@ public static class PromptBuilder
     private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config)
     {
         string Runs(string tool) => config is not null && ToolCommands.Command(config, tool) is { } command ? $" It runs `{command}`." : "";
+        string RunsSelected() => config is not null && ToolCommands.SelectedCommand(config) is { } selected ? $": it then runs `{selected}`" : "";
 
         sb.Append("\n## Running things\n\n");
         if (tools.Count == 0)
@@ -222,7 +223,7 @@ public static class PromptBuilder
             sb.Append(tool switch
             {
                 ToolCommands.Build => $"- `build` builds the project.{Runs(tool)} It returns a report of what failed and where, where one can be made from its output, and the whole output where not.\n",
-                ToolCommands.Test when selectTests => $"- `test` runs the project's tests.{Runs(tool)} Give `select` a list of test class or method names to run only those. It returns a report of what failed, where one can be made from its output, and the whole output where not. Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.\n",
+                ToolCommands.Test when selectTests => $"- `test` runs the project's tests.{Runs(tool)} Give `select` a list of test class or method names to run only those{RunsSelected()}. It returns a report of what failed, where one can be made from its output, and the whole output where not. Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Test => $"- `test` runs all of the project's tests.{Runs(tool)} It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not. Call it only where you need to know before you finish: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Report => "- `report` gives one failed test's whole message, trace and output from a `build` or `test` call you have made. Give `test` the name of a failed test as the report lists it, and optionally `call`, the number of the call in this attempt (the latest by default). Give `log` as true for the tail of that call's log instead, which is how to see the log of a run that has no report or broke off. It runs nothing.\n",
                 ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served.\n",

@@ -348,6 +348,12 @@ public static class ToolCommands
     public static string? Command(SalonConfig config, string tool) =>
         Settings(config, tool).Command ?? config.Checks.GetValueOrDefault(tool);
 
+    /// <summary>The command <see cref="Test"/> runs given a selection, the names shown as <c>&lt;name&gt;</c>; null where tests cannot be selected.</summary>
+    public static string? SelectedCommand(SalonConfig config) =>
+        config.Tools.Test is { Selected: { } selected } settings
+            ? selected.Replace(SelectionPlaceholder, $"\"{settings.Each.Replace(NamePlaceholder, "<name>", StringComparison.Ordinal)}{settings.Join}…\"", StringComparison.Ordinal)
+            : null;
+
     private static ToolPlan Refuse(string reason) => new(null, reason);
 
     private static bool IsName(string? name) =>
