@@ -86,8 +86,13 @@ the plan, before the arrows task".
       Desk's and owner's command (`ClaudeCommand.cs:67-74`) passes `--restricted` too, and
       was not run here. `--bare` also skips `CLAUDE.md`, but signs in only by API key, and
       `--safe-mode` turns off MCP servers, which salon's tools are.
-- [ ] **2** `Texts`: templates as resources of `Salon.Core`, `Fill` and its refusals.
+- [x] **2** `Texts`: templates as resources of `Salon.Core`, `Fill` and its refusals.
       Tests.
+
+      Done 2026-12-01: `Texts.cs` (`TextLibrary`, `Texts`, `TextException`), tested over
+      templates built into the test assembly. A file's last line break is not part of its
+      text, so a template matches a string in code exactly. Salon's own library is empty
+      until step 3, and the test over each of its templates passes on none till then.
 - [ ] **3** The Desk's standing text, the owner's and the mends' are templates. What each
       gives is the same, character for character, as before: a test compares them with
       the text as it was, kept in the test for this step and removed in the next commit.

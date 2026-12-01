@@ -11,6 +11,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="TextsFixture\*.md" LogicalName="Salon.Core.Tests.TextsFixture.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Salon.Core\Salon.Core.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Abstractions\Salon.SourceControl.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />

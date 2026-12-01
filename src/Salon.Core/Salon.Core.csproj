@@ -1,3 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
+  <ItemGroup>
+    <InternalsVisibleTo Include="Salon.Core.Tests" />
+    <EmbeddedResource Include="Texts\*.md" LogicalName="Salon.Core.Texts.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
