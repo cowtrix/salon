@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Salon.Providers;
@@ -68,7 +69,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["add_budget", "add_plan_budget", "brief", "build", "cannot_do", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -133,6 +134,29 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["reason"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
         Assert.Equal(["reason"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
         Assert.Contains("cannot be done as asked", tool.Description);
+    }
+
+    [Fact]
+    public async Task The_question_tools_pass_on_their_parts_in_order_and_the_options_as_one_document()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = (await client.ListToolsAsync()).ToDictionary(t => t.Name);
+        var asked = await client.CallToolAsync("ask", new Dictionary<string, object?> { ["question"] = "Why?", ["background"] = "", ["blocks"] = "Step c" });
+        var options = JsonDocument.Parse("""[{"label":"One","leadsTo":"here","costToUndo":"little"}]""").RootElement;
+        var plain = await client.CallToolAsync("choose", new Dictionary<string, object?> { ["fork"] = "Which", ["options"] = options });
+        var full = await client.CallToolAsync("choose", new Dictionary<string, object?>
+        {
+            ["fork"] = "Which", ["options"] = options, ["elevated"] = "a", ["why"] = "smaller", ["stake"] = "mine", ["meanwhile"] = true,
+        });
+
+        Assert.Equal("ran ask Why?,,Step c", Text(asked));
+        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],,,,""", Text(plain));
+        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],a,smaller,mine,true""", Text(full));
+        IEnumerable<string> Required(string tool) => tools[tool].JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order();
+        Assert.Equal(["background", "blocks", "question"], Required("ask"));
+        Assert.Equal(["fork", "options"], Required("choose"));
+        Assert.All(new[] { "ask", "choose" }, tool => Assert.Contains("Only the author of a planning task", tools[tool].Description));
     }
 
     [Fact]

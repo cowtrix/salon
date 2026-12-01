@@ -379,10 +379,13 @@ be capable of rendering mcp-driven widgets like threads and choices."
 - Something with an open widget waits on the human, and carries that sign on every skin.
 - The newest is at the bottom with the box fixed beneath, in a part of the column of its
   own under the detail.
-- Built against the made-up world. The tools themselves, their events and the answer going
-  back to the agent are not built; `ask` and `choose` belong with the tools of section 5.
-- Section 9 already gives boards a tool called `ask`, by which an agent asks other agents
-  and waits. This one asks the human. One of the two is to be renamed when either is built.
+- The page is built against the made-up world. The tools are built for the author of a
+  `plan` task only (2026-12-01, `ideation_and_suggestions_plan.md` P2): each call is a
+  `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.
+  The page reading them, and the answer going back to the agent, are not built.
+- Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
+  waits, and it is not built. This one asks the human and keeps the name; the boards'
+  is to be renamed when it is built.
 
 ## 4. Triage
 

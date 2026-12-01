@@ -66,6 +66,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(OwnerAskSettled), "ownerAskSettled")]
 [JsonDerivedType(typeof(PassedUp), "passedUp")]
 [JsonDerivedType(typeof(OwnerActsReset), "ownerActsReset")]
+[JsonDerivedType(typeof(QuestionAsked), "questionAsked")]
+[JsonDerivedType(typeof(ChoicesOffered), "choicesOffered")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -113,6 +115,40 @@ public sealed record TaskStarted : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mend { get; init; }
+}
+
+/// <summary>Something an agent of the task put to the person, with <see cref="Questions"/>. Its number is its <see cref="TaskEvent.Seq"/>.</summary>
+public abstract record QuestionPut : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+}
+
+/// <summary>An open question: what the agent lacks that only the person has.</summary>
+public sealed record QuestionAsked : QuestionPut
+{
+    public required string Question { get; init; }
+    public string Background { get; init; } = "";
+
+    /// <summary>Which part of the work waits on the answer.</summary>
+    public required string Blocks { get; init; }
+}
+
+/// <summary>A fork with a closed list of options.</summary>
+public sealed record ChoicesOffered : QuestionPut
+{
+    public required string Fork { get; init; }
+    public required IReadOnlyList<ForkOption> Options { get; init; }
+
+    /// <summary>The id of the option the agent elevates; null when it elevates none.</summary>
+    public string? Elevated { get; init; }
+    public string Why { get; init; } = "";
+
+    /// <summary>Any stake the agent has in the outcome.</summary>
+    public string Stake { get; init; } = "";
+
+    /// <summary>The work may go on on the elevated option meanwhile, so the fork blocks nothing.</summary>
+    public bool ProceedsMeanwhile { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

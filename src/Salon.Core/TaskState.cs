@@ -46,6 +46,9 @@ public sealed record TaskState
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
+
+    /// <summary>What the task's agents have put to the person, in the order put.</summary>
+    public ImmutableList<QuestionPut> Questions { get; init; } = [];
     public long Budget { get; init; }
 
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
@@ -137,6 +140,7 @@ public sealed record TaskState
                 Head = x.BaseCommit,
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
+            QuestionPut x => this with { Questions = Questions.Add(x) },
             StepStarted x => this with
             {
                 CurrentStep = x.StepId,

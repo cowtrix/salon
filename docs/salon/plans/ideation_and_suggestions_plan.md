@@ -556,12 +556,18 @@ done, and P6's texts are templates from the first.
   checkout, with the catalogue and its mark both lost, could be given again. The planner is told it and the file to write,
   `docs/salon/plans/SAL-PL-<n>-<slug>.md`. An address given to a task that ends unmerged
   is not given again.
-- [ ] **P2. `ask` and `choose` for a planning step.** Each call is recorded in the task's
+- [x] **P2. `ask` and `choose` for a planning step.** Each call is recorded in the task's
   log as a question with an id. `ask`: the question, its background, and what it blocks.
   `choose`: the fork, a closed list of options with what each leads to and costs to undo,
   the option elevated and why or none, any stake the agent has, and whether the plan may
   be written on the elevated option meanwhile. Refused from every step but the author of
   a `plan` workflow. The boards' `ask` of section 9 is not built; this one keeps the name.
+  Built 2026-12-01: `QuestionAsked` and `ChoicesOffered`, each numbered by its place in
+  the log and folded into `TaskState.Questions`; the right `question`; options lettered a,
+  b and on, two to six, each text at most 2,000 characters. The author's text is the
+  template `Texts/questions.md`. The author's choices, open to the human: an `ask` must
+  say what it blocks; a reason is refused where nothing is elevated; `meanwhile` needs an
+  elevated option. Until P3 a question changes nothing about how the task runs.
 - [ ] **P3. The task waits on its questions.** A planning step that ends with a question
   open that blocks ends neither as passed nor as failed: no check or review runs, the task
   waits on the person, and its node carries the sign of it. A `choose` that does not block

@@ -87,7 +87,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         WebFetcher? fetcher = null,
         string? planNotes = null,
         IPageLooker? looker = null,
-        string? scratch = null)
+        string? scratch = null,
+        bool asking = false)
     {
         _looker = looker ?? new PageLooker();
         _scratch = scratch;
@@ -107,7 +108,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -193,6 +194,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == PlanNotes.Tool)
             {
                 return PlanNote(select);
+            }
+
+            if (tool is Questions.Ask or Questions.Choose)
+            {
+                return Put(tool, select);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
@@ -669,6 +675,64 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
             return new ToolCallResult($"{PlanNotes.Tool} could not be carried out: {e.Message}", null);
         }
+    }
+
+    private ToolCallResult Put(string tool, IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(tool))
+        {
+            return Refuse(tool, given, "Only the author of a planning task puts questions to the person.");
+        }
+
+        static string Clean(string? text) => (text ?? "").ReplaceLineEndings("\n").Trim();
+        QuestionPut put;
+        if (tool == Questions.Ask)
+        {
+            if (given is not [var question, var background, var blocks])
+            {
+                return Refuse(tool, given, "Give the question, its background and what it blocks.");
+            }
+
+            (question, background, blocks) = (Clean(question), Clean(background), Clean(blocks));
+            if (Questions.AskRefusal(question, background, blocks) is { } why)
+            {
+                return Refuse(tool, given, why);
+            }
+
+            put = (QuestionPut)_append(new QuestionAsked { StepId = _step.Id, Attempt = _attempt, Question = question, Background = background, Blocks = blocks });
+        }
+        else
+        {
+            if (given is not [var fork, var options, var elevated, var why, var stake, var meanwhile])
+            {
+                return Refuse(tool, given, "Give the fork, its options, the option elevated or none, why, any stake, and whether the plan may be written meanwhile.");
+            }
+
+            (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
+            var lifted = Clean(elevated).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
+            var goesOn = meanwhile == "true";
+            var (taken, refusal) = Questions.Fork(fork, options ?? "", lifted, why, stake, goesOn);
+            if (taken is null)
+            {
+                return Refuse(tool, given, refusal!);
+            }
+
+            put = (QuestionPut)_append(new ChoicesOffered
+            {
+                StepId = _step.Id,
+                Attempt = _attempt,
+                Fork = fork,
+                Options = taken,
+                Elevated = lifted,
+                Why = why,
+                Stake = stake,
+                ProceedsMeanwhile = goesOn,
+            });
+        }
+
+        var what = tool == Questions.Ask ? "question" : "choice";
+        return new ToolCallResult(
+            $"Put to the person as {what} {put.Seq.ToString(CultureInfo.InvariantCulture)}. Go on with the plan as far as it does not depend on the answer.", 0);
     }
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)

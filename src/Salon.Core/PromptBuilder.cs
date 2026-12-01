@@ -123,7 +123,12 @@ public static class PromptBuilder
                 sb.Append($"The note may be at most {PlanNotes.Longest} characters; a longer one is refused. Each call replaces the note whole.\n");
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true);
+            if (tools.Contains(Questions.Ask))
+            {
+                sb.Append('\n').Append(Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose })).Append('\n');
+            }
+
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
