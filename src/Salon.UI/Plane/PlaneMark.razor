@@ -6,12 +6,13 @@
     var (sign, signPath) = PlaneIcons.Sign(Node.State);
     var r = Place.R;
     var glyph = PlaneIcons.Kind(Node);
-    var repository = Node.Kind == NodeKind.Repository;
     var held = Held.Length == 0 ? [] : Held.Split(' ');
+    var raised = Step ? PlaneIcons.N(-PlaneShape.GlyphRaise(r)) : null;
+    var lift = Step ? $"translate(0, {raised}) " : "";
 
     // The ring is 100 long whatever its shape: a piece for each thing held, with a gap between two.
-    var wide = Math.Max(4, r * 0.11);
-    var ring = r + 6 + (wide / 2);
+    var wide = PlaneShape.HeldWidth(r);
+    var ring = PlaneShape.HeldRadius(r);
     var piece = 100d / Math.Max(1, held.Length);
     var gap = held.Length > 1 ? Math.Min(3, piece / 3) : 0;
 
@@ -58,7 +59,7 @@
 
     @if (glyph.Length > 0)
     {
-        <path class="glyph" d="@glyph" transform="scale(@PlaneIcons.N(r / 20))" />
+        <path class="glyph" d="@glyph" transform="@(lift)scale(@PlaneIcons.N(Step ? PlaneShape.GlyphScale(r) : r / 20))" />
     }
     else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })
     {
@@ -66,48 +67,40 @@
     }
     else if (Node.Icon is { Length: > 0 } icon)
     {
-        <PlaneText Class="icon" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@icon" />
+        <PlaneText Class="icon" Y="@raised" Style="@($"font-size: {PlaneIcons.N(Step ? r * 0.6 : r)}px")" Text="@icon" />
     }
     else
     {
-        <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />
+        <path class="glyph state" d="@signPath" transform="@(lift)scale(@PlaneIcons.N(Step ? r / 14 : r / 9))" />
     }
 
-    @if (!(repository || (Node.Kind == NodeKind.Desk && Count > 0)) || Node.State == NodeState.Failed)
+    @foreach (var placed in PlaneShape.Signs(Node, r, Step, Count))
     {
-        <g class="sign sign-@sign" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
-            <circle r="8" />
-            <path d="@signPath" />
-        </g>
-    }
-
-    @if (Node.WaitsOnHuman && Node.State != NodeState.AwaitingHuman)
-    {
-        <g class="sign sign-awaiting waits" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(r * 0.72)) scale(@PlaneIcons.N(SignScale))">
-            <circle r="8" />
-            <path d="@PlaneIcons.Sign(NodeState.AwaitingHuman).Path" />
-        </g>
-    }
-
-    @if (Node.Stalled)
-    {
-        <g class="sign sign-stalled" transform="translate(@PlaneIcons.N(-r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale))">
-            <circle r="8" />
-            <path d="@PlaneIcons.Stalled" />
-        </g>
-    }
-
-    @if (Count > 0)
-    {
-        <g class="sign sign-awaiting waiting-count" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(SignScale * 1.6))">
-            <circle r="8" />
-            <PlaneText Text="@Count.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+        <g @key="placed.Kind" class="sign @SignClass(placed.Kind, sign)" transform="translate(@PlaneIcons.N(placed.X), @PlaneIcons.N(placed.Y)) scale(@PlaneIcons.N(placed.Scale))">
+            <circle r="@PlaneIcons.N(PlaneShape.SignRadius)" />
+            @if (placed.Kind == SignKind.Count)
+            {
+                <PlaneText Text="@Count.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+            }
+            else
+            {
+                <path d="@(placed.Kind switch { SignKind.Waits => PlaneIcons.Sign(NodeState.AwaitingHuman).Path, SignKind.Stalled => PlaneIcons.Stalled, _ => signPath })" />
+            }
         </g>
     }
 
     @if (Label is { Length: > 0 })
     {
-        <PlaneText Class="label" X="@(NameAt is { } at ? PlaneIcons.N(at.X) : null)" Y="@PlaneIcons.N(NameAt?.Y ?? (held.Length > 0 ? r + wide + 14 : r + 8))" Text="@Label" />
+        if (Step)
+        {
+            var arc = PlaneText.IdOf("step-arc-", Node.Id);
+            <path class="name-arc" id="@arc" d="@PlaneShape.NameArc(r)" aria-hidden="true" />
+            <PlaneText Class="label inside" Along="@arc" Style="@($"font-size: {PlaneIcons.N(PlaneShape.NameSize(r))}px")" Text="@PlaneShape.Fit(Label, r)" />
+        }
+        else
+        {
+            <PlaneText Class="label" Y="@PlaneIcons.N(held.Length > 0 ? r + wide + 14 : r + 8)" Text="@Label" />
+        }
     }
 </g>
 
@@ -126,13 +119,13 @@
     [Parameter]
     public bool Focused { get; set; }
 
-    /// <summary>The words under the mark, when it has any.</summary>
+    /// <summary>The words of the mark, when it has any: under it, or for a step inside it, as much of them as its arc holds.</summary>
     [Parameter]
     public string? Label { get; set; }
 
-    /// <summary>Where the words stand, from the mark's centre to the middle of their top, when that is not under it.</summary>
+    /// <summary>Whether this is a step of a task's flow in the task's own scene.</summary>
     [Parameter]
-    public (double X, double Y)? NameAt { get; set; }
+    public bool Step { get; set; }
 
     /// <summary>The node as it is read aloud, when the caller knows the world it is in.</summary>
     [Parameter]
@@ -163,9 +156,15 @@
 
     internal static string ProxyId(string key) => $"proxy:{key}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy, NameAt);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy, Step);
 
-    private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
+    private static string SignClass(SignKind kind, string state) => kind switch
+    {
+        SignKind.State => $"sign-{state}",
+        SignKind.Waits => "sign-awaiting waits",
+        SignKind.Stalled => "sign-stalled",
+        _ => "sign-awaiting waiting-count",
+    };
 
     /// <summary>A mark is drawn again only when its node, its place or how it is shown has changed.</summary>
     protected override bool ShouldRender() => !Snapshot.Equals(_drawn);

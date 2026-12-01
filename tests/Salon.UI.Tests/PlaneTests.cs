@@ -225,6 +225,24 @@ public abstract class PlaneContext : BunitContext
         cut.Render(p => p.Add(x => x.World, Session.World));
     }
 
+    /// <summary>
+    /// How far from a mark's centre an arrow into it ends. In a task's scene that is just past all that is drawn about
+    /// it, which for a step includes the ring of what it holds, drawn or not; in another scene just off its edge.
+    /// </summary>
+    protected double Into(IRenderedComponent<SkinPlane> cut, Mark mark)
+    {
+        var layout = cut.Instance.Layout;
+        if (layout.Scope is not { } scope || Session.World.Find(scope)?.Kind != NodeKind.Task)
+        {
+            return mark.R + 3;
+        }
+
+        // The head's tip is 0.9 past the path's end, and 2 is left between it and what it points at.
+        var drawn = cut.FindAll(".mark").Single(m => m.GetAttribute("style")!.Contains(At(mark), StringComparison.Ordinal));
+        var held = layout.IsStep(mark.Id) ? mark.R + 6 + Math.Max(4, mark.R * 0.11) : 0;
+        return Math.Max(PlaneShapeTests.Edge(drawn), held) + 2.9;
+    }
+
     /// <summary>What the page wrote for the module at the last change of scene; number 0 where there has been none.</summary>
     protected sealed record Passed(int Number, Box? Bounds, Box? To, Box? Was, Box? Now);
 

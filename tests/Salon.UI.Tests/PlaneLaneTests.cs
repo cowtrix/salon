@@ -6,13 +6,13 @@ using SkinPlane = Salon.UI.Plane.Plane;
 namespace Salon.UI.Tests;
 
 /// <summary>
-/// The send-backs and reviews of a task's scene, held against the geometry of what is drawn. Names are held only to
-/// standing inside the ring that every lane is outside of: how wide a word is drawn only a picture shows.
+/// The send-backs and reviews of a task's scene, held against the geometry of what is drawn. A step's name is inside
+/// its circle, which no lane enters; the heads of the arrows are held in <see cref="PlaneShapeTests"/>.
 /// </summary>
 public class PlaneLaneTests : PlaneContext
 {
-    /// <summary>How far outside its circle the ring of what a mark holds reaches, as <see cref="PlaneMark"/> draws it.</summary>
-    private static double HeldReach(double r) => 6 + Math.Max(4, r * 0.11);
+    /// <summary>How far from its centre the ring of what a mark holds ends, as <see cref="PlaneMark"/> draws it.</summary>
+    private static double HeldReach(double r) => r + 6 + Math.Max(4, r * 0.11);
 
     private sealed record Drawn(WorldLink Link, string D, List<(double X, double Y)> Points, Mark From, Mark To);
 
@@ -48,41 +48,25 @@ public class PlaneLaneTests : PlaneContext
         foreach (var link in lanes)
         {
             var (start, end) = (link.Points[0], link.Points[^1]);
-            Assert.InRange(Far(start, link.From), link.From.R - 0.1, link.From.R + PlaneLanes.Clear + 0.1);
-            Assert.InRange(Far(end, link.To), link.To.R + PlaneLanes.Near - 0.1, link.To.R + PlaneLanes.Clear + 0.1);
+            Assert.InRange(Far(start, link.From), link.From.R - 0.1, HeldReach(link.From.R) + 1.1);
+            Assert.InRange(Far(end, link.To), HeldReach(link.To.R) + 2.8, HeldReach(link.To.R) + 3);
 
             // Under no mark: clear of every other part and all that is drawn about it, and into neither of its own.
             Assert.All(parts, p =>
             {
-                var least = p.Mark.Id == link.From.Id || p.Mark.Id == link.To.Id ? p.Mark.R - 0.1 : p.Mark.R + PlaneLanes.Clear;
+                var least = p.Mark.Id == link.From.Id || p.Mark.Id == link.To.Id ? p.Mark.R - 0.1 : HeldReach(p.Mark.R);
                 Assert.True(link.Points.All(at => Far(at, p.Mark) >= least), $"{link.Link.Id} runs under {p.Node.Id}");
             });
 
-            // The arrow's head: the end of a straight run toward the ring, as long as the head, over no ring and no sign.
+            // The arrow's head: the end of a straight run toward the ring, as long as the head.
             var run = link.D[(link.D.LastIndexOf('Q') + 1)..];
             var last = PlanePath.Of("M" + run[(run.IndexOf(' ', run.IndexOf(' ') + 1) + 1)..]);
             Assert.True(PlanePath.Apart(last[0], end) >= 9, $"{link.Link.Id} has no room for its head");
-            var target = parts.Single(p => p.Mark.Id == link.To.Id);
-            if (world.Children(target.Node.Id).Any())
-            {
-                Assert.True(Far(end, link.To) > link.To.R + HeldReach(link.To.R), $"the ring of {target.Node.Id} covers the head of {link.Link.Id}");
-            }
-
-            Assert.All(PlaneLanes.Signs(target.Node, link.To.R), sign => Assert.True(
-                PlanePath.Apart((end.X - link.To.X, end.Y - link.To.Y), (sign.X, sign.Y)) > sign.R + 1,
-                $"a sign of {target.Node.Id} covers the head of {link.Link.Id}"));
 
             // Outside the ring wherever it is not beside one of its own parts, and within the scene's bound.
-            Assert.All(link.Points, at => Assert.True(Out(at) > ring || Far(at, link.From) <= link.From.R + PlaneLanes.Clear, $"{link.Link.Id} goes inside the ring"));
+            Assert.All(link.Points, at => Assert.True(Out(at) > ring || Far(at, link.From) <= HeldReach(link.From.R) + 1.1, $"{link.Link.Id} goes inside the ring"));
             Assert.All(link.Points, at => Assert.True(Out(at) < (layout.Bound!.Box.Width / 2) - 20, $"{link.Link.Id} reaches the bound"));
         }
-
-        // Every name of a part stands inside the ring, where no lane goes.
-        Assert.All(parts, p =>
-        {
-            var at = layout.NameAt(p.Node.Id, p.Node.Label)!.Value;
-            Assert.True(Out((p.Mark.X + at.X, p.Mark.Y + at.Y)) < ring, $"the name of {p.Node.Id} is not inside the ring");
-        });
     }
 
     private (IRenderedComponent<SkinPlane> Cut, List<Drawn> Links) Draw(WorldView world, string task)
@@ -118,19 +102,18 @@ public class PlaneLaneTests : PlaneContext
     }
 
     [Fact]
-    public void The_names_of_the_parts_of_a_tasks_ring_are_written_where_the_layout_says()
+    public void The_steps_of_a_tasks_scene_are_its_flow_and_no_mark_at_the_top_is_one()
     {
         Open("loops");
-        var task = World.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
+        var world = World.World;
+        var task = world.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
 
-        var (cut, _) = Draw(World.World, task);
+        var layout = PlaneLayout.Of(world, task);
+        var top = PlaneLayout.Of(world);
 
-        Assert.All(World.World.Children(task).Where(PlaneLayout.IsFlow), part =>
-        {
-            var text = cut.Find($"[id='mark:{part.Id}'] > text.label");
-            var at = cut.Instance.Layout.NameAt(part.Id, text.TextContent)!.Value;
-            Assert.Equal((PlaneIcons.N(at.X), PlaneIcons.N(at.Y)), (text.GetAttribute("x"), text.GetAttribute("y")));
-        });
+        Assert.All(world.Children(task), n => Assert.Equal(PlaneLayout.IsFlow(n), layout.IsStep(n.Id)));
+        Assert.All(layout.Proxies, p => Assert.False(layout.IsStep(p.Key)));
+        Assert.All(world.Nodes, n => Assert.False(top.IsStep(n.Id)));
     }
 
     /// <summary>Tasks of other shapes: each part reviews the one some places back, and every few parts send work back.</summary>
@@ -173,6 +156,5 @@ public class PlaneLaneTests : PlaneContext
 
         Assert.All(world.Links, l => Assert.Equal(PlaneLanes.InLanes(l.Kind), layout.RouteOf(l.Id) is not null));
         Assert.All(world.Links, l => Assert.Null(top.RouteOf(l.Id)));
-        Assert.All(world.Nodes, n => Assert.Null(top.NameAt(n.Id, n.Label)));
     }
 }

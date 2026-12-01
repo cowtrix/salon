@@ -88,7 +88,7 @@
                     {
                         var nth = between.GetValueOrDefault((from.Id, to.Id));
                         between[(from.Id, to.Id)] = nth + 1;
-                        curve = Curve(from, to, nth);
+                        curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
                     }
 
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
@@ -98,9 +98,8 @@
 
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
-                    var name = Label(node, layout);
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@name" NameAt="@(name is null ? null : layout.NameAt(node.Id, name))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                               Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
 
@@ -448,13 +447,13 @@
             var flow = world.Children(within.Id).Where(PlaneLayout.IsFlow).ToList();
             if (flow.Count == 1 && layout.Find(flow[0].Id) is { } only)
             {
-                yield return (only.Id, "out", Curve(holder, only));
-                yield return (only.Id, "back", Curve(only, holder));
+                yield return (only.Id, "out", Curve(holder, only, 0, ArrivalAt(world, layout, only)));
+                yield return (only.Id, "back", Curve(only, holder, 0, ArrivalAt(world, layout, holder)));
             }
             else if (flow.Count > 1 && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
             {
-                yield return (first.Id, "out", Line(holder, first with { R = first.R + 3 }));
-                yield return (last.Id, "back", Line(last, holder with { R = holder.R + 3 }));
+                yield return (first.Id, "out", Line(holder, first with { R = ArrivalAt(world, layout, first) }));
+                yield return (last.Id, "back", Line(last, holder with { R = ArrivalAt(world, layout, holder) }));
             }
 
             yield break;
@@ -479,6 +478,15 @@
             }
         }
     }
+
+    /// <summary>
+    /// How far from a mark's centre a line to it ends. In a task's scene, just past all the mark draws, so that its
+    /// arrow's head is wholly seen; elsewhere just off its circle.
+    /// </summary>
+    private static double ArrivalAt(WorldView world, PlaneLayout layout, Mark mark) =>
+        layout.Scope is { } scope && world.Find(scope) is { Kind: NodeKind.Task } && world.Find(mark.Id) is { } node
+            ? PlaneShape.Arrival(PlaneShape.Reach(node, mark.R, layout.IsStep(mark.Id), Held(world, node, layout).Length > 0))
+            : mark.R + 3;
 
     /// <summary>The states of what a closed thing holds, in order, one word each, for the ring about its mark. A small mark has none.</summary>
     private static string Held(WorldView world, WorldNode node, PlaneLayout layout)
@@ -510,29 +518,15 @@
     }
 
     /// <summary>An id for a repository's name arc: letters, digits and hyphens kept, every other character written as its code.</summary>
-    internal static string NameArcId(string repository)
-    {
-        var id = new System.Text.StringBuilder("name-arc-");
-        foreach (var c in repository)
-        {
-            if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-')
-            {
-                id.Append(c);
-            }
-            else
-            {
-                id.Append('_').Append(((int)c).ToString("x", System.Globalization.CultureInfo.InvariantCulture)).Append('_');
-            }
-        }
-
-        return id.ToString();
-    }
+    internal static string NameArcId(string repository) => PlaneText.IdOf("name-arc-", repository);
 
     private static bool Centre(WorldNode node) => node.Kind is NodeKind.Repository or NodeKind.Desk;
 
-    /// <summary>The words under a mark. A finished task's small mark has none; its name is in its title.</summary>
+    /// <summary>The words of a mark. A finished task's small mark has none; its name is in its title.</summary>
     private static string? Label(WorldNode node, PlaneLayout layout) => node.Kind switch
     {
+        // A step's mark cuts its name to what its arc holds.
+        _ when layout.IsStep(node.Id) => node.WaitingFor is null ? node.Label : $"{node.Label} (waiting)",
         NodeKind.Repository => node.Id,
         NodeKind.Desk => "Desk",
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
@@ -570,14 +564,19 @@
     /// way from a link there, and the <paramref name="nth"/> link the same way between the same two bends
     /// further, so no two lie on one another.
     /// </summary>
-    internal static string Curve(Mark from, Mark to, int nth = 0)
+    /// <param name="arrival">How far from the centre of <paramref name="to"/> the line ends, heading for that centre; just off its circle when not given.</param>
+    internal static string Curve(Mark from, Mark to, int nth = 0, double? arrival = null)
     {
         var (dx, dy) = (to.X - from.X, to.Y - from.Y);
         var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
-        var bend = length * (0.22 + (0.3 * nth));
+        var end = arrival ?? to.R + 3;
+
+        // The bend's control point stays far enough beyond the end for the line to come in straight at its head.
+        var least = end + (2 * PlaneShape.HeadSize);
+        var bend = Math.Max(length * (0.22 + (0.3 * nth)), Math.Sqrt(Math.Max(0, (least * least) - (length * length / 4))));
         var (mx, my) = (((from.X + to.X) / 2) - (dy / length * bend), ((from.Y + to.Y) / 2) + (dx / length * bend));
         var (x1, y1) = Toward(from, from.R);
-        var (x2, y2) = Toward(to, to.R + 3);
+        var (x2, y2) = Toward(to, end);
         return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} Q{PlaneIcons.N(mx)} {PlaneIcons.N(my)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
 
         (double X, double Y) Toward(Mark mark, double by)
