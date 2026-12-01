@@ -530,10 +530,11 @@ bears on every review loop.
 
 - [ ] R1. The `review` step of `reviewed` and of `docs`, and of any assembled workflow, is
   given the result of each step it verifies. A test builds the reviewer's prompt and finds
-  the author's last result in it.
+  the author's last result in it. Taken into `SAL-PL-3`, as `SAL-PL-3a`.
 - [ ] R2. An author step that is run again is given its own last result beside why it was
   sent back, and is told that its account is to stand whole and not only say what changed.
   A test builds the prompt of a second attempt and finds the first attempt's result in it.
+  Taken into `SAL-PL-3`, as `SAL-PL-3e`.
 - [ ] R3. What a passing review found is kept as something that can be listed: an event,
   with the task and the step. The Desk's `task_status` gives it. To settle first, with the
   user: whether such findings also show at the gate.
@@ -562,6 +563,7 @@ bears on every review loop.
 - [ ] R11. What a step may write, how long the step and one call may take, and that the
   build treats analyzer warnings as errors are said by the step's prompt, from the workflow
   and `salon.json`, and the Desk's standing text tells it not to say them again in a brief.
+  Taken into `SAL-PL-3`, as `SAL-PL-3f`.
 - [ ] R12. The small things of point 11, each with a test: `report` given a test's name
   answers from the latest call that has a report; a provider's error stream is not a step's
   result; a driver that ends without finishing leaves an event the next one writes on
