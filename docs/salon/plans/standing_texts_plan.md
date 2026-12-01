@@ -41,13 +41,11 @@ the plan, before the arrows task".
   become a template of its own later; not in this plan.
 - **Reading a resource built into the assembly is not I/O** in the sense of the invariant:
   no file, process, network or clock. The invariant's wording says so.
-- **A step has a standing text**, `step.md`, before its role: what salon is, that the step
-  works in a worktree of its own on a branch of the task's, that it writes only where it
-  is told, that it runs no git, that salon's checks are the ones that count, and that its
-  last message is its account of what it did. What `PromptBuilder` now says of the write
-  scope, the tools and the verdict stays where it is.
+- **A step has a standing text**, `step.md`, before its role: the goal, its place, its
+  workflow and how it works (step 5, "The words of a step"). What `PromptBuilder` now
+  says of the write scope, the tools and the verdict stays where it is.
 - **`contextFiles` defaults to none.** A repository may still name files, and they are
-  given as now. Salon's own `salon.json` names none.
+  given as now. Salon's own `salon.json` names `docs/salon/agents.md` (step 3).
 - **Claude Code is started so that it reads no `CLAUDE.md` of the worktree.** Step 1
   found that `--restricted`, which salon already passes, does this. No flag is added; a
   test keeps it.
@@ -93,28 +91,152 @@ the plan, before the arrows task".
       templates built into the test assembly. A file's last line break is not part of its
       text, so a template matches a string in code exactly. Salon's own library is empty
       until step 3, and the test over each of its templates passes on none till then.
-- [ ] **3** The Desk's standing text, the owner's and the mends' are templates. What each
-      gives is the same, character for character, as before: a test compares them with
-      the text as it was, kept in the test for this step and removed in the next commit.
+Steps 3 to 13 were set out again on 2026-12-02, built by hand in this order: priming
+first, tried on a task that has nothing to do with priming, then the rest. They take in
+R1, R2 and R11 of `desk_and_dogfooding_plan.md`. A planning task wrote them twice first:
+SAL-PL-3 (SAL-TK-102), which asked nothing, and SAL-TK-103, whose round 2 draft (commit
+`118fd10`, tag `salon/declined/sal/tk-103`) is where the words below come from. The human,
+2026-12-02: "it is possible that this plan is best executed here, in this conversation, as
+the thing we are seeking to iterate on is effectively the step agent briefing. Maybe it's
+a little bit too tight of a dogfooding loop - let's set up our system of priming agents
+first, and test it against a task unrelated to agent priming."
 
-      Taken into `SAL-PL-3`, as `SAL-PL-3b`.
-- [ ] **4** A step's standing text, `step.md`, put first in every step's prompt. Tests of
-      `PromptBuilder`.
+Decided, by the human's answers to SAL-TK-103, 2026-12-02:
 
-      Taken into `SAL-PL-3`, as `SAL-PL-3c`.
-- [ ] **5** `contextFiles` defaults to none. Tests, and a first-tier test that both of
-      `ClaudeCommand`'s commands pass `--restricted`, saying why.
+- Reach: these steps and R1, R2 and R11; the old step 7's arrows task dropped, being
+  merged (SAL-TK-99, SAL-TK-101).
+- In place of `CLAUDE.md`, nothing by default; salon's repository names a short file of
+  rules for agents. Then: "it is better for us to have things like coding standards
+  defined in an `agents.md`." So `docs/salon/agents.md` holds the conventions, the build
+  and test commands, the tiers and the invariants; `CLAUDE.md` brings it in and keeps how
+  salon is run and worked on by hand.
+- Moving texts into templates is shown to change no word by temporary tests comparing old
+  and new, deleted after.
+- A step's standing text: "Let's just make sure that steps are only informed they are in a
+  worktree if that statement is true. They should also receive a description of the
+  workflow they are in, and their place in the hierarchy. Finally, they should receive a
+  short summary of the goal we give the desk - a little big-picture goal."
+- Warnings as errors are left to the repository's context file, with no setting: "Note
+  that while salon is driven by .Net, it is *not* a .Net exclusive project. A coding agent
+  should be writing in the convention of the project (which claude.md should keep doing -
+  that is where we talk about how to build salon, not just how salon builds things)."
+- R1 is for the reviewers of `reviewed`, `docs` and assembled workflows.
+- `design.md` is brought in line after; `CLAUDE.md` is the human's.
 
-      Taken into `SAL-PL-3`, as `SAL-PL-3d`.
-- [ ] **6** `CLAUDE.md` and `design.md` say where salon's texts are and that a
-      repository's files reach a step only by `contextFiles`. The invariant on I/O says
-      what a resource is.
+- [ ] **3** `docs/salon/agents.md`: the conventions, build and test commands, test tiers,
+      invariants and that warnings are errors, moved out of `CLAUDE.md`, which brings it
+      in with `@docs/salon/agents.md` and keeps the rest. `docs/salon/salon.json` names it
+      in `contextFiles`, which the build in use reads already.
+- [ ] **4** `contextFiles` defaults to none, and a repository that names files has them
+      as before, tested both ways. A first-tier test in a file of its own in the Claude
+      Code provider's tests shows that `ClaudeCommand.Arguments` and `TurnArguments` both
+      pass `--restricted`, saying why.
+- [ ] **5** `step.md`, first in the prompt of every Author and Verify step, then the role:
+      the goal, the step's place, its workflow and how it works. `PromptBuilder.Build` is
+      given the task's workflow and whether the step's folder is a copy made for it; the
+      place is read from `TaskState` (a plan's steps, a mend, proposed by the Desk, or
+      started by the user); the workflow's steps and loops are listed with the step's own
+      marked, a plan task's without its last gate. Words as under "The words of a step",
+      settled with the human before they are written. Tests of each place, the list and
+      the worktree line present and absent.
+- [ ] **6** The step's rules (R11): an author is told, beside its write scope, the plan's
+      territory and that the plan's document may not be changed where it is a plan's task,
+      and the protected paths; a verifier that it changes no file; every step its minutes,
+      and one offered tools the minutes of one call. The Desk is told not to repeat these
+      in a description. Tests of each line said and not said.
+- [ ] **7** (human) The process tier is run and salon installed, and a task that has
+      nothing to do with priming is run on it. Its prompt and what the agent did with it
+      are read here, and the words changed where they fell short.
+- [ ] **8** The Desk's standing text, the owner's and the mends' are templates, `desk.md`,
+      `owner.md` and one for each mend, with what depends on the configuration or the call
+      left in code and passed as values. Each gives the same text, character for
+      character: temporary tests hold the old methods and compare, and are deleted in the
+      next commit.
+- [ ] **9** R1: the `review` step of `reviewed.json` and `docs.json` names the step it
+      verifies in `inputs`, and `Assembly.Build` gives every Verify step of an assembled
+      workflow the ids it verifies among its inputs. Tests find the author's last result
+      in the reviewer's prompt for each.
+- [ ] **10** R2: an author on attempt 2 or later is given its own last result under "Your
+      account last time", and told that its last message takes that one's place and must
+      stand whole; shown once where it sent itself back. Tests of each case.
+- [ ] **11** `CLAUDE.md` and `design.md` say where salon's texts are, that a repository's
+      files reach a step only by `contextFiles`, and what a step's prompt carries. The
+      invariant on I/O says that reading a resource built into the assembly is not I/O.
+      R1, R2 and R11 of `desk_and_dogfooding_plan.md` are ticked.
 
-      Taken into `SAL-PL-3`, as `SAL-PL-3h`.
-- [ ] **7** (human) Run the process tier and install; the arrows task is then given to
-      the Desk on the new build.
+## The words of a step
 
-      Taken into `SAL-PL-3`, as `SAL-PL-3j`.
+Proposed by SAL-TK-103's planner, with the human's answer to question 52 worked in; not
+yet approved. Step 5 settles them with the human.
+
+`step.md`:
+
+```markdown
+You are the agent of one step of a task in salon, an orchestrator that runs coding tasks.
+
+## The goal
+
+Salon works toward the good of this project: mostly the work the user means to have done, done soundly and at the least cost in steps, in models and in the user's attention. Your step is one part of that. Where what you are asked is not good for the project, say so in your last message.
+
+## Your place
+
+The user decides what is done. The repository has a Desk, a long-standing agent the user talks to, which proposes tasks. An approved plan has an owner, an agent that looks after the plan's tasks. A task takes one piece of work through the steps of a workflow. You are step `{{step}}` of task `{{task}}`. {{place}}
+
+## The workflow
+
+This task runs the workflow `{{workflow}}`. Its steps, in order:
+{{steps}}
+
+## How you work
+
+{{worktree}}Change the project's files only where this prompt says you may. Run no git: salon commits, merges and discards work itself.
+
+Where the workflow has checks, salon runs them itself, and those results are the ones that count.
+
+Write as the project writes: follow the conventions its code and any of its files given below show.
+
+Your last message is kept as your step's result, and people and later steps may read it. Say what you did or found, what you left undone and why, and what you could not verify.
+```
+
+`{{place}}`, one of:
+
+- A plan's step: "The task does step `<address>` of plan `<plan>`, which the user
+  approved. Once its review passes, salon merges it into the plan's branch, and the user
+  sees it at a gate of the plan. What the task cannot settle goes to the plan's owner,
+  then the Desk, then the user."
+- A mend: the same, beginning "The task mends the branch of plan `<plan>`, which the user
+  approved."
+- From the Desk: "The Desk proposed this task and the user approved it. What it cannot
+  settle goes to the Desk, and the user decides."
+- Otherwise: "The user started this task. What it cannot settle goes to the user."
+
+`{{steps}}`, a line for each step with "(you)" on the step's own, then each loop:
+
+```markdown
+- `implement`: an author, which changes files (you)
+- `check`: salon runs the checks `build`, `test`
+- `review`: a reviewer of `implement`
+- `approve`: the user decides
+If `check` fails, the task goes back to `implement`, at most 2 times.
+```
+
+`{{worktree}}`, only where salon made the step's folder as a copy: "You work in a
+worktree: a copy of the project made for your step from the task's branch. "
+
+To an author run again (step 10): "Your last message takes the place of that one. Make it
+stand whole: say all that holds of the work now, not only what changed."
+
+The step's rules (step 6):
+
+- An author in a plan's task: "Of those, only paths within the plan's territory may be
+  changed: <paths>." and "You may not change the plan's own document."
+- An author: "These may never be changed: <protected paths>."
+- A verifier: "You may create or change no file of the project."
+- Every step, under "## Time": "This step has N minutes. A step stopped at its time keeps
+  nothing it wrote." With tools: "One call of a tool may take M minutes."
+- The Desk, in its paragraph on a task's description: "Salon's prompt tells each step
+  where it may write and how long it and one call of a tool may take: do not say these
+  again in a description."
 
 ## Known and left
 

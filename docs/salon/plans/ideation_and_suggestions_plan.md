@@ -677,6 +677,16 @@ done, and P6's texts are templates from the first.
   its description said what the plan was to settle and that `step.md` was "shown to the
   user before approval". The person, 2026-12-02, on the fixes below: "Yes, each of these
   sound reasonable." P10, then P9 again.
+  Run again 2026-12-02 as SAL-TK-103: the planner asked nine in its first round and three
+  in its second, and "Decided" held only the person's answers. The person found it "a bit
+  *too* eager to seek clarification": scope, the template test, the reviewers, the docs
+  edits and the budget it might have chosen itself, the elevated option taken in six of
+  eight. It wrote SAL-PL-4, as told, where SAL-PL-3 was to be replaced: a planning task
+  is always given a new address. The task was declined and the work taken into
+  `standing_texts_plan.md`, to be built by hand. Still to do: the planner asks only what
+  changes the plan and is costly to undo, and uses `meanwhile`; an open question shows the
+  task as waiting on the person while its step runs; a planning task may be given an
+  unapproved plan's address to rewrite; an answer's date is the local one.
 - [x] **P10. The planner asks what is the person's.** `plan.md` says that a setting,
   command or file the plan adds, behaviour it takes away, how far the work reaches where
   the request leaves it open, what more or fewer tokens buy, and words the person is to
