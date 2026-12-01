@@ -20,6 +20,11 @@
       "selected": "dotnet test --filter {selection}",
       "each": "FullyQualifiedName~{name}",
       "join": "|"
+    },
+    "look": {
+      "serve": "dotnet run --no-build --project src/Salon.Cli -- serve --mock {view} --port {port}",
+      "env": { "SALON_HOME": "{home}" },
+      "settle": 6
     }
   },
   "budget": 0,

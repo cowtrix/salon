@@ -70,7 +70,7 @@ chose this as the next work on 2026-12-01.
 - [x] **3** The looker: starts the command with its port and environment, waits for the port, drives the browser, and leaves no process. Process-tier tests with a real browser, one of which looks at salon's own mock page.
 - [x] **4** The tool server has `look`. Test.
 - [x] **5** `CLAUDE.md` and `design.md` say so.
-- [ ] **6** (human) `docs/salon/salon.json` has `tools.look` as above. No agent writes it.
+- [x] **6** (human) `docs/salon/salon.json` has `tools.look` as above. No agent of salon's writes it. Written by the author by hand, the human on 2026-12-01: "YOu have permission to modify the salon.json as needed here."
 - [ ] **7** (human, spends) A task of page work looks at its page; the human reads what its author and reviewer saw.
 
 ## Known and left
