@@ -318,7 +318,11 @@ say so (open point 7).
    **Is ideation a workflow of its own, or the `docs` workflow told to plan?** The author
    leans to its own: its review asks a different thing (is the plan true of the code, are
    its steps checkable), and its author should not be able to edit `design.md`.
-2. **Does the Desk decide to plan first, or does the person ask?** The author leans to the
+2. **Answered 2026-12-01**, the human: "A, the Desk decides (we can always ask explictly,
+   or explictly say "this doesn't need a plan")". So the Desk proposes a `plan` task
+   unasked for work that is multi-file, multi-concept or not yet decided, and does as the
+   person says where they ask for a plan or say none is needed (P7). As first asked:
+   **Does the Desk decide to plan first, or does the person ask?** The author leans to the
    Desk proposing a plan when the work is large or undecided, and saying why, with the
    person free to say "just build it".
 3. **Answered 2026-12-01**, by the human's words under "Decided": both. The planner asks
@@ -535,8 +539,7 @@ F1, a task that waits on a task:
   first; both are approved at once, and the second starts from the first's merge.
 
 P, a planning task that asks before it writes. Written 2026-12-01. The shape is the
-author's but for open point 1, answered. P7 takes open point 2 as the author leans, and
-waits on the human saying so. Questions are design.md section 3's `ask` and `choose`, whose page is
+author's but for open points 1 and 2, answered. Questions are design.md section 3's `ask` and `choose`, whose page is
 built against the made-up world (`AskWidget`, `ChooseWidget`, `AskView.razor`, the
 `questions` scene) and whose tools are not. The planner runs again with its answers
 rather than keeping a session open while the person is away: every step already starts
@@ -575,10 +578,11 @@ once `standing_texts_plan.md` has its `Texts`.
   plan back to the planner with what was refused. Then a review: does what the plan says
   the code does now hold, is each step checkable, is each answer recorded. It does not
   refuse a plan for departing from the code or the design. Then the gate.
-- [ ] **P7. The Desk proposes a plan first** (waits on open point 2). Its standing text
-  says to propose a `plan` task for work that is multi-file, multi-concept or not yet
-  decided, and to say why, and to ask only what it needs to shape that task: the planner
-  asks the rest once it has read the code.
+- [ ] **P7. The Desk proposes a plan first.** Its standing text says to propose a `plan`
+  task for work that is multi-file, multi-concept or not yet decided, and to say why; to
+  plan where the person asks for one and not where they say none is needed; and to ask
+  only what it needs to shape that task: the planner asks the rest once it has read the
+  code.
 - [ ] **P8. A merged plan is approved on the page.** A plan with an address that is not
   approved shows Approve, with a budget where its document names none, doing what
   `salon plan approve` does, and says what `plan check` refuses where it would.
