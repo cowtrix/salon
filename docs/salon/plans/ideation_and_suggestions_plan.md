@@ -568,10 +568,20 @@ done, and P6's texts are templates from the first.
   template `Texts/questions.md`. The author's choices, open to the human: an `ask` must
   say what it blocks; a reason is refused where nothing is elevated; `meanwhile` needs an
   elevated option. Until P3 a question changes nothing about how the task runs.
-- [ ] **P3. The task waits on its questions.** A planning step that ends with a question
+- [x] **P3. The task waits on its questions.** A planning step that ends with a question
   open that blocks ends neither as passed nor as failed: no check or review runs, the task
   waits on the person, and its node carries the sign of it. A `choose` that does not block
   is shown and waits on nothing.
+  Built 2026-12-01: `StepFinished.Asking`, the phase `Asking` and the step status
+  `Asking`; the planner's `WaitForAnswers`; `TaskState.WaitsOnAnswers`. The task and step
+  nodes wait on the person and the attempt node is shown awaiting; the task's page shows
+  "Questions at" the step, with Decline and no Resume; the Desk is told it waits. The draft is committed to the task's
+  branch, and a step that asks and writes nothing has not failed. The author's choices,
+  open to the human: a question left by an earlier attempt of the step holds it too; an
+  attempt whose agent failed fails as any does, its questions kept; resuming a task that
+  waits runs nothing; declining one escalates it with "Declined while it waited on
+  answers". Once nothing blocks, the planner runs the step again; what that run is told
+  is P5. Until P4 nothing answers, so a task that asks waits until it is declined.
 - [ ] **P4. The person answers.** On the task's page each question is a thread: a reply
   answers it, a further reply follows it up, and a question may be withdrawn by the
   person. Each is recorded in the task's log with the time. An answer to choices that is

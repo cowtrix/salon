@@ -145,6 +145,13 @@ else if (task.BudgetStop is { } stop)
         }
     </div>
 }
+else if (task.WaitsOnAnswers)
+{
+    <div class="banner awaiting">
+        <b>Questions at <code>@task.CurrentStep</code></b>
+        <InterveneCommands @key="@($"asking {task.TaskId}")" Task="task" Folder="@folder" />
+    </div>
+}
 else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0)
 {
     @if (task.DrivenBy is not null)

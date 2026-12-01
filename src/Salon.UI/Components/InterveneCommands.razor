@@ -47,7 +47,7 @@ else if (commands is null)
         }
         else
         {
-            @if (Task.DrivenBy is null)
+            @if (Task is { DrivenBy: null, WaitsOnAnswers: false })
             {
                 <code>salon resume @Task.TaskId</code>
             }
@@ -95,7 +95,7 @@ else if (overBudget)
 else
 {
     <div class="commands">
-        @if (Task.DrivenBy is null)
+        @if (Task is { DrivenBy: null, WaitsOnAnswers: false })
         {
             <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         }

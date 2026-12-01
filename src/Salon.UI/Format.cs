@@ -23,7 +23,7 @@ internal static class Format
     public static string Address(RepositoryView repository) => $"r/{repository.Key}";
 
     public static bool Waiting(TaskView task) =>
-        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
+        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -74,6 +74,7 @@ internal static class Format
 
     public static string Label(TaskView task) => task.GivenUp ? "Declined" : task.Outcome switch
     {
+        TaskOutcome.Running when task.WaitsOnAnswers => "Waiting on you",
         TaskOutcome.Running => "Running",
         TaskOutcome.AwaitingGate => "Waiting on you",
         TaskOutcome.Approved when task.MergeWaits => "Not merged",
@@ -87,6 +88,7 @@ internal static class Format
 
     public static string Css(TaskView task) => task.GivenUp ? "failed" : task.Outcome switch
     {
+        TaskOutcome.Running when task.WaitsOnAnswers => "awaiting",
         TaskOutcome.Running => "running",
         TaskOutcome.AwaitingGate => "awaiting",
         TaskOutcome.Approved when task.MergeWaits => "awaiting",
@@ -109,7 +111,7 @@ internal static class Format
 
     public static string Label(StepStatus status) => status switch
     {
-        StepStatus.AwaitingDecision => "Waiting on you",
+        StepStatus.AwaitingDecision or StepStatus.Asking => "Waiting on you",
         StepStatus.Waiting => "Not started",
         _ => status.ToString(),
     };
@@ -117,7 +119,7 @@ internal static class Format
     public static string Css(StepStatus status) => status switch
     {
         StepStatus.Running => "running",
-        StepStatus.AwaitingDecision => "awaiting",
+        StepStatus.AwaitingDecision or StepStatus.Asking => "awaiting",
         StepStatus.Passed => "passed",
         StepStatus.Failed => "failed",
         StepStatus.Escalated => "escalated",

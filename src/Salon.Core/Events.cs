@@ -337,6 +337,13 @@ public sealed record StepFinished : TaskEvent
     public bool Blocked { get; init; }
 
     /// <summary>
+    /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is
+    /// committed, and it runs again once the person has answered.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Asking { get; init; }
+
+    /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
     /// Null in a log written before this was recorded.
     /// </summary>

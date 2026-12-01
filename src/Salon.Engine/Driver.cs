@@ -536,6 +536,9 @@ public sealed class Driver
                 case { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }:
                     task.Append(new Escalated { StepId = gate, Reason = given.By.Length > 0 ? $"Declined at the gate, by {given.By}." : "Declined at the gate." });
                     return given;
+                case { WaitsOnAnswers: true, CurrentStep: { } asking }:
+                    task.Append(new Escalated { StepId = asking, Reason = $"Declined while it waited on answers, by {given.By}." });
+                    return given;
                 case { Outcome: TaskOutcome.Running, Finished: false }:
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
                     {
@@ -1507,6 +1510,7 @@ public sealed class Driver
             }
 
             string? commit = null;
+            var asking = succeeded && State.Unanswered.Any(q => q.StepId == step.Id);
             if (succeeded)
             {
                 commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
@@ -1515,7 +1519,7 @@ public sealed class Driver
                     Advance(Repo,State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
-                else if (step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
+                else if (!asking && step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
                 {
                     succeeded = false;
                     result = $"The step changed nothing, so there is nothing to check or review. Its agent ended with: {result}";
@@ -1525,7 +1529,7 @@ public sealed class Driver
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded, Commit = commit, Result = result, Files = files });
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()

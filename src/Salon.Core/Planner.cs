@@ -20,6 +20,9 @@ public sealed record WaitForGate(string StepId) : DriverAction;
 /// <summary>The task escalated or stopped for budget, and goes no further until the human acts.</summary>
 public sealed record WaitForHuman : DriverAction;
 
+/// <summary>A step ended asking, and goes no further until the person has answered what it waits on.</summary>
+public sealed record WaitForAnswers(string StepId) : DriverAction;
+
 public sealed record Done : DriverAction;
 
 /// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
@@ -59,6 +62,11 @@ public static class Planner
             case StepPhase.Succeeded:
                 var index = workflow.IndexOf(state.CurrentStep!) + 1;
                 return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(TaskOutcome.Approved);
+
+            case StepPhase.Asking:
+                return state.Unanswered.Count > 0
+                    ? new WaitForAnswers(state.CurrentStep!)
+                    : Start(workflow.FindStep(state.CurrentStep!)!, state);
 
             default:
                 if (state.Blocked)

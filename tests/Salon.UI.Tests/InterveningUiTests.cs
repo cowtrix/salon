@@ -330,6 +330,28 @@ public class InterveneInTheTaskPageTests : BunitContext
         Assert.Equal(["Resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_task_that_waits_on_answers_is_shown_waiting_on_the_person_not_stalled_and_offers_only_to_decline(bool commands)
+    {
+        var page = Open(Samples.Running() with { WaitsOnAnswers = true }, commands);
+
+        Assert.Empty(page.FindAll(".banner.failed"));
+        var banner = page.Find(".banner.awaiting");
+        Assert.Contains("Questions at", banner.TextContent);
+        Assert.DoesNotContain("Stalled", page.Markup);
+        if (commands)
+        {
+            Assert.Equal(["Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        }
+        else
+        {
+            Assert.DoesNotContain("salon resume", banner.TextContent);
+            Assert.Contains("salon abandon", banner.TextContent);
+        }
+    }
+
     [Fact]
     public void A_task_that_is_being_driven_offers_no_resume()
     {

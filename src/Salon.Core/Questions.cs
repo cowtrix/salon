@@ -20,6 +20,9 @@ public static class Questions
     public const int FewestOptions = 2;
     public const int MostOptions = 6;
 
+    /// <summary>Whether the work waits on the answer: every question does, and a fork the plan may not go on past meanwhile.</summary>
+    public static bool Blocks(QuestionPut put) => put is not ChoicesOffered { ProceedsMeanwhile: true };
+
     /// <summary>Whether a step may put questions to the person: the author of a <see cref="Plans.Workflow"/> task.</summary>
     public static bool OfferedTo(Step step, Workflow workflow) => step.Kind == StepKind.Author && workflow.Id == Plans.Workflow;
 

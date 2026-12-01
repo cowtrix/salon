@@ -56,7 +56,7 @@ public static class SummaryWriter
                 .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
                 .ToList();
             var tokens = usage.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens);
-            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
+            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
         Section(sb, "Rights granted", events.OfType<RightsGranted>(),

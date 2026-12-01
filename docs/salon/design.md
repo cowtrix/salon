@@ -382,7 +382,9 @@ be capable of rendering mcp-driven widgets like threads and choices."
 - The page is built against the made-up world. The tools are built for the author of a
   `plan` task only (2026-12-01, `ideation_and_suggestions_plan.md` P2): each call is a
   `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.
-  The page reading them, and the answer going back to the agent, are not built.
+  A step that ends with one open that blocks neither passes nor fails, and the task waits
+  on the person (P3). The page reading them, and the answer going back to the agent, are
+  not built.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.

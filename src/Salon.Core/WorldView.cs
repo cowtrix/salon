@@ -370,7 +370,7 @@ public sealed class WorldView
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
-        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits
+        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers
             || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
@@ -397,7 +397,7 @@ public sealed class WorldView
             Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
             GivenUp = task.GivenUp,
-            Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null },
+            Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null, WaitsOnAnswers: false },
             Live = !unread && (waits || !task.Finished),
             Problem = task.Problem,
             ChangedAt = task.LastEventAt,
@@ -431,7 +431,8 @@ public sealed class WorldView
                 WaitingFor = step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
                     ? WorldNode.WaitingForResources : null,
                 Parent = id,
-                WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished),
+                WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished)
+                    || (step.Status == StepStatus.Asking && task.WaitsOnAnswers),
                 ChangedAt = step.Attempts.Count > 0 ? step.Attempts[^1].FinishedAt ?? step.Attempts[^1].StartedAt : null,
                 Repository = task.Repository,
                 TaskId = task.TaskId,
@@ -451,6 +452,7 @@ public sealed class WorldView
                         Role = attempt.Model ?? "",
                         State = attempt switch
                         {
+                            { Asked: true } => NodeState.AwaitingHuman,
                             { Succeeded: true } => NodeState.Passed,
                             { Succeeded: false } => NodeState.Failed,
                             { Interrupted: true } => NodeState.Waiting,
@@ -474,7 +476,7 @@ public sealed class WorldView
             var state = to.Status switch
             {
                 StepStatus.Waiting => LinkState.Waiting,
-                StepStatus.Running or StepStatus.AwaitingDecision => LinkState.Live,
+                StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking => LinkState.Live,
                 _ => LinkState.Done,
             };
             links.Add(new WorldLink(Node(from), Node(to), LinkKind.HandsOverTo, state));
@@ -591,7 +593,7 @@ public sealed class WorldView
     private static NodeState Of(StepStatus status) => status switch
     {
         StepStatus.Running => NodeState.Running,
-        StepStatus.AwaitingDecision => NodeState.AwaitingHuman,
+        StepStatus.AwaitingDecision or StepStatus.Asking => NodeState.AwaitingHuman,
         StepStatus.Passed => NodeState.Passed,
         StepStatus.Failed => NodeState.Failed,
         StepStatus.Escalated => NodeState.Escalated,

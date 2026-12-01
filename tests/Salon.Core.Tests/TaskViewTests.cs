@@ -92,6 +92,13 @@ public class TaskViewTests
             .. ToTheGate[..13],
             new BudgetExceeded { Used = 120, Budget = 100 },
         ],
+        ["asking"] =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = false, Asking = true, Commit = "c1", Result = "a draft" },
+        ],
     };
 
     private static TaskEvent[] Stamped(string name) =>

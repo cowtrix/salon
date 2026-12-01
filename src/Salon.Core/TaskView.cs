@@ -8,6 +8,9 @@ public enum StepStatus
     Passed,
     Failed,
     Escalated,
+
+    /// <summary>The step ended with a question to the person that blocks it, and runs again once it is answered.</summary>
+    Asking,
 }
 
 /// <summary>Waiting in the line for the machine's resources: the place when it began to wait (1 is first), how many waited, and since when.</summary>
@@ -69,8 +72,11 @@ public sealed record AttemptView
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
 
-    /// <summary>Null until the attempt finishes.</summary>
+    /// <summary>Null until the attempt finishes, and for one that ended asking.</summary>
     public bool? Succeeded { get; init; }
+
+    /// <summary>The attempt ended with a question to the person that blocks the step: neither passed nor failed.</summary>
+    public bool Asked { get; init; }
 
     /// <summary>True when the step was started again before this attempt finished.</summary>
     public bool Interrupted { get; init; }
@@ -208,6 +214,9 @@ public sealed record TaskView
 
     /// <summary>It has work to run and waits for fewer of the repository's tasks to be running.</summary>
     public bool WaitsToStart => QueuedSince is not null && Outcome == TaskOutcome.Running && !Finished;
+
+    /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
+    public bool WaitsOnAnswers { get; init; }
 
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
@@ -376,7 +385,8 @@ public sealed record TaskView
                     break;
                 case StepFinished x when Find(x.StepId) is { Latest: { } attempt } step:
                     attempt.FinishedAt = x.At;
-                    attempt.Succeeded = x.Succeeded;
+                    attempt.Succeeded = x.Asking ? null : x.Succeeded;
+                    attempt.Asked = x.Asking;
                     attempt.Result = x.Result;
                     attempt.Commit = x.Commit;
                     if (x.Files is { } recorded)
@@ -386,7 +396,7 @@ public sealed record TaskView
                     }
 
                     workHead = x.Commit ?? workHead;
-                    step.Status = x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
+                    step.Status = x.Asking ? StepStatus.Asking : x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
                     break;
                 case GateOpened x when Find(x.StepId) is { } step:
                     step.Start(new AttemptBuilder { Number = step.Attempts.Count + 1, StartedAt = x.At });
@@ -489,6 +499,7 @@ public sealed record TaskView
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
             Blocked = state.Blocked,
+            WaitsOnAnswers = state.WaitsOnAnswers,
             BudgetStop = budgetStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",
@@ -545,6 +556,7 @@ public sealed record TaskView
         public DateTimeOffset StartedAt;
         public DateTimeOffset? FinishedAt;
         public bool? Succeeded;
+        public bool Asked;
         public bool Interrupted;
         public string Result = "";
         public string? Commit;
@@ -583,6 +595,7 @@ public sealed record TaskView
             StartedAt = StartedAt,
             FinishedAt = FinishedAt,
             Succeeded = Succeeded,
+            Asked = Asked,
             Interrupted = Interrupted,
             Result = Result,
             Commit = Commit,

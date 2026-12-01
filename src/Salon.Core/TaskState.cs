@@ -9,6 +9,9 @@ public enum StepPhase
     InProgress,
     Succeeded,
     Failed,
+
+    /// <summary>The step ended with a question to the person that blocks it: neither passed nor failed.</summary>
+    Asking,
 }
 
 /// <summary>The state of a task, rebuilt by folding its events in order.</summary>
@@ -49,6 +52,12 @@ public sealed record TaskState
 
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
+
+    /// <summary>The questions put that the work waits on.</summary>
+    public IReadOnlyList<QuestionPut> Unanswered => [.. Questions.Where(Salon.Core.Questions.Blocks)];
+
+    /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
+    public bool WaitsOnAnswers => Phase == StepPhase.Asking && !Finished && Outcome == TaskOutcome.Running && Unanswered.Count > 0;
     public long Budget { get; init; }
 
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
@@ -157,7 +166,7 @@ public sealed record TaskState
             StepFinished x => this with
             {
                 CurrentStep = x.StepId,
-                Phase = x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
+                Phase = x.Asking ? StepPhase.Asking : x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
                 Blocked = x.Blocked,
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
