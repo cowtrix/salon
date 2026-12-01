@@ -91,6 +91,21 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void The_planner_is_told_to_ask_what_is_the_persons_and_the_reviewer_to_fail_a_choice_not_put_to_them()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("\"Decided\": only what the person said or the request says", planner, StringComparison.Ordinal);
+        Assert.Contains("\"The author's choices\": what you chose where the person would not mind which way", planner, StringComparison.Ordinal);
+        Assert.Contains("Ask the person, do not decide for them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, and words they are to approve.", planner, StringComparison.Ordinal);
+        Assert.Contains("A request that says what the plan is to settle asks you to settle it with the person.", planner, StringComparison.Ordinal);
+        Assert.Contains("The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
+        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, or words they are to approve.", reviewer, StringComparison.Ordinal);
+        Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_desk_with_the_plan_workflow_is_told_to_propose_a_plan_first_and_when_not_to()
     {
         string Standing(params string[] workflows) => System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", workflows), @"\s+", " ");
@@ -101,6 +116,7 @@ public class PlanWorkflowTests
         Assert.Contains("Where the user asks for a plan, propose one. Where they say none is needed, propose the work as tasks.", standing, StringComparison.Ordinal);
         Assert.Contains("Ask the user only what you need to shape the `plan` task", standing, StringComparison.Ordinal);
         Assert.Contains("the planner, which asks once it has read the code", standing, StringComparison.Ordinal);
+        Assert.Contains("leave the planner to settle it with the user: do not tell the user how few questions there will be, and do not leave a decision to the approval", standing, StringComparison.Ordinal);
         Assert.True(standing.IndexOf("Put larger work to the user as several tasks", StringComparison.Ordinal) < standing.IndexOf("is planned before it is built", StringComparison.Ordinal));
         Assert.DoesNotContain("planned before it is built", Standing("direct", "docs"), StringComparison.Ordinal);
     }

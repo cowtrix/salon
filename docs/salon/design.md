@@ -401,12 +401,18 @@ be capable of rendering mcp-driven widgets like threads and choices."
   refused. The reviewer (`Texts/review-plan.md`) is given every question with what the
   person said, and holds the plan to the code where it says what the code does now, to
   steps that can be checked, and to each answer being under "Decided"; not to the code or
-  the design where it proposes to change them. Then the gate. Its two steps are named
+  the design where it proposes to change them. The planner asks what is the person's to
+  decide (a setting, command or file added, behaviour taken away, how far the work
+  reaches, what tokens buy, words to approve) and does not leave it to the approval; "Decided" holds only what the person
+  or the request said, the author's own choices apart, and the reviewer fails an author's
+  choice under "Decided" and a choice of the person's not put to them (P10). Then the gate. Its two steps are named
   only by it: an assembled workflow may not.
 - A Desk that has the `plan` workflow is told (`Texts/plan-first.md`, P7) to propose a
   `plan` task first for work that touches many files or more than one concept or is not
   yet decided, and to say why; to plan where the user asks and not where they say no plan
-  is needed; and to ask only what shapes the task, leaving the rest to the planner.
+  is needed; and to ask only what shapes the task, leaving the rest to the planner. It does
+  not tell the user how few questions there will be, nor leave a decision to the approval
+  (P10).
 - A plan with an address in the checkout that was never approved is on the page (P8),
   waiting on the user, with its steps, its territory and budget, and what approving it
   would be refused for. Approve does what `salon plan approve` does, with a budget asked

@@ -670,6 +670,28 @@ done, and P6's texts are templates from the first.
 - [ ] **P9. (human, spends tokens)** A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.
+  Run 2026-12-02 as SAL-TK-102, which wrote SAL-PL-3: the check and the review passed at the
+  first attempt and what it said of the code held, but the planner asked nothing. It put
+  six choices that were the person's under "Decided" as its own and listed them in its
+  account for the approval. The Desk had told the person "Few decisions are needed", and
+  its description said what the plan was to settle and that `step.md` was "shown to the
+  user before approval". The person, 2026-12-02, on the fixes below: "Yes, each of these
+  sound reasonable." P10, then P9 again.
+- [x] **P10. The planner asks what is the person's.** `plan.md` says that a setting,
+  command or file the plan adds, behaviour it takes away, how far the work reaches where
+  the request leaves it open, what more or fewer tokens buy, and words the person is to
+  approve are asked and not decided; that a request saying what
+  the plan is to settle asks for it to be settled with the person; that the approval is not
+  where a question is answered; that "Decided" holds only what the person said or the
+  request says, and the author's own choices go under "The author's choices" with what
+  each rests on. `review-plan.md` makes a finding of an author's choice under "Decided" and
+  of a choice of the person's not put to them. `plan-first.md` has the Desk leave the
+  settling to the planner and the user, not tell the user how few questions there will be,
+  and not leave a decision to the approval. `answers.md` puts a withdrawn question the
+  planner decides under "The author's choices". Tests in `PlanWorkflowTests` find each.
+  Built 2026-12-02. The verifier (Sonnet) judged that SAL-PL-3 as written would now be
+  failed, and that four of its six choices are plainly the person's under the new list;
+  "how far the work reaches" was added for the other two, which were choices of scope.
 
 F2, a started task brought up to date:
 

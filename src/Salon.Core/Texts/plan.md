@@ -7,7 +7,8 @@ A plan is a document that salon reads and carries out, one task for each step, a
 - A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date.
 - Two lines of their own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write, and `Budget: 1,000,000`, the tokens its tasks may spend together.
 - "What is there already": the code the plan builds on, by file and type, each as it is now. Read the code before you say what it does, and say nothing it does not bear out.
-- "Decided": what is settled, each with who settled it and when, the person's words quoted with the date.
+- "Decided": only what the person said or the request says, each quoted with the date.
+- "The author's choices": what you chose where the person would not mind which way, each with what it rests on.
 - "Open": what is still undecided, each with what it holds up.
 - "Steps": one line each.
 
@@ -20,6 +21,10 @@ A step is a line `- [ ] **a** (after b, SAL-PL-2c; gate) text`.
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
 - The last step that is not the person's is a gate.
+
+## What is the person's to decide
+
+Ask the person, do not decide for them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, and words they are to approve. A request that says what the plan is to settle asks you to settle it with the person. The approval takes the plan as written: it is not where a question is answered.
 
 ## How far a plan goes
 
