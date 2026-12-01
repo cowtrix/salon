@@ -51,44 +51,68 @@ public class PlaneStateTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_tasks_mark_has_a_ring_whose_dash_is_the_share_of_its_steps_done()
+    public async Task A_tasks_mark_with_no_ring_has_an_arc_whose_dash_is_the_share_of_its_steps_done_and_one_with_a_ring_has_none()
     {
         var mock = Open("three-repositories");
         var cut = RenderPlane();
         await Settle(cut, 0.4, "demo");
 
         var tasks = Marks(cut).Where(m => Kind(m.Value) == "task").ToList();
-        var dashes = tasks.Select(t =>
+        var ringed = tasks.Where(t => t.Value.QuerySelector(".held") is not null).ToList();
+        var plain = tasks.Except(ringed).ToList();
+
+        Assert.NotEmpty(ringed);
+        Assert.NotEmpty(plain);
+        Assert.All(ringed, t => Assert.DoesNotContain(t.Value.Children, c => c.ClassList.Contains("progress")));
+        Assert.All(plain, t =>
         {
             var progress = mock.World.Find(t.Key)!.Progress!;
-            var dash = $"{PlaneIcons.N(100d * progress.Done / progress.Total)} 100";
-            Assert.Equal(dash, t.Value.Children.Single(c => c.ClassList.Contains("progress")).GetAttribute("stroke-dasharray"));
-            return dash;
-        }).ToList();
+            var arc = t.Value.Children.Single(c => c.ClassList.Contains("progress"));
+            Assert.Equal($"{PlaneIcons.N(100d * progress.Done / progress.Total)} 100", arc.GetAttribute("stroke-dasharray"));
+            Assert.Equal("rotate(-90)", arc.GetAttribute("transform"));
+        });
+    }
 
-        Assert.NotEmpty(tasks);
-        Assert.True(dashes.Distinct().Count() > 1);
+    [Theory]
+    [InlineData(0, 4, "0 100")]
+    [InlineData(1, 3, "33.33 100")]
+    [InlineData(3, 4, "75 100")]
+    [InlineData(5, 5, "100 100")]
+    public void The_dash_of_a_tasks_arc_is_the_share_of_its_steps_done(int done, int total, string dash)
+    {
+        Open("quiet-task", show: false);
+        var world = new WorldView(
+            [
+                new WorldNode { Id = "r", Kind = NodeKind.Repository, Label = "r", Repository = "r" },
+                new WorldNode { Id = "r/t", Kind = NodeKind.Task, Label = "t", Parent = "r", Repository = "r", TaskId = "t", Live = true, Progress = new Progress(done, total) },
+            ],
+            []);
+        Session.Show(world);
+
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+
+        Assert.Equal(dash, Marks(cut)["r/t"].Children.Single(c => c.ClassList.Contains("progress")).GetAttribute("stroke-dasharray"));
     }
 
     [Fact]
-    public async Task A_running_agent_has_a_turning_ring_and_no_other_agent_has_one()
+    public async Task A_running_agent_with_no_ring_has_a_turning_arc_and_no_other_agent_has_one()
     {
         var mock = Open("swarm");
 
         var cut = RenderPlane();
         await Settle(cut, 1, "demo");
 
-        var agents = new List<(bool Running, bool Turning)>();
+        var agents = new List<(bool Running, bool Ring, bool Turning)>();
         foreach (var task in mock.World.Nodes.Where(n => n.Kind == NodeKind.Task && mock.World.Children(n.Id).Any()))
         {
             Enter(cut, task.Id);
             agents.AddRange(Marks(cut).Where(m => Kind(m.Value) == "agent")
-                .Select(a => (mock.World.Find(a.Key)!.State == NodeState.Running, a.Value.Children.Any(c => c.ClassList.Contains("turning")))));
+                .Select(a => (mock.World.Find(a.Key)!.State == NodeState.Running, a.Value.QuerySelector(".held") is not null, a.Value.Children.Any(c => c.ClassList.Contains("turning")))));
         }
 
-        Assert.Contains(agents, a => a.Running);
+        Assert.Contains(agents, a => a.Running && a.Ring);
         Assert.Contains(agents, a => !a.Running);
-        Assert.All(agents, a => Assert.Equal(a.Running, a.Turning));
+        Assert.All(agents, a => Assert.Equal(a.Running && !a.Ring, a.Turning));
     }
 
     [Fact]

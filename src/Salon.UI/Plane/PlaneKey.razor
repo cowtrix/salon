@@ -5,10 +5,11 @@
     <summary>Key</summary>
     <h3>Marks</h3>
     <ul>
-        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: sign is state, ring is progress</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="10" /></svg> Task: sign is state</li>
         <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="5" /></svg> Small task: finished</li>
         <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><rect class="shape" x="-9" y="-9" width="18" height="18" rx="3" /></svg> Plan: a square</li>
-        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="2.5" cx="-6" /><circle class="shape" r="2.5" /><circle class="shape" r="2.5" cx="6" /></svg> Dots: what it holds</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="9" pathLength="90" stroke-dasharray="24 6" /></svg> Ring: what it holds</li>
+        <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle class="shape" r="8" stroke-dasharray="2 3" /></svg> Dashed: outside the scene</li>
         @foreach (var (node, means) in Kinds)
         {
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="glyph" d="@PlaneIcons.Kind(node)" /></svg> @means</li>

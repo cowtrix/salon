@@ -24,6 +24,7 @@ export function start(element, page, options) {
         key: options.key,
         x: 0, y: 0, zoom: 1,
         drag: null, dragged: false, settle: 0, frame: 0, wheel: null, byWheel: false,
+        passage: Number((group.dataset.passage ?? '').split('|')[0]) || 0,
     };
     planes.set(element, state);
 
@@ -61,7 +62,7 @@ export function start(element, page, options) {
         // The page is told whether the user turned the wheel to get here, which a glide or a drag is not.
         const byWheel = state.byWheel;
         state.byWheel = false;
-        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel);
+        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage);
     };
 
     const settle = () => {
@@ -85,14 +86,22 @@ export function start(element, page, options) {
         apply();
     };
 
+    const put = (x, y, zoom) => {
+        state.x = x;
+        state.y = y;
+        state.zoom = zoom;
+        apply();
+    };
+
     const halt = () => {
         cancelAnimationFrame(state.frame);
         state.frame = 0;
         state.wheel = null;
     };
 
-    // Moves the middle of the view and the zoom together, frame by frame, easing in and out.
-    const glide = (cx, cy, zoom) => {
+    // Moves the middle of the view and the zoom together, frame by frame, easing in and out. A free glide may
+    // begin further in or out than the view is otherwise let go, and is held to the limits only where it ends.
+    const glide = (cx, cy, zoom, free) => {
         halt();
         // A report still waiting from before the glide would tell the page of a view that is being left.
         clearTimeout(state.settle);
@@ -110,7 +119,7 @@ export function start(element, page, options) {
             const t = clamp((now - began) / GLIDE, 0, 1);
             const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             const z = from.zoom * Math.pow(to.zoom / from.zoom, e);
-            set(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z);
+            (free && t < 1 ? put : set)(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z);
             if (t < 1) {
                 state.frame = requestAnimationFrame(step);
             } else {
@@ -123,8 +132,7 @@ export function start(element, page, options) {
 
     state.set = set;
     state.halt = halt;
-    state.told = settle;
-    state.fit = (box, moving) => {
+    state.fit = (box, moving, free) => {
         if (!sized()) {
             state.wanted = box;
             return;
@@ -133,11 +141,43 @@ export function start(element, page, options) {
         const { clientWidth: w, clientHeight: h } = element;
         const zoom = clamp(Math.min(w / box.width, h / box.height), minZoom(), state.maxZoom);
         if (moving) {
-            glide(box.x + box.width / 2, box.y + box.height / 2, zoom);
+            glide(box.x + box.width / 2, box.y + box.height / 2, zoom, free);
         } else {
             set(box.x + box.width / 2 - w / zoom / 2, box.y + box.height / 2 - h / zoom / 2, zoom);
         }
     };
+
+    // Another scene has been drawn. Written with it: its number, the picture's bounds, the box to end on and,
+    // where one scene opens into the other, the box that was in view and the box that is the same thing now.
+    // The new scene is put with that box where the old one was on the screen, and the view glides from there.
+    // This runs before the new scene is painted.
+    const pass = () => {
+        const [number, bounds, to, was, now] = (group.dataset.passage ?? '').split('|');
+        if (!to || Number(number) === state.passage) {
+            return;
+        }
+        const box = (text) => {
+            const [x, y, width, height] = text.split(',').map(Number);
+            return { x, y, width, height };
+        };
+        state.passage = Number(number);
+        state.bounds = box(bounds);
+        halt();
+        clearTimeout(state.settle);
+        state.byWheel = false;
+        if (was && now && sized() && !still.matches) {
+            const a = box(was), b = box(now);
+            const zoom = state.zoom * a.width / b.width;
+            const sx = (a.x + a.width / 2 - state.x) * state.zoom, sy = (a.y + a.height / 2 - state.y) * state.zoom;
+            put(b.x + b.width / 2 - sx / zoom, b.y + b.height / 2 - sy / zoom, zoom);
+            state.fit(box(to), true, true);
+        } else {
+            state.fit(box(to));
+            settle();
+        }
+    };
+    state.passing = new MutationObserver(pass);
+    state.passing.observe(group, { attributes: true, attributeFilter: ['data-passage'] });
 
     state.onWheel = (e) => {
         if (e.target.closest('.plane-key')) {
@@ -206,6 +246,8 @@ export function start(element, page, options) {
         // A press that stops the view mid-move leaves it somewhere the page has not been told of.
         if (state.frame) {
             halt();
+            // A passage stopped part way may be beyond the limits.
+            set(state.x, state.y, state.zoom);
             report();
         } else if (state.byWheel) {
             // A turn of the wheel not yet reported is reported before the press, so that it is not taken
@@ -305,16 +347,6 @@ export function resize(element, bounds) {
     }
 }
 
-// Another picture is drawn: the view is put on the box at once, with no glide from where it was.
-export function show(element, box) {
-    const state = planes.get(element);
-    if (state) {
-        state.halt();
-        state.fit(box);
-        state.told();
-    }
-}
-
 export function moveTo(element, box) {
     const state = planes.get(element);
     if (state) {
@@ -330,6 +362,7 @@ export function stop(element) {
     clearTimeout(state.settle);
     state.halt();
     state.resize.disconnect();
+    state.passing.disconnect();
     element.removeEventListener('wheel', state.onWheel);
     element.removeEventListener('pointerdown', state.onDown);
     element.removeEventListener('pointermove', state.onMove);

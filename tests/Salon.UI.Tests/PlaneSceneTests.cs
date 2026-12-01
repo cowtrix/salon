@@ -18,10 +18,124 @@ internal static class InScene
         return [.. world.Nodes.Where(n => session.HoldsScene(n.Id)).Select(n => n.Id)];
     }
 
+    /// <summary>A mark is wholly inside a bound: a circle, or a square with its corners rounded.</summary>
     public static bool Within(Bound bound, Mark m) => bound.Square
-        ? m.X - m.R >= bound.Box.X - Rounding && m.X + m.R <= bound.Box.X + bound.Box.Width + Rounding
-            && m.Y - m.R >= bound.Box.Y - Rounding && m.Y + m.R <= bound.Box.Y + bound.Box.Height + Rounding
+        ? Enumerable.Range(0, 360).All(degree => InRounded(bound.Box, m.X + (m.R * Math.Cos(degree * Math.PI / 180)), m.Y + (m.R * Math.Sin(degree * Math.PI / 180))))
         : Math.Sqrt(Math.Pow(m.X - bound.Box.CentreX, 2) + Math.Pow(m.Y - bound.Box.CentreY, 2)) + m.R <= (bound.Box.Width / 2) + Rounding;
+
+    private static bool InRounded(Box box, double x, double y)
+    {
+        var corner = PlaneLayout.Corner(box);
+        var (dx, dy) = (Math.Abs(x - box.CentreX), Math.Abs(y - box.CentreY));
+        var (straightX, straightY) = ((box.Width / 2) - corner, (box.Height / 2) - corner);
+        return dx <= (box.Width / 2) + Rounding && dy <= (box.Height / 2) + Rounding
+            && (dx <= straightX || dy <= straightY || Math.Sqrt(Math.Pow(dx - straightX, 2) + Math.Pow(dy - straightY, 2)) <= corner + Rounding);
+    }
+
+    /// <summary>How far a point is from a bound: nothing when it is on or in it.</summary>
+    public static double Outside(Bound bound, double x, double y)
+    {
+        var box = bound.Box;
+        if (!bound.Square)
+        {
+            return Math.Max(0, Math.Sqrt(Math.Pow(x - box.CentreX, 2) + Math.Pow(y - box.CentreY, 2)) - (box.Width / 2));
+        }
+
+        var (dx, dy) = (Math.Max(0, Math.Abs(x - box.CentreX) - (box.Width / 2)), Math.Max(0, Math.Abs(y - box.CentreY) - (box.Height / 2)));
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+
+    private static bool Holds(Box outer, Box inner) =>
+        outer.X <= inner.X && outer.Y <= inner.Y && outer.X + outer.Width >= inner.X + inner.Width && outer.Y + outer.Height >= inner.Y + inner.Height;
+
+    /// <summary>The mark of a scene that is a thing or holds it; null for a thing outside the scene.</summary>
+    public static Mark? Stand(WorldView world, PlaneLayout layout, string id)
+    {
+        for (var node = world.Find(id); node is not null; node = node.Parent is { } parent ? world.Find(parent) : null)
+        {
+            if (layout.Find(node.Id) is { } mark)
+            {
+                return mark;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The proxies of a scene: each for a thing of the world that has no mark in the scene, wholly outside the
+    /// bound, no two on one another, none over the bound where its name is, and all of them in the picture.
+    /// </summary>
+    public static void AssertProxiesSound(WorldView world, PlaneLayout layout, string what)
+    {
+        var bound = layout.Bound!;
+        var box = bound.Box;
+        var proxies = layout.Proxies;
+
+        Assert.Equal(proxies.Count, proxies.Select(p => p.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(proxies, p =>
+        {
+            Assert.Equal(p.Key, p.Mark.Id);
+            Assert.True(world.Find(p.Of) is not null, $"{what}: the proxy {p.Key} is of nothing");
+            Assert.True(layout.Find(p.Of) is null, $"{what}: {p.Of} has a mark and a proxy");
+            Assert.NotEqual(layout.Scope, p.Of);
+            Assert.True(double.IsFinite(p.Mark.X) && double.IsFinite(p.Mark.Y) && p.Mark.R > 0, $"{what}: the proxy {p.Key} has no place");
+            Assert.True(Outside(bound, p.Mark.X, p.Mark.Y) >= p.Mark.R - Rounding, $"{what}: the proxy {p.Key} reaches into the bound");
+            Assert.True(
+                p.Mark.Y - p.Mark.R >= box.Y - Rounding || Math.Abs(p.Mark.X - box.CentreX) >= (box.Width / 2) + p.Mark.R - Rounding,
+                $"{what}: the proxy {p.Key} stands over the bound, where its name is");
+        });
+        AssertApart(proxies.Select(p => p.Mark), $"{what}, proxies");
+
+        if (layout.FlowIn is { } flowIn)
+        {
+            Assert.Contains(flowIn, proxies);
+            Assert.True(flowIn.Mark.X + flowIn.Mark.R < box.X, $"{what}: the flow does not come in from the left");
+            Assert.Equal(box.CentreY, flowIn.Mark.Y);
+        }
+
+        var gates = world.Children(layout.Scope!).Where(n => n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")).ToList();
+        Assert.All(gates, gate =>
+        {
+            var beyond = layout.FlowOut(gate.Id);
+            Assert.Equal(layout.FlowIn is not null, beyond is not null);
+            if (beyond is not null)
+            {
+                Assert.Contains(beyond, proxies);
+                Assert.Equal(layout.FlowIn!.Of, beyond.Of);
+                Assert.NotEqual(layout.FlowIn.Key, beyond.Key);
+            }
+        });
+        Assert.All(world.Children(layout.Scope!).Except(gates), n => Assert.Null(layout.FlowOut(n.Id)));
+
+        // A link with one end in the scene has a proxy for the other.
+        Assert.All(world.Links, link =>
+        {
+            var (from, to) = (Stand(world, layout, link.From), Stand(world, layout, link.To));
+            if ((from is null) != (to is null))
+            {
+                var outside = from is null ? link.From : link.To;
+                var proxy = layout.ProxyFor(world, outside);
+                Assert.True(proxy is not null, $"{what}: {outside} is linked into the scene and has no proxy");
+                Assert.Contains(proxy, proxies);
+            }
+        });
+        Assert.All(layout.Marks, m => Assert.Null(layout.ProxyFor(world, m.Id)));
+
+        var picture = layout.Picture;
+        Assert.True(Holds(picture, box), $"{what}: the picture does not hold the bound");
+        Assert.All(proxies, p => Assert.True(
+            Holds(picture, new Box(p.Mark.X - p.Mark.R, p.Mark.Y - p.Mark.R, 2 * p.Mark.R, 2 * p.Mark.R)), $"{what}: the proxy {p.Key} is out of the picture"));
+        if (proxies.Count == 0)
+        {
+            Assert.Equal(box, picture);
+        }
+
+        var bounds = layout.Bounds;
+        Assert.True(
+            bounds.X < picture.X && bounds.Y < picture.Y && bounds.X + bounds.Width > picture.X + picture.Width && bounds.Y + bounds.Height > picture.Y + picture.Height,
+            $"{what}: the bounds do not hold the picture");
+    }
 
     public static void AssertApart(IEnumerable<Mark> all, string what)
     {
@@ -38,7 +152,8 @@ internal static class InScene
 
     /// <summary>
     /// The scene of <paramref name="scope"/>: a mark for each thing it holds and for nothing else, no two
-    /// overlapping, each wholly inside the bound, and the same when worked out again.
+    /// overlapping, each wholly inside the bound, a plan's bound a square, its proxies sound, and the same when
+    /// worked out again.
     /// </summary>
     public static PlaneLayout AssertSound(WorldView world, string scope, string? what = null)
     {
@@ -57,6 +172,8 @@ internal static class InScene
         Assert.All(layout.Marks, m => Assert.True(double.IsFinite(m.X) && double.IsFinite(m.Y) && m.R > 0, $"{what}: {m.Id} has no place"));
         AssertApart(layout.Marks, what);
         Assert.All(layout.Marks, m => Assert.True(Within(bound, m), $"{what}: {m.Id} leaves the bound"));
+        Assert.Equal(bound.Box.Width, bound.Box.Height);
+        AssertProxiesSound(world, layout, what);
 
         var picture = layout.Bounds;
         Assert.True(picture.X < bound.Box.X && picture.Y < bound.Box.Y
@@ -66,6 +183,8 @@ internal static class InScene
         Assert.Equal(bound, again.Bound);
         Assert.Equal(layout.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), again.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
         Assert.Equal(picture, again.Bounds);
+        Assert.Equal(layout.Proxies, again.Proxies);
+        Assert.Equal(layout.Picture, again.Picture);
         return layout;
     }
 
@@ -213,18 +332,36 @@ public class PlaneSceneTests
         }
     }
 
-    [Fact]
-    public void A_scene_is_drawn_about_the_middle_of_its_bound_and_its_picture_keeps_room_about_the_bound_and_over_it_for_the_name()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_scene_is_drawn_about_the_middle_of_its_bound_and_its_bounds_keep_room_about_the_bound_and_its_proxies_and_over_them_for_the_name(bool proxies)
     {
-        var world = Made.World(new Shape("r", 3, 0, Parts: 5));
-        var layout = PlaneLayout.Of(world, Made.TaskId("r", "L01"));
+        var world = proxies ? Made.World(new Shape("r", 3, 0, Parts: 5)) : MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var layout = PlaneLayout.Of(world, proxies ? Made.TaskId("r", "L01") : MadePlan.Step(1));
         var box = layout.Bound!.Box;
+        var picture = layout.Picture;
 
         Assert.Equal((0, 0), (box.CentreX, box.CentreY));
         Assert.Equal(box.Width, box.Height);
+        Assert.Equal(proxies, layout.Proxies.Count > 0);
+        Assert.Equal(proxies, picture != box);
         Assert.Equal(
-            new Box(box.X - PlaneLayout.BoundMargin, box.Y - PlaneLayout.BoundMargin - PlaneLayout.NameHeader, box.Width + (2 * PlaneLayout.BoundMargin), box.Height + (2 * PlaneLayout.BoundMargin) + PlaneLayout.NameHeader),
+            new Box(picture.X - PlaneLayout.BoundMargin, picture.Y - PlaneLayout.BoundMargin - PlaneLayout.NameHeader, picture.Width + (2 * PlaneLayout.BoundMargin), picture.Height + (2 * PlaneLayout.BoundMargin) + PlaneLayout.NameHeader),
             layout.Bounds);
+    }
+
+    [Fact]
+    public void The_top_has_no_proxy_and_its_picture_is_its_bounds()
+    {
+        var world = Scenes.Load("plans")!.World;
+        var layout = PlaneLayout.Of(world);
+
+        Assert.Empty(layout.Proxies);
+        Assert.Null(layout.FlowIn);
+        Assert.Equal(layout.Bounds, layout.Picture);
+        Assert.All(world.Nodes, n => Assert.Null(layout.ProxyFor(world, n.Id)));
+        Assert.All(world.Nodes, n => Assert.Null(layout.FlowOut(n.Id)));
     }
 
     [Theory]
@@ -232,7 +369,7 @@ public class PlaneSceneTests
     [InlineData(2)]
     [InlineData(5)]
     [InlineData(30)]
-    public void A_tasks_scene_holds_its_parts_at_part_size_clockwise_from_the_top_with_the_top_left_clear(int parts)
+    public void A_tasks_scene_holds_its_parts_at_part_size_clockwise_from_the_left_with_the_left_left_clear(int parts)
     {
         var world = Made.World(new Shape("r", 2, 1, Parts: parts));
         var task = Made.TaskId("r", "L00");
@@ -247,14 +384,182 @@ public class PlaneSceneTests
             return;
         }
 
-        // The angle from straight up, clockwise: it grows from part to part and none stands at the top.
-        var turns = marks.Select(m => (Math.Atan2(m.X, -m.Y) + (2 * Math.PI)) % (2 * Math.PI)).ToList();
+        // The angle from straight left, clockwise: it grows from part to part and none stands at the left.
+        var turns = marks.Select(m => (Math.Atan2(m.Y, m.X) + Math.PI) % (2 * Math.PI)).ToList();
         Assert.Equal(turns.Order(), turns);
         Assert.Equal(turns.Count, turns.Distinct().Count());
         Assert.True(turns[0] > 0.2 && turns[^1] < (2 * Math.PI) - 0.2, "a part stands where the flow comes in and goes out");
         Assert.Equal(turns[0], (2 * Math.PI) - turns[^1], 2);
         var ring = Made.Apart(marks[0], new Mark("", 0, 0, 0));
         Assert.All(marks, m => Assert.Equal(ring, Made.Apart(m, new Mark("", 0, 0, 0)), 1));
+        Assert.True(marks[0].Y < 0 && marks[^1].Y > 0, "the first part is not over the gap at the left or the last not under it");
+        Assert.True(parts < 5 || (marks[0].X < 0 && marks[^1].X < 0), "the first and the last part are not the nearest to the left");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void One_part_of_a_task_that_has_boards_stands_at_the_left_of_them_where_the_flow_comes_in(int boards)
+    {
+        var made = Made.World(new Shape("r", 1, 0, Parts: 1));
+        var task = Made.TaskId("r", "L00");
+        var world = new WorldView(
+            [.. made.Nodes, .. Enumerable.Range(0, boards).Select(b => new WorldNode { Id = $"{task}/@board/b{b}", Kind = NodeKind.Board, Label = $"b{b}", Parent = task, Repository = "r" })],
+            []);
+
+        var layout = InScene.AssertSound(world, task);
+        var part = layout.Find($"{task}/p0")!;
+
+        Assert.Equal(0, part.Y, 0.01);
+        Assert.All(Enumerable.Range(0, boards), b => Assert.True(part.X + part.R < layout.Find($"{task}/@board/b{b}")!.X));
+        Assert.True(layout.FlowIn!.Mark.X < part.X);
+    }
+
+    public static TheoryData<string> PlanShapes() => [.. Plans().Select(row => $"{row[0]} {row[1]}")];
+
+    [Theory]
+    [MemberData(nameof(PlanShapes))]
+    public void A_plans_bound_is_a_square_about_the_middle_with_corners_as_round_as_a_plans_mark_to_a_limit(string shape)
+    {
+        var world = PlanOf(shape.Split(' ')[0], int.Parse(shape.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture));
+        var layout = InScene.AssertSound(world, MadePlan.Plan, shape);
+        var bound = layout.Bound!;
+
+        Assert.True(bound.Square);
+        Assert.Equal(bound.Box.Width, bound.Box.Height);
+        Assert.Equal((0, 0), (bound.Box.CentreX, bound.Box.CentreY));
+        Assert.Equal(Math.Min(120, 0.15 * bound.Box.Width), PlaneLayout.Corner(bound.Box));
+        Assert.InRange(PlaneLayout.Corner(bound.Box), 1, bound.Box.Width / 2);
+    }
+
+    [Fact]
+    public void A_mark_in_the_corner_of_a_square_bound_is_not_within_it()
+    {
+        var bound = new Bound("p", new Box(-500, -500, 1000, 1000), Square: true);
+
+        Assert.True(InScene.Within(bound, new Mark("m", 0, 0, 80)));
+        Assert.True(InScene.Within(bound, new Mark("m", 420, 0, 80)));
+        Assert.False(InScene.Within(bound, new Mark("m", 420, 420, 80)));
+        Assert.False(InScene.Within(bound, new Mark("m", 430, 0, 80)));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(3, 2)]
+    public void A_plans_scene_has_the_Desk_at_its_left_where_it_has_steps_and_again_at_the_right_or_beneath_for_its_gates(int gatesAtTheEnd, int gatesWithAStepBeside)
+    {
+        // Steps in a row; of the gates named, the first have a later step to their right and the rest are the last column.
+        var steps = (2 * gatesWithAStepBeside) + 2;
+        var world = MadePlan.World(
+            steps + gatesAtTheEnd,
+            s => s == 0 ? [] : s < steps ? [s - 1] : [steps - 1],
+            gate: s => s >= steps || (s % 2 == 1 && s < 2 * gatesWithAStepBeside));
+        var desk = WorldView.DeskNodeId("r");
+
+        var layout = InScene.AssertSound(world, MadePlan.Plan);
+        var box = layout.Bound!.Box;
+
+        Assert.Equal((desk, desk), (layout.FlowIn!.Key, layout.FlowIn.Of));
+        Assert.Equal(box.X - PlaneLayout.ProxyGap - PlaneLayout.PartRadius, layout.FlowIn.Mark.X);
+        Assert.Equal(PlaneLayout.PartRadius, layout.FlowIn.Mark.R);
+        Assert.Same(layout.FlowIn, layout.ProxyFor(world, desk));
+        Assert.Same(layout.FlowIn, layout.ProxyFor(world, "r"));
+
+        var beside = Enumerable.Range(0, steps).Where(s => world.Find(MadePlan.Step(s))!.Marks.Contains("gate")).ToList();
+        Assert.Equal(gatesWithAStepBeside, beside.Count);
+        Assert.All(beside, s =>
+        {
+            var (gate, beyond) = (layout.Find(MadePlan.Step(s))!, layout.FlowOut(MadePlan.Step(s))!);
+            Assert.Equal(desk, beyond.Of);
+            Assert.Equal(gate.X, beyond.Mark.X);
+            Assert.Equal(box.Y + box.Height + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, beyond.Mark.Y);
+        });
+        Assert.Equal(beside.Count, beside.Select(s => layout.FlowOut(MadePlan.Step(s))!.Key).Distinct().Count());
+
+        var last = Enumerable.Range(steps, gatesAtTheEnd).Select(s => layout.FlowOut(MadePlan.Step(s))!).ToList();
+        Assert.All(last, beyond =>
+        {
+            Assert.Equal(desk, beyond.Of);
+            Assert.Equal((box.X + box.Width + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, box.CentreY), (beyond.Mark.X, beyond.Mark.Y));
+        });
+        Assert.True(last.Distinct().Count() <= 1);
+        Assert.Equal(1 + beside.Count + (gatesAtTheEnd > 0 ? 1 : 0), layout.Proxies.Count);
+    }
+
+    [Fact]
+    public void A_scene_with_no_flow_has_no_proxy_of_what_holds_it()
+    {
+        var steps = MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var made = Made.World(new Shape("r", 1, 0, Parts: 0));
+        var task = Made.TaskId("r", "L00");
+        var boards = new WorldView([.. made.Nodes, new WorldNode { Id = $"{task}/@board/b", Kind = NodeKind.Board, Label = "b", Parent = task, Repository = "r" }], []);
+
+        Assert.Null(InScene.AssertSound(steps, MadePlan.Step(1)).FlowIn);
+        Assert.Empty(PlaneLayout.Of(steps, MadePlan.Step(1)).Proxies);
+        Assert.Null(InScene.AssertSound(boards, task).FlowIn);
+        Assert.Empty(PlaneLayout.Of(boards, task).Proxies);
+    }
+
+    [Fact]
+    public void A_tasks_scene_has_what_holds_the_task_at_its_left_its_step_where_it_is_of_a_plan_and_else_the_Desk_or_the_repository()
+    {
+        var ofPlan = MadePlan.World(2, s => s == 0 ? [] : [0], tasks: _ => 1);
+        var planTask = MadePlan.TaskOf(1, 0);
+        var withParts = new WorldView(
+            [.. ofPlan.Nodes, new WorldNode { Id = $"{planTask}/a", Kind = NodeKind.Agent, Label = "a", Parent = planTask, Repository = "r" }, new WorldNode { Id = $"{planTask}/b", Kind = NodeKind.Agent, Label = "b", Parent = planTask, Repository = "r" }],
+            ofPlan.Links);
+        var loose = Made.World(new Shape("r", 1, 0, Parts: 2), new Shape("bare", 1, 0, Parts: 2, Desk: false));
+
+        Assert.Equal(MadePlan.Step(1), InScene.AssertSound(withParts, planTask).FlowIn!.Of);
+        Assert.Equal(WorldView.DeskNodeId("r"), InScene.AssertSound(loose, Made.TaskId("r", "L00")).FlowIn!.Of);
+        Assert.Equal("bare", InScene.AssertSound(loose, Made.TaskId("bare", "L00")).FlowIn!.Of);
+    }
+
+    /// <summary>A task of four parts with links out to and in from each of a number of other tasks, and one to the Desk.</summary>
+    private static WorldView Linked(int others)
+    {
+        var made = Made.World(new Shape("r", others + 1, 0, Parts: 4));
+        var task = Made.TaskId("r", "L00");
+        var links = Enumerable.Range(1, others).SelectMany(o => new[]
+        {
+            new WorldLink($"{task}/p{o % 4}", $"{Made.TaskId("r", $"L{o:00}")}/p0", LinkKind.Spawned, LinkState.Done),
+            new WorldLink($"{Made.TaskId("r", $"L{o:00}")}/p1", $"{task}/p{(o + 1) % 4}", LinkKind.TalksTo, LinkState.Live),
+        }).Append(new WorldLink($"{task}/p0", WorldView.DeskNodeId("r"), LinkKind.TalksTo, LinkState.Live)).ToList();
+        return new WorldView(made.Nodes, links);
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(30)]
+    public void A_task_linked_to_many_other_tasks_has_a_proxy_in_its_scene_for_each_of_them(int others) =>
+        InScene.AssertSound(Linked(others), Made.TaskId("r", "L00"));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void The_outside_end_of_each_link_into_a_tasks_scene_has_one_proxy_the_task_that_holds_it_and_not_that_tasks_part(int others)
+    {
+        var world = Linked(others);
+        var task = Made.TaskId("r", "L00");
+
+        var layout = InScene.AssertSound(world, task);
+
+        Assert.Equal(
+            Enumerable.Range(1, others).Select(o => Made.TaskId("r", $"L{o:00}")).Append(WorldView.DeskNodeId("r")).Order(StringComparer.Ordinal),
+            layout.Proxies.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.All(layout.Proxies, p => Assert.Equal(p.Key, p.Of));
+        Assert.All(Enumerable.Range(1, others), o =>
+        {
+            var other = Made.TaskId("r", $"L{o:00}");
+            Assert.Equal(other, layout.ProxyFor(world, $"{other}/p0")!.Key);
+            Assert.Equal(other, layout.ProxyFor(world, $"{other}/p1")!.Key);
+            Assert.Equal(other, layout.ProxyFor(world, other)!.Key);
+        });
+        Assert.Null(layout.ProxyFor(world, task));
+        Assert.Null(layout.ProxyFor(world, $"{task}/p0"));
+        Assert.Null(layout.ProxyFor(world, "no/such"));
     }
 
     [Theory]

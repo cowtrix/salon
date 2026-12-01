@@ -372,7 +372,7 @@ public class PlaneSkinContractTests : SkinContract
     }
 
     [Fact]
-    public async Task A_selected_agent_stands_in_its_tasks_scene_with_a_dot_for_each_attempt_and_no_attempt_is_drawn()
+    public async Task A_selected_agent_stands_in_its_tasks_scene_with_a_piece_of_its_ring_for_each_attempt_and_no_attempt_is_drawn()
     {
         await Start("review-loop");
         var agent = Find(n => n.Kind == NodeKind.Agent && n.Live == false && World.World.Children(n.Id).Count() > 1);

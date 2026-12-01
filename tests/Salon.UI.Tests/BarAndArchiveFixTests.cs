@@ -65,7 +65,7 @@ public class WheelOnlyStepOutTests : PlaneContext
     public async Task Going_to_another_repository_from_the_sidebar_leaves_the_scene_for_the_top_and_puts_the_view_on_that_repository()
     {
         var (cut, wide) = await TaskAtItsFit();
-        var shows = Script.Of("show").Count();
+        var passages = Passage(cut).Number;
 
         await cut.InvokeAsync(() => Session.GoTo("other"));
         cut.Render(p => p.Add(x => x.World, _world));
@@ -73,8 +73,8 @@ public class WheelOnlyStepOutTests : PlaneContext
         Assert.Null(Session.Selected);
         Assert.Equal("other", Session.Focus);
         Assert.Null(cut.Instance.Layout.Scope);
-        cut.WaitForAssertion(() => Assert.Equal(shows + 1, Script.Of("show").Count()));
-        Assert.Equal(cut.Instance.Layout.RegionOf("other")!.Box, Script.Of("show").Last()[1]);
+        cut.WaitForAssertion(() => Assert.Equal(passages + 1, Passage(cut).Number));
+        AssertSame(cut.Instance.Layout.RegionOf("other")!.Box, Passage(cut).To);
 
         await Rest(cut, wide, 0.4, false);
 
@@ -153,7 +153,7 @@ public class PlaneScriptFixTests
 
         var taken = report.IndexOf("const byWheel = state.byWheel;", StringComparison.Ordinal);
         var cleared = report.IndexOf("state.byWheel = false;", StringComparison.Ordinal);
-        var told = report.IndexOf("'ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel)", StringComparison.Ordinal);
+        var told = report.IndexOf("'ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage)", StringComparison.Ordinal);
 
         Assert.True(taken >= 0 && cleared > taken && told > cleared, report);
     }
@@ -162,7 +162,7 @@ public class PlaneScriptFixTests
     public void The_wheel_sets_the_flag_and_a_glide_clears_the_flag_and_the_report_waiting_to_be_sent()
     {
         var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
-        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom) =>");
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");
 
         Assert.Contains("state.byWheel = true;", wheel);
         Assert.Contains("clearTimeout(state.settle);", glide);

@@ -14,7 +14,7 @@
                 <path d="M0 0 L10 5 L0 10 Z" />
             </marker>
         </defs>
-        <g class="plane-view">
+        <g class="plane-view" data-passage="@_passage">
             @if (_live)
             {
                 var layout = _layout;
@@ -45,7 +45,7 @@
                        role="group" aria-label="@Session.SpokenNameOf(within)" @onclick="() => Session.Select(bound.Id)" @onclick:stopPropagation="true">
                         @if (bound.Square)
                         {
-                            <rect class="bound-box" x="@PlaneIcons.N(bound.Box.X)" y="@PlaneIcons.N(bound.Box.Y)" width="@PlaneIcons.N(bound.Box.Width)" height="@PlaneIcons.N(bound.Box.Height)" rx="60" />
+                            <rect class="bound-box" x="@PlaneIcons.N(bound.Box.X)" y="@PlaneIcons.N(bound.Box.Y)" width="@PlaneIcons.N(bound.Box.Width)" height="@PlaneIcons.N(bound.Box.Height)" rx="@PlaneIcons.N(PlaneLayout.Corner(bound.Box))" />
                         }
                         else
                         {
@@ -54,8 +54,7 @@
                         <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(bound.Box.Y - 30)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
                     </g>
 
-                    @* Flow comes in at the bound's edge and goes back out to it. *@
-                    @foreach (var (id, way, path) in Flow(world, layout, bound, within))
+                    @foreach (var (id, way, path) in Flow(world, layout, within))
                     {
                         <path @key="@((id, way))" class="spoke @way opened" data-of="@id" d="@path" style="d: path('@path')" marker-end="url(#plane-arrow)" aria-hidden="true" />
                     }
@@ -75,18 +74,18 @@
                 var between = new Dictionary<(string?, string?), int>();
                 @foreach (var link in world.Links)
                 {
-                    // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it is far off the picture.
+                    // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it by its proxy.
                     var (a, b) = (Stand(world, shown, link.From), Stand(world, shown, link.To));
-                    if (a == b || (layout.Bound is null && (a is null || b is null)))
+                    var from = a is null ? layout.ProxyFor(world, link.From)?.Mark : layout.Find(a);
+                    var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
+                    if (a == b || from is null || to is null)
                     {
                         continue;
                     }
 
-                    var nth = between.GetValueOrDefault((a, b));
-                    between[(a, b)] = nth + 1;
-                    var curve = a is not null && b is not null ? Curve(layout.Find(a)!, layout.Find(b)!, nth)
-                        : a is not null ? Line(layout.Find(a)!, Edge(layout.Bound!, layout.Find(a)!, FarOff, nth))
-                        : Line(Edge(layout.Bound!, layout.Find(b!)!, FarOff, nth), layout.Find(b!)! with { R = layout.Find(b!)!.R + 3 });
+                    var nth = between.GetValueOrDefault((from.Id, to.Id));
+                    between[(from.Id, to.Id)] = nth + 1;
+                    var curve = Curve(from, to, nth);
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
@@ -95,8 +94,16 @@
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@Label(node, layout)" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Dots="@Dots(world, node, layout)"
+                               Label="@Label(node, layout)" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                }
+
+                @foreach (var proxy in layout.Proxies)
+                {
+                    if (world.Find(proxy.Of) is { } node)
+                    {
+                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)" OnSelect="Session.Select" />
+                    }
                 }
             }
         </g>
@@ -112,6 +119,8 @@
     private WorldView? _laidOut;
     private string? _scope;
     private bool _refit;
+    private string _passage = "";
+    private int _passages;
     private string? _goTo;
     private Box? _topView;
     private Box _view;
@@ -146,7 +155,15 @@
         var before = _layout;
         _layout = PlaneLayout.Of(World, scope);
         (_laidOut, _scope) = (World, scope);
-        _refit |= before.Scope != _layout.Scope;
+        if (before.Scope != _layout.Scope)
+        {
+            _refit = true;
+            if (_live)
+            {
+                _passage = Passage(before);
+            }
+        }
+
         if (_module is not null && before.Bounds != _layout.Bounds)
         {
             _ = TellAsync("resize", _layout.Bounds);
@@ -159,10 +176,9 @@
         {
             if (_live && _refit)
             {
-                // Another scene is another picture: the view is put on it, not moved to it.
+                // The module moves the view for another scene, from what is written with it.
                 _refit = false;
                 (_selected, _focus) = (Session.Selected, Session.Focus);
-                await TellAsync("show", SceneView());
             }
             else if (_live && Session.Selected != _selected)
             {
@@ -209,13 +225,14 @@
     internal const double GridStep = 100;
 
     /// <summary>
-    /// Called by the module when the view has come to rest: the rectangle of the plane in view, the zoom, and
-    /// whether the user turned the wheel to get there.
+    /// Called by the module when the view has come to rest: the rectangle of the plane in view, the zoom, whether
+    /// the user turned the wheel to get there, and the number of the last passage the module made.
     /// </summary>
     [JSInvokable]
-    public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false)
+    public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false, int passage = -1)
     {
-        if (_disposed)
+        // A view reported from before the scene changed is of another picture.
+        if (_disposed || (passage >= 0 && passage != _passages))
         {
             return;
         }
@@ -285,6 +302,38 @@
         // A thing the view was already zoomed in on as far as it goes is not small for that.
         bool Small(Box box) =>
             Math.Min(Math.Min(_view.Width / box.Width, _view.Height / box.Height), MaxZoom / _zoom) >= StepOutAt;
+    }
+
+    /// <summary>
+    /// What the module is to do for a change of scene: its number, the picture's bounds, the box the view ends on,
+    /// and, where one scene holds the other, the box in the scene left and the box in this one that are the same
+    /// thing: a mark and the bound it opens into. With those two the view starts with one where the other was.
+    /// </summary>
+    private string Passage(PlaneLayout before)
+    {
+        Box? was = null, now = null;
+        for (var id = _layout.Scope; id is not null && was is null; id = World.Find(id)?.Parent)
+        {
+            if (before.Find(id) is { } mark && _layout.Bound is { } into)
+            {
+                (was, now) = (Square(mark), into.Box);
+            }
+        }
+
+        for (var id = before.Scope; id is not null && was is null; id = World.Find(id)?.Parent)
+        {
+            if (_layout.Find(id) is { } mark && before.Bound is { } outOf)
+            {
+                (was, now) = (outOf.Box, Square(mark));
+            }
+        }
+
+        _passages++;
+        return string.Join('|', [_passages.ToString(System.Globalization.CultureInfo.InvariantCulture), Written(_layout.Bounds), Written(SceneView()), Written(was), Written(now)]);
+
+        static Box Square(Mark mark) => new(mark.X - mark.R, mark.Y - mark.R, 2 * mark.R, 2 * mark.R);
+
+        static string Written(Box? box) => box is { } b ? $"{PlaneIcons.N(b.X)},{PlaneIcons.N(b.Y)},{PlaneIcons.N(b.Width)},{PlaneIcons.N(b.Height)}" : "";
     }
 
     /// <summary>
@@ -377,75 +426,36 @@
         return null;
     }
 
-    /// <summary>How many times a bound's size away the far end of a link to something outside the scene is: further than the view goes.</summary>
-    internal const double FarOff = 8;
-
-    internal const double FarTurn = 0.45;
-
     /// <summary>
-    /// The point of a bound's edge nearest a mark inside it: straight out from the centre, and straight up from the
-    /// centre itself. With <paramref name="far"/>, a point that many times the bound's size from the mark, turned
-    /// <see cref="FarTurn"/> from straight out and once more for each <paramref name="nth"/>, so that it lies on no
-    /// line to the edge and on no other of its kind.
+    /// The lines between what holds a scene, drawn as a proxy outside it, and what is in it. A plan's: into each step
+    /// that comes after none, and out from each gate. A task's: into the first part of its flow and back from the last.
     /// </summary>
-    private static Mark Edge(Bound bound, Mark mark, double far = 0, int nth = 0)
+    private static IEnumerable<(string Id, string Way, string Path)> Flow(WorldView world, PlaneLayout layout, WorldNode within)
     {
-        if (far > 0)
+        if (layout.FlowIn is not { Mark: var holder })
         {
-            var at = Edge(bound, mark);
-            var way = Math.Atan2(at.Y - bound.Box.CentreY, at.X - bound.Box.CentreX) + (FarTurn * (nth + 1));
-            var beyond = far * Math.Max(bound.Box.Width, bound.Box.Height);
-            return new Mark("", mark.X + (Math.Cos(way) * beyond), mark.Y + (Math.Sin(way) * beyond), 0);
+            yield break;
         }
 
-        var (cx, cy) = (bound.Box.CentreX, bound.Box.CentreY);
-        var (dx, dy) = (mark.X - cx, mark.Y - cy);
-        var away = Math.Sqrt((dx * dx) + (dy * dy));
-        var (ux, uy) = away < 1 ? (0d, -1d) : (dx / away, dy / away);
-        if (!bound.Square)
-        {
-            return new Mark("", cx + (ux * bound.Box.Width / 2), cy + (uy * bound.Box.Width / 2), 0);
-        }
-
-        var reach = Math.Min(Math.Abs(ux) < 1e-9 ? double.MaxValue : bound.Box.Width / 2 / Math.Abs(ux), Math.Abs(uy) < 1e-9 ? double.MaxValue : bound.Box.Height / 2 / Math.Abs(uy));
-        return new Mark("", cx + (ux * reach), cy + (uy * reach), 0);
-    }
-
-    /// <summary>
-    /// The lines between a scene's bound and what is in it. A plan's: into each step that comes after none, and
-    /// out from each gate, to the right where nothing stands beside it and otherwise down. A task's: into the first
-    /// part of its flow and out from the last.
-    /// </summary>
-    private static IEnumerable<(string Id, string Way, string Path)> Flow(WorldView world, PlaneLayout layout, Bound bound, WorldNode within)
-    {
         if (within.Kind == NodeKind.Task)
         {
             var flow = world.Children(within.Id).Where(PlaneLayout.IsFlow).ToList();
             if (flow.Count == 1 && layout.Find(flow[0].Id) is { } only)
             {
-                // One part alone has its line in from the left of the bound and its line out to the right.
-                var half = Math.Sqrt(Math.Max(0, Math.Pow(bound.Box.Width / 2, 2) - Math.Pow(only.Y - bound.Box.CentreY, 2)));
-                yield return (only.Id, "out", Line(new Mark("", bound.Box.CentreX - half, only.Y, 0), only with { R = only.R + 3 }));
-                yield return (only.Id, "back", Line(only, new Mark("", bound.Box.CentreX + half, only.Y, 0)));
+                yield return (only.Id, "out", Curve(holder, only));
+                yield return (only.Id, "back", Curve(only, holder));
             }
             else if (flow.Count > 1 && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
             {
-                yield return (first.Id, "out", Line(Edge(bound, first), first with { R = first.R + 3 }));
-                yield return (last.Id, "back", Line(last, Edge(bound, last)));
+                yield return (first.Id, "out", Line(holder, first with { R = first.R + 3 }));
+                yield return (last.Id, "back", Line(last, holder with { R = holder.R + 3 }));
             }
 
             yield break;
         }
 
-        if (within.Kind != NodeKind.Plan)
-        {
-            yield break;
-        }
-
-        var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
-        var places = steps.Select(step => layout.Find(step.Id)).OfType<Mark>().ToList();
-        foreach (var step in steps)
+        foreach (var step in world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep))
         {
             if (layout.Find(step.Id) is not { } at)
             {
@@ -454,19 +464,18 @@
 
             if (!after.Contains(step.Id))
             {
-                yield return (step.Id, "out", Line(new Mark("", bound.Box.X, at.Y, 0), at with { R = at.R + 3 }));
+                yield return (step.Id, "out", Line(holder, at with { R = at.R + 3 }));
             }
 
-            if (step.Marks.Contains("gate"))
+            if (layout.FlowOut(step.Id) is { Mark: var beyond })
             {
-                var beside = places.Any(other => other.X > at.X && Math.Abs(other.Y - at.Y) < 2 * at.R);
-                yield return (step.Id, "back", Line(at, beside ? new Mark("", at.X, bound.Box.Y + bound.Box.Height, 0) : new Mark("", bound.Box.X + bound.Box.Width, at.Y, 0)));
+                yield return (step.Id, "back", Line(at, beyond with { R = beyond.R + 3 }));
             }
         }
     }
 
-    /// <summary>The states of what a closed thing holds, one word each, for the dots in its mark. A small mark has none.</summary>
-    private static string Dots(WorldView world, WorldNode node, PlaneLayout layout)
+    /// <summary>The states of what a closed thing holds, in order, one word each, for the ring about its mark. A small mark has none.</summary>
+    private static string Held(WorldView world, WorldNode node, PlaneLayout layout)
     {
         if (layout.Find(node.Id) is not { R: >= PlaneLayout.PartRadius })
         {
@@ -525,6 +534,14 @@
         NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? $"{node.Letter} {node.Text}" : node.Text ?? "", 22),
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => Format.Cut(node.Label, 14),
+    };
+
+    private static string ProxyLabel(WorldNode node) => node.Kind switch
+    {
+        NodeKind.Desk => "Desk",
+        NodeKind.Repository => node.Id,
+        NodeKind.PlanStep or NodeKind.Plan or NodeKind.Task when node.Address is { Length: > 0 } address => address,
+        _ => Format.Cut(node.Label, 16),
     };
 
     private static int Waiting(WorldView world, WorldNode centre) =>
@@ -653,7 +670,7 @@
     }
 
     /// <summary>A scene's bound with its name over it and a little room; null at the top.</summary>
-    private Box? Framed() => _layout.Bound is { Box: var box } ? Frame(box) : null;
+    private Box? Framed() => _layout.Bound is null ? null : Frame(_layout.Picture);
 
     internal static Box Frame(Box box) => new(box.X - 60, box.Y - 60 - PlaneLayout.NameHeader, box.Width + 120, box.Height + 120 + PlaneLayout.NameHeader);
 

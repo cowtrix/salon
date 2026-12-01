@@ -436,6 +436,33 @@ public class PlaneStylesheetTests
     }
 
     [Fact]
+    public void The_dashes_of_focus_on_a_mark_are_drawn_only_while_the_keyboard_is_in_use_on_the_plane()
+    {
+        var part = PlanePart;
+
+        Assert.Matches(@"\.plane:focus-visible \.mark\.focused > \.body \{[^}]*stroke-dasharray: 6 4", part);
+        var focused = Regex.Matches(part, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
+            .Where(m => m.Groups["selectors"].Value.Contains(".mark.focused", StringComparison.Ordinal))
+            .ToList();
+        Assert.Single(focused);
+        Assert.All(focused, m => Assert.All(m.Groups["selectors"].Value.Split(','), selector => Assert.Contains(".plane:focus-visible ", selector)));
+        Assert.DoesNotContain(".mark.focused", Css[..Css.IndexOf("/* The plane */", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void A_piece_of_a_ring_that_runs_pulses_and_is_stilled_with_reduced_motion_and_a_proxy_is_dashed_and_fainter()
+    {
+        var part = PlanePart;
+
+        Assert.Matches(@"\.mark \.held \{[^}]*fill: none;[^}]*pointer-events: none", part);
+        Assert.Matches(@"\.mark \.held\.running \{[^}]*animation: plane-pulse", part);
+        Assert.Contains(".mark .held.running", ReducedPart(part));
+        Assert.All(new[] { "running", "awaiting", "passed", "failed", "escalated" }, state => Assert.Matches(@"\.mark \.held\." + state + @" \{[^}]*stroke: var\(--" + state + @"\)", part));
+        Assert.Matches(@"\.mark\.proxy \{[^}]*opacity: 0\.\d", part);
+        Assert.Matches(@"\.mark\.proxy > \.body \{[^}]*stroke-dasharray:", part);
+    }
+
+    [Fact]
     public void Everything_in_the_plane_that_has_a_transition_is_stilled_too()
     {
         var part = PlanePart;

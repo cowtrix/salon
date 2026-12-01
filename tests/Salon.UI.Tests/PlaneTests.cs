@@ -225,16 +225,63 @@ public abstract class PlaneContext : BunitContext
         cut.Render(p => p.Add(x => x.World, Session.World));
     }
 
-    private static bool Holds(Box outer, Box inner) =>
-        outer.X <= inner.X && outer.Y <= inner.Y && outer.X + outer.Width >= inner.X + inner.Width && outer.Y + outer.Height >= inner.Y + inner.Height;
+    /// <summary>What the page wrote for the module at the last change of scene; number 0 where there has been none.</summary>
+    protected sealed record Passed(int Number, Box? Bounds, Box? To, Box? Was, Box? Now);
 
-    /// <summary>A box the module was told to show is of this scene: its bound with the name over it, and no more than the picture.</summary>
-    protected static void AssertShowsScene(object? shown, PlaneLayout layout)
+    protected static Passed Passage<T>(IRenderedComponent<T> cut)
+        where T : IComponent
     {
-        var box = Assert.IsType<Box>(shown);
+        var written = cut.Find("g.plane-view").GetAttribute("data-passage");
+        if (string.IsNullOrEmpty(written))
+        {
+            return new Passed(0, null, null, null, null);
+        }
+
+        var parts = written.Split('|');
+        Assert.Equal(5, parts.Length);
+        return new Passed(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), Read(parts[1]), Read(parts[2]), Read(parts[3]), Read(parts[4]));
+
+        static Box? Read(string text)
+        {
+            if (text.Length == 0)
+            {
+                return null;
+            }
+
+            var n = text.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.Equal(4, n.Length);
+            return new Box(n[0], n[1], n[2], n[3]);
+        }
+    }
+
+    /// <summary>Two boxes are the same as far as a box is written: to two decimal places.</summary>
+    protected static void AssertSame(Box? expected, Box? actual)
+    {
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(expected.Value.X, actual.Value.X, 0.006);
+        Assert.Equal(expected.Value.Y, actual.Value.Y, 0.006);
+        Assert.Equal(expected.Value.Width, actual.Value.Width, 0.006);
+        Assert.Equal(expected.Value.Height, actual.Value.Height, 0.006);
+    }
+
+    /// <summary>The square about a mark, as a passage writes it.</summary>
+    protected static Box Square(Mark mark) => new(mark.X - mark.R, mark.Y - mark.R, 2 * mark.R, 2 * mark.R);
+
+    private static bool Holds(Box outer, Box inner) =>
+        outer.X <= inner.X + 0.01 && outer.Y <= inner.Y + 0.01 && outer.X + outer.Width >= inner.X + inner.Width - 0.01 && outer.Y + outer.Height >= inner.Y + inner.Height - 0.01;
+
+    /// <summary>
+    /// A box the module is given to end on is of this scene: its bound with the name over it and every proxy, and
+    /// no more than the picture.
+    /// </summary>
+    protected static void AssertShowsScene(Box? shown, PlaneLayout layout)
+    {
+        var box = Assert.NotNull(shown);
         var bound = layout.Bound!.Box;
         Assert.True(Holds(box, bound), $"{box} does not hold the bound {bound}");
         Assert.True(box.Y <= bound.Y - 60, "the name over the bound is out of the view");
+        Assert.True(Holds(box, layout.Picture), $"{box} does not hold the proxies in {layout.Picture}");
         Assert.True(Holds(layout.Bounds, box), $"{box} is more than the picture {layout.Bounds}");
     }
 
@@ -273,9 +320,14 @@ public abstract class PlaneContext : BunitContext
 
     protected static string NodeId(AngleSharp.Dom.IElement mark) => mark.GetAttribute("id")!["mark:".Length..];
 
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark").ToDictionary(NodeId);
+    /// <summary>The marks of what is in the picture, by node; a proxy is not one.</summary>
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
 
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark").ToDictionary(NodeId);
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
+
+    /// <summary>The proxies drawn, by key.</summary>
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Proxies<T>(IRenderedComponent<T> cut)
+        where T : IComponent => cut.FindAll(".mark.proxy").ToDictionary(m => m.GetAttribute("id")!["proxy:".Length..]);
 
     protected static string Kind(AngleSharp.Dom.IElement mark) => mark.ClassList.ElementAt(1);
 
@@ -587,6 +639,10 @@ public class PlaneDrawingTests : PlaneContext
         Assert.NotEmpty(expected);
         Assert.Equal(expected, marks.Keys.Order(StringComparer.Ordinal));
         Assert.All(marks, pair => Assert.Contains(At(layout.Find(pair.Key)!), pair.Value.GetAttribute("style")));
+        var proxies = Proxies(cut);
+        Assert.Equal(layout.Proxies.Select(p => p.Key).Order(StringComparer.Ordinal), proxies.Keys.Order(StringComparer.Ordinal));
+        Assert.All(layout.Proxies, p => Assert.Contains(At(p.Mark), proxies[p.Key].GetAttribute("style")));
+        Assert.Equal(layout.Bound is not null, proxies.Count > 0);
         var drawn = LinksDrawn(world, marks.Keys, layout.Bound is not null);
         Assert.Equal(
             drawn.Select(l => $"{l.Kind} {l.State}".ToLowerInvariant()).Order(),

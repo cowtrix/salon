@@ -210,6 +210,23 @@ public class PlaneKeyTests : PlaneContext
     }
 
     [Fact]
+    public void The_key_says_a_ring_is_what_a_mark_holds_and_a_dashed_mark_is_outside_the_scene_and_speaks_of_no_dots_or_ring_of_progress()
+    {
+        var cut = Key();
+        var entries = cut.FindAll(".plane-key h3 + ul")[0].QuerySelectorAll("li").Select(li => li.TextContent.Trim()).ToList();
+
+        Assert.Contains("Task: sign is state", entries);
+        Assert.Contains("Ring: what it holds", entries);
+        Assert.Contains("Dashed: outside the scene", entries);
+        Assert.DoesNotContain(entries, e => e.Contains("Dots", StringComparison.OrdinalIgnoreCase) || e.Contains("progress", StringComparison.OrdinalIgnoreCase));
+
+        var ring = cut.FindAll(".plane-key li").Single(li => li.TextContent.Contains("Ring", StringComparison.Ordinal)).QuerySelector("circle.shape")!;
+        var dashed = cut.FindAll(".plane-key li").Single(li => li.TextContent.Contains("Dashed", StringComparison.Ordinal)).QuerySelector("circle.shape")!;
+        Assert.NotNull(ring.GetAttribute("stroke-dasharray"));
+        Assert.NotNull(dashed.GetAttribute("stroke-dasharray"));
+    }
+
+    [Fact]
     public void The_key_is_closed_until_asked_for()
     {
         var cut = Key();
@@ -709,11 +726,11 @@ public class PlaneStepOutTests : PlaneContext
 
         Assert.Null(Session.Selected);
         Assert.Empty(Script.Of("moveTo"));
-        Assert.Empty(Script.Of("show"));
+        Assert.Equal(0, Passage(cut).Number);
     }
 
     [Fact]
-    public async Task After_a_step_out_of_a_scene_the_script_is_shown_the_top_and_not_asked_to_move_and_focus_is_on_what_was_left()
+    public async Task After_a_step_out_of_a_scene_a_passage_to_the_top_is_written_and_the_script_is_not_asked_to_move_and_focus_is_on_what_was_left()
     {
         Open("three-repositories");
         var page = RenderPage();
@@ -721,7 +738,7 @@ public class PlaneStepOutTests : PlaneContext
         var plane = page.FindComponent<SkinPlane>().Instance;
         var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" } && World.World.Children(n.Id).Any());
         await page.InvokeAsync(() => Session.Select(task.Id));
-        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        page.WaitForAssertion(() => Assert.Equal(1, Passage(page).Number));
         var bound = plane.Layout.Bound!.Box;
         await page.InvokeAsync(() => plane.ViewSettled(bound.X, bound.Y, bound.Width, bound.Height, 1));
 
@@ -729,10 +746,12 @@ public class PlaneStepOutTests : PlaneContext
         await page.InvokeAsync(() => plane.ViewSettled(out_.X, out_.Y, out_.Width, out_.Height, 0.4, true));
         await page.InvokeAsync(() => { });
 
-        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        page.WaitForAssertion(() => Assert.Equal(2, Passage(page).Number));
         Assert.Null(Session.Selected);
         Assert.Equal(task.Id, Session.Focus);
         Assert.Null(plane.Layout.Scope);
+        AssertSame(bound, Passage(page).Was);
+        AssertSame(Square(plane.Layout.Find(task.Id)!), Passage(page).Now);
         Assert.Empty(Script.Of("moveTo"));
     }
 
@@ -749,9 +768,9 @@ public class PlaneStepOutTests : PlaneContext
         await Rest(cut, Times(bound, 2.5), 0.4);
         cut.Render(p => p.Add(x => x.World, _world));
 
-        cut.WaitForAssertion(() => Assert.Contains(Script.Calls.Skip(calls), c => c.Name == "show"));
-        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start");
-        Assert.Equal(top, Assert.Single(Script.Calls.Skip(calls), c => c.Name == "show").Arguments[1]);
+        cut.WaitForAssertion(() => Assert.Equal(2, Passage(cut).Number));
+        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
+        AssertSame(top, Passage(cut).To);
     }
 
     [Fact]
@@ -768,5 +787,6 @@ public class PlaneStepOutTests : PlaneContext
 
         Assert.Equal("bare", Session.Selected);
         Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
+        Assert.Equal(0, Passage(cut).Number);
     }
 }

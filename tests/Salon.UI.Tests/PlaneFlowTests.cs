@@ -66,6 +66,7 @@ public class PlaneFlowTests : PlaneContext
         var flow = cut.FindAll("path.spoke").Where(s => steps.Contains(s.GetAttribute("data-of") ?? "")).ToList();
 
         Assert.Equal(steps.Order(), Marks(cut).Keys.Order());
+        Assert.Equal([Repo], Proxies(cut).Keys);
         Assert.Equal(2, flow.Count);
         Assert.Equal(2, cut.FindAll("path.spoke").Count);
         var (way, back) = (Assert.Single(cut.FindAll("path.spoke.out")), Assert.Single(cut.FindAll("path.spoke.back")));
@@ -80,25 +81,29 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void The_arrow_in_runs_from_the_bounds_edge_to_the_edge_of_the_first_step_and_the_arrow_out_from_the_last_to_the_bounds_edge()
+    public void The_arrow_in_runs_from_the_proxy_of_what_holds_the_task_to_the_edge_of_the_first_step_and_the_arrow_back_from_the_last_to_the_proxy()
     {
         var cut = Draw(Build(5), Task);
         var layout = cut.Instance.Layout;
         var bound = layout.Bound!;
         var centre = new Mark("", bound.Box.CentreX, bound.Box.CentreY, 0);
+        var holder = layout.FlowIn!.Mark;
         var way = Assert.Single(cut.FindAll("path.spoke.out")).GetAttribute("d")!;
         var back = Assert.Single(cut.FindAll("path.spoke.back")).GetAttribute("d")!;
 
         Assert.False(bound.Square);
-        Assert.Equal(bound.Box.Width / 2, DistanceAt(way, first: true, centre), 0.1);
+        Assert.Equal(Repo, layout.FlowIn.Of);
+        Assert.True(Made.Apart(holder, centre) - holder.R > bound.Box.Width / 2, "the proxy is not outside the bound");
+        Assert.Equal(holder.R, DistanceAt(way, first: true, holder), 0.1);
         Assert.Equal(layout.Find(Step(0))!.R + 3, DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
         Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(back, first: true, layout.Find(MergeId)!), 0.1);
-        Assert.Equal(bound.Box.Width / 2, DistanceAt(back, first: false, centre), 0.1);
+        Assert.Equal(holder.R + 3, DistanceAt(back, first: false, holder), 0.1);
         Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", way);
         Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", back);
 
-        // The first step stands right of the top and the last left of it: the flow goes round clockwise.
-        Assert.True(layout.Find(Step(0))!.X > 0 && layout.Find(MergeId)!.X < 0);
+        // The first step stands over the gap at the left and the last under it: the flow goes round clockwise.
+        Assert.True(layout.Find(Step(0))!.Y < 0 && layout.Find(MergeId)!.Y > 0);
+        Assert.True(holder.X < layout.Find(Step(0))!.X && holder.X < layout.Find(MergeId)!.X);
     }
 
     private static double DistanceAt(string d, bool first, Mark mark)
@@ -115,6 +120,11 @@ public class PlaneFlowTests : PlaneContext
 
         var way = Assert.Single(cut.FindAll("path.spoke.out"));
         var back = Assert.Single(cut.FindAll("path.spoke.back"));
+        var (holder, part) = (cut.Instance.Layout.FlowIn!.Mark, cut.Instance.Layout.Find(Step(0))!);
+        Assert.Equal(holder.R, DistanceAt(way.GetAttribute("d")!, first: true, holder), 0.1);
+        Assert.Equal(part.R + 3, DistanceAt(way.GetAttribute("d")!, first: false, part), 0.1);
+        Assert.Equal(part.R, DistanceAt(back.GetAttribute("d")!, first: true, part), 0.1);
+        Assert.Equal(holder.R + 3, DistanceAt(back.GetAttribute("d")!, first: false, holder), 0.1);
 
         Assert.Equal(Step(0), way.GetAttribute("data-of"));
         Assert.Equal(Step(0), back.GetAttribute("data-of"));
@@ -139,13 +149,14 @@ public class PlaneFlowTests : PlaneContext
         var cut = Draw(Build(5));
 
         Assert.NotEmpty(Marks(cut));
+        Assert.Empty(Proxies(cut));
         Assert.Empty(cut.FindAll("path.spoke.out"));
         Assert.Empty(cut.FindAll("path.spoke.back"));
         Assert.DoesNotContain(cut.FindAll("path.spoke"), s => (s.GetAttribute("data-of") ?? "").StartsWith(Task + "/", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void The_attempts_of_a_selected_agent_have_neither_marks_nor_lines_and_the_agent_has_a_dot_for_each()
+    public void The_attempts_of_a_selected_agent_have_neither_marks_nor_lines_and_the_agent_has_a_piece_of_its_ring_for_each()
     {
         var cut = Draw(Build(3, attempts: true), Step(0));
 

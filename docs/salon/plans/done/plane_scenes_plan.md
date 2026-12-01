@@ -86,7 +86,7 @@ Asked 2026-12-01, the human chose both:
 - [x] **4** `Plane.razor` draws the scope's scene alone: the bound with the container's name, flow lines in a plan's scene, the task's links in a task's scene; the view fits the bound when the scope changes; Escape and zooming out go up one.
 - [x] **5** A closed plan, task or agent shows a dot for each thing inside it, by state.
 - [x] **6** The tests of fans are replaced by tests of scenes; none is deleted without one that says the same of the new picture, or a line in the task summary saying why it no longer applies.
-- [ ] **7** (human) The human has looked at it with a plan that runs.
+- [x] **7** (human) The human has looked at it with a plan that runs. Looked 2026-12-01; what was said of it is `plane_passage_plan.md`.
 
 ## Changed on seeing it
 

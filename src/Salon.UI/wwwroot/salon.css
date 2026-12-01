@@ -766,16 +766,17 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.repository .body, .mark.desk .body { stroke-width: 6; }
 .mark.plan .body { stroke-width: 4; }
 .mark .letter { dominant-baseline: central; fill: var(--text); font-weight: 600; pointer-events: none; text-anchor: middle; }
-.mark .held { fill: var(--waiting); pointer-events: none; }
-.mark .held.running { fill: var(--running); }
-.mark .held.awaiting { fill: var(--awaiting); }
-.mark .held.passed { fill: var(--passed); }
-.mark .held.failed { fill: var(--failed); }
-.mark .held.escalated { fill: var(--escalated); }
+.mark .held { fill: none; pointer-events: none; stroke: var(--waiting); stroke-opacity: 0.55; }
+.mark .held.running { animation: plane-pulse 2s ease-in-out infinite; stroke: var(--running); stroke-opacity: 1; }
+.mark .held.awaiting { stroke: var(--awaiting); stroke-opacity: 1; }
+.mark .held.passed { stroke: var(--passed); stroke-opacity: 1; }
+.mark .held.failed { stroke: var(--failed); stroke-opacity: 1; }
+.mark .held.escalated { stroke: var(--escalated); stroke-opacity: 1; }
+.mark.proxy { opacity: 0.8; }
+.mark.proxy > .body { stroke-dasharray: 3 5; }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }
 .mark.selected > .body { stroke: var(--accent); stroke-width: 6; }
-.mark.focused > .body { stroke-dasharray: 6 4; }
-.plane:focus-visible .mark.focused > .body { stroke: var(--accent); }
+.plane:focus-visible .mark.focused > .body { stroke: var(--accent); stroke-dasharray: 6 4; }
 .mark .progress { fill: none; stroke: var(--status); stroke-linecap: round; stroke-width: 5; }
 .mark .progress.turning { animation: plane-turn 1.6s linear infinite; stroke-width: 2.5; }
 .mark.running > .body { animation: plane-pulse 2s ease-in-out infinite; }
@@ -824,5 +825,5 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
     .mark, .spoke, .link { transition: none; }
-    .mark.running > .body, .mark .progress.turning, .link.live.talksto, .link.live.handsoverto { animation: none; }
+    .mark.running > .body, .mark .held.running, .mark .progress.turning, .link.live.talksto, .link.live.handsoverto { animation: none; }
 }

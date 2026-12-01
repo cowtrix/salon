@@ -229,7 +229,7 @@ public class PlaneByStateNotZoomTests : PlaneContext
         Assert.Single(Regex.Matches(code, @"zoom <"));
         Assert.Contains("var zoomedOut = zoom < _zoom - 0.0001;", code);
         Assert.Equal(3, Regex.Matches(code, @"\bzoom\b").Count);
-        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false)", plane);
+        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false, int passage = -1)", plane);
     }
 
     [Fact]
@@ -303,9 +303,9 @@ public class PlaneFitTests : PlaneContext
 
         Choose(cut, task.Id);
 
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        cut.WaitForAssertion(() => Assert.Equal(1, Passage(cut).Number));
         Assert.Empty(Script.Of("moveTo"));
-        var box = Assert.IsType<Box>(Script.Of("show").Single()[1]);
+        var box = Assert.NotNull(Passage(cut).To);
         var layout = cut.Instance.Layout;
         Assert.Equal(task.Id, layout.Scope);
         AssertShowsScene(box, layout);
@@ -328,7 +328,8 @@ public class PlaneFitTests : PlaneContext
 
         Assert.Equal(part.Parent, cut.Instance.Layout.Scope);
         Assert.NotNull(cut.Instance.Layout.Find(part.Id));
-        cut.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], cut.Instance.Layout));
+        cut.WaitForAssertion(() => Assert.Equal(1, Passage(cut).Number));
+        AssertShowsScene(Passage(cut).To, cut.Instance.Layout);
         Assert.Empty(Script.Of("moveTo"));
 
         await SettleOver(cut, 0.5);
@@ -338,8 +339,8 @@ public class PlaneFitTests : PlaneContext
         await cut.InvokeAsync(() => cut.Instance.ViewSettled(-5000, -5000, 100, 100, 2));
         await cut.InvokeAsync(() => Choose(cut, part.Id));
 
-        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Bound!.Box), Assert.Single(Script.Of("moveTo"))[1]));
-        Assert.Single(Script.Of("show"));
+        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Picture), Assert.Single(Script.Of("moveTo"))[1]));
+        Assert.Equal(1, Passage(cut).Number);
     }
 
     [Fact]
@@ -361,14 +362,14 @@ public class PlaneFitTests : PlaneContext
         var tasks = World.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" }).Take(2).ToList();
 
         Choose(cut, tasks[0].Id);
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        cut.WaitForAssertion(() => Assert.Equal(1, Passage(cut).Number));
         Assert.Equal(tasks[0].Id, cut.Instance.Layout.Scope);
         Assert.NotNull(cut.Instance.Layout.Find(World.World.Children(tasks[0].Id).First().Id));
         Choose(cut, tasks[1].Id);
-        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        cut.WaitForAssertion(() => Assert.Equal(2, Passage(cut).Number));
 
         Assert.Equal(tasks[1].Id, cut.Instance.Layout.Scope);
-        AssertShowsScene(Script.Of("show").Last()[1], cut.Instance.Layout);
+        AssertShowsScene(Passage(cut).To, cut.Instance.Layout);
         Assert.NotNull(cut.Instance.Layout.Find(World.World.Children(tasks[1].Id).First().Id));
         Assert.Null(cut.Instance.Layout.Find(World.World.Children(tasks[0].Id).First().Id));
         Assert.Empty(Script.Of("moveTo"));
@@ -427,8 +428,11 @@ public class PlaneLabelTests : PlaneContext
             var label = t.Value.QuerySelector(":scope > text.label");
             if (node.Live)
             {
+                // Under a ring the label stands clear of it.
+                var ring = World.World.Children(t.Key).Any(PlaneLayout.IsFlow);
+                Assert.Equal(ring, t.Value.QuerySelector(".held") is not null);
                 Assert.Equal(Format.Cut(node.Label, 20), label!.TextContent);
-                Assert.Equal(PlaneIcons.N(mark.R + 8), label.GetAttribute("y"));
+                Assert.Equal(PlaneIcons.N(ring ? mark.R + Math.Max(4, mark.R * 0.11) + 14 : mark.R + 8), label.GetAttribute("y"));
                 Assert.Null(label.GetAttribute("x"));
             }
             else
@@ -503,14 +507,14 @@ public class PlaneScriptSecondPassTests
     [Fact]
     public void A_glide_moves_the_centre_and_the_zoom_together_a_frame_at_a_time_and_a_new_one_stops_the_last()
     {
-        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom) =>");
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");
 
         Assert.StartsWith("const glide", glide);
         Assert.Contains("halt();", glide);
         Assert.Contains("requestAnimationFrame(step)", glide);
         Assert.Contains("performance.now()", glide);
         Assert.Contains("Math.pow(to.zoom / from.zoom, e)", glide);
-        Assert.Contains("set(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z)", glide);
+        Assert.Contains("(free && t < 1 ? put : set)(from.cx + (to.cx - from.cx) * e - w / z / 2, from.cy + (to.cy - from.cy) * e - h / z / 2, z)", glide);
         Assert.Contains("const GLIDE = 450", Script);
         Assert.Contains("cancelAnimationFrame(state.frame)", Sources.Block(Script, "const halt = () =>"));
         Assert.Contains("halt();", Sources.Block(Script, "state.onDown = (e) =>"));
@@ -538,7 +542,7 @@ public class PlaneScriptSecondPassTests
     {
         Assert.Contains("window.matchMedia('(prefers-reduced-motion: reduce)')", Script);
 
-        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom) =>");
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");
         var stillInGlide = glide[glide.IndexOf("if (still.matches)", StringComparison.Ordinal)..];
         stillInGlide = stillInGlide[..stillInGlide.IndexOf("return;", StringComparison.Ordinal)];
         Assert.Contains("set(to.cx - w / to.zoom / 2, to.cy - h / to.zoom / 2, to.zoom)", stillInGlide);
@@ -552,6 +556,84 @@ public class PlaneScriptSecondPassTests
     }
 
     [Fact]
+    public void A_change_of_scene_is_taken_from_the_passage_written_on_the_group_once_for_each_number_and_no_longer_asked_for_by_a_call()
+    {
+        var pass = Sources.Block(Script, "const pass = () =>");
+        var flat = Regex.Replace(pass, @"\s+", " ");
+
+        Assert.Contains("state.passing = new MutationObserver(pass);", Script);
+        Assert.Contains("state.passing.observe(group, { attributes: true, attributeFilter: ['data-passage'] });", Script);
+        Assert.Contains("state.passing.disconnect();", Sources.Block(Script, "export function stop"));
+        Assert.Contains("const [number, bounds, to, was, now] = (group.dataset.passage ?? '').split('|');", pass);
+        Assert.Contains("if (!to || Number(number) === state.passage) { return; }", flat);
+        Assert.Contains("const [x, y, width, height] = text.split(',').map(Number);", pass);
+        Assert.Contains("state.passage = Number(number);", pass);
+        Assert.Contains("state.bounds = box(bounds);", pass);
+        Assert.Contains("halt();", pass);
+        Assert.Contains("clearTimeout(state.settle);", pass);
+        Assert.Contains("state.byWheel = false;", pass);
+        Assert.True(pass.IndexOf("state.bounds = box(bounds);", StringComparison.Ordinal) < pass.IndexOf("state.fit(", StringComparison.Ordinal), "the view is fitted before the picture's size is known");
+        Assert.DoesNotContain("export function show", Script);
+        Assert.DoesNotContain("state.told", Script);
+    }
+
+    [Fact]
+    public void Going_in_or_out_the_new_scene_is_put_with_its_box_where_the_old_one_was_on_the_screen_and_the_view_glides_free_from_there()
+    {
+        var pass = Sources.Block(Script, "const pass = () =>");
+        var moving = Sources.Block(pass, "if (was && now && sized() && !still.matches)");
+        var put = Sources.Block(Script, "const put = (x, y, zoom) =>");
+        var fit = Sources.Block(Script, "state.fit = (box, moving, free) =>");
+
+        Assert.Contains("const a = box(was), b = box(now);", moving);
+        Assert.Contains("const zoom = state.zoom * a.width / b.width;", moving);
+        Assert.Contains("const sx = (a.x + a.width / 2 - state.x) * state.zoom, sy = (a.y + a.height / 2 - state.y) * state.zoom;", moving);
+        Assert.Contains("put(b.x + b.width / 2 - sx / zoom, b.y + b.height / 2 - sy / zoom, zoom);", moving);
+        Assert.Contains("state.fit(box(to), true, true);", moving);
+        Assert.True(moving.IndexOf("put(", StringComparison.Ordinal) < moving.IndexOf("state.fit(", StringComparison.Ordinal));
+        Assert.DoesNotContain("settle()", moving);
+
+        // The view is put as told, outside the limits a set keeps it to.
+        Assert.Contains("state.x = x;", put);
+        Assert.Contains("state.y = y;", put);
+        Assert.Contains("state.zoom = zoom;", put);
+        Assert.Contains("apply();", put);
+        Assert.DoesNotContain("clamp", put);
+        Assert.DoesNotContain("sized", put);
+        Assert.Contains("glide(box.x + box.width / 2, box.y + box.height / 2, zoom, free);", fit);
+    }
+
+    [Fact]
+    public void A_free_glide_is_held_to_the_limits_only_where_it_ends_and_no_other_glide_is_free()
+    {
+        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");
+
+        Assert.Contains("(free && t < 1 ? put : set)(", glide);
+        Assert.Contains("const to = { cx, cy, zoom: clamp(zoom, minZoom(), state.maxZoom) };", glide);
+        Assert.Contains("state.fit(box, true);", Sources.Block(Script, "export function moveTo"));
+        Assert.Single(Regex.Matches(Script, @"state\.fit\([^)]*\)?, true, true\)"));
+    }
+
+    [Fact]
+    public void A_passage_with_no_boxes_or_with_reduced_motion_or_before_the_element_has_a_size_is_a_cut()
+    {
+        var pass = Sources.Block(Script, "const pass = () =>");
+        var moving = Sources.Block(pass, "if (was && now && sized() && !still.matches)");
+        var cut = Regex.Replace(pass[(pass.IndexOf(moving, StringComparison.Ordinal) + moving.Length)..], @"\s+", " ");
+
+        Assert.StartsWith(" else { state.fit(box(to)); settle(); }", cut);
+        Assert.DoesNotContain("glide", cut);
+        Assert.DoesNotContain("requestAnimationFrame", pass);
+    }
+
+    [Fact]
+    public void The_module_starts_with_the_number_of_the_passage_written_and_reports_it_with_the_view()
+    {
+        Assert.Contains("passage: Number((group.dataset.passage ?? '').split('|')[0]) || 0,", Script);
+        Assert.Contains("byWheel, state.passage);", Sources.Block(Script, "const report = () =>"));
+    }
+
+    [Fact]
     public void A_wheel_turn_whose_zoom_does_not_change_ends_the_turn()
     {
         var wheel = Regex.Replace(Sources.Block(Script, "state.onWheel = (e) =>"), @"\s+", " ");
@@ -560,11 +642,12 @@ public class PlaneScriptSecondPassTests
     }
 
     [Fact]
-    public void A_press_that_stops_a_running_frame_reports_where_the_view_is_at_once()
+    public void A_press_that_stops_a_running_frame_holds_the_view_to_its_limits_and_reports_where_it_is_at_once()
     {
-        var down = Regex.Replace(Sources.Block(Script, "state.onDown = (e) =>"), @"\s+", " ");
+        var down = Regex.Replace(Regex.Replace(Sources.Block(Script, "state.onDown = (e) =>"), @"//[^
+]*", ""), @"\s+", " ");
 
-        Assert.Contains("if (state.frame) { halt(); report(); }", down);
+        Assert.Contains("if (state.frame) { halt(); set(state.x, state.y, state.zoom); report(); }", down);
         Assert.DoesNotContain("settle()", down);
         Assert.True(down.IndexOf("report();", StringComparison.Ordinal) < down.IndexOf("state.drag = {", StringComparison.Ordinal));
     }
@@ -801,7 +884,7 @@ public class PlaneLinkFollowTests : PlaneContext
         Enter(cut, link.Id);
 
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Bound!.Box), Script.Of("moveTo").Single()[1]);
+        Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Picture), Script.Of("moveTo").Single()[1]);
     }
 }
 
@@ -843,22 +926,24 @@ public class PlaneKeyboardFollowTests : PlaneContext
             Script.Calls.Clear();
         }
 
+        var passages = Passage(page).Number;
+
         Press(plane, "ArrowRight");
 
         Assert.Equal(b.Id, Session.Focus);
         page.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
         Assert.Equal(plane.Instance.Layout.Reach(World.World, b.Id), Script.Of("moveTo").Single()[1]);
         Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
-        Assert.Empty(Script.Of("show"));
+        Assert.Equal(passages, Passage(page).Number);
 
         Press(plane, "Enter");
 
         Assert.Equal(b.Id, Session.Selected);
         Assert.Equal(b.Id, Session.Focus);
-        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        page.WaitForAssertion(() => Assert.Equal(passages + 1, Passage(page).Number));
         var layout = plane.Instance.Layout;
         Assert.Equal(b.Id, layout.Scope);
-        var box = Assert.IsType<Box>(Script.Of("show").Single()[1]);
+        var box = Assert.NotNull(Passage(page).To);
         AssertShowsScene(box, layout);
         AssertBoxHolds(box, layout, World.World, b.Id);
         Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant"));
@@ -868,16 +953,16 @@ public class PlaneKeyboardFollowTests : PlaneContext
         Assert.Equal(Session.Children(b.Id)[0].Id, Session.Focus);
         Assert.Equal(b.Id, Session.Selected);
         page.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
-        Assert.Equal(SkinPlane.Frame(layout.Bound!.Box), Script.Of("moveTo").Last()[1]);
+        Assert.Equal(SkinPlane.Frame(layout.Picture), Script.Of("moveTo").Last()[1]);
 
         Press(plane, "Escape");
 
         Assert.Null(Session.Selected);
         Assert.Equal(b.Id, Session.Focus);
-        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        page.WaitForAssertion(() => Assert.Equal(passages + 2, Passage(page).Number));
         Assert.Null(plane.Instance.Layout.Scope);
         Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
-        Assert.Equal(plane.Instance.Layout.RegionOf("demo")!.Box, Script.Of("show").Last()[1]);
+        AssertSame(plane.Instance.Layout.RegionOf("demo")!.Box, Passage(page).To);
         Assert.Equal(2, Script.Of("moveTo").Count());
     }
 }

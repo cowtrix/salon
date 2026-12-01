@@ -19,6 +19,12 @@ public sealed record Mark(string Id, double X, double Y, double R);
 public sealed record Bound(string Id, Box Box, bool Square);
 
 /// <summary>
+/// A mark outside a scene's bound for a thing that is not in the scene. <see cref="Key"/> is the thing's id, but
+/// for the second proxy of one thing, and is the id of <see cref="Mark"/>.
+/// </summary>
+public sealed record Proxy(string Key, string Of, Mark Mark);
+
+/// <summary>
 /// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its mark
 /// for the finished tasks that have none of their own.
 /// </summary>
@@ -67,14 +73,24 @@ public sealed class PlaneLayout
     /// <summary>The room a scene keeps between its outermost marks and its bound, for the words under them.</summary>
     private const double BoundPad = 110;
 
-    /// <summary>The angle left clear at the top of a task's ring of parts, where its flow comes in and goes out.</summary>
+    /// <summary>The angle left clear at the left of a task's ring of parts, where its flow comes in and goes out.</summary>
     private const double FlowGap = 0.9;
+
+    /// <summary>The clear distance between a bound and a proxy outside it.</summary>
+    public const double ProxyGap = 90;
+
+    /// <summary>The least distance between the centres of two proxies, for the names under them.</summary>
+    private const double ProxyPitch = 170;
+    private const double ProxyTurn = 0.3;
+    private const double LabelRoom = 40;
 
     /// <summary>The clear angle kept each side of the finished tasks' share of the circle.</summary>
     private const double WedgeMargin = 0.35;
 
     private readonly Dictionary<string, Mark> _marks = [];
     private readonly List<Region> _regions = [];
+    private readonly List<Proxy> _proxies = [];
+    private readonly Dictionary<string, Proxy> _flowOut = [];
 
     private PlaneLayout()
     {
@@ -91,8 +107,44 @@ public sealed class PlaneLayout
 
     public IReadOnlyCollection<Mark> Marks => _marks.Values;
 
+    public IReadOnlyList<Proxy> Proxies => _proxies;
+
+    /// <summary>The proxy of what holds the scene, where its flow comes from.</summary>
+    public Proxy? FlowIn { get; private set; }
+
+    /// <summary>The proxy of what holds a plan that the flow from one of its gates runs to.</summary>
+    public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
+
+    /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
+    public Proxy? ProxyFor(WorldView world, string id) =>
+        Scope is { } scope && Outside(world, scope, id) is { } of ? _proxies.FirstOrDefault(p => p.Key == of) : null;
+
+    /// <summary>How round the corners of a plan's bound are: as a plan's mark, to a limit.</summary>
+    public static double Corner(Box box) => Math.Min(120, 0.15 * box.Width);
+
+    /// <summary>A scene's bound and the proxies outside it with their names; the bounds at the top.</summary>
+    public Box Picture
+    {
+        get
+        {
+            if (Bound is not { Box: var box })
+            {
+                return Bounds;
+            }
+
+            var (left, top, right, bottom) = (box.X, box.Y, box.X + box.Width, box.Y + box.Height);
+            foreach (var mark in _proxies.Select(p => p.Mark))
+            {
+                (left, top) = (Math.Min(left, mark.X - mark.R - LabelRoom), Math.Min(top, mark.Y - mark.R));
+                (right, bottom) = (Math.Max(right, mark.X + mark.R + LabelRoom), Math.Max(bottom, mark.Y + mark.R + LabelRoom));
+            }
+
+            return new Box(left, top, right - left, bottom - top);
+        }
+    }
+
     /// <summary>The whole picture, for the furthest the view may zoom out.</summary>
-    public Box Bounds => Bound is { Box: var box }
+    public Box Bounds => Bound is not null && Picture is var box
         ? new Box(box.X - BoundMargin, box.Y - BoundMargin - NameHeader, box.Width + (2 * BoundMargin), box.Height + (2 * BoundMargin) + NameHeader)
         : _regions.Count == 0
         ? new Box(0, 0, SmallestRegion, SmallestRegion)
@@ -136,6 +188,7 @@ public sealed class PlaneLayout
         if (scope is not null && world.Find(scope) is { Kind: NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task } within && world.Children(scope).Any())
         {
             layout.Bound = Scene(world, within, layout._marks);
+            layout.PlaceProxies(world, within);
             return layout;
         }
 
@@ -183,11 +236,11 @@ public sealed class PlaneLayout
                 }
 
                 var least = rest.Count == 0 ? 0 : ((rest.Count - 1) * (BoardRadius + 25)) + BoardRadius + PartRadius + 60;
-                return Round(within, Ring(flow, PartRadius, PartPitch, FlowGap, least, alone: rest.Count == 0, marks));
+                return Round(within, Ring(flow, PartRadius, PartPitch, FlowGap, Math.PI, least, alone: rest.Count == 0, marks));
             }
 
             default:
-                return Round(within, Ring(inside, TaskRadius, TaskPitch + 40, 0, 0, alone: true, marks));
+                return Round(within, Ring(inside, TaskRadius, TaskPitch + 40, 0, -Math.PI / 2, 0, alone: true, marks));
         }
 
         static Bound Round(WorldNode within, double reach)
@@ -201,10 +254,11 @@ public sealed class PlaneLayout
     public static bool IsFlow(WorldNode node) => node.Kind is NodeKind.Agent or NodeKind.Check or NodeKind.Gate or NodeKind.Merge;
 
     /// <summary>
-    /// Marks in order clockwise round a ring about (0, 0), with <paramref name="gap"/> of the circle left clear at the
-    /// top, and how far the furthest reaches. One <paramref name="alone"/> stands at the centre.
+    /// Marks in order clockwise round a ring about (0, 0), with <paramref name="gap"/> of the circle left clear about
+    /// the angle <paramref name="from"/>, and how far the furthest reaches. One <paramref name="alone"/> stands at the
+    /// centre, and one that is not stands in the gap.
     /// </summary>
-    private static double Ring(List<WorldNode> nodes, double r, double pitch, double gap, double least, bool alone, Dictionary<string, Mark> marks)
+    private static double Ring(List<WorldNode> nodes, double r, double pitch, double gap, double from, double least, bool alone, Dictionary<string, Mark> marks)
     {
         if (nodes.Count == 0)
         {
@@ -221,7 +275,7 @@ public sealed class PlaneLayout
         var radius = Math.Max(Math.Max(least, pitch * 1.1), pitch * nodes.Count / around);
         for (var i = 0; i < nodes.Count; i++)
         {
-            var (x, y) = Polar(radius, (-Math.PI / 2) + (gap / 2) + (around * (i + (gap > 0 ? 0.5 : 0)) / nodes.Count));
+            var (x, y) = Polar(radius, nodes.Count == 1 ? from : from + (gap / 2) + (around * (i + (gap > 0 ? 0.5 : 0)) / nodes.Count));
             marks[nodes[i].Id] = new Mark(nodes[i].Id, x, y, r);
         }
 
@@ -281,7 +335,141 @@ public sealed class PlaneLayout
 
         var halfWide = Math.Max(Math.Max(1, Math.Min(across, columns.Count)) * ColumnPitch / 2, (rest.Count * PartPitch / 2) + BoundPad);
         var halfHigh = (bands * bandHeight / 2) + (rest.Count > 0 ? PartPitch : 0);
-        return new Bound(plan.Id, new Box(-halfWide, -halfHigh, 2 * halfWide, 2 * halfHigh), Square: true);
+        var half = Math.Max(halfWide, halfHigh) + CornerRoom;
+        return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
+    }
+
+    /// <summary>The room a plan's square keeps about its steps so that none reaches into a rounded corner.</summary>
+    private const double CornerRoom = 40;
+
+    /// <summary>
+    /// The thing that stands for <paramref name="id"/> outside a scene: itself where it holds the scene, else the
+    /// thing that holds it beside the scene's own line, and a repository's Desk for the repository. Null for a
+    /// thing in the scene.
+    /// </summary>
+    private static string? Outside(WorldView world, string scope, string id)
+    {
+        var line = new HashSet<string>(StringComparer.Ordinal);
+        for (var at = world.Find(scope); at is not null && line.Add(at.Id); at = at.Parent is { } parent ? world.Find(parent) : null)
+        {
+        }
+
+        var node = world.Find(id);
+        for (var steps = 0; node is not null && !line.Contains(node.Id) && steps <= world.Nodes.Count; steps++)
+        {
+            if (node.Parent is not { } parent || world.Find(parent) is not { } holder)
+            {
+                break;
+            }
+
+            if (holder.Id == scope)
+            {
+                return null;
+            }
+
+            if (line.Contains(holder.Id))
+            {
+                break;
+            }
+
+            node = holder;
+        }
+
+        return node is null || node.Id == scope ? null
+            : node.Kind == NodeKind.Repository && world.Find(WorldView.DeskNodeId(node.Id)) is { } desk ? desk.Id
+            : node.Id;
+    }
+
+    /// <summary>The mark of the scene that is a thing or holds it.</summary>
+    private Mark? Stand(WorldView world, string id)
+    {
+        for (var steps = 0; steps <= world.Nodes.Count && world.Find(id) is { } node; steps++)
+        {
+            if (Find(id) is { } mark)
+            {
+                return mark;
+            }
+
+            if (node.Parent is not { } parent)
+            {
+                break;
+            }
+
+            id = parent;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The proxies of a scene. What holds it stands at the left where the scene has flow. For a plan's gate it stands
+    /// again at the right, and for a gate with a step to its right, beneath the gate. The outside end of each link
+    /// stands straight out from its end in the scene, turned aside, and then further out, until it is clear of
+    /// the others and of the scene's name over the bound.
+    /// </summary>
+    private void PlaceProxies(WorldView world, WorldNode within)
+    {
+        var box = Bound!.Box;
+        var inside = world.Children(within.Id).ToList();
+        var flows = within.Kind == NodeKind.Plan ? inside.Any(n => n.Kind == NodeKind.PlanStep) : within.Kind == NodeKind.Task && inside.Any(IsFlow);
+        if (flows && within.Parent is { } parent && Outside(world, within.Id, parent) is { } holder)
+        {
+            var away = (box.Width / 2) + ProxyGap + PartRadius;
+            FlowIn = new Proxy(holder, holder, new Mark(holder, box.CentreX - away, box.CentreY, PartRadius));
+            _proxies.Add(FlowIn);
+            var steps = within.Kind == NodeKind.Plan ? inside.Where(n => n.Kind == NodeKind.PlanStep).Select(n => Find(n.Id)).OfType<Mark>().ToList() : [];
+            foreach (var gate in inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")))
+            {
+                if (Find(gate.Id) is not { } at)
+                {
+                    continue;
+                }
+
+                var beside = steps.Any(other => other.X > at.X && Math.Abs(other.Y - at.Y) < 2 * at.R);
+                var key = beside ? $"{holder}@out:{gate.Id}" : $"{holder}@out";
+                if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
+                {
+                    proxy = new Proxy(key, holder, beside
+                        ? new Mark(key, at.X, box.Y + box.Height + ProxyGap + PartRadius, PartRadius)
+                        : new Mark(key, box.CentreX + away, box.CentreY, PartRadius));
+                    _proxies.Add(proxy);
+                }
+
+                _flowOut[gate.Id] = proxy;
+            }
+        }
+
+        foreach (var link in world.Links)
+        {
+            var (from, to) = (Stand(world, link.From), Stand(world, link.To));
+            if ((from is null) == (to is null) || Outside(world, within.Id, from is null ? link.From : link.To) is not { } of || _proxies.Any(p => p.Key == of))
+            {
+                continue;
+            }
+
+            var source = (from ?? to)!;
+            var (dx, dy) = (source.X - box.CentreX, source.Y - box.CentreY);
+            var straight = Math.Abs(dx) + Math.Abs(dy) < 1 ? Math.PI / 4 : Math.Atan2(dy, dx);
+            // Where a whole turn about the bound is taken, the next stands further out.
+            var turns = (int)(2 * Math.PI / ProxyTurn);
+            for (var attempt = 0; attempt < turns * (world.Links.Count + 1); attempt++)
+            {
+                var (turn, further) = (attempt % turns, attempt / turns * ProxyPitch);
+                var angle = straight + (ProxyTurn * ((turn + 1) / 2) * (turn % 2 == 0 ? -1 : 1));
+                var (ux, uy) = (Math.Cos(angle), Math.Sin(angle));
+                var reach = Bound.Square
+                    ? Math.Min(Math.Abs(ux) < 1e-9 ? double.MaxValue : box.Width / 2 / Math.Abs(ux), Math.Abs(uy) < 1e-9 ? double.MaxValue : box.Height / 2 / Math.Abs(uy))
+                    : box.Width / 2;
+                var far = reach + ProxyGap + PartRadius + further;
+                var (x, y) = (Math.Round(box.CentreX + (ux * far), 2), Math.Round(box.CentreY + (uy * far), 2));
+                var underName = y - PartRadius < box.Y && Math.Abs(x - box.CentreX) < (box.Width / 2) + PartRadius;
+                if (!underName && _proxies.All(p => Math.Sqrt(Math.Pow(p.Mark.X - x, 2) + Math.Pow(p.Mark.Y - y, 2)) >= ProxyPitch))
+                {
+                    _proxies.Add(new Proxy(of, of, new Mark(of, x, y, PartRadius)));
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>One repository, drawn about (0, 0).</summary>

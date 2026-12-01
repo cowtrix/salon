@@ -161,7 +161,7 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         var cut = RenderPlane();
         cut.WaitForState(() => cut.FindAll(".mark").Count > 0);
 
-        string[] Attributes(string selector) => [.. cut.Find(selector).Attributes.Where(a => a.Name != "aria-activedescendant").Select(a => $"{a.Name}={a.Value}")];
+        string[] Attributes(string selector) => [.. cut.Find(selector).Attributes.Where(a => a.Name is not ("aria-activedescendant" or "data-passage")).Select(a => $"{a.Name}={a.Value}")];
         var plane = Attributes(".plane");
         var view = Attributes(".plane-view");
 
@@ -170,6 +170,7 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
             Assert.Equal(plane, Attributes(".plane"));
             Assert.Equal(view, Attributes(".plane-view"));
             Assert.Equal(["class=plane-view"], Attributes(".plane-view"));
+            Assert.Equal(["class", "data-passage"], cut.Find(".plane-view").Attributes.Select(a => a.Name));
             Assert.DoesNotContain(Attributes(".plane"), a => a.StartsWith("style=", StringComparison.Ordinal));
         }
 
@@ -302,7 +303,7 @@ public class PlaneNavigationTests : PlaneContext
     }
 
     [Fact]
-    public async Task Selecting_an_agent_with_several_attempts_shows_its_tasks_scene_with_a_dot_for_each_attempt_and_clearing_shows_the_top()
+    public async Task Selecting_an_agent_with_several_attempts_shows_its_tasks_scene_with_a_piece_of_its_ring_for_each_attempt_and_clearing_shows_the_top()
     {
         Open("review-loop");
         var agent = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Children(n.Id).Count() > 1);
@@ -336,7 +337,8 @@ public class PlaneNavigationTests : PlaneContext
         var chosen = FirstOf(World.World, NodeKind.Task, n => n.Live && !n.WaitsOnHuman);
         await cut.InvokeAsync(() => Session.Select(chosen.Id));
         cut.WaitForAssertion(() => Assert.Equal(chosen.Id, BoundOf(cut)));
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        cut.WaitForAssertion(() => Assert.Equal(1, Passage(cut).Number));
+        var passage = Passage(cut);
         var calls = Script.Calls.Count;
         var before = World.World;
 
@@ -347,6 +349,7 @@ public class PlaneNavigationTests : PlaneContext
         Assert.Equal(chosen.Id, Session.Selected);
         cut.WaitForAssertion(() => Assert.Equal(chosen.Id, BoundOf(cut)));
         Assert.Equal(calls, Script.Calls.Count);
+        Assert.Equal(passage, Passage(cut));
     }
 
     [Fact]
@@ -595,6 +598,9 @@ public class PlaneNavigationTests : PlaneContext
                 Assert.Equal(name, pair.Value.GetAttribute("aria-label"));
                 Assert.Equal(name, pair.Value.QuerySelector("title")!.TextContent);
             });
+            Assert.Equal(scene, Proxies(cut).Count > 0);
+            Assert.All(cut.Instance.Layout.Proxies, proxy =>
+                Assert.Equal(WorldSession.SpokenName(mock.World.Find(proxy.Of)!, mock.World), Proxies(cut)[proxy.Key].GetAttribute("aria-label")));
             Assert.Equal(
                 LinksDrawn(mock.World, marks.Keys, scene).Select(Session.SpokenName).Order(),
                 cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")!).Order());

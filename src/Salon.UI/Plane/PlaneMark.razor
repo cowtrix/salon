@@ -7,15 +7,16 @@
     var r = Place.R;
     var glyph = PlaneIcons.Kind(Node);
     var repository = Node.Kind == NodeKind.Repository;
-    var dots = Dots.Length == 0 ? [] : Dots.Split(' ');
+    var held = Held.Length == 0 ? [] : Held.Split(' ');
 
-    // Dots stand in one or two rows in the lower part of the mark, and what is drawn above them moves up.
-    var lift = dots.Length > 0 ? $"translate(0, {PlaneIcons.N(-r * 0.18)})" : "";
-    var across = dots.Length <= 8 ? Math.Max(1, dots.Length) : (dots.Length + 1) / 2;
-    var pitch = Math.Min(0.15 * r, 0.8 * r / Math.Max(1, across - 1));
+    // The ring is 100 long whatever its shape: a piece for each thing held, with a gap between two.
+    var wide = Math.Max(4, r * 0.11);
+    var ring = r + 6 + (wide / 2);
+    var piece = 100d / Math.Max(1, held.Length);
+    var gap = held.Length > 1 ? Math.Min(3, piece / 3) : 0;
 }
 
-<g id="@ElementId(Node.Id)" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "")"
+<g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "")"
    style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
    role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
@@ -28,37 +29,45 @@
     {
         <circle class="body" r="@PlaneIcons.N(r)" />
     }
-    @if (Node is { Kind: NodeKind.Task, Progress: { Total: > 0 } progress })
+    @for (var i = 0; i < held.Length; i++)
+    {
+        var dashes = $"{PlaneIcons.N(piece - gap)} {PlaneIcons.N(100 - piece + gap)}";
+        var offset = PlaneIcons.N(-((i * piece) + (gap / 2)));
+        if (Node.Kind == NodeKind.Plan)
+        {
+            <rect @key="i" class="held @held[i]" x="@PlaneIcons.N(-ring)" y="@PlaneIcons.N(-ring)" width="@PlaneIcons.N(2 * ring)" height="@PlaneIcons.N(2 * ring)" rx="@PlaneIcons.N(ring * 0.3)"
+                  pathLength="100" stroke-width="@PlaneIcons.N(wide)" stroke-dasharray="@dashes" stroke-dashoffset="@offset" />
+        }
+        else
+        {
+            <circle @key="i" class="held @held[i]" r="@PlaneIcons.N(ring)" pathLength="100" stroke-width="@PlaneIcons.N(wide)" stroke-dasharray="@dashes" stroke-dashoffset="@offset" transform="rotate(-90)" />
+        }
+    }
+
+    @if (held.Length == 0 && Node is { Kind: NodeKind.Task, Progress: { Total: > 0 } progress })
     {
         <circle class="progress" r="@PlaneIcons.N(r + 5)" pathLength="100" stroke-dasharray="@PlaneIcons.N(100d * progress.Done / progress.Total) 100" transform="rotate(-90)" />
     }
-    else if (Node is { Kind: NodeKind.Agent, State: NodeState.Running })
+    else if (held.Length == 0 && Node is { Kind: NodeKind.Agent, State: NodeState.Running })
     {
         <circle class="progress turning" r="@PlaneIcons.N(r + 4)" pathLength="100" stroke-dasharray="25 75" />
     }
 
     @if (glyph.Length > 0)
     {
-        <path class="glyph" d="@glyph" transform="@lift scale(@PlaneIcons.N(r / 20))" />
+        <path class="glyph" d="@glyph" transform="scale(@PlaneIcons.N(r / 20))" />
     }
     else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })
     {
-        <PlaneText Class="letter" Y="@(dots.Length > 0 ? PlaneIcons.N(-r * 0.18) : null)" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@letter" />
+        <PlaneText Class="letter" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@letter" />
     }
     else if (Node.Icon is { Length: > 0 } icon)
     {
-        <PlaneText Class="icon" Y="@(dots.Length > 0 ? PlaneIcons.N(-r * 0.18) : null)" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@icon" />
+        <PlaneText Class="icon" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@icon" />
     }
     else
     {
-        <path class="glyph state" d="@signPath" transform="@lift scale(@PlaneIcons.N(r / 9))" />
-    }
-
-    @for (var i = 0; i < dots.Length; i++)
-    {
-        var inRow = i < across ? Math.Min(across, dots.Length) : dots.Length - across;
-        var x = ((i % across) - ((inRow - 1) / 2d)) * pitch;
-        <circle @key="i" class="held @dots[i]" cx="@PlaneIcons.N(x)" cy="@PlaneIcons.N(r * (i < across ? 0.5 : 0.68))" r="@PlaneIcons.N(pitch * 0.36)" />
+        <path class="glyph state" d="@signPath" transform="scale(@PlaneIcons.N(r / 9))" />
     }
 
     @if (!(repository || (Node.Kind == NodeKind.Desk && Count > 0)) || Node.State == NodeState.Failed)
@@ -95,7 +104,7 @@
 
     @if (Label is { Length: > 0 })
     {
-        <PlaneText Class="label" Y="@PlaneIcons.N(r + 8)" Text="@Label" />
+        <PlaneText Class="label" Y="@PlaneIcons.N(held.Length > 0 ? r + wide + 14 : r + 8)" Text="@Label" />
     }
 </g>
 
@@ -128,9 +137,13 @@
     [Parameter]
     public int Count { get; set; }
 
-    /// <summary>The states of what the thing holds, one word each with a space between: a dot is drawn for each.</summary>
+    /// <summary>The states of what the thing holds, in order, one word each with a space between: a piece of the ring is drawn for each.</summary>
     [Parameter]
-    public string Dots { get; set; } = "";
+    public string Held { get; set; } = "";
+
+    /// <summary>For a mark that stands outside a scene for its node: the proxy's key.</summary>
+    [Parameter]
+    public string? Proxy { get; set; }
 
     [Parameter]
     public EventCallback<string> OnSelect { get; set; }
@@ -141,7 +154,9 @@
 
     internal static string ElementId(string nodeId) => $"mark:{nodeId}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Dots);
+    internal static string ProxyId(string key) => $"proxy:{key}";
+
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy);
 
     private double SignScale => Math.Clamp(Place.R / 28, 0.45, 2.2);
 

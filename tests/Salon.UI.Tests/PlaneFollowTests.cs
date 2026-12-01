@@ -216,7 +216,8 @@ public class PlaneFollowTests : PlaneContext
         page.WaitForAssertion(() => Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant")));
         Assert.Equal(hidden.Id, page.Find($"[id='{SkinPlane.BoundId}']").GetAttribute("data-of"));
         Assert.Equal(mock.World.Children(hidden.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(page).Keys.Order(StringComparer.Ordinal));
-        page.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], plane.Layout));
+        page.WaitForAssertion(() => Assert.Equal(1, Passage(page).Number));
+        AssertShowsScene(Passage(page).To, plane.Layout);
         Assert.Empty(Script.Of("moveTo"));
     }
 
@@ -236,6 +237,7 @@ public class PlaneFollowTests : PlaneContext
         Assert.True(shown.X <= layout.Bound!.Box.X && shown.Y <= layout.Bound.Box.Y && shown.X + shown.Width >= layout.Bound.Box.X + layout.Bound.Box.Width && shown.Y + shown.Height >= layout.Bound.Box.Y + layout.Bound.Box.Height);
         Assert.Equal(SkinPlane.BoundId, page.Find(".plane").GetAttribute("aria-activedescendant"));
         Assert.Empty(page.FindAll(".region"));
+        Assert.Equal(0, Passage(page).Number);
     }
 
     [Theory]
@@ -265,24 +267,25 @@ public class PlaneFollowTests : PlaneContext
         var demo = plane.Layout.RegionOf("demo")!.Box;
         await page.InvokeAsync(() => plane.ViewSettled(atlas.CentreX - 500, atlas.CentreY - 500, 1000, 1000, 0.4));
         Assert.Empty(Script.Of("moveTo"));
-        Assert.Empty(Script.Of("show"));
+        Assert.Equal(0, Passage(page).Number);
 
         await page.InvokeAsync(() => Session.Select(task.Id));
 
-        page.WaitForAssertion(() => Assert.Single(Script.Of("show")));
+        page.WaitForAssertion(() => Assert.Equal(1, Passage(page).Number));
         Assert.Equal(task.Id, plane.Layout.Scope);
-        AssertShowsScene(Script.Of("show").Single()[1], plane.Layout);
+        AssertShowsScene(Passage(page).To, plane.Layout);
 
         await page.InvokeAsync(() => Session.Clear());
 
-        page.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        page.WaitForAssertion(() => Assert.Equal(2, Passage(page).Number));
         Assert.Null(plane.Layout.Scope);
-        Assert.Equal(demo, Script.Of("show").Last()[1]);
+        AssertSame(demo, Passage(page).To);
 
         await page.InvokeAsync(() => Session.Select(task.Id));
 
-        page.WaitForAssertion(() => Assert.Equal(3, Script.Of("show").Count()));
+        page.WaitForAssertion(() => Assert.Equal(3, Passage(page).Number));
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
     }
 
     [Fact]
@@ -298,7 +301,8 @@ public class PlaneFollowTests : PlaneContext
 
         await page.InvokeAsync(() => Session.Select(part.Id));
 
-        page.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], plane.Layout));
+        page.WaitForAssertion(() => Assert.Equal(1, Passage(page).Number));
+        AssertShowsScene(Passage(page).To, plane.Layout);
         Assert.Equal(part.Parent, plane.Layout.Scope);
         Assert.NotNull(plane.Layout.Find(part.Id));
         Assert.Empty(Script.Of("moveTo"));
@@ -312,8 +316,8 @@ public class PlaneFollowTests : PlaneContext
         await page.InvokeAsync(() => plane.ViewSettled(scene.X - 9000, scene.Y - 9000, 200, 200, 2));
         await page.InvokeAsync(() => Session.Select(part.Id));
 
-        page.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(plane.Layout.Bound!.Box), Assert.Single(Script.Of("moveTo"))[1]));
-        Assert.Single(Script.Of("show"));
+        page.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(plane.Layout.Picture), Assert.Single(Script.Of("moveTo"))[1]));
+        Assert.Equal(1, Passage(page).Number);
     }
 }
 
@@ -345,6 +349,7 @@ public class PlaneScriptTests
         Assert.NotEmpty(added);
         Assert.Equal(added, removed);
         Assert.Contains("state.resize.disconnect()", Script);
+        Assert.Contains("state.passing.disconnect()", Script[Script.IndexOf("export function stop", StringComparison.Ordinal)..]);
         Assert.Contains("new ResizeObserver(", Script);
         Assert.Contains("clearTimeout(state.settle)", Script[Script.IndexOf("export function stop", StringComparison.Ordinal)..]);
     }
@@ -355,14 +360,14 @@ public class PlaneScriptTests
         Assert.Contains("const sized = () => element.clientWidth > 0 && element.clientHeight > 0", Script);
         Assert.Contains("!sized()", After("const report = () =>"));
         Assert.Contains("!sized()", After("const set = (x, y, zoom) =>"));
-        Assert.Contains("!sized()", After("state.fit = (box, moving) =>"));
+        Assert.Contains("!sized()", After("state.fit = (box, moving, free) =>"));
         Assert.Contains("Number.isFinite(x)", After("const set = (x, y, zoom) =>", 220));
     }
 
     [Fact]
     public void A_fit_asked_for_before_the_element_has_a_size_is_kept_and_made_when_it_has_one()
     {
-        var fit = After("state.fit = (box, moving) =>", 200);
+        var fit = After("state.fit = (box, moving, free) =>", 200);
         var resize = After("state.onResize = () =>", 160);
 
         Assert.Contains("state.wanted = box", fit);

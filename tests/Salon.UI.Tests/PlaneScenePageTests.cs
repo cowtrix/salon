@@ -15,7 +15,168 @@ public class PlaneScenePageTests : PlaneContext
 
     private static List<string> Of(IRenderedComponent<SkinPlane> cut, string selector) => [.. cut.FindAll(selector).Select(s => s.GetAttribute("data-of")!)];
 
-    private static List<string> Dots(AngleSharp.Dom.IElement mark) => [.. mark.QuerySelectorAll("circle.held").Select(d => d.ClassList.Single(c => c != "held"))];
+    /// <summary>The states of the pieces of a mark's ring, in the order they are drawn.</summary>
+    private static List<string> Ring(AngleSharp.Dom.IElement mark) => [.. mark.QuerySelectorAll(".held").Select(d => d.ClassList.Single(c => c != "held"))];
+
+    private static string? Attribute(AngleSharp.Dom.IElement element, string name) => element.GetAttribute(name) ?? element.GetAttribute(name.ToLowerInvariant());
+
+    /// <summary>
+    /// The pieces of a ring as drawn: one for each thing held, each as long as the others, in order along a path
+    /// 100 long, none on another, with the gaps between them making up the rest, and all of it outside the mark.
+    /// </summary>
+    private static void AssertRing(AngleSharp.Dom.IElement mark, double r, int count, string shape)
+    {
+        var pieces = mark.QuerySelectorAll(".held").ToList();
+        Assert.Equal(count, pieces.Count);
+        Assert.All(pieces, p => Assert.Equal(shape, p.LocalName));
+        Assert.All(pieces, p => Assert.Equal("100", Attribute(p, "pathLength")));
+        Assert.Empty(mark.QuerySelectorAll(".held[role], .held title, .held[cx], .held[cy]"));
+
+        var dashes = pieces.Select(p => p.GetAttribute("stroke-dasharray")!.Split(' ').Select(Number).ToArray()).ToList();
+        var starts = pieces.Select(p => -Number(p.GetAttribute("stroke-dashoffset"))).ToList();
+        Assert.All(dashes, d => Assert.Equal(2, d.Length));
+        Assert.All(dashes, d => Assert.True(d[0] > 0, "a piece has no length"));
+        Assert.All(dashes, d => Assert.Equal(100, d[0] + d[1], 0.011));
+        Assert.Single(dashes.Select(d => d[0]).Distinct());
+
+        var length = dashes[0][0];
+        var gap = (100d / count) - length;
+        Assert.Equal(count == 1 ? 0 : Math.Min(3, 100d / count / 3), gap, 0.006);
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal((i * 100d / count) + (gap / 2), starts[i], 0.011);
+            Assert.True(i == 0 || starts[i] >= starts[i - 1] + length - 0.011, $"pieces {i - 1} and {i} of {count} overlap");
+        }
+
+        Assert.True(starts[^1] + length <= 100.011, "the last piece runs on over the first");
+
+        var wide = Number(pieces[0].GetAttribute("stroke-width"));
+        Assert.All(pieces, p => Assert.Equal(wide, Number(p.GetAttribute("stroke-width"))));
+        Assert.True(wide >= 4);
+        if (shape == "circle")
+        {
+            // A circle is drawn from three o'clock: turned a quarter back, the first piece begins at the top.
+            Assert.All(pieces, p => Assert.Equal("rotate(-90)", p.GetAttribute("transform")));
+            Assert.All(pieces, p => Assert.True(Number(p.GetAttribute("r")) - (wide / 2) > r, "the ring lies on the mark"));
+        }
+        else
+        {
+            Assert.All(pieces, p =>
+            {
+                var (x, y, width, height) = (Number(p.GetAttribute("x")), Number(p.GetAttribute("y")), Number(p.GetAttribute("width")), Number(p.GetAttribute("height")));
+                Assert.Equal((x, width), (y, height));
+                Assert.Equal(-x, width / 2, 0.011);
+                Assert.True(-x - (wide / 2) > r, "the ring lies on the mark");
+                Assert.Null(p.GetAttribute("transform"));
+            });
+        }
+    }
+
+    /// <summary>How far a point is from the edge of a bound.</summary>
+    private static double FromEdge(Bound bound, (double X, double Y) at)
+    {
+        var box = bound.Box;
+        if (!bound.Square)
+        {
+            return Math.Abs(Math.Sqrt(Math.Pow(at.X - box.CentreX, 2) + Math.Pow(at.Y - box.CentreY, 2)) - (box.Width / 2));
+        }
+
+        var (dx, dy) = (Math.Abs(at.X - box.CentreX) - (box.Width / 2), Math.Abs(at.Y - box.CentreY) - (box.Height / 2));
+        return dx > 0 || dy > 0 ? Math.Sqrt(Math.Pow(Math.Max(0, dx), 2) + Math.Pow(Math.Max(0, dy), 2)) : Math.Min(-dx, -dy);
+    }
+
+    /// <summary>A line's end is at the edge of a mark, or just off it where an arrow's head is.</summary>
+    private static void AssertAt((double X, double Y) end, Mark mark, string what) =>
+        Assert.True(Far(end, mark) >= mark.R - 0.1 && Far(end, mark) <= mark.R + 3.1, $"{what}: an end at {end.X}, {end.Y} is {Far(end, mark):0.0} from {mark.Id}, of radius {mark.R}");
+
+    /// <summary>
+    /// The lines of a scene as drawn: flow between the proxy of what holds it and its steps or parts, each link
+    /// between the marks or proxies of its ends, and no end at the bound's edge or out of the picture.
+    /// </summary>
+    private void AssertLines(IRenderedComponent<SkinPlane> cut, string what)
+    {
+        var world = Session.World;
+        var layout = cut.Instance.Layout;
+        var bound = layout.Bound!;
+        var within = world.Find(bound.Id)!;
+        var marks = Marks(cut);
+        var proxies = Proxies(cut);
+
+        Assert.Equal(layout.Proxies.Select(p => p.Key).Order(StringComparer.Ordinal), proxies.Keys.Order(StringComparer.Ordinal));
+        Assert.All(layout.Proxies, p =>
+        {
+            var drawn = proxies[p.Key];
+            var node = world.Find(p.Of)!;
+            Assert.Equal(PlaneMark.ProxyId(p.Key), drawn.GetAttribute("id"));
+            Assert.Contains("proxy", drawn.ClassList);
+            Assert.Contains(node.Kind.ToString().ToLowerInvariant(), drawn.ClassList);
+            Assert.Contains(At(p.Mark), drawn.GetAttribute("style"));
+            Assert.Equal(Session.SpokenNameOf(node), drawn.GetAttribute("aria-label"));
+            Assert.Equal("false", drawn.GetAttribute("aria-pressed"));
+            Assert.False(string.IsNullOrWhiteSpace(drawn.QuerySelector(":scope > text.label")?.TextContent), $"{what}: the proxy {p.Key} has no name");
+            Assert.Empty(drawn.QuerySelectorAll(".held, .progress"));
+        });
+
+        var ins = cut.FindAll("path.spoke.out").ToList();
+        var backs = cut.FindAll("path.spoke.back").ToList();
+        Assert.Equal(ins.Count + backs.Count, cut.FindAll("path.spoke").Count);
+        if (layout.FlowIn is not { } holder)
+        {
+            Assert.Empty(ins);
+            Assert.Empty(backs);
+        }
+        else if (within.Kind == NodeKind.Plan)
+        {
+            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
+            Assert.Equal(steps.Where(s => !after.Contains(s.Id)).Select(s => s.Id), ins.Select(l => l.GetAttribute("data-of")));
+            Assert.Equal(steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));
+            Assert.All(ins, line =>
+            {
+                AssertAt(Ends(line).From, holder.Mark, what);
+                AssertAt(Ends(line).To, layout.Find(line.GetAttribute("data-of")!)!, what);
+            });
+            Assert.All(backs, line =>
+            {
+                AssertAt(Ends(line).From, layout.Find(line.GetAttribute("data-of")!)!, what);
+                AssertAt(Ends(line).To, layout.FlowOut(line.GetAttribute("data-of")!)!.Mark, what);
+            });
+        }
+        else
+        {
+            var flow = world.Children(within.Id).Where(PlaneLayout.IsFlow).ToList();
+            Assert.Equal([flow[0].Id], ins.Select(l => l.GetAttribute("data-of")));
+            Assert.Equal([flow[^1].Id], backs.Select(l => l.GetAttribute("data-of")));
+            AssertAt(Ends(ins[0]).From, holder.Mark, what);
+            AssertAt(Ends(ins[0]).To, layout.Find(flow[0].Id)!, what);
+            AssertAt(Ends(backs[0]).From, layout.Find(flow[^1].Id)!, what);
+            AssertAt(Ends(backs[0]).To, holder.Mark, what);
+        }
+
+        var links = world.Links
+            .Select(l => (Link: l, From: InScene.Stand(world, layout, l.From) ?? layout.ProxyFor(world, l.From)?.Mark, To: InScene.Stand(world, layout, l.To) ?? layout.ProxyFor(world, l.To)?.Mark))
+            .Where(l => l.From is not null && l.To is not null && l.From != l.To && (layout.Find(l.From.Id) is not null || layout.Find(l.To.Id) is not null))
+            .ToList();
+        var paths = cut.FindAll("path.link").ToList();
+        Assert.Equal(links.Select(l => Session.SpokenName(l.Link)).Order(), paths.Select(p => p.GetAttribute("aria-label")!).Order());
+        foreach (var group in links.GroupBy(l => Session.SpokenName(l.Link)))
+        {
+            var drawn = paths.Where(p => p.GetAttribute("aria-label") == group.Key).ToList();
+            Assert.All(drawn, p => Assert.Contains(group, l => Far(Ends(p).From, l.From!) <= l.From!.R + 3.1 && Far(Ends(p).To, l.To!) <= l.To!.R + 3.1));
+        }
+
+        var picture = layout.Picture;
+        Assert.All(cut.FindAll("path.spoke, path.link"), line =>
+        {
+            var (from, to) = Ends(line);
+            Assert.All(new[] { from, to }, end =>
+            {
+                Assert.True(FromEdge(bound, end) > 20, $"{what}: a line ends at the bound's edge, at {end.X}, {end.Y}");
+                Assert.True(picture.Holds(end.X, end.Y), $"{what}: a line ends out of the picture, at {end.X}, {end.Y}");
+                Assert.Contains(marks.Keys.Select(id => layout.Find(id)!).Concat(layout.Proxies.Select(p => p.Mark)), m => Far(end, m) >= m.R - 0.1 && Far(end, m) <= m.R + 3.1);
+            });
+        });
+    }
 
     private static List<string> States(IEnumerable<WorldNode> nodes) => [.. nodes.Select(n => PlaneIcons.Sign(n.State).Name)];
 
@@ -61,6 +222,7 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Empty(cut.FindAll(".rest"));
         Assert.Equal(World.World.Children(within.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
         Assert.All(Marks(cut), pair => Assert.Contains(At(cut.Instance.Layout.Find(pair.Key)!), pair.Value.GetAttribute("style")));
+        AssertLines(cut, within.Id);
         return bound;
     }
 
@@ -89,6 +251,8 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Equal(
             (PlaneIcons.N(box.X), PlaneIcons.N(box.Y), PlaneIcons.N(box.Width), PlaneIcons.N(box.Height)),
             (rect.GetAttribute("x"), rect.GetAttribute("y"), rect.GetAttribute("width"), rect.GetAttribute("height")));
+        Assert.Equal(rect.GetAttribute("width"), rect.GetAttribute("height"));
+        Assert.Equal(PlaneIcons.N(PlaneLayout.Corner(box)), rect.GetAttribute("rx"));
         Assert.Empty(bound.QuerySelectorAll("circle"));
         Assert.Equal(8, Marks(cut).Count);
         Assert.All(Marks(cut).Values, m => Assert.Equal("planstep", Kind(m)));
@@ -164,7 +328,7 @@ public class PlaneScenePageTests : PlaneContext
             Enter(cut, id);
 
             AssertBound(cut, task, "task", Format.Title(task));
-            Assert.Equal(States(World.World.Children(agent.Id)), Dots(Marks(cut)[agent.Id]));
+            Assert.Equal(States(World.World.Children(agent.Id)), Ring(Marks(cut)[agent.Id]));
             Assert.DoesNotContain(Marks(cut).Values, m => Kind(m) == "attempt");
         }
 
@@ -187,13 +351,14 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_plans_scene_has_a_line_in_from_its_left_edge_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate()
+    public async Task A_plans_scene_has_a_line_in_from_the_Desk_at_its_left_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate_to_the_Desk_again()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
         Enter(cut, plan.Id);
         var layout = cut.Instance.Layout;
         var box = layout.Bound!.Box;
+        var desk = WorldView.DeskNodeId("demo");
         Mark At(string letter) => layout.Find(Step(plan, letter).Id)!;
 
         Assert.Equal([Step(plan, "a").Id, Step(plan, "b").Id], Of(cut, "path.spoke.out"));
@@ -207,18 +372,30 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Equal($"d: path('{line.GetAttribute("d")}')", line.GetAttribute("style"));
         });
 
+        var holder = layout.FlowIn!.Mark;
+        Assert.Equal(desk, layout.FlowIn.Of);
+        Assert.True(holder.X + holder.R < box.X);
         foreach (var (letter, line) in new[] { "a", "b" }.Zip(cut.FindAll("path.spoke.out")))
         {
             var (from, to) = Ends(line);
-            Assert.Equal((box.X, At(letter).Y), from);
-            Assert.Equal((At(letter).X - At(letter).R - 3, At(letter).Y), to);
+            Assert.Equal(holder.R, Far(from, holder), 0.1);
+            Assert.Equal(At(letter).R + 3, Far(to, At(letter)), 0.1);
+            Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
         }
 
-        // A step stands right of the first gate in its row, so its line goes down; nothing stands right of the last.
+        // A step stands right of the first gate in its row, so its Desk stands beneath it; nothing stands right of the last.
         var backs = cut.FindAll("path.spoke.back").Select(Ends).ToList();
+        var (beneath, beyond) = (layout.FlowOut(Step(plan, "e").Id)!, layout.FlowOut(Step(plan, "h").Id)!);
         Assert.Contains(layout.Marks, m => m.X > At("e").X && Math.Abs(m.Y - At("e").Y) < 2 * m.R);
-        Assert.Equal(((At("e").X, At("e").Y + At("e").R), (At("e").X, box.Y + box.Height)), backs[0]);
-        Assert.Equal(((At("h").X + At("h").R, At("h").Y), (box.X + box.Width, At("h").Y)), backs[1]);
+        Assert.Equal((desk, desk), (beneath.Of, beyond.Of));
+        Assert.Equal(3, new[] { layout.FlowIn.Key, beneath.Key, beyond.Key }.Distinct().Count());
+        Assert.Equal(At("e").X, beneath.Mark.X);
+        Assert.True(beneath.Mark.Y - beneath.Mark.R > box.Y + box.Height);
+        Assert.True(beyond.Mark.X - beyond.Mark.R > box.X + box.Width);
+        Assert.Equal(((At("e").X, At("e").Y + At("e").R), (At("e").X, beneath.Mark.Y - beneath.Mark.R - 3)), backs[0]);
+        Assert.Equal(At("h").R, Far(backs[1].From, At("h")), 0.1);
+        Assert.Equal(beyond.Mark.R + 3, Far(backs[1].To, beyond.Mark), 0.1);
+        Assert.All(new[] { layout.FlowIn, beneath, beyond }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
     }
 
     [Fact]
@@ -294,7 +471,7 @@ public class PlaneScenePageTests : PlaneContext
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_task_with_one_part_has_its_line_in_from_the_left_and_its_line_out_to_the_right_and_they_share_no_ground(bool board)
+    public void A_task_with_one_part_has_a_curve_in_from_the_proxy_at_its_left_and_a_curve_back_to_it_and_they_share_no_ground(bool board)
     {
         List<WorldNode> nodes =
         [
@@ -312,21 +489,30 @@ public class PlaneScenePageTests : PlaneContext
 
         var layout = cut.Instance.Layout;
         var part = layout.Find("r/t/a")!;
+        var holder = layout.FlowIn!.Mark;
         var (start, into) = Ends(cut.Find("path.spoke.out"));
         var (from, end) = Ends(cut.Find("path.spoke.back"));
-        Assert.All(new[] { start, into, from, end }, at => Assert.Equal(part.Y, at.Y, 0.5));
-        Assert.True(start.X < into.X && into.X < part.X, "the line in comes from the left");
-        Assert.True(part.X < from.X && from.X < end.X, "the line out goes to the right");
-        var radius = layout.Bound!.Box.Width / 2;
-        var centre = new Mark("", layout.Bound.Box.CentreX, layout.Bound.Box.CentreY, 0);
-        Assert.Equal(radius, Far(start, centre), 0.5);
-        Assert.Equal(radius, Far(end, centre), 0.5);
+        Assert.Equal("r", layout.FlowIn.Of);
+        Assert.Equal(board, part.X < 0);
+        Assert.Equal(holder.Y, part.Y, 0.01);
+        Assert.True(holder.X + holder.R < layout.Bound!.Box.X && layout.Bound.Box.X < part.X - part.R, "the proxy is not outside the bound at the left of the part");
+        Assert.Equal(holder.R, Far(start, holder), 0.1);
+        Assert.Equal(part.R + 3, Far(into, part), 0.1);
+        Assert.Equal(part.R, Far(from, part), 0.1);
+        Assert.Equal(holder.R + 3, Far(end, holder), 0.1);
+
+        // Each bends to its own side of the straight line between the two.
+        double Bend(string selector) => Number(System.Text.RegularExpressions.Regex.Match(cut.Find(selector).GetAttribute("d")!, @"^M-?[\d.]+ -?[\d.]+ Q-?[\d.]+ (?<y>-?[\d.]+) -?[\d.]+ -?[\d.]+$").Groups["y"].Value) - part.Y;
+        Assert.True(Bend("path.spoke.out") * Bend("path.spoke.back") < 0, "the two curves bend the same way");
+        Assert.True(Math.Abs(Bend("path.spoke.out")) > 20 && Math.Abs(Bend("path.spoke.back")) > 20);
+        Assert.True((start.Y - part.Y) * (end.Y - part.Y) < 0 && (into.Y - part.Y) * (from.Y - part.Y) < 0, "the two curves meet at a mark");
+        AssertLines(cut, "one part");
     }
 
     [Theory]
     [InlineData("concept")]
     [InlineData("swarm")]
-    public async Task A_link_between_an_agent_and_the_Desk_ends_at_the_tasks_mark_at_the_top_and_in_the_tasks_scene_runs_between_the_agent_and_far_out_of_the_picture(string scene)
+    public async Task A_link_between_an_agent_and_the_Desk_ends_at_the_tasks_mark_at_the_top_and_in_the_tasks_scene_runs_between_the_agent_and_a_proxy_of_the_Desk_outside_the_bound(string scene)
     {
         var cut = await Drawn(scene);
         var world = World.World;
@@ -353,14 +539,10 @@ public class PlaneScenePageTests : PlaneContext
         (a, b) = Ends(Path());
         var (near, far) = fromAgent ? (a, b) : (b, a);
         Assert.InRange(Far(near, mark), mark.R - 0.1, mark.R + 3.1);
-        Assert.Equal(SkinPlane.FarOff * Math.Max(box.Width, box.Height), Far(far, mark), 0.5);
-        var picture = layout.Bounds;
-        Assert.False(picture.Holds(far.X, far.Y));
-
-        // Turned from straight out, so that it lies on no line from the mark to the bound's edge.
-        var outward = Made.Apart(mark, centre) < 1 ? -Math.PI / 2 : Math.Atan2(mark.Y - centre.Y, mark.X - centre.X);
-        Assert.Equal(Math.Cos(outward + SkinPlane.FarTurn) * Far(far, mark), far.X - mark.X, 0.5);
-        Assert.Equal(Math.Sin(outward + SkinPlane.FarTurn) * Far(far, mark), far.Y - mark.Y, 0.5);
+        var proxy = layout.ProxyFor(world, desk)!.Mark;
+        Assert.InRange(Far(far, proxy), proxy.R - 0.1, proxy.R + 3.1);
+        Assert.True(Made.Apart(proxy, centre) >= (box.Width / 2) + proxy.R);
+        Assert.Contains("proxy", cut.Find($"[id='{PlaneMark.ProxyId(desk)}']").ClassList);
         Assert.Contains(link.Kind.ToString().ToLowerInvariant(), Path().ClassList);
         Assert.Equal("url(#plane-arrow)", Path().GetAttribute("marker-end"));
     }
@@ -387,17 +569,32 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Equal(
             new[] { within, across, behind }.Select(Session.SpokenName).Order(),
             cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")!).Order());
+        var layout = cut.Instance.Layout;
+        Assert.Equal((second, hidden), (layout.ProxyFor(world, across.To)!.Key, layout.ProxyFor(world, behind.To)!.Key));
+        Assert.Equal(new[] { WorldView.DeskNodeId("r"), second, hidden }.Order(StringComparer.Ordinal), Proxies(cut).Keys.Order(StringComparer.Ordinal));
+        foreach (var (link, proxy) in new[] { (across, second), (behind, hidden) })
+        {
+            (from, to) = Ends(cut.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link)));
+            Assert.Equal(PlaneLayout.PartRadius, Far(from, layout.Find(link.From)!), 0.1);
+            Assert.Equal(PlaneLayout.PartRadius + 3, Far(to, layout.ProxyFor(world, proxy)!.Mark), 0.1);
+        }
 
+        AssertLines(cut, "the first task");
         Enter(cut, second);
 
+        layout = cut.Instance.Layout;
         Assert.Equal([Session.SpokenName(across)], cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")));
         (from, to) = Ends(cut.Find("path.link"));
-        Assert.Equal(PlaneLayout.PartRadius + 3, Far(to, cut.Instance.Layout.Find($"{second}/p0")!), 0.1);
-        Assert.False(cut.Instance.Layout.Bounds.Holds(from.X, from.Y));
+        Assert.Equal(PlaneLayout.PartRadius + 3, Far(to, layout.Find($"{second}/p0")!), 0.1);
+        Assert.Equal(first, layout.ProxyFor(world, across.From)!.Key);
+        Assert.Equal(PlaneLayout.PartRadius, Far(from, layout.ProxyFor(world, first)!.Mark), 0.1);
+        Assert.True(layout.Picture.Holds(from.X, from.Y));
+        Assert.Contains("task", Proxies(cut)[first].ClassList);
+        AssertLines(cut, "the second task");
     }
 
     [Fact]
-    public async Task At_the_top_a_plan_that_runs_has_a_dot_for_each_step_in_its_state_and_a_task_one_for_each_part_of_its_flow_and_a_small_mark_none()
+    public async Task At_the_top_a_plan_that_runs_has_a_piece_of_its_ring_for_each_step_in_its_state_and_a_task_one_for_each_part_of_its_flow_and_a_small_mark_none()
     {
         var cut = await Drawn("plans");
         var world = World.World;
@@ -405,9 +602,10 @@ public class PlaneScenePageTests : PlaneContext
         var marks = Marks(cut);
         var plan = Plan();
 
-        Assert.Equal(States(world.Children(plan.Id)), Dots(marks[plan.Id]));
-        Assert.Equal(8, Dots(marks[plan.Id]).Count);
-        Assert.True(Dots(marks[plan.Id]).Distinct().Count() > 1);
+        Assert.Equal(States(world.Children(plan.Id)), Ring(marks[plan.Id]));
+        Assert.Equal(8, Ring(marks[plan.Id]).Count);
+        Assert.True(Ring(marks[plan.Id]).Distinct().Count() > 1);
+        AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 8, "rect");
 
         var tasks = marks.Keys.Select(id => world.Find(id)!).Where(n => n.Kind == NodeKind.Task).ToList();
         var large = tasks.Where(t => layout.Find(t.Id)!.R >= PlaneLayout.PartRadius).ToList();
@@ -415,17 +613,18 @@ public class PlaneScenePageTests : PlaneContext
         Assert.NotEmpty(large);
         Assert.NotEmpty(small);
         Assert.Contains(small, t => world.Children(t.Id).Any());
-        Assert.All(large, t => Assert.Equal(States(world.Children(t.Id).Where(PlaneLayout.IsFlow)), Dots(marks[t.Id])));
-        Assert.Contains(large, t => Dots(marks[t.Id]).Count > 1);
-        Assert.All(small, t => Assert.Empty(Dots(marks[t.Id])));
+        Assert.All(large, t => Assert.Equal(States(world.Children(t.Id).Where(PlaneLayout.IsFlow)), Ring(marks[t.Id])));
+        Assert.Contains(large, t => Ring(marks[t.Id]).Count > 1);
+        Assert.All(large.Where(t => Ring(marks[t.Id]).Count > 0), t => AssertRing(marks[t.Id], layout.Find(t.Id)!.R, Ring(marks[t.Id]).Count, "circle"));
+        Assert.All(small, t => Assert.Empty(Ring(marks[t.Id])));
 
         Assert.Equal(PlaneLayout.FinishedRadius, layout.Find(Plan(live: false).Id)!.R);
-        Assert.Empty(Dots(marks[Plan(live: false).Id]));
-        Assert.Empty(Dots(marks[WorldView.DeskNodeId("demo")]));
+        Assert.Empty(Ring(marks[Plan(live: false).Id]));
+        Assert.Empty(Ring(marks[WorldView.DeskNodeId("demo")]));
     }
 
     [Fact]
-    public async Task In_a_plans_scene_a_step_has_a_dot_for_each_of_its_tasks_and_a_step_with_none_has_no_dot()
+    public async Task In_a_plans_scene_a_step_has_a_piece_of_its_ring_for_each_of_its_tasks_and_a_step_with_none_has_no_ring()
     {
         var cut = await Drawn("plans");
         foreach (var plan in new[] { Plan(), Plan(live: false) })
@@ -433,14 +632,15 @@ public class PlaneScenePageTests : PlaneContext
             Enter(cut, plan.Id);
             var marks = Marks(cut);
 
-            Assert.All(World.World.Children(plan.Id), step => Assert.Equal(States(World.World.Children(step.Id)), Dots(marks[step.Id])));
-            Assert.Contains(World.World.Children(plan.Id), step => Dots(marks[step.Id]).Count > 0);
-            Assert.Contains(World.World.Children(plan.Id), step => Dots(marks[step.Id]).Count == 0);
+            Assert.All(World.World.Children(plan.Id), step => Assert.Equal(States(World.World.Children(step.Id)), Ring(marks[step.Id])));
+            Assert.Contains(World.World.Children(plan.Id), step => Ring(marks[step.Id]).Count > 0);
+            Assert.Contains(World.World.Children(plan.Id), step => Ring(marks[step.Id]).Count == 0);
+            Assert.All(marks.Values, m => Assert.Empty(m.QuerySelectorAll("rect.held")));
         }
     }
 
     [Fact]
-    public async Task In_a_tasks_scene_a_part_that_holds_nothing_has_no_dot_and_a_board_none()
+    public async Task In_a_tasks_scene_a_part_that_holds_nothing_has_no_ring_and_a_board_none()
     {
         var cut = await Drawn("swarm");
         var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && World.World.Children(n.Id).Any(c => c.Kind == NodeKind.Board));
@@ -449,7 +649,7 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.All(Marks(cut), pair => Assert.Equal(
             World.World.Find(pair.Key)!.Kind == NodeKind.Agent ? States(World.World.Children(pair.Key)) : [],
-            Dots(pair.Value)));
+            Ring(pair.Value)));
     }
 
     [Theory]
@@ -459,47 +659,110 @@ public class PlaneScenePageTests : PlaneContext
     [InlineData(9)]
     [InlineData(40)]
     [InlineData(60)]
-    public void However_many_dots_a_mark_has_each_lies_inside_the_mark_and_on_no_other_and_takes_no_press(int steps)
+    public void However_many_steps_a_plan_holds_its_square_ring_has_a_piece_for_each_outside_the_mark_and_on_no_other_and_takes_no_press(int steps)
     {
         var cut = Draw(MadePlan.Chain(steps));
         var mark = Marks(cut)[MadePlan.Plan];
         var r = cut.Instance.Layout.Find(MadePlan.Plan)!.R;
 
-        var dots = mark.QuerySelectorAll("circle.held").Select(d => new Mark("", Number(d.GetAttribute("cx")), Number(d.GetAttribute("cy")), Number(d.GetAttribute("r")))).ToList();
-
-        Assert.Equal(steps, dots.Count);
-        Assert.All(dots, d => Assert.True(d.R > 0 && Math.Sqrt((d.X * d.X) + (d.Y * d.Y)) + d.R <= r, $"a dot at {d.X}, {d.Y} leaves the mark"));
-        Assert.All(dots, d => Assert.True(d.Y > 0, "a dot stands above the middle, where the glyph is"));
-        for (var i = 0; i < dots.Count; i++)
-        {
-            for (var j = i + 1; j < dots.Count; j++)
-            {
-                Assert.True(Made.Apart(dots[i], dots[j]) >= dots[i].R + dots[j].R, $"dots {i} and {j} of {steps} overlap");
-            }
-        }
-
-        Assert.Equal(0, dots.Sum(d => d.X), 0.5);
+        AssertRing(mark, r, steps, "rect");
+        Assert.Empty(mark.QuerySelectorAll("circle.held"));
         Assert.Matches(@"\.mark \.held \{[^}]*pointer-events: none", Sources.Wwwroot("salon.css"));
-        Assert.Empty(mark.QuerySelectorAll("circle.held[role], circle.held title"));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(33)]
+    [InlineData(34)]
+    [InlineData(60)]
+    public void However_many_parts_a_task_holds_or_attempts_an_agent_its_round_ring_has_a_piece_for_each_from_the_top_outside_the_mark_and_on_no_other(int held)
+    {
+        var world = Made.World(new Shape("r", 1, 0, Parts: held, Attempts: held));
+        var task = Made.TaskId("r", "L00");
+        var cut = Draw(world);
+
+        AssertRing(Marks(cut)[task], cut.Instance.Layout.Find(task)!.R, held, "circle");
+        Assert.Empty(Marks(cut)[task].QuerySelectorAll("rect.held"));
+
+        Enter(cut, task);
+
+        Assert.Equal(held, Marks(cut).Count);
+        Assert.All(Marks(cut), pair => AssertRing(pair.Value, cut.Instance.Layout.Find(pair.Key)!.R, held, "circle"));
     }
 
     [Fact]
-    public async Task What_is_drawn_in_a_mark_with_dots_is_lifted_and_in_a_mark_without_is_not()
+    public void The_pieces_of_a_ring_are_in_the_order_of_what_is_held_each_with_the_class_of_its_state()
+    {
+        NodeState[] states = [NodeState.Passed, NodeState.Running, NodeState.Failed, NodeState.Waiting, NodeState.Escalated, NodeState.AwaitingHuman, NodeState.Passed];
+        var made = Made.World(new Shape("r", 1, 0, Parts: states.Length));
+        var task = Made.TaskId("r", "L00");
+        var world = new WorldView(
+            [.. made.Nodes.Select(n => n.Parent == task ? n with { State = states[int.Parse(n.Id[^1..], CultureInfo.InvariantCulture)] } : n)],
+            []);
+
+        var cut = Draw(world);
+
+        Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed"], Ring(Marks(cut)[task]));
+        Assert.Equal(Enum.GetValues<NodeState>().Length, Ring(Marks(cut)[task]).Distinct().Count());
+        Assert.All(Marks(cut)[task].QuerySelectorAll(".held"), piece => Assert.Equal(2, piece.ClassList.Length));
+    }
+
+    [Fact]
+    public void A_mark_with_a_ring_has_no_arc_of_progress_and_no_turning_arc_and_a_mark_without_has_them()
+    {
+        var made = Made.World(new Shape("r", 2, 0, Parts: 2));
+        var (ringed, plain) = (Made.TaskId("r", "L00"), Made.TaskId("r", "L01"));
+        var world = new WorldView(
+            [
+                .. made.Nodes.Where(n => n.Parent != plain).Select(n => n.Kind == NodeKind.Task ? n with { Progress = new Progress(1, 2) } : n),
+                new WorldNode { Id = $"{ringed}/p0/a0", Kind = NodeKind.Attempt, Label = "a0", Parent = $"{ringed}/p0", Repository = "r", Attempt = 1, State = NodeState.Running },
+            ],
+            []);
+        var cut = Draw(world);
+        var marks = Marks(cut);
+
+        Assert.Equal(2, Ring(marks[ringed]).Count);
+        Assert.Empty(marks[ringed].QuerySelectorAll(".progress"));
+        Assert.Empty(Ring(marks[plain]));
+        Assert.Equal("50 100", Assert.Single(marks[plain].QuerySelectorAll(".progress")).GetAttribute("stroke-dasharray"));
+
+        Enter(cut, ringed);
+        marks = Marks(cut);
+
+        Assert.All(new[] { "p0", "p1" }, p => Assert.Equal(NodeState.Running, world.Find($"{ringed}/{p}")!.State));
+        Assert.Equal(["running"], Ring(marks[$"{ringed}/p0"]));
+        Assert.Empty(marks[$"{ringed}/p0"].QuerySelectorAll(".progress"));
+        Assert.Empty(Ring(marks[$"{ringed}/p1"]));
+        Assert.Equal("25 75", Assert.Single(marks[$"{ringed}/p1"].QuerySelectorAll(".progress.turning")).GetAttribute("stroke-dasharray"));
+    }
+
+    [Fact]
+    public async Task What_is_drawn_in_a_mark_with_a_ring_stands_where_it_does_in_a_mark_without_and_only_the_label_under_a_ring_is_lower()
     {
         var cut = await Drawn("plans");
         var marks = Marks(cut);
         var plan = marks[Plan().Id];
         var ended = marks[Plan(live: false).Id];
 
-        Assert.StartsWith("translate(0, -", plan.QuerySelector("path.glyph")!.GetAttribute("transform"));
+        Assert.NotEmpty(Ring(plan));
+        Assert.Empty(Ring(ended));
+        Assert.StartsWith("scale(", plan.QuerySelector("path.glyph")!.GetAttribute("transform")!.TrimStart());
         Assert.StartsWith("scale(", ended.QuerySelector("path.glyph")!.GetAttribute("transform")!.TrimStart());
 
         Enter(cut, Plan().Id);
-        var steps = Marks(cut).Values.Where(m => m.QuerySelector("text.letter") is not null).ToList();
+        var steps = Marks(cut).Where(m => m.Value.QuerySelector("text.letter") is not null).ToList();
 
-        Assert.Contains(steps, m => Dots(m).Count > 0);
-        Assert.Contains(steps, m => Dots(m).Count == 0);
-        Assert.All(steps, m => Assert.Equal(Dots(m).Count > 0, m.QuerySelector("text.letter")!.GetAttribute("y") is { } y && Number(y) < 0));
+        Assert.Contains(steps, m => Ring(m.Value).Count > 0);
+        Assert.Contains(steps, m => Ring(m.Value).Count == 0);
+        Assert.All(steps, m => Assert.Null(m.Value.QuerySelector("text.letter")!.GetAttribute("y")));
+        Assert.All(steps, m =>
+        {
+            var r = cut.Instance.Layout.Find(m.Key)!.R;
+            Assert.Equal(PlaneIcons.N(Ring(m.Value).Count > 0 ? r + Math.Max(4, r * 0.11) + 14 : r + 8), m.Value.QuerySelector(":scope > text.label")!.GetAttribute("y"));
+        });
     }
 
     [Fact]
@@ -526,7 +789,7 @@ public class PlaneScenePageTests : PlaneContext
         where T : Microsoft.AspNetCore.Components.IComponent => cut.Find(".plane").KeyDown(new KeyboardEventArgs { Key = key });
 
     [Fact]
-    public async Task Escape_goes_up_one_scene_at_a_time_with_focus_on_what_was_left_and_the_module_is_shown_each_scene()
+    public async Task Escape_goes_up_one_scene_at_a_time_with_focus_on_what_was_left_and_a_passage_out_is_written_for_each_scene()
     {
         Open("plans");
         var page = RenderPage();
@@ -541,31 +804,40 @@ public class PlaneScenePageTests : PlaneContext
         await page.InvokeAsync(() => Session.Select(part.Id));
         page.WaitForAssertion(() => Assert.Equal(task.Id, BoundOf(page)));
         Assert.Contains("selected", Marks(page)[part.Id].ClassList);
-        page.WaitForAssertion(() => AssertShowsScene(Assert.Single(Script.Of("show"))[1], plane.Layout));
+        page.WaitForAssertion(() => Assert.Equal(1, Passage(page).Number));
+        AssertShowsScene(Passage(page).To, plane.Layout);
+        var left = plane.Layout.Bound!.Box;
 
-        void AssertWent(string? selected, string focus, int shows)
+        void AssertWent(string? selected, string focus, int passages)
         {
             Assert.Equal((selected, focus), (Session.Selected, Session.Focus));
             page.WaitForAssertion(() => Assert.Equal(selected, BoundOf(page)));
             Assert.Equal([focus], page.FindAll(".mark.focused").Select(NodeId));
             Assert.Empty(page.FindAll(".mark.selected"));
             Assert.Equal($"mark:{focus}", page.Find(".plane").GetAttribute("aria-activedescendant"));
-            page.WaitForAssertion(() => Assert.Equal(shows, Script.Of("show").Count()));
+            page.WaitForAssertion(() => Assert.Equal(passages, Passage(page).Number));
             Assert.Equal(selected, plane.Layout.Scope);
+
+            // The bound that was left, and the mark it has become.
+            AssertSame(left, Passage(page).Was);
+            AssertSame(Square(plane.Layout.Find(focus)!), Passage(page).Now);
+            AssertSame(plane.Layout.Bounds, Passage(page).Bounds);
+            left = plane.Layout.Bound?.Box ?? default;
         }
 
         Press(page, "Escape");
         AssertWent(step.Id, task.Id, 2);
-        AssertShowsScene(Script.Of("show").Last()[1], plane.Layout);
+        AssertShowsScene(Passage(page).To, plane.Layout);
 
         Press(page, "Escape");
         AssertWent(plan.Id, step.Id, 3);
-        AssertShowsScene(Script.Of("show").Last()[1], plane.Layout);
+        AssertShowsScene(Passage(page).To, plane.Layout);
 
         Press(page, "Escape");
         AssertWent(null, plan.Id, 4);
         Assert.NotEmpty(page.FindAll(".region"));
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
     }
 
     [Fact]
@@ -656,25 +928,30 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_module_is_told_to_show_a_scene_when_the_scope_changes_and_its_size_and_nothing_when_the_selection_moves_within_it()
+    public async Task A_passage_is_written_with_the_scene_when_the_scope_changes_and_carries_its_size_and_none_is_when_the_selection_moves_within_it()
     {
         var cut = await Drawn("three-repositories");
         var tasks = World.World.Nodes.Where(n => n.Kind == NodeKind.Task && n.Live && World.World.Children(n.Id).Count() > 1).Take(2).ToList();
-        var top = cut.Instance.Layout.Bounds;
-        Assert.Empty(Script.Of("show"));
+        var top = cut.Instance.Layout;
+        Assert.Equal("", cut.Find("g.plane-view").GetAttribute("data-passage"));
+        Assert.Equal(0, Passage(cut).Number);
         Assert.Empty(Script.Of("resize"));
 
         Enter(cut, tasks[0].Id);
 
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("show")));
-        AssertShowsScene(Script.Of("show").Single()[1], cut.Instance.Layout);
-        Assert.NotEqual(top, cut.Instance.Layout.Bounds);
+        Assert.Equal(1, Passage(cut).Number);
+        Assert.Equal(tasks[0].Id, BoundOf(cut));
+        AssertShowsScene(Passage(cut).To, cut.Instance.Layout);
+        AssertSame(SkinPlane.Frame(cut.Instance.Layout.Picture), Passage(cut).To);
+        Assert.NotEqual(top.Bounds, cut.Instance.Layout.Bounds);
+        AssertSame(cut.Instance.Layout.Bounds, Passage(cut).Bounds);
+        AssertSame(Square(top.Find(tasks[0].Id)!), Passage(cut).Was);
+        AssertSame(cut.Instance.Layout.Bound!.Box, Passage(cut).Now);
         Assert.Equal(cut.Instance.Layout.Bounds, Assert.Single(Script.Of("resize"))[1]);
-        Assert.True(
-            Script.Calls.FindIndex(c => c.Name == "resize") < Script.Calls.FindIndex(c => c.Name == "show"),
-            "the view is put on the scene before the module knows how large the picture is");
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
         var calls = Script.Calls.Count;
+        var written = cut.Find("g.plane-view").GetAttribute("data-passage");
 
         await SettleOver(cut, 0.5);
         Enter(cut, World.World.Children(tasks[0].Id).First().Id);
@@ -682,19 +959,248 @@ public class PlaneScenePageTests : PlaneContext
         Enter(cut, tasks[0].Id);
 
         Assert.Equal(calls, Script.Calls.Count);
+        Assert.Equal(written, cut.Find("g.plane-view").GetAttribute("data-passage"));
 
+        // Neither task's scene holds the other: the view is cut from one to the other.
         Enter(cut, World.World.Children(tasks[1].Id).First().Id);
 
-        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
+        Assert.Equal(2, Passage(cut).Number);
         Assert.Equal(tasks[1].Id, cut.Instance.Layout.Scope);
-        AssertShowsScene(Script.Of("show").Last()[1], cut.Instance.Layout);
+        AssertShowsScene(Passage(cut).To, cut.Instance.Layout);
+        AssertSame(cut.Instance.Layout.Bounds, Passage(cut).Bounds);
+        Assert.Null(Passage(cut).Was);
+        Assert.Null(Passage(cut).Now);
+        Assert.EndsWith("||", cut.Find("g.plane-view").GetAttribute("data-passage"));
 
+        var left = cut.Instance.Layout.Bound!.Box;
         Enter(cut, null);
 
-        cut.WaitForAssertion(() => Assert.Equal(3, Script.Of("show").Count()));
-        Assert.Equal(top, cut.Instance.Layout.Bounds);
-        Assert.Equal(top, Script.Of("resize").Last()[1]);
+        Assert.Equal(3, Passage(cut).Number);
+        Assert.Equal(top.Bounds, cut.Instance.Layout.Bounds);
+        Assert.Equal(top.Bounds, Script.Of("resize").Last()[1]);
+        AssertSame(top.Bounds, Passage(cut).Bounds);
+        AssertSame(left, Passage(cut).Was);
+        AssertSame(Square(top.Find(tasks[1].Id)!), Passage(cut).Now);
         Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(Script.Of("show"));
+    }
+
+    [Fact]
+    public async Task Going_into_a_thing_writes_the_square_of_its_mark_and_the_bound_it_opens_into_and_coming_out_writes_them_the_other_way_about_and_the_number_rises_by_one_each_time()
+    {
+        var cut = await Drawn("plans");
+        var world = World.World;
+        var plan = Plan();
+        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
+        var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
+        var number = 0;
+
+        void AssertPassed(PlaneLayout before, Box was, Box now)
+        {
+            var passed = Passage(cut);
+            var layout = cut.Instance.Layout;
+            Assert.NotEqual(before.Scope, layout.Scope);
+            Assert.Equal(++number, passed.Number);
+            AssertSame(layout.Bounds, passed.Bounds);
+            AssertSame(was, passed.Was);
+            AssertSame(now, passed.Now);
+            if (layout.Bound is not null)
+            {
+                AssertSame(SkinPlane.Frame(layout.Picture), passed.To);
+            }
+        }
+
+        // In, a scene at a time.
+        foreach (var into in new[] { plan, step, task })
+        {
+            var before = cut.Instance.Layout;
+            Enter(cut, into.Id);
+            AssertPassed(before, Square(before.Find(into.Id)!), cut.Instance.Layout.Bound!.Box);
+        }
+
+        // Out, a scene at a time.
+        foreach (var (onto, from) in new[] { (step, task), (plan, step) })
+        {
+            var before = cut.Instance.Layout;
+            Enter(cut, onto.Id);
+            AssertPassed(before, before.Bound!.Box, Square(cut.Instance.Layout.Find(from.Id)!));
+        }
+
+        // Past a scene: the thing with a mark that holds the scene stands for it.
+        var inPlan = cut.Instance.Layout;
+        Enter(cut, task.Id);
+        AssertPassed(inPlan, Square(inPlan.Find(step.Id)!), cut.Instance.Layout.Bound!.Box);
+
+        var inTask = cut.Instance.Layout;
+        Enter(cut, null);
+        Assert.Null(cut.Instance.Layout.Find(task.Id));
+        Assert.Null(cut.Instance.Layout.Find(step.Id));
+        AssertPassed(inTask, inTask.Bound!.Box, Square(cut.Instance.Layout.Find(plan.Id)!));
+
+        var top = cut.Instance.Layout;
+        Enter(cut, task.Id);
+        AssertPassed(top, Square(top.Find(plan.Id)!), cut.Instance.Layout.Bound!.Box);
+        Assert.Equal(8, number);
+        Assert.Empty(Script.Of("show"));
+    }
+
+    [Fact]
+    public async Task A_change_between_scenes_of_which_neither_holds_the_other_is_written_with_no_boxes_to_pass_between()
+    {
+        var cut = await Drawn("plans");
+        var world = World.World;
+        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Take(2).ToList();
+        var loose = world.Nodes.First(n => n.Kind == NodeKind.Task && n.Parent == "demo" && world.Children(n.Id).Any());
+        Assert.Equal(2, steps.Count);
+        Enter(cut, steps[0].Id);
+        Assert.Equal(1, Passage(cut).Number);
+        Assert.NotNull(Passage(cut).Was);
+
+        foreach (var (other, number) in new[] { (steps[1].Id, 2), (loose.Id, 3), (Plan(live: false).Id, 4), (steps[0].Id, 5) })
+        {
+            Enter(cut, other);
+
+            var passed = Passage(cut);
+            Assert.Equal(other, cut.Instance.Layout.Scope);
+            Assert.Equal(number, passed.Number);
+            Assert.Null(passed.Was);
+            Assert.Null(passed.Now);
+            AssertSame(cut.Instance.Layout.Bounds, passed.Bounds);
+            AssertSame(SkinPlane.Frame(cut.Instance.Layout.Picture), passed.To);
+        }
+    }
+
+    [Fact]
+    public async Task A_view_reported_with_the_number_of_an_earlier_passage_is_ignored_and_one_with_the_number_of_the_last_or_with_none_is_taken()
+    {
+        var cut = await Drawn("three-repositories");
+        var task = World.World.Nodes.First(n => n is { Kind: NodeKind.Task, Live: true, Repository: "demo" } && World.World.Children(n.Id).Count() > 1);
+        var kept = cut.Instance.Layout.Reach(World.World, task.Id)!.Value;
+        var elsewhere = cut.Instance.Layout.RegionOf("garden")!.Box;
+        Task Report(Box view, double zoom, bool byWheel, int passage) =>
+            cut.InvokeAsync(() => cut.Instance.ViewSettled(view.X, view.Y, view.Width, view.Height, zoom, byWheel, passage));
+        await Report(kept, 1, false, 0);
+        Assert.Equal("demo", Session.Repository);
+
+        Enter(cut, task.Id);
+        var bound = cut.Instance.Layout.Bound!.Box;
+        var wide = new Box(bound.CentreX - (bound.Width * 1.5), bound.CentreY - (bound.Height * 1.5), bound.Width * 3, bound.Height * 3);
+        Assert.Equal(1, Passage(cut).Number);
+
+        // From before the scene was entered: the wheel turned far out over the top is not a turn out of the scene.
+        await Report(wide, 0.2, true, 0);
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Equal(task.Id, BoundOf(cut));
+
+        Enter(cut, null);
+        Assert.Equal(2, Passage(cut).Number);
+        AssertSame(kept, Passage(cut).To);
+
+        // From the scene, after the top is drawn again: it is not taken for where the top was left.
+        await Report(elsewhere, 1, false, 1);
+
+        Assert.Equal("demo", Session.Repository);
+        Enter(cut, task.Id);
+        Enter(cut, null);
+        Assert.Equal(4, Passage(cut).Number);
+        AssertSame(kept, Passage(cut).To);
+
+        // With the number of the last passage, and with none, a report is taken.
+        var moved = new Box(kept.X - 40, kept.Y - 40, kept.Width + 80, kept.Height + 80);
+        await Report(moved, 1, false, 4);
+        Enter(cut, task.Id);
+        Enter(cut, null);
+        AssertSame(moved, Passage(cut).To);
+
+        await cut.InvokeAsync(() => cut.Instance.ViewSettled(elsewhere.X, elsewhere.Y, elsewhere.Width, elsewhere.Height, 1));
+        Assert.Equal("garden", Session.Repository);
+
+        Enter(cut, task.Id);
+        await Report(wide, 1, false, 7);
+        await Report(wide, 0.2, true, 7);
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.Null(Session.Selected);
+        Assert.Null(BoundOf(cut));
+    }
+
+    [Fact]
+    public async Task A_proxy_is_drawn_as_its_thing_smaller_with_its_name_and_no_ring_and_pressing_it_selects_the_thing()
+    {
+        var cut = await Drawn("plans");
+        var world = World.World;
+        var plan = Plan();
+        var desk = WorldView.DeskNodeId("demo");
+        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any(PlaneLayout.IsFlow)));
+        var task = world.Children(step.Id).First(t => world.Children(t.Id).Any(PlaneLayout.IsFlow));
+        Assert.Empty(Proxies(cut));
+
+        Enter(cut, plan.Id);
+
+        var layout = cut.Instance.Layout;
+        var proxies = Proxies(cut);
+        Assert.Equal(3, proxies.Count);
+        Assert.All(layout.Proxies, p =>
+        {
+            Assert.Equal(desk, p.Of);
+            Assert.Equal(["mark", "desk"], proxies[p.Key].ClassList.Take(2));
+            Assert.Contains("proxy", proxies[p.Key].ClassList);
+            Assert.Equal("Desk", proxies[p.Key].QuerySelector(":scope > text.label")!.TextContent);
+            Assert.Equal(PlaneIcons.N(PlaneLayout.PartRadius), proxies[p.Key].QuerySelector("circle.body")!.GetAttribute("r"));
+            Assert.Equal(PlaneIcons.Kind(world.Find(desk)!), proxies[p.Key].QuerySelector("path.glyph")!.GetAttribute("d"));
+            Assert.Equal("button", proxies[p.Key].GetAttribute("role"));
+        });
+        Assert.True(PlaneLayout.PartRadius < PlaneLayout.Of(world).Find(desk)!.R);
+        Assert.Empty(cut.FindAll($"[id='{PlaneMark.ElementId(desk)}']"));
+
+        Enter(cut, task.Id);
+
+        var holder = Assert.Single(Proxies(cut), p => p.Key == step.Id).Value;
+        Assert.Contains("planstep", holder.ClassList);
+        Assert.Equal(step.Address, holder.QuerySelector(":scope > text.label")!.TextContent);
+        Assert.Empty(holder.QuerySelectorAll(".held"));
+        Assert.NotEmpty(world.Children(step.Id));
+
+        holder.Click();
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.Equal(step.Id, Session.Selected);
+        Assert.Equal(step.Id, BoundOf(cut));
+        Assert.DoesNotContain(step.Id, Proxies(cut).Keys);
+
+        Enter(cut, plan.Id);
+        Proxies(cut)[cut.Instance.Layout.FlowOut(Step(plan, "h").Id)!.Key].Click();
+        cut.Render(p => p.Add(x => x.World, World.World));
+
+        Assert.Equal(desk, Session.Selected);
+        Assert.Null(BoundOf(cut));
+        Assert.Empty(Proxies(cut));
+        Assert.Contains("selected", Marks(cut)[desk].ClassList);
+    }
+
+    public static TheoryData<string> SceneNames() => [.. Salon.Mock.Scenes.All.Select(s => s.Name)];
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
+    public async Task In_each_scene_of_a_mock_world_the_proxies_are_drawn_and_every_line_runs_between_marks_or_proxies_and_none_ends_at_the_bounds_edge(string scene)
+    {
+        var cut = await Drawn(scene);
+        var holders = InScene.Holders(World.World);
+        var proxies = 0;
+
+        Assert.Empty(Proxies(cut));
+        foreach (var id in holders)
+        {
+            Enter(cut, id);
+
+            Assert.Equal(id, BoundOf(cut));
+            AssertLines(cut, $"{scene}, {id}");
+            proxies += Proxies(cut).Count;
+        }
+
+        Assert.Equal(holders.Count > 0, proxies > 0);
     }
 
     [Fact]
@@ -707,7 +1213,7 @@ public class PlaneScenePageTests : PlaneContext
 
         await cut.InvokeAsync(() => Session.GoTo(part.Id));
 
-        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Bound!.Box), Assert.Single(Script.Of("moveTo"))[1]));
+        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(cut.Instance.Layout.Picture), Assert.Single(Script.Of("moveTo"))[1]));
         Assert.Equal(tasks[0].Id, Session.Selected);
 
         await cut.InvokeAsync(() => Session.GoTo(tasks[1].Id));
@@ -716,8 +1222,8 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Null(Session.Selected);
         Assert.Equal(tasks[1].Id, Session.Focus);
         Assert.Null(BoundOf(cut));
-        cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("show").Count()));
-        Assert.Equal(cut.Instance.Layout.Reach(World.World, tasks[1].Id), Script.Of("show").Last()[1]);
+        cut.WaitForAssertion(() => Assert.Equal(2, Passage(cut).Number));
+        AssertSame(cut.Instance.Layout.Reach(World.World, tasks[1].Id), Passage(cut).To);
         Assert.Single(Script.Of("moveTo"));
     }
 }
