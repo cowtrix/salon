@@ -275,7 +275,16 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
             await Run(repo, task);
         }
 
-        return Host(inner ?? _inner);
+        var host = Host(inner ?? _inner);
+
+        // The feed looks for a repository with a few seconds' patience, which a loaded machine can outlast; the page offers only the tasks it shows.
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (host.Feed.Tasks.Count + host.Feed.Archived.Count < tasks.Length && DateTime.UtcNow < deadline)
+        {
+            host.Feed.Refresh();
+        }
+
+        return host;
     }
 
     [Fact]
