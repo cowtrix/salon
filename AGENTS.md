@@ -40,21 +40,27 @@ The build treats analyzer warnings as errors. Fix the warning; do not suppress i
 
 ## Invariants
 
+Each says the test that holds it. One held by no test is held by these words alone.
+
 - `Salon.Core` does no I/O: no files, processes, network or clock reads. Reading a resource
-  built into the assembly is not I/O.
+  built into the assembly is not I/O. `ArchitectureTests`, with `ForbiddenApiScanner`.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
-  reached only through `Salon.Providers.Abstractions`.
+  reached only through `Salon.Providers.Abstractions`. `ConversationArchitectureTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
   and acts through `Salon.Engine`. `HostSourceTests` scans its source for `File.`,
   `FileInfo`, `Process`, `Driver` and the like.
-- Nothing outside `src/Salon.UI/Plane/` knows where anything is drawn; a test scans for it.
-- Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`, `workflows/`,
-  `roles/`, or anything under `docs/salon/tasks/` or `docs/salon/plan-runs/`. Only the
-  driver writes under `tasks/`, only salon's commands and server under `plan-runs/`, and
-  only salon's allocator writes `catalogue.json`.
+- Nothing outside `src/Salon.UI/Plane/` knows where anything is drawn. `SkinSeamTests`.
+- Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`,
+  `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**` or
+  `docs/salon/plan-runs/**`; salon refuses such a change (`Policy.BuiltInProtectedPaths` in
+  `src/Salon.Core/SalonConfig.cs`). Only the driver writes under `tasks/`, only salon's
+  commands and server under `plan-runs/`, and only salon's allocator writes
+  `catalogue.json`.
 - `Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the
   shared compiler, so a build or test run leaves no idle process holding memory. Keep them
-  off.
+  off. Held by no test.
+- Add no package or project reference without saying why in your last message.
+  Held by no test.
 
 ## Conventions
 
@@ -68,4 +74,4 @@ The build treats analyzer warnings as errors. Fix the warning; do not suppress i
 - On the page, words cost the reader. A label is a short, usual noun phrase or verb:
   "Notes", "Add budget". No sentence stands on a view to explain it; what needs saying goes
   in a tip of a few words or behind a disclosure.
-- A test's name says what holds, as a sentence: `A_plan_not_approved_waits_on_the_user`.
+- A test's name says what holds, as a sentence: `A_step_is_told_it_works_in_a_worktree_only_where_it_does`.

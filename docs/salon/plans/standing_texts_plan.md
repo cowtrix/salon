@@ -136,6 +136,15 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       out of `CLAUDE.md`, which brings it in with `@AGENTS.md` and keeps the rest.
       `docs/salon/salon.json` names it in `contextFiles`, which the build in use reads
       already. Steps 4 to 10 change salon, the product.
+
+      Added 2026-12-02, from the research notes, the human: "Yes, add them to the plan and
+      carry on". Each invariant names the test that holds it, or says no test does
+      (`ai_village.md`: "Any invariant held only in a role prompt should be assumed to fail
+      eventually"); a line says to add no package or project reference without saying why
+      (Cursor's agents pulled in libraries until the forbidden ones were listed); and
+      `AgentsFileTests`, first tier, finds every path, project, test and type the file
+      names, the mechanical check against staleness of OpenAI's "Harness engineering". The
+      file stays a short map, as OpenAI found a large one "crowded out the task".
 - [x] **4** `contextFiles` defaults to none, and a repository that names files has them
       as before, tested both ways. A first-tier test in a file of its own in the Claude
       Code provider's tests shows that `ClaudeCommand.Arguments` and `TurnArguments` both
@@ -153,8 +162,10 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
 - [ ] **6** The step's rules (R11): an author is told, beside its write scope, the plan's
       territory and that the plan's document may not be changed where it is a plan's task,
       and the protected paths; a verifier that it changes no file; every step its minutes,
-      and one offered tools the minutes of one call. The Desk is told not to repeat these
-      in a description. Tests of each line said and not said.
+      and one offered tools the minutes of one call. Only rules salon holds the step to are
+      said, and the prompt says that salon holds it to them: a change outside them is
+      discarded, a step past its time is stopped. The Desk is told not to repeat these in a
+      description. Tests of each line said and not said.
 - [ ] **7** (human) The process tier is run and salon installed, and a task that has
       nothing to do with priming is run on it. Its prompt and what the agent did with it
       are read here, and the words changed where they fell short.
