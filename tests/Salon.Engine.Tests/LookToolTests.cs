@@ -20,6 +20,35 @@ public sealed class LookToolTests
         }
     }
 
+    private sealed class FakeQueue : IResourceQueue
+    {
+        public ResourceBudget Budget { get; } = ResourceBudget.Of(1000, 4);
+
+        public List<ResourceRequest> Requests { get; } = [];
+
+        public int Released { get; private set; }
+
+        public Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
+        {
+            Requests.Add(request);
+            return Task.FromResult<IResourceClaim>(new Claim(this));
+        }
+
+        private sealed class Claim(FakeQueue queue) : IResourceClaim
+        {
+            public void Attach(System.Diagnostics.Process command)
+            {
+            }
+
+            public void Dispose() => queue.Released++;
+        }
+    }
+
+    private static SalonConfig Claiming(int processors) => Config with
+    {
+        Tools = new ToolsConfig { Look = new LookTool { Serve = "serve {view} {port}", Claims = new Dictionary<string, int> { [ResourceNames.Processors] = processors } } },
+    };
+
     private static SalonConfig Config => SimulatedTestRepo.DefaultConfig with
     {
         Tools = new ToolsConfig { Look = new LookTool { Serve = "serve {view} {port}" } },
@@ -30,7 +59,7 @@ public sealed class LookToolTests
     private static Step Reviewer => new() { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] };
 
     private static (StepTools Tools, List<TaskEvent> Log, FakeLooker Looker, string Worktree) Make(
-        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null)
+        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null, IResourceQueue? resources = null)
     {
         var log = new List<TaskEvent>();
         var looker = new FakeLooker();
@@ -46,6 +75,8 @@ public sealed class LookToolTests
                 return stamped;
             },
             commands: commands,
+            resources: resources,
+            taskId: "task-1",
             looker: looker,
             scratch: scratch);
         return (tools, log, looker, folder);
@@ -176,6 +207,72 @@ public sealed class LookToolTests
         Assert.All(new[] { badLooker, nowhereLooker, documentsLooker, unservedLooker, outsideLooker }, l => Assert.Empty(l.Jobs));
         Assert.Equal(ToolCommands.Look, Assert.Single(badLog.OfType<ToolCallRefused>()).Tool);
         Assert.Empty(badLog.OfType<ToolCallStarted>());
+    }
+
+    [Fact]
+    public async Task A_look_claims_what_the_project_says_of_the_machine_gives_the_looker_the_attach_and_lets_go_after()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue();
+        var (tools, _, looker, _) = Make(repo, Claiming(2), Author, resources: queue);
+        var (free, _, freeLooker, _) = Make(repo, Config, Author, resources: queue);
+        await using var a = tools;
+        await using var b = free;
+        var releasedWhileLooking = -1;
+        var gives = looker.Gives;
+        looker.Gives = job =>
+        {
+            releasedWhileLooking = queue.Released;
+            return gives(job);
+        };
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+        await free.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        var request = Assert.Single(queue.Requests);
+        Assert.Equal(("task-1", "implement", 2), (request.Task, request.Step, request.Claim[ResourceNames.Processors]));
+        Assert.NotNull(Assert.Single(looker.Jobs).Started);
+        Assert.Equal((0, 1), (releasedWhileLooking, queue.Released));
+        Assert.Null(Assert.Single(freeLooker.Jobs).Started);
+    }
+
+    [Fact]
+    public async Task A_look_that_claims_more_than_the_machine_has_is_refused_and_nothing_is_started()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue();
+        var (tools, log, looker, _) = Make(repo, Claiming(64), Author, resources: queue);
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Empty(looker.Jobs);
+        Assert.Empty(queue.Requests);
+        Assert.Empty(log.OfType<ToolCallStarted>());
+    }
+
+    [Fact]
+    public async Task What_the_served_page_wrote_in_the_worktree_is_noted_as_left_by_the_look()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, worktree) = Make(repo, Config, Author);
+        await using var _ = tools;
+        var gives = looker.Gives;
+        looker.Gives = job =>
+        {
+            Directory.CreateDirectory(Path.Combine(job.WorkingDirectory, "src"));
+            File.WriteAllText(Path.Combine(job.WorkingDirectory, "src", "served.log"), "wrote this");
+            return gives(job);
+        };
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Equal(["src/served.log"], Assert.Single(log.OfType<ToolCallFinished>()).ChangedPaths);
+        Assert.Contains("It left these files changed: src/served.log", result.Text, StringComparison.Ordinal);
+        var left = Assert.Single(tools.StillLeftBehind());
+        Assert.Equal((ToolCommands.Look, "src/served.log"), (left.Tool, Assert.Single(left.Paths).Key));
+        Assert.True(File.Exists(Path.Combine(worktree, "src", "served.log")));
     }
 
     [Fact]

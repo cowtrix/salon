@@ -94,9 +94,10 @@ public sealed class PageLookerTests : IDisposable
     {
         Assert.NotNull(PageLooker.FindBrowser());
         int? served = null;
+        int? browser = null;
         var job = Job(StaysUp, "/one", "/two?at=x") with { Started = p => served = p.Id };
 
-        var result = await new PageLooker(() => _port).LookAsync(job, CancellationToken.None);
+        var result = await new PageLooker(() => _port, p => browser = p.Id).LookAsync(job, CancellationToken.None);
 
         Assert.Null(result.Failure);
         Assert.Equal(ToolProcessEnd.Completed, result.End);
@@ -107,6 +108,43 @@ public sealed class PageLookerTests : IDisposable
         Assert.Equal([Path.Combine(_folder, "looks", "7-1.png"), Path.Combine(_folder, "looks", "7-2.png")], result.Pages.Select(p => p.File));
         Assert.All(result.Pages, p => Assert.Equal((800, 600), SizeOf(p.File!)));
         Assert.True(Gone(served));
+        Assert.True(Gone(browser));
+        Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task The_command_is_given_its_environment_with_the_folder_made_for_the_call()
+    {
+        var job = Job(OperatingSystem.IsWindows() ? "echo [%LOOK_TRIAL%] {port}" : "echo [$LOOK_TRIAL] {port}", "/");
+        var env = new Dictionary<string, string> { ["LOOK_TRIAL"] = "at {home} end" };
+
+        var result = await new PageLooker().LookAsync(job with { Request = job.Request with { Env = env } }, CancellationToken.None);
+
+        Assert.Contains($"[at {Path.Combine(_folder, "look-7-home")} end]", result.Served);
+    }
+
+    [Fact]
+    public async Task The_made_up_page_of_salon_is_served_from_its_build_and_the_plane_is_in_the_picture()
+    {
+        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
+        var salon = Path.Combine(root, "src", "Salon.Cli", "bin", output.Parent.Name, output.Name, "salon.dll");
+        Assert.True(File.Exists(salon), $"{salon} is not built.");
+        var request = new LookRequest(
+            $"dotnet \"{salon}\" serve --mock plans --port {{port}}",
+            new Dictionary<string, string> { ["SALON_HOME"] = "{home}" },
+            ["/plane", "/list"], 1200, 800, false, 5, null);
+
+        var result = await new PageLooker().LookAsync(new LookJob(request, root, _folder, 3, TimeSpan.FromMinutes(3)), CancellationToken.None);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("scene plans", result.Served);
+        Assert.Equal(["salon", "All tasks · salon"], result.Pages.Select(p => p.Title));
+        Assert.All(result.Pages, p => Assert.Null(p.Failure));
+        Assert.All(result.Pages, p => Assert.Empty(p.Errors));
+        Assert.All(result.Pages, p => Assert.Equal((1200, 800), SizeOf(p.File!)));
+        // A picture of the plane with its marks drawn is far larger than one of an empty page.
+        Assert.True(new FileInfo(result.Pages[0].File!).Length > 30_000, $"{new FileInfo(result.Pages[0].File!).Length} bytes");
         Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));
     }
 

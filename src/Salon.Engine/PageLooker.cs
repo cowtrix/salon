@@ -33,7 +33,8 @@ internal interface IPageLooker
 /// and stops both with everything they started.
 /// </summary>
 /// <param name="port">Gives the port the page is to be served on. Null takes one that is free.</param>
-internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
+/// <param name="browserStarted">Called with the browser's process once it has started.</param>
+internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browserStarted = null) : IPageLooker
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
     internal static readonly TimeSpan BrowserWait = TimeSpan.FromSeconds(30);
@@ -51,6 +52,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         var served = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
         Process? server = null;
         Process? browser = null;
+        var reading = Task.CompletedTask;
         try
         {
             Directory.CreateDirectory(home);
@@ -84,22 +86,34 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             }
 
             server.StandardInput.Close();
-            _ = ReadAsync(server.StandardOutput, served);
-            _ = ReadAsync(server.StandardError, served);
+            reading = Task.WhenAll(ReadAsync(server.StandardOutput, served), ReadAsync(server.StandardError, served));
             var origin = $"http://127.0.0.1:{on}";
             if (await AnswersAsync(server, origin, deadline.Token) is { } notServed)
             {
+                await Task.WhenAny(reading, Task.Delay(ToolProcess.Drain, CancellationToken.None));
                 return Failed(notServed);
             }
 
-            browser = StartBrowser(executable, profile);
+            browser = Process.Start(BrowserStartInfo(executable, profile)) ?? throw new InvalidOperationException($"Could not start '{executable}'.");
+            browserStarted?.Invoke(browser);
+            browser.StandardInput.Close();
+            var unread = new CutText(0, 0);
+            _ = ReadAsync(browser.StandardOutput, unread);
+            _ = ReadAsync(browser.StandardError, unread);
             await using var cdp = new Cdp();
             await cdp.ConnectAsync(await BrowserSocketAsync(browser, profile, deadline.Token), deadline.Token);
             var pages = new List<LookedPage>();
             for (var i = 0; i < job.Request.Paths.Count; i++)
             {
                 var file = Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png");
-                pages.Add(await ShootAsync(cdp, job.Request, origin, job.Request.Paths[i], file, deadline.Token));
+                try
+                {
+                    pages.Add(await ShootAsync(cdp, job.Request, origin, job.Request.Paths[i], file, deadline.Token));
+                }
+                catch (Exception e) when (e is InvalidOperationException or WebSocketException or IOException or UnauthorizedAccessException)
+                {
+                    pages.Add(new LookedPage(job.Request.Paths[i], null, "", [], $"No picture was taken: {e.Message}"));
+                }
             }
 
             return new LookResult(pages, null, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed);
@@ -117,8 +131,8 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         {
             await EndAsync(browser);
             await EndAsync(server);
-            Discard(home);
-            Discard(profile);
+            await DiscardAsync(home);
+            await DiscardAsync(profile);
         }
 
         LookResult Failed(string why) => new([], why, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed);
@@ -129,6 +143,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         var errors = new List<string>();
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string? session = null;
+        var going = false;
         void Heard(string method, string? from, JsonNode? given)
         {
             if (from != session)
@@ -144,7 +159,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
                     string.Join(' ', (given["args"] as JsonArray ?? []).Select(a => a?["value"]?.ToString() ?? a?["description"]?.ToString() ?? "")),
                 _ => null,
             };
-            if (method == "Page.loadEventFired")
+            if (method == "Page.loadEventFired" && Volatile.Read(ref going))
             {
                 loaded.TrySetResult();
             }
@@ -158,7 +173,6 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             }
         }
 
-        // A tab of its own for each page, so nothing one page did is in the next one's picture.
         var target = (await cdp.SendAsync("Target.createTarget", new JsonObject { ["url"] = "about:blank" }, null, token))?["targetId"]?.GetValue<string>()
             ?? throw new InvalidOperationException("The browser opened no tab.");
         cdp.Event += Heard;
@@ -176,6 +190,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             {
                 ["features"] = new JsonArray(new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = request.Dark ? "dark" : "light" }),
             }, session, token);
+            Volatile.Write(ref going, true);
             var went = await cdp.SendAsync("Page.navigate", new JsonObject { ["url"] = origin + path }, session, token);
             if (went?["errorText"]?.GetValue<string>() is { Length: > 0 } refused)
             {
@@ -235,7 +250,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         return $"The page did not answer within {ServeWait.TotalSeconds:0} seconds.";
     }
 
-    private static Process StartBrowser(string executable, string profile)
+    private static ProcessStartInfo BrowserStartInfo(string executable, string profile)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -249,7 +264,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         {
             "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
             "--disable-gpu", "--hide-scrollbars", "--disable-extensions", "--disable-background-networking",
-            // The page is this machine's, and the browser is to reach nothing else.
+            // Every host but this machine is not found, whether named or given as an address.
             "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
             "about:blank",
         })
@@ -257,12 +272,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             info.ArgumentList.Add(argument);
         }
 
-        var browser = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{executable}'.");
-        browser.StandardInput.Close();
-        var unread = new CutText(0, 0);
-        _ = ReadAsync(browser.StandardOutput, unread);
-        _ = ReadAsync(browser.StandardError, unread);
-        return browser;
+        return info;
     }
 
     /// <summary>The browser writes the port it listens on, and the path of its socket, into its profile once it is up.</summary>
@@ -359,7 +369,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         process.Dispose();
     }
 
-    private static void Discard(string folder)
+    private static async Task DiscardAsync(string folder)
     {
         // A browser that has just ended may hold a file of its profile a moment longer.
         for (var attempt = 0; attempt < 5; attempt++)
@@ -375,7 +385,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(200);
+                await Task.Delay(200, CancellationToken.None);
             }
         }
     }
@@ -403,6 +413,7 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _waiting = new();
         private readonly CancellationTokenSource _closed = new();
         private Task _reading = Task.CompletedTask;
+        private volatile bool _ended;
         private int _last;
 
         /// <summary>The method, the session it came from, and what it carried.</summary>
@@ -419,6 +430,12 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
             var id = Interlocked.Increment(ref _last);
             var answer = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
             _waiting[id] = answer;
+            if (_ended)
+            {
+                _waiting.TryRemove(id, out _);
+                throw new InvalidOperationException("The browser went away.");
+            }
+
             var message = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters ?? new JsonObject() };
             if (session is not null)
             {
@@ -475,15 +492,23 @@ internal sealed class PageLooker(Func<int>? port = null) : IPageLooker
                     }
                     else if (message?["method"]?.GetValue<string>() is { } method)
                     {
-                        Event?.Invoke(method, message["sessionId"]?.GetValue<string>(), message["params"]);
+                        try
+                        {
+                            Event?.Invoke(method, message["sessionId"]?.GetValue<string>(), message["params"]);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // Something said in a shape that was not expected is not heard.
+                        }
                     }
                 }
             }
-            catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException or System.Text.Json.JsonException)
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException or System.Text.Json.JsonException or InvalidOperationException)
             {
             }
             finally
             {
+                _ended = true;
                 foreach (var answer in _waiting.Values)
                 {
                     answer.TrySetException(new InvalidOperationException("The browser went away."));
