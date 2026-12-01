@@ -219,6 +219,54 @@ public class CliTests
     }
 
     [Fact]
+    public void A_question_of_a_planning_task_is_answered_by_its_number_and_the_step_that_asked_runs_again()
+    {
+        using var repo = new TestRepo();
+        var workflow = Path.Combine(repo.Root, ".git", "plan.json");
+        File.WriteAllText(workflow, SalonJson.Serialize(Templates.Load("direct") with { Id = Plans.Workflow }));
+        var ask = new FakeToolCall { Tool = Questions.Ask, Select = ["Who reads it?", "", "Step b"] };
+        var script = WriteScript(repo, Script(Passing with { ToolCalls = [ask] }, Passing));
+        var task = Salon(repo, "task", workflow, "--provider", "fake", "--script", script);
+        var taskId = TaskIdFrom(task.Output);
+        var number = repo.Events(taskId).OfType<QuestionAsked>().Single().Seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var refused = Salon(repo, "answer", taskId, "99", "Me.");
+        var answered = Salon(repo, "answer", taskId, number, "The team.");
+        var withdrawn = Salon(repo, "answer", taskId, number, "--withdraw");
+
+        Assert.Equal(0, task.ExitCode);
+        Assert.Contains("Running", task.Output);
+        Assert.Equal(4, refused.ExitCode);
+        Assert.Contains("no question 99", refused.Output);
+        Assert.Equal(0, answered.ExitCode);
+        Assert.Contains($"question {number}: replied to", answered.Output);
+        Assert.Contains("AwaitingGate", answered.Output);
+        Assert.Equal("The team.", Assert.Single(repo.Events(taskId).OfType<QuestionReplied>()).Text);
+        Assert.Equal(4, withdrawn.ExitCode);
+        Assert.Contains("is answered", withdrawn.Output);
+    }
+
+    [Fact]
+    public void A_detached_answer_says_it_drives_the_task_only_when_the_last_question_that_blocks_is_answered()
+    {
+        using var repo = new TestRepo();
+        var workflow = Path.Combine(repo.Root, ".git", "plan.json");
+        File.WriteAllText(workflow, SalonJson.Serialize(Templates.Load("direct") with { Id = Plans.Workflow }));
+        FakeToolCall Ask(string question) => new() { Tool = Questions.Ask, Select = [question, "", "Step b"] };
+        var script = WriteScript(repo, Script(Passing with { ToolCalls = [Ask("Who?"), Ask("When?")] }, Passing));
+        var taskId = TaskIdFrom(Salon(repo, "task", workflow, "--provider", "fake", "--script", script).Output);
+        var numbers = repo.Events(taskId).OfType<QuestionAsked>().Select(q => q.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+
+        var first = Salon(repo, "--detached", "answer", taskId, numbers[0], "Me.");
+        var last = Salon(repo, "--detached", "answer", taskId, numbers[1], "--withdraw");
+
+        Assert.Equal(0, first.ExitCode);
+        Assert.DoesNotContain("driving ", first.Output);
+        Assert.Contains($"driving {taskId}", last.Output);
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(repo.Events(taskId)).Outcome);
+    }
+
+    [Fact]
     public void The_usage_lists_every_move_of_the_human()
     {
         using var repo = new TestRepo();
@@ -231,6 +279,7 @@ public class CliTests
         Assert.Contains("salon budget <task-id> <tokens>", shown.Output);
         Assert.Contains("salon update <task-id>", shown.Output);
         Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
+        Assert.Contains("salon answer <task-id> <question> --option <letter> [<text>]", shown.Output);
     }
 
     [Fact]

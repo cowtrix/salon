@@ -313,9 +313,10 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 items[at] = items[at] with { Widget = choose with { State = ChooseState.Chosen, Taken = option, TakenBy = "you" } };
                 return new CommandOutcome(true, "");
             case ChooseWidget choose:
-                var offered = string.Join("; ", choose.Options.Select(o => $"{o.Label}: {o.LeadsTo}"));
-                items[at] = items[at] with { Widget = new AskWidget(choose.From, choose.At, choose.Fork, $"Offered: {offered}", "", AskState.Open, []) };
-                break;
+                items[at] = items[at] with { Widget = choose with { State = ChooseState.Answered } };
+                Reply(nodeId, itemId, "you", said!, mine: true);
+                At(_elapsed + BeatLength, () => Reply(nodeId, itemId, choose.From, "Thanks, that settles it. This agent is made up."));
+                return new CommandOutcome(true, "");
         }
 
         Reply(nodeId, itemId, "you", said!, mine: true);
@@ -514,7 +515,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     /// <summary>A reply inside the thread <paramref name="itemId"/>.</summary>
     internal void Reply(string conversationId, string itemId, string from, string text, bool mine = false) =>
-        Change(conversationId, itemId, w => w is AskWidget ask ? ask with { Replies = [.. ask.Replies, new WorldMessage(from, text, Now, mine)] } : w);
+        Change(conversationId, itemId, w => w switch
+        {
+            AskWidget ask => ask with { Replies = [.. ask.Replies, new WorldMessage(from, text, Now, mine)] },
+            ChooseWidget choose => choose with { Replies = [.. choose.Replies, new WorldMessage(from, text, Now, mine)] },
+            _ => w,
+        });
 
     /// <summary>Marks the thread <paramref name="itemId"/> answered.</summary>
     internal void Settle(string conversationId, string itemId) =>

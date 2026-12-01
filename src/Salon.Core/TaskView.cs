@@ -218,6 +218,9 @@ public sealed record TaskView
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
     public bool WaitsOnAnswers { get; init; }
 
+    /// <summary>What the task's agents put to the person, each with its thread, in the order put.</summary>
+    public IReadOnlyList<QuestionThread> Questions { get; init; } = [];
+
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
 
@@ -500,6 +503,7 @@ public sealed record TaskView
             EscalationReason = escalationReason,
             Blocked = state.Blocked,
             WaitsOnAnswers = state.WaitsOnAnswers,
+            Questions = state.Threads,
             BudgetStop = budgetStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",

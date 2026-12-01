@@ -4,10 +4,15 @@
 {
     var open = choose.State == ChooseState.Open;
     var elevated = choose.Options.FirstOrDefault(o => o.Id == choose.Elevated);
+    var followsUp = CanAnswer && CanFollowUp && choose.State is ChooseState.Chosen or ChooseState.Answered;
     <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
         <header>
             <span class="tool">Choice</span>
-            <span data-tip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")"><StatusBadge Kind="@(open ? "awaiting" : "passed")" Text="@(open ? "Waiting on you" : "Chosen")" /></span>
+            <span data-tip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")"><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
+            @if (open && CanAnswer && CanWithdraw)
+            {
+                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
+            }
         </header>
         <p class="fork">@choose.Fork</p>
         <ul class="options">
@@ -46,17 +51,46 @@
             <p class="stake"><b>Stake of @choose.From</b> @choose.Stake</p>
         }
 
-        @if (open)
+        @if (open && CanAnswer)
         {
-            @if (CanAnswer)
+            <details class="something-else">
+                <summary>Something else</summary>
+                <form class="say" @onsubmit="SayAsync">
+                    <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                    <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+                </form>
+            </details>
+        }
+
+        @if (choose.Replies.Count > 0 || followsUp)
+        {
+            <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
+                @(Expanded ? "▾" : "▸") @(choose.Replies.Count == 0 ? "No replies yet" : choose.Replies.Count == 1 ? "1 reply" : $"{choose.Replies.Count} replies")
+            </button>
+            @if (Expanded)
             {
-                <details class="something-else">
-                    <summary>Something else</summary>
-                    <form class="say" @onsubmit="SayAsync">
-                        <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" data-tip="Becomes a question" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
-                        <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
-                    </form>
-                </details>
+                <div class="thread">
+                    @if (choose.Replies.Count > 0)
+                    {
+                        <ol class="said">
+                            @foreach (var reply in choose.Replies)
+                            {
+                                <li class="@(reply.Mine ? "mine" : "")">
+                                    <span class="who">@reply.From</span> <time class="muted">@Format.Time(reply.At)</time>
+                                    <p>@reply.Text</p>
+                                </li>
+                            }
+                        </ol>
+                    }
+
+                    @if (followsUp)
+                    {
+                        <form class="say" @onsubmit="SayAsync">
+                            <textarea rows="2" aria-label="Follow up the choice from @choose.From" placeholder="Follow up" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                            <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Reply</button>
+                        </form>
+                    }
+                </div>
             }
         }
 
@@ -77,6 +111,14 @@
 
     [Parameter]
     public bool CanAnswer { get; set; }
+
+    /// <summary>Open choices may be withdrawn, with <see cref="Widgets.Withdraw"/> as their option.</summary>
+    [Parameter]
+    public bool CanWithdraw { get; set; }
+
+    /// <summary>Answered choices take further replies.</summary>
+    [Parameter]
+    public bool CanFollowUp { get; set; }
 
     [Parameter]
     public AnswerWidget? Answer { get; set; }

@@ -54,6 +54,9 @@ salon update <task-id>                                        after an escalatio
 salon abandon <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
+salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
+salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered
+salon answer <task-id> <question> --withdraw                  withdraws an open question
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 salon plan check                                              reads every plan with an address and says what its steps are refused for
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch

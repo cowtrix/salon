@@ -383,6 +383,35 @@ public sealed class Driver
     }
 
     /// <summary>
+    /// Records the person's reply to question <paramref name="question"/> of a task, or with <paramref name="withdraw"/>
+    /// their withdrawal of it. Where the task waited on its answers and now waits on none, it is driven on: the
+    /// step that asked runs again. Refused while a process drives the task.
+    /// </summary>
+    public async Task<TaskResult> AnswerAsync(string taskId, long question, string text, string? option = null, bool withdraw = false, CancellationToken cancellationToken = default)
+    {
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        var before = task.State;
+        text = text.ReplaceLineEndings("\n").Trim();
+        if ((withdraw ? Questions.WithdrawRefusal(before, question) : Questions.ReplyRefusal(before, question, text, option)) is { } refusal)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, refusal);
+        }
+
+        task.Append(withdraw
+            ? new QuestionWithdrawn { Question = question, By = _repo.UserName() }
+            : new QuestionReplied { Question = question, Text = text, Option = option, By = _repo.UserName() });
+        if (!before.WaitsOnAnswers || task.State.WaitsOnAnswers)
+        {
+            return task.Result();
+        }
+
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Merges an approved task's branch into the branch the repository is on, or for a task of a plan into the
     /// plan's branch, where an earlier try did not, and finds a branch merged since by hand to be merged.
     /// </summary>

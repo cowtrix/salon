@@ -1,0 +1,66 @@
+@using Salon.UI.World.Widgets
+@inject IServiceProvider Services
+
+@* What the task's agents put to the person, each a thread. With no commands it says what to type. *@
+@{
+    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var answering = commands is not null && !Task.Finished;
+}
+
+<section class="questions" aria-label="Questions">
+    <ol>
+        @foreach (var thread in Task.Questions)
+        {
+            var number = thread.Number;
+            var item = new ConversationItem($"q{number}", Widget: QuestionWidgets.Of(thread));
+            var expanded = _toggled.Contains(number) != thread.Open;
+            var toggle = EventCallback.Factory.Create<bool>(this, () => _ = _toggled.Add(number) || _toggled.Remove(number));
+            AnswerWidget answer = (option, text) => AnswerAsync(commands, number, option, text);
+            <li @key="number" class="holds-widget" data-question="@number">
+                <span class="who">@thread.Put.StepId</span> <time class="muted">@Format.Time(thread.Put.At)</time> <span class="muted" data-tip="Its number">#@number</span>
+                <DynamicComponent Type="@WidgetTable.Default.For(item.Widget!.Tool)" Parameters="@(new Dictionary<string, object?>
+                {
+                    ["Item"] = item,
+                    ["CanAnswer"] = answering,
+                    ["CanWithdraw"] = true,
+                    ["CanFollowUp"] = true,
+                    ["Answer"] = answer,
+                    ["Expanded"] = expanded,
+                    ["OnExpand"] = toggle,
+                })" />
+            </li>
+        }
+    </ol>
+    @if (commands is null && !Task.Finished && Task.Questions.Any(q => q.Open))
+    {
+        <div class="commands">
+            <span class="muted">In a terminal in @Folder:</span>
+            <code>salon answer @Task.TaskId &lt;number&gt; "&lt;reply&gt;"</code>
+            <code>salon answer @Task.TaskId &lt;number&gt; --option &lt;letter&gt;</code>
+            <code>salon answer @Task.TaskId &lt;number&gt; --withdraw</code>
+        </div>
+    }
+</section>
+
+@code {
+    private readonly HashSet<long> _toggled = [];
+
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    /// <summary>The repository's folder, named when saying what to type.</summary>
+    [Parameter]
+    public string Folder { get; set; } = "";
+
+    private async System.Threading.Tasks.Task<string?> AnswerAsync(ITaskCommands? commands, long number, string? option, string? text)
+    {
+        if (commands is null)
+        {
+            return "This cannot be answered here.";
+        }
+
+        var withdraw = option == Widgets.Withdraw;
+        var outcome = await commands.AnswerQuestionAsync(Task.Repository, Task.TaskId, number, text ?? "", withdraw ? null : option, withdraw);
+        return outcome.Done ? null : outcome.Message;
+    }
+}

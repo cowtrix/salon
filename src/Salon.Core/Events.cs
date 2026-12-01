@@ -68,6 +68,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(OwnerActsReset), "ownerActsReset")]
 [JsonDerivedType(typeof(QuestionAsked), "questionAsked")]
 [JsonDerivedType(typeof(ChoicesOffered), "choicesOffered")]
+[JsonDerivedType(typeof(QuestionReplied), "questionReplied")]
+[JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -150,6 +152,26 @@ public sealed record ChoicesOffered : QuestionPut
     /// <summary>The work may go on on the elevated option meanwhile, so the fork blocks nothing.</summary>
     public bool ProceedsMeanwhile { get; init; }
 }
+
+/// <summary>The person's move on a question, named by its number.</summary>
+public abstract record QuestionMove : TaskEvent
+{
+    public required long Question { get; init; }
+    public string By { get; init; } = "";
+}
+
+/// <summary>A reply in the question's thread. The first answers it; a later one follows it up.</summary>
+public sealed record QuestionReplied : QuestionMove
+{
+    public string Text { get; init; } = "";
+
+    /// <summary>The letter of the option of a choice taken; null for a reply in words alone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Option { get; init; }
+}
+
+/// <summary>The person withdrew the question: it is not to be answered, and the work no longer waits on it.</summary>
+public sealed record QuestionWithdrawn : QuestionMove;
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>
 public sealed record TaskNamed : TaskEvent

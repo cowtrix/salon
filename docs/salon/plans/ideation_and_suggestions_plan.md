@@ -582,10 +582,24 @@ done, and P6's texts are templates from the first.
   waits runs nothing; declining one escalates it with "Declined while it waited on
   answers". Once nothing blocks, the planner runs the step again; what that run is told
   is P5. Until P4 nothing answers, so a task that asks waits until it is declined.
-- [ ] **P4. The person answers.** On the task's page each question is a thread: a reply
+- [x] **P4. The person answers.** On the task's page each question is a thread: a reply
   answers it, a further reply follows it up, and a question may be withdrawn by the
   person. Each is recorded in the task's log with the time. An answer to choices that is
   none of the options is a reply like any other.
+  Built 2026-12-01: `QuestionReplied` and `QuestionWithdrawn`, each with who and when;
+  `TaskState.Threads`; `Driver.AnswerAsync`; `salon answer <task> <number> <text>`, with
+  `--option <letter>` or `--withdraw`. The task's page shows the questions under its banner,
+  each a thread with its number, Withdraw while open and a further reply once answered.
+  Choices have a thread of their own, and in the made-up world words on choices answer
+  them where they once became a question. Answering or withdrawing the last question that
+  blocks drives the task on, and the step runs again. The author's choices, open to the
+  human: an option is taken only while the choices are unanswered, and words follow them
+  up after; only an open question is withdrawn, and a withdrawn one takes no reply; a
+  question is answered only while no process drives the task, so a fork the plan went on
+  past is answered once its step has ended; a reply is held to 2,000 characters, as the
+  agent's texts are; the questions of a task that has ended are closed; a reply typed in a
+  terminal may not begin with `--`. Until P5 the step that runs again is told nothing of
+  the answers.
 - [ ] **P5. The planner runs again.** Once no question that blocks is open, the planning
   step runs again in the same worktree, its draft there, given every question with its
   thread. It writes each answer into the plan's "Decided" with the person's words and the

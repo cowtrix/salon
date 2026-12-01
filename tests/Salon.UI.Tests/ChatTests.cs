@@ -513,7 +513,7 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public async Task Words_in_place_of_an_option_turn_the_choices_into_a_thread_at_the_same_place_in_the_list()
+    public async Task Words_in_place_of_an_option_answer_the_choices_at_the_same_place_in_the_list()
     {
         var cut = Panel();
         await Select(cut, Agent);
@@ -523,10 +523,10 @@ public class ChatTests : PlaneContext
         cut.Find("li[data-item=w4] details.something-else textarea").Input("None of these");
         cut.Find("li[data-item=w4] details.something-else form").Submit();
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.ask.open")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.answered")));
         Assert.Equal(before, Order());
-        Assert.Empty(cut.FindAll("li[data-item=w4] article.widget.choose"));
-        Assert.Equal(Widget<AskWidget>(Agent, "w4").Question, cut.Find("li[data-item=w4] .ask-question").TextContent);
+        Assert.Empty(cut.FindAll("li[data-item=w4] article.widget.ask"));
+        Assert.Equal("None of these", Widget<ChooseWidget>(Agent, "w4").Replies[0].Text);
     }
 
     // C3

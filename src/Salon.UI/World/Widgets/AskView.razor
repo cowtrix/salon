@@ -3,10 +3,15 @@
 @if (Item.Widget is AskWidget ask)
 {
     var open = ask.State == AskState.Open;
+    var takesReply = CanAnswer && (open || (CanFollowUp && ask.State == AskState.Answered));
     <article class="widget ask @ask.State.ToString().ToLowerInvariant()" aria-label="Question from @ask.From: @ask.Question">
         <header>
             <span class="tool">Question</span>
             <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")" />
+            @if (open && CanAnswer && CanWithdraw)
+            {
+                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@_busy" @onclick="WithdrawAsync">Withdraw</button>
+            }
         </header>
         <p class="ask-question">@ask.Question</p>
         @if (ask.Blocks.Length > 0)
@@ -38,18 +43,19 @@
                     </ol>
                 }
 
-                @if (open && CanAnswer)
+                @if (takesReply)
                 {
                     <form class="say" @onsubmit="ReplyAsync">
-                        <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="Reply in this thread" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
+                        <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="@(open ? "Reply in this thread" : "Follow up")" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
                         <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Reply</button>
                     </form>
-                    @if (_refusal is not null)
-                    {
-                        <p class="banner failed" role="alert">@_refusal</p>
-                    }
                 }
             </div>
+        }
+
+        @if (_refusal is not null)
+        {
+            <p class="banner failed" role="alert">@_refusal</p>
         }
     </article>
 }
@@ -65,6 +71,14 @@
     [Parameter]
     public bool CanAnswer { get; set; }
 
+    /// <summary>An open question may be withdrawn, with <see cref="Widgets.Withdraw"/> as its option.</summary>
+    [Parameter]
+    public bool CanWithdraw { get; set; }
+
+    /// <summary>An answered question takes further replies.</summary>
+    [Parameter]
+    public bool CanFollowUp { get; set; }
+
     [Parameter]
     public AnswerWidget? Answer { get; set; }
 
@@ -74,9 +88,13 @@
     [Parameter]
     public EventCallback<bool> OnExpand { get; set; }
 
-    private async Task ReplyAsync()
+    private Task ReplyAsync() => string.IsNullOrWhiteSpace(_text) ? Task.CompletedTask : SendAsync(null, _text);
+
+    private Task WithdrawAsync() => SendAsync(Widgets.Withdraw, null);
+
+    private async Task SendAsync(string? option, string? text)
     {
-        if (_busy || Answer is null || string.IsNullOrWhiteSpace(_text))
+        if (_busy || Answer is null)
         {
             return;
         }
@@ -84,8 +102,8 @@
         _busy = true;
         try
         {
-            _refusal = await Answer(null, _text);
-            if (_refusal is null)
+            _refusal = await Answer(option, text);
+            if (_refusal is null && option is null)
             {
                 _text = "";
             }

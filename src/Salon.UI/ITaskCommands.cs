@@ -70,6 +70,13 @@ public interface ITaskCommands
     Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text);
 
     /// <summary>
+    /// Replies to question <paramref name="question"/> of a task, in words, with an option of a choice, or both; or
+    /// withdraws it. Done once that is in the task's log. Refused as the task's own rules refuse it.
+    /// </summary>
+    Task<CommandOutcome> AnswerQuestionAsync(string repository, string taskId, long question, string text, string? option = null, bool withdraw = false) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
+    /// <summary>
     /// Archives a task, or brings it back. Done once the task feed shows it so. Refused for a task that is
     /// running, and by a host that keeps no archive.
     /// </summary>

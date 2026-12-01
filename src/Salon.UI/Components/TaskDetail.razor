@@ -168,6 +168,11 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     }
 }
 
+@if (task.Questions.Count > 0)
+{
+    <TaskQuestions @key="@($"questions {task.TaskId}")" Task="task" Folder="@folder" />
+}
+
 <TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
 
 <div class="tabs" role="tablist" aria-label="Views of the task">

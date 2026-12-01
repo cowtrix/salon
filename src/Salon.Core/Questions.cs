@@ -5,6 +5,18 @@ namespace Salon.Core;
 /// <summary>One of the ways a fork may be taken, by its letter: what it leads to and what it costs to undo.</summary>
 public sealed record ForkOption(string Id, string Label, string LeadsTo, string CostToUndo);
 
+/// <summary>A question put, with the person's replies to it and their withdrawal of it, if they withdrew it.</summary>
+public sealed record QuestionThread(QuestionPut Put, IReadOnlyList<QuestionReplied> Replies, QuestionWithdrawn? Withdrawn)
+{
+    public long Number => Put.Seq;
+
+    /// <summary>Neither answered nor withdrawn.</summary>
+    public bool Open => Replies.Count == 0 && Withdrawn is null;
+
+    /// <summary>The option of a choice the person took, by its letter; null where none was taken.</summary>
+    public string? Taken => Replies.FirstOrDefault(r => r.Option is not null)?.Option;
+}
+
 /// <summary>
 /// How a planning step puts something to the person: <see cref="Ask"/>, an open question, or <see cref="Choose"/>,
 /// a fork with a closed list of options. Each is recorded in the task's log, its number the event's.
@@ -92,6 +104,62 @@ public static class Questions
         }
 
         return TextRefusal(("fork", fork), ("why", why), ("stake", stake)) is { } refusal ? (null, refusal) : (parsed, null);
+    }
+
+    /// <summary>
+    /// Why the person's reply to question <paramref name="number"/> is not taken, or null when it is. A reply takes
+    /// an option of a choice not yet answered, or is in words, or both; the first answers the question and a later one follows it up.
+    /// </summary>
+    public static string? ReplyRefusal(TaskState state, long number, string text, string? option)
+    {
+        if (Thread(state, number, out var thread) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (thread!.Withdrawn is not null)
+        {
+            return $"Question {number} was withdrawn.";
+        }
+
+        if (option is not null)
+        {
+            if (thread.Put is not ChoicesOffered choice)
+            {
+                return $"Question {number} has no options. Reply in words.";
+            }
+
+            if (choice.Options.All(o => o.Id != option))
+            {
+                return $"Question {number} has no option '{(option.Length <= 10 ? option : option[..10])}'. Its options are {string.Join(", ", choice.Options.Select(o => o.Id))}.";
+            }
+
+            if (!thread.Open)
+            {
+                return $"Question {number} is answered. Follow it up in words.";
+            }
+        }
+        else if (text.Length == 0)
+        {
+            return thread.Put is ChoicesOffered ? "Take an option, or reply in words." : "Reply in words.";
+        }
+
+        return TextRefusal(("reply", text));
+    }
+
+    /// <summary>Why question <paramref name="number"/> may not be withdrawn, or null when it may: only an open question is.</summary>
+    public static string? WithdrawRefusal(TaskState state, long number) =>
+        Thread(state, number, out var thread) is { } refusal ? refusal
+        : thread!.Withdrawn is not null ? $"Question {number} was withdrawn already."
+        : !thread.Open ? $"Question {number} is answered, and an answered question is not withdrawn."
+        : null;
+
+    private static string? Thread(TaskState state, long number, out QuestionThread? thread)
+    {
+        thread = state.Threads.FirstOrDefault(t => t.Number == number);
+        return state.Finished ? "The task has ended, and its questions are closed."
+            : thread is null ? $"The task has no question {number}."
+            : null;
     }
 
     private static List<ForkOption>? Parse(string options)

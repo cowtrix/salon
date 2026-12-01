@@ -174,6 +174,39 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         return (await LaunchAsync(arguments)).Outcome;
     }
 
+    /// <summary>
+    /// A reply to a task's question, an option of it taken, or its withdrawal. Done once it is recorded, and where
+    /// that leaves the task waiting on no answer, once the task is driven on.
+    /// </summary>
+    public async Task<CommandOutcome> AnswerAsync(string taskId, long question, string text, string? option, bool withdraw)
+    {
+        if (!Validator.IsValidTaskId(taskId))
+        {
+            return new CommandOutcome(false, $"'{taskId}' is not a task id.");
+        }
+
+        text = text.Trim();
+        List<string> arguments = [Detached, "answer", taskId, question.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        if (withdraw)
+        {
+            arguments.Add("--withdraw");
+        }
+        else if (option is not null)
+        {
+            arguments.AddRange(text.Length > 0 ? ["--option", option, text] : ["--option", option]);
+        }
+        else if (text.StartsWith("--", StringComparison.Ordinal))
+        {
+            return new CommandOutcome(false, "A reply may not begin with --.");
+        }
+        else
+        {
+            arguments.Add(text);
+        }
+
+        return (await LaunchAsync(arguments, ends: [Program.Ok])).Outcome;
+    }
+
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
     public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens)
     {

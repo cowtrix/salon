@@ -15,6 +15,9 @@ public static class Widgets
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
     public const string Decline = "decline";
+
+    /// <summary>The option a question or choices are withdrawn with.</summary>
+    public const string Withdraw = "withdraw";
 }
 
 /// <summary>
@@ -57,11 +60,12 @@ public sealed record AskWidget(
 /// <summary>One of the ways a fork may be taken: what it leads to and what it costs to undo.</summary>
 public sealed record ChoiceOption(string Id, string Label, string LeadsTo, string CostToUndo);
 
-public enum ChooseState { Open, Chosen }
+/// <summary><see cref="Answered"/>: in words that took none of the options.</summary>
+public enum ChooseState { Open, Chosen, Answered, Withdrawn }
 
 /// <summary>
 /// Choices: a fork with a closed list of options. <see cref="Elevated"/> and <see cref="Taken"/> are ids of options;
-/// <see cref="TakenBy"/> says who took it.
+/// <see cref="TakenBy"/> says who took it. <see cref="Replies"/> are its thread.
 /// </summary>
 public sealed record ChooseWidget(
     string From,
@@ -77,6 +81,8 @@ public sealed record ChooseWidget(
     string? TakenBy) : Widget(Widgets.Choose, From, At)
 {
     public override bool Open => State == ChooseState.Open;
+
+    public IReadOnlyList<WorldMessage> Replies { get; init; } = [];
 
     public override string Label => "Choice";
 

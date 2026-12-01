@@ -646,7 +646,7 @@ public class MockTests
     }
 
     [Fact]
-    public async Task Words_in_place_of_an_option_turn_the_choices_into_a_thread_in_the_same_place()
+    public async Task Words_in_place_of_an_option_answer_the_choices_with_a_reply_in_their_thread()
     {
         var world = Load("questions");
         var agent = TalkingAgent(world);
@@ -662,15 +662,14 @@ public class MockTests
         Assert.True(outcome.Done);
         Assert.Equal(1, changes);
         Assert.Equal(ids, Items(world, agent).Select(i => i.Id));
-        var thread = WidgetOf<AskWidget>(world, agent, "w4");
-        Assert.Equal((before.From, before.At, before.Fork, "", AskState.Open), (thread.From, thread.At, thread.Question, thread.Blocks, thread.State));
-        Assert.All(before.Options, o => Assert.Contains(o.Label, thread.Background));
-        var mine = Assert.Single(thread.Replies);
+        var choices = WidgetOf<ChooseWidget>(world, agent, "w4");
+        Assert.Equal((before.From, before.At, before.Fork, ChooseState.Answered, (string?)null), (choices.From, choices.At, choices.Fork, choices.State, choices.Taken));
+        Assert.False(choices.Open);
+        var mine = Assert.Single(choices.Replies);
         Assert.Equal(("you", "None of these: keep both tables.", true), (mine.From, mine.Text, mine.Mine));
 
         world.Advance(Clock.AddSeconds(2));
-        thread = WidgetOf<AskWidget>(world, agent, "w4");
-        Assert.Equal((AskState.Answered, 2), (thread.State, thread.Replies.Count));
+        Assert.Equal(2, WidgetOf<ChooseWidget>(world, agent, "w4").Replies.Count);
     }
 
     [Fact]

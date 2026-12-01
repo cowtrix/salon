@@ -72,6 +72,14 @@ internal sealed class FakeCommands : ITaskCommands
         Answered.Add((nodeId, itemId, option, text));
         return Pending?.Task ?? Task.FromResult(Answer);
     }
+
+    public List<(string Repository, string TaskId, long Question, string Text, string? Option, bool Withdraw)> Replied { get; } = [];
+
+    public Task<CommandOutcome> AnswerQuestionAsync(string repository, string taskId, long question, string text, string? option = null, bool withdraw = false)
+    {
+        Replied.Add((repository, taskId, question, text, option, withdraw));
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
 }
 
 public class StartTaskTests : BunitContext

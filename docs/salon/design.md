@@ -383,8 +383,10 @@ be capable of rendering mcp-driven widgets like threads and choices."
   `plan` task only (2026-12-01, `ideation_and_suggestions_plan.md` P2): each call is a
   `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.
   A step that ends with one open that blocks neither passes nor fails, and the task waits
-  on the person (P3). The page reading them, and the answer going back to the agent, are
-  not built.
+  on the person (P3). The task's page shows each as a thread, and the person replies,
+  takes an option, follows up or withdraws there or with `salon answer`, each a
+  `questionReplied` or `questionWithdrawn` event; once none that blocks is open the step
+  runs again (P4). What that run is told of the answers is not built.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.
@@ -653,10 +655,9 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   file to see it. It cannot press or type: a state of the page is reached by its address.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
-- **To come: `ask` and `choose`,** the conversation tools by which a user-facing agent raises
-  a thread or offers choices to the human (section 3, `plans/done/chat_plan.md`). Their shape is
-  fixed by what the page already draws for a made-up agent; the engine does not serve them
-  yet. Like `build` and `test`, each call is an event, and its result is the human's answer.
+- **`ask` and `choose`,** by which the author of a `plan` task raises a thread or offers
+  choices to the human (section 3). Like `build` and `test`, each call is an event. The
+  human's answer is an event too, and reaches the agent when the step runs again.
 
 **The cost, acknowledged:** this makes salon weaker at fixing the build and test setup
 itself. An agent repairing a broken test runner, a package restore or a build script needs to

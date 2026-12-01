@@ -36,6 +36,9 @@ public static class Program
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
         salon merge <task-id>
+        salon answer <task-id> <question> <text>
+        salon answer <task-id> <question> --option <letter> [<text>]
+        salon answer <task-id> <question> --withdraw
         salon allow <tokens>
         salon plan check
         salon plan approve <address> [--budget <tokens>]
@@ -79,7 +82,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "desk" or "plan", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "answer" or "desk" or "plan", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -88,7 +91,7 @@ public static class Program
         try
         {
             // A task may be named by its address wherever it is named by its id.
-            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update", var named, ..] && Addresses.Parse(named) is { } address)
+            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update" or "answer", var named, ..] && Addresses.Parse(named) is { } address)
             {
                 if (new TaskArchive(Directory.GetCurrentDirectory()).TaskIdOf(address) is not { } id)
                 {
@@ -107,7 +110,7 @@ public static class Program
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanCheck.SendBack(Directory.GetCurrentDirectory(), taskId, note, Console.Out) is { } sentBack => sentBack,
-                ["decide" or "resume" or "retry" or "budget" or "abandon" or "update", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
+                ["decide" or "resume" or "retry" or "budget" or "abandon" or "update" or "answer", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
                 ["decide", var taskId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
@@ -121,6 +124,10 @@ public static class Program
                 ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
+                ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
+                ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
+                ["answer", var taskId, var question, "--option", var option, var text] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, text, option, withdraw: false),
+                ["answer", var taskId, var question, var text] when long.TryParse(question, out var number) && !text.StartsWith("--", StringComparison.Ordinal) => await AnswerAsync(taskId, number, text, null, withdraw: false),
                 ["allow", var tokens] when long.TryParse(tokens, out var more) => Allow(more),
                 ["desk", "turn", var repository] => await DeskAsync(repository, null),
                 ["desk", "say", var repository, var text] => await DeskAsync(repository, text),
@@ -337,7 +344,9 @@ public static class Program
             is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
             or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
             or ["retry", _] or ["retry", _, "--note", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
-            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _));
+            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
+            || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
+                && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
         if (!known || !Validator.IsValidTaskId(taskId))
         {
             return null;
@@ -539,6 +548,13 @@ public static class Program
         var limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root);
         Console.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
         return 0;
+    }
+
+    private static async Task<int> AnswerAsync(string taskId, long question, string text, string? option, bool withdraw)
+    {
+        var result = await (await DriverFor(taskId)).AnswerAsync(taskId, question, text, option, withdraw);
+        Console.Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
+        return Report(result);
     }
 
     private static async Task<int> UpdateAsync(string taskId)

@@ -53,8 +53,17 @@ public sealed record TaskState
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
 
-    /// <summary>The questions put that the work waits on.</summary>
-    public IReadOnlyList<QuestionPut> Unanswered => [.. Questions.Where(Salon.Core.Questions.Blocks)];
+    /// <summary>The person's replies to the questions, and their withdrawals of them, in the order made.</summary>
+    public ImmutableList<QuestionMove> Answers { get; init; } = [];
+
+    /// <summary>Each question put, with its thread.</summary>
+    public IReadOnlyList<QuestionThread> Threads => [.. Questions.Select(q => new QuestionThread(
+        q,
+        [.. Answers.OfType<QuestionReplied>().Where(a => a.Question == q.Seq)],
+        Answers.OfType<QuestionWithdrawn>().FirstOrDefault(a => a.Question == q.Seq)))];
+
+    /// <summary>The questions put that the work waits on: those that block, neither answered nor withdrawn.</summary>
+    public IReadOnlyList<QuestionPut> Unanswered => [.. Questions.Where(q => Salon.Core.Questions.Blocks(q) && Answers.All(a => a.Question != q.Seq))];
 
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
     public bool WaitsOnAnswers => Phase == StepPhase.Asking && !Finished && Outcome == TaskOutcome.Running && Unanswered.Count > 0;
@@ -150,6 +159,7 @@ public sealed record TaskState
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
             QuestionPut x => this with { Questions = Questions.Add(x) },
+            QuestionMove x => this with { Answers = Answers.Add(x) },
             StepStarted x => this with
             {
                 CurrentStep = x.StepId,
