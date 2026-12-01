@@ -412,7 +412,8 @@ public class AssembledForATaskTests
         Assert.Contains("take one whenever it fits. When none does, and only then, assemble one for the task", standing);
         Assert.Contains("say in `why` what no workflow fitted", standing);
         Assert.Contains("what a step is and what its agent is told are salon's, and you cannot change them", standing);
-        Assert.All(StepLibrary.Steps, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
+        Assert.All(StepLibrary.ForAssembly, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
+        Assert.All(StepLibrary.Steps.Where(s => !s.Assembles), s => Assert.DoesNotContain($"`{s.Name}`: ", standing));
         Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big). A reviewer's level must differ from its author's, and so must the model it stands for.", standing);
         Assert.Contains("the rule that you propose nothing then applies only when no territory reaches them either", standing);
         Assert.Contains("Every author names at least one, and no other step any.", standing);

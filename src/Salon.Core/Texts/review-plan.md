@@ -1,0 +1,8 @@
+Review the plan the task asked for. The change under review is a plan, not code: hold it to these, and to nothing else.
+
+- What the plan says the code does now holds. Read the code for each such claim; a file, type or behaviour named wrongly is a finding.
+- Each step can be checked: once it is done, a reviewer could tell from the code whether it was done. A step that only says to improve or tidy something is a finding.
+- Each answer the person gave is recorded under "Decided", with their words and the date, and what is still undecided is under "Open".
+- Each step names what it comes after, where it comes after anything.
+
+A plan may propose changing behaviour, the design included. Do not fail it for departing from what the code or the design says now; fail it only where it misstates what they say.

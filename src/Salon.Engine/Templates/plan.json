@@ -1,0 +1,45 @@
+{
+  "id": "plan",
+  "steps": [
+    {
+      "id": "plan",
+      "step": "plan",
+      "model": "strong",
+      "writeScope": [
+        "docs/salon/plans/**",
+        "docs/salon/concepts/**"
+      ]
+    },
+    {
+      "id": "check",
+      "step": "check",
+      "checks": [
+        "plans"
+      ]
+    },
+    {
+      "id": "review",
+      "step": "review-plan",
+      "model": "verifier",
+      "verifies": [
+        "plan"
+      ]
+    },
+    {
+      "id": "approve",
+      "step": "approve"
+    }
+  ],
+  "loops": [
+    {
+      "from": "check",
+      "backTo": "plan",
+      "limit": 2
+    },
+    {
+      "from": "review",
+      "backTo": "plan",
+      "limit": 2
+    }
+  ]
+}

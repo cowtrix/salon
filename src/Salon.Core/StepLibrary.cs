@@ -2,7 +2,8 @@ namespace Salon.Core;
 
 /// <summary>A step as salon defines it: what kind it is and what its agent is told. A workflow that is assembled names these and sets neither.</summary>
 /// <param name="What">One line for whoever assembles a workflow, on when the step fits.</param>
-public sealed record LibraryStep(string Name, StepKind Kind, string Role, string What);
+/// <param name="Assembles">Whether an assembled workflow may name it. The <c>plan</c> workflow's own steps are named only by it.</param>
+public sealed record LibraryStep(string Name, StepKind Kind, string Role, string What, bool Assembles = true);
 
 public static class StepLibrary
 {
@@ -24,7 +25,14 @@ public static class StepLibrary
             "A short confirmation of an `implement-contained` step, given that step as an input."),
         new("approve", StepKind.HumanGate, "",
             "A gate the user decides."),
+        new("plan", StepKind.Author, Texts.Template("plan"),
+            "The author of the `plan` workflow, which writes a plan.", Assembles: false),
+        new("review-plan", StepKind.Verify, Texts.Template("review-plan"),
+            "The reviewer of the `plan` workflow.", Assembles: false),
     ];
+
+    /// <summary>The steps an assembled workflow may name.</summary>
+    public static IEnumerable<LibraryStep> ForAssembly => Steps.Where(s => s.Assembles);
 
     public static LibraryStep? Find(string name) => Steps.FirstOrDefault(s => s.Name == name);
 }

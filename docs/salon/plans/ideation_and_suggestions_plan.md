@@ -618,13 +618,27 @@ done, and P6's texts are templates from the first.
   back does not give more; past the limit the tools are still offered and each call is
   refused with the reason, which the step's text says beforehand. Whether the planner
   does write each answer into "Decided" is the agent's to do, and is seen first in P9.
-- [ ] **P6. The `plan` workflow.** A planner, strong, writing `docs/salon/plans/**` and
+- [x] **P6. The `plan` workflow.** A planner, strong, writing `docs/salon/plans/**` and
   `docs/salon/concepts/**` and not `design.md`, told what a plan is here by a standing
   text of its own; it may propose reworking as much of the behaviour as the request
   needs. Then a check that runs `salon plan check` on the worktree and sends a refused
   plan back to the planner with what was refused. Then a review: does what the plan says
   the code does now hold, is each step checkable, is each answer recorded. It does not
   refuse a plan for departing from the code or the design. Then the gate.
+  Built 2026-12-01: `Templates/plan.json`, the library's `plan` and `review-plan` with the
+  templates `plan.md` and `review-plan.md`, and `asked.md`, which gives the reviewer every
+  question with what the person said. The check is `plans`, salon's own, run in the
+  driver's process with no command (`Plans.Report`, `Plans.CheckName`). Each loop back to
+  the planner, from the check and from the review, has a limit of 2. The author's choices,
+  open to the human: the check counts only the plan the task writes, so a fault in another
+  plan does not hold a planning task up; it refuses that plan where it has no document or
+  names no territory, which `salon plan check` only mentions, as a plan with no territory
+  cannot be approved; a budget is not required, as P8 asks for one at approval; a
+  repository may not define a check named `plans`; an assembled workflow may not name the
+  two steps, so that a plan is written only by a task that has a plan's address. A
+  workflow of a repository's own that names `plans` for a task with no plan's address has
+  every plan held, and is not told of plans with no territory, since whether one is approved
+  is not read there; the check is not timed out and claims nothing on the machine.
 - [ ] **P7. The Desk proposes a plan first.** Its standing text says to propose a `plan`
   task for work that is multi-file, multi-concept or not yet decided, and to say why; to
   plan where the person asks for one and not where they say none is needed; and to ask

@@ -73,7 +73,7 @@ public static class PromptBuilder
 
             if (Questions.Earlier(state, step, attempt) is { Count: > 0 } asked)
             {
-                sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked) })).Append('\n');
+                sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked, "You") })).Append('\n');
             }
         }
 
@@ -94,6 +94,11 @@ public static class PromptBuilder
                         sb.Append($"  - what its output said: {ReportText.Line(report)}\n");
                     }
                 }
+            }
+
+            if (state.Threads.Count > 0)
+            {
+                sb.Append('\n').Append(Texts.Fill("asked", new Dictionary<string, string> { ["threads"] = Threads(state.Threads, "The planner") })).Append('\n');
             }
 
             sb.Append("\n## Your verdict\n\n");
@@ -210,7 +215,8 @@ public static class PromptBuilder
     }
 
     /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
-    private static string Threads(IReadOnlyList<QuestionThread> threads)
+    /// <param name="asker">Who put them, as the reader is to be told: "You" to the step that asked.</param>
+    private static string Threads(IReadOnlyList<QuestionThread> threads, string asker)
     {
         var sb = new StringBuilder();
         foreach (var thread in threads)
@@ -231,7 +237,7 @@ public static class PromptBuilder
                     sb.Append("A choice:\n").Append(Fenced(c.Fork)).Append("\n\n");
                     foreach (var o in c.Options)
                     {
-                        sb.Append($"- {o.Id}: {OneLine(o.Label)}. Leads to: {OneLine(o.LeadsTo)}. To undo: {OneLine(o.CostToUndo)}.{(o.Id == c.Elevated ? " You elevated it." : "")}\n");
+                        sb.Append($"- {o.Id}: {OneLine(o.Label)}. Leads to: {OneLine(o.LeadsTo)}. To undo: {OneLine(o.CostToUndo)}.{(o.Id == c.Elevated ? $" {asker} elevated it." : "")}\n");
                     }
 
                     break;

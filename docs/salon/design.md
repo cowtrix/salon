@@ -391,6 +391,18 @@ be capable of rendering mcp-driven widgets like threads and choices."
   at most two rounds, an attempt that asks being one, or as many as its `limit` says;
   after that `ask` and `choose` are refused and it is told to put what is undecided under
   "Open" (P5).
+- `plan` is a built-in workflow (P6). Its planner, on the strong model, writes
+  `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md`, and its standing
+  text (`Texts/plan.md`) says what a plan is here and that it may change as much of the
+  behaviour as the request needs. A check step runs `plans`, salon's own check, which a
+  repository may not define: what `salon plan check` says of the plans in the worktree,
+  counting only the plan the task writes, which is refused besides where it has no
+  document or names no territory. A refused plan goes back to the planner with what was
+  refused. The reviewer (`Texts/review-plan.md`) is given every question with what the
+  person said, and holds the plan to the code where it says what the code does now, to
+  steps that can be checked, and to each answer being under "Decided"; not to the code or
+  the design where it proposes to change them. Then the gate. Its two steps are named
+  only by it: an assembled workflow may not.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.

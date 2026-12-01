@@ -1352,7 +1352,8 @@ public sealed class Driver
                         });
                     }
                 },
-                cancellationToken);
+                cancellationToken,
+                Addresses.Parse(State.WritesPlan));
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)

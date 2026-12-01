@@ -342,7 +342,7 @@ public static class Desk
             propose nothing then applies only when no territory reaches them either.
 
             The steps there are:
-            {{string.Join('\n', StepLibrary.Steps.Select(s => $"- `{s.Name}`: {s.What}"))}}
+            {{string.Join('\n', StepLibrary.ForAssembly.Select(s => $"- `{s.Name}`: {s.What}"))}}
 
             A step is `{ "id": ..., "step": ..., "model": ..., "territories": [...], "verifies": [...], "inputs": [...], "goesTo": ... }`:
             - `id` is a name of its own in the workflow, of at most 48 letters, digits, `-` and `_`, beginning with a letter or digit, and `step` one of the steps above. Leave out what a step does not take; do not give it as null.

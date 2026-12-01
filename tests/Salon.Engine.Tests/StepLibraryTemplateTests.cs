@@ -46,5 +46,6 @@ public class StepLibraryTemplateTests
         Assert.Equal("implement:Author:strong check:Check: review:Verify:verifier approve:HumanGate: | check>implementx2 review>implementx2", Shape("reviewed"));
         Assert.Equal("implement:Author:cheap check:Check: confirm:Verify:strong approve:HumanGate: | ", Shape("light"));
         Assert.Equal("write:Author:strong review:Verify:verifier approve:HumanGate: | review>writex2", Shape("docs"));
+        Assert.Equal("plan:Author:strong check:Check: review:Verify:verifier approve:HumanGate: | check>planx2 review>planx2", Shape("plan"));
     }
 }

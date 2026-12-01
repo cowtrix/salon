@@ -62,6 +62,7 @@ public class DocsWorkflowTests
     [InlineData("light")]
     [InlineData("reviewed")]
     [InlineData("docs")]
+    [InlineData("plan")]
     public void Every_built_in_passes_the_validator_and_this_repositorys_configuration(string name)
     {
         var workflow = Templates.Load(name);

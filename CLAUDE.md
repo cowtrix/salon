@@ -352,6 +352,13 @@ none before its review. Such an author, and the reviewer of nothing but such aut
 offered no `build`, `test` or `report`. A concept ticket is
 `docs/salon/concepts/<address>.md`.
 
+`plan` writes a new plan: `docs/salon/plans/**` and `docs/salon/concepts/**`, not
+`design.md`. Its task is given a plan's address, its planner may `ask` and `choose`, its
+check is `plans`, salon's own (what `salon plan check` says of the plan the task writes,
+refused too without a document or a territory; a repository may not define a check of that
+name), and its reviewer holds the plan to the code only where it says what the code does
+now. The texts are `src/Salon.Core/Texts/plan.md` and `review-plan.md`.
+
 `salon.json` may say how the project's page is served, in `tools`:
 `"look": { "serve": "<command with {port}, and {view} where it serves more than one thing>",
 "env": { "NAME": "{home}" }, "settle": 6 }`. Every step offered `build` is then offered

@@ -183,7 +183,7 @@ public sealed class PlanNoteTests : IDisposable
             foreach (var step in workflow.Steps)
             {
                 var offered = Rights.ToolsOf(SimulatedTestRepo.DefaultConfig, step, Rights.ChecksOffered(step, workflow), naming: false).Contains(PlanNotes.Tool);
-                Assert.Equal(name == "docs" && step.Id == "write", offered);
+                Assert.Equal((name, step.Id) is ("docs", "write") or ("plan", "plan"), offered);
             }
         }
     }

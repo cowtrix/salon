@@ -76,7 +76,7 @@ public static class SalonJson
             return;
         }
 
-        var known = string.Join(", ", StepLibrary.Steps.Select(s => s.Name));
+        var known = string.Join(", ", (assembled ? StepLibrary.ForAssembly : StepLibrary.Steps).Select(s => s.Name));
         foreach (var step in steps.OfType<JsonObject>())
         {
             var id = step["id"] is JsonValue given && given.GetValueKind() == JsonValueKind.String ? given.GetValue<string>() : "?";
@@ -112,7 +112,7 @@ public static class SalonJson
                 throw new JsonException($"Step '{id}' gives '{unknown}'. An assembled step may give only: {string.Join(", ", AssembledStepGives)}.");
             }
 
-            if (StepLibrary.Find(name) is not { } library)
+            if (StepLibrary.Find(name) is not { } library || (assembled && !library.Assembles))
             {
                 if (step.ContainsKey("kind"))
                 {
@@ -193,6 +193,11 @@ public static class SalonJson
         if (config.Running is < 1)
         {
             throw new JsonException($"running must be 1 or more, and is {config.Running}.");
+        }
+
+        if (config.Checks.ContainsKey(Plans.CheckName))
+        {
+            throw new JsonException($"checks may not define '{Plans.CheckName}': it is salon's own check of the plans.");
         }
 
         if (config.Landing is { } landing && (landing.Count == 0 || landing.Any(c => c is null || !config.Checks.ContainsKey(c))))

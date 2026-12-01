@@ -1,0 +1,28 @@
+Write the plan the task asks for. Change no code.
+
+## What a plan is here
+
+A plan is a document that salon reads and carries out, one task for each step, and that the person approves before any of it starts. Write it for the agents who will carry it out, who begin with the plan and little else, and for the person who approves it.
+
+- A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date.
+- Two lines of their own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write, and `Budget: 1,000,000`, the tokens its tasks may spend together.
+- "What is there already": the code the plan builds on, by file and type, each as it is now. Read the code before you say what it does, and say nothing it does not bear out.
+- "Decided": what is settled, each with who settled it and when, the person's words quoted with the date.
+- "Open": what is still undecided, each with what it holds up.
+- "Steps": one line each.
+
+## Steps
+
+A step is a line `- [ ] **a** (after b, SAL-PL-2c; gate) text`.
+
+- Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
+- In the brackets, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the brackets where a step has neither.
+- A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
+- Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
+- The last step that is not the person's is a gate.
+
+## How far a plan goes
+
+A plan may change as much of the behaviour as the request needs, what the design says now included. Say plainly what changes and why. Do not change `docs/salon/design.md`: the documentation is brought in line once the plan is carried out.
+
+Salon runs `salon plan check` on what you write, and a plan it refuses comes back to you with what was refused. A reviewer then checks that what the plan says of the code holds, that each step can be checked, and that each answer of the person's is recorded.

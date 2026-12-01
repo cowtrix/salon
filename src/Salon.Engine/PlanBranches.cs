@@ -9,6 +9,7 @@ internal static class CheckRuns
 {
     /// <param name="queued">Called once if the claim has to be waited for.</param>
     /// <param name="granted">Called once the claim is held, waited for or not.</param>
+    /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
     public static async Task<(int ExitCode, string Output)> RunAsync(
         SalonConfig config,
         string name,
@@ -20,8 +21,15 @@ internal static class CheckRuns
         string stepId,
         Action<QueuePlace>? queued,
         Action? granted,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Address? writes = null)
     {
+        if (name == Plans.CheckName)
+        {
+            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes);
+            return (passed ? 0 : 1, output);
+        }
+
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
         var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
         var queue = resources is not null && claim.Count > 0 ? resources : null;

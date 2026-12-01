@@ -110,6 +110,9 @@ public static partial class Plans
     /// <summary>The workflow whose task writes a new plan, and is given the plan's address when it starts.</summary>
     public const string Workflow = "plan";
 
+    /// <summary>Salon's own check, which a check step may name with no command in <c>salon.json</c>: what <c>salon plan check</c> says of a worktree's plans.</summary>
+    public const string CheckName = "plans";
+
     public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped"];
 
     [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]
@@ -438,6 +441,32 @@ public static partial class Plans
         }
 
         return ([.. steps.Select(s => s.ToString())], null);
+    }
+
+    /// <summary>
+    /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
+    /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
+    /// </summary>
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes)
+    {
+        var refused = plans.SelectMany(Check).Concat(CheckTogether(plans).Problems)
+            .Where(p => writes is null || p.Plan == writes)
+            .Select(p => $"{p.Plan}: {p.Message}")
+            .ToList();
+        if (writes is { } own)
+        {
+            if (plans.FirstOrDefault(p => p.Address == own) is not { } written)
+            {
+                refused.Add($"{own} has no document. Write it as {Folder}/{own}-<a few words>.md.");
+            }
+            else if (written.Territory is null)
+            {
+                refused.Add($"{own} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
+            }
+        }
+
+        var read = $"{plans.Count} {(plans.Count == 1 ? "plan" : "plans")} read";
+        return (refused.Count == 0, string.Join('\n', [.. refused, refused.Count == 0 ? $"{read}, nothing refused." : $"{read}, {refused.Count} refused."]));
     }
 
     /// <summary>What one plan is refused for, by itself: what could not be read, and what its steps say that cannot hold.</summary>

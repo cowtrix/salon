@@ -281,7 +281,7 @@ public static class Preflight
                     $"Step '{step.Id}' uses model level '{step.Model}', which salon.json does not map."));
             }
 
-            foreach (var check in step.Checks.Where(c => !config.Checks.ContainsKey(c)))
+            foreach (var check in step.Checks.Where(c => c != Plans.CheckName && !config.Checks.ContainsKey(c)))
             {
                 errors.Add(new(PreflightCode.UndefinedCheck, step.Id,
                     $"Step '{step.Id}' names check '{check}', which salon.json does not define."));

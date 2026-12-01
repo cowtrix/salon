@@ -223,7 +223,7 @@ public class TaskLauncherTests
 
         var outcome = await launch.Launcher.StartAsync("Do it", "mine.json", null);
 
-        Assert.Equal(["direct", "light", "reviewed", "docs", "mine.json"], launch.Launcher.Workflows);
+        Assert.Equal(["direct", "light", "reviewed", "docs", "plan", "mine.json"], launch.Launcher.Workflows);
         Assert.True(outcome.Done, outcome.Message);
         launch.WaitUntilAtRest(outcome.TaskId!);
         Assert.Equal("mine", Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]).WorkflowId);
