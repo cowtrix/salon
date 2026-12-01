@@ -9,6 +9,12 @@
     <AssemblyMetadata Include="SalonVersion" Value="$(SalonVersion)" />
     <InternalsVisibleTo Include="Salon.Host.Tests" />
   </ItemGroup>
+  <!-- The commit git can tell of at build time, which the page shows for a build of the source tree. Without git there is none. -->
+  <Target Name="SalonSourceRevision" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="InitializeSourceControlInformation">
+    <ItemGroup>
+      <AssemblyMetadata Include="SalonRevision" Value="$(SourceRevisionId)" Condition="'$(SourceRevisionId)' != ''" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
     <ProjectReference Include="..\Salon.Host\Salon.Host.csproj" />

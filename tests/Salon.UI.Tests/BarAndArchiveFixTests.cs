@@ -373,20 +373,49 @@ public class HeaderLayoutTests : BunitContext
         Assert.Contains("grid-column: 2;", RuleOf(".bar-wrap"));
     }
 
-    [Fact]
-    public void The_bar_is_the_second_thing_in_the_header_after_the_name()
+    private IRenderedComponent<MainLayout> RenderLayout(PageBuild? build = null)
     {
         var feed = new ArchiveFeed();
         Services.AddSingleton<ITaskFeed>(feed);
         Services.AddSingleton(new WorldSession());
         Services.AddSingleton(new TooltipService());
+        if (build is not null)
+        {
+            Services.AddSingleton(build);
+        }
+
         JSInterop.Mode = JSRuntimeMode.Loose;
+        return Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
+    }
 
-        var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
+    [Fact]
+    public void The_bar_is_the_second_thing_in_the_header_after_the_name()
+    {
+        var header = RenderLayout().Find("header.top");
 
-        var header = layout.Find("header.top");
-        Assert.Equal(["a", "div"], header.Children.Select(c => c.LocalName));
-        Assert.Equal(["brand", "bar-wrap"], header.Children.Select(c => c.ClassList.First()));
+        Assert.Equal(["div", "div"], header.Children.Select(c => c.LocalName));
+        Assert.Equal(["name", "bar-wrap"], header.Children.Select(c => c.ClassList.First()));
+    }
+
+    [Fact]
+    public void The_build_the_host_names_is_beside_the_name()
+    {
+        var layout = RenderLayout(new PageBuild("dev 3d7acd64843e"));
+
+        var name = layout.Find("header.top > div.name");
+        Assert.Equal(["brand", "build"], name.Children.Select(c => c.ClassList.First()));
+        Assert.Equal("salon", layout.Find("header a.brand").TextContent);
+        Assert.Equal("dev 3d7acd64843e", layout.Find("header span.build").TextContent);
+        Assert.Contains("color: var(--muted);", RuleOf(".build"));
+    }
+
+    [Fact]
+    public void With_no_build_named_the_header_shows_none()
+    {
+        var layout = RenderLayout();
+
+        Assert.Empty(layout.FindAll(".build"));
+        Assert.Equal("salon", layout.Find("header.top > div.name").TextContent.Trim());
     }
 }
 
