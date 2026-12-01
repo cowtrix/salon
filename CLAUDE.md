@@ -431,8 +431,8 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
-  `quiet-task`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`, `sixty-finished`,
-  `thirty-live`, `fifty-live`, `plans`. Scenes with a Desk or a board show proposals, and say so.
+  `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`. Scenes with a Desk or a board show proposals, and say so.
 
 ## Installing
 
