@@ -82,11 +82,11 @@ public class QuestionAnswerTests
 
         await driver.RetryAsync(result.TaskId, "Try again.");
 
-        Assert.Contains($"They had this step run again on {date}, and said:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"It was given on {date}:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
 
         await driver.SendBackAsync(result.TaskId, "Make it smaller.");
 
-        Assert.Contains($"They had this step run again on {date}, and said:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"It was given on {date}:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
         var events = repo.Events(result.TaskId);
         RecordedAt(now, hours, Assert.Single(events.OfType<Retried>()), Assert.Single(events.OfType<GateSentBack>()));
     }

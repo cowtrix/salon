@@ -69,8 +69,9 @@ public static class PromptBuilder
 
         if (state.Notes.TryGetValue(step.Id, out var note))
         {
-            sb.Append("\n## A note from the person who looks after this task\n\n");
-            sb.Append($"They had this step run again on {Date(note.At)}, and said:\n\n").Append(Fenced(note.Text)).Append('\n');
+            // A plan's owner writes such notes too, and the record does not tell them from the person's.
+            sb.Append("\n## A note on why this step runs again\n\n");
+            sb.Append($"It was given on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
         }
 
         if (step.Kind == StepKind.Author)

@@ -88,9 +88,9 @@ public class InterveningTests
         Assert.Equal(("implement", "check", "use the other way", "test"), (retried.StepId, retried.From, retried.Note, retried.By));
         var fourth = Prompt(provider, "implement", 4);
         Assert.Contains("use the other way", fourth);
-        Assert.Contains("## A note from the person who looks after this task", fourth);
-        Assert.DoesNotContain("A note from the person", Prompt(provider, "implement", 3));
-        Assert.DoesNotContain("A note from the person", provider.Requests.Single(r => r.StepId == "review").Prompt);
+        Assert.Contains("## A note on why this step runs again", fourth);
+        Assert.DoesNotContain("A note on why", Prompt(provider, "implement", 3));
+        Assert.DoesNotContain("A note on why", provider.Requests.Single(r => r.StepId == "review").Prompt);
         Assert.Equal("pass", repo.Show(repo.Branch("r"), "src/ok.txt"));
         Assert.Equal(0, repo.WorkingCopyCount());
     }
@@ -108,7 +108,7 @@ public class InterveningTests
         Assert.Equal(2, Count<Escalated>(repo, "r"));
         Assert.Equal([1, 2, 1, 2], repo.Events("r").OfType<LoopIteration>().Where(l => l.From == "check").Select(l => l.Count));
         Assert.Empty(repo.Events("r").OfType<TaskFinished>());
-        Assert.DoesNotContain("A note from the person", provider.Requests.Last(r => r.StepId == "implement").Prompt);
+        Assert.DoesNotContain("A note on why", provider.Requests.Last(r => r.StepId == "implement").Prompt);
         Assert.Equal(TaskOutcome.Escalated, (await driver.RetryAsync("r", "once more")).Outcome);
         Assert.Equal(9, provider.Requests.Count(r => r.StepId == "implement"));
         Assert.Equal(2, Count<Retried>(repo, "r"));
