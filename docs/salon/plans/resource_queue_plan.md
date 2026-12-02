@@ -766,9 +766,18 @@ Still waiting:
       `TwoDriverQueueTests.Two_driver_processes_whose_checks_claim_nothing_declared_wait_for_each_others_measured_memory`.
       Left: a `look` call is not measured, so it always claims a third of the budget.
       Checked against the code by Sonnet, read-only, 2026-12-02.
-- [ ] **F6** The host's view of the machine gives, for each claim held, the estimate and
+- [x] **F6** The host's view of the machine gives, for each claim held, the estimate and
       what the command holds now. Test.
-- [ ] **F7** `CLAUDE.md` and `design.md` say how a claim is come by.
+      Built 2026-12-02. `MachineEntry.HoldsMb` (`src/Salon.UI/IMachineFeed.cs`), read by
+      `MachineFeed` through `MachineReadings.Live` for each claim held; the machine block shows
+      "700 of 2048 MB", with the tip "Held now, of the claim". Tests: `MachineFeedTests` and
+      `MachineBlockTests`. A look's job is not named, so a held look shows no reading. Checked
+      against the code by Sonnet, read-only, 2026-12-02.
+- [x] **F7** `CLAUDE.md` and `design.md` say how a claim is come by.
+      Built 2026-12-02: a paragraph in `CLAUDE.md` after `running`, and "Sharing the machine" in
+      `design.md` section 11, saying too that a look and every command off Windows are not
+      measured. Checked against the code by Sonnet, read-only, 2026-12-02, after a first reading
+      found look described as measured.
 - [ ] **F8** (human, spends) Two real tasks on this repository test at once with no claim
       declared, and one waits for the other.
 
