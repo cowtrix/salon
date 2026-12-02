@@ -1,0 +1,126 @@
+# A task keeps its plan in step with its code
+
+A task that builds a step of a plan changes the plan in the same work: it ticks what it
+built, and where it built only part of a step, it splits the step into parts and ticks
+those it built. It does this through a tool, not by writing the plan's file.
+
+## Why
+
+The human, 2026-12-02, after SAL-TK-104 built F2c of the ideation plan for tasks but not
+for proposals, and the Desk had told it "Do not edit the plan document: the tick is made
+apart from this task": "The code and the plan must change in lockstep." Then: "we perhaps
+want a "plan" tool which allows for scoped editing of a set of relevant plans points, not
+just full blown io editing [...] but it doesn't have general plan editing rights." And:
+"We don't want to allow the agent to chuck on a bunch of sibling top level tasks. Rather,
+it can recognise the split nature of the parent task and express a section of that parent
+task as a sub task." On a note such as "Built 2026-12-02 as SAL-TK-104": "this is state
+information about the plan, not planning itself."
+
+## What the code shows
+
+- `Plans.Read` (`src/Salon.Core/Plans.cs`) reads a plan with an address,
+  `SAL-PL-n-<name>.md`, whose steps are `- [ ] **a** (marks) text`. The marks are `after`,
+  `human`, `spends`, `gate`, `plan` and `dropped`. A step's letter is `StepLetters`; its
+  address is `StepAddress`, `SAL-PL-1a`, read by `Addresses.ParseStep`.
+- Most plans in `docs/salon/plans/` have no address and write their steps as they like
+  (`**F2c.**`, `**1**`). `Plans.Read` cannot read them.
+- A task of an approved plan is given its steps by `--steps` (`TaskState.PlanSteps`). When
+  its review passes, the driver merges it into the plan's branch and ticks those steps with
+  `Plans.Tick` (`Driver.cs`, near `TaskMerged`). A task that built part of a step has it
+  ticked whole.
+- A task of a plan may not write its plan's document: `Driver.OutsideScope` refuses it.
+  The built-in workflows' authors write `src/**` and `tests/**`. A task of no plan that
+  builds a step, as SAL-TK-104 did, cannot write the plan either.
+- The scheduler starts a step once, when it is approved, unticked, not begun, and what it
+  comes after is met (`PlanSchedule`).
+
+## Shape (the author's, open to the human)
+
+- **A part is a section of one step**, written under it, one level only:
+
+  ```
+  - [ ] **c** text of the step, as approved
+    - [x] **c.1** (by SAL-TK-104) the part that was built
+    - [ ] **c.2** (after SAL-PL-3b) the part left
+  ```
+
+  Together the parts say what the step said, and none adds to it. The step's own line
+  stays as approved. A step with parts is done when every part is ticked; salon reads it
+  so and ticks the step's box with the last part. A part is not split again: a task given
+  a part that is itself two things splits that part's step anew, its ticked parts kept.
+  A part's address is `SAL-PL-1c.2`, and it is given to a task as a step is.
+- **`by` is state, written by salon.** A box ticked by a task carries `(by <the task's
+  address>)`. What the task did, when, and the choices it left open are in that task's
+  summary, which the address names; the plan holds no account of them. No agent writes
+  `by`.
+- **The tool is `plan_step`**, offered to an author whose task names steps of a plan.
+  `tick` ticks one of the task's steps or parts. `split` writes a step or part of the
+  task as parts, each with its text, whether it is built, and what it comes after; those
+  built are ticked. It acts on nothing else: no other step, no new step of the plan, no
+  rewording of a step's line, no territory or budget. Salon writes the change into the
+  plan's document in the step's worktree, so it is in the task's change: the reviewer
+  holds it to the code, and the user sees it at the gate.
+- **The document's change is held by what it is, not by who wrote it.** In place of the
+  rule that a task never writes its plan's document, a task's change to a plan document
+  is kept only where, read before and after, it is ticks of the task's own steps and
+  parts, with `by` naming the task, and parts of them. Anything else is outside the
+  task's scope as now.
+- **A split needs no approval.** It says nothing new; the reviewer judges whether the
+  parts make up the step. A plan's owner is told of each split of its plan, and a split
+  shows in the landing.
+- **A part may wait.** The splitting task gives the part it left what it comes after,
+  where it knows. In an approved plan the scheduler starts a part as it starts a step;
+  `after` holds work back and adds none.
+- **The merge still ticks.** At its merge into the plan's branch, salon ticks a step of
+  the task that the task neither ticked nor split, as now, with `by`. A step the task
+  split is left as its parts say.
+- **A Desk proposal may name steps** of a plan with an address that is not approved: the
+  task is then offered the tool for them, and ticks them itself, since nothing merges it
+  into a plan's branch.
+
+## Open
+
+1. **The plans with no address.** The tool reads only plans with an address. Either
+   `salon plan address <file>` gives a plan one, renaming the file and writing its steps
+   as `**a**`, or a plan gets one when a task first builds a step of it. The ideation
+   plan's steps are lettered in groups (`F2c`); single letters lose the group, which
+   could be kept as a heading. The human to say.
+2. **Ticks on the plan's branch only.** For a task of an approved plan, its `tick` and
+   `split` are in its worktree and merge into the plan's branch with its work. If the
+   task is sent back after its merge, its ticks stand until a mend changes them. Whether
+   a sent-back task's ticks should be undone is not decided here.
+
+## Steps
+
+- [ ] **1** Settle Open 1 with the human, and give the plans in `docs/salon/plans/` that
+      a task may build steps of an address as settled. Their steps that are ticked keep
+      their prose; nothing is rewritten as `by`.
+- [ ] **2** Parts in `Plans`: `Plans.Read` reads parts and `by`; `PlanStep` carries its
+      parts and `By`; a step with parts reads as ticked when every part is; `salon plan
+      check` refuses a part under no step, a part of a part, a part's letter twice, and
+      `by` naming no task. `StepAddress` and `Addresses.ParseStep` take a part,
+      `SAL-PL-1c.2`, and so do `--steps` and `after`. Tests in `Salon.Core.Tests`.
+- [ ] **3** The document's change held by what it is: a function in `Salon.Core` reads a
+      plan document before and after and says whether the difference is only ticks and
+      splits of given steps by a given task; `Driver.OutsideScope` keeps a plan
+      document's change that passes it and refuses one that does not, in place of the
+      rule that a task never writes its plan's document. Tests for each kind of change
+      refused.
+- [ ] **4** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
+      to an author whose task names steps of a plan, writing into the step's worktree
+      through `Plans`, refusing what step 3 would refuse and saying why. Tests of each
+      refusal and of a split read back by `Plans.Read`.
+- [ ] **5** The scheduler and the merge with parts: a part is ready as a step is and is
+      started once; a step with parts is never started whole once split; the merge ticks
+      only the task's steps it neither ticked nor split, with `by`; the owner is told of
+      a split. Tests in `Salon.Engine.Tests`.
+- [ ] **6** A Desk proposal may name steps of a plan with an address that is not
+      approved, and its task is offered the tool for them; `propose_task` says so.
+- [ ] **7** The page: `PlanView` carries a step's parts, and the right-hand column shows
+      them under a selected step. The plane is not asked to draw them, only not to fail.
+- [ ] **8** The texts: the author's standing text says that where its task builds steps
+      of a plan, it keeps the plan in step with the code through `plan_step`; the
+      reviewer's that it holds the plan's change to the code; the Desk's that a task
+      names the steps it builds and is not told to leave the plan alone; the owner's what
+      a split is. This joins step 8 of `standing_texts_plan.md`.
+- [ ] **9** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.
