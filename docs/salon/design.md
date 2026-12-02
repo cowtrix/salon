@@ -1348,6 +1348,15 @@ budget less the claims held, as no reading says how many are free. Nothing admit
 budget: three quarters of the machine, or what `budget.json` says. With nothing held, the first
 in line starts whatever is free, as salon cannot wait for the machine to give memory back.
 
+A call that waits five minutes is answered that it still waits, with its place in line and,
+where every command held and ahead of it has been measured, about when its turn comes. Its place
+is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
+no call waits on it is held two minutes, then let go, and every place is let go when the step
+ends. The user, 2026-12-02: "let's keep the agents place in the queue as much as we can, and
+give feedback/place in queue/eta to them if possible." A step offered a command that may wait
+is given half an hour more than its own time, so that a wait up to that is not counted against
+it.
+
 The five runs, the quarter and the tenth are provisional, to be looked at again once a day of
 real tasks is measured. `plans/resource_queue_plan.md` has the rest.
 

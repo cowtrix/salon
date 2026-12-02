@@ -120,7 +120,10 @@ Memory is admitted against what the machine has free, less a tenth, less what th
 already admitted have yet to take; processors against the budget. The budget is three quarters
 of the machine, or what `budget.json` in the data folder says (`{ "memoryMb": N, "cpus": N }`),
 and the runs are kept beside it in `command-runs.json`. A check or tool given `"claims"` in
-`salon.json` claims that instead, and `{}` claims nothing.
+`salon.json` claims that instead, and `{}` claims nothing. An agent's call that waits five
+minutes is answered with its place and, where it can be told, about when its turn comes; its
+place is kept for its next call of the same kind, and held two minutes once its turn comes. A
+step offered such a command is given half an hour more than its own time for the waits.
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] [[a]] {after b, SAL-PL-2c; human} text`, its label in
