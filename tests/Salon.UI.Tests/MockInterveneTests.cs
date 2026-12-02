@@ -62,6 +62,26 @@ public class MockInterveneTests
     }
 
     [Fact]
+    public async Task A_wait_set_on_an_escalated_task_is_shown_runs_nothing_and_goes_when_it_is_retried()
+    {
+        var world = Load();
+        var task = Waiting(world, TaskOutcome.Escalated);
+
+        var refused = await world.RetryAfterAsync(task.Repository, task.TaskId, "soon");
+        var outcome = await world.RetryAfterAsync(task.Repository, task.TaskId, "SAL-TK-7");
+
+        Assert.False(refused.Done);
+        Assert.True(outcome.Done, outcome.Message);
+        var after = Reload(world, task);
+        Assert.Equal((TaskOutcome.Escalated, "SAL-TK-7"), (after.Outcome, after.WaitsOn));
+        Assert.Equal(task.EventCount + 1, after.EventCount);
+
+        await world.InterveneAsync(task.Repository, task.TaskId, Intervention.Retry);
+
+        Assert.Null(Reload(world, task).WaitsOn);
+    }
+
+    [Fact]
     public async Task Trying_again_runs_the_step_the_loop_goes_back_to_or_the_failed_step_itself()
     {
         var world = Load();

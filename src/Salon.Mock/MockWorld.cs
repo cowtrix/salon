@@ -243,6 +243,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 ? new CommandOutcome(false, why)
                 : new CommandOutcome(true, "", taskId));
 
+    public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") => Do(() =>
+        _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
+            ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
+            : task.RetryAfter(after.Trim(), "you", note.Trim(), Now) is { } why
+                ? new CommandOutcome(false, why)
+                : new CommandOutcome(true, "", taskId));
+
     public Task<CommandOutcome> AddRepositoryAsync(string path) => Do(() =>
     {
         var folder = Clean(path);

@@ -47,6 +47,13 @@ public interface ITaskCommands
     Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
+    /// <summary>
+    /// Has an escalated task wait for the task at the address <paramref name="after"/> to be merged before it is
+    /// retried, with a note for the agent. Done once the wait is in the task's log; nothing is run.
+    /// </summary>
+    Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
     /// <summary>Lists the repository that holds the folder at <paramref name="path"/>.</summary>
     Task<CommandOutcome> AddRepositoryAsync(string path);
 

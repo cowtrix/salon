@@ -54,7 +54,7 @@ Budget: 1,600,000
   retries nothing and the task says why. Where the awaited task ends without a merge, the
   wait is cleared with the reason, and the task waits on the person. A server started
   later takes up what waits. Tests cover each.
-- [ ] [[b]] The page offers it. Retry on a task of no plan that waits after
+- [x] [[b]] {by SAL-TK-109} The page offers it. Retry on a task of no plan that waits after
   escalating may name a task to wait for, sent through `TaskLauncher.RetryAfterAsync`, and
   a refusal is shown as the command gave it. A task that waits so shows what it waits for.
   Tests in `Salon.UI.Tests`.
