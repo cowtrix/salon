@@ -218,8 +218,14 @@ public sealed record TaskView
     /// <summary>It has work to run and waits for fewer of the repository's tasks to be running.</summary>
     public bool WaitsToStart => QueuedSince is not null && Outcome == TaskOutcome.Running && !Finished;
 
+    /// <summary>The task is shown waiting on the person's answers: a step ended asking, or the step a process is running has asked.</summary>
+    public bool WaitsOnAnswers => EndedAsking || (RunningStepAsks && DrivenBy is not null);
+
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
-    public bool WaitsOnAnswers { get; init; }
+    public bool EndedAsking { get; init; }
+
+    /// <summary>The step under way in the log has a question open that blocks. With no <see cref="DrivenBy"/> the task is stalled instead.</summary>
+    public bool RunningStepAsks { get; init; }
 
     /// <summary>What the task's agents put to the person, each with its thread, in the order put.</summary>
     public IReadOnlyList<QuestionThread> Questions { get; init; } = [];
@@ -505,7 +511,8 @@ public sealed record TaskView
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
             Blocked = state.Blocked,
-            WaitsOnAnswers = state.WaitsOnAnswers,
+            EndedAsking = state.WaitsOnAnswers,
+            RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
             BudgetStop = budgetStop,
             GivenUpBy = givenUpBy,

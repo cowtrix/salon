@@ -335,7 +335,7 @@ public class InterveneInTheTaskPageTests : BunitContext
     [InlineData(false)]
     public void A_task_that_waits_on_answers_is_shown_waiting_on_the_person_not_stalled_and_offers_only_to_decline(bool commands)
     {
-        var page = Open(Samples.Running() with { WaitsOnAnswers = true }, commands);
+        var page = Open(Samples.Running() with { EndedAsking = true }, commands);
 
         Assert.Empty(page.FindAll(".banner.failed"));
         var banner = page.Find(".banner.awaiting");
@@ -350,6 +350,42 @@ public class InterveneInTheTaskPageTests : BunitContext
             Assert.DoesNotContain("salon resume", banner.TextContent);
             Assert.Contains("salon abandon", banner.TextContent);
         }
+    }
+
+    [Fact]
+    public void A_running_step_that_has_asked_is_shown_waiting_on_the_person_and_can_still_be_declined()
+    {
+        var task = Samples.RunningThen(new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" }) with { DrivenBy = 4242 };
+
+        var page = Open(task);
+
+        Assert.Equal("Waiting on you", Format.Label(task));
+        Assert.Contains("Waiting on you", page.Find("h1").ParentElement!.TextContent);
+        var banner = page.Find(".banner.awaiting");
+        Assert.Contains("Questions at implement", banner.TextContent);
+        Assert.Equal(["Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.DoesNotContain("Stalled", page.Markup);
+    }
+
+    [Fact]
+    public void A_running_step_that_put_a_fork_with_meanwhile_is_shown_running()
+    {
+        var task = Samples.RunningThen(new ChoicesOffered { StepId = "implement", Attempt = 1, Fork = "Which", Options = [], ProceedsMeanwhile = true }) with { DrivenBy = 4242 };
+
+        var page = Open(task);
+
+        Assert.Equal("Running", Format.Label(task));
+        Assert.DoesNotContain("Questions at", page.Markup);
+    }
+
+    [Fact]
+    public void An_undriven_step_that_has_asked_is_shown_stalled_and_offers_to_resume()
+    {
+        var page = Open(Samples.RunningThen(new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" }));
+
+        var banner = page.Find(".banner.failed");
+        Assert.Contains("Stalled", banner.TextContent);
+        Assert.Equal(["Resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
     [Fact]

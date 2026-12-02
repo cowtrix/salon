@@ -67,6 +67,9 @@ public sealed record TaskState
 
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
     public bool WaitsOnAnswers => Phase == StepPhase.Asking && !Finished && Outcome == TaskOutcome.Running && Unanswered.Count > 0;
+
+    /// <summary>The step under way, as far as the log knows, has a question open that blocks. The step is not held for it.</summary>
+    public bool RunningStepAsks => Phase == StepPhase.InProgress && !Finished && Outcome == TaskOutcome.Running && Unanswered.Any(q => q.StepId == CurrentStep);
     public long Budget { get; init; }
 
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
