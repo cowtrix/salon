@@ -10,7 +10,8 @@ internal sealed record CommandRequest(
     string WorkingDirectory,
     TimeSpan Timeout,
     int? OutputLimit = null,
-    Action<Process>? Started = null);
+    Action<Process>? Started = null,
+    string? JobName = null);
 
 /// <summary>The one way checks and an agent's tool commands are run.</summary>
 internal interface ICommandRunner
@@ -24,5 +25,5 @@ internal sealed class ShellCommandRunner : ICommandRunner
     public static ShellCommandRunner Instance { get; } = new();
 
     public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
-        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, request.Started, request.OutputLimit);
+        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, request.Started, request.OutputLimit, request.JobName);
 }

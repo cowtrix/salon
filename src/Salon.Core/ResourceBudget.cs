@@ -19,6 +19,9 @@ public static class ResourceNames
 /// </summary>
 public sealed class ResourceBudget
 {
+    /// <summary>The part of the machine's memory kept back from every claim: a tenth.</summary>
+    public const int ReserveShare = 10;
+
     private readonly IReadOnlyDictionary<string, int> _size;
 
     public ResourceBudget(IReadOnlyDictionary<string, int> size)
@@ -96,6 +99,60 @@ public sealed class ResourceBudget
         return admitted;
     }
 
+    /// <summary>
+    /// As <see cref="Admitted(IEnumerable{IReadOnlyDictionary{string, int}}, IReadOnlyList{IReadOnlyDictionary{string, int}})"/>,
+    /// and memory must also fit in what the machine has free, less <see cref="ReserveShare"/> of it, less what the
+    /// claims held have yet to take: each one's claim less what its command holds now, or the whole claim where that
+    /// could not be read. With nothing held, the first waiter is not kept by the machine's free memory, which salon
+    /// cannot wait to be given back.
+    /// </summary>
+    /// <param name="memory">The machine's memory now; null where it could not be read, and only the budget decides.</param>
+    public IReadOnlyList<int> Admitted(IReadOnlyList<HeldClaim> held, IReadOnlyList<IReadOnlyDictionary<string, int>> waiters, MemoryReading? memory)
+    {
+        var room = new Dictionary<string, long>();
+        foreach (var name in _size.Keys)
+        {
+            room[name] = Of(name) - held.Sum(h => (long)h.Claim.GetValueOrDefault(name));
+        }
+
+        long? free = memory is null
+            ? null
+            : memory.FreeMb - memory.TotalMb / ReserveShare - held.Sum(h => YetToTake(h));
+
+        var admitted = new List<int>();
+        for (var i = 0; i < waiters.Count; i++)
+        {
+            var claim = waiters[i];
+            if (Refusal(claim) is not null)
+            {
+                continue;
+            }
+
+            var wanted = claim.GetValueOrDefault(ResourceNames.Memory);
+            var machineDecides = free is not null && (held.Count > 0 || admitted.Count > 0);
+            if (claim.Any(c => c.Value > 0 && c.Value > room.GetValueOrDefault(c.Key)) || (machineDecides && wanted > free))
+            {
+                break;
+            }
+
+            foreach (var (name, amount) in claim)
+            {
+                room[name] = room.GetValueOrDefault(name) - amount;
+            }
+
+            free -= wanted;
+            admitted.Add(i);
+        }
+
+        return admitted;
+    }
+
+    private static long YetToTake(HeldClaim held)
+    {
+        var claimed = held.Claim.GetValueOrDefault(ResourceNames.Memory);
+        return held.HoldsMemoryMb is { } holds ? Math.Max(0, claimed - holds) : claimed;
+    }
+
     private static Dictionary<string, int> Sum(IEnumerable<IReadOnlyDictionary<string, int>> claims)
     {
         var total = new Dictionary<string, int>();
@@ -110,3 +167,9 @@ public sealed class ResourceBudget
         return total;
     }
 }
+
+/// <summary>A claim held, and what its command holds of memory now; null where that could not be read.</summary>
+public sealed record HeldClaim(IReadOnlyDictionary<string, int> Claim, long? HoldsMemoryMb);
+
+/// <summary>The machine's memory as read at one moment.</summary>
+public sealed record MemoryReading(long FreeMb, long TotalMb);

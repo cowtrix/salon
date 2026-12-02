@@ -36,6 +36,8 @@ public sealed class LookToolTests
 
         private sealed class Claim(FakeQueue queue) : IResourceClaim
         {
+            public string Id { get; } = Guid.NewGuid().ToString("N");
+
             public void Attach(System.Diagnostics.Process command)
             {
             }

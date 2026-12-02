@@ -22,12 +22,12 @@ internal static class ToolProcess
     /// <summary>How long output is still read after the process has exited, in case a child it left behind holds the pipe open.</summary>
     internal static readonly TimeSpan Drain = TimeSpan.FromSeconds(2);
 
-    public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken, Action<Process>? started = null, int? outputLimit = null)
+    public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken, Action<Process>? started = null, int? outputLimit = null, string? jobName = null)
     {
         var info = Processes.ShellStartInfo(commandLine, workingDirectory);
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
-        using var measure = CommandMeasure.Of(process);
+        using var measure = CommandMeasure.Of(process, jobName);
         try
         {
             started?.Invoke(process);

@@ -81,4 +81,69 @@ public class ResourceBudgetTests
 
         Assert.Equal([1], admitted);
     }
+
+    private static readonly MemoryReading Machine = new(FreeMb: 2600, TotalMb: 10_000);
+
+    private static HeldClaim Held(int memoryMb, long? holds, int cpus = 1) => new(Claim(memoryMb, cpus), holds);
+
+    [Fact]
+    public void Memory_is_admitted_against_what_is_free_less_the_reserve_less_what_held_claims_have_yet_to_take()
+    {
+        // 2600 free, less a tenth of 10000, less 1000 claimed and 400 of it held: 1000 left.
+        Assert.Equal([0], Budget.Admitted([Held(1000, 400)], [Claim(1000, 1)], Machine));
+        Assert.Empty(Budget.Admitted([Held(1000, 400)], [Claim(1001, 1)], Machine));
+    }
+
+    [Fact]
+    public void A_held_claim_whose_command_could_not_be_read_counts_its_whole_claim()
+    {
+        Assert.Equal([0], Budget.Admitted([Held(1000, null)], [Claim(600, 1)], Machine));
+        Assert.Empty(Budget.Admitted([Held(1000, null)], [Claim(601, 1)], Machine));
+    }
+
+    [Fact]
+    public void A_command_holding_more_than_it_claimed_has_nothing_yet_to_take()
+    {
+        Assert.Equal([0], Budget.Admitted([Held(1000, 1500)], [Claim(1600, 1)], Machine));
+    }
+
+    [Fact]
+    public void The_budget_still_caps_memory_however_much_is_free()
+    {
+        var plenty = new MemoryReading(FreeMb: 100_000, TotalMb: 100_000);
+
+        Assert.Empty(Budget.Admitted([Held(3000, 3000)], [Claim(2000, 1)], plenty));
+    }
+
+    [Fact]
+    public void Processors_are_admitted_against_the_budget_less_the_claims_held_whatever_is_free()
+    {
+        var plenty = new MemoryReading(FreeMb: 100_000, TotalMb: 100_000);
+
+        Assert.Empty(Budget.Admitted([Held(100, 100, cpus: 3)], [Claim(100, 2)], plenty));
+        Assert.Equal([0], Budget.Admitted([Held(100, 100, cpus: 3)], [Claim(100, 1)], plenty));
+    }
+
+    [Fact]
+    public void With_nothing_held_the_first_waiter_starts_though_too_little_is_free_and_the_next_waits()
+    {
+        var tight = new MemoryReading(FreeMb: 1500, TotalMb: 10_000);
+
+        Assert.Equal([0], Budget.Admitted([], [Claim(2000, 1), Claim(1, 1)], tight));
+    }
+
+    [Fact]
+    public void Waiters_admitted_together_each_take_from_what_is_free()
+    {
+        // 1600 left once the reserve is kept back.
+        Assert.Equal([0, 1], Budget.Admitted([Held(0, 0)], [Claim(800, 1), Claim(800, 1), Claim(1, 1)], Machine));
+    }
+
+    [Fact]
+    public void With_no_reading_of_the_machine_only_the_budget_decides()
+    {
+        Assert.Equal(
+            Budget.Admitted([Claim(1000, 1)], [Claim(3000, 1), Claim(100, 2)]),
+            Budget.Admitted([Held(1000, null)], [Claim(3000, 1), Claim(100, 2)], memory: null));
+    }
 }

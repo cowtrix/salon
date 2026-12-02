@@ -141,6 +141,8 @@ public class CommandRunnerSeamTests
 
     private sealed class Claim(Queue queue) : IResourceClaim
     {
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+
         public int Disposed;
         public bool Attached;
 

@@ -292,7 +292,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
                 var result = look is null
                     ? await _runner.RunAsync(
-                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach),
+                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                         stop.Token)
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),

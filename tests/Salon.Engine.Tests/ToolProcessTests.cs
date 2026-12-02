@@ -48,6 +48,38 @@ public class ToolProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_in_a_named_job_is_read_by_that_name_while_it_runs_on_windows_and_not_elsewhere()
+    {
+        var name = CommandMeasure.NameFor(Guid.NewGuid().ToString("N"));
+        var release = Path.Combine(_directory, "release");
+        var running = ToolProcess.RunShellAsync(
+            OperatingSystem.IsWindows()
+                ? $"powershell -NoProfile -Command \"$a = [byte[]]::new(300MB); $a[0] = 1; while (-not (Test-Path '{release}')) {{ Start-Sleep -Milliseconds 50 }}\""
+                : "true",
+            _directory, Long, CancellationToken.None, jobName: name);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            await running;
+            Assert.Null(CommandMeasure.HoldsMb(name));
+            return;
+        }
+
+        long? holds = null;
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(30) && holds is not >= 300; await Task.Delay(100))
+        {
+            holds = CommandMeasure.HoldsMb(name);
+        }
+
+        File.WriteAllText(release, "");
+        var result = await running;
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.InRange(holds ?? 0, 300, 4_000);
+        Assert.Null(CommandMeasure.HoldsMb(name));
+    }
+
+    [Fact]
     public async Task A_command_gives_its_exit_code_and_both_streams()
     {
         var passed = await Run("echo to-out&& echo to-err 1>&2");

@@ -15,6 +15,9 @@ internal sealed record CommandUsage(long PeakMemoryMb, long ProcessorMs);
 internal sealed class CommandMeasure : IDisposable
 {
     private const int BasicAccountingInformation = 1;
+    private const int BasicProcessIdListInformation = 3;
+    private const uint JobObjectQuery = 0x0004;
+    private const int MoreData = 234;
     private const int ExtendedLimitInformation = 9;
     private const ulong Megabyte = 1024 * 1024;
 
@@ -22,18 +25,22 @@ internal sealed class CommandMeasure : IDisposable
 
     private CommandMeasure(nint job) => _job = job;
 
+    /// <summary>The name of the job of a command run under a claim, by which another process may read it.</summary>
+    public static string NameFor(string claimId) => $"salon-claim-{claimId}";
+
     /// <summary>
     /// Begins measuring a process that has just started. What it started before the call is not counted: a shell
     /// takes longer to start its command than this takes to return. Null where nothing can be measured.
     /// </summary>
-    public static CommandMeasure? Of(Process process)
+    /// <param name="name">A name for the job, so that <see cref="HoldsMb"/> can read it from another process.</param>
+    public static CommandMeasure? Of(Process process, string? name = null)
     {
         if (!OperatingSystem.IsWindows())
         {
             return null;
         }
 
-        var job = CreateJobObjectW(0, null);
+        var job = CreateJobObjectW(0, name);
         if (job == 0)
         {
             return null;
@@ -69,6 +76,92 @@ internal sealed class CommandMeasure : IDisposable
         return new CommandUsage((long)((limits.PeakJobMemoryUsed + Megabyte - 1) / Megabyte), (accounting.TotalUserTime + accounting.TotalKernelTime) / 10_000);
     }
 
+    /// <summary>
+    /// The memory committed now by the processes in the job of that name, in megabytes rounded up; null where there
+    /// is no such job, or it or its processes could not be read.
+    /// </summary>
+    public static long? HoldsMb(string name)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        var job = OpenJobObjectW(JobObjectQuery, false, name);
+        if (job == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (ProcessIds(job) is not { } ids)
+            {
+                return null;
+            }
+
+            ulong committed = 0;
+            foreach (var id in ids)
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(id);
+                    committed += (ulong)process.PrivateMemorySize64;
+                }
+                catch (ArgumentException)
+                {
+                    // It has ended since the list was read.
+                }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    return null;
+                }
+            }
+
+            return (long)((committed + Megabyte - 1) / Megabyte);
+        }
+        finally
+        {
+            CloseHandle(job);
+        }
+    }
+
+    /// <summary>The ids of the processes in a job, asking again with room for more while the list grows.</summary>
+    private static List<int>? ProcessIds(nint job)
+    {
+        const int header = 8;
+        for (var room = 256; room <= 1 << 16; room *= 4)
+        {
+            var length = header + room * IntPtr.Size;
+            var buffer = Marshal.AllocHGlobal(length);
+            try
+            {
+                if (QueryInformationJobObject(job, BasicProcessIdListInformation, buffer, length, 0))
+                {
+                    var listed = Marshal.ReadInt32(buffer, 4);
+                    var ids = new List<int>(listed);
+                    for (var i = 0; i < listed; i++)
+                    {
+                        ids.Add((int)Marshal.ReadIntPtr(buffer, header + i * IntPtr.Size));
+                    }
+
+                    return ids;
+                }
+
+                if (Marshal.GetLastWin32Error() != MoreData)
+                {
+                    return null;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        return null;
+    }
+
     public void Dispose()
     {
         if (_job != 0)
@@ -80,6 +173,12 @@ internal sealed class CommandMeasure : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint CreateJobObjectW(nint attributes, string? name);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint OpenJobObjectW(uint access, bool inherit, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(nint job, int infoClass, nint info, int length, nint returnLength);
 
     [DllImport("kernel32.dll")]
     private static extern bool AssignProcessToJobObject(nint job, nint process);

@@ -146,6 +146,71 @@ internal sealed class QueueProbes : IDisposable
 [Trait("Tier", "process")]
 public class ResourceQueueTests
 {
+    /// <summary>A machine whose free memory a test sets, and whose commands hold what it says.</summary>
+    private sealed class Readings : IMachineReadings
+    {
+        public volatile MemoryReading? Now = new(FreeMb: 100_000, TotalMb: 100_000);
+
+        public Dictionary<string, long> Holding { get; } = [];
+
+        public List<string> Asked { get; } = [];
+
+        public MemoryReading? Memory() => Now;
+
+        public long? HoldsMb(string claimId)
+        {
+            lock (Asked)
+            {
+                Asked.Add(claimId);
+                return Holding.TryGetValue(claimId, out var holds) ? holds : null;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_claim_that_fits_the_budget_waits_while_the_machine_has_too_little_free_and_starts_when_it_has()
+    {
+        using var probes = new QueueProbes();
+        var readings = new Readings();
+        var queue = new ResourceQueue(probes.Data, ResourceBudget.Of(QueueProbes.BudgetMb, QueueProbes.BudgetCpus), poll: TimeSpan.FromMilliseconds(20), readings: readings);
+        using var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(300)));
+        readings.Holding[first.Id] = 100;
+
+        // 1000 free, less a tenth of 2000, less 200 the first has yet to take: 600 left, where the budget leaves 700.
+        readings.Now = new MemoryReading(FreeMb: 1000, TotalMb: 2000);
+        var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(601)));
+        await Task.Delay(300);
+        Assert.False(second.IsCompleted);
+        Assert.Contains(first.Id, readings.Asked);
+
+        readings.Now = new MemoryReading(FreeMb: 1001, TotalMb: 2000);
+        using var granted = await second.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void The_machine_reads_its_free_memory_as_some_of_its_whole_on_windows_and_linux()
+    {
+        var memory = MachineReadings.Live.Memory();
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        {
+            Assert.Null(memory);
+            return;
+        }
+
+        Assert.NotNull(memory);
+        Assert.InRange(memory.FreeMb, 1, memory.TotalMb);
+        Assert.Null(MachineReadings.Live.HoldsMb(Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
+    public async Task A_queue_given_no_readings_admits_by_the_budget_alone()
+    {
+        using var probes = new QueueProbes();
+        using var first = await probes.Queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(400)));
+
+        using var second = await probes.Queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task A_claim_that_fits_is_held_at_once_and_let_go_by_dispose_which_may_be_called_twice()
     {

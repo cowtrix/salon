@@ -396,7 +396,7 @@ public static class Program
     {
         try
         {
-            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder));
+            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder), readings: MachineReadings.Live);
         }
         catch (ResourceQueueException e)
         {

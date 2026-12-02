@@ -53,11 +53,14 @@ public sealed class ResourceQueue : IResourceQueue
     private readonly string _dataFolder;
     private readonly TimeProvider _time;
     private readonly TimeSpan _poll;
+    private readonly IMachineReadings? _readings;
 
-    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider? time = null, TimeSpan? poll = null)
+    /// <param name="readings">What is read of the machine to admit memory against what is free; without it only the budget decides.</param>
+    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider? time = null, TimeSpan? poll = null, IMachineReadings? readings = null)
     {
         _dataFolder = dataFolder;
         Budget = budget;
+        _readings = readings;
         _time = time ?? TimeProvider.System;
         _poll = poll ?? DefaultPoll;
         FilePath = Path.Combine(dataFolder, FileName);
@@ -121,7 +124,8 @@ public sealed class ResourceQueue : IResourceQueue
                         return false;
                     }
 
-                    var admitted = Budget.Admitted(state.Claims.Select(c => (IReadOnlyDictionary<string, int>)c.Claim), state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
+                    var held = state.Claims.Select(c => new HeldClaim(c.Claim, _readings?.HoldsMb(c.Id))).ToList();
+                    var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), _readings?.Memory());
                     if (!admitted.Contains(place))
                     {
                         seen = new QueuePlace(place + 1, state.Waiters.Count);
@@ -292,6 +296,9 @@ public readonly record struct QueuePlace(int Place, int Total);
 /// <summary>A claim held. Disposing lets it go.</summary>
 public interface IResourceClaim : IDisposable
 {
+    /// <summary>The claim's id in the queue, from which its command's job is named.</summary>
+    string Id { get; }
+
     /// <summary>Records the command that holds what was claimed.</summary>
     void Attach(Process command);
 }

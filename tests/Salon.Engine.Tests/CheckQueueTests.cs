@@ -28,6 +28,8 @@ public class CheckQueueTests
 
     private sealed class FakeClaim(FakeQueue queue) : IResourceClaim
     {
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+
         public int Disposed;
         public bool ThrowOnAttach;
         public Process? Attached;
