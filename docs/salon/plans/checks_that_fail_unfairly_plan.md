@@ -126,6 +126,19 @@ From five more notes in the same folder, each read from the source 2026-11-29 an
   and C1. The author's reading, open to the human: G2 covers the reviewer of a docs author
   as well as the author, since neither can change what a build or a test run says.
 
+- 2026-12-02, SAL-TK-106 (builds `SAL-PL-5f1a`). Its author's build passed; the `build`
+  check on the same commit failed because the compiler itself crashed (`error : Process
+  terminated. System.IndexOutOfRangeException` inside Roslyn's binder, in
+  `Salon.UI.Tests`), and the author was sent back. The author's own first build that day
+  had crashed the same way with another stack, and SAL-TK-105's reviewer saw the Razor
+  generator throw. Attempt 2 saw only the last 4,000 characters of 94,000 (`Clip.Tail`),
+  stack frames with no cause; it built again, passed, and guessed "a one-off compiler
+  crash". The human: "I think such an infrastructure failure in the check step should be
+  escalated, not sent back to the implementer". So a fault is escalated, never sent back.
+  Open: whether salon runs the check once more before escalating, and how a fault is told
+  from a failure where the command exits as a failure does (a run again that passes, or
+  patterns the repository names).
+
 ## Proposed shape (the author's, open to the human)
 
 **A. A check has three outcomes: passed, failed, or fault.** A fault is a run that says
