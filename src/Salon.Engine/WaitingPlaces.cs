@@ -28,15 +28,15 @@ internal sealed class WaitingPlace
     public long WaitingSince { get; private set; }
 
     /// <summary>
-    /// Has <paramref name="told"/> called once with its place: at once if it already waits, else when it is first found
-    /// waiting. Null stops a call made earlier from being told.
+    /// Has <paramref name="told"/> called once with its place: at once if it still waits, else when it is first found
+    /// waiting; never once it is granted. Null stops a call made earlier from being told.
     /// </summary>
     public void TellOnce(Action<QueuePlace>? told)
     {
         QueuePlace? now;
         lock (_gate)
         {
-            now = Latest;
+            now = Claim.IsCompleted ? null : Latest;
             _told = now is null ? told : null;
         }
 

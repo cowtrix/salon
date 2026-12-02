@@ -365,6 +365,26 @@ public class ToolQueueTests
     }
 
     [Fact]
+    public async Task A_call_that_takes_a_place_already_granted_is_not_shown_waiting()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(200), keptGrace: TimeSpan.FromMinutes(1));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        queue.Free.Release();
+        await WaitUntil(() => queue.Claims.Count == 1);
+        var ran = await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        var calls = log.OfType<ToolCallStarted>().Select(c => c.Seq).ToList();
+        Assert.Equal(0, ran.ExitCode);
+        Assert.Equal([calls[0]], log.OfType<ResourceQueued>().Select(q => q.Call!.Value));
+        Assert.Equal(calls[1], Assert.Single(log.OfType<ResourceGranted>()).Call);
+    }
+
+    [Fact]
     public async Task A_call_of_another_kind_takes_a_place_of_its_own()
     {
         using var repo = new TestRepo();

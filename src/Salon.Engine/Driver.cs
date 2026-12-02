@@ -685,14 +685,14 @@ public sealed class Driver
         return await task.LoopAsync(cancellationToken);
     }
 
-    /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
-    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
     /// <summary>A step's own time, and the longest wait where it is offered a command that may wait in the queue.</summary>
     internal static TimeSpan StepTime(SalonConfig config, IResourceQueue? resources, IReadOnlyList<string> offered) =>
         TimeSpan.FromMinutes(config.StepTimeoutMinutes)
         + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
 
+    /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
+    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
     internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null) =>
         changedPaths
             .Where(path => document is not null && document.Holds(path)
