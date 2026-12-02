@@ -675,6 +675,16 @@ public class DeskStatusTests
     }
 
     [Fact]
+    public void The_standing_says_a_task_that_stopped_for_want_of_anothers_work_may_be_retried_after_it()
+    {
+        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("a", "f", []), @"\s+", " ");
+
+        Assert.Contains("A task of no plan that stopped for want of another task's work may be retried after that task, once it is merged. Say so to the user in place of proposing the work again.", standing);
+        Assert.Contains("You cannot set the wait: give them the command, `salon retry <task> --after <address>`, with `--note` and your note where the step's agent is to be told something.", standing);
+        Assert.Contains("Only a task can be waited on, not a proposal or a plan's step.", standing);
+    }
+
+    [Fact]
     public void A_status_says_why_a_task_was_declined_why_it_is_not_merged_and_what_a_gate_was_told()
     {
         var view = TaskViewTests.View("approved") with { GivenUpBy = "sean", GivenUpReason = "wrong scope", Merge = new MergeStanding("main", null, "It conflicts with main in src/a.cs.") };

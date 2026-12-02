@@ -273,6 +273,12 @@ public static class Desk
         what was written with `{TaskChanges}`, then tell the user which of the two you would do and why. If it is
         to go on, give the note in the words the agent that gets it should read.
 
+        A task of no plan that stopped for want of another task's work may be retried after that task, once it is
+        merged. Say so to the user in place of proposing the work again. You cannot set the wait: give them the
+        command, `salon retry <task> --after <address>`, with `--note` and your note where the step's agent is to
+        be told something. The address is the other task's, such as SAL-TK-7. Only a task can be waited on, not a
+        proposal or a plan's step.
+
         A session grows with every turn, and all of it is read again at each step you take, so a long one is slow
         and dear. Salon tells you its size once it is large. Hand over where work has closed, such as a task merged
         or a question settled, and not in the middle of working something out. In the note, write what the next
