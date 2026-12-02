@@ -67,7 +67,7 @@ public class DeskReportsAtTurnTests
     {
         var world = new DeskWorld([DeskWorld.Proposes(), .. replies]);
         Assert.Equal(Program.Ok, world.Salon("desk", "say", world.Key, "please propose something").ExitCode);
-        var approved = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null);
+        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         world.Launch.WaitUntilAtRest(approved.TaskId!);
         Assert.Equal(Program.Ok, world.Salon("decide", approved.TaskId!, "approve").ExitCode);
@@ -128,8 +128,8 @@ public class DeskAnswerRaceTests
         using var world = await WithOpenProposal();
 
         var outcomes = await Task.WhenAll(
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null)),
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null)));
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)),
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)));
 
         var done = Assert.Single(outcomes, o => o.Done);
         var refused = Assert.Single(outcomes, o => !o.Done);
@@ -146,8 +146,8 @@ public class DeskAnswerRaceTests
         using var world = await WithOpenProposal();
 
         var outcomes = await Task.WhenAll(
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null)),
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "P1", "decline", "no")));
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)),
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "decline", "no")));
 
         Assert.Single(outcomes, o => o.Done);
         Assert.Equal(NotWaiting, Assert.Single(outcomes, o => !o.Done).Message);
@@ -162,10 +162,10 @@ public class DeskAnswerRaceTests
     public async Task A_decided_proposal_cannot_be_approved_again()
     {
         using var world = await WithOpenProposal();
-        var first = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null);
+        var first = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         world.Launch.WaitUntilAtRest(first.TaskId!);
 
-        var again = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null);
+        var again = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
 
         Assert.Equal((false, NotWaiting), (again.Done, again.Message));
         Assert.Single(Directory.GetDirectories(world.Launch.Repo.TasksDirectory));

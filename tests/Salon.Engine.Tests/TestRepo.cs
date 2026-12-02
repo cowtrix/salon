@@ -138,7 +138,7 @@ internal sealed class TestRepo : IDisposable
     public string[] Status() =>
         Git("status", "--porcelain", "--untracked-files=all").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    /// <summary>What git shows changed, without the catalogue that a started task leaves uncommitted in the main checkout.</summary>
+    /// <summary>What git shows changed, without the catalogue that a started task or a proposal leaves uncommitted in the main checkout.</summary>
     public string[] StatusBesidesCatalogue() =>
         [.. Status().Where(l => !l.EndsWith("docs/salon/catalogue.json", StringComparison.Ordinal))];
 

@@ -6,7 +6,7 @@ namespace Salon.Engine;
 
 /// <summary>
 /// One repository's Desk as the engine sees it: where its conversation is kept, how its tasks are read, and what
-/// it may do. It starts no task and writes nothing in the repository.
+/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address.
 /// </summary>
 public sealed class DeskRoom
 {
@@ -577,8 +577,7 @@ public sealed class DeskRoom
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "")
         {
-
-            (name, description, workflow, why) = (name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
+            (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
             {
                 return Refused("Say what the task is to do.");
@@ -648,9 +647,34 @@ public sealed class DeskRoom
                 }
             }
 
-            var id = $"P{ConversationHost.Read(room.Settings.Directory).Proposals.Count + 1}";
+            // Last, once nothing else can refuse the call: a number given is not given again.
+            string id;
+            try
+            {
+                id = MintTaskAddress().ToString();
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The proposal could not be given an address: {e.Message}");
+            }
+
             host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+        }
+
+        /// <summary>The next task address of the repository's catalogue, above those of its tasks and of the Desk's proposals.</summary>
+        private Address MintTaskAddress()
+        {
+            var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
+            var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
+            var proposed = ConversationHost.Read(room.Settings.Directory).Proposals
+                .Select(p => Addresses.Parse(p.Asked.Id))
+                .OfType<Address>()
+                .Where(a => a.Prefix == prefix && a.Kind == Addresses.Task)
+                .Select(a => a.Number)
+                .DefaultIfEmpty(0)
+                .Max();
+            return new Catalogue(main, prefix, room._sourceControl).Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
         }
 
         private ToolCallResult HandOver(string note)
