@@ -577,8 +577,7 @@ public sealed class DeskRoom
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "")
         {
-
-            (name, description, workflow, why) = (name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
+            (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
             {
                 return Refused("Say what the task is to do.");
