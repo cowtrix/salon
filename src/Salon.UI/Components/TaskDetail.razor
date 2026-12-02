@@ -120,6 +120,10 @@ else if (task.Outcome == TaskOutcome.Escalated)
         <b>At <code>@task.EscalatedStep</code></b> @task.EscalationReason
         @if (!task.Finished)
         {
+            @if (task.WaitsOn is { } awaited)
+            {
+                <p class="note waits-on">Waits for <code>@awaited</code></p>
+            }
             <InterveneCommands @key="@($"escalated {task.TaskId}")" Task="task" Folder="@folder" />
         }
     </div>

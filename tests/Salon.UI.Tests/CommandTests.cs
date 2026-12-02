@@ -49,6 +49,14 @@ internal sealed class FakeCommands : ITaskCommands
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 
+    public List<(string Repository, string TaskId, string After, string Note)> Waited { get; } = [];
+
+    public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "")
+    {
+        Waited.Add((repository, taskId, after, note));
+        return Pending?.Task ?? Task.FromResult(Answer);
+    }
+
     public Task<CommandOutcome> AddRepositoryAsync(string path)
     {
         Added.Add(path);

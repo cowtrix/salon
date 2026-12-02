@@ -66,6 +66,10 @@ else if (escalated)
 {
     <div class="commands">
         <input type="text" aria-label="Note for the agent" placeholder="Note, if any" @bind="_note" />
+        @if (Task.Plan is null)
+        {
+            <input type="text" class="after" aria-label="Task to wait for before retrying" placeholder="After task, if any" data-tip="Such as SAL-TK-7" @bind="_after" />
+        }
         <button type="button" disabled="@_busy" data-tip="Run the failed step again" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
@@ -110,6 +114,7 @@ else
 
 @code {
     private string _note = "";
+    private string _after = "";
     private long _tokens;
     private bool _busy;
     private string? _sent;
@@ -136,8 +141,19 @@ else
         _message = null;
         try
         {
-            var outcome = await commands.InterveneAsync(Task.Repository, Task.TaskId, what, _note, what == Intervention.RaiseBudget ? _tokens : 0);
+            var after = _after.Trim();
+            var waits = what == Intervention.Retry && after.Length > 0;
+            var outcome = waits
+                ? await commands.RetryAfterAsync(Task.Repository, Task.TaskId, after, _note)
+                : await commands.InterveneAsync(Task.Repository, Task.TaskId, what, _note, what == Intervention.RaiseBudget ? _tokens : 0);
             _message = outcome.Done ? null : outcome.Message;
+            if (waits && outcome.Done)
+            {
+                // The task is still escalated, so its controls stay for the next move.
+                (_note, _after) = ("", "");
+                return;
+            }
+
             _sent = !outcome.Done ? null : what switch
             {
                 Intervention.GiveUp => "Declined",

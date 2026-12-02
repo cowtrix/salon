@@ -34,9 +34,82 @@ public class InterveneCommandsTests : BunitContext
         var cut = Open(Task(Samples.Escalated()));
 
         Assert.Equal(["Retry", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
-        Assert.Single(cut.FindAll("input[type=text]"));
+        Assert.Equal(2, cut.FindAll("input[type=text]").Count);
         Assert.Empty(cut.FindAll("input[type=number]"));
         Assert.DoesNotContain("Resume", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("the other one is in")]
+    [InlineData("")]
+    public void Retrying_with_a_task_named_sends_the_wait_with_the_note_and_keeps_the_controls(string note)
+    {
+        var task = Task(Samples.Escalated());
+        var cut = Open(task);
+        cut.Find("input[type=text]").Change(note);
+        cut.Find("input.after").Change("  SAL-TK-7 ");
+
+        Button(cut, "Retry").Click();
+
+        Assert.Equal([("other", task.TaskId, "SAL-TK-7", note)], _commands.Waited);
+        Assert.Empty(_commands.Intervened);
+        Assert.DoesNotContain("Retrying", cut.Markup);
+        Assert.Equal(["Retry", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal("", cut.Find("input.after").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Retrying_with_only_spaces_for_a_task_retries_at_once()
+    {
+        var task = Task(Samples.Escalated());
+        var cut = Open(task);
+        cut.Find("input.after").Change("   ");
+
+        Button(cut, "Retry").Click();
+
+        Assert.Empty(_commands.Waited);
+        Assert.Equal([("other", task.TaskId, Intervention.Retry, "", 0L)], _commands.Intervened);
+        Assert.Contains("Retrying", cut.Markup);
+    }
+
+    [Fact]
+    public void Declining_with_a_task_named_declines_and_sets_no_wait()
+    {
+        var cut = Open(Task(Samples.Escalated()));
+        cut.Find("input.after").Change("SAL-TK-7");
+
+        Button(cut, "Decline").Click();
+
+        Assert.Empty(_commands.Waited);
+        Assert.Equal(Intervention.GiveUp, Assert.Single(_commands.Intervened).What);
+    }
+
+    [Fact]
+    public void A_refused_wait_is_shown_as_the_command_gave_it_and_what_was_typed_stays()
+    {
+        const string refusal = "No task of this repository has the address SAL-TK-99.";
+        _commands.Answer = new CommandOutcome(false, refusal);
+        var cut = Open(Task(Samples.Escalated()));
+        cut.Find("input.after").Change("SAL-TK-99");
+
+        Button(cut, "Retry").Click();
+
+        Assert.Equal(refusal, cut.Find(".banner.failed[role=alert]").TextContent);
+        Assert.Equal("SAL-TK-99", cut.Find("input.after").GetAttribute("value"));
+        Assert.Equal(["Retry", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+    }
+
+    [Fact]
+    public void A_task_of_a_plan_is_not_offered_a_task_to_wait_for()
+    {
+        var task = Task(Samples.Escalated()) with { Plan = "SAL-PL-1" };
+        var cut = Open(task);
+
+        Assert.Empty(cut.FindAll("input.after"));
+        Button(cut, "Retry").Click();
+
+        Assert.Empty(_commands.Waited);
+        Assert.Equal(Intervention.Retry, Assert.Single(_commands.Intervened).What);
     }
 
     [Theory]
@@ -274,6 +347,27 @@ public class InterveneInTheTaskPageTests : BunitContext
         var banner = page.Find(".banner.escalated");
         Assert.Contains("At check", banner.TextContent);
         Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_escalated_task_that_waits_for_another_shows_which_and_is_still_escalated(bool commands)
+    {
+        var page = Open(Samples.Escalated() with { WaitsOn = "SAL-TK-7" }, commands);
+
+        var banner = page.Find(".banner.escalated");
+        Assert.Equal("Waits for SAL-TK-7", banner.QuerySelector(".waits-on")!.TextContent);
+        if (commands)
+        {
+            Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        }
+    }
+
+    [Fact]
+    public void An_escalated_task_that_waits_for_no_other_says_nothing_of_a_wait()
+    {
+        Assert.Empty(Open(Samples.Escalated()).FindAll(".waits-on"));
     }
 
     [Fact]

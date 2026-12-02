@@ -215,6 +215,31 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         }
     }
 
+    /// <summary>
+    /// Records that an escalated task waits for the task at <paramref name="after"/>, which is not looked for and
+    /// never lands. Null when it was recorded, or else why not.
+    /// </summary>
+    public string? RetryAfter(string after, string by, string note, DateTimeOffset at)
+    {
+        if (View is not { Finished: false, Outcome: TaskOutcome.Escalated })
+        {
+            return $"Task '{taskId}' is not waiting after escalating.";
+        }
+
+        if (Addresses.Parse(after) is not { Kind: Addresses.Task } address)
+        {
+            return $"'{after}' is not the address of a task. Only a task's address can be waited on, such as SAL-TK-7.";
+        }
+
+        if (at > _now)
+        {
+            _now = at;
+        }
+
+        Add(new WaitSet { Address = address.ToString(), Note = note, By = by });
+        return null;
+    }
+
     /// <summary>False when the task is not waiting at a gate.</summary>
     public bool Decide(bool approve, string by, string reason, DateTimeOffset at, bool holdMerge = false)
     {
