@@ -6,7 +6,7 @@ plan could be moved to `done/`.
 ## Why
 
 The human, 2026-11-30, when it was decided that no plan written before addresses is
-carried over whole (`ideation_and_suggestions_plan.md`, open point 9): "Let's not bother
+carried over whole (`SAL-PL-5-ideation-and-suggestions.md`, open point 9): "Let's not bother
 with converting plans only waiting on the user to test something themselves, and call
 those almost done plans finished. We can have a "stretch goals" plan document where we put
 any stragglers, and move those to done".

@@ -130,7 +130,7 @@ F; B; E.
    model that reads images. The rendered markup of a scene is cheaper and says nothing of
    how it looks.
 7. **Which workflow writes a guide?** `docs` with `docs/salon/styles/**` added to its
-   scope, or the planning workflow of `ideation_and_suggestions_plan.md`.
+   scope, or the planning workflow of `SAL-PL-5-ideation-and-suggestions.md`.
 8. **Is the code guide worth writing before it has been broken?** The comment rule is
    known. Beyond it the author would write nothing until a review finds something.
 

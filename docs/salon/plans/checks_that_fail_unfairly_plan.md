@@ -98,7 +98,7 @@ From five more notes in the same folder, each read from the source 2026-11-29 an
   check; a failed test run again on the base commit before the author is blamed; a reason
   from a fixed list when work is handed back; the Desk saying why a task serves the plan):
   "I think these 4 points sound reasonable, let's work them into the plan." The first three
-  are A, B and F below; the fourth is in `ideation_and_suggestions_plan.md`. How each is
+  are A, B and F below; the fourth is in `SAL-PL-5-ideation-and-suggestions.md`. How each is
   built is the author's proposal.
 
 - 2026-11-28, after SAL-TK-12 escalated the same way (one Host test, the repository icon in
@@ -259,7 +259,7 @@ fails is a fault (A), not the author's.
 4. **B runs tests on two commits.** On this machine a whole run is minutes; B runs only the
    named tests, and not at all when more than a handful failed.
 5. **How many tasks may run at once** is open point 6 of
-   `ideation_and_suggestions_plan.md`; two were too many for the tests' timings here.
+   `SAL-PL-5-ideation-and-suggestions.md`; two were too many for the tests' timings here.
 6. **Should the escalation of a Desk's task say what would get it moving?** F's kind is a
    start. Here it would have been the note
    to retry with.

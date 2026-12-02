@@ -88,6 +88,12 @@ information about the plan, not planning itself."
   address is `SAL-PL-5f2c` and whose part is `SAL-PL-5f2c.1`. A label is a small letter
   and then small letters and digits. The letters salon gives a new step (`StepLetters.Next`)
   are as now.
+- **A step's structure is not written in Markdown that dresses text.** The human,
+  2026-12-02, of `- [ ] **land** (gate) What the plan has built lands.`: "I imagine
+  something more like "- [ ] [[gate]] [[land]] desc", or just not using bold markdown to
+  delimit structured data in the text". Taken from the options put: the label in
+  `[[ ]]`, as a thing other steps and tasks refer to, and the marks in `{ }`; the plans
+  written in the bold form are rewritten once, and the bold form is not read after.
 
 ## Open
 
@@ -114,33 +120,45 @@ information about the plan, not planning itself."
       with its last part and never otherwise. A gate, a plan step or a dropped step is
       not split, a part is not a gate, a plan or dropped, and `Render` writes a part
       indented, with `by` beside a tick.
-- [ ] **3** `salon plan address <file>` gives a plan in `docs/salon/plans/` the next plan
+- [x] **3** `salon plan address <file>` gives a plan in `docs/salon/plans/` the next plan
       address from the catalogue and renames its file `<address>-<name>.md`; it refuses
       one that has an address, and one `Plans.Read` finds a problem in, saying it. The
       ideation plan is written in salon's form by hand and addressed with it, the first.
-- [ ] **4** The document's change held by what it is: a function in `Salon.Core` reads a
+      Converting a plan written in another form is the adoption plan's
+      (`adoption_plan.md`, open point 10); the command takes one already in salon's.
+      Built 2026-12-02: `PlanAddressing.Give`. It refuses what `salon plan check` would
+      refuse, using no number for it, and names the file in small words joined by
+      hyphens. The ideation plan is SAL-PL-5.
+- [ ] **4** A step's line holds its structure apart from its text, in no Markdown
+      that dresses text: `- [ ] [[f2d]] {after f2c; gate} text`, a part
+      `  - [x] [[f2c.1]] {by SAL-TK-104} text`. `Plans.Read` reads it and refuses the bold
+      form, saying the new one; `Plans.Render` writes it. SAL-PL-1, SAL-PL-2 and SAL-PL-5
+      are rewritten in it on the repository's branch, both approved plans having landed
+      their last gate. `plan.md`, `CLAUDE.md` and `design.md` say it. Tests in
+      `Salon.Core.Tests` and `Salon.Engine.Tests`; `salon plan check` refuses nothing.
+- [ ] **5** The document's change held by what it is: a function in `Salon.Core` reads a
       plan document before and after and says whether the difference is only ticks and
       splits of given steps by a given task; `Driver.OutsideScope` keeps a plan
       document's change that passes it and refuses one that does not, in place of the
       rule that a task never writes its plan's document. Tests for each kind of change
       refused.
-- [ ] **5** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
+- [ ] **6** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
       to an author whose task names steps of a plan, writing into the step's worktree
-      through `Plans`, refusing what step 4 would refuse and saying why. Tests of each
+      through `Plans`, refusing what step 5 would refuse and saying why. Tests of each
       refusal and of a split read back by `Plans.Read`.
-- [ ] **6** The scheduler and the merge with parts: a part is ready as a step is, once
+- [ ] **7** The scheduler and the merge with parts: a part is ready as a step is, once
       what its step comes after is met as well as its own, and is started once; a step
       with parts is never started whole once split (`PlanSchedule.Ready` offers it today,
       and `ForTask` refuses it); the merge ticks
       only the task's steps it neither ticked nor split, with `by`; the owner is told of
       a split. Tests in `Salon.Engine.Tests`.
-- [ ] **7** A Desk proposal may name steps of a plan with an address that is not
+- [ ] **8** A Desk proposal may name steps of a plan with an address that is not
       approved, and its task is offered the tool for them; `propose_task` says so.
-- [ ] **8** The page: `PlanView` carries a step's parts, and the right-hand column shows
+- [ ] **9** The page: `PlanView` carries a step's parts, and the right-hand column shows
       them under a selected step. The plane is not asked to draw them, only not to fail.
-- [ ] **9** The texts: the author's standing text says that where its task builds steps
+- [ ] **10** The texts: the author's standing text says that where its task builds steps
       of a plan, it keeps the plan in step with the code through `plan_step`; the
       reviewer's that it holds the plan's change to the code; the Desk's that a task
       names the steps it builds and is not told to leave the plan alone; the owner's what
       a split is. This joins step 8 of `standing_texts_plan.md`.
-- [ ] **10** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.
+- [ ] **11** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.

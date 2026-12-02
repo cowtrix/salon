@@ -89,7 +89,7 @@ changed to match.
 
 **Lesson:** salon dispatches by a decision of the driver or a human-approved Desk proposal,
 which is the push model at its safest. What carries over is the default. Gas Town's default
-was unlimited, and it learned the cost. Plan F of `plans/ideation_and_suggestions_plan.md`
+was unlimited, and it learned the cost. Plan F of `plans/SAL-PL-5-ideation-and-suggestions.md`
 starts every ready task in a batch at once. Salon should set a cap on running tasks in
 `salon.json` before that lands. (`SalonConfig.cs` has no such setting; other places were
 not checked.)
@@ -435,7 +435,7 @@ On 2026-11-29 these were written into salon's planning documents, each as a prop
 
 - The merge given to an agent, as evidence for the driver merging: `design.md` section 1.
 - Checks never run on the merge result: `plans/checks_that_fail_unfairly_plan.md`, open point 8.
-- A cap on running tasks that is on unless set otherwise: `plans/ideation_and_suggestions_plan.md`, open point 6.
+- A cap on running tasks that is on unless set otherwise: `plans/SAL-PL-5-ideation-and-suggestions.md`, open point 6.
 - Usage-limit patterns: `plans/done/budget_plan.md`, Open, "The provider's own limit".
 - Hash IDs and the allocator: `design.md` section 15, Open points, "Branches".
 - Expiry that names its exceptions: `design.md` section 9, Open points.

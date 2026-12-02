@@ -45,6 +45,24 @@ public static class PlanCheck
         }
     }
 
+    /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
+    public static int GiveAddress(string folder, string file, TextWriter output, ISourceControl? sourceControl = null)
+    {
+        var given = PlanAddressing.Give(folder, file, sourceControl);
+        if (given is not { Plan: { } plan, Document: { } document })
+        {
+            foreach (var refusal in given.Refusals)
+            {
+                output.WriteLine(refusal);
+            }
+
+            return Program.Invalid;
+        }
+
+        output.WriteLine($"{plan} given to {document}.");
+        return Program.Ok;
+    }
+
     /// <summary><c>salon plan approve</c>: the person approves a plan as its document is committed, territory and all.</summary>
     public static int Approve(string folder, string address, IReadOnlyList<string> flags, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
     {

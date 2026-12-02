@@ -97,7 +97,7 @@ Each item was read from the code. Where the task's description was not borne out
   out, those of the check of the same name (`ToolCommands.Claims`).
 - **Nothing limits parallel work.** There is no cap on tasks running and nothing in
   `Driver.cs` that runs steps in parallel within a task (no `Task.Run`, `WhenAll` or `Parallel`).
-  `ideation_and_suggestions_plan.md` open point 6 asks how many tasks may run at once, and leans to
+  `SAL-PL-5-ideation-and-suggestions.md` open point 6 asks how many tasks may run at once, and leans to
   a limit per repository in `salon.json`.
 - **A call's record had no waiting state.** Before D1: `ToolCallStarted` is appended before the command
   runs and before the claim is waited for (still so: `StepTools.cs:212`), and `ToolCallView.State`
@@ -176,7 +176,7 @@ that commands are seen to reach is a stretch item.
 
 ## Alternatives considered
 
-- **A fixed limit on tasks running at once** (`ideation_and_suggestions_plan.md` open point 6).
+- **A fixed limit on tasks running at once** (`SAL-PL-5-ideation-and-suggestions.md` open point 6).
   It is simple and it helps. It is not enough: a task spends most of its time in model turns
   that cost the machine almost nothing, so a limit low enough to keep two builds apart idles the
   rest; and one high enough to keep the machine busy still lets three tasks build together. It
@@ -203,7 +203,7 @@ that commands are seen to reach is a stretch item.
 - It does not claim for model turns or for the provider's own process (Open (c)).
 - It does not measure what a command used, nor stop one that uses more than it claimed.
 - It does not limit the number of tasks running, which is
-  `ideation_and_suggestions_plan.md` open point 6.
+  `SAL-PL-5-ideation-and-suggestions.md` open point 6.
 - It does not queue commands salon runs itself that are not checks or an agent's `build` or
   `test`: git, the installer, the server.
 - It does not change what a command is or how it is run, only when it starts.
@@ -694,5 +694,5 @@ Still waiting:
       not a suggestion.
 - [ ] **S2** Named exclusive resources (Open (a)).
 - [ ] **S3** Bounded jumping of small claims (Open (d)).
-- [ ] **S4** A limit on tasks running at once (`ideation_and_suggestions_plan.md` open point 6),
+- [ ] **S4** A limit on tasks running at once (`SAL-PL-5-ideation-and-suggestions.md` open point 6),
       beside the queue.

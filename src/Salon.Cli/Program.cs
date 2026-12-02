@@ -42,6 +42,7 @@ public static class Program
         salon answer <task-id> <question> --withdraw
         salon allow <tokens>
         salon plan check
+        salon plan address <file>
         salon plan approve <address> [--budget <tokens>]
         salon plan budget <address> <tokens>
         salon plan show <address>
@@ -73,6 +74,8 @@ public static class Program
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for.
+        plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
+        SAL-PL-1-<name>.md; it refuses one plan check would refuse.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing yet. Only a task's address is taken.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
@@ -145,6 +148,7 @@ public static class Program
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
+                ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),

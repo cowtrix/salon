@@ -432,11 +432,11 @@ H, plans and steps salon can read, written 2026-11-30 once open points 8 and 10 
 answered. `plan_execution_plan.md` waits on them. The marks `gate`, `plan` and `dropped`
 are that plan's; that they are written among a step's marks is the author's choice.
 
-- [x] **H1. A step has an address.** `SAL-PL-1a` is read as the plan `SAL-PL-1` and the
+- [x] **h1** A step has an address. `SAL-PL-1a` is read as the plan `SAL-PL-1` and the
   step `a`, in either case, and written in capitals with the letter small. Letters run
   `a` to `z` without `i`, `l` and `o`, then `aa`; the next letter of a plan is the one
   after the furthest it has used. `Addresses.Parse` reads no step as an address.
-- [x] **H2. A plan's steps are read from its document.** A line
+- [x] **h2** A plan's steps are read from its document. A line
   `- [ ] **a** (after b, SAL-PL-2c; human) text` gives the letter, whether it is ticked,
   what it comes after (a letter of its own plan, a step of another, a task, a whole
   plan) and its marks: `human`, `spends`, `gate`, `plan`, `dropped`. A checkbox that is
@@ -445,26 +445,26 @@ are that plan's; that they are written among a step's marks is the author's choi
   names nothing readable, and a fenced block never closed are each reported with the
   line. Marks and text may run on over the indented lines beneath. A plan's address is read from its file's
   name, `SAL-PL-1-<slug>.md` or `SAL-PL-1.md`.
-- [x] **H3. A plan is checked.** Refused, each with the step: a letter used twice or never
+- [x] **h3** A plan is checked. Refused, each with the step: a letter used twice or never
   given; an `after` that names a step the plan has not, a dropped step, or the step
   itself; a circle; a step both ticked and dropped; a gate that is also `human` or
   `plan`; a plan whose last step that is not the person's is not a gate.
-- [x] **H4. Plans are checked together.** Given every plan: an `after` naming a plan or a
+- [x] **h4** Plans are checked together. Given every plan: an `after` naming a plan or a
   step of another plan that does not exist; a step of another plan with no gate at or
   after it; a circle through more than one plan. The check gives the number of edges
   between each two plans.
-- [x] **H5. `salon plan check`** reads every `SAL-PL-*.md` of the repository's plans,
+- [x] **h5** `salon plan check` reads every `SAL-PL-*.md` of the repository's plans,
   prints what H3 and H4 found, and exits 1 if anything was refused.
 
 R, a limit on running tasks (open point 6) and the other settings `plan_execution_plan.md`
 names:
 
-- [x] **R1. `salon.json` gives the settings.** `running`, 3 unless given, 1 or more;
+- [x] **r1** `salon.json` gives the settings. `running`, 3 unless given, 1 or more;
   `landing`, names of checks, each defined among `checks`; `escalation.acts`, 1 unless
   given, 0 for agents that only pass an escalation up; `escalation.topUp`, a quarter unless given, above 0 and at most 1. None is
   written back unless given.
 
-- [x] **R2. A task waits its turn.** Before a task's driver runs an agent step or a check
+- [x] **r2** A task waits its turn. Before a task's driver runs an agent step or a check
   it has not yet been let through for, it counts the repository's other tasks that a
   process drives and that wait on no person nor for their turn. With `running` of them
   or more, or with another task that has waited longer, it records `startQueued` once
@@ -474,19 +474,19 @@ names:
   holds no place, and one resumed keeps the place it had. Another task's log is read
   without holding it from its driver, and one that cannot be read counts for nothing. A
   task that cannot have the count goes on.
-- [x] **R3. The page and the Desk say it.** A task that waits its turn is still running
+- [x] **r3** The page and the Desk say it. A task that waits its turn is still running
   and waits on no one; its node carries `waiting to start` while a process drives it, and
   the Desk is told the same of it.
 
 C, a task that knows its steps:
 
-- [x] **C1. A task is started for steps.** `salon task … --steps SAL-PL-1b,SAL-PL-1c`
+- [x] **c1** A task is started for steps. `salon task … --steps SAL-PL-1b,SAL-PL-1c`
   records them in the task's first event, each written one way and once. A start is
   refused, and leaves no task and gives out no address, for what is not a step, steps of
   two plans, a plan the repository has not, and a step that is not there, is ticked,
   dropped, the person's, or a gate. The plan is read as it stands in the checkout.
   `steps` is not a provider option.
-- [x] **C2. The steps are in the task's state and view**, and the Desk's line for the task
+- [x] **c2** The steps are in the task's state and view, and the Desk's line for the task
   names them. A task with no plan, and a log from before, has none.
 
 Not in C: ticking a step when its task is merged, and the plan's steps on the page with
@@ -499,43 +499,43 @@ B4), which will count with the same rule.
 
 F1, a task that waits on a task:
 
-- [ ] **F1a. A proposal is made under a task's address.** `propose_task` mints the next
+- [ ] **f1a** A proposal is made under a task's address. `propose_task` mints the next
   `TK` address from the repository's catalogue and records it as the proposal's id; its
   reply names the address. A refused call mints nothing. A proposal recorded with a `P`
   id is still read, shown and answered.
-- [ ] **F1b. A task starts under an address it is given.** The driver's start takes an
+- [ ] **f1b** A task starts under an address it is given. The driver's start takes an
   address and then mints none. It refuses one the catalogue has not given, and one a
   task already has. The launcher passes the proposal's address on approval, and the
   task's branch and page carry it.
-- [ ] **F1c. `after` names addresses.** A proposal's `where` may be `after:` and one or
+- [ ] **f1c** `after` names addresses. A proposal's `where` may be `after:` and one or
   more addresses. Each is held at the call to be a task or a proposal of the repository
   that is not rejected, declined or turned down; otherwise the call is refused with the
   address at fault. The proposal keeps them as a list.
-- [ ] **F1d. A proposal is approved only after what it follows.** While anything it
+- [ ] **f1d** A proposal is approved only after what it follows. While anything it
   follows is a proposal not yet approved, its Approve is disabled and the preview says
   `Depends on SAL-TK-23`, naming each such address and nothing else. An approval sent
   anyway is refused.
-- [ ] **F1d2. Approving what follows something unmerged starts nothing.** The approval is
+- [ ] **f1d2** Approving what follows something unmerged starts nothing. The approval is
   recorded with no task, the Desk is told it waits and on what, and the preview keeps its
   `Depends on` line. With everything it follows merged already, approval starts the task
   as now.
-- [ ] **F1e. The server starts it.** On its regular reading of the Desks, the server
+- [ ] **f1e** The server starts it. On its regular reading of the Desks, the server
   starts an approved, waiting proposal once everything it follows is merged, from the
   branch as it then stands, records the task, and tells the Desk. It is started once,
   whatever else answers at the same moment, and a server started later takes up what
   waits.
-- [ ] **F1f. What it follows ended without a merge.** When something a proposal follows
+- [ ] **f1f** What it follows ended without a merge. When something a proposal follows
   is rejected, declined or turned down, salon withdraws the proposal, approved or not,
   and every proposal that follows it, each recorded as turned down with the address at
   fault. None is started. The Desk is told once. A task sent back at its gate, escalated,
   or approved and not merged withdraws nothing.
-- [ ] **F1g. A waiting proposal may be turned down**, and what follows it is then treated
+- [ ] **f1g** A waiting proposal may be turned down, and what follows it is then treated
   as in F1f.
-- [ ] **F1h. The Desk is told.** Its standing text says that `after` is acted on, that it
+- [ ] **f1h** The Desk is told. Its standing text says that `after` is acted on, that it
   names addresses, that a proposal's address is in the tool's reply, and that tasks
   touching the same files are proposed as a chain. It no longer says every task starts
   as soon as it is approved.
-- [ ] **F1i. (human, spends tokens)** A real Desk proposes two tasks, the second after the
+- [ ] **f1i** (human, spends) A real Desk proposes two tasks, the second after the
   first; both are approved at once, and the second starts from the first's merge.
 
 P, a planning task that asks before it writes. Written 2026-12-01. The shape is the
@@ -547,7 +547,7 @@ fresh, and the exchange stays in the task's log. The human, 2026-12-01: "A, stan
 texts steps 1–2 first". So P is begun once steps 1 and 2 of `standing_texts_plan.md` are
 done, and P6's texts are templates from the first.
 
-- [x] **P1. A planning task is given its plan's address.** A task of the `plan` workflow
+- [x] **p1** A planning task is given its plan's address. A task of the `plan` workflow
   is given a `PL` address from the catalogue when it starts, beside its `TK` one, and
   records it in its first event. The human, 2026-12-01, of both addresses or `PL` alone:
   "A, both addresses". Built 2026-12-01: `TaskStarted.WritesPlan`, minted above every
@@ -556,7 +556,7 @@ done, and P6's texts are templates from the first.
   checkout, with the catalogue and its mark both lost, could be given again. The planner is told it and the file to write,
   `docs/salon/plans/SAL-PL-<n>-<slug>.md`. An address given to a task that ends unmerged
   is not given again.
-- [x] **P2. `ask` and `choose` for a planning step.** Each call is recorded in the task's
+- [x] **p2** `ask` and `choose` for a planning step. Each call is recorded in the task's
   log as a question with an id. `ask`: the question, its background, and what it blocks.
   `choose`: the fork, a closed list of options with what each leads to and costs to undo,
   the option elevated and why or none, any stake the agent has, and whether the plan may
@@ -568,7 +568,7 @@ done, and P6's texts are templates from the first.
   template `Texts/questions.md`. The author's choices, open to the human: an `ask` must
   say what it blocks; a reason is refused where nothing is elevated; `meanwhile` needs an
   elevated option. Until P3 a question changes nothing about how the task runs.
-- [x] **P3. The task waits on its questions.** A planning step that ends with a question
+- [x] **p3** The task waits on its questions. A planning step that ends with a question
   open that blocks ends neither as passed nor as failed: no check or review runs, the task
   waits on the person, and its node carries the sign of it. A `choose` that does not block
   is shown and waits on nothing.
@@ -582,7 +582,7 @@ done, and P6's texts are templates from the first.
   waits runs nothing; declining one escalates it with "Declined while it waited on
   answers". Once nothing blocks, the planner runs the step again; what that run is told
   is P5. Until P4 nothing answers, so a task that asks waits until it is declined.
-- [x] **P4. The person answers.** On the task's page each question is a thread: a reply
+- [x] **p4** The person answers. On the task's page each question is a thread: a reply
   answers it, a further reply follows it up, and a question may be withdrawn by the
   person. Each is recorded in the task's log with the time. An answer to choices that is
   none of the options is a reply like any other.
@@ -600,7 +600,7 @@ done, and P6's texts are templates from the first.
   agent's texts are; the questions of a task that has ended are closed; a reply typed in a
   terminal may not begin with `--`. Until P5 the step that runs again is told nothing of
   the answers.
-- [x] **P5. The planner runs again.** Once no question that blocks is open, the planning
+- [x] **p5** The planner runs again. Once no question that blocks is open, the planning
   step runs again in the same worktree, its draft there, given every question with its
   thread. It writes each answer into the plan's "Decided" with the person's words and the
   date. A step may ask in at most two rounds (`limit` on the step, 2 unless given); after
@@ -618,7 +618,7 @@ done, and P6's texts are templates from the first.
   back does not give more; past the limit the tools are still offered and each call is
   refused with the reason, which the step's text says beforehand. Whether the planner
   does write each answer into "Decided" is the agent's to do, and is seen first in P9.
-- [x] **P6. The `plan` workflow.** A planner, strong, writing `docs/salon/plans/**` and
+- [x] **p6** The `plan` workflow. A planner, strong, writing `docs/salon/plans/**` and
   `docs/salon/concepts/**` and not `design.md`, told what a plan is here by a standing
   text of its own; it may propose reworking as much of the behaviour as the request
   needs. Then a check that runs `salon plan check` on the worktree and sends a refused
@@ -639,7 +639,7 @@ done, and P6's texts are templates from the first.
   workflow of a repository's own that names `plans` for a task with no plan's address has
   every plan held, and is not told of plans with no territory, since whether one is approved
   is not read there; the check is not timed out and claims nothing on the machine.
-- [x] **P7. The Desk proposes a plan first.** Its standing text says to propose a `plan`
+- [x] **p7** The Desk proposes a plan first. Its standing text says to propose a `plan`
   task for work that is multi-file, multi-concept or not yet decided, and to say why; to
   plan where the person asks for one and not where they say none is needed; and to ask
   only what it needs to shape that task: the planner asks the rest once it has read the
@@ -649,7 +649,7 @@ done, and P6's texts are templates from the first.
   the human: it is said only to a Desk that has the `plan` workflow among its workflows;
   the Desk is also told to say in the task's description what the plan is to settle.
   Whether a real Desk does as it is told is seen first in P9.
-- [x] **P8. A merged plan is approved on the page.** A plan with an address that is not
+- [x] **p8** A merged plan is approved on the page. A plan with an address that is not
   approved shows Approve, with a budget where its document names none, doing what
   `salon plan approve` does, and says what `plan check` refuses where it would.
   Built 2026-12-01: `PlanView.OfUnapproved`, with `Unapproved`, `Refusals`, `Budget` and
@@ -667,7 +667,7 @@ done, and P6's texts are templates from the first.
   disabled while anything is refused; a plan not approved waits on the user on every view,
   and has no owner to talk to; "Merged" is read as committed in the checkout, so a plan
   written by hand and committed is shown the same way.
-- [ ] **P9. (human, spends tokens)** A real Desk is asked for something not yet planned,
+- [ ] **p9** (human, spends) A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.
   Run 2026-12-02 as SAL-TK-102, which wrote SAL-PL-3: the check and the review passed at the
@@ -687,7 +687,7 @@ done, and P6's texts are templates from the first.
   changes the plan and is costly to undo, and uses `meanwhile`; an open question shows the
   task as waiting on the person while its step runs; a planning task may be given an
   unapproved plan's address to rewrite; an answer's date is the local one.
-- [x] **P10. The planner asks what is the person's.** `plan.md` says that a setting,
+- [x] **p10** The planner asks what is the person's. `plan.md` says that a setting,
   command or file the plan adds, behaviour it takes away, how far the work reaches where
   the request leaves it open, what more or fewer tokens buy, and words the person is to
   approve are asked and not decided; that a request saying what
@@ -705,11 +705,11 @@ done, and P6's texts are templates from the first.
 
 F2, a started task brought up to date:
 
-- [x] **F2a. An event moves a task's base.** A task that waits after an escalation and has
+- [x] **f2a** An event moves a task's base. A task that waits after an escalation and has
   changed nothing is brought up to the commit the repository's branch is on: its branch
   is moved, and its base and head are that commit from then on, for the next step's
   worktree, for what the task is said to have changed, and for "changed nothing".
-- [x] **F2b. A task with work of its own** has that branch merged into its branch, and
+- [x] **f2b** A task with work of its own has that branch merged into its branch, and
   its base becomes the commit merged in, so what it changed is still only its own. A
   merge that would conflict is not begun: the task waits as it did and says why.
   Built 2026-11-30 as `Driver.BringUpToDateAsync`. Not in F2a and F2b: no command and
@@ -719,16 +719,18 @@ F2, a started task brought up to date:
   task that changed nothing is moved to the repository's commit even where that lies
   behind it. It was tried on the simulated repository; only the merge itself was run
   against git.
-- [ ] **F2c. `salon retry <task> --after <address>`** records that the task waits on that
+- [ ] **f2c** `salon retry <task> --after <address>` records that the task waits on that
   address, which must be a task or proposal of the repository. The task's standing says
   what it waits on. Run again without `--after`, or with another address, it is
   replaced.
-  - [x] **F2c.1** (by SAL-TK-104) A task's address may be waited on.
-  - [ ] **F2c.2** (after F1c) A proposal's address may be waited on.
-- [ ] **F2d. The server retries it.** When the address is merged the server brings the
+  - [x] **f2c.1** (by SAL-TK-104) A task's address may be waited on.
+  - [ ] **f2c.2** (after f1c) A proposal's address may be waited on.
+- [ ] **f2d** The server retries it. When the address is merged the server brings the
   task up to date and runs the failed step again, once. If what it waits on is rejected,
   declined or turned down, it goes back to waiting on the person and its Desk is told.
-- [ ] **F2e. The page offers it.** Retry on a task that waits after an escalation may name
+- [ ] **f2e** The page offers it. Retry on a task that waits after an escalation may name
   a task to wait for.
-- [ ] **F2f. The Desk is told** that a task which stopped for want of another's work may
+- [ ] **f2f** The Desk is told that a task which stopped for want of another's work may
   be retried after it, and to say so to the person in place of proposing it again.
+
+- [ ] **land** (gate) What the plan has built lands.

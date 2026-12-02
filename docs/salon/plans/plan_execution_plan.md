@@ -1,7 +1,7 @@
 # Plan execution: a plan is approved and run, not each task
 
 It records what was asked, what has been decided, a proposed shape, and steps. P1, P2 and
-B1 to B6, L1, L2, L5, L6, O1, O2 and O3 are built, and most of P2a. What it waits on in `ideation_and_suggestions_plan.md` is built.
+B1 to B6, L1, L2, L5, L6, O1, O2 and O3 are built, and most of P2a. What it waits on in `SAL-PL-5-ideation-and-suggestions.md` is built.
 
 ## Why
 
@@ -218,7 +218,7 @@ All 2026-11-30, the human.
 ## What is there today
 
 - Plan and step addresses, a plan salon can read and check (`salon plan check`), a task
-  that records its steps, and a limit on running tasks: `ideation_and_suggestions_plan.md`,
+  that records its steps, and a limit on running tasks: `SAL-PL-5-ideation-and-suggestions.md`,
   H, C and R, built 2026-11-30. `list_plans` and salon honouring the order (D, F there)
   are proposed, not built.
 - A started task brought up to date: the same plan, F2a and F2b, built 2026-11-30 in the
@@ -300,7 +300,7 @@ approved, and its landings decided, at that node.
 
 ## What this changes elsewhere
 
-- `ideation_and_suggestions_plan.md`, F1a to F1d2 and E: within a plan there are no
+- `SAL-PL-5-ideation-and-suggestions.md`, F1a to F1d2 and E: within a plan there are no
   proposals to approve one by one or as a batch. F1e and F1f stay, keyed on steps.
   `propose_task` stays for work that has no plan, and F1 as written may still serve it.
 - The same plan's open point 6, a limit on running tasks, must be built before D here.
@@ -333,7 +333,7 @@ the limit on running tasks; B and D here; A and C; E and F; G; the page. Everyth
 
 Written 2026-11-30. Each is ticked only when verified against the code.
 
-Needed first, from `ideation_and_suggestions_plan.md`: H (a plan salon reads and checks,
+Needed first, from `SAL-PL-5-ideation-and-suggestions.md`: H (a plan salon reads and checks,
 with addresses), C (a task knows its steps), R (a limit on running tasks, and the settings
 this plan names), F2a and F2b (a task brought up to date). All were built
 2026-11-30; their steps there say what is verified.

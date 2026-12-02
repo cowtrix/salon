@@ -318,7 +318,7 @@ author listed eight gaps; the human: "I think all of these are worth addressing.
 - [x] E4. `after:` and `main` are no longer offered: `propose_task` takes no `where`, and
   the text says a task that needs another's work is proposed once that work is merged.
   A proposal's `Where` is kept in the log and is always `alongside`. F1 of
-  `ideation_and_suggestions_plan.md` replaces this when it is built.
+  `SAL-PL-5-ideation-and-suggestions.md` replaces this when it is built.
 - [x] E5. The standing text gives each workflow's steps, levels and loops, the levels'
   models, and says to take the least that does the work and to give a budget of 0 unless
   the user names one.
@@ -449,12 +449,12 @@ Not new. Listed so that the cost is beside the plan that answers it.
 | What | Seen | Where it is recorded |
 |---|---|---|
 | A check fails on a test that is not the task's | 16 of about 19 failed checks from SAL-TK-1 on | `checks_that_fail_unfairly_plan.md`, proposals A and B, which have no steps |
-| A task is started without the work it builds on | SAL-TK-24, 25, 26, 27, 28 | `ideation_and_suggestions_plan.md`, F1, not begun; open point 12 |
+| A task is started without the work it builds on | SAL-TK-24, 25, 26, 27, 28 | `SAL-PL-5-ideation-and-suggestions.md`, F1, not begun; open point 12 |
 | A failed or stopped step keeps nothing | SAL-TK-18 and 26, each done again whole | `checks_that_fail_unfairly_plan.md`, proposal I, no steps |
 | A call the agent gave up on runs on and holds the next | 11 tasks to SAL-TK-25 | the same plan, proposal D, no steps |
 | The Desk hears of a finished task only when spoken to | the user asking "what is next?" after each batch | section B here; Open points, "News that is urgent" |
 | The Desk's session is never compressed | the last figure above | Known limits here, without the cost |
-| No workflow writes `Salon.slnx` or `CLAUDE.md` | SAL-TK-27, 45 | `ideation_and_suggestions_plan.md`; `done/desk_notes_plan.md`, incident 4 |
+| No workflow writes `Salon.slnx` or `CLAUDE.md` | SAL-TK-27, 45 | `SAL-PL-5-ideation-and-suggestions.md`; `done/desk_notes_plan.md`, incident 4 |
 
 ### Found by the review and recorded nowhere before
 
@@ -570,7 +570,7 @@ bears on every review loop.
   resuming; salon commits a declined task's summary.
 
 Not given a step: point 6's tasks that only tick plans, which proposal C of
-`ideation_and_suggestions_plan.md` (tasks tied to plan steps) answers. The Desk's
+`SAL-PL-5-ideation-and-suggestions.md` (tasks tied to plan steps) answers. The Desk's
 session is section G.
 
 ## G. The Desk's session is compressed

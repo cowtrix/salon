@@ -380,7 +380,7 @@ be capable of rendering mcp-driven widgets like threads and choices."
 - The newest is at the bottom with the box fixed beneath, in a part of the column of its
   own under the detail.
 - The page is built against the made-up world. The tools are built for the author of a
-  `plan` task only (2026-12-01, `ideation_and_suggestions_plan.md` P2): each call is a
+  `plan` task only (2026-12-01, `SAL-PL-5-ideation-and-suggestions.md` P2): each call is a
   `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.
   A step that ends with one open that blocks neither passes nor fails, and the task waits
   on the person (P3). The task's page shows each as a thread, and the person replies,
@@ -1080,7 +1080,7 @@ merit to trying to keep tasks linear, and so parallel work is represented by mul
 tasks." A task's steps run one at a time. Work that can go side by side is several tasks,
 each with its worktree, branch and gate, and what orders them is a dependency between
 tasks, not a join inside one: "our dependency system is required here I think (e.g. after
-TK task, after PLa plan step)". `plans/ideation_and_suggestions_plan.md` holds it. What
+TK task, after PLa plan step)". `plans/SAL-PL-5-ideation-and-suggestions.md` holds it. What
 follows in this section is kept as it was proposed, and is not being built.
 
 A swarm is a group of steps the workflow runs in parallel, each in its own worktree, sharing a

@@ -78,7 +78,28 @@ human applies.
    human's act.
 6. **Canary.** One trivial real task through each workflow before anything that matters.
 
-Plans already in the repository are left where they are.
+Plans already in the repository are converted on demand: a plan is written in salon's form
+when a task is first to build a step of it, and then given its address with `salon plan
+address`. The human, 2026-12-02, on writing salon's own ideation plan in that form: "this
+is a bit of a general conversion task from a given plan format into the salon format, so
+touches on project import planning we've done (e.g. project-nova)". Then: "Yes, let's fold
+it into the adoption plan."
+
+A project's plans are not in one form, so a converter in code cannot be written for them.
+project-nova's 46 have no checkbox: a step is a numbered item, `1. **Title.** *Built
+2026-10-12:*`, with what was built in bullets beneath. Converting one is then work of the
+same shape as adoption:
+
+- **Draft.** An agent writes the plan's steps in salon's form: a label for each, its
+  marks, parts where a step was built in part, and a last gate. A step's words are kept,
+  and so is what it says was built, as prose; nothing is rewritten as `by`.
+- **Prove.** `salon plan check` reads the document and refuses what it cannot read.
+- **Verify.** A different model, read-only, compares the document before and after: each
+  step's words and whether it is done are kept, and nothing else of the document changed.
+- **Gate.** The human reads the wording: a label, a mark taken from a title, a gate added.
+
+Salon's own ideation plan was converted so by hand on 2026-12-02 and became SAL-PL-5
+(`plan_step_tool_plan.md`, step 3).
 
 For project-nova: the `core/` half only, one workflow that writes `core/**` and
 `Resources/**`, with `build` and `test`.
@@ -104,11 +125,16 @@ For project-nova: the `core/` half only, one workflow that writes `core/**` and
    salon until a machine can do it?
 6. **Checks chosen by what changed**, needed by autobattler and not by the first case.
 7. **Where plans are read from.** A path setting, as design.md already says, or the plans
-   are moved.
+   are moved. `salon plan address` takes a document in `docs/salon/plans/` only, so
+   project-nova's `docs/plan/` waits on this.
 8. **Is `adopt` a workflow salon runs, or a command (`salon init`) that runs the proof and
    leaves the drafting to a person or the Desk?** The proof is code either way.
 9. **The size of a worktree** for a repository like autobattler: timed before anything is
    designed for it.
+10. **Whether converting a plan is a task salon runs**: a `docs` or `plan` task given the
+    plan to rewrite, with the `plans` check and a reviewer who compares the two, or left
+    to a person. A planning task given an unapproved plan's address to rewrite is already
+    wanted (`SAL-PL-5-ideation-and-suggestions.md`, p9).
 
 ## Steps
 
