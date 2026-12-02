@@ -1335,9 +1335,10 @@ A claim is measured, not guessed. The user, 2026-12-01: "Static claims seem like
 for this - a command's resource footprint is both demonstrated, and changing over time." On
 Windows each command runs in a job object of its own, which gives its peak memory and its
 processor time when it ends. The machine keeps the last five runs of each kind of command in
-each repository: build, test whole, test selected, look, and each check by name. A command
-claims the largest of them and a quarter more, its processors being its processor time over
-how long it took. A kind never measured claims a third of the budget. A claim declared in
+each repository: build, test whole, test selected, and each check by name. A command claims
+the largest of them and a quarter more, its processors being its processor time over how long
+it took. A kind never measured claims a third of the budget, and so does every command off
+Windows, and a look, which nothing yet measures. A claim declared in
 `salon.json` stands in place of the estimate, and `{}` claims nothing.
 
 Memory is admitted against what the machine has free, less a tenth of its memory, less what the

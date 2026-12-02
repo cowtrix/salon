@@ -113,9 +113,9 @@ first, and shows `waiting to start`.
 
 A build, test or look an agent calls, and each check, claims memory and processors before it
 begins. It waits in one queue with every salon process on the machine until it is first and its
-claim fits, and shows "waiting for resources". The claim is measured: the largest of the last
-five runs of that kind of command in the repository, and a quarter more, or a third of the
-budget for a kind never measured. Memory is admitted against what the machine has free, less a
+claim fits, and shows "waiting for resources". The claim is measured, on Windows: the largest
+of the last five runs of that kind of command in the repository, and a quarter more. A kind
+never measured claims a third of the budget, as does a look and every command off Windows. Memory is admitted against what the machine has free, less a
 tenth, less what the commands already admitted have yet to take; processors against the budget.
 The budget is three quarters of the machine, or what `budget.json` in the data folder says
 (`{ "memoryMb": N, "cpus": N }`), and the runs are kept beside it in `command-runs.json`. A check
