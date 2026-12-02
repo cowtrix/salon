@@ -119,7 +119,18 @@ public static class PlanCheck
         var tip = repository.ResolveBranch(branch);
         var document = repository.ReadFileAt(tip, state.Document!) is { } text ? Plans.Read(plan, text) : null;
         var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
-        output.WriteLine($"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
+        output.WriteLine(document is null
+            ? $"{plan} on {branch}, landing in {into}. The plan's document is not on {branch}."
+            : $"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
+        if (document is { Problems.Count: > 0 })
+        {
+            output.WriteLine($"The document on {branch} has lines salon does not read:");
+            foreach (var problem in document.Problems)
+            {
+                output.WriteLine($"  {problem.Message}");
+            }
+        }
+
         var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
         output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} of that budget." : "")}");
         foreach (var landed in state.Landed)
