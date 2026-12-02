@@ -27,6 +27,9 @@ queues for availability when the machine has not got it.
   plus a margin, admitted against free memory less a reserve; five runs, a quarter and a tenth
   of the machine's memory to begin, provisional until a day of real tasks is measured.
 
+- The user, 2026-12-02, on Open (n): processors are measured and queued on too, a run's being
+  its processor time over how long it took.
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -343,9 +346,10 @@ The shape:
   same free memory.
 - **A declared claim stands in place of the estimate.** It is for a command with no history
   and for one the user wants held down. `budget.json` still caps the whole.
-- **Memory decides, processors do not.** Too many commands at once are slow; too little
-  memory ends them. Both are measured; the queue waits on memory, and `running` bounds how
-  many tasks work at once.
+- **Memory and processors both decide.** Superseded on 2026-12-02, Open (n): a run's processors
+  are its processor time over how long it took, estimated as memory is and admitted against the
+  machine's processor count. On this repository a slowed command is not harmless: tests miss
+  their timings under load, and steps and calls have time limits.
 
 One measurement, 2026-12-01, by hand: `dotnet test -m:1 --filter "Tier=process"` on this
 repository, 1,083 tests, 44 minutes, on a machine of 31.7 GB with 10.8 GB free at the
@@ -365,8 +369,10 @@ Open to the user:
   reserve. The numbers are provisional, to be looked at again once a day of real tasks has been
   measured: the last five runs, a quarter over the largest, a reserve of a tenth of the
   machine's memory. The user: "Agreed, settle the form and keep those numbers provisional".
-- **(n) Processors.** The author leans to stop queueing on them, as above. The alternative
-  keeps the declared `cpus` claim as it is and estimates none.
+- **(n) Processors.** Settled 2026-12-02: measured too. A run's processors are its processor
+  time over how long it took, estimated as memory is and admitted against the machine's
+  processor count. Being an average, it lets two runs share processors that each takes all of
+  for a moment. The user: "Option B, measured processors too".
 - **(o) What an admitted command has yet to take.** Its estimate less what its process tree
   holds now. That needs the tree's present memory read by whoever asks, which is the job
   object's on Windows and a walk of the tree elsewhere.
