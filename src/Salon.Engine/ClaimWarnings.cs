@@ -48,6 +48,11 @@ public static class ClaimWarnings
             }
         }
 
+        if (config.Tools.Look?.Claims is { } look)
+        {
+            Add(warnings, $"The tool '{ToolCommands.Look}'", look, budget);
+        }
+
         return warnings;
     }
 

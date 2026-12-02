@@ -180,6 +180,45 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Validate_warns_of_a_claim_the_machines_budget_could_never_grant_and_still_passes()
+    {
+        using var repo = new TestRepo(DefaultConfig with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = "b", ["test"] = PassingTest },
+            CheckClaims = new Dictionary<string, IReadOnlyDictionary<string, int>> { ["test"] = new Dictionary<string, int> { [ResourceNames.Memory] = 5000 } },
+        });
+        var home = Directory.CreateTempSubdirectory("salon-validate-home").FullName;
+        File.WriteAllText(Path.Combine(home, MachineBudget.FileName), """{ "memoryMb": 1000, "cpus": 4 }""");
+        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        info.ArgumentList.Add(CliPath());
+        info.ArgumentList.Add("validate");
+        info.ArgumentList.Add("direct");
+        info.Environment["SALON_HOME"] = home;
+
+        string output;
+        string error;
+        int exitCode;
+        try
+        {
+            using var process = Process.Start(info)!;
+            var errors = process.StandardError.ReadToEndAsync();
+            output = await process.StandardOutput.ReadToEndAsync();
+            error = await errors;
+            await process.WaitForExitAsync();
+            exitCode = process.ExitCode;
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("valid", output.Trim());
+        Assert.Contains("warning: The check 'test':", error);
+        Assert.Contains("5000", error);
+    }
+
+    [Fact]
     public void An_invalid_workflow_exits_1_from_validate_and_from_task()
     {
         using var repo = new TestRepo();

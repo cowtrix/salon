@@ -474,6 +474,8 @@ public static class Program
             Console.Error.WriteLine($"{v.Code} {v.Message}");
         }
 
+        WarnOfClaims();
+
         if (violations.Count == 0)
         {
             Console.Out.WriteLine("valid");
@@ -550,12 +552,27 @@ public static class Program
             Version = Version,
         };
         var driver = await NewDriver(CreateProvider(providerName, providerOptions));
-        foreach (var warning in ClaimWarnings.For(SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root).Root, SalonHome.Root))
+        WarnOfClaims();
+        return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
+    }
+
+    /// <summary>Prints a warning for each claim in the repository's salon.json that the machine's budget could never grant.</summary>
+    private static void WarnOfClaims()
+    {
+        string repository;
+        try
+        {
+            repository = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root).Root;
+        }
+        catch (GitException)
+        {
+            return;
+        }
+
+        foreach (var warning in ClaimWarnings.For(repository, SalonHome.Root))
         {
             Console.Error.WriteLine($"warning: {warning}");
         }
-
-        return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
     }
 
     /// <summary>How long a Desk's turn waits for one already under way before it leaves what was said to that one.</summary>

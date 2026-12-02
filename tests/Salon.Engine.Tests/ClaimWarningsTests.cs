@@ -36,6 +36,19 @@ public class ClaimWarningsTests
     }
 
     [Fact]
+    public void A_looks_claim_is_warned_of_by_its_name()
+    {
+        var config = SalonJson.ParseConfig("""
+            { "tools": { "look": { "serve": "serve {port}", "claims": { "memoryMb": 9000 } } } }
+            """);
+
+        var warning = Assert.Single(ClaimWarnings.Of(config, Machine));
+
+        Assert.Contains("'look'", warning);
+        Assert.Contains("9000", warning);
+    }
+
+    [Fact]
     public void Each_resource_that_is_too_large_is_warned_of()
     {
         var config = SalonJson.ParseConfig("""
