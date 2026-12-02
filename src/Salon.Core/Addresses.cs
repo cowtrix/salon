@@ -14,7 +14,7 @@ public readonly record struct Address(string Prefix, string Kind, long Number)
     public string Branch => string.Create(CultureInfo.InvariantCulture, $"{Prefix.ToLowerInvariant()}/{Kind.ToLowerInvariant()}-{Number}");
 }
 
-/// <summary>A step of a plan: the plan's address and the step's letter, written <c>SAL-PL-1a</c>.</summary>
+/// <summary>A step of a plan, or a part of one: the plan's address and the letter, written <c>SAL-PL-1a</c> or <c>SAL-PL-1a.2</c>.</summary>
 public readonly record struct StepAddress(Address Plan, string Letter)
 {
     public override string ToString() => $"{Plan}{Letter}";
@@ -41,6 +41,17 @@ public static class StepLetters
     /// </summary>
     public static bool IsLabel(string? text) =>
         text is { Length: > 0 and <= 8 } && char.IsAsciiLetterLower(text[0]) && text.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c));
+
+    /// <summary>A step's letter, or a part's: its step's letter and its number from 1, <c>f2c.1</c>.</summary>
+    public static bool IsStepOrPart(string? text) => text?.Split('.') switch
+    {
+        [var step] => IsLabel(step),
+        [var step, var number] => IsLabel(step) && number is { Length: > 0 and <= 2 } && number[0] != '0' && number.All(char.IsAsciiDigit),
+        _ => false,
+    };
+
+    /// <summary>The letter of the step a part is of; null for a step.</summary>
+    public static string? StepOf(string letter) => letter.IndexOf('.') is var dot and >= 0 ? letter[..dot] : null;
 
     /// <summary>Where a letter stands in the order they are given, from 1. Nought for what is not one.</summary>
     public static int Index(string? letter)
@@ -141,7 +152,7 @@ public static class Addresses
         }
 
         var letter = rest[digits..].ToLowerInvariant();
-        return thing.Kind == Plan && StepLetters.IsLabel(letter) ? new After(thing, letter) : null;
+        return thing.Kind == Plan && StepLetters.IsStepOrPart(letter) ? new After(thing, letter) : null;
     }
 
     /// <summary>

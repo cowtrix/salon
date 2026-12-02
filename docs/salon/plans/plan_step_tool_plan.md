@@ -104,11 +104,16 @@ information about the plan, not planning itself."
       plan check` refuses any other. Tests in `Salon.Core.Tests`. Built 2026-12-02. A
       label is not a mark, and a mark written after a comma in `after` is refused, since
       `gate` and `human` now fit a label.
-- [ ] **2** Parts in `Plans`: `Plans.Read` reads parts and `by`; `PlanStep` carries its
+- [x] **2** Parts in `Plans`: `Plans.Read` reads parts and `by`; `PlanStep` carries its
       parts and `By`; a step with parts reads as ticked when every part is; `salon plan
       check` refuses a part under no step, a part of a part, a part's number twice, and
       `by` naming no task. `StepAddress` and `Addresses.ParseStep` take a part,
       `SAL-PL-1c.2`, and so do `--steps` and `after`. Tests in `Salon.Core.Tests`.
+      Built 2026-12-02. A part is in the plan's `Steps` with `Of`, its step's letter, so
+      what finds or waits on a step finds a part the same way. `Plans.Tick` ticks a step
+      with its last part and never otherwise. A gate, a plan step or a dropped step is
+      not split, a part is not a gate, a plan or dropped, and `Render` writes a part
+      indented, with `by` beside a tick.
 - [ ] **3** `salon plan address <file>` gives a plan in `docs/salon/plans/` the next plan
       address from the catalogue and renames its file `<address>-<name>.md`; it refuses
       one that has an address, and one `Plans.Read` finds a problem in, saying it. The
@@ -123,8 +128,10 @@ information about the plan, not planning itself."
       to an author whose task names steps of a plan, writing into the step's worktree
       through `Plans`, refusing what step 4 would refuse and saying why. Tests of each
       refusal and of a split read back by `Plans.Read`.
-- [ ] **6** The scheduler and the merge with parts: a part is ready as a step is and is
-      started once; a step with parts is never started whole once split; the merge ticks
+- [ ] **6** The scheduler and the merge with parts: a part is ready as a step is, once
+      what its step comes after is met as well as its own, and is started once; a step
+      with parts is never started whole once split (`PlanSchedule.Ready` offers it today,
+      and `ForTask` refuses it); the merge ticks
       only the task's steps it neither ticked nor split, with `by`; the owner is told of
       a split. Tests in `Salon.Engine.Tests`.
 - [ ] **7** A Desk proposal may name steps of a plan with an address that is not

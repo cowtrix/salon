@@ -7,7 +7,14 @@ public sealed record PlanStep
 {
     public required string Letter { get; init; }
 
+    /// <summary>The letter of the step this is a part of; null for a step.</summary>
+    public string? Of { get; init; }
+
+    /// <summary>For a step with parts, whether every part is ticked.</summary>
     public bool Ticked { get; init; }
+
+    /// <summary>The task that ticked it, where salon wrote one.</summary>
+    public Address? By { get; init; }
 
     /// <summary>What the step comes after. A step of its own plan carries the plan's address like any other.</summary>
     public IReadOnlyList<After> After { get; init; } = [];
@@ -55,6 +62,9 @@ public enum PlanProblemCode
     UnknownTask,
     NoGateAfter,
     BadAsking,
+    BadPart,
+    BadBy,
+    PartsUnticked,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -70,6 +80,8 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     public long? Budget { get; init; }
 
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
+
+    public IReadOnlyList<PlanStep> PartsOf(string letter) => [.. Steps.Where(s => s.Of == letter)];
 
     /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
     public PlanStep? LastGate => Steps.LastOrDefault(s => s.Gate && !s.Dropped);
@@ -139,7 +151,7 @@ public static partial class Plans
     [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
     private static partial Regex Fence();
 
-    [GeneratedRegex(@"^\*\*([a-z0-9]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
+    [GeneratedRegex(@"^\*\*([a-z0-9.]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
     private static partial Regex StepLine();
 
     /// <summary>The address of the plan a file holds, from its name: <c>SAL-PL-1-a-slug.md</c>, or <c>SAL-PL-1.md</c>. Null for any other file.</summary>
@@ -253,6 +265,28 @@ public static partial class Plans
                 $"The block opened with {fence} on line {fenceLine} is never closed, so nothing after it is read."));
         }
 
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i] is not { Of: null } step || steps.Where(s => s.Of == step.Letter).ToList() is not { Count: > 0 } parts)
+            {
+                continue;
+            }
+
+            if (step.Gate || step.Planning || step.Dropped)
+            {
+                problems.Add(new(PlanProblemCode.BadPart, address, step.Letter, step.Line,
+                    $"Step {step.Letter} is a gate, a plan or dropped, and has parts. Only a step a task does is split."));
+            }
+
+            if (step.Ticked && parts.FirstOrDefault(p => !p.Ticked) is { } open)
+            {
+                problems.Add(new(PlanProblemCode.PartsUnticked, address, step.Letter, step.Line,
+                    $"Step {step.Letter} is ticked, and its part {open.Letter} is not. A step with parts is ticked when they all are."));
+            }
+
+            steps[i] = step with { Ticked = parts.TrueForAll(p => p.Ticked) };
+        }
+
         return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget };
 
         void Asked(string line, int at)
@@ -303,14 +337,22 @@ public static partial class Plans
             }
 
             var letter = written.Groups[1].Value;
-            if (!StepLetters.IsLabel(letter) || Marks.Contains(letter))
+            var of = StepLetters.StepOf(letter);
+            if (!StepLetters.IsStepOrPart(letter) || Marks.Contains(of ?? letter))
             {
                 problems.Add(new(PlanProblemCode.BadLetter, address, letter, read.Line,
-                    $"Line {read.Line} has the letter '{letter}', which is not a step's: a step's letter is a small letter, then small letters and digits, at most eight, and not a mark."));
+                    $"Line {read.Line} has the letter '{letter}', which is not a step's: a step's letter is a small letter, then small letters and digits, at most eight, and not a mark. A part's is its step's, a full stop and its number: `c.2`."));
                 return;
             }
 
-            var step = new PlanStep { Letter = letter, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line };
+            if (of is not null && (steps.LastOrDefault() is not { } before || (before.Of ?? before.Letter) != of))
+            {
+                problems.Add(new(PlanProblemCode.BadPart, address, letter, read.Line,
+                    $"Line {read.Line} is part {letter}, and is not written beneath step {of} and its other parts."));
+                return;
+            }
+
+            var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line };
             if (!written.Groups[2].Success && step.Text.StartsWith('('))
             {
                 problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
@@ -322,25 +364,41 @@ public static partial class Plans
                     $"Step {letter} has its marks after its text, where they are not read. They are written before it: `**{letter}** (after b; gate) text`."));
             }
 
-            steps.Add(ReadMarks(step, written.Groups[2].Value, address, problems));
+            step = ReadMarks(step, written.Groups[2].Value, address, problems);
+            if (of is not null && (step.Gate || step.Planning || step.Dropped))
+            {
+                problems.Add(new(PlanProblemCode.BadPart, address, letter, read.Line,
+                    $"Part {letter} is marked gate, plan or dropped. A part is a section of its step's work, and is none of those."));
+            }
+
+            steps.Add(step);
         }
     }
 
     /// <summary>
-    /// The document with the boxes of those steps ticked, and nothing else changed. A letter that is no step of
+    /// The document with the boxes of those steps and parts ticked, and of each step whose parts are then all
+    /// ticked; nothing else changed. A step with parts is ticked only by its parts. A letter that is no step of
     /// it, or one ticked already, changes nothing.
     /// </summary>
     public static string Tick(Address address, string text, IReadOnlyCollection<string> letters)
     {
+        var plan = Read(address, text);
         var lines = text.Split('\n');
-        foreach (var step in Read(address, text).Steps.Where(s => !s.Ticked && letters.Contains(s.Letter)))
+        foreach (var step in plan.Steps.Where(Done))
         {
             var line = lines[step.Line - 1];
-            var box = line.IndexOf("[ ]", StringComparison.Ordinal);
-            lines[step.Line - 1] = $"{line[..box]}[x]{line[(box + 3)..]}";
+            var box = line.IndexOf('[');
+            if (line.AsSpan(box).StartsWith("[ ]", StringComparison.Ordinal))
+            {
+                lines[step.Line - 1] = $"{line[..box]}[x]{line[(box + 3)..]}";
+            }
         }
 
         return string.Join('\n', lines);
+
+        bool Ticking(PlanStep step) => step.Ticked || letters.Contains(step.Letter);
+
+        bool Done(PlanStep step) => plan.PartsOf(step.Letter) is { Count: > 0 } parts ? parts.All(Ticking) : Ticking(step);
     }
 
     private static PlanStep ReadMarks(PlanStep step, string marks, Address plan, List<PlanProblem> problems)
@@ -359,7 +417,7 @@ public static partial class Plans
                         continue;
                     }
 
-                    var read = StepLetters.IsLabel(named) ? new After(plan, named) : Addresses.ParseAfter(named);
+                    var read = StepLetters.IsStepOrPart(named) ? new After(plan, named) : Addresses.ParseAfter(named);
                     if (read is null || read == new After(plan, null))
                     {
                         problems.Add(new(PlanProblemCode.BadAfter, plan, step.Letter, step.Line,
@@ -369,6 +427,21 @@ public static partial class Plans
                     {
                         after.Add(read.Value);
                     }
+                }
+
+                continue;
+            }
+
+            if (part.StartsWith("by ", StringComparison.Ordinal))
+            {
+                if (Addresses.Parse(part[3..].Trim()) is { Kind: Addresses.Task } by && step.By is null)
+                {
+                    step = step with { By = by };
+                }
+                else
+                {
+                    problems.Add(new(PlanProblemCode.BadBy, plan, step.Letter, step.Line,
+                        $"Step {step.Letter} is marked '{part}'. `by` names once the task that ticked it: `by SAL-TK-7`."));
                 }
 
                 continue;
@@ -385,7 +458,7 @@ public static partial class Plans
                     case "dropped": step = step with { Dropped = true }; break;
                     default:
                         problems.Add(new(PlanProblemCode.UnknownMark, plan, step.Letter, step.Line,
-                            $"Step {step.Letter} is marked '{mark}'. The marks are: {string.Join(", ", Marks)}; what it comes after is written `after` and the addresses."));
+                            $"Step {step.Letter} is marked '{mark}'. The marks are: {string.Join(", ", Marks)}; what it comes after is written `after` and the addresses, and the task that ticked it `by` and its address."));
                         break;
                 }
             }
@@ -405,7 +478,7 @@ public static partial class Plans
         {
             if (Addresses.ParseStep(text) is not { } step)
             {
-                return ([], $"'{text}' is not a step of a plan. A step is written as SAL-PL-1a.");
+                return ([], $"'{text}' is not a step of a plan. A step is written as SAL-PL-1a, and a part of one as SAL-PL-1a.2.");
             }
 
             if (!steps.Contains(step))
@@ -439,6 +512,7 @@ public static partial class Plans
                 { Ticked: true } => $"{step} is done already.",
                 { Human: true } => $"{step} is the person's to do.",
                 { Gate: true } => $"{step} is a gate, which no task does.",
+                _ when plan.PartsOf(step.Letter).Count > 0 => $"{step} is split into parts, and a task is for its parts.",
                 _ => null,
             };
             if (refusal is not null)
@@ -499,11 +573,16 @@ public static partial class Plans
                 problems.Add(new(PlanProblemCode.GateMarks, at, step.Letter, step.Line, $"Step {step.Letter} is a gate and also marked human or plan. A gate is neither."));
             }
 
+            if (step.By is { } by && !step.Ticked)
+            {
+                problems.Add(new(PlanProblemCode.BadBy, at, step.Letter, step.Line, $"Step {step.Letter} is marked as ticked by {by}, and is not ticked."));
+            }
+
             foreach (var letter in step.After.Where(a => a.Thing == at).Select(a => a.Letter!))
             {
-                if (letter == step.Letter)
+                if (letter == step.Letter || letter == step.Of)
                 {
-                    problems.Add(new(PlanProblemCode.Itself, at, step.Letter, step.Line, $"Step {step.Letter} comes after itself."));
+                    problems.Add(new(PlanProblemCode.Itself, at, step.Letter, step.Line, letter == step.Letter ? $"Step {step.Letter} comes after itself." : $"Part {step.Letter} comes after its own step."));
                 }
                 else if (plan.Find(letter) is not { } named)
                 {
@@ -556,6 +635,11 @@ public static partial class Plans
             foreach (var step in plan.Steps.DistinctBy(s => s.Letter).Where(s => !s.Dropped))
             {
                 var on = waits[new StepAddress(plan.Address, step.Letter)] = [.. plan.WaitsOn(step).Select(l => new StepAddress(plan.Address, l))];
+                if (tasks is not null && step.By is { } by && !tasks.Contains(by))
+                {
+                    problems.Add(new(PlanProblemCode.UnknownTask, plan.Address, step.Letter, step.Line, $"Step {step.Letter} is marked as ticked by {by}, which is not a task of the repository."));
+                }
+
                 foreach (var after in step.After.Where(a => a.Thing != plan.Address))
                 {
                     if (after.Thing.Kind != Addresses.Plan)

@@ -8,7 +8,7 @@ public sealed record PlanChanged(string? Text, IReadOnlyList<string> Touched, IR
 
 public static partial class Plans
 {
-    /// <summary>A step as one line of a plan's document.</summary>
+    /// <summary>A step or a part as one line of a plan's document; a part is indented beneath its step.</summary>
     public static string Render(Address plan, PlanStep step)
     {
         var marks = new List<string>();
@@ -17,13 +17,18 @@ public static partial class Plans
             marks.Add($"after {string.Join(", ", step.After.Select(a => a.Thing == plan && a.Letter is { } letter ? letter : a.ToString()))}");
         }
 
+        if (step is { Ticked: true, By: { } by })
+        {
+            marks.Add($"by {by}");
+        }
+
         string?[] flags = [step.Human ? "human" : null, step.Spends ? "spends" : null, step.Gate ? "gate" : null, step.Planning ? "plan" : null, step.Dropped ? "dropped" : null];
         if (flags.Any(flag => flag is not null))
         {
             marks.Add(string.Join(", ", flags.Where(flag => flag is not null)));
         }
 
-        return $"- [{(step.Ticked ? 'x' : ' ')}] **{step.Letter}** {(marks.Count > 0 ? $"({string.Join("; ", marks)}) " : "")}{step.Text}".TrimEnd();
+        return $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] **{step.Letter}** {(marks.Count > 0 ? $"({string.Join("; ", marks)}) " : "")}{step.Text}".TrimEnd();
     }
 
     /// <summary>
@@ -131,6 +136,7 @@ public static partial class Plans
         [.. steps.Select(step => new PlanStep
         {
             Letter = step.Letter,
+            Of = StepLetters.StepOf(step.Letter),
             Text = step.Text,
             After = [.. step.After.Select(Addresses.ParseAfter).Where(after => after is not null).Select(after => after!.Value)],
             Human = step.Human,
