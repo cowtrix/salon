@@ -46,6 +46,9 @@ public sealed record TaskState
     /// <summary>The address of the plan the task writes. Null for a task not of the <c>plan</c> workflow.</summary>
     public string? WritesPlan { get; init; }
 
+    /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
+    public string? RewrittenDocument { get; init; }
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -162,6 +165,7 @@ public sealed record TaskState
                 Mend = x.Mend,
                 Address = x.Address,
                 WritesPlan = x.WritesPlan,
+                RewrittenDocument = x.RewrittenDocument,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,

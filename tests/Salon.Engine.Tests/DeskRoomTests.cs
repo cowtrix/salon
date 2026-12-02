@@ -302,7 +302,8 @@ public class DeskProposalTests
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
         { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
-        { [.. DeskFixture.Propose(), "seven", "eight", "nine"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "", "", "TST-PL-9"], "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`." },
         { [.. DeskFixture.Propose(), "", "TST-PL-9a"], "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
         { [.. DeskFixture.Propose(), "", "nothing"], "'nothing' is not a step of a plan." },
     };

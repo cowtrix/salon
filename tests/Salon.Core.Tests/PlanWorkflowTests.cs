@@ -38,6 +38,43 @@ public class PlanWorkflowTests
         Assert.EndsWith("1 plan read, 1 refused.", told, StringComparison.Ordinal);
     }
 
+    private const string Ticked = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The rest.\n- [ ] [[d]] {gate} It lands.\n";
+
+    private static (bool Passed, string Output) Rewritten(string now) =>
+        Plans.Report([Plans.Read(One, now)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-a-plan.md", Ticked));
+
+    [Theory]
+    [InlineData("[x] [[a]] Done.", "[x] [[a]] Done over.", "Ticked step a is changed.")]
+    [InlineData("[x] [[a]] Done.", "[ ] [[a]] Done.", "Ticked step a is changed.")]
+    [InlineData("- [x] [[a]] Done.\n", "", "Ticked step a is removed.")]
+    [InlineData("[[a]] Done.", "[[c]] Done.", "Ticked step a is re-lettered c.")]
+    [InlineData("Half.", "Most.", "Ticked part b.1 is changed.")]
+    [InlineData("[[b.1]]", "[[b.3]]", "Ticked part b.1 is re-lettered b.3.")]
+    public void A_rewrite_that_does_not_keep_what_is_ticked_is_refused(string was, string now, string said)
+    {
+        var (passed, output) = Rewritten(Ticked.Replace(was, now));
+
+        Assert.False(passed);
+        Assert.Contains($"TST-PL-1: {said}", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_rewrite_that_keeps_what_is_ticked_may_change_the_rest()
+    {
+        var now = "# Another name\n\nTerritory: src/**, tests/**\n\n## Steps\n\n- [ ] [[b]] Two, otherwise.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] What is left.\n- [x] [[a]] Done.\n- [ ] [[e]] New.\n- [ ] [[d]] {after e; gate} It lands.\n";
+
+        Assert.Equal((true, "1 plan read, nothing refused."), Rewritten(now));
+    }
+
+    [Fact]
+    public void A_rewrite_whose_earlier_document_cannot_be_had_is_refused()
+    {
+        var (passed, output) = Plans.Report([Plans.Read(One, Good)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-gone.md", null));
+
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1-gone.md is not at the task's base commit", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Without_a_plan_of_its_own_the_check_holds_every_plan_as_salon_plan_check_does()
     {

@@ -430,6 +430,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
@@ -575,7 +576,8 @@ public sealed class DeskRoom
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "")
+        /// <param name="rewrites">The plan, not approved, that the task rewrites in place; empty for none.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -624,13 +626,24 @@ public sealed class DeskRoom
             }
 
             IReadOnlyList<string>? building = null;
-            if (builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } given)
+            string? rewriting = null;
+            var given = builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites))
             {
                 try
                 {
                     var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
                     var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(repository.RootFolder)).Prefix, Path.GetFileName(repository.RootFolder));
-                    building = PlanTasks.ForBuilding(repository, given, prefix, repository.Head(), room._archive);
+                    var head = repository.Head();
+                    if (given.Length > 0)
+                    {
+                        building = PlanTasks.ForBuilding(repository, given, prefix, head, room._archive);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(rewrites))
+                    {
+                        rewriting = PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive).Plan.ToString();
+                    }
                 }
                 catch (SalonSetupException e)
                 {
@@ -641,7 +654,7 @@ public sealed class DeskRoom
                     return Refused($"The repository could not be read: {e.Message}");
                 }
 
-                if (ConversationHost.Read(room.Settings.Directory).Proposals.Where(p => p.Open).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
+                if (building is not null && ConversationHost.Read(room.Settings.Directory).Proposals.Where(p => p.Open).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
                 {
                     return Refused($"Proposal {open.Asked.Id}, which waits on the user, builds {string.Join(", ", open.Asked.Builds!)}.");
                 }
@@ -658,7 +671,7 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting });
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
         }
 

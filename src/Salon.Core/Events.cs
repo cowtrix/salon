@@ -100,6 +100,13 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WritesPlan { get; init; }
 
+    /// <summary>
+    /// For a task that rewrites the plan it writes: that plan's document, as a path in the repository, which was there
+    /// where the task began. Null for any other task.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RewrittenDocument { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Steps { get; init; }

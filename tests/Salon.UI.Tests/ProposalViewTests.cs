@@ -474,6 +474,18 @@ public class AssembledProposalViewTests : BunitContext
     }
 
     [Fact]
+    public void A_proposal_that_rewrites_a_plan_names_it_and_one_that_rewrites_none_does_not()
+    {
+        var rewrites = Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Plan it", "d", "plan", 0, "alongside", "", ProposalState.Open, null, "", Rewrites: "SAL-PL-3")))
+            .Add(x => x.CanAnswer, true));
+
+        var fact = Assert.Single(rewrites.FindAll("dl.facts > div"), d => d.QuerySelector("dt")!.TextContent == "Rewrites");
+        Assert.Equal("SAL-PL-3", fact.QuerySelector("dd")!.TextContent);
+        Assert.DoesNotContain(Render(null, "plan").FindAll("dt"), dt => dt.TextContent == "Rewrites");
+    }
+
+    [Fact]
     public void An_assembled_workflow_is_shown_as_its_steps_in_order_with_level_territories_and_checks()
     {
         var cut = Render(Built());

@@ -55,7 +55,16 @@ public static class PromptBuilder
         if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
         {
             sb.Append("\n## The plan's address\n\n");
-            sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
+            if (state.RewrittenDocument is { } document)
+            {
+                sb.Append($"The plan this task writes is `{plan}`, which is there already, and its document is `{document}`. It is to be rewritten where it is, not written as a new one: two documents of one address fail the plan check. ");
+                sb.Append("Its ticked steps and parts are kept as they are, with their letters. ");
+            }
+            else
+            {
+                sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
+            }
+
             sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
         }
 

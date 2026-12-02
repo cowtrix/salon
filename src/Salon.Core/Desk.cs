@@ -31,6 +31,10 @@ public sealed record TaskProposed : TaskEvent
     /// <summary>The steps of a plan that is not approved which the task builds, each as <c>SAL-PL-3a</c>; null for none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Builds { get; init; }
+
+    /// <summary>The plan, not approved, that the task rewrites in place, as <c>SAL-PL-4</c>; null for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Rewrites { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
@@ -316,7 +320,10 @@ public static class Desk
 
     /// <summary>That large or undecided work is planned first. Empty where the Desk has no <see cref="Plans.Workflow"/> workflow.</summary>
     private static string PlanFirst(IEnumerable<string> workflows) =>
-        workflows.Contains(Plans.Workflow) ? "\n\n" + Texts.Fill("plan-first", new Dictionary<string, string> { ["plan"] = Plans.Workflow }).TrimEnd() : "";
+        workflows.Contains(Plans.Workflow)
+            ? "\n\n" + Texts.Fill("plan-first", new Dictionary<string, string> { ["plan"] = Plans.Workflow }).TrimEnd()
+                + $"\n\nWhere a `{Plans.Workflow}` task is to rewrite a plan that is not approved, give the plan's address in `rewrites`: the plan keeps its address."
+            : "";
 
     /// <summary>The limits a task's steps run under and the checks they must pass. Empty where the configuration was not read.</summary>
     private static string Conditions(SalonConfig? config)
