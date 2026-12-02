@@ -114,23 +114,30 @@ first, and shows `waiting to start`.
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] [[a]] {after b, SAL-PL-2c; human} text`, its label in
 `[[ ]]` and its marks in `{ }`, which are `after`, `human`, `spends`, `gate`, `plan` and
-`dropped`. The document names what the plan
-asks for in lines of their own, outside any step: `Territory: src/**, tests/**`, the paths
-its tasks may write, and `Budget: 2,000,000`, in tokens. A plan that names no territory is
-not approved, and `salon plan check` says so; `--budget` at the approval is used in place of
-the document's, and one or the other is needed. Approving the plan as committed is the
-grant, and the approval prints the territory. An approved change of territory is written
-into that line. An approved plan has a branch,
+`dropped`. A step may be split into parts, written beneath it one level only:
+`  - [x] [[c.1]] {by SAL-TK-7} text`, a part being `SAL-PL-1c.1`. Together the parts say what
+the step said; the step's own line stays as approved, and it is ticked with its last part. `by` names the task that ticked a box, and only
+salon writes it. The document names what the plan asks for in lines of their own, outside any
+step: `Territory: src/**, tests/**`, the paths its tasks may write, and `Budget: 2,000,000`, in
+tokens. A plan that names no territory is not approved, and `salon plan check` says so;
+`--budget` at the approval is used in place of the document's, and one or the other is needed.
+Approving the plan as committed is the grant, and the approval prints the territory. An
+approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an
-approved plan. It starts from the plan's branch and may write only within the plan's
-territory. Its workflow runs without the gate at its end, so it must have a review of its
-own (SAL011, SAL012). When the review passes, the task's own process merges its branch into
-the plan's branch, ticks its steps in the plan's document there, and runs the workflow's
-checks on that branch; a failure is recorded in the plan's log as an escalation about the
-branch. Nothing is checked out, and the repository's branch does not move. Work that
+approved plan. It starts from the plan's branch and may write only within the plan's territory.
+Its workflow runs without the gate at its end, so it must have a review of its own (SAL011,
+SAL012). When the review passes, the task's own process merges its branch into the plan's
+branch, ticks there the task's steps it neither ticked nor split, with `by`, and runs the
+workflow's checks on that branch; a failure is recorded in the plan's log as an escalation
+about the branch. Nothing is checked out, and the repository's branch does not move. Work that
 conflicts with the plan's branch escalates the task before it ends.
+
+A task may build steps of a plan with an address that is not approved: `salon task
+<workflow> --builds SAL-PL-3c`, or the `builds` of a Desk proposal. It is a task of no plan,
+merged as any other, and ticks its steps itself. A step that another unfinished task or an
+open proposal builds is refused, and so is a step of an approved plan.
 
 The server starts a plan's steps by itself. A step is ready when it was approved, is
 unticked, no task has begun on it, and every step it comes after is ticked on the plan's
@@ -256,6 +263,16 @@ dropped, where trouble is expected, which code matters most. It names a plan who
 is in the step's worktree. The note is at most 4,000 characters, a longer one refused, and
 each call replaces it whole. It is kept for a repository on the machine's list only, and is
 not written again once the plan is approved.
+
+An author whose task builds steps of a plan is offered `plan_step`, by which it keeps the
+plan in step with the code. `tick` ticks one of the task's steps or parts, with `by`. `split`
+writes one as parts, each with its text, whether it is built and what it comes after, and
+ticks those built. It acts on no other step and rewords nothing. Salon writes the change
+into the plan's document in the step's worktree, so the reviewer holds it to the code and
+the user sees it at the gate. A task's change to its plan's document is kept only where it
+is such ticks and splits; any other is refused. A split needs no approval, and the plan's
+owner is told of it. The server starts a part left as it starts a step, and never starts a
+split step whole.
 
 An approved plan has an owner: an agent with a conversation of its own, kept on the machine
 beside the note. A session of it begins with its standing text, the plan as it stands on

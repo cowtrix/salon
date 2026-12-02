@@ -99,7 +99,7 @@ same shape as adoption:
 - **Gate.** The human reads the wording: a label, a mark taken from a title, a gate added.
 
 Salon's own ideation plan was converted so by hand on 2026-12-02 and became SAL-PL-5
-(`plan_step_tool_plan.md`, step 3).
+(`done/plan_step_tool_plan.md`, step 3).
 
 For project-nova: the `core/` half only, one workflow that writes `core/**` and
 `Resources/**`, with `build` and `test`.

@@ -197,4 +197,5 @@ information about the plan, not planning itself."
       author given `plan_step` changes the plan's document only through it. The reviewer
       is told of the plan for a task that builds steps of one, approved or not, and not
       for a mend.
-- [ ] **11** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.
+- [x] **11** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.
+      Built 2026-12-02.

@@ -160,6 +160,14 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
    anything salon reads. The human, 2026-12-02: "just not using bold markdown to delimit
    structured data in the text". Plans written in the bold form were rewritten once, and
    salon refuses that form, saying the new one.
+9. **A task keeps its plan in step with its code.** A task that builds a step ticks it, and
+   where it built only some of it, splits the step into parts beneath it and ticks those it
+   built. It does this through salon's `plan_step` tool, not by writing the file. The human,
+   2026-12-02: "The code and the plan must change in lockstep." A part is one level under
+   its step, `SAL-PL-1c.2`, and the parts together say what the step said. `{by SAL-TK-7}`
+   beside a tick is state, written by salon: what the task did is in its summary, not in the
+   plan. The change is held by what it is, ticks and splits of the task's own steps, and the
+   reviewer judges it. `plans/done/plan_step_tool_plan.md` has the rest.
 
 Where plans and task state live is proposed in section 8.
 
@@ -692,6 +700,10 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   each into the step's scratch directory, and stops both. It is offered as `build` is, to
   authors and verifiers alike, and is held to the same rules. The agent reads a picture's
   file to see it. It cannot press or type: a state of the page is reached by its address.
+- **Built 2026-12-02** (`plans/done/plan_step_tool_plan.md`): **`plan_step` ticks and splits a
+  task's own plan steps.** It is offered to an author whose task names steps of a plan.
+  Salon writes the change into the plan's document in the step's worktree, refuses any
+  other change to it, and the reviewer holds it to the code.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
 - **`ask` and `choose`,** by which the author of a `plan` task raises a thread or offers
