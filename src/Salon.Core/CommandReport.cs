@@ -17,7 +17,7 @@ public sealed record TestProjectReport(string Name, string? Framework, int Passe
 /// <summary>A failed test: its name, its message, and the first frame of its trace that is a file of the repository.</summary>
 public sealed record FailedTest(string Name, string Message, SourceFrame? Frame);
 
-/// <summary>One error or warning of a build. <see cref="Line"/> is null when it has none.</summary>
+/// <summary>One error or warning of a build. <see cref="Line"/> is null when it has none, and <see cref="Code"/> is empty.</summary>
 public sealed record BuildDiagnostic(string File, int? Line, string Code, string Message);
 
 /// <summary>

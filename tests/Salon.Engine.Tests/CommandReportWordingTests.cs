@@ -63,6 +63,31 @@ public class CommandReportWordingTests
     }
 
     [Fact]
+    public async Task The_retry_after_a_crashed_build_is_given_the_reason()
+    {
+        string[] lines =
+        [
+            "/sdk/Microsoft.CSharp.Core.targets(97,5): error : Process terminated.",
+            "/sdk/Microsoft.CSharp.Core.targets(97,5): error : System.IndexOutOfRangeException: Index was outside the bounds of the array.",
+            "Build FAILED.",
+        ];
+        var crashing = OperatingSystem.IsWindows()
+            ? $"{string.Join("& ", lines.Select(l => $"echo {l}"))}& exit /b 1"
+            : $"{string.Join("; ", lines.Select(l => $"echo '{l}'"))}; exit 1";
+        using var repo = new TestRepo(DefaultConfig with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = crashing, ["test"] = "git --version" },
+            CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" },
+        });
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+
+        var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
+        Assert.Contains("Reason: the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.", retry.Prompt);
+    }
+
+    [Fact]
     public async Task The_summary_lists_each_check_with_what_its_report_said_when_it_is_given_the_configuration()
     {
         using var repo = new TestRepo(Reading);

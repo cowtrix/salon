@@ -2,14 +2,19 @@ using System.Text.RegularExpressions;
 
 namespace Salon.Core;
 
-/// <summary>Reads the text of <c>dotnet build</c>: each error and warning once.</summary>
+/// <summary>
+/// Reads the text of <c>dotnet build</c>: each error and warning once. A warning needs a code; an error does not,
+/// since a crash of the compiler or an analyser prints none.
+/// </summary>
 public sealed partial class DotnetBuildReader : ICommandReader
 {
     public const string ReaderName = "dotnet-build";
 
+    private const string Terminated = "Process terminated.";
+
     public string Name => ReaderName;
 
-    [GeneratedRegex(@"^\s*(?<file>\S.*?)(?:\((?<line>\d+)(?:,\d+(?:,\d+,\d+)?)?\))?\s*: (?<sev>error|warning) (?<code>[A-Za-z]+\d+)\s*: (?<msg>.*)$")]
+    [GeneratedRegex(@"^\s*(?<file>\S.*?)(?:\((?<line>\d+)(?:,\d+(?:,\d+,\d+)?)?\))?\s*: (?<sev>error|warning) (?<code>[A-Za-z]+\d+)?\s*: (?<msg>.*)$")]
     private static partial Regex DiagnosticLine();
 
     [GeneratedRegex(@"\s\[[^\[\]]*\]\s*$")]
@@ -35,6 +40,8 @@ public sealed partial class DotnetBuildReader : ICommandReader
         }
 
         var errors = new List<BuildDiagnostic>();
+        var uncoded = new List<BuildDiagnostic>();
+        string? framesIn = null;
         var warnings = new List<BuildDiagnostic>();
         var seen = new HashSet<(bool, BuildDiagnostic)>();
         var succeeded = false;
@@ -67,34 +74,79 @@ public sealed partial class DotnetBuildReader : ICommandReader
             var message = ProjectSuffix().Replace(match.Groups["msg"].Value, "").Trim();
             int? lineNumber = match.Groups["line"].Success && int.TryParse(match.Groups["line"].Value, out var n) ? n : null;
             var file = match.Groups["file"].Value.Trim();
-            var diagnostic = new BuildDiagnostic(file, lineNumber, match.Groups["code"].Value, message);
+            var code = match.Groups["code"].Value;
+            if (code.Length == 0)
+            {
+                if (!isError)
+                {
+                    continue;
+                }
+
+                if (message.StartsWith("at ", StringComparison.Ordinal))
+                {
+                    framesIn ??= file;
+                    continue;
+                }
+            }
+
+            var diagnostic = new BuildDiagnostic(file, lineNumber, code, message);
             if (!seen.Add((isError, diagnostic)))
             {
                 continue;
             }
 
-            (isError ? errors : warnings).Add(diagnostic);
-            if (isError && file == "MSBUILD")
+            if (!isError)
             {
-                couldNotStart ??= $"{diagnostic.Code}: {message}";
+                warnings.Add(diagnostic);
+            }
+            else if (code.Length == 0)
+            {
+                uncoded.Add(diagnostic);
+            }
+            else
+            {
+                errors.Add(diagnostic);
+                if (file == "MSBUILD")
+                {
+                    couldNotStart ??= $"{code}: {message}";
+                }
             }
         }
 
-        if (!succeeded && !failed && errors.Count == 0 && warnings.Count == 0)
+        var crash = errors.Count == 0 ? CrashOf(uncoded, framesIn) : null;
+        if (!succeeded && !failed && errors.Count == 0 && uncoded.Count == 0 && warnings.Count == 0 && crash is null)
         {
             return null;
         }
 
-        var end = couldNotStart is not null ? ReportEnd.BrokenOff
-            : errors.Count > 0 || failed ? ReportEnd.Failed
+        var reason = couldNotStart is not null ? $"the build could not start: {couldNotStart}"
+            : crash is not null ? $"the build broke off: {crash}"
+            : null;
+        var end = reason is not null ? ReportEnd.BrokenOff
+            : errors.Count > 0 || uncoded.Count > 0 || failed ? ReportEnd.Failed
             : ReportEnd.Passed;
         return new CommandReport
         {
             Reader = ReaderName,
             End = end,
-            Errors = errors,
+            Errors = [.. errors, .. uncoded],
             Warnings = warnings,
-            Reason = couldNotStart is null ? null : $"the build could not start: {couldNotStart}",
+            Reason = reason,
         };
+    }
+
+    /// <summary>What crashed, and with what where the output says; null where the uncoded errors and frames show no crash.</summary>
+    private static string? CrashOf(List<BuildDiagnostic> uncoded, string? framesIn)
+    {
+        var at = uncoded.FindIndex(e => e.Message == Terminated);
+        var file = at >= 0 ? uncoded[at].File : framesIn;
+        if (file is null)
+        {
+            return null;
+        }
+
+        var name = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
+        var cause = at >= 0 && at + 1 < uncoded.Count ? uncoded[at + 1].Message : null;
+        return cause is null ? $"{name} crashed" : $"{name} crashed: {cause}";
     }
 }
