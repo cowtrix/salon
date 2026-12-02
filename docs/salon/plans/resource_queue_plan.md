@@ -733,13 +733,25 @@ Still waiting:
       `QueueFiles`, which both use. Tests: `tests/Salon.Engine.Tests/CommandRunsTests.cs`, the two
       writers being `QueueProbe`'s `record` mode. Nothing outside the tests records a run yet: that is
       F5. Checked against the code by Sonnet, read-only, 2026-12-02; its run of the tests passed.
-- [ ] **F4** The memory a claim is admitted against is what the machine has free, less the
+- [x] **F4** The memory a claim is admitted against is what the machine has free, less the
       reserve (a tenth of its memory), less what admitted claims have yet to take up, and never
       above `budget.json`; the processors, the budget's less the estimates of the claims held
       (Decided, 2026-12-02). What a claim has yet to take is its estimate less what its command holds now,
       read live from the command's job, which is given a name for it (Open (o)); a job that
       cannot be read counts its whole estimate.
       The arithmetic is in `Salon.Core` and tested there; the readings are `Salon.Engine`'s.
+      Built 2026-12-02. `ResourceBudget.Admitted(held, waiters, memory)` with `HeldClaim` and
+      `MemoryReading` (`src/Salon.Core/ResourceBudget.cs`); `IMachineReadings` and
+      `MachineReadings.Live` (`src/Salon.Engine/MachineReadings.cs`: free memory from the system on
+      Windows and from `/proc/meminfo` on Linux); a command's job is named `CommandMeasure.NameFor`
+      its claim's id, and `CommandMeasure.HoldsMb` sums the committed memory of the job's processes.
+      The queue is given readings by `Program.NewQueue` and by the server's plan checks; a queue
+      given none admits by the budget alone, as before. Beyond the step: with nothing held, the first
+      waiter is not kept by free memory, which salon cannot wait to be given back. Left: a `look`
+      call's job is not named, so it counts its whole estimate. Tests: `ResourceBudgetTests`,
+      `ResourceQueueTests` (a stand-in machine, and the live reading) and
+      `ToolProcessTests.A_command_in_a_named_job_is_read_by_that_name_while_it_runs_on_windows_and_not_elsewhere`.
+      Checked against the code by Sonnet, read-only, 2026-12-02; its run of the tests passed.
 - [ ] **F5** `StepTools` and `Driver.RunChecks` claim the estimate where nothing is declared,
       and record the peak when the command ends. Tests with a queue that starts nothing, and
       one with two real drivers whose second command waits for the first's memory.

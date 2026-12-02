@@ -133,6 +133,14 @@ public class ResourceBudgetTests
     }
 
     [Fact]
+    public void A_claim_of_no_memory_is_not_held_back_by_a_machine_with_none_free()
+    {
+        var full = new MemoryReading(FreeMb: 0, TotalMb: 10_000);
+
+        Assert.Equal([0], Budget.Admitted([Held(1000, null)], [Claim(0, 1)], full));
+    }
+
+    [Fact]
     public void Waiters_admitted_together_each_take_from_what_is_free()
     {
         // 1600 left once the reserve is kept back.

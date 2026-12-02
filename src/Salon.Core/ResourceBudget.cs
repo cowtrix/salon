@@ -130,7 +130,7 @@ public sealed class ResourceBudget
 
             var wanted = claim.GetValueOrDefault(ResourceNames.Memory);
             var machineDecides = free is not null && (held.Count > 0 || admitted.Count > 0);
-            if (claim.Any(c => c.Value > 0 && c.Value > room.GetValueOrDefault(c.Key)) || (machineDecides && wanted > free))
+            if (claim.Any(c => c.Value > 0 && c.Value > room.GetValueOrDefault(c.Key)) || (machineDecides && wanted > 0 && wanted > free))
             {
                 break;
             }
