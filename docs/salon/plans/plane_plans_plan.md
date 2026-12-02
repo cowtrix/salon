@@ -37,6 +37,22 @@ see the picture.
 - [x] **4** The list opens a Desk holding a plan that runs.
 - [ ] **5** (human) The human has looked at `/plane` with real plans and with the mock scene.
 
+## What the human saw
+
+"SAL-PL-5 shows a huge amount of step nodes and displays somewhat poorly. No hierarchy is
+shown in either dependency, or sub-tasks - we should perhaps consider a more tree-like model
+where sub-steps are shown as children of the step." (the human, 2026-12-02)
+
+SAL-PL-5 has 37 steps and two parts. Its labels carry groups: `h1` to `h5`, `r1` to `r3`,
+`c1` and `c2`, `f1a` to `f1i`, `p1` to `p10`, `f2a` to `f2f`. Almost none of its steps
+names an `after`. A plan's scene puts its steps in columns by what they come after
+(`PlaneLayout`), so nearly all of them land in the first column. The groups are not
+drawn, and a part is listed only in the right-hand column of its step.
+
+To consider, not designed: a tree of group, step and part, each a child of the one
+before, with `after` drawn across it. Showing parts as children reopens the decision of
+`done/plan_step_tool_plan.md` step 9 that a part is no node of its own.
+
 ## Known and left
 
 - More than about eleven plans running at once in one repository do not fit the circle,
