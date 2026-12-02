@@ -28,8 +28,8 @@ information about the plan, not planning itself."
   its review passes, the driver merges it into the plan's branch and ticks those steps with
   `Plans.Tick` (`Driver.cs`, near `TaskMerged`). A task that built part of a step has it
   ticked whole.
-- A task of a plan may not write its plan's document: `Driver.OutsideScope` refuses it.
-  The built-in workflows' authors write `src/**` and `tests/**`. A task of no plan that
+- A task of a plan could not write its plan's document: `Driver.OutsideScope` refused it
+  (until step 5). The built-in workflows' authors write `src/**` and `tests/**`. A task of no plan that
   builds a step, as SAL-TK-104 did, cannot write the plan either.
 - The scheduler starts a step once, when it is approved, unticked, not begun, and what it
   comes after is met (`PlanSchedule`).
@@ -138,12 +138,17 @@ information about the plan, not planning itself."
       `Salon.Core.Tests` and `Salon.Engine.Tests`; `salon plan check` refuses nothing.
       Built 2026-12-02. A line in the bold form is refused as no step, its label named
       as in bold. A step's text cannot begin with `{`, as it could not with `(` before.
-- [ ] **5** The document's change held by what it is: a function in `Salon.Core` reads a
+- [x] **5** The document's change held by what it is: a function in `Salon.Core` reads a
       plan document before and after and says whether the difference is only ticks and
       splits of given steps by a given task; `Driver.OutsideScope` keeps a plan
       document's change that passes it and refuses one that does not, in place of the
       rule that a task never writes its plan's document. Tests for each kind of change
       refused.
+      Built 2026-12-02: `TaskPlanChanges.Refusals` and `PlanDocumentChange`. The document
+      is read where the task began and in the step's worktree. Only an author keeps a
+      change, and the document then needs no place in its write scope or territory. A
+      split step's own box is not compared, since its parts give its tick; the reviewer
+      judges a part's text and what it comes after.
 - [ ] **6** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
       to an author whose task names steps of a plan, writing into the step's worktree
       through `Plans`, refusing what step 5 would refuse and saying why. Tests of each

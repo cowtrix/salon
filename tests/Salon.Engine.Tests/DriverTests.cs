@@ -62,6 +62,38 @@ public class DriverTests
     }
 
     [Fact]
+    public void A_plans_document_is_kept_changed_only_by_an_author_and_only_as_its_tasks_steps_allow()
+    {
+        const string path = "docs/salon/plans/SAL-PL-1-a.md";
+        const string before = "- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n";
+        var after = before;
+        var document = new PlanDocumentChange(new("SAL", "PL", 1), ["a"], new Address("SAL", "TK", 7), p => p == path ? before : null, p => p == path ? after : null);
+        var author = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["src/**"] };
+        var reviewer = new Step { Id = "r", Kind = StepKind.Verify };
+        IReadOnlyList<string> Outside(Step step) => Driver.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"], ["src/**"], document);
+
+        after = before.Replace("- [ ] [[a]]", "- [x] [[a]] {by SAL-TK-7}");
+        Assert.Empty(Outside(author));
+        Assert.Equal([path, "src/fine.cs"], Outside(reviewer));
+
+        after = before.Replace("- [ ] [[b]]", "- [x] [[b]] {by SAL-TK-7}");
+        Assert.Equal([path], Outside(author));
+        Assert.StartsWith($"{path} (The plan's document is changed outside step a.", PlanDocumentChange.Explain([path], document));
+        Assert.Equal([path], Driver.OutsideScope(author, Policy.BuiltInProtectedPaths, [path], ["src/**"]));
+    }
+
+    [Fact]
+    public void A_plans_document_new_where_the_task_began_or_taken_away_is_not_kept()
+    {
+        const string path = "docs/salon/plans/SAL-PL-1-a.md";
+        const string text = "- [ ] [[a]] One.\n- [ ] [[c]] {gate} Land.\n";
+        PlanDocumentChange Change(string? before, string? after) => new(new("SAL", "PL", 1), ["a"], new Address("SAL", "TK", 7), _ => before, _ => after);
+
+        Assert.Contains("is not SAL-PL-1's document where the task began", Assert.Single(Change(null, text).Refusals(path)));
+        Assert.Contains("is taken away", Assert.Single(Change(text, null).Refusals(path)));
+    }
+
+    [Fact]
     public async Task A_verifier_that_writes_fails()
     {
         using var repo = new SimulatedTestRepo();

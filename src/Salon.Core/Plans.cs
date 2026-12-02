@@ -38,6 +38,9 @@ public sealed record PlanStep
     /// <summary>The line of the document it is written on, from 1.</summary>
     public int Line { get; init; }
 
+    /// <summary>The last line it runs on, from 1.</summary>
+    public int Last { get; init; }
+
     /// <summary>Whether salon is to see it done: not the person's, and not dropped.</summary>
     public bool Runs => !Human && !Dropped;
 }
@@ -211,7 +214,7 @@ public static partial class Plans
         var fenceLine = 0;
 
         // The checkbox being read: a step's marks and text may run on over the indented lines beneath it.
-        (int Line, bool Ticked, string Content)? item = null;
+        (int Line, int Last, bool Ticked, string Content)? item = null;
         IReadOnlyList<string>? territory = null;
         long? budget = null;
         for (var i = 0; i < lines.Length; i++)
@@ -245,7 +248,7 @@ public static partial class Plans
             if (Checkbox().Match(line) is { Success: true } box)
             {
                 End();
-                item = (i + 1, box.Groups[1].Value != " ", box.Groups[2].Value.Trim());
+                item = (i + 1, i + 1, box.Groups[1].Value != " ", box.Groups[2].Value.Trim());
             }
             else if (AnyBox().IsMatch(line))
             {
@@ -254,7 +257,7 @@ public static partial class Plans
             }
             else if (item is { } begun && line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0)
             {
-                item = begun with { Content = $"{begun.Content} {line.Trim()}" };
+                item = begun with { Last = i + 1, Content = $"{begun.Content} {line.Trim()}" };
             }
             else
             {
@@ -357,7 +360,7 @@ public static partial class Plans
                 return;
             }
 
-            var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line };
+            var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line, Last = read.Last };
             if (!written.Groups[2].Success && step.Text.StartsWith('{'))
             {
                 problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,

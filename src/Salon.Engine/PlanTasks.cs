@@ -359,7 +359,7 @@ public static class PlanTasks
         }
     }
 
-    /// <summary>Whether a path is the document of a plan: no task of the plan may write it, since salon ticks its steps there.</summary>
+    /// <summary>Whether a path is the document of a plan.</summary>
     public static bool IsDocumentOf(Address plan, string path) =>
         path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan;
 

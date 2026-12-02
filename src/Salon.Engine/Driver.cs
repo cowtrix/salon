@@ -675,13 +675,14 @@ public sealed class Driver
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
     /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
-    /// <param name="plan">The task's plan, whose document no task of it may write; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, Address? plan = null) =>
+    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
+    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null) =>
         changedPaths
-            .Where(path => !Globs.MatchesAny(step.WriteScope, path)
-                || Policy.IsProtected(protectedPaths, path)
-                || (territory is not null && !Globs.MatchesAny(territory, path))
-                || (plan is { } of && PlanTasks.IsDocumentOf(of, path.Replace('\\', '/'))))
+            .Where(path => document is not null && document.Holds(path)
+                ? step.WriteScope.Count == 0 || document.Refusals(path).Count > 0
+                : !Globs.MatchesAny(step.WriteScope, path)
+                    || Policy.IsProtected(protectedPaths, path)
+                    || (territory is not null && !Globs.MatchesAny(territory, path)))
             .ToList();
 
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
@@ -1142,6 +1143,20 @@ public sealed class Driver
             Append(commit is not null ? new Merged { Into = into!, Commit = commit } : new MergeHeld { Into = into, Reason = held ?? "The merge was not made." });
         }
 
+        /// <summary>The task's plan's document as it was where the task began and as the step's worktree holds it; null for a task of no plan.</summary>
+        private PlanDocumentChange? PlanDocumentIn(WorkingCopy worktree)
+        {
+            if (Addresses.Parse(State.Plan) is not { } plan)
+            {
+                return null;
+            }
+
+            IReadOnlyCollection<string> letters = [.. State.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter)];
+            return new(plan, letters, Addresses.Parse(State.Address),
+                path => Repo.ReadFileAt(State.BaseCommit!, path),
+                path => Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
+        }
+
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as ticked; the commit itself when nothing was ticked.</summary>
         private string Ticked(string commit, string document, string text, string ticked)
         {
@@ -1445,7 +1460,7 @@ public sealed class Driver
             await using var tools = new StepTools(
                 config, step, action.Attempt, worktree, Repo,
                 toolTimeout,
-                paths => OutsideScope(step, _protectedPaths, paths, State.Territory, Addresses.Parse(State.Plan)),
+                paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
@@ -1568,7 +1583,8 @@ public sealed class Driver
                 return;
             }
 
-            var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, Addresses.Parse(State.Plan));
+            var document = PlanDocumentIn(worktree);
+            var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
             if (outside.Count > 0)
             {
                 Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = outside });
@@ -1577,7 +1593,7 @@ public sealed class Driver
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Succeeded = false,
-                    Result = $"scope violation: {string.Join(", ", outside)}",
+                    Result = $"scope violation: {PlanDocumentChange.Explain(outside, document)}",
                 });
                 return;
             }

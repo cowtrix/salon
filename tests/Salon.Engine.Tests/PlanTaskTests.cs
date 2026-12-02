@@ -295,7 +295,20 @@ public class PlanTaskTests
     }
 
     [Fact]
-    public async Task No_task_of_a_plan_may_write_the_plans_document()
+    public async Task A_task_of_a_plan_keeps_a_tick_of_its_own_step_in_the_plans_document_though_its_territory_has_not_the_document()
+    {
+        using var repo = Approved();
+        var ticked = Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}");
+
+        var result = await Start(repo, "t", new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [Document] = ticked } }, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
+        Assert.Equal(ticked, repo.Show("tst/pl-1", Document) + "\n");
+    }
+
+    [Fact]
+    public async Task A_task_of_a_plan_keeps_no_other_change_of_the_plans_document_and_is_told_why()
     {
         using var repo = new SimulatedTestRepo();
         repo.Write(Document, Text);
@@ -306,9 +319,10 @@ public class PlanTaskTests
         Task<TaskResult> Write(string id, FakeAttempt attempt, string step) =>
             repo.DriverWithChecks(new FakeProvider(new FakeScript { Steps = { ["write"] = [attempt, attempt, attempt] } })).StartAsync(docs, new TaskOptions { TaskId = id, Steps = [step] });
 
-        var own = await Write("own", Writes(Document, Text.Replace("- [ ] [[c]]", "- [x] [[c]]")), "TST-PL-1b");
+        var own = await Write("own", Writes(Document, Text.Replace("- [ ] [[c]]", "- [x] [[c]] {by TST-TK-1}")), "TST-PL-1b");
         Assert.Equal(TaskOutcome.Escalated, own.Outcome);
         Assert.Equal([Document], repo.Events("own").OfType<ScopeViolation>().First().Paths);
+        Assert.Contains("is changed outside step b", repo.Events("own").OfType<StepFinished>().First().Result);
         Assert.Equal(Text, repo.Show("tst/pl-1", Document) + "\n");
 
         var other = await Write("other", Writes("docs/salon/plans/TST-PL-2-next.md", "- [ ] [[a]] {gate} Land.\n"), "TST-PL-1c");

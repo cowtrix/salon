@@ -1,0 +1,156 @@
+namespace Salon.Core;
+
+/// <summary>
+/// What a task may change of its plan's document: the boxes of its own steps and parts, ticked with <c>by</c> naming
+/// it, and parts written beneath its own steps. Nothing else of the document moves.
+/// </summary>
+public static class TaskPlanChanges
+{
+    /// <summary>
+    /// Why the document, read before and after the task's work, holds a change the task may not keep; empty where
+    /// it may. <paramref name="steps"/> are the letters of the task's steps and parts in this plan.
+    /// </summary>
+    public static IReadOnlyList<string> Refusals(Address plan, string before, string after, IReadOnlyCollection<string> steps, Address? task)
+    {
+        if (before == after)
+        {
+            return [];
+        }
+
+        if (task is null || steps.Count == 0)
+        {
+            return [$"This task builds no step of {plan}, so it leaves the plan's document as it is."];
+        }
+
+        var was = Plans.Read(plan, before);
+        var now = Plans.Read(plan, after);
+        var refusals = new List<string>();
+        var problems = Plans.Check(was).Select(p => (p.Code, p.Letter)).ToHashSet();
+        refusals.AddRange(Plans.Check(now).Where(p => !problems.Contains((p.Code, p.Letter))).Select(p => p.Message));
+        if (refusals.Count > 0)
+        {
+            return refusals;
+        }
+
+        var groups = steps.Select(letter => StepLetters.StepOf(letter) ?? letter).Distinct().ToList();
+        if (groups.FirstOrDefault(group => was.Find(group) is null || now.Find(group) is null) is { } missing)
+        {
+            return [$"Step {missing} is missing from the plan's document. A task leaves its steps in the document."];
+        }
+
+        if (!Outline(before, was, groups).SequenceEqual(Outline(after, now, groups)))
+        {
+            refusals.Add($"The plan's document is changed outside {And(groups.Select(g => $"step {g}"))}. A task ticks its own steps and parts, and writes parts beneath them; nothing else.");
+        }
+
+        foreach (var group in groups)
+        {
+            refusals.AddRange(Group(group, was, now, steps, task.Value));
+        }
+
+        return refusals;
+    }
+
+    /// <summary>
+    /// The document's lines with the lines of each of these steps written as one mark, and those of its parts
+    /// left out. Any other line, between the parts or not, stays.
+    /// </summary>
+    private static List<string> Outline(string text, PlanDocument plan, IReadOnlyList<string> groups)
+    {
+        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var marks = groups.ToDictionary(group => plan.Find(group)!.Line - 1, group => $"\0{group}");
+        var steps = plan.Steps
+            .Where(s => groups.Contains(s.Of ?? s.Letter))
+            .SelectMany(s => Enumerable.Range(s.Line - 1, s.Last - s.Line + 1))
+            .ToHashSet();
+        return [.. lines.Select((line, at) => marks.TryGetValue(at, out var mark) ? mark : steps.Contains(at) ? null : line).OfType<string>()];
+    }
+
+    private static IEnumerable<string> Group(string group, PlanDocument was, PlanDocument now, IReadOnlyCollection<string> steps, Address task)
+    {
+        var step = was.Find(group)!;
+        var changed = now.Find(group)!;
+        var partsWere = was.PartsOf(group);
+        var partsNow = now.PartsOf(group);
+        if (!Same(step with { Ticked = false, By = null }, changed with { Ticked = false, By = null }))
+        {
+            yield return $"Step {group}'s line is changed. A task ticks the box of its step, or writes parts beneath it, and leaves its line as it is.";
+        }
+
+        if (partsNow.Count == 0)
+        {
+            if (partsWere.Count > 0)
+            {
+                yield return $"Step {group}'s parts are taken away. A part, once written, stays.";
+            }
+            else if (step.Ticked && !changed.Ticked)
+            {
+                yield return $"Step {group} is unticked. A task ticks its steps and unticks none.";
+            }
+            else if (changed.Ticked && (!step.Ticked || changed.By != step.By) && changed.By != task)
+            {
+                yield return $"Step {group} is ticked without naming the task. It is written `[[{group}]] {{by {task}}}`.";
+            }
+
+            yield break;
+        }
+
+        if (changed.By != step.By)
+        {
+            yield return $"Step {group} is split, and its line is marked `by`. Its parts carry `by`, and its box follows them.";
+        }
+
+        var held = steps.Contains(group)
+            ? partsWere.Where(p => !p.Ticked).Select(p => p.Letter).ToHashSet()
+            : partsWere.Where(p => steps.Contains(p.Letter)).Select(p => p.Letter).ToHashSet();
+        var kept = partsWere.Where(p => !held.Contains(p.Letter)).ToList();
+        foreach (var part in kept.Where(p => !partsNow.Any(n => Same(p, n))))
+        {
+            yield return $"Part {part.Letter} is changed or taken away. It is not this task's, and stays as it is.";
+        }
+
+        var written = partsNow.Where(n => !kept.Any(p => Same(p, n))).ToList();
+        foreach (var part in written)
+        {
+            if (partsWere.Any(p => p.Letter == part.Letter) && !held.Contains(part.Letter))
+            {
+                continue;
+            }
+
+            if ((part.Human && !step.Human) || (part.Spends && !step.Spends))
+            {
+                yield return $"Part {part.Letter} is marked human or spends, and step {group} is not. A part says what of its step's work it is, and what it comes after.";
+            }
+
+            if (part.Ticked && part.By != task)
+            {
+                yield return $"Part {part.Letter} is ticked without naming the task. It is written `[[{part.Letter}]] {{by {task}}}`.";
+            }
+
+            if (partsWere.FirstOrDefault(p => p.Letter == part.Letter) is { Ticked: true } && !part.Ticked)
+            {
+                yield return $"Part {part.Letter} is unticked. A task ticks its parts and unticks none.";
+            }
+        }
+
+        var gone = held.Where(letter => !partsNow.Any(p => p.Letter == letter)).ToList();
+        if (gone.Count > 0 && !written.Any(p => partsWere.All(w => w.Letter != p.Letter)))
+        {
+            yield return gone.Count == 1
+                ? $"Part {gone[0]} is taken away with no part in its place. A part of the task's is ticked, or written again as parts."
+                : $"Parts {And(gone)} are taken away with no part in their place. A part of the task's is ticked, or written again as parts.";
+        }
+    }
+
+    /// <summary>Whether two steps say the same, wherever they are written.</summary>
+    private static bool Same(PlanStep one, PlanStep other) =>
+        one.Letter == other.Letter && one.Of == other.Of && one.Ticked == other.Ticked && one.By == other.By
+        && one.After.SequenceEqual(other.After) && one.Human == other.Human && one.Spends == other.Spends
+        && one.Gate == other.Gate && one.Planning == other.Planning && one.Dropped == other.Dropped && one.Text == other.Text;
+
+    private static string And(IEnumerable<string> items)
+    {
+        var list = items.ToList();
+        return list.Count <= 1 ? string.Concat(list) : $"{string.Join(", ", list[..^1])} and {list[^1]}";
+    }
+}
