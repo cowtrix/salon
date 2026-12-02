@@ -384,7 +384,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Decided?.TaskId,
         proposal.Decided?.Note ?? "",
         proposal.Asked.Assembled,
-        proposal.Asked.Named);
+        proposal.Asked.Named,
+        proposal.Asked.Builds);
 
     private static string Who(string from, string agent) => from switch
     {

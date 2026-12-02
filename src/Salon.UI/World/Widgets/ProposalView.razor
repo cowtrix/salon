@@ -16,6 +16,10 @@
             {
                 <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
             }
+            @if (proposal.Builds is { Count: > 0 } builds)
+            {
+                <div><dt>Builds</dt><dd>@string.Join(", ", builds)</dd></div>
+            }
             <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
             <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>

@@ -462,6 +462,18 @@ public class AssembledProposalViewTests : BunitContext
         [.. element.Children.Select(c => c.TextContent.Trim())];
 
     [Fact]
+    public void A_proposal_that_builds_steps_of_a_plan_names_them_and_one_that_builds_none_does_not()
+    {
+        var builds = Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", "direct", 0, "alongside", "", ProposalState.Open, null, "", Builds: ["SAL-PL-3a", "SAL-PL-3b"])))
+            .Add(x => x.CanAnswer, true));
+
+        var fact = Assert.Single(builds.FindAll("dl.facts > div"), d => d.QuerySelector("dt")!.TextContent == "Builds");
+        Assert.Equal("SAL-PL-3a, SAL-PL-3b", fact.QuerySelector("dd")!.TextContent);
+        Assert.DoesNotContain(Render(null, "direct").FindAll("dt"), dt => dt.TextContent == "Builds");
+    }
+
+    [Fact]
     public void An_assembled_workflow_is_shown_as_its_steps_in_order_with_level_territories_and_checks()
     {
         var cut = Render(Built());

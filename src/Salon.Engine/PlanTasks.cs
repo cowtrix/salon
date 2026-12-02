@@ -96,6 +96,76 @@ public static class PlanTasks
     }
 
     /// <summary>
+    /// Reads the steps a task builds of a plan that is not approved, against the plan's document as committed at
+    /// <paramref name="head"/>, and gives them written one way. Throws <see cref="SalonSetupException"/> when the task
+    /// may not be started for them.
+    /// </summary>
+    /// <param name="archive">The repository's tasks: a step one of them builds and has not finished is refused.</param>
+    public static IReadOnlyList<string> ForBuilding(IRepository repository, IReadOnlyList<string> given, string prefix, string head, TaskArchive archive)
+    {
+        if (given.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null) is not { } first)
+        {
+            throw Refused(Plans.ForTask(given, prefix, []).Refusal ?? "A task builds steps of a plan, such as SAL-PL-1a.");
+        }
+
+        var address = first.Plan;
+        try
+        {
+            if (new PlanLog(repository.MainRootFolder, address).State().Approved)
+            {
+                throw Refused($"Plan {address} is approved. A task of it is started for its steps, and merged into the plan's branch.");
+            }
+        }
+        catch (JsonException e)
+        {
+            throw Refused($"The log of plan {address} cannot be read: {e.Message}");
+        }
+
+        var documents = PlanFiles.PathsOf(repository.RootFolder, address).Select(path => repository.ReadFileAt(head, path)).OfType<string>().ToList();
+        if (documents is not [var text])
+        {
+            throw Refused($"There is not one document of plan {address} in {Plans.Folder} as committed.");
+        }
+
+        var (steps, refusal) = Plans.ForTask(given, prefix, [Plans.Read(address, text)]);
+        if (refusal is not null)
+        {
+            throw Refused(refusal);
+        }
+
+        return Building(archive, steps) is { } held ? throw Refused(held) : steps;
+    }
+
+    /// <summary>
+    /// Why a step may not be built: a task of no plan that has not finished builds it, a part of it, or the step it
+    /// is a part of. Null where none does.
+    /// </summary>
+    public static string? Building(TaskArchive archive, IReadOnlyCollection<string> steps)
+    {
+        foreach (var id in archive.TaskIds())
+        {
+            try
+            {
+                var read = archive.Events(id).ReadFrom(0);
+                if (read.Problem is null && TaskState.Fold(read.Events) is { Plan: null, Finished: false } state
+                    && state.PlanSteps.FirstOrDefault(held => steps.Any(step => Overlaps(held, step))) is { } held)
+                {
+                    return $"{held} is being built by {state.Address ?? id}.";
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether two steps, each as <c>SAL-PL-3b</c> or <c>SAL-PL-3b.2</c>, are one, or one is a part of the other.</summary>
+    public static bool Overlaps(string one, string other) =>
+        one == other || one.StartsWith($"{other}.", StringComparison.Ordinal) || other.StartsWith($"{one}.", StringComparison.Ordinal);
+
+    /// <summary>
     /// Reads the plan a mend is started for, and makes the commit its branch is cut at: the repository's branch
     /// merged into the plan's with the marks left in the files that conflict. No branch moves. Throws
     /// <see cref="SalonSetupException"/> when the plan's branch is in no conflict or is being mended.

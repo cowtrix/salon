@@ -19,14 +19,14 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
         salon task <workflow> --provider fake --script <script.json> [--budget <tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --mend <plan>]
+                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
@@ -70,6 +70,8 @@ public static class Program
         serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.
         --steps names the steps of one approved plan a task is for, such as SAL-PL-1a,SAL-PL-1b. The task starts from the
         plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
+        --builds names the steps of one plan that is not approved which a task builds, such as SAL-PL-3a. The task runs as any
+        task does, and ticks those steps itself.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
@@ -510,7 +512,7 @@ public static class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "mend")).ToDictionary(f => f.Key, f => f.Value);
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "mend")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
@@ -528,6 +530,12 @@ public static class Program
             return Fail(Invalid, "--steps takes the steps of a plan the task is for, such as SAL-PL-1a,SAL-PL-1b.");
         }
 
+        var builds = flags.GetValueOrDefault("builds", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (flags.ContainsKey("builds") && builds.Length == 0)
+        {
+            return Fail(Invalid, "--builds takes the steps of a plan that is not approved which the task builds, such as SAL-PL-3a.");
+        }
+
         var options = new TaskOptions
         {
             TaskId = flags.GetValueOrDefault("task-id"),
@@ -537,6 +545,7 @@ public static class Program
             Description = description.Trim(),
             DispatchedBy = flags.GetValueOrDefault("dispatched-by", ""),
             Steps = steps,
+            Builds = builds,
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };

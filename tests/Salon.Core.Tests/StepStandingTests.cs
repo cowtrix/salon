@@ -89,6 +89,9 @@ public class StepStandingTests
         const string mends = "The task mends the branch of plan `TST-PL-2`, which the user approved. An approved plan has an owner";
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2", Mend = "abc" }), StringComparison.Ordinal);
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2" }), StringComparison.Ordinal);
+
+        Assert.Contains("You are step `implement` of task `TST-TK-7`. The Desk proposed this task and the user approved it. The task builds step `TST-PL-3b` of plan `TST-PL-3`, which is not approved, so salon ticks nothing of the plan for it: the task ticks in the plan what it builds. What the task cannot settle", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
+        Assert.Contains("The user started this task. The task builds steps `TST-PL-3b` and `TST-PL-3c` of plan `TST-PL-3`", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -24,6 +24,12 @@ public sealed record TaskOptions
     /// <summary>The steps of a plan the task is for, as they were given. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> Steps { get; init; } = [];
 
+    /// <summary>
+    /// The steps of a plan that is not approved which the task builds, as they were given. The task is of no plan:
+    /// it is merged as any task is, and ticks them itself.
+    /// </summary>
+    public IReadOnlyList<string> Builds { get; init; } = [];
+
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
@@ -187,6 +193,11 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NothingToActOn, "A task is for steps of a plan or mends its branch, not both.");
         }
 
+        if (options.Builds.Count > 0 && (options.Steps.Count > 0 || options.Mend is not null))
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, "A task builds steps of a plan that is not approved, or is a task of an approved plan; not both.");
+        }
+
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
             : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
@@ -214,6 +225,7 @@ public sealed class Driver
         }
 
         var head = plan?.Tip ?? _repo.Head();
+        var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, new TaskArchive(_repo.RootFolder, _sourceControl)) : null;
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -305,7 +317,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
-                Steps = plan is { Mend: null, Fix: false } ? plan.Steps : null,
+                Steps = plan is { Mend: null, Fix: false } ? plan.Steps : builds,
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
                 Mend = plan?.Mend?.From,
@@ -1147,10 +1159,13 @@ public sealed class Driver
             Append(commit is not null ? new Merged { Into = into!, Commit = commit } : new MergeHeld { Into = into, Reason = held ?? "The merge was not made." });
         }
 
-        /// <summary>The task's plan's document as it was where the task began and as the step's worktree holds it; null for a task of no plan.</summary>
+        /// <summary>
+        /// The document of the plan the task builds steps of, as it was where the task began and as the step's
+        /// worktree holds it; null for a task that builds none. The plan is the task's own, or one not approved.
+        /// </summary>
         private PlanDocumentChange? PlanDocumentIn(WorkingCopy worktree)
         {
-            if (Addresses.Parse(State.Plan) is not { } plan)
+            if ((Addresses.Parse(State.Plan) ?? State.PlanSteps.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null)?.Plan) is not { } plan)
             {
                 return null;
             }

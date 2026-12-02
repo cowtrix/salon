@@ -27,9 +27,15 @@ public static class StepStanding
             ["steps"] = (state.PlanSteps.Count == 1 ? "step " : "steps ") + And(state.PlanSteps.Select(s => $"`{s}`")),
             ["plan"] = plan,
         }),
-        { DispatchedBy: Desk.Dispatcher } => Texts.Template("step-place-desk"),
-        _ => Texts.Template("step-place-user"),
+        { PlanSteps: [var first, ..] } when Addresses.ParseStep(first) is { } step => $"{Who(state).TrimEnd()} " + Texts.Fill("step-place-builds", new Dictionary<string, string>
+        {
+            ["steps"] = (state.PlanSteps.Count == 1 ? "step " : "steps ") + And(state.PlanSteps.Select(s => $"`{s}`")),
+            ["plan"] = step.Plan.ToString(),
+        }),
+        _ => Who(state),
     };
+
+    private static string Who(TaskState state) => Texts.Template(state.DispatchedBy == Desk.Dispatcher ? "step-place-desk" : "step-place-user");
 
     private static string Steps(Workflow workflow, string own, SalonConfig? config)
     {

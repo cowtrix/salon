@@ -280,8 +280,29 @@ public class DeskProposalTests
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
         { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
-        { [.. DeskFixture.Propose(), "seven", "eight"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven", "eight", "nine"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "", "TST-PL-9a"], "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
+        { [.. DeskFixture.Propose(), "", "nothing"], "'nothing' is not a step of a plan." },
     };
+
+    [Fact]
+    public async Task A_proposal_may_name_steps_of_a_plan_that_is_not_approved_which_its_task_builds()
+    {
+        using var desk = new DeskFixture();
+        desk.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        desk.Repo.Commit("A plan");
+
+        var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", " tst-pl-3b "]);
+        var ticked = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3a"]);
+
+        Assert.StartsWith("Put to the user as proposal P1.", result.Text);
+        Assert.Equal(["TST-PL-3b"], Assert.Single(desk.State.Proposals).Asked.Builds);
+        Assert.Contains("TST-PL-3a is done already.", ticked.Text);
+
+        var twice = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+        Assert.Equal("Refused: Proposal P1, which waits on the user, builds TST-PL-3b.", twice.Text);
+        Assert.Single(desk.State.Proposals);
+    }
 
     [Theory]
     [MemberData(nameof(Refusals))]

@@ -26,6 +26,10 @@ public sealed record TaskProposed : TaskEvent
     public long Budget { get; init; }
     public string Where { get; init; } = Desk.Alongside;
     public string Why { get; init; } = "";
+
+    /// <summary>The steps of a plan that is not approved which the task builds, each as <c>SAL-PL-3a</c>; null for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Builds { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>

@@ -316,10 +316,12 @@ internal sealed class StepToolCalls
         [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
         [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\", \"goesTo\" }, as your instructions describe.")] JsonElement? steps = null,
         [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
+        [Description("The steps of one plan with an address, committed and not approved, which the task builds, such as \"SAL-PL-3a, SAL-PL-3b\"; a step already split is named by its parts, \"SAL-PL-3c.2\". The task's author is given `plan_step`, with which it ticks them, or splits them into parts, as it builds them. Refused for a step that is ticked, the user's, a gate, or that another task or proposal builds, and for an approved plan, whose steps salon starts itself.")] string? builds = null,
         CancellationToken cancellationToken = default)
     {
         string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why];
-        return Call(accessor, Desk.ProposeTask, Raw(steps) is null && Raw(loops) is null ? select : [.. select, $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}"""], cancellationToken);
+        var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
+        return Call(accessor, Desk.ProposeTask, string.IsNullOrWhiteSpace(builds) ? assembled is null ? select : [.. select, assembled] : [.. select, assembled ?? "", builds], cancellationToken);
     }
 
     [McpServerTool(Name = Desk.HandOver)]

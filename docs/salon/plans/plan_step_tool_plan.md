@@ -171,8 +171,16 @@ information about the plan, not planning itself."
       started for a step that is the person's. Its task is told the step's line after its
       own. The plan's log records the parts a task split, read from the task's own work,
       and the owner is told them with the merge.
-- [ ] **8** A Desk proposal may name steps of a plan with an address that is not
+- [x] **8** A Desk proposal may name steps of a plan with an address that is not
       approved, and its task is offered the tool for them; `propose_task` says so.
+      Built 2026-12-02: `propose_task`'s `builds`, `TaskProposed.Builds`, and
+      `salon task --builds`, which approving the proposal passes on. `PlanTasks.ForBuilding`
+      reads the steps against the plan's document as committed, and refuses an approved
+      plan and a step, a part of it or its step that another unfinished task builds; the
+      Desk refuses one an open proposal names. The task is of no plan, its steps in
+      `TaskStarted.Steps`, and is told it ticks them itself. Not held: a plan approved
+      while such a task runs, whose tick then reaches the plan through the repository's
+      branch.
 - [ ] **9** The page: `PlanView` carries a step's parts, and the right-hand column shows
       them under a selected step. The plane is not asked to draw them, only not to fail.
 - [ ] **10** The texts: the author's standing text says that where its task builds steps
