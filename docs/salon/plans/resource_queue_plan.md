@@ -39,6 +39,13 @@ queues for availability when the machine has not got it.
   budget's processors less the estimates of the claims held; only memory is read live. Chosen
   from three put: this, the machine's idle share sampled live, or the tighter of both.
 
+- The user, 2026-12-02, on Open (e): "let's keep the agents place in the queue as much as we can,
+  and give feedback/place in queue/eta to them if possible." A call that waits long is answered
+  with its place and an estimate, and its place is kept for its next call (C3.2 and C3.3).
+
+- The user, 2026-12-02, on Open (f): "as you lean is fine." A step's time is its own and a longest
+  wait (C3.1).
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -272,8 +279,8 @@ Each has the author's leaning, then the alternatives.
   claim jumping past a large one can starve it. The alternative is a small claim may pass a large
   waiter that has been waiting less than a set time. Strict can leave memory idle while a large claim waits for
   the machine to drain; that is the price.
-- **(e) Whether the agent is told its call is queued.** *Still open to the user, 2026-11-29; the code
-  does nothing for it (C3 is not built).* The author leans to tell it, by what
+- **(e) Whether the agent is told its call is queued.** *Decided by the user, 2026-12-02 (see
+  Decided): told, with its place and an estimate, and its place kept; C3.2 and C3.3.* The author leans to tell it, by what
   the call returns, since the call may take longer than the agent expects. Today a call is one
   request that answers when the command ends, and the agent cannot be told earlier. The
   alternative is to say nothing, which risks the agent's own retry on a call that seems to hang.
@@ -281,8 +288,8 @@ Each has the author's leaning, then the alternatives.
   call after the tool timeout plus a minute, queued or not. So either a queued call that would
   pass that is answered at that point with "still queued, call again" (and keeps its place), or
   the margin is made to include a longest wait.
-- **(f) The step's timeout.** *Still open to the user, 2026-11-29; the code does nothing for it (C3 is
-  not built).* `StepRequest.Timeout` is a wall clock over the whole provider step,
+- **(f) The step's timeout.** *Decided by the user, 2026-12-02, as the author leant: a longest wait
+  added to the step's timeout; C3.1.* `StepRequest.Timeout` is a wall clock over the whole provider step,
   and the provider stops the step at it. Not counting a wait needs the timeout to be extended by
   the time waited, which needs a way for the step to tell the provider, or for salon to hold the
   clock itself. The author leans to a longest wait (so no wait is unbounded) added to the step's
@@ -429,7 +436,7 @@ Still waiting:
 
 - **B4** waits for the warning to be shown where the step says (`Preflight` or `validate`); today it
   is printed only at `salon task` (`Program.cs:459`).
-- **C3** waits for the user's answers to Open (e) and (f), which are still open.
+- **C3** is decided (Open (e) and (f)) and split into parts, to be built.
 - **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
   the page shows.
 - **D5** needs the user.
@@ -568,7 +575,25 @@ Still waiting:
 - [ ] **C3** The step's timeout does not run out in a wait, as decided in Open (f), tested with the
       fake provider; and a queued call that would pass `MCP_TOOL_TIMEOUT` is answered as decided in
       Open (e) and keeps its place.
-      Not built: Open (e) and (f) are undecided, and `StepTools` has no handling of either.
+  - [ ] **C3.1** A step whose driver has a queue and that is offered `build`, `test` or `look` is
+        given its own time and `ResourceQueue.LongestWait`, 30 minutes, for the waits of its calls.
+        A step with nothing to wait for keeps its own time. Tested with the fake provider, by the
+        request's timeout.
+  - [ ] **C3.2** A call that has waited `ResourceQueue.CallWait`, 5 minutes, without its claim is
+        answered that it still waits: its place, how many wait, how long it has waited, and that
+        calling the tool again keeps its place. It is recorded as ended `waiting`, and the page shows
+        it so. The place stays in the line for the step: the next call of the same kind of command
+        (`CommandKinds`) goes on waiting in it, with a `ResourceQueued` of its own. A place granted
+        while no call waits on it is held 2 minutes for the call, then let go. Every place is let go
+        when the step ends. The harness is told to wait on a call for the tool's time, the call's
+        wait and its margin, so a call that is granted late still has its whole time to run.
+  - [ ] **C3.3** The answer says about how long until the claim is likely granted, where every
+        claim held and waiting ahead has a measured run: each queue entry carries how long its
+        command is expected to take (the longest of its kind's recent runs), and `QueueForecast`
+        in `Salon.Core` plays the line forward against the budget. Where an entry ahead has none,
+        the answer gives no estimate.
+  - [ ] **C3.4** `CLAUDE.md` and `design.md` "Sharing the machine" say that a long wait is answered
+        and its place kept, and that a step's time does not count a wait up to the longest.
 - [x] **C4** `Driver.RunChecks` claims for each check before it runs, as decided in Open (g), and
       releases when it ends; a check with no claim runs at once. A test shows a second driver's
       check waits for the first's.
