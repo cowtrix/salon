@@ -23,6 +23,10 @@ queues for availability when the machine has not got it.
   of the budget until its first run is measured. "I think option A, but with a 1/3rd estimate as
   a bit safer."
 
+- The user, 2026-12-02, on Open (m): the estimate is the largest of the last N measured peaks
+  plus a margin, admitted against free memory less a reserve; five runs, a quarter and a tenth
+  of the machine's memory to begin, provisional until a day of real tasks is measured.
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -356,9 +360,11 @@ Open to the user:
 - **(l) A call with no history.** Settled 2026-12-02: a fixed default claim of a third of the
   budget, used until the first run is measured. The user: "I think option A, but with a 1/3rd
   estimate as a bit safer."
-- **(m) How many runs, what margin, what reserve.** The author leans to the last five runs, a
-  quarter over the largest, and a reserve of a tenth of the machine's memory. To be set from
-  what F1 records, not before.
+- **(m) How many runs, what margin, what reserve.** Form settled 2026-12-02: a claim is the
+  largest of the last N measured peaks plus a margin, admitted against free memory less a
+  reserve. The numbers are provisional, to be looked at again once a day of real tasks has been
+  measured: the last five runs, a quarter over the largest, a reserve of a tenth of the
+  machine's memory. The user: "Agreed, settle the form and keep those numbers provisional".
 - **(n) Processors.** The author leans to stop queueing on them, as above. The alternative
   keeps the declared `cpus` claim as it is and estimates none.
 - **(o) What an admitted command has yet to take.** Its estimate less what its process tree
