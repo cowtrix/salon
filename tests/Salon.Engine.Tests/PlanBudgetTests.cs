@@ -12,7 +12,7 @@ public sealed class PlanBudgetTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Plan = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** Two.\n- [ ] **d** Three.\n- [ ] **c** (after a, b, d; gate) Land.\n";
+    private const string Plan = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[d]] Three.\n- [ ] [[c]] {after a, b, d; gate} Land.\n";
 
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");

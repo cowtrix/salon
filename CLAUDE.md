@@ -112,8 +112,9 @@ over the number waits its turn before its next agent step or check, the longest 
 first, and shows `waiting to start`.
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
-`SAL-PL-1a`. A step is one line, `- [ ] **a** (after b, SAL-PL-2c; human) text`, with the
-marks `human`, `spends`, `gate`, `plan` and `dropped`. The document names what the plan
+`SAL-PL-1a`. A step is one line, `- [ ] [[a]] {after b, SAL-PL-2c; human} text`, its label in
+`[[ ]]` and its marks in `{ }`, which are `after`, `human`, `spends`, `gate`, `plan` and
+`dropped`. The document names what the plan
 asks for in lines of their own, outside any step: `Territory: src/**, tests/**`, the paths
 its tasks may write, and `Budget: 2,000,000`, in tokens. A plan that names no territory is
 not approved, and `salon plan check` says so; `--budget` at the approval is used in place of

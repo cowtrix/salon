@@ -45,7 +45,7 @@ public class PlanSummaryTests
     [Fact]
     public async Task The_last_landing_carries_the_plans_summary_and_an_earlier_one_carries_none()
     {
-        using var repo = Approved("# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (gate) Land.\n");
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n");
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
         await Show(repo);
         var said = new StringWriter();
@@ -74,7 +74,7 @@ public class PlanSummaryTests
         Assert.Contains("of 100,000 tokens used", summary);
         Assert.Contains("- Approved with 100,000 by test.", summary);
         Assert.Contains("## Friction\n\nNone the plan's log has.", summary);
-        Assert.Contains("- [x] **d** (gate) Land.", repo.Show(Main, Document));
+        Assert.Contains("- [x] [[d]] {gate} Land.", repo.Show(Main, Document));
         Assert.True(File.Exists(Path.Combine(repo.Root, Summary)));
 
         var tip = Source(repo).ResolveBranch("tst/pl-1");
@@ -87,7 +87,7 @@ public class PlanSummaryTests
     [Fact]
     public async Task A_declined_plans_summary_is_committed_on_its_branch_once_and_its_tag_stays_where_the_branch_stood()
     {
-        using var repo = Approved("# A plan\n\n- [ ] **a** One.\n- [ ] **c** Three.\n- [ ] **d** (gate) Land.\n");
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n");
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         Assert.Equal(TaskOutcome.Escalated, (await driver.StartAsync(Direct, new TaskOptions { TaskId = "f", Steps = ["TST-PL-1c"] })).Outcome);
@@ -121,7 +121,7 @@ public class PlanSummaryTests
     [Fact]
     public async Task No_summary_is_written_while_a_task_of_a_declined_plan_could_not_be_ended()
     {
-        using var repo = Approved("# A plan\n\n- [ ] **a** One.\n- [ ] **d** (gate) Land.\n");
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[d]] {gate} Land.\n");
         Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "running", Address = "TST-TK-9", Steps = ["a"] });
         Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, "running"));
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "running", "events.jsonl"), "");

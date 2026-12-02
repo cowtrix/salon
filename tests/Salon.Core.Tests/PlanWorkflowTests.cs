@@ -9,11 +9,11 @@ public class PlanWorkflowTests
 
     private static readonly Address Two = Addresses.Parse("TST-PL-2")!.Value;
 
-    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] **a** Do a thing.\n- [ ] **b** (after a; gate) It lands.\n";
+    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n";
 
-    private const string NoGate = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] **a** Do a thing.\n";
+    private const string NoGate = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n";
 
-    private const string NoTerritory = "# A plan\n\n## Steps\n\n- [ ] **a** (gate) It lands.\n";
+    private const string NoTerritory = "# A plan\n\n## Steps\n\n- [ ] [[a]] {gate} It lands.\n";
 
     [Fact]
     public void The_check_of_a_task_that_writes_a_plan_holds_that_plan_alone()
@@ -80,7 +80,7 @@ public class PlanWorkflowTests
 
         Assert.Equal((StepKind.Author, StepKind.Verify), (planner.Kind, reviewer.Kind));
         Assert.Contains("`Territory: src/**, tests/**`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("`- [ ] **a** (after b, SAL-PL-2c; gate) text`", planner.Role, StringComparison.Ordinal);
+        Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} text`", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Decided\"", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Open\"", planner.Role, StringComparison.Ordinal);
         Assert.Contains("Do not change `docs/salon/design.md`", planner.Role, StringComparison.Ordinal);

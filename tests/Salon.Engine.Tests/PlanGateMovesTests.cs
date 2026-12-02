@@ -10,7 +10,7 @@ public sealed class PlanGateMovesTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n";
     private const string Tag = "salon/rejected/tst/pl-1";
 
     private static readonly Workflow Direct = Templates.Load("direct");
@@ -116,7 +116,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.True(state.Tasks.Single(t => t.TaskId == "m") is { Merged: not null, Steps.Count: 0, Mend: null });
         Assert.Null(state.Revising);
         Assert.True(repo.BranchHas("tst/pl-1", "src/m.txt"));
-        Assert.Contains("- [x] **a** One.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[a]] One.", repo.Show("tst/pl-1", Document));
         var output = new StringWriter();
         PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
         Assert.DoesNotContain("was sent back", output.ToString());
@@ -234,7 +234,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Equal(main, Tip(repo));
         Assert.Equal(main, repo.Head());
         Assert.Equal(status, repo.Status());
-        Assert.Contains("- [ ] **a** One.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [ ] [[a]] One.", repo.Show("tst/pl-1", Document));
         Assert.False(repo.BranchHas("tst/pl-1", "src/ok.txt"));
         var state = State(repo);
         Assert.Equal(rejected, state.Rejected);
@@ -418,7 +418,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Null(rejected.Apply(new BranchChecked { Seq = 8, Commit = "1111", TaskId = "t", Failed = "build" }).Escalation);
         var document = Plans.Read(One, Text);
         Assert.Empty(PlanSchedule.Ready(rejected with { ApprovedAt = Noon, Steps = [.. document.Steps.Select(ApprovedStep.Of)] }, document, _ => true));
-        Assert.Null(PlanSchedule.Reached(rejected with { ApprovedAt = Noon, Steps = [.. document.Steps.Select(ApprovedStep.Of)] }, Plans.Read(One, Text.Replace("[ ] **a**", "[x] **a**")), _ => true));
+        Assert.Null(PlanSchedule.Reached(rejected with { ApprovedAt = Noon, Steps = [.. document.Steps.Select(ApprovedStep.Of)] }, Plans.Read(One, Text.Replace("[ ] [[a]]", "[x] [[a]]")), _ => true));
     }
 
     [Fact]
@@ -543,7 +543,7 @@ public sealed class PlanGateMovesTests : IDisposable
         var repo = new SimulatedTestRepo();
         using var _1 = repo;
         repo.ConfigureUserName("test");
-        repo.Write(Document, "# A plan\n\n- [ ] **a** One.\n- [ ] **c** Three.\n- [ ] **e** Five.\n- [ ] **d** (gate) Land.\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] Three.\n- [ ] [[e]] Five.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var news = News(repo);
@@ -607,7 +607,7 @@ public sealed class PlanGateMovesTests : IDisposable
         var repo = new SimulatedTestRepo();
         using var _1 = repo;
         repo.ConfigureUserName("test");
-        repo.Write(Document, "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (gate) Land.\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };

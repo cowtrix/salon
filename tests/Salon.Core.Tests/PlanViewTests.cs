@@ -8,14 +8,14 @@ public class PlanViewTests
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private const string Text = """
-        - [x] **a** One.
-        - [ ] **b** Two.
-        - [ ] **c** (after b) Three.
-        - [ ] **d** (after a) Four.
-        - [ ] **e** (human) The person's.
-        - [ ] **f** (plan, spends) Writes a plan.
-        - [ ] **g** (dropped) Not wanted.
-        - [ ] **h** (gate) Land.
+        - [x] [[a]] One.
+        - [ ] [[b]] Two.
+        - [ ] [[c]] {after b} Three.
+        - [ ] [[d]] {after a} Four.
+        - [ ] [[e]] {human} The person's.
+        - [ ] [[f]] {plan, spends} Writes a plan.
+        - [ ] [[g]] {dropped} Not wanted.
+        - [ ] [[h]] {gate} Land.
         """;
 
     private static PlanDocument Read(string text) => Plans.Read(One, text);
@@ -173,7 +173,7 @@ public class PlanViewTests
         Assert.Empty(Step(view, "d").TaskIds);
 
         var merged = taken.Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1" });
-        var ticked = Text.Replace("- [ ] **b**", "- [x] **b**");
+        var ticked = Text.Replace("- [ ] [[b]]", "- [x] [[b]]");
         var after = PlanView.Of(Read(ticked), merged, "");
 
         Assert.Equal(PlanStepState.Done, Step(after, "b").State);
@@ -208,8 +208,8 @@ public class PlanViewTests
     [Fact]
     public void A_gate_whose_landing_is_shown_is_at_the_gate_and_once_landed_done()
     {
-        var all = Text.Replace("- [ ] **b**", "- [x] **b**").Replace("- [ ] **c**", "- [x] **c**").Replace("- [ ] **d**", "- [x] **d**")
-            .Replace("- [ ] **f**", "- [x] **f**");
+        var all = Text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("- [ ] [[c]]", "- [x] [[c]]").Replace("- [ ] [[d]]", "- [x] [[d]]")
+            .Replace("- [ ] [[f]]", "- [x] [[f]]");
         var shown = Approved(all, new LandingChecked { Seq = 2, Gate = "h", Commit = "c1" });
         var view = PlanView.Of(Read(all), shown, "");
 
@@ -278,7 +278,7 @@ public class PlanViewTests
     [Fact]
     public void A_plan_not_approved_says_what_approving_it_would_be_refused_for_and_asks_no_budget_of_its_document()
     {
-        const string NoGate = "- [ ] **a** One.\n";
+        const string NoGate = "- [ ] [[a]] One.\n";
         var bare = PlanView.OfUnapproved(Read(NoGate), [Read(NoGate)], "T", [], uncommitted: true);
 
         Assert.Null(bare.Budget);
@@ -288,7 +288,7 @@ public class PlanViewTests
         Assert.Contains("Its document has changes that are not committed.", bare.Refusals);
         Assert.DoesNotContain(bare.Refusals, r => r.Contains("budget", StringComparison.Ordinal));
 
-        const string Guarded = "Territory: docs/salon/salon.json\n\n- [ ] **a** (gate) Land.\n";
+        const string Guarded = "Territory: docs/salon/salon.json\n\n- [ ] [[a]] {gate} Land.\n";
         Assert.Contains("The territory 'docs/salon/salon.json' overlaps the protected path 'docs/salon/salon.json'.",
             PlanView.OfUnapproved(Read(Guarded), [Read(Guarded)], "T", ["docs/salon/salon.json"], uncommitted: false).Refusals);
     }
@@ -304,7 +304,7 @@ public class PlanViewTests
     [Fact]
     public void A_step_after_another_plan_is_ready_once_that_is_met()
     {
-        var text = "- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (gate) Land.";
+        var text = "- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {gate} Land.";
         var state = Approved(text);
 
         Assert.Equal(PlanStepState.Waiting, Step(PlanView.Of(Read(text), state, ""), "a").State);
@@ -314,7 +314,7 @@ public class PlanViewTests
     [Fact]
     public void A_step_waits_after_an_unmet_step_of_another_plan_and_is_ready_after_a_met_one()
     {
-        var text = "- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (after TST-PL-3a) Two.\n- [ ] **c** (gate) Land.";
+        var text = "- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {after TST-PL-3a} Two.\n- [ ] [[c]] {gate} Land.";
         var view = PlanView.Of(Read(text), Approved(text), "", after => after.Thing.ToString().EndsWith("PL-2"));
 
         Assert.Equal(PlanStepState.Ready, Step(view, "a").State);
@@ -333,11 +333,11 @@ public class PlanViewTests
     public void A_step_carries_the_letters_of_the_steps_of_its_own_plan_it_is_written_after_and_nothing_of_another_plan()
     {
         const string text = """
-            - [x] **a** One.
-            - [ ] **b** (after a) Two.
-            - [ ] **c** (after a, b, TST-PL-2c) Three.
-            - [ ] **d** (after TST-PL-2c, TST-PL-2) Four.
-            - [ ] **e** (after c; gate) Land.
+            - [x] [[a]] One.
+            - [ ] [[b]] {after a} Two.
+            - [ ] [[c]] {after a, b, TST-PL-2c} Three.
+            - [ ] [[d]] {after TST-PL-2c, TST-PL-2} Four.
+            - [ ] [[e]] {after c; gate} Land.
             """;
         Assert.Equal(3, Read(text).Steps.Single(s => s.Letter == "c").After.Count);
         Assert.Equal(2, Read(text).Steps.Single(s => s.Letter == "d").After.Count);

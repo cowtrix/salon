@@ -10,7 +10,7 @@ public class PlanMovesTests
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (after c; gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n";
 
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Address One = new("TST", "PL", 1);
@@ -103,7 +103,7 @@ public class PlanMovesTests
         using var repo = Committed("Territory: src/**\nBudget: 7,000\n\n" + Text);
         Done("7000 tokens", await Moves(repo).ApprovePlanAsync(Key, One, null));
 
-        using var bare = Committed("Budget: 7,000\n\n- [ ] **a** One.\n");
+        using var bare = Committed("Budget: 7,000\n\n- [ ] [[a]] One.\n");
         Refused("names no territory", await Moves(bare).ApprovePlanAsync(Key, One, null));
         Assert.False(new PlanLog(bare.Root, One).State().Approved);
     }
@@ -198,14 +198,14 @@ public class PlanMovesTests
         var source = repo.Source.Open(repo.Root, new("test", "test@localhost"));
         Refused("No change to TST-PL-1 waits", await moves.ApproveChangeAsync(Key, One, 1));
         Refused("No change to TST-PL-1 waits", await moves.RejectChangeAsync(Key, One, 1, ""));
-        Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] **c** Three again.", null, 0, "Needed.", TimeProvider.System).Change);
+        Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] [[c]] Three again.", null, 0, "Needed.", TimeProvider.System).Change);
 
         Refused("is change 1, not 7", await moves.ApproveChangeAsync(Key, One, 7));
         Refused("is change 1, not 7", await moves.RejectChangeAsync(Key, One, 7, ""));
         Done("change 1 is approved", await moves.ApproveChangeAsync(Key, One, 1));
         Assert.Contains("Three again.", repo.Show("tst/pl-1", Document));
 
-        Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] **c** Three once more.", null, 0, "Needed.", TimeProvider.System).Change);
+        Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] [[c]] Three once more.", null, 0, "Needed.", TimeProvider.System).Change);
         Done("change 2 is rejected", await moves.RejectChangeAsync(Key, One, 2, "No."));
         Assert.Null(State(repo).Change);
         Assert.DoesNotContain("once more", repo.Show("tst/pl-1", Document));

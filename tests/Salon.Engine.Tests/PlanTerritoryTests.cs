@@ -6,7 +6,7 @@ namespace Salon.Engine.Tests;
 public class PlanTerritoryTests
 {
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Steps = "- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n";
+    private const string Steps = "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
     private static readonly Address One = new("TST", "PL", 1);
 
     private static SimulatedTestRepo Written(string text)
@@ -28,7 +28,7 @@ public class PlanTerritoryTests
         var plan = Plans.Read(One, "# A plan\r\n\r\nTerritory: src/**, `tests/**` ,docs/a b/**.\r\nbudget: 2,000,000 tokens.\r\n\r\n" + Steps);
 
         Assert.Equal(["src/**", "tests/**", "docs/a b/**"], plan.Territory);
-        Assert.Equal(["src/**"], Plans.Read(One, "- [ ] **a** One.\nTerritory: src/**\n- [ ] **b** (gate) Land.\n").Territory);
+        Assert.Equal(["src/**"], Plans.Read(One, "- [ ] [[a]] One.\nTerritory: src/**\n- [ ] [[b]] {gate} Land.\n").Territory);
         Assert.Equal(["docs/**", "src/x"], PlanChanges.Paths("`docs/**`, src/x"));
         Assert.Equal(2_000_000, plan.Budget);
         Assert.Empty(plan.Problems);
@@ -153,7 +153,7 @@ public class PlanTerritoryTests
     {
         using var repo = Written("# A plan\n\nTerritory: src/**\nBudget: 5,000\n\n" + Steps);
         PlanCheck.Approve(repo.Root, "TST-PL-1", [], new StringWriter(), repo.Source);
-        var (change, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] **a** One.", ["src/**", "tests/**"], 0, "Tests too.", TimeProvider.System);
+        var (change, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[a]] One.", ["src/**", "tests/**"], 0, "Tests too.", TimeProvider.System);
         Assert.Empty(refusals);
 
         PlanChanges.Approve(Source(repo), One, change!.Number, TimeProvider.System);

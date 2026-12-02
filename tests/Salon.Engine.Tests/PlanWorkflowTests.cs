@@ -11,9 +11,9 @@ public class PlanWorkflowTests
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
 
-    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] **a** Do a thing.\n- [ ] **b** (after a; gate) It lands.\n";
+    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n";
 
-    private const string NoGate = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] **a** Do a thing.\n";
+    private const string NoGate = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n";
 
     private static FakeAttempt Writes(string text) => new() { Files = { [Document] = text } };
 

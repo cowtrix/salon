@@ -65,11 +65,11 @@ public class PlanTaskRulesTests
     [Fact]
     public void Ticking_changes_the_boxes_of_the_steps_named_and_nothing_else()
     {
-        const string text = "# A plan\r\n\r\n- [x] **a** Done.\r\n- [ ] **b** (after a) Two,\r\n  on two lines with a [ ] in them.\r\n```\n- [ ] **c** Not a step.\n```\n* [ ] **c** Three.\n- [ ] **d** (gate) Land.";
+        const string text = "# A plan\r\n\r\n- [x] [[a]] Done.\r\n- [ ] [[b]] {after a} Two,\r\n  on two lines with a [ ] in them.\r\n```\n- [ ] [[c]] Not a step.\n```\n* [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.";
 
         var ticked = Plans.Tick(One, text, ["b", "c", "a", "k"]);
 
-        Assert.Equal(text.Replace("- [ ] **b**", "- [x] **b**").Replace("* [ ] **c**", "* [x] **c**"), ticked);
+        Assert.Equal(text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("* [ ] [[c]]", "* [x] [[c]]"), ticked);
         Assert.Equal(["a", "b", "c"], Plans.Read(One, ticked).Steps.Where(s => s.Ticked).Select(s => s.Letter));
         Assert.Equal(ticked, Plans.Tick(One, ticked, ["b", "c"]));
         Assert.Equal(text, Plans.Tick(One, text, []));

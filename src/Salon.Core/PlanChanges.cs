@@ -28,7 +28,7 @@ public static partial class Plans
             marks.Add(string.Join(", ", flags.Where(flag => flag is not null)));
         }
 
-        return $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] **{step.Letter}** {(marks.Count > 0 ? $"({string.Join("; ", marks)}) " : "")}{step.Text}".TrimEnd();
+        return $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] [[{step.Letter}]] {(marks.Count > 0 ? $"{{{string.Join("; ", marks)}}} " : "")}{step.Text}".TrimEnd();
     }
 
     /// <summary>

@@ -39,9 +39,9 @@ information about the plan, not planning itself."
 - **A part is a section of one step**, written under it, one level only:
 
   ```
-  - [ ] **c** text of the step, as approved
-    - [x] **c.1** (by SAL-TK-104) the part that was built
-    - [ ] **c.2** (after SAL-PL-3b) the part left
+  - [ ] [[c]] text of the step, as approved
+    - [x] [[c.1]] {by SAL-TK-104} the part that was built
+    - [ ] [[c.2]] {after SAL-PL-3b} the part left
   ```
 
   Together the parts say what the step said, and none adds to it. The step's own line
@@ -129,13 +129,15 @@ information about the plan, not planning itself."
       Built 2026-12-02: `PlanAddressing.Give`. It refuses what `salon plan check` would
       refuse, using no number for it, and names the file in small words joined by
       hyphens. The ideation plan is SAL-PL-5.
-- [ ] **4** A step's line holds its structure apart from its text, in no Markdown
+- [x] **4** A step's line holds its structure apart from its text, in no Markdown
       that dresses text: `- [ ] [[f2d]] {after f2c; gate} text`, a part
       `  - [x] [[f2c.1]] {by SAL-TK-104} text`. `Plans.Read` reads it and refuses the bold
       form, saying the new one; `Plans.Render` writes it. SAL-PL-1, SAL-PL-2 and SAL-PL-5
       are rewritten in it on the repository's branch, both approved plans having landed
       their last gate. `plan.md`, `CLAUDE.md` and `design.md` say it. Tests in
       `Salon.Core.Tests` and `Salon.Engine.Tests`; `salon plan check` refuses nothing.
+      Built 2026-12-02. A line in the bold form is refused as no step, its label named
+      as in bold. A step's text cannot begin with `{`, as it could not with `(` before.
 - [ ] **5** The document's change held by what it is: a function in `Salon.Core` reads a
       plan document before and after and says whether the difference is only ticks and
       splits of given steps by a given task; `Driver.OutsideScope` keeps a plan

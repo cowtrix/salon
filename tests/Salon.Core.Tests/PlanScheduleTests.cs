@@ -8,14 +8,14 @@ public class PlanScheduleTests
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private const string Text = """
-        - [x] **a** One.
-        - [ ] **b** Two.
-        - [ ] **c** (after b) Three.
-        - [ ] **d** (after a) Four.
-        - [ ] **e** (human) The person's.
-        - [ ] **f** (plan) Writes a plan.
-        - [ ] **g** (dropped) Not wanted.
-        - [ ] **h** (gate) Land.
+        - [x] [[a]] One.
+        - [ ] [[b]] Two.
+        - [ ] [[c]] {after b} Three.
+        - [ ] [[d]] {after a} Four.
+        - [ ] [[e]] {human} The person's.
+        - [ ] [[f]] {plan} Writes a plan.
+        - [ ] [[g]] {dropped} Not wanted.
+        - [ ] [[h]] {gate} Land.
         """;
 
     private static PlanDocument Read(string text) => Plans.Read(One, text);
@@ -48,7 +48,7 @@ public class PlanScheduleTests
     [Fact]
     public void A_step_comes_ready_when_the_step_before_it_is_ticked_on_the_branch()
     {
-        var later = Text.Replace("- [ ] **b**", "- [x] **b**");
+        var later = Text.Replace("- [ ] [[b]]", "- [x] [[b]]");
 
         Assert.Equal(["c", "d"], Ready(Approved(Text), later));
     }
@@ -244,8 +244,8 @@ public class PlanScheduleTests
     [Fact]
     public void A_step_the_plan_was_not_approved_with_is_not_ready()
     {
-        var added = Text.Replace("- [ ] **h**", "- [ ] **j** Slipped in.\n- [ ] **h**");
-        var undropped = Text.Replace("**g** (dropped)", "**g**");
+        var added = Text.Replace("- [ ] [[h]]", "- [ ] [[j]] Slipped in.\n- [ ] [[h]]");
+        var undropped = Text.Replace("[[g]] {dropped}", "[[g]]");
 
         Assert.Equal(["b", "d"], Ready(Approved(Text), added));
         Assert.Equal(["b", "d"], Ready(Approved(Text), undropped));
@@ -254,16 +254,16 @@ public class PlanScheduleTests
     [Fact]
     public void A_step_after_the_persons_step_waits_until_that_is_ticked()
     {
-        var text = "- [ ] **a** (human) Decide.\n- [ ] **b** (after a) Build.\n- [ ] **c** (gate) Land.\n";
+        var text = "- [ ] [[a]] {human} Decide.\n- [ ] [[b]] {after a} Build.\n- [ ] [[c]] {gate} Land.\n";
 
         Assert.Empty(Ready(Approved(text), text));
-        Assert.Equal(["b"], Ready(Approved(text), text.Replace("- [ ] **a**", "- [x] **a**")));
+        Assert.Equal(["b"], Ready(Approved(text), text.Replace("- [ ] [[a]]", "- [x] [[a]]")));
     }
 
     [Fact]
     public void A_step_after_something_outside_its_plan_is_ready_when_that_is_said_to_be_met()
     {
-        var text = "- [ ] **a** (after TST-PL-2b, TST-TK-7) Build.\n- [ ] **b** (gate) Land.\n";
+        var text = "- [ ] [[a]] {after TST-PL-2b, TST-TK-7} Build.\n- [ ] [[b]] {gate} Land.\n";
         var asked = new List<string>();
 
         Assert.Empty(Ready(Approved(text), text, after => after.Thing.Kind == Addresses.Task));
@@ -278,12 +278,12 @@ public class PlanScheduleTests
     [Fact]
     public void The_last_gate_is_never_ready_for_a_task()
     {
-        var done = "- [x] **a** One.\n- [ ] **b** (gate) Land.\n";
+        var done = "- [x] [[a]] One.\n- [ ] [[b]] {gate} Land.\n";
 
         Assert.Empty(Ready(Approved(done), done));
     }
 
-    private const string Gated = "- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (after TST-PL-2a; gate) Other.\n- [ ] **e** (gate) Land.\n";
+    private const string Gated = "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after TST-PL-2a; gate} Other.\n- [ ] [[e]] {gate} Land.\n";
 
     private static string? Reached(PlanState state, string text, Func<After, bool>? met = null) =>
         PlanSchedule.Reached(state, Read(text), met ?? (_ => false))?.Letter;
@@ -291,7 +291,7 @@ public class PlanScheduleTests
     [Fact]
     public void A_gate_is_reached_when_everything_it_waits_on_is_done_and_then_no_step_is_ready()
     {
-        var done = Gated.Replace("- [ ] **a**", "- [x] **a**");
+        var done = Gated.Replace("- [ ] [[a]]", "- [x] [[a]]");
 
         Assert.Null(Reached(Approved(Gated), Gated));
         Assert.Equal(["a", "c"], Ready(Approved(Gated), Gated));
@@ -303,15 +303,15 @@ public class PlanScheduleTests
     [Fact]
     public void The_gate_reached_is_the_first_written_that_is_unticked_approved_and_met_outside_its_plan()
     {
-        var landed = Gated.Replace("- [ ] **a**", "- [x] **a**").Replace("- [ ] **b**", "- [x] **b**");
-        var all = landed.Replace("- [ ] **c**", "- [x] **c**");
+        var landed = Gated.Replace("- [ ] [[a]]", "- [x] [[a]]").Replace("- [ ] [[b]]", "- [x] [[b]]");
+        var all = landed.Replace("- [ ] [[c]]", "- [x] [[c]]");
 
         Assert.Null(Reached(Approved(Gated), landed));
         Assert.Equal(["c"], Ready(Approved(Gated), landed));
         Assert.Equal("d", Reached(Approved(Gated), landed, _ => true));
-        Assert.Equal("e", Reached(Approved(Gated), all.Replace("- [ ] **d**", "- [x] **d**")));
-        Assert.Equal("e", Reached(Approved(Gated), all.Replace("**d** (after TST-PL-2a; gate)", "**d** (after TST-PL-2a; gate; dropped)")));
-        Assert.Null(Reached(Approved(landed.Replace("**d** (after TST-PL-2a; gate)", "**d** (dropped; gate)")), landed, _ => true));
+        Assert.Equal("e", Reached(Approved(Gated), all.Replace("- [ ] [[d]]", "- [x] [[d]]")));
+        Assert.Equal("e", Reached(Approved(Gated), all.Replace("[[d]] {after TST-PL-2a; gate}", "[[d]] {after TST-PL-2a; gate; dropped}")));
+        Assert.Null(Reached(Approved(landed.Replace("[[d]] {after TST-PL-2a; gate}", "[[d]] {dropped; gate}")), landed, _ => true));
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public class PlanScheduleTests
 
         Assert.NotNull(failed.Escalation);
         Assert.Equal(["a", "c"], Ready(failed, Gated));
-        Assert.Empty(Ready(failed, Gated.Replace("- [ ] **a**", "- [x] **a**")));
+        Assert.Empty(Ready(failed, Gated.Replace("- [ ] [[a]]", "- [x] [[a]]")));
     }
 
     [Fact]

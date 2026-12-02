@@ -5,7 +5,7 @@ namespace Salon.Engine.Tests;
 
 public sealed class PlanAddressingTests : IDisposable
 {
-    private const string Steps = "# Ideas\n\n- [x] **f2a** Built long ago.\n- [ ] **f2c** (after f2a) Next.\n  - [x] **f2c.1** A part.\n  - [ ] **f2c.2** Another.\n- [ ] **f2d** (after f2c; gate) Land.\n";
+    private const string Steps = "# Ideas\n\n- [x] [[f2a]] Built long ago.\n- [ ] [[f2c]] {after f2a} Next.\n  - [x] [[f2c.1]] A part.\n  - [ ] [[f2c.2]] Another.\n- [ ] [[f2d]] {after f2c; gate} Land.\n";
 
     private readonly SimulatedTestRepo _repo = new();
 
@@ -21,7 +21,7 @@ public sealed class PlanAddressingTests : IDisposable
     [Fact]
     public void A_plan_written_without_an_address_is_given_the_next_and_renamed_after_it()
     {
-        _repo.Write("docs/salon/plans/TST-PL-3-earlier.md", "- [ ] **a** (gate) Land.\n");
+        _repo.Write("docs/salon/plans/TST-PL-3-earlier.md", "- [ ] [[a]] {gate} Land.\n");
         _repo.Write("docs/salon/plans/ideation_and_suggestions_plan.md", Steps);
         var said = new StringWriter();
 
@@ -69,10 +69,10 @@ public sealed class PlanAddressingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("- [ ] **f2c.** Not salon's form.\n- [ ] **b** (gate) Land.\n", "which is not a step's")]
-    [InlineData("- [ ] **a** No gate last.\n", "must be a gate")]
-    [InlineData("- [ ] **a** (after TST-PL-9b) Another plan's.\n- [ ] **b** (gate) Land.\n", "there is no plan TST-PL-9")]
-    [InlineData("- [x] **a** (by TST-TK-1) Built.\n- [ ] **b** (by TST-TK-1; gate) Land.\n", "is not ticked")]
+    [InlineData("- [ ] [[f2c.]] Not salon's form.\n- [ ] [[b]] {gate} Land.\n", "which is not a step's")]
+    [InlineData("- [ ] [[a]] No gate last.\n", "must be a gate")]
+    [InlineData("- [ ] [[a]] {after TST-PL-9b} Another plan's.\n- [ ] [[b]] {gate} Land.\n", "there is no plan TST-PL-9")]
+    [InlineData("- [x] [[a]] {by TST-TK-1} Built.\n- [ ] [[b]] {by TST-TK-1; gate} Land.\n", "is not ticked")]
     public void A_document_the_plans_check_would_refuse_is_given_no_address_and_told_why(string text, string said)
     {
         _repo.Write("docs/salon/plans/ideas_plan.md", text);

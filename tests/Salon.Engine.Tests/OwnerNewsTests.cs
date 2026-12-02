@@ -11,7 +11,7 @@ public sealed class OwnerNewsTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Plan = "# A plan\n\n- [ ] **a** One \"thing\".\n- [ ] **b** Two.\n- [ ] **c** (after a, b; gate) Land.\n";
+    private const string Plan = "# A plan\n\n- [ ] [[a]] One \"thing\".\n- [ ] [[b]] Two.\n- [ ] [[c]] {after a, b; gate} Land.\n";
 
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Address One = new("TST", "PL", 1);

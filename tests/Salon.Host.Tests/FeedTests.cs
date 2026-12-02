@@ -352,7 +352,7 @@ public class FolderTaskFeedTests
     public void An_approved_plan_is_read_from_its_log_and_its_document_on_the_plans_branch()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# The first plan\n\nTerritory: src/**\n\n- [x] **a** One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# The first plan\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
         PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
@@ -374,8 +374,8 @@ public class FolderTaskFeedTests
     public void A_plan_never_approved_is_read_from_the_checkout_with_what_approving_it_would_be_refused_for()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\n- [ ] **a** One.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\n- [ ] [[a]] One.\n");
         repo.Write("docs/salon/plans/old_plan.md", "# Not addressed\n");
         repo.Commit("Plans");
         var feed = Feed(repo);
@@ -391,7 +391,7 @@ public class FolderTaskFeedTests
         Assert.Contains("A plan is approved with a territory: the paths its tasks may write.", feed.Plans[1].Plan.Refusals);
         Assert.False(feed.Refresh());
 
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First, changed\n\nTerritory: src/**\n\n- [ ] **a** (gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First, changed\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
         Assert.True(feed.Refresh());
         Assert.Contains("Its document has changes that are not committed.", feed.Plans[0].Plan.Refusals);
 
@@ -406,7 +406,7 @@ public class FolderTaskFeedTests
     public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         Directory.CreateDirectory(Path.Combine(repo.Root, "docs", "salon", "plan-runs", "TST-PL-2"));
@@ -422,8 +422,8 @@ public class FolderTaskFeedTests
     public void A_step_after_a_step_of_another_plan_reads_ready_when_that_step_is_met_and_waiting_when_not()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [x] **a** Done.\n- [ ] **b** Not done.\n- [ ] **c** (after b; gate) Land.\n");
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** (after TST-PL-2a) Met.\n- [ ] **b** (after TST-PL-2b) Unmet.\n- [ ] **c** (after a, b; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [x] [[a]] Done.\n- [ ] [[b]] Not done.\n- [ ] [[c]] {after b; gate} Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] {after TST-PL-2a} Met.\n- [ ] [[b]] {after TST-PL-2b} Unmet.\n- [ ] [[c]] {after a, b; gate} Land.\n");
         repo.Commit("Plans");
         PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
         PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
@@ -440,7 +440,7 @@ public class FolderTaskFeedTests
     public void A_plan_that_cannot_be_read_is_warned_of_once_and_left_off()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         repo.Git("branch", "-D", "tst/pl-1");
@@ -461,7 +461,7 @@ public class FolderTaskFeedTests
     public async Task A_plans_escalations_follow_its_tasks_logs_and_what_it_has_spent()
     {
         using var repo = new TestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
         PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);

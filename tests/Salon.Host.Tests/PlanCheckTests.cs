@@ -21,9 +21,9 @@ public sealed class PlanCheckTests : IDisposable
     [Fact]
     public void Plans_with_addresses_are_read_and_others_left_alone()
     {
-        Plan("SAL-PL-1-first.md", "- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n");
-        Plan("SAL-PL-2-second.md", "- [ ] **a** (after SAL-PL-1a) One.\r\n- [ ] **b** (gate) Land.\r\n");
-        Plan("old_plan.md", "- [ ] **P1. An old step.**\n");
+        Plan("SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        Plan("SAL-PL-2-second.md", "- [ ] [[a]] {after SAL-PL-1a} One.\r\n- [ ] [[b]] {gate} Land.\r\n");
+        Plan("old_plan.md", "- [ ] [[P1. An old step.]]\n");
 
         var (code, said) = Run();
 
@@ -35,7 +35,7 @@ public sealed class PlanCheckTests : IDisposable
     [Fact]
     public void What_is_refused_is_printed_with_its_plan_and_the_command_fails()
     {
-        Plan("SAL-PL-1-first.md", "- [ ] **a** (after c) One.\n- [ ] **b** (after SAL-PL-7a) Two.\n");
+        Plan("SAL-PL-1-first.md", "- [ ] [[a]] {after c} One.\n- [ ] [[b]] {after SAL-PL-7a} Two.\n");
 
         var (code, said) = Run();
 

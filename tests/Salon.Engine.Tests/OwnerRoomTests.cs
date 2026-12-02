@@ -10,7 +10,7 @@ public sealed class OwnerRoomTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Plan = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n";
+    private const string Plan = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
 
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Address One = new("TST", "PL", 1);
@@ -75,7 +75,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Contains($"`{Document}`", first.Message);
         Assert.Contains("you\ndecide no review and no gate", first.Message.ReplaceLineEndings("\n"));
         Assert.Contains("## The plan\n\nPlan TST-PL-1 as it stands on `tst/pl-1`.", first.Message);
-        Assert.Contains("- [ ] **a** One.", first.Message);
+        Assert.Contains("- [ ] [[a]] One.", first.Message);
         Assert.Contains("## The note left for you", first.Message);
         Assert.Contains("Mind the scheduler.", first.Message);
         Assert.DoesNotContain("## The plan's tasks so far", first.Message);
@@ -272,7 +272,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.True(again.First);
         Assert.NotEqual(provider.Turns[0].SessionId, again.SessionId);
         Assert.StartsWith("You are the owner of plan TST-PL-1", again.Message);
-        Assert.Contains("- [x] **a** One.", again.Message);
+        Assert.Contains("- [x] [[a]] One.", again.Message);
         Assert.Contains("Mind the scheduler.", again.Message);
         Assert.Contains("## The plan's tasks so far", again.Message);
         Assert.Contains("(task id `t`), for step a: merged into the plan's branch.\n", again.Message);
@@ -332,7 +332,7 @@ public sealed class OwnerRoomTests : IDisposable
     [Fact]
     public void A_gate_landed_that_is_not_the_plans_last_does_not_end_the_owner()
     {
-        var document = Plans.Read(One, "# A plan\n\n- [x] **a** One.\n- [x] **b** (after a; gate) Land.\n- [ ] **c** Two.\n- [ ] **d** (gate) Land.\n");
+        var document = Plans.Read(One, "# A plan\n\n- [x] [[a]] One.\n- [x] [[b]] {after a; gate} Land.\n- [ ] [[c]] Two.\n- [ ] [[d]] {gate} Land.\n");
         var approved = PlanState.Fold([new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "c0", Into = "main", Steps = [], Budget = 1, Territory = [], At = DateTimeOffset.UnixEpoch }]);
         var landed = approved with { Landed = [new PlanLanding("b", "c1")] };
 

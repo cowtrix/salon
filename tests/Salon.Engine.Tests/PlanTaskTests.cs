@@ -11,7 +11,7 @@ public class PlanTaskTests
     private static readonly Address One = new("TST", "PL", 1);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [x] **a** Done.\n- [ ] **b** Two.\n- [ ] **c** (after b) Three.\n- [ ] **d** (gate) Land.\n";
+    private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {gate} Land.\n";
 
     /// <summary>A repository whose plan is approved, and which has moved on by one commit since.</summary>
     private static SimulatedTestRepo Approved(string[]? territory = null)
@@ -89,7 +89,7 @@ public class PlanTaskTests
         Assert.True(repo.IsAncestor(cut, tip));
         Assert.True(repo.IsAncestor(repo.Rev("tst/tk-1"), tip));
         Assert.Equal("pass", repo.Show("tst/pl-1", "src/ok.txt"));
-        Assert.Equal(Text.Replace("- [ ] **b**", "- [x] **b**"), repo.Show("tst/pl-1", Document) + "\n");
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]]"), repo.Show("tst/pl-1", Document) + "\n");
         Assert.True(repo.BranchHas("tst/pl-1", "docs/salon/tasks/t/summary.md"));
         Assert.Equal([Document], repo.ChangedIn(tip));
         Assert.Equal(tip, Assert.Single(Plan(repo).Tasks).Merged);
@@ -225,8 +225,8 @@ public class PlanTaskTests
         var started = Assert.IsType<TaskStarted>(repo.Events("two")[0]);
         Assert.Equal(first, started.BaseCommit);
         Assert.Equal("more", repo.Show("tst/pl-1", "src/more.txt"));
-        Assert.Contains("- [x] **b**", repo.Show("tst/pl-1", Document));
-        Assert.Contains("- [x] **c**", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[b]]", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[c]]", repo.Show("tst/pl-1", Document));
         Assert.All(Plan(repo).Tasks, t => Assert.NotNull(t.Merged));
     }
 
@@ -291,7 +291,7 @@ public class PlanTaskTests
 
         Assert.Equal(["TST-PL-1c", "TST-PL-1b"], State(repo, "t").PlanSteps);
         Assert.Equal(["c", "b"], Assert.Single(Plan(repo).Tasks).Steps);
-        Assert.Equal(Text.Replace("- [ ] **b**", "- [x] **b**").Replace("- [ ] **c**", "- [x] **c**"), repo.Show("tst/pl-1", Document) + "\n");
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("- [ ] [[c]]", "- [x] [[c]]"), repo.Show("tst/pl-1", Document) + "\n");
     }
 
     [Fact]
@@ -306,12 +306,12 @@ public class PlanTaskTests
         Task<TaskResult> Write(string id, FakeAttempt attempt, string step) =>
             repo.DriverWithChecks(new FakeProvider(new FakeScript { Steps = { ["write"] = [attempt, attempt, attempt] } })).StartAsync(docs, new TaskOptions { TaskId = id, Steps = [step] });
 
-        var own = await Write("own", Writes(Document, Text.Replace("- [ ] **c**", "- [x] **c**")), "TST-PL-1b");
+        var own = await Write("own", Writes(Document, Text.Replace("- [ ] [[c]]", "- [x] [[c]]")), "TST-PL-1b");
         Assert.Equal(TaskOutcome.Escalated, own.Outcome);
         Assert.Equal([Document], repo.Events("own").OfType<ScopeViolation>().First().Paths);
         Assert.Equal(Text, repo.Show("tst/pl-1", Document) + "\n");
 
-        var other = await Write("other", Writes("docs/salon/plans/TST-PL-2-next.md", "- [ ] **a** (gate) Land.\n"), "TST-PL-1c");
+        var other = await Write("other", Writes("docs/salon/plans/TST-PL-2-next.md", "- [ ] [[a]] {gate} Land.\n"), "TST-PL-1c");
         Assert.True(other.Merge!.Done);
         Assert.Empty(Plan(repo).Checked);
     }
@@ -352,7 +352,7 @@ public class PlanTaskTests
         repo.Write(Document, Text);
         repo.Commit("A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
-        repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [Document] = Text.Replace("- [ ] **d**", "- [ ] **e** More.\n- [ ] **d**") }, "By hand"));
+        repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [Document] = Text.Replace("- [ ] [[d]]", "- [ ] [[e]] More.\n- [ ] [[d]]") }, "By hand"));
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "t", Passing, "TST-PL-1e"));
 
@@ -388,7 +388,7 @@ public class PlanTaskTests
         Assert.Null(state.Merge);
         Assert.Contains("conflicts with tst/pl-1 in src/ok.txt", repo.Events("slow").OfType<Escalated>().Last().Reason);
         Assert.Equal(tip, repo.Rev("tst/pl-1"));
-        Assert.DoesNotContain("- [x] **c**", repo.Show("tst/pl-1", Document));
+        Assert.DoesNotContain("- [x] [[c]]", repo.Show("tst/pl-1", Document));
     }
 
     [Fact]
@@ -425,7 +425,7 @@ public class PlanTaskTests
         var merged = await driver.MergeAsync("t");
 
         Assert.True(merged.Merge!.Done);
-        Assert.Contains("- [x] **b**", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[b]]", repo.Show("tst/pl-1", Document));
         Assert.Equal([repo.Rev("tst/pl-1")], Plan(repo).Checked);
     }
 

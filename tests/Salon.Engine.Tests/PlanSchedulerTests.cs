@@ -12,7 +12,7 @@ public class PlanSchedulerTests
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [x] **a** Done.\n- [ ] **b** Two.\n- [ ] **c** (after b) Three.\n- [ ] **d** Four.\n- [ ] **e** (gate) Land.\n";
+    private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] Four.\n- [ ] [[e]] {gate} Land.\n";
 
     private static SimulatedTestRepo Approved(string text = Text, SalonConfig? config = null)
     {
@@ -138,14 +138,14 @@ public class PlanSchedulerTests
     [Fact]
     public void A_step_ticked_on_the_plans_branch_by_hand_is_seen_though_the_plans_log_says_nothing()
     {
-        const string text = "# A plan\n\n- [ ] **a** (human) Decide.\n- [ ] **b** (after a) Build.\n- [ ] **c** (gate) Land.\n";
+        const string text = "# A plan\n\n- [ ] [[a]] {human} Decide.\n- [ ] [[b]] {after a} Build.\n- [ ] [[c]] {gate} Land.\n";
         using var repo = Approved(text);
         var scheduler = Scheduler(repo);
         Assert.Empty(Next(scheduler));
         var main = repo.CheckedOutBranch()!;
 
         repo.CheckOutBranch("tst/pl-1");
-        repo.Write(Document, text.Replace("- [ ] **a**", "- [x] **a**"));
+        repo.Write(Document, text.Replace("- [ ] [[a]]", "- [x] [[a]]"));
         repo.CommitPath(Document, "Decided");
         repo.CheckOutBranch(main);
 
@@ -226,7 +226,7 @@ public class PlanSchedulerTests
     [Fact]
     public async Task A_step_after_a_task_waits_until_the_plans_branch_holds_that_tasks_merge()
     {
-        const string text = "# A plan\n\n- [ ] **a** (after TST-TK-1) Build on it.\n- [ ] **b** (gate) Land.\n";
+        const string text = "# A plan\n\n- [ ] [[a]] {after TST-TK-1} Build on it.\n- [ ] [[b]] {gate} Land.\n";
         using var early = new SimulatedTestRepo();
         early.ConfigureUserName("test");
         var driver = early.DriverWithChecks(new FakeProvider(Script(Passing)));
@@ -262,9 +262,9 @@ public class PlanSchedulerTests
         const string two = "docs/salon/plans/TST-PL-2-another.md";
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(two, "# Another\n\n- [x] **z** Done before.\n- [ ] **a** First.\n- [ ] **b** (gate) Land.\n");
+        repo.Write(two, "# Another\n\n- [x] [[z]] Done before.\n- [ ] [[a]] First.\n- [ ] [[b]] {gate} Land.\n");
         repo.CommitPath(two, "Another plan");
-        Approve(repo, One, Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** Alone.\n- [ ] **c** (after TST-PL-2z) After what was done.\n- [ ] **d** (gate) Land.\n");
+        Approve(repo, One, Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on it.\n- [ ] [[b]] Alone.\n- [ ] [[c]] {after TST-PL-2z} After what was done.\n- [ ] [[d]] {gate} Land.\n");
         var scheduler = Scheduler(repo);
 
         Assert.Equal(["TST-PL-1b"], Next(scheduler));
@@ -282,7 +282,7 @@ public class PlanSchedulerTests
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.CommitPath(Document, "A plan");
-        Approve(repo, new Address("TST", "PL", 2), two, "# Another\n\n- [ ] **a** First.\n- [ ] **b** (gate) Land.\n");
+        Approve(repo, new Address("TST", "PL", 2), two, "# Another\n\n- [ ] [[a]] First.\n- [ ] [[b]] {gate} Land.\n");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
 
         Assert.Equal(["TST-PL-2a", "TST-PL-1b", "TST-PL-1d"], Next(Scheduler(repo)));
@@ -306,7 +306,7 @@ public class PlanSchedulerTests
         Assert.Equal([was, main], source.Describe(tip).Parents);
         Assert.Equal("moved", repo.Show("tst/pl-1", "notes.txt").Trim());
         Assert.NotEqual(before, repo.Tree("tst/pl-1"));
-        Assert.Contains("- [x] **b** Two.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[b]] Two.", repo.Show("tst/pl-1", Document));
         Assert.Equal(main, repo.Head());
         Assert.Equal(status, repo.Status());
         var took = Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchTookIn>());
@@ -374,7 +374,7 @@ public class PlanSchedulerTests
     [Fact]
     public void A_commit_on_the_repositorys_branch_brings_nothing_about_while_no_step_is_ready()
     {
-        const string text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.\n";
+        const string text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.\n";
         using var repo = Approved(text);
         var scheduler = Scheduler(repo);
         new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "t", Address = "TST-TK-1", Steps = ["a"] });
@@ -814,7 +814,7 @@ public class PlanSchedulerTests
     [Fact]
     public void Nothing_is_taken_in_while_the_only_step_to_start_is_left_after_a_failed_start()
     {
-        using var repo = Approved("# A plan\n\n- [ ] **a** One.\n- [ ] **b** (gate) Land.\n");
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         var scheduler = Scheduler(repo);
         scheduler.Failed(Assert.Single(scheduler.Next(Noon)), Noon);
         var moved = CommitOnMain(repo, "src/ok.txt", "pass\n");

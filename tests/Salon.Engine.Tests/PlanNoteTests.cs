@@ -11,7 +11,7 @@ public sealed class PlanNoteTests : IDisposable
     private static readonly Address One = new("TST", "PL", 1);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Plan = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (gate) Land.\n";
+    private const string Plan = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n";
 
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-plan-note-" + Guid.NewGuid().ToString("N")[..12]);
 

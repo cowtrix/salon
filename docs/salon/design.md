@@ -154,6 +154,12 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
    artifacts become sections of the plan document, not separate files.
 7. **Small tasks get no plan.** The existing threshold (multi-file, multi-concept or
    multi-session) is a ready-made triage rule.
+8. **A step's structure is written apart from its text.** A step of a plan with an address
+   is one line, `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its label in double square
+   brackets, its marks in braces, and no Markdown that dresses text, such as bold, carries
+   anything salon reads. The human, 2026-12-02: "just not using bold markdown to delimit
+   structured data in the text". Plans written in the bold form were rewritten once, and
+   salon refuses that form, saying the new one.
 
 Where plans and task state live is proposed in section 8.
 

@@ -17,7 +17,7 @@ public class PlanDeclineTests
     private const string Other = "docs/salon/plans/TST-PL-2-another.md";
     private const string Tag = "salon/declined/tst/pl-1";
 
-    private static SimulatedTestRepo Approved(string text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (gate) Land.\n")
+    private static SimulatedTestRepo Approved(string text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n")
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
@@ -171,9 +171,9 @@ public class PlanDeclineTests
     {
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Other, "# Another\n\n- [x] **z** Done before.\n- [ ] **a** First.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** More.\n- [ ] **d** (gate) Land.\n");
+        repo.Write(Other, "# Another\n\n- [x] [[z]] Done before.\n- [ ] [[a]] First.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] More.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(Other, "Another plan");
-        repo.Write(Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** (after TST-PL-2) After all of it.\n- [ ] **c** (after TST-PL-2z) After what was done.\n- [ ] **e** (after TST-PL-2c) After more.\n- [ ] **f** Alone.\n- [ ] **d** (gate) Land.\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on it.\n- [ ] [[b]] {after TST-PL-2} After all of it.\n- [ ] [[c]] {after TST-PL-2z} After what was done.\n- [ ] [[e]] {after TST-PL-2c} After more.\n- [ ] [[f]] Alone.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);

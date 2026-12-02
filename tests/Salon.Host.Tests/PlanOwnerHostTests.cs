@@ -14,7 +14,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     private static readonly Address One = new("TST", "PL", 1);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
 
     private readonly DeskWorld _world = new(new FakeReply { When = "ping-owner", Say = "The owner answers" });
 

@@ -12,7 +12,7 @@ public class PlanLandingTests
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n";
     private const string Process = "run the process tier";
 
     /// <summary>A check for landings only beside the two a task runs, and a landing that leaves <c>test</c> out.</summary>
@@ -287,9 +287,9 @@ public class PlanLandingTests
         Assert.Equal(repo.Head(), Tip(repo));
         Assert.Equal([shown.Commit], Source(repo).Describe(repo.Head()).Parents);
         Assert.Equal(main, repo.CheckedOutBranch());
-        Assert.Contains("- [x] **a** One.", repo.Show(main, Document));
-        Assert.Contains("- [x] **b** (after a; gate) Land.", repo.Show(main, Document));
-        Assert.Contains("- [ ] **c** Three.", repo.Show(main, Document));
+        Assert.Contains("- [x] [[a]] One.", repo.Show(main, Document));
+        Assert.Contains("- [x] [[b]] {after a; gate} Land.", repo.Show(main, Document));
+        Assert.Contains("- [ ] [[c]] Three.", repo.Show(main, Document));
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
         Assert.Equal(status, repo.Status());
         Assert.Equal([new PlanLanding("b", repo.Head())], state.Landed);
@@ -355,7 +355,7 @@ public class PlanLandingTests
         Assert.Equal(repo.Head(), Tip(repo));
         Assert.Equal("moved", File.ReadAllText(Path.Combine(repo.Root, "notes.txt")).Trim());
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
-        Assert.Contains("- [x] **b**", repo.Show(repo.CheckedOutBranch()!, Document));
+        Assert.Contains("- [x] [[b]]", repo.Show(repo.CheckedOutBranch()!, Document));
         Assert.Single(Log(repo).Read().OfType<LandingApproved>());
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
     }
@@ -383,7 +383,7 @@ public class PlanLandingTests
         Assert.Empty(Next(failing));
         Assert.Equal(moved, repo.Head());
         Assert.Empty(state.Landed);
-        Assert.Contains("- [ ] **b**", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [ ] [[b]]", repo.Show("tst/pl-1", Document));
         Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System));
     }
 
@@ -451,7 +451,7 @@ public class PlanLandingTests
         Assert.Equal(Source(repo).ResolveBranch(main), landed.Commit);
         Assert.Equal(Tip(repo), landed.Commit);
         Assert.Equal(here, repo.Head());
-        Assert.Contains("- [x] **b**", repo.Show(main, Document));
+        Assert.Contains("- [x] [[b]]", repo.Show(main, Document));
     }
 
     [Fact]
@@ -625,9 +625,9 @@ public class PlanLandingTests
         const string other = "docs/salon/plans/TST-PL-2-another.md";
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(other, "# Another\n\n- [x] **z** Done before.\n- [ ] **a** First.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** More.\n- [ ] **d** (gate) Land.\n");
+        repo.Write(other, "# Another\n\n- [x] [[z]] Done before.\n- [ ] [[a]] First.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] More.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(other, "Another plan");
-        repo.Write(Document, "# A plan\n\n- [ ] **a** (after TST-PL-2a) Build on it.\n- [ ] **b** (after TST-PL-2) After all of it.\n- [ ] **c** (after TST-PL-2z) After what was done.\n- [ ] **d** (gate) Land.\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on it.\n- [ ] [[b]] {after TST-PL-2} After all of it.\n- [ ] [[c]] {after TST-PL-2z} After what was done.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
@@ -668,9 +668,9 @@ public class PlanLandingTests
         const string other = "docs/salon/plans/TST-PL-2-another.md";
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(other, "# Another\n\n- [ ] **a** First.\n- [ ] **b** (after a; gate) Land.\n");
+        repo.Write(other, "# Another\n\n- [ ] [[a]] First.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.CommitPath(other, "Another plan");
-        repo.Write(Document, "# A plan\n\n- [x] **z** Done before.\n- [ ] **a** (after z, TST-PL-2a; gate) Land.\n- [ ] **b** More.\n- [ ] **c** (gate) Land.\n");
+        repo.Write(Document, "# A plan\n\n- [x] [[z]] Done before.\n- [ ] [[a]] {after z, TST-PL-2a; gate} Land.\n- [ ] [[b]] More.\n- [ ] [[c]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);

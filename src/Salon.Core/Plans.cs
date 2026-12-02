@@ -144,15 +144,20 @@ public static partial class Plans
     private static partial Regex AnyBox();
 
     /// <summary>Marks written at the end of a step's text, where they are not read.</summary>
-    [GeneratedRegex(@"\((?:after [^()]*|(?:human|spends|gate|plan|dropped)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped))*)\)[.\s]*$")]
+    [GeneratedRegex(@"\{(?:after [^{}]*|by [^{}]*|(?:human|spends|gate|plan|dropped)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped))*)\}[.\s]*$")]
     private static partial Regex TrailingMarks();
 
     /// <summary>The line that opens or closes a fenced block: up to three spaces, then three or more of one mark.</summary>
     [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
     private static partial Regex Fence();
 
-    [GeneratedRegex(@"^\*\*([a-z0-9.]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
+    /// <summary>A step's line after its box: its label in <c>[[ ]]</c>, its marks in <c>{ }</c>, then its text.</summary>
+    [GeneratedRegex(@"^\[\[([^\[\]]*)\]\]\s*(?:\{([^}]*)\})?\s*(.*)$")]
     private static partial Regex StepLine();
+
+    /// <summary>A step as plans were once written, its label in bold.</summary>
+    [GeneratedRegex(@"^\*\*[a-zA-Z0-9.]+\.?\*\*")]
+    private static partial Regex BoldStep();
 
     /// <summary>The address of the plan a file holds, from its name: <c>SAL-PL-1-a-slug.md</c>, or <c>SAL-PL-1.md</c>. Null for any other file.</summary>
     public static Address? AddressOf(string fileName) =>
@@ -319,8 +324,8 @@ public static partial class Plans
             }
         }
 
-        void NotAStep(int at) => problems.Add(new(PlanProblemCode.NotAStep, address, null, at,
-            $"Line {at} is a checkbox that is not a step. A step is written `- [ ] **a** (after b; human) text`."));
+        void NotAStep(int at, bool bold = false) => problems.Add(new(PlanProblemCode.NotAStep, address, null, at,
+            $"Line {at} is a checkbox that is not a step{(bold ? ": its label is in bold" : "")}. A step is written `- [ ] [[a]] {{after b; human}} text`."));
 
         void End()
         {
@@ -332,7 +337,7 @@ public static partial class Plans
             item = null;
             if (StepLine().Match(read.Content) is not { Success: true } written)
             {
-                NotAStep(read.Line);
+                NotAStep(read.Line, BoldStep().IsMatch(read.Content));
                 return;
             }
 
@@ -353,15 +358,15 @@ public static partial class Plans
             }
 
             var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line };
-            if (!written.Groups[2].Success && step.Text.StartsWith('('))
+            if (!written.Groups[2].Success && step.Text.StartsWith('{'))
             {
                 problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
-                    $"Step {letter} opens its marks with '(' and never closes them."));
+                    $"Step {letter} opens its marks with '{{' and never closes them."));
             }
             else if (!written.Groups[2].Success && TrailingMarks().IsMatch(step.Text))
             {
                 problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
-                    $"Step {letter} has its marks after its text, where they are not read. They are written before it: `**{letter}** (after b; gate) text`."));
+                    $"Step {letter} has its marks after its text, where they are not read. They are written before it: `[[{letter}]] {{after b; gate}} text`."));
             }
 
             step = ReadMarks(step, written.Groups[2].Value, address, problems);
@@ -413,7 +418,7 @@ public static partial class Plans
                     if (Marks.Contains(named))
                     {
                         problems.Add(new(PlanProblemCode.BadAfter, plan, step.Letter, step.Line,
-                            $"Step {step.Letter} comes after '{named}', which is a mark. Marks are written after a ';': `(after b; {named})`."));
+                            $"Step {step.Letter} comes after '{named}', which is a mark. Marks are written after a ';': `{{after b; {named}}}`."));
                         continue;
                     }
 

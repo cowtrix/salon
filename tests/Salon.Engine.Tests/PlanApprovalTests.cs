@@ -8,7 +8,7 @@ public class PlanApprovalTests
     private static readonly Address One = new("TST", "PL", 1);
     private static readonly string[] Territory = ["src/**", "tests/**"];
 
-    private const string Steps = "# A plan\n\n- [x] **a** One.\n- [ ] **b** (after a; human) Ask.\n- [ ] **c** (dropped) No.\n- [ ] **d** (after a; gate) Land.\n";
+    private const string Steps = "# A plan\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a; human} Ask.\n- [ ] [[c]] {dropped} No.\n- [ ] [[d]] {after a; gate} Land.\n";
 
     private static SimulatedTestRepo Repo(string text = Steps, bool commit = true)
     {
@@ -96,10 +96,10 @@ public class PlanApprovalTests
     }
 
     [Theory]
-    [InlineData("- [ ] **a** One.\n", "must be a gate")]
-    [InlineData("- [ ] **a** (after k) One.\n- [ ] **b** (gate) Land.\n", "comes after k")]
-    [InlineData("- [ ] **a** (after TST-PL-9a) One.\n- [ ] **b** (gate) Land.\n", "no plan TST-PL-9")]
-    [InlineData("- [x] **a** One.\n- [x] **b** (gate) Land.\n", "no step left to run")]
+    [InlineData("- [ ] [[a]] One.\n", "must be a gate")]
+    [InlineData("- [ ] [[a]] {after k} One.\n- [ ] [[b]] {gate} Land.\n", "comes after k")]
+    [InlineData("- [ ] [[a]] {after TST-PL-9a} One.\n- [ ] [[b]] {gate} Land.\n", "no plan TST-PL-9")]
+    [InlineData("- [x] [[a]] One.\n- [x] [[b]] {gate} Land.\n", "no step left to run")]
     public void A_plan_its_check_refuses_is_not_approved(string text, string why)
     {
         using var repo = Repo(text);
@@ -111,22 +111,22 @@ public class PlanApprovalTests
     [Fact]
     public void A_plan_that_comes_after_a_plan_no_gate_lands_is_not_approved()
     {
-        using var repo = Repo("- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (gate) Land.\n", commit: false);
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] **b** (gate) Land.\n- [ ] **a** (human) Ask.\n");
+        using var repo = Repo("- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {gate} Land.\n", commit: false);
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] [[b]] {gate} Land.\n- [ ] [[a]] {human} Ask.\n");
         repo.Commit("Two plans");
 
         Assert.Contains("no gate that waits on it", Refused(repo));
     }
 
     [Theory]
-    [InlineData("- [ ] **a** One.\n- [ ] **b** (gate) Land.\n- [ ] **c** (bogus) Two.\n", "TST-PL-2: ")]
-    [InlineData("- [ ] **a** (after TST-PL-3a) One.\n- [ ] **b** (gate) Land.\n", "TST-PL-3: ")]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n- [ ] [[c]] {bogus} Two.\n", "TST-PL-2: ")]
+    [InlineData("- [ ] [[a]] {after TST-PL-3a} One.\n- [ ] [[b]] {gate} Land.\n", "TST-PL-3: ")]
     public void A_plan_is_not_approved_while_any_plan_it_waits_on_is_refused_however_far_down(string second, string why)
     {
-        using var repo = Repo("- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (gate) Land.\n", commit: false);
+        using var repo = Repo("- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {gate} Land.\n", commit: false);
         repo.Write("docs/salon/plans/TST-PL-2-second.md", second);
-        repo.Write("docs/salon/plans/TST-PL-3-third.md", "- [ ] **b** (gate) Land.\n- [ ] **a** (human) Ask.\n");
-        repo.Write("docs/salon/plans/TST-PL-4-apart.md", "- [ ] **a** (bogus) Nothing waits on this.\n");
+        repo.Write("docs/salon/plans/TST-PL-3-third.md", "- [ ] [[b]] {gate} Land.\n- [ ] [[a]] {human} Ask.\n");
+        repo.Write("docs/salon/plans/TST-PL-4-apart.md", "- [ ] [[a]] {bogus} Nothing waits on this.\n");
         repo.Commit("Plans");
 
         Assert.Contains(why, Refused(repo));
@@ -136,7 +136,7 @@ public class PlanApprovalTests
     public void A_refused_plan_that_nothing_of_this_one_waits_on_does_not_stop_it()
     {
         using var repo = Repo(commit: false);
-        repo.Write("docs/salon/plans/TST-PL-4-apart.md", "- [ ] **a** (bogus) Nothing waits on this.\n");
+        repo.Write("docs/salon/plans/TST-PL-4-apart.md", "- [ ] [[a]] {bogus} Nothing waits on this.\n");
         repo.Commit("Plans");
 
         Approve(repo);
@@ -145,10 +145,10 @@ public class PlanApprovalTests
     [Fact]
     public void A_plan_it_waits_on_is_read_as_committed_too()
     {
-        using var repo = Repo("- [ ] **a** (after TST-PL-2a) One.\n- [ ] **b** (gate) Land.\n", commit: false);
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] **b** (gate) Land.\n- [ ] **a** (human) Ask.\n");
+        using var repo = Repo("- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {gate} Land.\n", commit: false);
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] [[b]] {gate} Land.\n- [ ] [[a]] {human} Ask.\n");
         repo.Commit("Plans");
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] **a** One.\n- [ ] **b** (gate) Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
 
         Assert.Contains("TST-PL-2-second.md has changes that are not committed", Refused(repo));
     }
@@ -156,7 +156,7 @@ public class PlanApprovalTests
     [Fact]
     public void The_marks_of_a_step_are_recorded()
     {
-        using var repo = Repo("- [ ] **a** (plan; spends) Plan it.\n- [ ] **b** (gate) Land.\n");
+        using var repo = Repo("- [ ] [[a]] {plan; spends} Plan it.\n- [ ] [[b]] {gate} Land.\n");
 
         var a = Approve(repo).Steps[0];
 
@@ -170,7 +170,7 @@ public class PlanApprovalTests
         Assert.Contains("not committed", Refused(repo));
 
         repo.Commit("A plan");
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", Steps + "- [ ] **e** More.\n");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", Steps + "- [ ] [[e]] More.\n");
         Assert.Contains("not committed", Refused(repo));
     }
 

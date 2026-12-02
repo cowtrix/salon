@@ -104,15 +104,15 @@ public class PlanReadingTests
         var plan = Plan("""
             # A plan
 
-            Prose that mentions `- [ ] **a** text` is not a step.
+            Prose that mentions `- [ ] [[a]] text` is not a step.
 
-            - [x] **a** Addresses are read.
-            - [ ] **b** (after a) The check
+            - [x] [[a]] Addresses are read.
+            - [ ] [[b]] {after a} The check
               runs over every plan.
-            - [ ] **c** (after a, SAL-PL-2c, sal-tk-7, SAL-PL-3; human, spends) Decide.
-            - [ ] **d** (plan) Plan the rest.
-            - [ ] **e** (dropped) Not wanted.
-            - [ ] **f** (after b; gate) Land.
+            - [ ] [[c]] {after a, SAL-PL-2c, sal-tk-7, SAL-PL-3; human, spends} Decide.
+            - [ ] [[d]] {plan} Plan the rest.
+            - [ ] [[e]] {dropped} Not wanted.
+            - [ ] [[f]] {after b; gate} Land.
             """);
 
         Assert.Empty(plan.Problems);
@@ -134,9 +134,9 @@ public class PlanReadingTests
     public void A_steps_letter_may_carry_its_group()
     {
         var plan = Plan("""
-            - [x] **f1i** Told.
-            - [ ] **f2c** (after f1i, SAL-PL-2p10) Waits.
-            - [ ] **f2d** (after f2c, SAL-PL-1f1i; gate) Land.
+            - [x] [[f1i]] Told.
+            - [ ] [[f2c]] {after f1i, SAL-PL-2p10} Waits.
+            - [ ] [[f2d]] {after f2c, SAL-PL-1f1i; gate} Land.
             """);
 
         Assert.Empty(plan.Problems);
@@ -148,7 +148,7 @@ public class PlanReadingTests
     [Fact]
     public void A_step_of_its_own_plan_named_in_full_is_the_same_as_its_letter()
     {
-        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after SAL-PL-1a; gate) Land.");
+        var plan = Plan("- [ ] [[a]] One.\n- [ ] [[b]] {after SAL-PL-1a; gate} Land.");
 
         Assert.Equal([new After(One, "a")], plan.Find("b")!.After);
         Assert.Empty(Plans.Check(plan));
@@ -157,20 +157,20 @@ public class PlanReadingTests
     [Fact]
     public void A_list_item_that_is_a_link_or_has_no_box_is_not_a_checkbox()
     {
-        var plan = Plan("- [x](http://example.com) a link\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] **a** (gate) Land.");
+        var plan = Plan("- [x](http://example.com) a link\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] [[a]] {gate} Land.");
 
         Assert.Empty(plan.Problems);
         Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
     }
 
     [Theory]
-    [InlineData("```\n~~~\n- [ ] **a** Inside.\n```")]
-    [InlineData("````\n```\n- [ ] **a** Inside.\n```\n- [ ] **b** Still inside.\n````")]
-    [InlineData("~~~\n```\n- [ ] **a** Inside.\n~~~")]
-    [InlineData("```md\n- [ ] **a** Inside.\n``` not a close\n- [ ] **b** Inside.\n```")]
+    [InlineData("```\n~~~\n- [ ] [[a]] Inside.\n```")]
+    [InlineData("````\n```\n- [ ] [[a]] Inside.\n```\n- [ ] [[b]] Still inside.\n````")]
+    [InlineData("~~~\n```\n- [ ] [[a]] Inside.\n~~~")]
+    [InlineData("```md\n- [ ] [[a]] Inside.\n``` not a close\n- [ ] [[b]] Inside.\n```")]
     public void A_fence_is_closed_only_by_its_own_mark_as_long_and_alone(string block)
     {
-        var plan = Plan(block.Replace("\\n", "\n") + "\n- [ ] **z** (gate) Land.");
+        var plan = Plan(block.Replace("\\n", "\n") + "\n- [ ] [[z]] {gate} Land.");
 
         Assert.Equal(["z"], plan.Steps.Select(s => s.Letter));
         Assert.Empty(plan.Problems);
@@ -179,7 +179,7 @@ public class PlanReadingTests
     [Fact]
     public void Marks_and_text_may_run_on_over_the_lines_beneath_a_step()
     {
-        var plan = Plan("- [ ] **a** One.\n- [ ] **c** (after a, SAL-PL-3,\n  SAL-TK-5; human)\n  Ask the person\n  about it.\n\n  Not part of it.\n- [ ] **d** (gate) Land.");
+        var plan = Plan("- [ ] [[a]] One.\n- [ ] [[c]] {after a, SAL-PL-3,\n  SAL-TK-5; human}\n  Ask the person\n  about it.\n\n  Not part of it.\n- [ ] [[d]] {gate} Land.");
 
         var c = plan.Find("c")!;
         Assert.Empty(plan.Problems);
@@ -190,16 +190,25 @@ public class PlanReadingTests
     }
 
     [Fact]
+    public void A_step_written_with_its_label_in_bold_is_refused_and_told_the_form()
+    {
+        var problem = Assert.Single(Plan("- [ ] **a** (gate) Land.").Problems);
+
+        Assert.Equal(PlanProblemCode.NotAStep, problem.Code);
+        Assert.Equal("Line 1 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.", problem.Message);
+    }
+
+    [Fact]
     public void Marks_that_are_opened_and_never_closed_are_reported()
     {
-        var problem = Assert.Single(Plan("- [ ] **a** (after b; human\n- [ ] **b** (gate) Land.").Problems);
+        var problem = Assert.Single(Plan("- [ ] [[a]] {after b; human\n- [ ] [[b]] {gate} Land.").Problems);
 
         Assert.Equal((PlanProblemCode.UnknownMark, "a", 1), (problem.Code, problem.Letter, problem.Line));
     }
 
     [Theory]
-    [InlineData("````\n- [ ] **a** Inside.\n```\n- [ ] **b** (gate) Land.", 1)]
-    [InlineData("- [ ] **a** One.\n~~~\n- [ ] **b** (gate) Land.", 2)]
+    [InlineData("````\n- [ ] [[a]] Inside.\n```\n- [ ] [[b]] {gate} Land.", 1)]
+    [InlineData("- [ ] [[a]] One.\n~~~\n- [ ] [[b]] {gate} Land.", 2)]
     public void A_block_that_is_never_closed_is_reported_with_the_line_it_opened_on(string text, int line)
     {
         var problem = Assert.Single(Plan(text).Problems);
@@ -210,16 +219,16 @@ public class PlanReadingTests
     [Fact]
     public void A_line_that_begins_with_a_span_of_code_opens_no_block()
     {
-        var plan = Plan("```salon plan check``` prints what is refused.\n- [ ] **a** (gate) Land.");
+        var plan = Plan("```salon plan check``` prints what is refused.\n- [ ] [[a]] {gate} Land.");
 
         Assert.Empty(plan.Problems);
         Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
     }
 
     [Theory]
-    [InlineData("- [ ] **a** Land it. (after b; gate)")]
-    [InlineData("- [ ] **a** Ask them (human).")]
-    [InlineData("- [ ] **a** Land it (gate, spends)")]
+    [InlineData("- [ ] [[a]] Land it. {after b; gate}")]
+    [InlineData("- [ ] [[a]] Ask them {human}.")]
+    [InlineData("- [ ] [[a]] Land it {gate, spends}")]
     public void Marks_written_after_the_text_are_reported(string line)
     {
         var problem = Assert.Single(Plan(line).Problems);
@@ -229,16 +238,16 @@ public class PlanReadingTests
 
     [Fact]
     public void Text_that_ends_in_other_brackets_is_only_text() =>
-        Assert.Empty(Plan("- [ ] **a** (gate) Land the plan (the whole of it).\n").Problems);
+        Assert.Empty(Plan("- [ ] [[a]] {gate} Land the plan (the whole of it).\n").Problems);
 
     [Fact]
     public void A_reference_link_is_not_a_checkbox() =>
-        Assert.Empty(Plan("- [x][1] see the note\n- [ ] **a** (gate) Land.").Problems);
+        Assert.Empty(Plan("- [x][1] see the note\n- [ ] [[a]] {gate} Land.").Problems);
 
     [Fact]
     public void A_line_inside_a_fence_is_not_read()
     {
-        var plan = Plan("```\n- [ ] **a** An example.\n- [ ] not a step\n```\n- [ ] **b** (gate) Land.");
+        var plan = Plan("```\n- [ ] [[a]] An example.\n- [ ] not a step\n```\n- [ ] [[b]] {gate} Land.");
 
         Assert.Equal(["b"], plan.Steps.Select(s => s.Letter));
         Assert.Empty(plan.Problems);
@@ -247,29 +256,29 @@ public class PlanReadingTests
     [Theory]
     [InlineData("- [ ] **P1. A step** of the old kind.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ] plain", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] **A** Capital.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ] [[A]] Capital.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ]**a** No space.", PlanProblemCode.NotAStep)]
-    [InlineData("-  [ ] **a** Two spaces.", PlanProblemCode.NotAStep)]
-    [InlineData("-\t[ ] **a** A tab.", PlanProblemCode.NotAStep)]
-    [InlineData("+ [ ] **a** A plus.", PlanProblemCode.NotAStep)]
-    [InlineData("1. [ ] **a** Numbered.", PlanProblemCode.NotAStep)]
-    [InlineData("- [-] **a** Struck.", PlanProblemCode.NotAStep)]
+    [InlineData("-  [ ] [[a]] Two spaces.", PlanProblemCode.NotAStep)]
+    [InlineData("-\t[ ] [[a]] A tab.", PlanProblemCode.NotAStep)]
+    [InlineData("+ [ ] [[a]] A plus.", PlanProblemCode.NotAStep)]
+    [InlineData("1. [ ] [[a]] Numbered.", PlanProblemCode.NotAStep)]
+    [InlineData("- [-] [[a]] Struck.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ]", PlanProblemCode.NotAStep)]
-    [InlineData("- [] **a** Empty box.", PlanProblemCode.NotAStep)]
-    [InlineData("- [  ] **a** Two spaces in the box.", PlanProblemCode.NotAStep)]
-    [InlineData("- [ x ] **a** A spaced tick.", PlanProblemCode.NotAStep)]
-    [InlineData("> - [ ] **a** Quoted.", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] **1** A digit first.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ] **2a** A digit first.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ] **abcdefghj** Too long.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ] **gate** A mark.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ] **a** (optional) Text.", PlanProblemCode.UnknownMark)]
-    [InlineData("- [ ] **a** (after b, human) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after SAL-PL-1) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after SAL-TK-7/implement) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after 1) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after F2c) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after b, gate) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [] [[a]] Empty box.", PlanProblemCode.NotAStep)]
+    [InlineData("- [  ] [[a]] Two spaces in the box.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ x ] [[a]] A spaced tick.", PlanProblemCode.NotAStep)]
+    [InlineData("> - [ ] [[a]] Quoted.", PlanProblemCode.NotAStep)]
+    [InlineData("- [ ] [[1]] A digit first.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] [[2a]] A digit first.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] [[abcdefghj]] Too long.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] [[gate]] A mark.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] [[a]] {optional} Text.", PlanProblemCode.UnknownMark)]
+    [InlineData("- [ ] [[a]] {after b, human} Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] [[a]] {after SAL-PL-1} Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] [[a]] {after SAL-TK-7/implement} Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] [[a]] {after 1} Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] [[a]] {after F2c} Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] [[a]] {after b, gate} Text.", PlanProblemCode.BadAfter)]
     public void What_cannot_be_read_is_reported_with_its_line(string line, PlanProblemCode code)
     {
         var plan = Plan("# Plan\n\n" + line);
@@ -305,30 +314,30 @@ public class PlanCheckTests
 
     [Fact]
     public void A_plan_that_ends_at_a_gate_with_steps_in_order_is_not_refused() =>
-        Assert.Empty(Codes("- [ ] **a** One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b; gate) Land.\n- [ ] **d** (human) Try it."));
+        Assert.Empty(Codes("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n- [ ] [[d]] {human} Try it."));
 
     [Theory]
-    [InlineData("- [ ] **a** One.\n- [ ] **a** (gate) Land.", PlanProblemCode.LetterTwice)]
-    [InlineData("- [ ] **a** (after c) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.UnknownStep)]
-    [InlineData("- [ ] **a** (dropped) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", PlanProblemCode.DroppedStep)]
-    [InlineData("- [ ] **a** (after a) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.Itself)]
-    [InlineData("- [x] **a** (dropped) One.\n- [ ] **b** (gate) Land.", PlanProblemCode.TickedAndDropped)]
-    [InlineData("- [ ] **a** (gate, human) Land.\n- [ ] **b** (gate) Land.", PlanProblemCode.GateMarks)]
-    [InlineData("- [ ] **a** (gate; plan) Land.\n- [ ] **b** (gate) Land.", PlanProblemCode.GateMarks)]
-    [InlineData("- [ ] **a** One.", PlanProblemCode.NoLastGate)]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[a]] {gate} Land.", PlanProblemCode.LetterTwice)]
+    [InlineData("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.UnknownStep)]
+    [InlineData("- [ ] [[a]] {dropped} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.DroppedStep)]
+    [InlineData("- [ ] [[a]] {after a} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.Itself)]
+    [InlineData("- [x] [[a]] {dropped} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.TickedAndDropped)]
+    [InlineData("- [ ] [[a]] {gate, human} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
+    [InlineData("- [ ] [[a]] {gate; plan} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
+    [InlineData("- [ ] [[a]] One.", PlanProblemCode.NoLastGate)]
     [InlineData("", PlanProblemCode.NoLastGate)]
-    [InlineData("- [ ] **a** (gate) Land.\n- [ ] **b** (dropped; gate) Land.\n- [ ] **c** More.", PlanProblemCode.NoLastGate)]
-    [InlineData("- [ ] **a** (after b) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", PlanProblemCode.Circle)]
+    [InlineData("- [ ] [[a]] {gate} Land.\n- [ ] [[b]] {dropped; gate} Land.\n- [ ] [[c]] More.", PlanProblemCode.NoLastGate)]
+    [InlineData("- [ ] [[a]] {after b} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.Circle)]
     public void A_plan_is_refused_for(string text, PlanProblemCode code) => Assert.Contains(code, Codes(text));
 
     [Fact]
     public void A_step_after_itself_is_refused_once() =>
-        Assert.Equal([PlanProblemCode.Itself], Codes("- [ ] **a** (after a) One.\n- [ ] **b** (gate) Land."));
+        Assert.Equal([PlanProblemCode.Itself], Codes("- [ ] [[a]] {after a} One.\n- [ ] [[b]] {gate} Land."));
 
     [Fact]
     public void A_circle_is_reported_once_naming_its_steps()
     {
-        var problems = Plans.Check(Plan("- [ ] **a** (after c) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (after b) Three.\n- [ ] **d** (gate) Land."));
+        var problems = Plans.Check(Plan("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {gate} Land."));
 
         var circle = Assert.Single(problems);
         Assert.Equal(PlanProblemCode.Circle, circle.Code);
@@ -340,7 +349,7 @@ public class PlanCheckTests
     [Fact]
     public void A_step_written_after_the_last_gate_makes_a_circle_with_it_because_the_last_gate_waits_on_every_step()
     {
-        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after c) Two.\n- [ ] **c** (gate) Land.");
+        var plan = Plan("- [ ] [[a]] One.\n- [ ] [[b]] {after c} Two.\n- [ ] [[c]] {gate} Land.");
 
         Assert.Equal(["a", "b"], plan.WaitsOn(plan.Find("c")!));
         Assert.Contains(PlanProblemCode.Circle, Plans.Check(plan).Select(p => p.Code));
@@ -349,7 +358,7 @@ public class PlanCheckTests
     [Fact]
     public void Only_the_last_gate_waits_on_what_it_does_not_name_and_never_on_the_persons_or_dropped_steps()
     {
-        var plan = Plan("- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Two.\n- [ ] **d** (human) Ask.\n- [ ] **e** (dropped) No.\n- [ ] **f** (gate) Land.");
+        var plan = Plan("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Two.\n- [ ] [[d]] {human} Ask.\n- [ ] [[e]] {dropped} No.\n- [ ] [[f]] {gate} Land.");
 
         Assert.Equal(["a"], plan.WaitsOn(plan.Find("b")!));
         Assert.Equal(["a", "b", "c"], plan.WaitsOn(plan.Find("f")!));
@@ -361,14 +370,14 @@ public class PlanCheckTests
 
     [Fact]
     public void What_could_not_be_read_is_among_what_a_plan_is_refused_for() =>
-        Assert.Contains(PlanProblemCode.NotAStep, Codes("- [ ] loose\n- [ ] **a** (gate) Land."));
+        Assert.Contains(PlanProblemCode.NotAStep, Codes("- [ ] loose\n- [ ] [[a]] {gate} Land."));
 
-    private const string Other = "- [ ] **a** One.\n- [ ] **b** (gate) Land.\n- [ ] **c** (dropped) No.\n- [ ] **d** (human) Ask.";
+    private const string Other = "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n- [ ] [[c]] {dropped} No.\n- [ ] [[d]] {human} Ask.";
 
     [Fact]
     public void Plans_whose_steps_come_after_one_anothers_are_counted_and_not_refused()
     {
-        var one = Plan("- [ ] **a** (after SAL-PL-2a, SAL-PL-2) One.\n- [ ] **b** (after SAL-PL-2b; gate) Land.");
+        var one = Plan("- [ ] [[a]] {after SAL-PL-2a, SAL-PL-2} One.\n- [ ] [[b]] {after SAL-PL-2b; gate} Land.");
 
         var together = Plans.CheckTogether([one, Plan(Other, 2), Plan(Other, 3)]);
 
@@ -383,9 +392,9 @@ public class PlanCheckTests
     [InlineData("SAL-PL-2c", PlanProblemCode.DroppedStep)]
     public void Together_a_plan_is_refused_for_coming_after(string after, PlanProblemCode code)
     {
-        var one = Plan($"- [ ] **a** (after {after}) One.\n- [ ] **b** (gate) Land.");
+        var one = Plan($"- [ ] [[a]] {{after {after}}} One.\n- [ ] [[b]] {{gate}} Land.");
 
-        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] **a** One.", 3)]);
+        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] [[a]] One.", 3)]);
         var problem = Assert.Single(together.Problems);
         Assert.Empty(together.Edges);
 
@@ -399,9 +408,9 @@ public class PlanCheckTests
     [InlineData("SAL-PL-3", 3, null)]
     public void A_plan_another_comes_after_is_refused_where_no_gate_of_its_own_lands_what_is_waited_on(string after, int refused, string? letter)
     {
-        var one = Plan($"- [ ] **a** (after {after}) One.\n- [ ] **b** (gate) Land.");
+        var one = Plan($"- [ ] [[a]] {{after {after}}} One.\n- [ ] [[b]] {{gate}} Land.");
 
-        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] **a** One.", 3)]);
+        var together = Plans.CheckTogether([one, Plan(Other, 2), Plan("- [ ] [[a]] One.", 3)]);
 
         var problem = Assert.Single(together.Problems);
         Assert.Equal((PlanProblemCode.NoGateAfter, new Address("SAL", "PL", refused), letter), (problem.Code, problem.Plan, problem.Letter));
@@ -412,7 +421,7 @@ public class PlanCheckTests
     [Fact]
     public void The_gate_that_carries_a_step_is_one_that_waits_on_it_and_not_one_merely_written_after_it()
     {
-        var plan = Plan("- [ ] **a** One.\n- [ ] **c** Two.\n- [ ] **b** (after a; gate) Land.\n- [ ] **d** (after c) Three.\n- [ ] **e** (human) Ask.\n- [ ] **f** (after d; gate) Land.");
+        var plan = Plan("- [ ] [[a]] One.\n- [ ] [[c]] Two.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[d]] {after c} Three.\n- [ ] [[e]] {human} Ask.\n- [ ] [[f]] {after d; gate} Land.");
 
         Assert.Equal("b", plan.GateCarrying("a")!.Letter);
         Assert.Equal("b", plan.GateCarrying("b")!.Letter);
@@ -426,20 +435,20 @@ public class PlanCheckTests
     public void A_circle_through_a_landing_that_a_middle_gate_does_not_carry_is_found()
     {
         // 2c lands at 2f, not at 2b; 2f waits on 2d, which waits on plan 1's landing, which waits on 1a.
-        var two = Plan("- [ ] **a** One.\n- [ ] **c** Two.\n- [ ] **b** (after a; gate) Land.\n- [ ] **d** (after SAL-PL-1a) Three.\n- [ ] **f** (gate) Land.", 2);
-        var one = Plan("- [ ] **a** (after SAL-PL-2c) One.\n- [ ] **g** (gate) Land.");
+        var two = Plan("- [ ] [[a]] One.\n- [ ] [[c]] Two.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[d]] {after SAL-PL-1a} Three.\n- [ ] [[f]] {gate} Land.", 2);
+        var one = Plan("- [ ] [[a]] {after SAL-PL-2c} One.\n- [ ] [[g]] {gate} Land.");
 
         Assert.Contains(PlanProblemCode.Circle, Plans.CheckTogether([one, two]).Problems.Select(p => p.Code));
 
-        var clear = Plan("- [ ] **a** (after SAL-PL-2a) One.\n- [ ] **g** (gate) Land.");
+        var clear = Plan("- [ ] [[a]] {after SAL-PL-2a} One.\n- [ ] [[g]] {gate} Land.");
         Assert.Empty(Plans.CheckTogether([clear, two]).Problems);
     }
 
     [Fact]
     public void Steps_of_two_plans_that_come_after_each_others_are_counted_together()
     {
-        var one = Plan("- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** (after SAL-PL-2a) Two.\n- [ ] **d** (gate) Land.");
-        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
+        var one = Plan("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after SAL-PL-2a} Two.\n- [ ] [[d]] {gate} Land.");
+        var two = Plan("- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.", 2);
 
         var together = Plans.CheckTogether([one, two]);
 
@@ -448,21 +457,21 @@ public class PlanCheckTests
     }
 
     [Theory]
-    [InlineData("- [ ] **a** One.\n- [ ] **b** (gate) Land.\n- [ ] **c** (dropped) No.")]
-    [InlineData("- [ ] **a** One.\n- [ ] **b** (gate; dropped) No.\n- [ ] **c** (gate) Land.")]
-    [InlineData("- [ ] **a** (plan; dropped) No.\n- [ ] **b** (gate) Land.")]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n- [ ] [[c]] {dropped} No.")]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[b]] {gate; dropped} No.\n- [ ] [[c]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] {plan; dropped} No.\n- [ ] [[b]] {gate} Land.")]
     public void Dropped_steps_stand_in_no_ones_way(string text) => Assert.Empty(Codes(text));
 
     [Fact]
     public void A_plan_of_nothing_but_dropped_steps_has_no_last_gate() =>
-        Assert.Equal([PlanProblemCode.NoLastGate], Codes("- [ ] **a** (dropped) No.\n- [ ] **b** (gate; dropped) No."));
+        Assert.Equal([PlanProblemCode.NoLastGate], Codes("- [ ] [[a]] {dropped} No.\n- [ ] [[b]] {gate; dropped} No."));
 
     [Fact]
     public void A_circle_through_two_plans_is_refused_and_one_within_a_plan_is_left_to_that_plans_own_check()
     {
-        var one = Plan("- [ ] **a** (after SAL-PL-2a) One.\n- [ ] **b** (gate) Land.");
-        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
-        var alone = Plan("- [ ] **a** (after b) One.\n- [ ] **b** (after a) Two.\n- [ ] **c** (gate) Land.", 3);
+        var one = Plan("- [ ] [[a]] {after SAL-PL-2a} One.\n- [ ] [[b]] {gate} Land.");
+        var two = Plan("- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.", 2);
+        var alone = Plan("- [ ] [[a]] {after b} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", 3);
 
         var problems = Plans.CheckTogether([one, two, alone]).Problems;
 
@@ -475,8 +484,8 @@ public class PlanCheckTests
     public void A_step_that_waits_on_a_landing_its_own_plan_must_land_first_for_is_a_circle()
     {
         // 2a is carried by 2b, the last gate, which waits on 2a; 1a is needed by 2a and waits on that landing.
-        var one = Plan("- [ ] **a** (after SAL-PL-2) One.\n- [ ] **b** (gate) Land.");
-        var two = Plan("- [ ] **a** (after SAL-PL-1a) One.\n- [ ] **b** (gate) Land.", 2);
+        var one = Plan("- [ ] [[a]] {after SAL-PL-2} One.\n- [ ] [[b]] {gate} Land.");
+        var two = Plan("- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.", 2);
 
         Assert.Contains(PlanProblemCode.Circle, Plans.CheckTogether([one, two]).Problems.Select(p => p.Code));
     }
@@ -484,7 +493,7 @@ public class PlanCheckTests
     [Fact]
     public void A_task_a_step_comes_after_is_checked_only_when_the_tasks_are_given()
     {
-        var one = Plan("- [ ] **a** (after SAL-TK-7) One.\n- [ ] **b** (gate) Land.");
+        var one = Plan("- [ ] [[a]] {after SAL-TK-7} One.\n- [ ] [[b]] {gate} Land.");
 
         Assert.Empty(Plans.CheckTogether([one]).Problems);
         Assert.Empty(Plans.CheckTogether([one], new HashSet<Address> { new("SAL", "TK", 7) }).Problems);

@@ -9,7 +9,7 @@ public sealed class OwnerMendTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Plan = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** Two.\n- [ ] **d** Three.\n- [ ] **c** (after a, b, d; gate) Land.\n";
+    private const string Plan = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[d]] Three.\n- [ ] [[c]] {after a, b, d; gate} Land.\n";
     private const string Failed = "1111111111111111";
 
     private static readonly Workflow Direct = Templates.Load("direct");

@@ -13,7 +13,7 @@ public class PlanMovesHostTests
     private static readonly Address One = new("TST", "PL", 1);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
 
     private static async Task RefusesEach(IPlanMoves moves)
     {

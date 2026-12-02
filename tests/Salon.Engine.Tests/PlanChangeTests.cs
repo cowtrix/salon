@@ -10,7 +10,7 @@ public sealed class PlanChangeTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] **a** One.\n- [ ] **b** (after a; gate) Land.\n- [ ] **c** Three.\n- [ ] **d** (after c; gate) Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n";
 
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Address One = new("TST", "PL", 1);
@@ -75,46 +75,46 @@ public sealed class PlanChangeTests : IDisposable
     [Fact]
     public void Proposed_lines_take_a_steps_place_or_are_written_after_the_step_given_before_them()
     {
-        var text = "# A plan\r\n\r\n- [x] **a** One.\r\n- [ ] **b** (after a) Two,\r\n  on two lines.\r\n  More of it.\r\n\r\nProse.\r\n\r\n- [ ] **c** (dropped) Three.\r\n- [ ] **d** (after b; gate) Land.\r\n";
+        var text = "# A plan\r\n\r\n- [x] [[a]] One.\r\n- [ ] [[b]] {after a} Two,\r\n  on two lines.\r\n  More of it.\r\n\r\nProse.\r\n\r\n- [ ] [[c]] {dropped} Three.\r\n- [ ] [[d]] {after b; gate} Land.\r\n";
 
-        var changed = Plans.Change(One, text, "- [ ] **b** (after a; spends) Two again.\n- [ ] **e** (after b)\n  Five.\n- [ ] **d** (after b, e; gate) Land.\n- [ ] **f** (after TST-PL-2a; human, plan) Six.\n", NoneHeld);
+        var changed = Plans.Change(One, text, "- [ ] [[b]] {after a; spends} Two again.\n- [ ] [[e]] {after b}\n  Five.\n- [ ] [[d]] {after b, e; gate} Land.\n- [ ] [[f]] {after TST-PL-2a; human, plan} Six.\n", NoneHeld);
 
         Assert.Empty(changed.Refusals);
         Assert.Equal(["b", "d"], changed.Touched);
         Assert.Equal(["e", "f"], changed.Added);
         Assert.Equal(
-            "# A plan\r\n\r\n- [x] **a** One.\r\n- [ ] **b** (after a; spends) Two again.\r\n- [ ] **e** (after b) Five.\r\n\r\nProse.\r\n\r\n- [ ] **c** (dropped) Three.\r\n- [ ] **d** (after b, e; gate) Land.\r\n- [ ] **f** (after TST-PL-2a; human, plan) Six.\r\n",
+            "# A plan\r\n\r\n- [x] [[a]] One.\r\n- [ ] [[b]] {after a; spends} Two again.\r\n- [ ] [[e]] {after b} Five.\r\n\r\nProse.\r\n\r\n- [ ] [[c]] {dropped} Three.\r\n- [ ] [[d]] {after b, e; gate} Land.\r\n- [ ] [[f]] {after TST-PL-2a; human, plan} Six.\r\n",
             changed.Text);
 
-        var first = Plans.Change(One, text, "- [ ] **g** New.\n- [ ] **b** (after a) Two, on two lines. More of it.", NoneHeld);
+        var first = Plans.Change(One, text, "- [ ] [[g]] New.\n- [ ] [[b]] {after a} Two, on two lines. More of it.", NoneHeld);
         Assert.Equal(["g"], first.Added);
         Assert.Empty(first.Touched);
-        Assert.Contains("- [ ] **c** (dropped) Three.\r\n- [ ] **g** New.\r\n- [ ] **d** (after b; gate) Land.", first.Text);
+        Assert.Contains("- [ ] [[c]] {dropped} Three.\r\n- [ ] [[g]] New.\r\n- [ ] [[d]] {after b; gate} Land.", first.Text);
 
-        var anchored = Plans.Change(One, text + "- [ ] **h** (human) Mine.\r\n", "- [ ] **a** One.\n- [ ] **j** (after a) Next.\n", NoneHeld);
+        var anchored = Plans.Change(One, text + "- [ ] [[h]] {human} Mine.\r\n", "- [ ] [[a]] One.\n- [ ] [[j]] {after a} Next.\n", NoneHeld);
         Assert.Equal(["j"], anchored.Added);
         Assert.Empty(anchored.Touched);
-        Assert.Contains("- [x] **a** One.\r\n- [ ] **j** (after a) Next.\r\n- [ ] **b** (after a) Two,", anchored.Text);
-        Assert.Contains("- [ ] **k** K.\r\n- [ ] **d** (after b; gate) Land.\r\n- [ ] **h** (human) Mine.", Plans.Change(One, text + "- [ ] **h** (human) Mine.\r\n", "- [ ] **k** K.", NoneHeld).Text);
+        Assert.Contains("- [x] [[a]] One.\r\n- [ ] [[j]] {after a} Next.\r\n- [ ] [[b]] {after a} Two,", anchored.Text);
+        Assert.Contains("- [ ] [[k]] K.\r\n- [ ] [[d]] {after b; gate} Land.\r\n- [ ] [[h]] {human} Mine.", Plans.Change(One, text + "- [ ] [[h]] {human} Mine.\r\n", "- [ ] [[k]] K.", NoneHeld).Text);
 
-        var spans = Plans.Change(One, "- [ ] **a** One\n  ```x``` and\n  more.\n- [ ] **b** (gate) Land.\n", "- [ ] **a** One again.", NoneHeld);
-        Assert.Equal("- [ ] **a** One again.\n- [ ] **b** (gate) Land.\n", spans.Text);
+        var spans = Plans.Change(One, "- [ ] [[a]] One\n  ```x``` and\n  more.\n- [ ] [[b]] {gate} Land.\n", "- [ ] [[a]] One again.", NoneHeld);
+        Assert.Equal("- [ ] [[a]] One again.\n- [ ] [[b]] {gate} Land.\n", spans.Text);
 
-        var dropped = Plans.Change(One, text, "- [ ] **b** (after a; dropped) Two.", NoneHeld);
+        var dropped = Plans.Change(One, text, "- [ ] [[b]] {after a; dropped} Two.", NoneHeld);
         Assert.Equal(
-            ["Dropped: - [ ] **b** (after a) Two, on two lines. More of it."],
+            ["Dropped: - [ ] [[b]] {after a} Two, on two lines. More of it."],
             Plans.Difference(Plans.Read(One, text), Plans.Read(One, dropped.Text!)));
         Assert.Equal(
-            ["Changed b, which was: - [ ] **b** (after a) Two, on two lines. More of it.", "  and would be: - [ ] **b** (after a; spends) Two again.", "Added: - [ ] **e** (after b) Five.", "Changed d, which was: - [ ] **d** (after b; gate) Land.", "  and would be: - [ ] **d** (after b, e; gate) Land.", "Added: - [ ] **f** (after TST-PL-2a; human, plan) Six."],
+            ["Changed b, which was: - [ ] [[b]] {after a} Two, on two lines. More of it.", "  and would be: - [ ] [[b]] {after a; spends} Two again.", "Added: - [ ] [[e]] {after b} Five.", "Changed d, which was: - [ ] [[d]] {after b; gate} Land.", "  and would be: - [ ] [[d]] {after b, e; gate} Land.", "Added: - [ ] [[f]] {after TST-PL-2a; human, plan} Six."],
             Plans.Difference(Plans.Read(One, text), Plans.Read(One, changed.Text!)));
     }
 
     [Fact]
     public void Proposed_lines_are_refused_for_a_step_that_is_done_dropped_or_held_and_for_what_is_no_step()
     {
-        var text = "- [x] **a** One.\n- [ ] **b** Two.\n- [ ] **c** (dropped) Three.\n- [ ] **d** (gate) Land.\n";
+        var text = "- [x] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {gate} Land.\n";
 
-        var refused = Plans.Change(One, text, "- [ ] **a** One more.\n- [ ] **c** Three.\n- [x] **e** Five.\n- [ ] **b** Two again.\n- [ ] **b** Twice.\n- [ ] not a step\n- [ ] **f** (sometimes) Six.\n", new Dictionary<string, string> { ["b"] = "task TST-TK-2 is doing it." });
+        var refused = Plans.Change(One, text, "- [ ] [[a]] One more.\n- [ ] [[c]] Three.\n- [x] [[e]] Five.\n- [ ] [[b]] Two again.\n- [ ] [[b]] Twice.\n- [ ] not a step\n- [ ] [[f]] {sometimes} Six.\n", new Dictionary<string, string> { ["b"] = "task TST-TK-2 is doing it." });
 
         Assert.Null(refused.Text);
         Assert.Contains("Step a is done, and a step that is done is not changed.", refused.Refusals);
@@ -125,9 +125,9 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Contains(refused.Refusals, r => r.Contains("is a checkbox that is not a step", StringComparison.Ordinal));
         Assert.Contains(refused.Refusals, r => r.Contains("is marked 'sometimes'", StringComparison.Ordinal));
 
-        var same = Plans.Change(One, text, "- [ ] **b** Two.\n- [x] **a** One.", new Dictionary<string, string> { ["b"] = "held" });
+        var same = Plans.Change(One, text, "- [ ] [[b]] Two.\n- [x] [[a]] One.", new Dictionary<string, string> { ["b"] = "held" });
         Assert.Equal(["Step a is written with its box ticked. A proposal ticks nothing."], same.Refusals);
-        Assert.Equal(text, Plans.Change(One, text, "- [ ] **b** Two.\n\nSome prose.\n", NoneHeld).Text);
+        Assert.Equal(text, Plans.Change(One, text, "- [ ] [[b]] Two.\n\nSome prose.\n", NoneHeld).Text);
     }
 
     [Fact]
@@ -137,26 +137,26 @@ public sealed class PlanChangeTests : IDisposable
         var scheduler = Scheduler(repo);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
 
-        var (change, refusals) = Propose(repo, "- [ ] **c** Three, and more.\n- [ ] **e** (after c) Five.\n- [ ] **d** (after c, e; gate) Land.", ["src/**", "tests/**", "docs/guide/**"], 5_000);
+        var (change, refusals) = Propose(repo, "- [ ] [[c]] Three, and more.\n- [ ] [[e]] {after c} Five.\n- [ ] [[d]] {after c, e; gate} Land.", ["src/**", "tests/**", "docs/guide/**"], 5_000);
 
         Assert.Empty(refusals);
         Assert.Equal((1, "It is needed."), (change!.Number, change.Why));
         Assert.Equal(["c", "d"], change.Touches);
         Assert.Equal(
-            ["Changed c, which was: - [ ] **c** Three.", "  and would be: - [ ] **c** Three, and more.", "Added: - [ ] **e** (after c) Five.", "Changed d, which was: - [ ] **d** (after c; gate) Land.", "  and would be: - [ ] **d** (after c, e; gate) Land.", "Territory: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 tokens more, 105000 in all."],
+            ["Changed c, which was: - [ ] [[c]] Three.", "  and would be: - [ ] [[c]] Three, and more.", "Added: - [ ] [[e]] {after c} Five.", "Changed d, which was: - [ ] [[d]] {after c; gate} Land.", "  and would be: - [ ] [[d]] {after c, e; gate} Land.", "Territory: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 tokens more, 105000 in all."],
             change.Difference);
         Assert.Equal(["TST-PL-1a"], Next(scheduler));
         Assert.Contains("TST-PL-1c is altered by change 1 to the plan, which waits on the user.", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"))).Message);
-        Assert.Contains("- [ ] **c** Three.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [ ] [[c]] Three.", repo.Show("tst/pl-1", Document));
         Assert.Equal(100_000, State(repo).Budget);
 
         var output = new StringWriter();
         Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
         Assert.Contains("Change 1 waits on you: It is needed.", output.ToString());
-        Assert.Contains("  Added: - [ ] **e** (after c) Five.", output.ToString());
+        Assert.Contains("  Added: - [ ] [[e]] {after c} Five.", output.ToString());
         Assert.Contains("  salon plan change TST-PL-1 approve 1", output.ToString());
 
-        var (second, _) = Propose(repo, "- [ ] **a** One, reworded.");
+        var (second, _) = Propose(repo, "- [ ] [[a]] One, reworded.");
         Assert.Equal(2, second!.Number);
         Assert.Equal(["a"], second.Touches);
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
@@ -180,7 +180,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
         var main = repo.Head();
         var was = Tip(repo);
-        Propose(repo, "- [ ] **b** (after a, e; gate) Land.\n- [ ] **e** Five.\n- [ ] **c** (dropped) Three.\n- [ ] **d** (gate) Land.", ["src/**"], 5_000);
+        Propose(repo, "- [ ] [[b]] {after a, e; gate} Land.\n- [ ] [[e]] Five.\n- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {gate} Land.", ["src/**"], 5_000);
         Assert.Empty(Next(scheduler));
 
         repo.CheckOutBranch("tst/pl-1");
@@ -193,11 +193,11 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Contains("change 1 is approved, and written into the plan's document on tst/pl-1", output.ToString());
         Assert.Equal(
-            "# A plan\n\n- [x] **a** One.\n- [ ] **b** (after a, e; gate) Land.\n- [ ] **e** Five.\n- [ ] **c** (dropped) Three.\n- [ ] **d** (gate) Land.",
+            "# A plan\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a, e; gate} Land.\n- [ ] [[e]] Five.\n- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {gate} Land.",
             repo.Show("tst/pl-1", Document).ReplaceLineEndings("\n").TrimEnd());
         Assert.Equal([was], Source(repo).Describe(Tip(repo)).Parents);
         Assert.Equal(main, repo.Head());
-        Assert.Contains("- [ ] **a** One.", repo.Show("main", Document));
+        Assert.Contains("- [ ] [[a]] One.", repo.Show("main", Document));
         var state = State(repo);
         Assert.Null(state.Change);
         Assert.Equal([new ChangeDecision(1, true, "")], state.Decided);
@@ -211,7 +211,7 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Equal(["TST-PL-1e"], Next(scheduler));
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "e", "TST-PL-1e")).Outcome);
-        Assert.Contains("- [x] **e** Five.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[e]] Five.", repo.Show("tst/pl-1", Document));
     }
 
     [Fact]
@@ -219,9 +219,9 @@ public sealed class PlanChangeTests : IDisposable
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
-        Propose(repo, "- [ ] **c** Three, and more.");
+        Propose(repo, "- [ ] [[c]] Three, and more.");
         var was = Tip(repo);
-        var text = PlanChanges.Read(Source(repo), One, State(repo), "- [ ] **c** Three, and more.", null, 0).Text!;
+        var text = PlanChanges.Read(Source(repo), One, State(repo), "- [ ] [[c]] Three, and more.", null, 0).Text!;
         var held = PlanLandings.Written(Source(repo), One, was, Document, text, "change by hand");
         Source(repo).AdvanceBranch("tst/pl-1", held, was);
 
@@ -234,7 +234,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
         var shown = State(repo).Landing!;
-        Assert.NotNull(Propose(repo, "- [ ] **b** (after a; gate) Land it.").Change);
+        Assert.NotNull(Propose(repo, "- [ ] [[b]] {after a; gate} Land it.").Change);
         Assert.Null(State(repo).Landing);
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
@@ -249,7 +249,7 @@ public sealed class PlanChangeTests : IDisposable
         PlanLandings.Approve(Source(repo), One, TimeProvider.System);
         Log(repo).Append(TimeProvider.System, _ => new LandingMerged { Gate = "d", Commit = Tip(repo), From = Tip(repo) });
 
-        Assert.Contains(Propose(repo, "- [ ] **e** Five.").Refusals, r => r.Contains("has landed its last gate", StringComparison.Ordinal));
+        Assert.Contains(Propose(repo, "- [ ] [[e]] Five.").Refusals, r => r.Contains("has landed its last gate", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -257,16 +257,16 @@ public sealed class PlanChangeTests : IDisposable
     {
         using var repo = Approved();
 
-        Assert.Contains(Propose(repo, "- [ ] **d** (after c; human) Land.").Refusals, r => r.Contains("must be a gate", StringComparison.Ordinal));
-        Assert.Contains(Propose(repo, "- [ ] **c** (after z) Three.").Refusals, r => r.Contains("comes after z, which is not a step of this plan", StringComparison.Ordinal));
-        Assert.Equal(["The change alters nothing of the plan."], Propose(repo, "- [ ] **c** Three.", ["src/**", "tests/**"]).Refusals);
+        Assert.Contains(Propose(repo, "- [ ] [[d]] {after c; human} Land.").Refusals, r => r.Contains("must be a gate", StringComparison.Ordinal));
+        Assert.Contains(Propose(repo, "- [ ] [[c]] {after z} Three.").Refusals, r => r.Contains("comes after z, which is not a step of this plan", StringComparison.Ordinal));
+        Assert.Equal(["The change alters nothing of the plan."], Propose(repo, "- [ ] [[c]] Three.", ["src/**", "tests/**"]).Refusals);
         Assert.Contains(Propose(repo, "", ["docs/salon/tasks/**"]).Refusals, r => r.Contains("overlaps the protected path", StringComparison.Ordinal));
         Assert.Contains(Propose(repo, "", budget: -1).Refusals, r => r.Contains("takes nothing from it", StringComparison.Ordinal));
         Assert.Null(State(repo).Change);
         Assert.Empty(Log(repo).Read().OfType<ChangeProposed>());
 
         Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "u", Address = "TST-TK-9", Steps = ["c"] });
-        Assert.Equal(["Step c is not changed now: task TST-TK-9 is doing it."], Propose(repo, "- [ ] **c** Three, and more.").Refusals);
+        Assert.Equal(["Step c is not changed now: task TST-TK-9 is doing it."], Propose(repo, "- [ ] [[c]] Three, and more.").Refusals);
         Assert.NotNull(Propose(repo, "", budget: 10).Change);
     }
 
@@ -279,12 +279,12 @@ public sealed class PlanChangeTests : IDisposable
         new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Add a step for the guide.");
 
         await OwnerTurn(repo, "Add a step",
-            Proposes("- [ ] **e** Five.", why: " "),
-            Proposes("- [ ] **e** Five.", tokens: "many"),
-            Proposes("- [ ] **d** (human) Land."),
-            Proposes("- [ ] **e** Five.\n- [ ] **d** (after c, e; gate) Land.", "The guide needs a step.", "src/**, docs/guide/**", "500"),
-            Proposes("- [ ] **f** Six."),
-            new FakeToolCall { Tool = Owner.ProposeChange, Select = ["- [ ] **f** Six."] });
+            Proposes("- [ ] [[e]] Five.", why: " "),
+            Proposes("- [ ] [[e]] Five.", tokens: "many"),
+            Proposes("- [ ] [[d]] {human} Land."),
+            Proposes("- [ ] [[e]] Five.\n- [ ] [[d]] {after c, e; gate} Land.", "The guide needs a step.", "src/**, docs/guide/**", "500"),
+            Proposes("- [ ] [[f]] Six."),
+            new FakeToolCall { Tool = Owner.ProposeChange, Select = ["- [ ] [[f]] Six."] });
 
         var answers = Said(Owner.ProposeChange);
         Assert.Equal(6, answers.Length);
@@ -310,12 +310,12 @@ public sealed class PlanChangeTests : IDisposable
         news.Due();
         Assert.StartsWith("The user approved change 1 to the plan.", SaidBySalon[^1]);
 
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = "- [ ] **d** (human) Land.", Why = "x" });
+        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = "- [ ] [[d]] {human} Land.", Why = "x" });
         await runner.RunOnceAsync();
         Assert.StartsWith("Your change to the plan was not put to the user: ", SaidBySalon[^1]);
         Assert.Contains("must be a gate", SaidBySalon[^1]);
 
-        Propose(repo, "- [ ] **g** Seven.\n- [ ] **d** (after c, e, g; gate) Land.");
+        Propose(repo, "- [ ] [[g]] Seven.\n- [ ] [[d]] {after c, e, g; gate} Land.");
         PlanChanges.Reject(Source(repo), One, 2, "Too \"much\".", TimeProvider.System);
         news.Due();
         Assert.Equal("The user rejected change 2 to the plan: \"Too 'much'.\" The plan stays as it was approved.", SaidBySalon[^1]);
@@ -361,7 +361,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Null(state.TaskOf("a"));
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "v", "TST-PL-1a")).Outcome);
-        Assert.Contains("- [x] **a** One.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[a]] One.", repo.Show("tst/pl-1", Document));
         Assert.Equal("v", State(repo).TaskOf("a")!.TaskId);
     }
 

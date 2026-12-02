@@ -6,8 +6,8 @@ public class TaskStepsTests
 
     private static readonly PlanDocument[] Known =
     [
-        Plans.Read(new("SAL", "PL", 1), "- [x] **a** Done.\n- [ ] **b** Two.\n- [ ] **c** (after b) Three.\n- [ ] **d** (dropped) No.\n- [ ] **e** (human) Ask.\n- [ ] **f** (plan) Plan more.\n- [ ] **g** (gate) Land."),
-        Plans.Read(new("SAL", "PL", 2), "- [ ] **a** One.\n- [ ] **b** (gate) Land."),
+        Plans.Read(new("SAL", "PL", 1), "- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {dropped} No.\n- [ ] [[e]] {human} Ask.\n- [ ] [[f]] {plan} Plan more.\n- [ ] [[g]] {gate} Land."),
+        Plans.Read(new("SAL", "PL", 2), "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land."),
     ];
 
     private static (IReadOnlyList<string> Steps, string? Refusal) For(params string[] given) => Plans.ForTask(given, "SAL", Known);

@@ -14,10 +14,10 @@ A plan is a document that salon reads and carries out, one task for each step, a
 
 ## Steps
 
-A step is a line `- [ ] **a** (after b, SAL-PL-2c; gate) text`.
+A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its letter in double square brackets, its marks in braces, then its text.
 
 - Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
-- In the brackets, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the brackets where a step has neither.
+- In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither.
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
 - The last step that is not the person's is a gate.
