@@ -410,10 +410,9 @@ Not built: C3 (the step's timeout and `MCP_TOOL_TIMEOUT` still run while a call 
 the user's answers to Open (e) and (f), which are still open), all of E and the Stretch. D5 needs the
 user.
 
-Nothing in this plan is switched on yet. A check or tool claims nothing unless `claims` are given, and
-`docs/salon/salon.json` of this repository gives none. It is not to: the user decided on 2026-12-01
-that a claim comes from what the command was measured to take. The queue is switched on by section F,
-which claims the estimate where nothing is declared.
+Switched on by F5 (2026-12-02): every build, test and look call and every check claims, the
+estimate from its kind's recent runs where `salon.json` declares nothing, and this repository's
+declares nothing. F1 to F7 are built and verified; F8 needs the user.
 
 The check path (C4, C5 for checks, and the check timeout) was built outside a salon task, so no task
 record describes it. It was verified here by a reader of the code and the tests, and the tests were
@@ -436,7 +435,7 @@ Still waiting:
 - **D5** needs the user.
 - **E** waits for what D and F record. E2 names `CLAUDE.md`, which the `docs` workflow may not
   write.
-- **F** waits on nothing: F1 is built and Open (l) to (o) are settled.
+- **F8** needs the user: two real tasks testing at once, on an installed build of F5 or later.
 
 ## Steps
 
