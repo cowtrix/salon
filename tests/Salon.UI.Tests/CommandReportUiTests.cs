@@ -131,6 +131,17 @@ public class CommandReportUiTests : BunitContext
     }
 
     [Fact]
+    public void An_error_without_a_code_is_shown_with_no_empty_code()
+    {
+        var detail = Open(CallTask("build", "/repo/src/A.csproj(12,5): error : The command \"x\" exited with code 1.", Config), "implement");
+
+        var error = Assert.Single(detail.FindAll(".transcript li.salon-tool details.failure"));
+        Assert.Contains("A.csproj:12", error.QuerySelector("summary")!.TextContent);
+        Assert.Empty(error.QuerySelectorAll("summary code"));
+        Assert.Contains("exited with code 1", error.QuerySelector("pre.message")!.TextContent);
+    }
+
+    [Fact]
     public void A_call_with_no_report_keeps_its_Output_disclosure()
     {
         var detail = Open(CallTask("build", "<b>whatever</b>", Config), "implement");

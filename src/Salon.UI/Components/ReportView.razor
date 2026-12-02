@@ -80,7 +80,7 @@
 
     private RenderFragment Diagnostic(BuildDiagnostic error) => @<li>
         <details class="failure">
-            <summary><span aria-hidden="true">✗</span> <code>@error.Code</code> <span class="muted">@ReportWords.Where(error)</span></summary>
+            <summary><span aria-hidden="true">✗</span> @if (error.Code.Length > 0) { <code>@error.Code</code> } <span class="muted">@ReportWords.Where(error)</span></summary>
             <pre class="message">@Format.Cut(error.Message, ReportWords.MessageLimit)</pre>
         </details>
     </li>;
