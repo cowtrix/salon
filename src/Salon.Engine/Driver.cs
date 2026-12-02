@@ -712,12 +712,12 @@ public sealed class Driver
         file.Write(Encoding.UTF8.GetBytes($"\n[{removed} more bytes removed]\n"));
     }
 
-    /// <summary>Task ids are only unique within a repository, so worktree folders are keyed by repository too.</summary>
-    /// <summary>The folder a task's worktrees are made under, one for each attempt of a step.</summary>
+    /// <summary>The folder a task's worktrees are made under, one for each attempt of a step. Task ids are only unique within a repository, so it is keyed by repository too.</summary>
     public static string WorktreeRootOf(string repositoryRoot, string taskId) =>
         Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(repositoryRoot), taskId);
 
-    private static string RepositoryKey(string repositoryRoot)
+    /// <summary>A short name for a repository on this machine, from where it is.</summary>
+    internal static string RepositoryKey(string repositoryRoot)
     {
         var normalized = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..12];

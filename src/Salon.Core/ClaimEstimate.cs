@@ -10,6 +10,15 @@ public sealed record MeasuredRun(long PeakMemoryMb, long ProcessorMs, long Durat
     public double Processors => DurationMs > 0 ? (double)ProcessorMs / DurationMs : 0;
 }
 
+/// <summary>The kinds of command whose runs are kept apart, each estimated from its own.</summary>
+public static class CommandKinds
+{
+    /// <summary>An agent's call of <paramref name="tool"/>; a test run of selected tests is a kind apart from a whole one.</summary>
+    public static string Tool(string tool, bool selected = false) => selected ? $"{tool} selected" : tool;
+
+    public static string Check(string name) => $"check {name}";
+}
+
 /// <summary>What a command claims of the machine when its claim is not declared: an estimate from its recent runs.</summary>
 public static class ClaimEstimate
 {

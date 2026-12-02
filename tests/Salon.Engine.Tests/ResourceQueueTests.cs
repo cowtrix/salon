@@ -66,6 +66,20 @@ internal sealed class QueueProbes : IDisposable
         return Track(Process.Start(info)!);
     }
 
+    /// <summary>A process that records runs of a kind once <paramref name="go"/> is let go.</summary>
+    public Process Recorder(string repository, string kind, int count, string go)
+    {
+        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        info.ArgumentList.Add(ProbePath());
+        info.ArgumentList.Add("record");
+        info.ArgumentList.Add(Data);
+        info.ArgumentList.Add(repository);
+        info.ArgumentList.Add(kind);
+        info.ArgumentList.Add(count.ToString());
+        info.ArgumentList.Add(Signal(go) + ".release");
+        return Track(Process.Start(info)!);
+    }
+
     public void LetGo(string signal) => File.WriteAllText(Signal(signal) + ".release", "");
 
     public long Ticks(string signal, string what) => long.Parse(File.ReadAllText(Signal(signal) + "." + what));

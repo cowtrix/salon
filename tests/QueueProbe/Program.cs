@@ -9,6 +9,8 @@
 //          process id to <signal>.granted and waits to be killed. With `job` on Windows the command ends with this
 //          process, as it does with a salon driver.
 //   sleep  <signal>   a command: waits for <signal>.release.
+//   record <data> <repository> <kind> <count> <go>
+//          waits for <go> to exist, then records <count> runs of <kind>, of 1 to <count> MB, one after another.
 //
 // Times written are UTC ticks.
 using System.Diagnostics;
@@ -23,6 +25,22 @@ if (args is ["sleep", var sleepSignal])
     while (!File.Exists(sleepSignal + ".release") && lifetime.Elapsed < TimeSpan.FromSeconds(60))
     {
         Thread.Sleep(25);
+    }
+
+    return 0;
+}
+
+if (args is ["record", var runsData, var repository, var kind, var countText, var go])
+{
+    while (!File.Exists(go) && lifetime.Elapsed < TimeSpan.FromSeconds(60))
+    {
+        Thread.Sleep(5);
+    }
+
+    var runs = new CommandRuns(runsData);
+    for (var i = 1; i <= int.Parse(countText); i++)
+    {
+        runs.Record(repository, kind, new MeasuredRun(i, 0, 1));
     }
 
     return 0;

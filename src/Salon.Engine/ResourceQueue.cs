@@ -211,7 +211,7 @@ public sealed class ResourceQueue : IResourceQueue
         try
         {
             Directory.CreateDirectory(_dataFolder);
-            using var held = Hold();
+            using var held = QueueFiles.Hold(_dataFolder, $"Another salon is changing the resource queue at {FilePath}. Try again.");
             var before = ReadState();
             var cleaned = Clean(before);
             var working = new Working { Claims = [.. cleaned.Claims], Waiters = [.. cleaned.Waiters] };
@@ -221,7 +221,7 @@ public sealed class ResourceQueue : IResourceQueue
             var text = Serialize(after);
             if (text != Serialize(before))
             {
-                Write(text);
+                QueueFiles.Replace(FilePath, text);
             }
 
             return result;
@@ -268,57 +268,6 @@ public sealed class ResourceQueue : IResourceQueue
         catch (JsonException e)
         {
             throw new ResourceQueueException($"The resource queue at {FilePath} cannot be understood: {e.Message} Mend it or delete it.");
-        }
-    }
-
-    private FileStream Hold()
-    {
-        var path = Path.Combine(_dataFolder, LockFileName);
-        for (var waited = TimeSpan.Zero; ; waited += LockRetry)
-        {
-            try
-            {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException) when (waited < LockWait)
-            {
-                Thread.Sleep(LockRetry);
-            }
-            catch (IOException)
-            {
-                throw new ResourceQueueException($"Another salon is changing the resource queue at {FilePath}. Try again.");
-            }
-            catch (UnauthorizedAccessException) when (waited < LockWait)
-            {
-                // On Windows a file being deleted or replaced refuses for a moment.
-                Thread.Sleep(LockRetry);
-            }
-        }
-    }
-
-    private void Write(string text)
-    {
-        var pending = FilePath + "." + Guid.NewGuid().ToString("N")[..12];
-        try
-        {
-            File.WriteAllText(pending, text);
-            for (var attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    File.Move(pending, FilePath, overwrite: true);
-                    return;
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 40)
-                {
-                    // A reader has the file open for a moment.
-                    Thread.Sleep(25);
-                }
-            }
-        }
-        finally
-        {
-            File.Delete(pending);
         }
     }
 
