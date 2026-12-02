@@ -645,4 +645,27 @@ public class WorldViewTests
             [(StepId("a"), StepId("b"), LinkState.Live), (StepId("a", 2), StepId("b", 2), LinkState.Waiting)],
             Before(world));
     }
+
+    [Fact]
+    public void A_split_step_carries_its_parts_which_are_no_nodes_and_what_is_of_a_part_is_on_its_step()
+    {
+        var parts = new[] { PStep("b.1", PlanStepState.Done, "r"), PStep("b.2", PlanStepState.Running, "s") with { After = ["a"] } };
+        var world = WithPlan(
+            APlan(steps:
+            [
+                PStep("a", PlanStepState.Done),
+                PStep("b", PlanStepState.Running, "r", "s") with { Parts = parts },
+                PStep("c", PlanStepState.Waiting) with { After = ["b.2", "b"] },
+            ]) with { Escalations = [Up("TST-PL-1b.2", step: "b.2")] },
+            In("demo", "mid-step"),
+            In("demo", "mid-step") with { TaskId = "s" });
+
+        var b = world.Find(StepId("b"))!;
+        Assert.Equal(["a", "b", "c"], world.Nodes.Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.Letter));
+        Assert.Equal(parts, b.Parts);
+        Assert.Equal(["demo/r", "demo/s"], world.Children(b.Id).Where(n => n.Kind == NodeKind.Task).Select(n => n.Id));
+        Assert.Equal([(StepId("b"), StepId("c"), LinkState.Waiting)], Before(world));
+        Assert.Single(b.Escalations);
+        Assert.Empty(world.Find(StepId("a"))!.Parts);
+    }
 }

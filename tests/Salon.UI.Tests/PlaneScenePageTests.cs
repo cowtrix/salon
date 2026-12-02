@@ -292,6 +292,23 @@ public class PlaneScenePageTests : PlaneContext
         Assert.All(Marks(cut).Keys, id => Assert.Equal(PlaneLayout.TaskRadius, cut.Instance.Layout.Find(id)!.R));
     }
 
+    [Fact]
+    public async Task A_split_step_is_one_mark_and_selecting_it_draws_the_tasks_of_its_parts()
+    {
+        var cut = await Drawn("plans");
+        var step = World.World.Nodes.Single(n => n.Kind == NodeKind.PlanStep && n.Parts.Count > 0);
+
+        Assert.DoesNotContain(World.World.Nodes, n => n.Letter?.Contains('.') == true);
+        Enter(cut, step.Parent);
+        Assert.Contains(step.Id, Marks(cut).Keys);
+
+        Enter(cut, step.Id);
+
+        AssertBound(cut, step, "planstep", $"{step.Address} {step.Text}");
+        Assert.Equal(World.World.Children(step.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(2, Marks(cut).Count);
+    }
+
     [Theory]
     [InlineData("plans")]
     [InlineData("three-repositories")]

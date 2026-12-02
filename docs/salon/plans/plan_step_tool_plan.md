@@ -181,8 +181,13 @@ information about the plan, not planning itself."
       `TaskStarted.Steps`, and is told it ticks them itself. Not held: a plan approved
       while such a task runs, whose tick then reaches the plan through the repository's
       branch.
-- [ ] **9** The page: `PlanView` carries a step's parts, and the right-hand column shows
+- [x] **9** The page: `PlanView` carries a step's parts, and the right-hand column shows
       them under a selected step. The plane is not asked to draw them, only not to fail.
+      Built 2026-12-02: `PlanStepView.Parts` and `By`. A part is no step of the view and no
+      node of the world: its tasks, an escalation about it and an `after` naming it are its
+      step's. A split step runs while it or a part runs, and is ready where a part is. The
+      column lists the parts, each in its state, its tick's task in a tip. An address naming
+      a part selects nothing. A part's own `after` draws no line.
 - [ ] **10** The texts: the author's standing text says that where its task builds steps
       of a plan, it keeps the plan in step with the code through `plan_step`; the
       reviewer's that it holds the plan's change to the code; the Desk's that a task

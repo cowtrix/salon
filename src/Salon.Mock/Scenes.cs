@@ -505,10 +505,19 @@ public static class Scenes
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
+        var stopped = Done(6, 120);
         world.AddPlan("demo", "The export may be resumed", finished: false,
             Step("a", "An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
             Step("b", "The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
-            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] },
+            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
+            {
+                After = ["a"],
+                Parts =
+                [
+                    Step("c.1", "A broken export is found where it stopped.", PlanStepState.Done, false, stopped) with { By = Addresses.Parse(stopped.Shortcode) },
+                    Step("c.2", "It is taken up from there.", PlanStepState.Running, false, export),
+                ],
+            },
             Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
             Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
             Step("f", "A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },

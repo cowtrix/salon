@@ -276,6 +276,20 @@
                     <p class="muted">@string.Join(", ", node.Marks)</p>
                 }
 
+                @if (node.Parts.Count > 0)
+                {
+                    <h3>Parts</h3>
+                    <ul class="waiting-list step-parts">
+                        @foreach (var part in node.Parts)
+                        {
+                            <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
+                                <span><b>@part.Letter</b> @part.Text</span>
+                                <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
+                            </li>
+                        }
+                    </ul>
+                }
+
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
                 @if (stepTasks.Count > 0)

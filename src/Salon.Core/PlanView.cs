@@ -32,13 +32,27 @@ public sealed record PlanStepView
     public bool Planning { get; init; }
     public bool Dropped { get; init; }
 
-    /// <summary>The tasks of the plan that cover the step, not dropped, in the order started.</summary>
+    /// <summary>The tasks of the plan that cover the step or one of its parts, not dropped, in the order started.</summary>
     public IReadOnlyList<string> TaskIds { get; init; } = [];
 
-    /// <summary>The letters of the steps of its own plan it is written after.</summary>
+    /// <summary>The letters of the steps and parts of its own plan it is written after.</summary>
     public IReadOnlyList<string> After { get; init; } = [];
 
     public PlanStepState State { get; init; }
+
+    /// <summary>The task that ticked it, where its tick names one.</summary>
+    public Address? By { get; init; }
+
+    /// <summary>The parts it is split into, in document order; a part has none.</summary>
+    public IReadOnlyList<PlanStepView> Parts { get; init; } = [];
+
+    /// <summary>Whether two say the same, their lists compared item by item.</summary>
+    public bool Same(PlanStepView other) =>
+        this with { TaskIds = [], After = [], Parts = [] } == other with { TaskIds = [], After = [], Parts = [] }
+        && TaskIds.SequenceEqual(other.TaskIds)
+        && After.SequenceEqual(other.After)
+        && Parts.Count == other.Parts.Count
+        && Parts.Zip(other.Parts).All(p => p.First.Same(p.Second));
 }
 
 /// <summary>A landing of a plan that the person has been asked about, or has approved and that is not merged.</summary>
@@ -157,19 +171,28 @@ public sealed record PlanView
             : [];
         var stranded = state.Stranded.Select(s => s.Letter).ToHashSet();
 
-        var steps = document.Steps.Select(step => new PlanStepView
-            {
-                Letter = step.Letter,
-                Text = step.Text,
-                Human = step.Human,
-                Spends = step.Spends,
-                Gate = step.Gate,
-                Planning = step.Planning,
-                Dropped = step.Dropped,
-                TaskIds = [.. state.Tasks.Where(t => !t.Dropped && t.Steps.Contains(step.Letter)).Select(t => t.TaskId)],
-                After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
-                State = StateOf(step, state, ready, stranded),
-            }).ToList();
+        PlanStepView View(PlanStep step, IReadOnlyList<PlanStepView> parts) => new()
+        {
+            Letter = step.Letter,
+            Text = step.Text,
+            Human = step.Human,
+            Spends = step.Spends,
+            Gate = step.Gate,
+            Planning = step.Planning,
+            Dropped = step.Dropped,
+            TaskIds = [.. state.Tasks
+                .Where(t => !t.Dropped && (t.Steps.Contains(step.Letter) || t.Steps.Any(s => parts.Any(p => p.Letter == s))))
+                .Select(t => t.TaskId)],
+            After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
+            State = parts.Count > 0 ? StateOfSplit(step, state, parts) : StateOf(step, state, ready, stranded),
+            By = step.By,
+            Parts = parts,
+        };
+
+        var steps = document.Steps
+            .Where(step => step.Of is null)
+            .Select(step => View(step, [.. document.PartsOf(step.Letter).Select(part => View(part, []))]))
+            .ToList();
 
         return new PlanView
         {
@@ -240,6 +263,13 @@ public sealed record PlanView
 
         return ready.Contains(step.Letter) && !stranded.Contains(step.Letter) ? PlanStepState.Ready : PlanStepState.Waiting;
     }
+
+    /// <summary>A split step stands where its parts do: running while its own task or a part's runs, else ready where a part is.</summary>
+    private static PlanStepState StateOfSplit(PlanStep step, PlanState state, IReadOnlyList<PlanStepView> parts) =>
+        step.Ticked ? PlanStepState.Done
+        : state.TaskOf(step.Letter) is { Merged: null } || parts.Any(p => p.State == PlanStepState.Running) ? PlanStepState.Running
+        : parts.Any(p => p.State == PlanStepState.Ready) ? PlanStepState.Ready
+        : PlanStepState.Waiting;
 
     /// <summary>The text of a plan document's first <c>#</c> heading; empty where it has none. Fenced lines are skipped.</summary>
     public static string TitleOf(string text)

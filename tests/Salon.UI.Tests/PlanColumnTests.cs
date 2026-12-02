@@ -323,6 +323,46 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_selected_step_lists_its_parts_each_in_its_state_and_one_with_none_lists_none()
+    {
+        var plan = Running() with
+        {
+            Steps =
+            [
+                new PlanStepView
+                {
+                    Letter = "b",
+                    Text = "Two.",
+                    State = PlanStepState.Running,
+                    Parts =
+                    [
+                        new() { Letter = "b.1", Text = "Half.", State = PlanStepState.Done, By = new("TST", "TK", 7) },
+                        new() { Letter = "b.2", Text = "The rest.", State = PlanStepState.Ready },
+                    ],
+                },
+                new PlanStepView { Letter = "c", Text = "Three." },
+            ],
+        };
+        var cut = Column(false, plan);
+
+        Assert.Equal(["b", "c"], cut.FindAll(".plan-steps li b").Select(b => b.TextContent));
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
+        cut.Render();
+
+        var parts = cut.FindAll(".step-parts li");
+        Assert.Equal(["b.1 Half.", "b.2 The rest."], parts.Select(li => li.QuerySelector("span")!.TextContent));
+        Assert.Equal(["Done", "Ready"], parts.Select(li => li.QuerySelector(".badge")!.TextContent.Trim()));
+        Assert.Equal("Ticked by TST-TK-7", parts[0].GetAttribute("data-tip"));
+        Assert.Null(parts[1].GetAttribute("data-tip"));
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "c")));
+        cut.Render();
+
+        Assert.Empty(cut.FindAll(".step-parts"));
+    }
+
+    [Fact]
     public void An_escalation_of_an_ended_plan_says_so()
     {
         var cut = Column(false, new PlanView { Address = First, Declined = true, Escalations = [new("budget:1", "budget", "Used up.", Escalations.User)] });

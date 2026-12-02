@@ -195,6 +195,63 @@ public class PlanViewTests
         Assert.Equal(PlanStepState.Running, Step(view, "d").State);
     }
 
+    private const string SplitText = """
+        - [x] [[a]] One.
+        - [ ] [[b]] {after a} Two.
+          - [x] [[b.1]] {by TST-TK-1} Half.
+          - [ ] [[b.2]] The rest.
+          - [ ] [[b.3]] {after c} The last.
+        - [ ] [[c]] Three.
+        - [ ] [[d]] {gate} Land.
+        """;
+
+    [Fact]
+    public void A_split_step_carries_its_parts_and_no_part_stands_as_a_step()
+    {
+        var view = PlanView.Of(Read(SplitText), Approved(SplitText), "");
+
+        Assert.Equal(["a", "b", "c", "d"], view.Steps.Select(s => s.Letter));
+        var b = Step(view, "b");
+        Assert.Equal(["b.1", "b.2", "b.3"], b.Parts.Select(p => p.Letter));
+        Assert.Equal(("Half.", new Address("TST", "TK", 1)), (b.Parts[0].Text, b.Parts[0].By));
+        Assert.Equal([PlanStepState.Done, PlanStepState.Ready, PlanStepState.Waiting], b.Parts.Select(p => p.State));
+        Assert.Equal(["c"], b.Parts[2].After);
+        Assert.All(view.Steps, s => Assert.All(s.Parts, p => Assert.Empty(p.Parts)));
+        Assert.Empty(Step(view, "c").Parts);
+    }
+
+    [Fact]
+    public void A_split_step_is_ready_where_a_part_is_runs_while_a_part_runs_and_is_done_when_every_part_is()
+    {
+        Assert.Equal(PlanStepState.Ready, Step(PlanView.Of(Read(SplitText), Approved(SplitText), ""), "b").State);
+
+        var taken = Approved(SplitText, new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-2", Steps = ["b.2"] });
+        var running = PlanView.Of(Read(SplitText), taken, "");
+        Assert.Equal(PlanStepState.Running, Step(running, "b").State);
+        Assert.Equal(["t"], Step(running, "b").TaskIds);
+        Assert.Equal(["t"], Step(running, "b").Parts[1].TaskIds);
+        Assert.Empty(Step(running, "b").Parts[2].TaskIds);
+
+        var merged = taken.Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1" });
+        var waits = SplitText.Replace("- [ ] [[b.2]]", "- [x] [[b.2]] {by TST-TK-2}");
+        Assert.Equal(PlanStepState.Waiting, Step(PlanView.Of(Read(waits), merged, ""), "b").State);
+
+        var all = waits.Replace("- [ ] [[b.3]] {after c}", "- [x] [[b.3]] {after c}");
+        Assert.Equal(PlanStepState.Done, Step(PlanView.Of(Read(all), merged, ""), "b").State);
+    }
+
+    [Fact]
+    public void Two_views_of_steps_are_the_same_only_where_their_lists_are()
+    {
+        var view = PlanView.Of(Read(SplitText), Approved(SplitText), "");
+        var again = PlanView.Of(Read(SplitText), Approved(SplitText), "");
+        var ticked = PlanView.Of(Read(SplitText.Replace("- [ ] [[b.2]]", "- [x] [[b.2]]")), Approved(SplitText), "");
+
+        Assert.All(view.Steps.Zip(again.Steps), p => Assert.True(p.First.Same(p.Second)));
+        Assert.False(Step(view, "b").Same(Step(ticked, "b")));
+        Assert.False(Step(view, "c").Same(Step(view, "c") with { After = ["a"] }));
+    }
+
     [Fact]
     public void Task_ids_are_in_the_order_started()
     {

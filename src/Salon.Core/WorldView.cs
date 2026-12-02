@@ -123,6 +123,9 @@ public sealed record WorldNode
 
     public PlanStepState? PlanStepState { get; init; }
 
+    /// <summary>For a plan step: the parts it is split into, which are no nodes of their own.</summary>
+    public IReadOnlyList<PlanStepView> Parts { get; init; } = [];
+
     /// <summary>For a plan, a step of one or a task: the plan's escalations shown on it.</summary>
     public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
 }
@@ -260,13 +263,8 @@ public sealed class WorldView
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
-                    State = step.State switch
-                    {
-                        PlanStepState.Done => NodeState.Passed,
-                        PlanStepState.Running => NodeState.Running,
-                        PlanStepState.AtGate => NodeState.AwaitingHuman,
-                        _ => NodeState.Waiting,
-                    },
+                    Parts = step.Parts,
+                    State = StateOf(step.State),
                     WaitsOnHuman = step.State == PlanStepState.AtGate,
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate,
                     Parent = planId,
@@ -278,7 +276,7 @@ public sealed class WorldView
                     beneath.TryAdd(TaskNodeId(repository, taskId), stepId);
                 }
 
-                foreach (var before in step.After.Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
+                foreach (var before in step.After.Select(StepOf).Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
                 {
                     links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, step.State switch
                     {
@@ -292,7 +290,7 @@ public sealed class WorldView
             foreach (var escalation in plan.Escalations)
             {
                 var about = escalation.TaskId is { } taskId ? TaskNodeId(repository, taskId)
-                    : escalation.Step is { } letter ? PlanStepNodeId(repository, plan.Address, letter)
+                    : escalation.Step is { } letter ? PlanStepNodeId(repository, plan.Address, StepOf(letter))
                     : planId;
                 escalations.Add((about, planId, escalation));
             }
@@ -339,6 +337,18 @@ public sealed class WorldView
     public static string PlanNodeId(string repository, Address plan) => $"{repository}/@plan/{plan}";
 
     public static string PlanStepNodeId(string repository, Address plan, string letter) => $"{PlanNodeId(repository, plan)}/{letter}";
+
+    /// <summary>A plan step's state as a node's.</summary>
+    public static NodeState StateOf(PlanStepState state) => state switch
+    {
+        PlanStepState.Done => NodeState.Passed,
+        PlanStepState.Running => NodeState.Running,
+        PlanStepState.AtGate => NodeState.AwaitingHuman,
+        _ => NodeState.Waiting,
+    };
+
+    /// <summary>The letter of the step a part is of, or the letter given where it is a step's.</summary>
+    private static string StepOf(string letter) => letter.Split('.')[0];
 
     private static IEnumerable<string> PlanMarks(PlanStepView step)
     {

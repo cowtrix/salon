@@ -68,7 +68,7 @@ public class PlanRunnerTests
         Assert.StartsWith("Two.", started.Description);
         var plan = new PlanLog(launch.Repo.Root, One).State();
         Assert.Equal(launch.Repo.Git("rev-parse", "tst/pl-1").Trim(), Assert.Single(plan.Tasks).Merged);
-        Assert.Contains("- [x] [[b]] Two.", launch.Repo.Show("tst/pl-1", Document));
+        Assert.Contains($"- [x] [[b]] {{by {started.Address}}} Two.", launch.Repo.Show("tst/pl-1", Document));
         Assert.Equal(0, await runner.RunOnceAsync());
         Assert.Single(commands.Asked);
 
@@ -100,7 +100,7 @@ public class PlanRunnerTests
         Assert.Equal(main, launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim());
         Assert.Equal(head, launch.Repo.Git("rev-parse", "tst/pl-1").Trim());
         Assert.Contains("- [x] [[c]] {gate} Land.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
-        Assert.Contains("- [x] [[b]] Two.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
+        Assert.Contains($"- [x] [[b]] {{by {started.Address}}} Two.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
         Assert.Equal([new PlanLanding("c", head)], log.State().Landed);
         Assert.DoesNotContain("tick-", launch.Repo.Git("worktree", "list"));
         Assert.Equal(0, await runner.RunOnceAsync());

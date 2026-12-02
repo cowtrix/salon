@@ -240,6 +240,23 @@ public class PlaneFollowTests : PlaneContext
         Assert.Equal(0, Passage(page).Number);
     }
 
+    [Fact]
+    public void An_address_naming_a_part_of_a_step_selects_nothing_and_one_naming_the_step_opens_its_scene()
+    {
+        var mock = Open("plans");
+        var step = mock.World.Nodes.Single(n => n.Kind == NodeKind.PlanStep && n.Parts.Count > 0);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        navigation.NavigateTo($"/plane?at={Uri.EscapeDataString($"{step.Id}.1")}");
+        var page = LivePage();
+        Assert.Null(Session.Selected);
+        page.Dispose();
+
+        navigation.NavigateTo($"/plane?at={Uri.EscapeDataString(step.Id)}");
+        var layout = LivePage().FindComponent<SkinPlane>().Instance.Layout;
+        Assert.Equal(step.Id, layout.Scope);
+    }
+
     [Theory]
     [InlineData(0.05)]
     [InlineData(1)]
