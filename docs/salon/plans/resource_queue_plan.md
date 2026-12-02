@@ -30,6 +30,10 @@ queues for availability when the machine has not got it.
 - The user, 2026-12-02, on Open (n): processors are measured and queued on too, a run's being
   its processor time over how long it took.
 
+- The user, 2026-12-02, on Open (o): what an admitted command has yet to take is its estimate
+  less what it holds now, read live from its named job; a job that cannot be read counts its
+  whole estimate.
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -373,9 +377,11 @@ Open to the user:
   time over how long it took, estimated as memory is and admitted against the machine's
   processor count. Being an average, it lets two runs share processors that each takes all of
   for a moment. The user: "Option B, measured processors too".
-- **(o) What an admitted command has yet to take.** Its estimate less what its process tree
-  holds now. That needs the tree's present memory read by whoever asks, which is the job
-  object's on Windows and a walk of the tree elsewhere.
+- **(o) What an admitted command has yet to take.** Settled 2026-12-02: its estimate less what
+  it holds now, read live by whoever decides. On Windows the command's job object is given a
+  name, so another driver can open it and read its present memory and processor use. A job
+  that cannot be read counts its whole estimate, as does every command off Windows until
+  something measures there. The user: "Option A, read live".
 
 ## Status
 
@@ -425,7 +431,7 @@ Still waiting:
 - **D5** needs the user.
 - **E** waits for what D and F record. E2 names `CLAUDE.md`, which the `docs` workflow may not
   write.
-- **F** waits on nothing for F1. F2 and F4 wait on Open (l) to (o).
+- **F** waits on nothing: F1 is built and Open (l) to (o) are settled.
 
 ## Steps
 
