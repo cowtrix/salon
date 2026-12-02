@@ -723,6 +723,8 @@ F2, a started task brought up to date:
   address, which must be a task or proposal of the repository. The task's standing says
   what it waits on. Run again without `--after`, or with another address, it is
   replaced.
+  - [x] **F2c.1** (by SAL-TK-104) A task's address may be waited on.
+  - [ ] **F2c.2** (after F1c) A proposal's address may be waited on.
 - [ ] **F2d. The server retries it.** When the address is merged the server brings the
   task up to date and runs the failed step again, once. If what it waits on is rejected,
   declined or turned down, it goes back to waiting on the person and its Desk is told.
