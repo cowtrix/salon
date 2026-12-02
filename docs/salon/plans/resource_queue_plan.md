@@ -669,7 +669,7 @@ Still waiting:
 
 ### F. Measured claims
 
-- [ ] **F1** `ToolProcess.RunShellAsync` gives the peak memory and the processor time of
+- [x] **F1** `ToolProcess.RunShellAsync` gives the peak memory and the processor time of
       everything the command started. `ToolCallFinished` and a check's record carry them.
       Process-tier test with a command that takes a known amount in a child of its own.
       Built 2026-12-02. On Windows `CommandMeasure` (`src/Salon.Engine/CommandMeasure.cs`) puts the
@@ -681,7 +681,9 @@ Still waiting:
       (a child of the shell commits 300 MB), and in `CommandRunnerSeamTests` a check's record and
       an agent's call carrying what the runner measured. Left: nothing is measured off Windows; a
       process the command starts before it is put in the job is not counted; the checks run on a
-      plan's branch are measured but have no record to carry it; `look` is not measured.
+      plan's branch are measured but have no record to carry it; `look` is not measured; a job the
+      system refuses leaves the call unmeasured, which its record does not tell from one off Windows.
+      Checked against the code by Sonnet, read-only, 2026-12-02; its run of the two test classes passed.
 - [ ] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call from its recent
       peaks, as settled in Open (l) and (m). A declared claim is used in its place. Tests.
 - [ ] **F3** The machine keeps the recent peaks of each kind of call in each repository, in
