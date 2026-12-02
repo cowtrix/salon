@@ -94,7 +94,7 @@ was the person's and was not put to them:":
   task whose running step has a question open that blocks is shown on the page and in
   the Desk's status as waiting on the person, and stops being so when it is answered or
   the step ends. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[c]] A planning task may rewrite a plan not yet approved. `salon task plan
+- [x] [[c]] {by SAL-TK-113} A planning task may rewrite a plan not yet approved. `salon task plan
   --rewrites SAL-PL-4 <description>`, and `rewrites` of `propose_task`, give the task that
   plan's address and mint none; the planner is told the plan is there to be rewritten in
   place. Refused, with the reason: a workflow other than `plan`, an address that is no

@@ -30,6 +30,9 @@ public sealed record TaskOptions
     /// </summary>
     public IReadOnlyList<string> Builds { get; init; } = [];
 
+    /// <summary>The plan, not approved, that a task of the <c>plan</c> workflow rewrites in place, as it was given. Null for any other task.</summary>
+    public string? Rewrites { get; init; }
+
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
@@ -226,6 +229,7 @@ public sealed class Driver
 
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, new TaskArchive(_repo.RootFolder, _sourceControl)) : null;
+        (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, new TaskArchive(_repo.RootFolder, _sourceControl)) : null;
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -237,14 +241,14 @@ public sealed class Driver
 
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
-        Address? writes = null;
+        var writes = rewrite?.Plan;
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
             var catalogue = new Catalogue(_repo.RootFolder, prefix, _sourceControl);
             var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
             address = catalogue.Mint(Addresses.Task, archive.HighestAddress(prefix, Addresses.Task));
-            if (workflow.Id == Plans.Workflow && plan is null)
+            if (workflow.Id == Plans.Workflow && plan is null && rewrite is null)
             {
                 writes = catalogue.Mint(Addresses.Plan, Math.Max(archive.HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(_repo.RootFolder, prefix)));
             }
@@ -323,6 +327,7 @@ public sealed class Driver
                 Mend = plan?.Mend?.From,
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
+                RewrittenDocument = rewrite?.Document,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
@@ -1430,7 +1435,8 @@ public sealed class Driver
                     }
                 },
                 cancellationToken,
-                Addresses.Parse(State.WritesPlan));
+                Addresses.Parse(State.WritesPlan),
+                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)

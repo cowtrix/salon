@@ -11,6 +11,7 @@ internal static class CheckRuns
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
     /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
+    /// <param name="rewritten">That plan as it stood before, where the task rewrites it.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
@@ -24,11 +25,12 @@ internal static class CheckRuns
         Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
         Action<IReadOnlyDictionary<string, int>>? granted,
         CancellationToken cancellationToken,
-        Address? writes = null)
+        Address? writes = null,
+        RewrittenPlan? rewritten = null)
     {
         if (name == Plans.CheckName)
         {
-            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes);
+            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes, rewritten);
             return (passed ? 0 : 1, output, null);
         }
 

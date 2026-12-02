@@ -1,0 +1,207 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>A task of the plan workflow that rewrites a plan that is not approved, in place, under its address.</summary>
+public class PlanRewritingTests
+{
+    private static readonly Workflow Planning = Templates.Load(Plans.Workflow);
+    private static readonly Address Three = new("TST", "PL", 3);
+
+    private const string Document = "docs/salon/plans/TST-PL-3-a-plan.md";
+    private const string Text = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The rest.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n";
+
+    private static readonly string Rewritten = Text.Replace("Three.", "Three, otherwise.").Replace("The rest.", "What is left.");
+
+    private static SimulatedTestRepo Written()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.Commit("A plan");
+        return repo;
+    }
+
+    private static FakeProvider Writes(params string[] texts) =>
+        new(new FakeScript { Steps = { ["plan"] = [.. texts.Select(text => new FakeAttempt { Files = { [Document] = text } })] } });
+
+    private static Task<TaskResult> Rewrite(SimulatedTestRepo repo, string id, FakeProvider provider, string plan = "TST-PL-3", Workflow? workflow = null) =>
+        repo.DriverWithChecks(provider).StartAsync(workflow ?? Planning, new TaskOptions { TaskId = id, Rewrites = plan });
+
+    private static string Catalogued(SimulatedTestRepo repo)
+    {
+        var path = Path.Combine(repo.Root, Catalogue.RelativePath);
+        return File.Exists(path) ? File.ReadAllText(path) : "";
+    }
+
+    private static async Task Refused(SimulatedTestRepo repo, string plan, string said, Workflow? workflow = null)
+    {
+        var (catalogue, branches) = (Catalogued(repo), repo.SalonBranches());
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Rewrite(repo, "refused", Writes(Rewritten), plan, workflow));
+
+        Assert.StartsWith(said, refused.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "refused")));
+        Assert.Equal(branches, repo.SalonBranches());
+        Assert.Equal(catalogue, Catalogued(repo));
+    }
+
+    [Fact]
+    public async Task A_task_that_rewrites_a_plan_takes_its_address_mints_none_and_its_planner_is_told()
+    {
+        using var repo = Written();
+        var provider = Writes(Rewritten);
+
+        var result = await Rewrite(repo, "t", provider, "tst-pl-3");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        var started = Assert.IsType<TaskStarted>(repo.Events("t")[0]);
+        Assert.Equal(("TST-PL-3", Document), (started.WritesPlan, started.RewrittenDocument));
+        Assert.Equal(Document, TaskState.Fold(repo.Events("t")).RewrittenDocument);
+        Assert.Equal("TST-PL-3", Driver.ReadTaskInfo(repo.Root, "t", repo.Source).WritesPlan);
+        Assert.DoesNotContain("\"PL\"", Catalogued(repo), StringComparison.Ordinal);
+        var prompt = provider.Requests.Single(r => r.StepId == "plan").Prompt;
+        Assert.Contains($"The plan this task writes is `TST-PL-3`, which is there already, and its document is `{Document}`. It is to be rewritten where it is, not written as a new one", prompt, StringComparison.Ordinal);
+        Assert.Contains("Its ticked steps and parts are kept as they are, with their letters.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("<a few words>.md`, the words", prompt, StringComparison.Ordinal);
+        Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
+        Assert.Equal(Rewritten.Trim(), repo.Show(result.TaskBranch, Document));
+    }
+
+    [Fact]
+    public async Task A_rewrite_that_changes_a_ticked_step_is_refused_by_the_check_and_goes_back_to_the_planner()
+    {
+        using var repo = Written();
+
+        var result = await Rewrite(repo, "t", Writes(Rewritten.Replace("Done.", "Done over."), Rewritten));
+
+        var checks = repo.Events("t").OfType<CheckResult>().ToList();
+        Assert.Equal([1, 0], checks.Select(c => c.ExitCode));
+        Assert.StartsWith("TST-PL-3: Ticked step a is changed.", checks[0].Output, StringComparison.Ordinal);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("TST-PL-9", "There is not one document of plan TST-PL-9 in docs/salon/plans as committed.")]
+    [InlineData("OTH-PL-3", "This repository has no plan OTH-PL-3.")]
+    [InlineData("TST-TK-3", "'TST-TK-3' is not the address of a plan.")]
+    [InlineData("a plan", "'a plan' is not the address of a plan.")]
+    public async Task What_is_no_plan_of_the_repository_is_not_rewritten_and_nothing_is_left(string plan, string said)
+    {
+        using var repo = Written();
+
+        await Refused(repo, plan, said);
+    }
+
+    [Fact]
+    public async Task A_task_of_another_workflow_rewrites_no_plan()
+    {
+        using var repo = Written();
+
+        await Refused(repo, "TST-PL-3", "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`.", Templates.Load("direct"));
+    }
+
+    [Fact]
+    public async Task An_approved_plan_is_not_rewritten()
+    {
+        using var repo = Written();
+        PlanApprovals.Approve(repo.Root, repo.Source, Three, 1000, ["src/**"], TimeProvider.System);
+
+        await Refused(repo, "TST-PL-3", "Plan TST-PL-3 is approved, and an approved plan is not rewritten.");
+    }
+
+    [Fact]
+    public async Task A_plan_an_unfinished_task_rewrites_is_not_rewritten_by_another()
+    {
+        using var repo = Written();
+        Assert.Equal(TaskOutcome.AwaitingGate, (await Rewrite(repo, "t", Writes(Rewritten))).Outcome);
+
+        await Refused(repo, "TST-PL-3", "Plan TST-PL-3 is being rewritten by TST-TK-1.");
+    }
+
+    [Fact]
+    public async Task A_plan_an_unfinished_task_writes_is_not_rewritten()
+    {
+        using var repo = Written();
+        await repo.DriverWithChecks(Writes(Rewritten)).StartAsync(Planning, new TaskOptions { TaskId = "t" });
+        repo.Write("docs/salon/plans/TST-PL-4-another.md", Text);
+        repo.Commit("Another plan");
+
+        await Refused(repo, "TST-PL-4", "Plan TST-PL-4 is being written by TST-TK-1.");
+    }
+
+    [Fact]
+    public async Task A_plan_an_unfinished_task_builds_a_step_of_is_not_rewritten()
+    {
+        using var repo = Written();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Builds = ["TST-PL-3c"] });
+
+        await Refused(repo, "TST-PL-3", "TST-PL-3c is being built by TST-TK-1.");
+    }
+
+    [Fact]
+    public async Task A_desk_proposes_a_rewrite_and_is_refused_where_a_start_would_be()
+    {
+        using var repo = Written();
+        var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**"] } } };
+        var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            var room = new DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", config, sourceControl: repo.Source);
+            var tools = room.Tools(new ConversationHost());
+            Task<ToolCallResult> Propose(string workflow, string steps, string plan) =>
+                tools.CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", workflow, "0", "", steps, "", plan], CancellationToken.None);
+            const string Assembled = """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] }, { "id": "check", "step": "check" }, { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] }, { "id": "approve", "step": "approve" } ] }""";
+
+            var other = await Propose("direct", "", "TST-PL-3");
+            var assembled = await Propose("", Assembled, "TST-PL-3");
+            var none = await Propose(Plans.Workflow, "", "TST-PL-9");
+            var text = await Propose(Plans.Workflow, "", "that one");
+            var put = await Propose(Plans.Workflow, "", " tst-pl-3 ");
+
+            Assert.Contains("this one runs `direct`.", other.Text, StringComparison.Ordinal);
+            Assert.Contains("this one runs `assembled`.", assembled.Text, StringComparison.Ordinal);
+            Assert.Contains("There is not one document of plan TST-PL-9", none.Text, StringComparison.Ordinal);
+            Assert.Contains("'that one' is not the address of a plan.", text.Text, StringComparison.Ordinal);
+            Assert.Equal([true, true, true, true, false], new[] { other, assembled, none, text, put }.Select(r => r.Refused));
+            Assert.Equal("TST-PL-3", Assert.Single(ConversationHost.Read(room.Settings.Directory).Proposals).Asked.Rewrites);
+
+            PlanApprovals.Approve(repo.Root, repo.Source, Three, 1000, ["src/**"], TimeProvider.System);
+            Assert.Contains("Plan TST-PL-3 is approved", (await Propose(Plans.Workflow, "", "TST-PL-3")).Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(data))
+            {
+                Directory.Delete(data, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_desk_is_refused_a_rewrite_of_a_plan_an_unfinished_task_rewrites()
+    {
+        using var repo = Written();
+        await Rewrite(repo, "t", Writes(Rewritten));
+        var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            var room = new DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
+
+            var result = await room.Tools(new ConversationHost()).CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", Plans.Workflow, "0", "", "", "", "TST-PL-3"], CancellationToken.None);
+
+            Assert.Equal("Refused: Plan TST-PL-3 is being rewritten by TST-TK-1.", result.Text);
+        }
+        finally
+        {
+            if (Directory.Exists(data))
+            {
+                Directory.Delete(data, recursive: true);
+            }
+        }
+    }
+}

@@ -117,6 +117,11 @@ public sealed record PlanEdges(Address One, Address Other, int Count);
 
 public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnlyList<PlanEdges> Edges);
 
+/// <summary>A plan a task rewrites, as it stood where the task began.</summary>
+/// <param name="Document">Its document's path in the repository.</param>
+/// <param name="Before">The document's text there; null where it is not there.</param>
+public sealed record RewrittenPlan(string Document, string? Before);
+
 /// <summary>Reading and checking plans. A plan is checked as a workflow is: by code, before anyone is asked to approve it.</summary>
 public static partial class Plans
 {
@@ -571,8 +576,9 @@ public static partial class Plans
     /// <summary>
     /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
     /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
+    /// Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept.
     /// </summary>
-    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes)
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null)
     {
         var refused = plans.SelectMany(Check).Concat(CheckTogether(plans).Problems)
             .Where(p => writes is null || p.Plan == writes)
@@ -584,9 +590,22 @@ public static partial class Plans
             {
                 refused.Add($"{own} has no document. Write it as {Folder}/{own}-<a few words>.md.");
             }
-            else if (written.Territory is null)
+            else
             {
-                refused.Add($"{own} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
+                if (written.Territory is null)
+                {
+                    refused.Add($"{own} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
+                }
+
+                if (rewritten is { Before: { } before })
+                {
+                    refused.AddRange(TaskPlanChanges.Unkept(Read(own, before), written).Select(why => $"{own}: {why}"));
+                }
+            }
+
+            if (rewritten is { Before: null })
+            {
+                refused.Add($"{own}: {rewritten.Document} is not at the task's base commit, so what was ticked in it cannot be compared.");
             }
         }
 

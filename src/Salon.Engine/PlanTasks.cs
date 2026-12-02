@@ -109,24 +109,12 @@ public static class PlanTasks
         }
 
         var address = first.Plan;
-        try
+        if (IsApproved(repository, address))
         {
-            if (new PlanLog(repository.MainRootFolder, address).State().Approved)
-            {
-                throw Refused($"Plan {address} is approved. A task of it is started for its steps, and merged into the plan's branch.");
-            }
-        }
-        catch (JsonException e)
-        {
-            throw Refused($"The log of plan {address} cannot be read: {e.Message}");
+            throw Refused($"Plan {address} is approved. A task of it is started for its steps, and merged into the plan's branch.");
         }
 
-        var documents = PlanFiles.PathsOf(repository.RootFolder, address).Select(path => repository.ReadFileAt(head, path)).OfType<string>().ToList();
-        if (documents is not [var text])
-        {
-            throw Refused($"There is not one document of plan {address} in {Plans.Folder} as committed.");
-        }
-
+        var (_, text) = Committed(repository, address, head);
         var (steps, refusal) = Plans.ForTask(given, prefix, [Plans.Read(address, text)]);
         if (refusal is not null)
         {
@@ -137,28 +125,112 @@ public static class PlanTasks
     }
 
     /// <summary>
+    /// Reads the plan a task is to rewrite in place, and gives its address and its document as committed at
+    /// <paramref name="head"/>. Throws <see cref="SalonSetupException"/> when the task may not be started to rewrite it.
+    /// </summary>
+    /// <param name="workflow">The id of the workflow the task is to run.</param>
+    /// <param name="archive">The repository's tasks: a plan one of them writes or builds and has not finished is refused.</param>
+    public static (Address Plan, string Document) ForRewriting(IRepository repository, string given, string workflow, string prefix, string head, TaskArchive archive)
+    {
+        if (workflow != Plans.Workflow)
+        {
+            throw Refused($"A plan is rewritten by a task of the `{Plans.Workflow}` workflow, and this one runs `{workflow}`.");
+        }
+
+        if (Addresses.Parse(given.Trim().ToUpperInvariant()) is not { Kind: Addresses.Plan } address)
+        {
+            throw Refused($"'{Desk.Brief(given)}' is not the address of a plan. A plan's address is like SAL-PL-1.");
+        }
+
+        if (address.Prefix != prefix)
+        {
+            throw Refused($"This repository has no plan {address}.");
+        }
+
+        if (IsApproved(repository, address))
+        {
+            throw Refused($"Plan {address} is approved, and an approved plan is not rewritten.");
+        }
+
+        var (document, _) = Committed(repository, address, head);
+        foreach (var (name, state) in Unfinished(archive))
+        {
+            if (Addresses.Parse(state.WritesPlan) == address)
+            {
+                throw Refused($"Plan {address} is being {(state.RewrittenDocument is null ? "written" : "rewritten")} by {name}.");
+            }
+
+            if (state.Plan is null && state.PlanSteps.FirstOrDefault(s => Addresses.ParseStep(s)?.Plan == address) is { } held)
+            {
+                throw Refused($"{held} is being built by {name}.");
+            }
+        }
+
+        return (address, document);
+    }
+
+    /// <summary>
     /// Why a step may not be built: a task of no plan that has not finished builds it, a part of it, or the step it
     /// is a part of. Null where none does.
     /// </summary>
     public static string? Building(TaskArchive archive, IReadOnlyCollection<string> steps)
     {
+        foreach (var (name, state) in Unfinished(archive))
+        {
+            if (state.Plan is null && state.PlanSteps.FirstOrDefault(held => steps.Any(step => Overlaps(held, step))) is { } held)
+            {
+                return $"{held} is being built by {name}.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The tasks of a repository that have not finished, each by its address or else its id. A log that cannot be read is passed over.</summary>
+    private static IEnumerable<(string Name, TaskState State)> Unfinished(TaskArchive archive)
+    {
         foreach (var id in archive.TaskIds())
         {
+            TaskState? state = null;
             try
             {
                 var read = archive.Events(id).ReadFrom(0);
-                if (read.Problem is null && TaskState.Fold(read.Events) is { Plan: null, Finished: false } state
-                    && state.PlanSteps.FirstOrDefault(held => steps.Any(step => Overlaps(held, step))) is { } held)
+                if (read.Problem is null)
                 {
-                    return $"{held} is being built by {state.Address ?? id}.";
+                    state = TaskState.Fold(read.Events);
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
             {
             }
-        }
 
-        return null;
+            if (state is { Finished: false })
+            {
+                yield return (state.Address ?? id, state);
+            }
+        }
+    }
+
+    private static bool IsApproved(IRepository repository, Address plan)
+    {
+        try
+        {
+            return new PlanLog(repository.MainRootFolder, plan).State().Approved;
+        }
+        catch (JsonException e)
+        {
+            throw Refused($"The log of plan {plan} cannot be read: {e.Message}");
+        }
+    }
+
+    /// <summary>A plan's one document as committed at <paramref name="head"/>; throws where there is not one.</summary>
+    private static (string Path, string Text) Committed(IRepository repository, Address plan, string head)
+    {
+        var documents = PlanFiles.PathsOf(repository.RootFolder, plan)
+            .Select(path => (path, text: repository.ReadFileAt(head, path)))
+            .Where(d => d.text is not null)
+            .ToList();
+        return documents is [var (path, text)] ? (path, text!) : throw Refused($"There is not one document of plan {plan} in {Plans.Folder} as committed.");
     }
 
     /// <summary>Whether two steps, each as <c>SAL-PL-3b</c> or <c>SAL-PL-3b.2</c>, are one, or one is a part of the other.</summary>

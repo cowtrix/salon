@@ -552,6 +552,28 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
+    public async Task Approving_a_proposal_to_rewrite_a_plan_starts_a_task_that_rewrites_it()
+    {
+        using var world = new DeskWorld(new FakeReply
+        {
+            When = "propose",
+            Say = "I have proposed it",
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite it", Plans.Workflow, "0", "", "", "", "TST-PL-3"] }],
+        });
+        world.Launch.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
+        world.Launch.Repo.Commit("A plan");
+        Assert.True((await SendAndWait(world, "please propose something")).Done);
+        HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        world.Launch.WaitUntilAtRest(outcome.TaskId!);
+        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal(("TST-PL-3", "docs/salon/plans/TST-PL-3-a-plan.md"), (started.WritesPlan, started.RewrittenDocument));
+    }
+
+    [Fact]
     public async Task When_the_decision_is_recorded_but_the_desk_cannot_be_told_the_message_says_so_and_not_that_the_proposal_still_waits()
     {
         var (world, id) = await WithOpenProposal();

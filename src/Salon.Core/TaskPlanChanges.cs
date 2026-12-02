@@ -19,6 +19,29 @@ public static class TaskPlanChanges
     }
 
     /// <summary>
+    /// Why a plan, read before and after it was rewritten, may not be kept as rewritten: each step and part ticked
+    /// before that is not there after as it was, under its letter. Whatever was not ticked may be changed.
+    /// </summary>
+    public static IReadOnlyList<string> Unkept(PlanDocument was, PlanDocument now)
+    {
+        var refusals = new List<string>();
+        foreach (var step in was.Steps.Where(s => s.Ticked))
+        {
+            var kept = now.Find(step.Letter);
+            if (kept is not null && Same(step, kept))
+            {
+                continue;
+            }
+
+            var moved = now.Steps.FirstOrDefault(n => n.Letter != step.Letter && Same(step with { Letter = n.Letter, Of = n.Of }, n) && !was.Steps.Any(w => Same(w, n)));
+            var done = moved is not null ? $"re-lettered {moved.Letter}" : kept is null ? "removed" : "changed";
+            refusals.Add($"Ticked {(step.Of is null ? "step" : "part")} {step.Letter} is {done}. A rewrite keeps what is ticked as it is, with its letter.");
+        }
+
+        return refusals;
+    }
+
+    /// <summary>
     /// Why the document, read before and after the task's work, holds a change the task may not keep; empty where
     /// it may. <paramref name="steps"/> are the letters of the task's steps and parts in this plan.
     /// </summary>
