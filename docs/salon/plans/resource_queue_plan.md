@@ -718,9 +718,16 @@ Still waiting:
       not refused for ever. A run measured at no processor time claims no processors.
       `tests/Salon.Core.Tests/ClaimEstimateTests.cs`. Checked against the code by Sonnet, read-only,
       2026-12-02; its run of the tests passed.
-- [ ] **F3** The machine keeps the recent runs of each kind of call in each repository, their
+- [x] **F3** The machine keeps the recent runs of each kind of call in each repository, their
       peak memory and processors, in the data folder under the queue's lock: `build`, `test`
       whole, `test` selected, `look`, and each check by name. Tests, with two processes writing at once.
+      Built 2026-12-02. `CommandRuns` (`src/Salon.Engine/CommandRuns.cs`) keeps the last five runs of
+      each kind in `command-runs.json`, keyed by `Driver.RepositoryKey` and by `CommandKinds`
+      (`src/Salon.Core/ClaimEstimate.cs`). A run is kept as processor time and duration, from which
+      `MeasuredRun.Processors` is taken. The queue's lock and its write are moved, unchanged, into
+      `QueueFiles`, which both use. Tests: `tests/Salon.Engine.Tests/CommandRunsTests.cs`, the two
+      writers being `QueueProbe`'s `record` mode. Nothing outside the tests records a run yet: that is
+      F5. Checked against the code by Sonnet, read-only, 2026-12-02; its run of the tests passed.
 - [ ] **F4** The memory a claim is admitted against is what the machine has free, less the
       reserve (a tenth of its memory), less what admitted claims have yet to take up, and never
       above `budget.json`; the processors, the machine's count less what admitted claims have yet
