@@ -499,7 +499,7 @@ B4), which will count with the same rule.
 
 F1, a task that waits on a task:
 
-- [ ] [[f1a]] A proposal is made under a task's address. `propose_task` mints the next
+- [x] [[f1a]] {by SAL-TK-106} A proposal is made under a task's address. `propose_task` mints the next
   `TK` address from the repository's catalogue and records it as the proposal's id; its
   reply names the address. A refused call mints nothing. A proposal recorded with a `P`
   id is still read, shown and answered.

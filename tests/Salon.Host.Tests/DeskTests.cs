@@ -160,8 +160,8 @@ public class DeskCliTests
 
         Assert.Equal(Program.Ok, exit);
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Contains("proposed P1: Fix it (direct); approve or turn it down on the page", lines);
-        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal P1. Nothing has started."));
+        Assert.Contains("proposed TST-TK-1: Fix it (direct); approve or turn it down on the page", lines);
+        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-TK-1. Nothing has started."));
         var proposal = Assert.Single(world.State.Proposals);
         Assert.True(proposal.Open);
         Assert.Equal(("Fix it", "Do the thing\nin full", "direct", "alongside", "nothing else is near"), (proposal.Asked.Name, proposal.Asked.Description, proposal.Asked.Workflow, proposal.Asked.Where, proposal.Asked.Why));
@@ -179,7 +179,7 @@ public class DeskCliTests
         var (exit, output) = world.Salon("desk", "say", world.Key, "and now?");
 
         Assert.Equal(Program.Ok, exit);
-        Assert.DoesNotContain("proposed P1", output);
+        Assert.DoesNotContain("proposed TST-TK-1", output);
         Assert.Single(world.State.Proposals);
     }
 
@@ -526,7 +526,7 @@ public class DeskMachineCommandsTests
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
         HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");
-        return (world, "P1");
+        return (world, "TST-TK-1");
     }
 
     [Fact]
@@ -548,7 +548,7 @@ public class DeskMachineCommandsTests
         Assert.Equal(ConversationState.Salon, told.From);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The user approved proposal P1. It is task `{address}`.", told.Text);
+        Assert.Equal($"The user approved proposal {id}. It is task `{address}`.", told.Text);
     }
 
     [Fact]
@@ -672,7 +672,7 @@ public class DeskMachineCommandsTests
         Assert.Equal("Do a smaller thing", decided.Description);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The user approved proposal P1, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
+        Assert.Equal($"The user approved proposal {id}, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -700,7 +700,7 @@ public class DeskMachineCommandsTests
         Assert.True(outcome.Done, outcome.Message);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((false, null, "not now\nthanks"), (decided.Approved, decided.TaskId, decided.Note));
-        Assert.Equal("The user turned down proposal P1, saying: not now thanks.", world.State.Lines.Last().Text);
+        Assert.Equal($"The user turned down proposal {id}, saying: not now thanks.", world.State.Lines.Last().Text);
         Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
     }
 
@@ -712,7 +712,7 @@ public class DeskMachineCommandsTests
 
         await world.Machine.AnswerAsync(world.NodeId, id, "decline", null);
 
-        Assert.Equal("The user turned down proposal P1.", world.State.Lines.Last().Text);
+        Assert.Equal($"The user turned down proposal {id}.", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -795,9 +795,9 @@ public class DeskWholeRunTests
 
         var said = world.Salon("desk", "say", world.Key, "please propose something");
         Assert.Equal(Program.Ok, said.ExitCode);
-        Assert.Contains("proposed P1", said.Output);
+        Assert.Contains("proposed TST-TK-1", said.Output);
 
-        var approved = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null);
+        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         var taskId = approved.TaskId!;
         world.Launch.WaitUntilAtRest(taskId);
@@ -809,7 +809,7 @@ public class DeskWholeRunTests
         Assert.DoesNotContain(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         var gateTurn = world.Sessioned.Last();
         Assert.DoesNotContain("Task `", gateTurn);
-        Assert.Contains("The user approved proposal P1", gateTurn);
+        Assert.Contains("The user approved proposal TST-TK-1", gateTurn);
 
         var decide = world.Salon("decide", taskId, "approve");
         Assert.Equal(Program.Ok, decide.ExitCode);
