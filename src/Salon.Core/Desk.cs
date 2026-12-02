@@ -239,6 +239,10 @@ public static class Desk
         A task is one piece of work that an agent can finish and check within a step's time: one step of a plan, not
         the plan. Put larger work to the user as several tasks, each proposed when what it needs is merged.{PlanFirst(workflows)}
 
+        Where a task builds steps of a plan that has an address and is not approved, name them in `builds`. Its
+        author then keeps the plan in step with the code: it ticks what it builds, and splits a step it builds only
+        some of. Do not tell it to leave the plan alone. A step of an approved plan is started by salon, not proposed.
+
         Before you propose a task, ask whether it would get in the way of tasks under way: look at them with
         `{ListTasks}` and `{TaskStatus}`, and compare where they write and what they have changed with what the new
         task would touch. Say in the proposal's `why` which tasks you weighed and the files they share.

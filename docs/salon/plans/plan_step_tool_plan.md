@@ -193,4 +193,8 @@ information about the plan, not planning itself."
       reviewer's that it holds the plan's change to the code; the Desk's that a task
       names the steps it builds and is not told to leave the plan alone; the owner's what
       a split is. This joins step 8 of `standing_texts_plan.md`.
+      Built 2026-12-02, in the code where each text stands, for that step to carry. An
+      author given `plan_step` changes the plan's document only through it. The reviewer
+      is told of the plan for a task that builds steps of one, approved or not, and not
+      for a mend.
 - [ ] **11** `CLAUDE.md` and `design.md` say what a part is, the tool, and `by`.

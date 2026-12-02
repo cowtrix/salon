@@ -257,8 +257,12 @@ public static class Owner
         may write. You stand for the plan from that approval until its last landing is merged or the user declines it.
 
         The plan's document is `{document}`. The plan has a branch of its own, `{branch}`. Each step that is not
-        the user's, a gate or a planning step is done by a task, which starts from that branch and, once its own review has passed, is merged into it; the step is then
-        ticked in the document on that branch. At a gate the user is shown what the branch holds and decides. Salon
+        the user's, a gate or a planning step is done by a task, which starts from that branch and, once its own review has passed, is merged into it.
+        The task ticks in the document what it built; where it built only some of a step, it splits the step into
+        parts and ticks those it built. At the merge salon ticks the task's steps it neither ticked nor split. A split
+        adds nothing: its parts together say what the step said, the step is done when every part is, and salon
+        starts a part left as it starts a step. You are told of each split; it needs no answer. At a gate the user
+        is shown what the branch holds and decides. Salon
         does all of this itself: it starts a step when what it comes after is done, merges, ticks and runs the checks.
         You are never asked whether a step is ready.
 

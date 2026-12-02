@@ -24,16 +24,24 @@ public static class StepStanding
         { Plan: { } plan } when state.Mend is not null || state.PlanSteps.Count == 0 => Texts.Fill("step-place-mend", new Dictionary<string, string> { ["plan"] = plan }),
         { Plan: { } plan } => Texts.Fill("step-place-plan", new Dictionary<string, string>
         {
-            ["steps"] = (state.PlanSteps.Count == 1 ? "step " : "steps ") + And(state.PlanSteps.Select(s => $"`{s}`")),
+            ["steps"] = BuiltSteps(state),
             ["plan"] = plan,
         }),
         { PlanSteps: [var first, ..] } when Addresses.ParseStep(first) is { } step => $"{Who(state).TrimEnd()} " + Texts.Fill("step-place-builds", new Dictionary<string, string>
         {
-            ["steps"] = (state.PlanSteps.Count == 1 ? "step " : "steps ") + And(state.PlanSteps.Select(s => $"`{s}`")),
+            ["steps"] = BuiltSteps(state),
             ["plan"] = step.Plan.ToString(),
         }),
         _ => Who(state),
     };
+
+    /// <summary>The plan steps the task builds, as "step `SAL-PL-1c`" or "steps `SAL-PL-1c` and `SAL-PL-1d`".</summary>
+    public static string BuiltSteps(TaskState state) =>
+        (state.PlanSteps.Count == 1 ? "step " : "steps ") + And(state.PlanSteps.Select(s => $"`{s}`"));
+
+    /// <summary>The plan whose steps the task builds, approved or not; null where it builds none, and for a mend.</summary>
+    public static string? BuiltPlan(TaskState state) =>
+        state.Mend is not null || state.PlanSteps is not [var first, ..] ? null : state.Plan ?? Addresses.ParseStep(first)?.Plan.ToString();
 
     private static string Who(TaskState state) => Texts.Template(state.DispatchedBy == Desk.Dispatcher ? "step-place-desk" : "step-place-user");
 

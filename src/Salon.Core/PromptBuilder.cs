@@ -82,7 +82,9 @@ public static class PromptBuilder
 
                 if (state.Plan is { } ofPlan)
                 {
-                    sb.Append($"You may not change the plan's own document, `{Plans.Folder}/{ofPlan}-*.md`.\n");
+                    sb.Append(tools?.Contains(PlanStepTool.Tool) == true
+                        ? $"You change the plan's own document, `{Plans.Folder}/{ofPlan}-*.md`, only through `{PlanStepTool.Tool}`.\n"
+                        : $"You may not change the plan's own document, `{Plans.Folder}/{ofPlan}-*.md`.\n");
                 }
 
                 if (config is not null)
@@ -118,6 +120,14 @@ public static class PromptBuilder
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
+
+            if (StepStanding.BuiltPlan(state) is { } built)
+            {
+                sb.Append("\n## The plan\n\n");
+                sb.Append($"This task builds {StepStanding.BuiltSteps(state)} of plan `{built}`. Its author ticks in the plan's document what it built, and splits a step it built only some of into parts; that change is in the diff. ");
+                sb.Append("Hold it to the code as you hold the rest: a step or part ticked is built whole, and a split's parts together say what the step said and nothing more. ");
+                sb.Append("A step built only in part and neither split nor left unticked is a finding.\n");
+            }
 
             if (state.Checks.Count > 0)
             {
@@ -183,9 +193,9 @@ public static class PromptBuilder
             if (tools.Contains(PlanStepTool.Tool))
             {
                 sb.Append("\n## The plan's steps\n\n");
-                sb.Append($"The code and the plan change together. Before you finish, call `{PlanStepTool.Tool}` with `{PlanStepTool.Tick}` for each step or part of this task's that you built whole. ");
-                sb.Append($"Where you built only some of one, call it with `{PlanStepTool.Split}`: give the parts that together say what it said, mark those you built, and give a part left for later what it waits on. ");
-                sb.Append("Salon writes the plan's document; do not edit it yourself.\n");
+                sb.Append($"The plan and the code change together: what this task builds, it says in the plan. Before you finish, call `{PlanStepTool.Tool}` with `{PlanStepTool.Tick}` for each step or part of this task's that you built whole. ");
+                sb.Append($"Where you built only some of one, call it with `{PlanStepTool.Split}`: give parts that together say what it said and nothing more, mark those you built, and give a part left for later what it waits on, where you know. ");
+                sb.Append("A split adds no work and rewords nothing. Salon writes the plan's document; do not edit it yourself. The reviewer holds what you tick to the code.\n");
             }
 
             if (tools.Contains(Questions.Ask))
