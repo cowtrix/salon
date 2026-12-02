@@ -212,7 +212,7 @@ public sealed class LookToolTests
     }
 
     [Fact]
-    public async Task A_look_claims_what_the_project_says_of_the_machine_gives_the_looker_the_attach_and_lets_go_after()
+    public async Task A_look_claims_what_the_project_says_of_the_machine_or_else_the_estimate_gives_the_looker_the_attach_and_lets_go_after()
     {
         using var repo = new SimulatedTestRepo();
         var queue = new FakeQueue();
@@ -231,11 +231,13 @@ public sealed class LookToolTests
         await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
         await free.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
 
-        var request = Assert.Single(queue.Requests);
+        Assert.Equal(2, queue.Requests.Count);
+        var request = queue.Requests[0];
         Assert.Equal(("task-1", "implement", 2), (request.Task, request.Step, request.Claim[ResourceNames.Processors]));
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, []), queue.Requests[1].Claim);
         Assert.NotNull(Assert.Single(looker.Jobs).Started);
-        Assert.Equal((0, 1), (releasedWhileLooking, queue.Released));
-        Assert.Null(Assert.Single(freeLooker.Jobs).Started);
+        Assert.Equal((0, 2), (releasedWhileLooking, queue.Released));
+        Assert.NotNull(Assert.Single(freeLooker.Jobs).Started);
     }
 
     [Fact]

@@ -182,7 +182,7 @@ public class CommandRunnerSeamTests
             Checks = new Dictionary<string, string> { ["build"] = Build, ["test"] = Test },
             CheckClaims = buildClaim is null
                 ? new Dictionary<string, IReadOnlyDictionary<string, int>>()
-                : new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = buildClaim },
+                : new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = buildClaim, ["test"] = new Dictionary<string, int>() },
         };
 
     private static Driver DriverOver(TestRepo repo, TableCommandRunner table)

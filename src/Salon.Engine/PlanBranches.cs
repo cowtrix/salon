@@ -7,20 +7,22 @@ namespace Salon.Engine;
 /// <summary>Runs one of a repository's checks in a folder, with its claim on the machine where it has one.</summary>
 internal static class CheckRuns
 {
-    /// <param name="queued">Called once if the claim has to be waited for.</param>
-    /// <param name="granted">Called once the claim is held, waited for or not.</param>
+    /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
+    /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
+    /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
     /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
         string folder,
+        string repositoryRoot,
         ICommandRunner commands,
         IResourceQueue? resources,
         TimeSpan? checkTimeout,
         string taskId,
         string stepId,
-        Action<QueuePlace>? queued,
-        Action? granted,
+        Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
+        Action<IReadOnlyDictionary<string, int>>? granted,
         CancellationToken cancellationToken,
         Address? writes = null)
     {
@@ -31,7 +33,8 @@ internal static class CheckRuns
         }
 
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
-        var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
+        var kind = CommandKinds.Check(name);
+        var claim = MeasuredClaims.For(resources, repositoryRoot, kind, config.CheckClaims.GetValueOrDefault(name));
         var queue = resources is not null && claim.Count > 0 ? resources : null;
         if (queue?.Budget.Refusal(claim) is { } tooBig)
         {
@@ -43,14 +46,18 @@ internal static class CheckRuns
         {
             if (queue is not null)
             {
-                held = await queue.ClaimAsync(new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim), cancellationToken, queued);
-                granted?.Invoke();
+                held = await queue.ClaimAsync(
+                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim),
+                    cancellationToken,
+                    queued is null ? null : place => queued(place, claim));
+                granted?.Invoke(claim);
             }
 
             var result = await commands.RunAsync(
                 new CommandRequest(config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            MeasuredClaims.Record(resources, repositoryRoot, kind, result);
             return result.End == ToolProcessEnd.TimedOut
                 ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]", result.Usage)
                 : (result.ExitCode, result.Output, result.Usage);
@@ -210,7 +217,7 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
         {
             foreach (var name in checks)
             {
-                var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
+                var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
                 if (exitCode != 0)
                 {
                     return (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);

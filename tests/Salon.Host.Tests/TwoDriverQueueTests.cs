@@ -43,7 +43,27 @@ public class TwoDriverQueueTests
     }
 
     [Fact]
-    public async Task Two_driver_processes_with_whole_budget_checks_run_them_one_after_the_other()
+    public Task Two_driver_processes_with_whole_budget_checks_run_them_one_after_the_other() =>
+        RunOneAfterTheOther(
+            new Dictionary<string, int> { [ResourceNames.Memory] = 500, [ResourceNames.Processors] = 2 },
+            (_, _, _) => { });
+
+    [Fact]
+    public Task Two_driver_processes_whose_checks_claim_nothing_declared_wait_for_each_others_measured_memory() =>
+        RunOneAfterTheOther(
+            null,
+            (home, one, two) =>
+            {
+                // Each is estimated at 350 and a quarter, so two do not fit in a budget of 500.
+                var runs = new CommandRuns(home);
+                runs.Record(one.Root, CommandKinds.Check("build"), new MeasuredRun(350, 0, 1_000));
+                runs.Record(two.Root, CommandKinds.Check("build"), new MeasuredRun(350, 0, 1_000));
+            });
+
+    /// <summary>Two tasks whose build checks may not run together, the budget being 500 MB and 2 processors.</summary>
+    /// <param name="claim">What the build check declares; null for nothing declared.</param>
+    /// <param name="before">Prepares the data folder and the two repositories before the tasks start.</param>
+    private static async Task RunOneAfterTheOther(Dictionary<string, int>? claim, Action<string, TestRepo, TestRepo> before)
     {
         using var home = new TestHome();
         Directory.CreateDirectory(home.Path);
@@ -54,14 +74,20 @@ public class TwoDriverQueueTests
         var command = OperatingSystem.IsWindows()
             ? $"echo start>>\"{log}\" & ping -n 3 127.0.0.1 > nul & echo end>>\"{log}\""
             : $"echo start>>'{log}'; sleep 2; echo end>>'{log}'";
-        var whole = new Dictionary<string, int> { [ResourceNames.Memory] = 500, [ResourceNames.Processors] = 2 };
+        var claims = new Dictionary<string, IReadOnlyDictionary<string, int>> { ["test"] = new Dictionary<string, int>() };
+        if (claim is not null)
+        {
+            claims["build"] = claim;
+        }
+
         var config = DefaultConfig with
         {
             Checks = new Dictionary<string, string> { ["build"] = command, ["test"] = PassingTest },
-            CheckClaims = new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = whole },
+            CheckClaims = claims,
         };
         using var one = new TestRepo(config);
         using var two = new TestRepo(config);
+        before(home.Path, one, two);
         var scriptOne = Path.Combine(one.Root, ".git", "fake-script.json");
         var scriptTwo = Path.Combine(two.Root, ".git", "fake-script.json");
         File.WriteAllText(scriptOne, Script(Passing).ToJson());

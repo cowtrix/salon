@@ -1399,11 +1399,10 @@ public sealed class Driver
         /// </summary>
         private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
         {
-            var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
-                config, name, worktree, driver.Commands, driver.Resources, driver.CheckTimeout, taskId, of?.StepId ?? "plan",
-                place =>
+                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, taskId, of?.StepId ?? "plan",
+                (place, claim) =>
                 {
                     waitingSince = Stopwatch.GetTimestamp();
                     if (of is { } step)
@@ -1411,7 +1410,7 @@ public sealed class Driver
                         Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
                     }
                 },
-                () =>
+                claim =>
                 {
                     if (waitingSince != 0 && of is { } waited)
                     {

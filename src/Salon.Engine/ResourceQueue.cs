@@ -64,11 +64,15 @@ public sealed class ResourceQueue : IResourceQueue
         _time = time ?? TimeProvider.System;
         _poll = poll ?? DefaultPoll;
         FilePath = Path.Combine(dataFolder, FileName);
+        Runs = new CommandRuns(dataFolder);
     }
 
     public string FilePath { get; }
 
     public ResourceBudget Budget { get; }
+
+    /// <summary>The runs kept beside the queue, from which a claim not declared is estimated.</summary>
+    public CommandRuns Runs { get; }
 
     /// <summary>The claims and the waiters now, without those whose processes have gone. Empty when there is no file yet.</summary>
     public ResourceQueueState Read() => Clean(ReadState());
@@ -282,6 +286,9 @@ public sealed class ResourceQueue : IResourceQueue
 public interface IResourceQueue
 {
     ResourceBudget Budget { get; }
+
+    /// <summary>Where the runs of commands are kept; null where none are, and a claim not declared is a third of the budget.</summary>
+    CommandRuns? Runs => null;
 
     /// <summary>
     /// Waits for the claim and returns it held. Cancelling leaves the line. <paramref name="queued"/>, when given, is

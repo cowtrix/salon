@@ -42,6 +42,7 @@ public class ToolQueueTests
     private sealed class FakeQueue(ResourceBudget? budget = null) : IResourceQueue
     {
         public ResourceBudget Budget { get; } = budget ?? ResourceBudget.Of(1000, 4);
+        public CommandRuns? Runs { get; init; }
         public TimeSpan Delay;
         public bool Throws;
         public Action? OnClaim;
@@ -113,17 +114,43 @@ public class ToolQueueTests
     }
 
     [Fact]
-    public async Task A_call_with_no_claim_does_not_touch_the_queue()
+    public async Task A_call_declared_to_claim_nothing_does_not_touch_the_queue()
     {
         using var repo = new TestRepo();
         var queue = new FakeQueue();
-        var (tools, _) = Tools(repo, DefaultConfig, queue);
+        var (tools, _) = Tools(repo, WithTest("git --version", []), queue);
 
-        var result = await tools.CallAsync("build", [], CancellationToken.None);
+        var result = await tools.CallAsync("test", [], CancellationToken.None);
         await tools.DisposeAsync();
 
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(queue.Requests);
+    }
+
+    [Fact]
+    public async Task A_call_with_no_claim_declared_claims_the_estimate_of_its_kind_and_records_what_it_took()
+    {
+        using var repo = new TestRepo();
+        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        try
+        {
+            var runs = new CommandRuns(data);
+            var whole = CommandKinds.Tool(ToolCommands.Test);
+            runs.Record(repo.Root, whole, new MeasuredRun(200, 1_000, 1_000));
+            var queue = new FakeQueue { Runs = runs };
+            var (tools, _) = Tools(repo, WithTest("git --version", null), queue);
+
+            await tools.CallAsync("test", [], CancellationToken.None);
+            await tools.DisposeAsync();
+
+            Assert.Equal(ClaimEstimate.Of(queue.Budget, runs.Of(repo.Root, whole).Take(1).ToList()), Assert.Single(queue.Requests).Claim);
+            Assert.Equal(OperatingSystem.IsWindows() ? 2 : 1, runs.Of(repo.Root, whole).Count);
+            Assert.Empty(runs.Of(repo.Root, CommandKinds.Tool(ToolCommands.Test, selected: true)));
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
     }
 
     [Fact]

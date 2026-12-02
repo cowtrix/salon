@@ -13,6 +13,8 @@ public class CheckQueueTests
     private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";
     private static readonly Dictionary<string, int> Small = new() { [ResourceNames.Memory] = 100, [ResourceNames.Processors] = 1 };
 
+    private static readonly Dictionary<string, int> Nothing = [];
+
     private static readonly string Lines = OperatingSystem.IsWindows()
         ? "for /L %i in (1,1,1000) do @echo 0123456789012345678901234567890123456789"
         : "for i in $(seq 1000); do echo 0123456789012345678901234567890123456789; done";
@@ -22,8 +24,8 @@ public class CheckQueueTests
         {
             Checks = new Dictionary<string, string> { ["build"] = command, ["test"] = PassingTest },
             CheckClaims = claim is null
-                ? new Dictionary<string, IReadOnlyDictionary<string, int>>()
-                : new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = claim },
+                ? new Dictionary<string, IReadOnlyDictionary<string, int>> { ["test"] = Nothing }
+                : new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = claim, ["test"] = Nothing },
         };
 
     private sealed class FakeClaim(FakeQueue queue) : IResourceClaim
@@ -53,6 +55,7 @@ public class CheckQueueTests
     private sealed class FakeQueue(ResourceBudget? budget = null) : IResourceQueue
     {
         public ResourceBudget Budget { get; } = budget ?? ResourceBudget.Of(1000, 4);
+        public CommandRuns? Runs { get; init; }
         public bool Throws;
         public bool Hold;
         public readonly List<ResourceRequest> Requests = [];
@@ -115,15 +118,48 @@ public class CheckQueueTests
     }
 
     [Fact]
-    public async Task A_check_with_no_claim_does_not_touch_the_queue()
+    public async Task A_check_declared_to_claim_nothing_does_not_touch_the_queue()
     {
-        using var repo = new TestRepo(WithBuild("git --version", null));
+        using var repo = new TestRepo(WithBuild("git --version", Nothing));
         var queue = new FakeQueue();
 
         var (_, events) = await Run(repo, queue);
 
         Assert.Empty(queue.Requests);
         Assert.Equal(2, events.OfType<CheckResult>().Count());
+    }
+
+    [Fact]
+    public async Task A_check_with_no_claim_declared_and_no_run_kept_claims_a_third_of_the_budget()
+    {
+        using var repo = new TestRepo(WithBuild("git --version", null));
+        var queue = new FakeQueue();
+
+        await Run(repo, queue);
+
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, []), Assert.Single(queue.Requests).Claim);
+    }
+
+    [Fact]
+    public async Task A_check_with_no_claim_declared_claims_the_estimate_from_its_runs_and_records_what_it_took()
+    {
+        using var repo = new TestRepo(WithBuild("git --version", null));
+        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        try
+        {
+            var runs = new CommandRuns(data);
+            runs.Record(repo.Root, CommandKinds.Check("build"), new MeasuredRun(200, 1_000, 1_000));
+            var queue = new FakeQueue { Runs = runs };
+
+            await Run(repo, queue);
+
+            Assert.Equal(ClaimEstimate.Of(queue.Budget, [new MeasuredRun(200, 1_000, 1_000)]), Assert.Single(queue.Requests).Claim);
+            Assert.Equal(OperatingSystem.IsWindows() ? 2 : 1, runs.Of(repo.Root, CommandKinds.Check("build")).Count);
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
     }
 
     [Fact]

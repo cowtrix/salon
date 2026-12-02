@@ -264,10 +264,16 @@ public static class ToolCommands
     /// What a call to the tool would claim of the machine: the tool's own claims, else those of the check of the
     /// same name, else nothing. It does not change what a call runs.
     /// </summary>
-    public static IReadOnlyDictionary<string, int> Claims(SalonConfig config, string tool) =>
+    public static IReadOnlyDictionary<string, int> Claims(SalonConfig config, string tool) => DeclaredClaims(config, tool) ?? NoClaims;
+
+    /// <summary>
+    /// As <see cref="Claims"/>, but null where a command's claim is not declared and so is to be estimated. A tool
+    /// that runs no command of the repository's declares that it claims nothing.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int>? DeclaredClaims(SalonConfig config, string tool) =>
         tool is Build or Test
-            ? Settings(config, tool).Claims ?? config.CheckClaims.GetValueOrDefault(tool) ?? NoClaims
-            : tool == Look ? config.Tools.Look?.Claims ?? NoClaims
+            ? Settings(config, tool).Claims ?? config.CheckClaims.GetValueOrDefault(tool)
+            : tool == Look ? config.Tools.Look?.Claims
             : NoClaims;
 
     private static readonly IReadOnlyDictionary<string, int> NoClaims = new Dictionary<string, int>();

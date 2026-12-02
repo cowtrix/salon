@@ -253,7 +253,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
             }
 
-            var claim = ToolCommands.Claims(_config, tool);
+            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && select.Count > 0);
+            var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, ToolCommands.DeclaredClaims(_config, tool));
             var queued = _resources is not null && claim.Count > 0;
             if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
             {
@@ -299,6 +300,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         stop.Token));
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
+                MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
                 var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
                 _ignored = Ignored();
                 if (changed.Count > 0)
