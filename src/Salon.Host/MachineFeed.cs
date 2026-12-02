@@ -18,12 +18,15 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private readonly ITaskFeed _tasks;
     private readonly ILogger<MachineFeed>? _logger;
     private readonly TimeSpan _interval;
+    private readonly IMachineReadings? _readings;
     private readonly Lock _gate = new();
     private (long Length, DateTime Written)? _stamp;
     private volatile MachineView _view = MachineView.Empty;
 
-    public MachineFeed(string dataFolder, ITaskFeed tasks, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null)
+    /// <param name="readings">What tells how much a held claim's command holds now; without it, that is not shown.</param>
+    public MachineFeed(string dataFolder, ITaskFeed tasks, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null)
     {
+        _readings = readings;
         _dataFolder = dataFolder;
         _tasks = tasks;
         _logger = logger;
@@ -97,16 +100,16 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         }
 
         var known = _tasks.Tasks.Concat(_tasks.Archived).ToList();
-        MachineEntry Entry(QueueEntry e)
+        MachineEntry Entry(QueueEntry e, bool held)
         {
             var matches = known.Where(t => t.TaskId == e.Task).Take(2).ToList();
             var task = matches.Count == 1 ? matches[0] : null;
             return new MachineEntry(e.Task, e.Step, e.Claim.GetValueOrDefault(ResourceNames.Memory), e.Claim.GetValueOrDefault(ResourceNames.Cpus), e.At,
-                task?.Repository, task?.Address, task?.Name);
+                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null);
         }
 
-        var claims = state.Claims.Select(Entry).ToList();
-        var waiters = state.Waiters.Select(Entry).ToList();
+        var claims = state.Claims.Select(c => Entry(c, held: true)).ToList();
+        var waiters = state.Waiters.Select(w => Entry(w, held: false)).ToList();
         return new MachineView(
             budget.Of(ResourceNames.Memory),
             budget.Of(ResourceNames.Cpus),

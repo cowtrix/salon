@@ -98,6 +98,30 @@ public sealed class MachineQueueViewTests : IDisposable
         Assert.Equal([4, 1], machine.Waiters.Select(w => w.Cpus));
     }
 
+    private sealed class Holding(Dictionary<string, long> held) : IMachineReadings
+    {
+        public MemoryReading? Memory() => null;
+
+        public long? HoldsMb(string claimId) => held.TryGetValue(claimId, out var holds) ? holds : null;
+    }
+
+    [Fact]
+    public void A_claim_held_gives_what_its_command_holds_now_where_that_was_read_and_a_waiter_gives_none()
+    {
+        var me = Environment.ProcessId;
+        Write(
+            [Entry("a", "20261129-0001-one", "check", 2048, 2, me, 1), Entry("b", "20261129-0002-two", "build", 1024, 1, me, 2)],
+            [Entry("c", "20261129-0003-three", "test", 512, 1, me, 3)]);
+        var feed = new MachineFeed(_folder, new TasksOf([]), interval: TimeSpan.FromMilliseconds(20),
+            readings: new Holding(new() { ["a"] = 700, ["c"] = 1 }));
+
+        feed.Refresh();
+
+        Assert.Equal([700L, null], feed.Machine.Claims.Select(c => c.HoldsMb));
+        Assert.Equal([2048, 1024], feed.Machine.Claims.Select(c => c.MemoryMb));
+        Assert.Null(Assert.Single(feed.Machine.Waiters).HoldsMb);
+    }
+
     [Fact]
     public void A_file_that_cannot_be_understood_is_a_problem_naming_it()
     {

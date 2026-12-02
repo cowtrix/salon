@@ -21,7 +21,7 @@
             <ul class="machine-list machine-claims">
                 @foreach (var claim in machine.Claims)
                 {
-                    <li>@TaskText(claim)<span class="machine-size">@Size(claim)</span> <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span></li>
+                    <li>@TaskText(claim)<span class="machine-size" data-tip="@(claim.HoldsMb is null ? null : "Held now, of the claim")">@Size(claim)</span> <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span></li>
                 }
             </ul>
         }
@@ -78,8 +78,13 @@
         return $"Using {memory}, {processors}";
     }
 
-    private static string Size(MachineEntry entry) =>
-        string.Join(", ", new[] { entry.MemoryMb > 0 ? $"{entry.MemoryMb} MB" : null, entry.Cpus > 0 ? $"{entry.Cpus} processors" : null }.OfType<string>());
+    private static string Size(MachineEntry entry)
+    {
+        var memory = entry.MemoryMb <= 0 ? null : entry.HoldsMb is { } holds ? $"{holds} of {entry.MemoryMb} MB" : $"{entry.MemoryMb} MB";
+        return string.Join(", ", new[] { memory, entry.Cpus > 0 ? Processors(entry.Cpus) : null }.OfType<string>());
+    }
+
+    private static string Processors(int n) => n == 1 ? "1 processor" : $"{n} processors";
 
     internal static string Ordinal(int n)
     {

@@ -71,6 +71,21 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
+    public void A_holder_whose_command_was_read_shows_what_it_holds_of_its_claim_with_a_tip()
+    {
+        _machine.Machine = new(6144, 8, 3072, 3,
+            [Entry("t-1", "check", 2048, 2) with { HoldsMb = 700 }, Entry("t-2", "build", 1024, 1)], []);
+
+        var block = Render<MachineBlock>();
+
+        var sizes = block.FindAll(".machine-claims .machine-size");
+        Assert.Equal("700 of 2048 MB, 2 processors", sizes[0].TextContent);
+        Assert.Equal("Held now, of the claim", sizes[0].GetAttribute("data-tip"));
+        Assert.Equal("1024 MB, 1 processor", sizes[1].TextContent);
+        Assert.Null(sizes[1].GetAttribute("data-tip"));
+    }
+
+    [Fact]
     public void A_known_task_links_to_its_page_and_an_unknown_one_does_not()
     {
         _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1, address: "SAL-TK-9"), Entry("t-8", "check", 1, 1, repository: null)]);
