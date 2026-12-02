@@ -444,7 +444,7 @@ public sealed class WorldView
                     ? WorldNode.WaitingForResources : null,
                 Parent = id,
                 WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished)
-                    || (step.Status == StepStatus.Asking && task.WaitsOnAnswers),
+                    || (step.Status is StepStatus.Asking or StepStatus.Running && step.Step.Id == task.CurrentStep && task.WaitsOnAnswers),
                 ChangedAt = step.Attempts.Count > 0 ? step.Attempts[^1].FinishedAt ?? step.Attempts[^1].StartedAt : null,
                 Repository = task.Repository,
                 TaskId = task.TaskId,

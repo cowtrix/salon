@@ -90,7 +90,7 @@ was the person's and was not put to them:":
 - [x] [[a]] {by SAL-TK-111} The planner asks what is worth asking. `plan.md`, `questions.md` and
   `review-plan.md` say what "The words of the planner" gives, word for word, and nothing
   of theirs that it replaces. Tests in `PlanWorkflowTests` find each.
-- [ ] [[b]] A question shows the task as waiting on the person as soon as it is put. A
+- [x] [[b]] {by SAL-TK-112} A question shows the task as waiting on the person as soon as it is put. A
   task whose running step has a question open that blocks is shown on the page and in
   the Desk's status as waiting on the person, and stops being so when it is answered or
   the step ends. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
