@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Salon.Engine.Tests\TestRepo.cs" Link="TestRepo.cs" />
+    <Compile Include="..\Salon.Engine.Tests\TestDataFolder.cs" Link="TestDataFolder.cs" />
   </ItemGroup>
 </Project>
