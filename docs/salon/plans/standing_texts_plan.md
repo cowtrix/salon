@@ -215,6 +215,14 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       author's account: together the reviewer sees what it asked for and what the author
       says it did. To settle then: every earlier review or the last only, and whether it is
       told not to hold to them where the work has moved on.
+- [ ] **14** A plan's step is named by its address, `SAL-PL-5f1a`, wherever an agent
+      writes for another: the Desk in a description, the owner in a brief or a mend, an
+      author or reviewer in its account, a planner where it names another plan's step. Not
+      "step f1a of SAL-PL-5", which a search for the address does not find. The human,
+      2026-12-02, of a description that named a step so: "this works semantically, but if
+      agents write notes in this way, future agents may struggle to search for a specific
+      step shortcode." Salon's own lines already name the address. `step.md` says it, and
+      the Desk's and owner's texts with step 8, each with a test.
 
 ## The words of a step
 
