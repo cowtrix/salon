@@ -166,9 +166,15 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       said, and the prompt says that salon holds it to them: a change outside them is
       discarded, a step past its time is stopped. The Desk is told not to repeat these in a
       description. Tests of each line said and not said.
-- [ ] **7** (human) The process tier is run and salon installed, and a task that has
+- [x] **7** (human) The process tier is run and salon installed, and a task that has
       nothing to do with priming is run on it. Its prompt and what the agent did with it
       are read here, and the words changed where they fell short.
+      Run 2026-12-02 as SAL-TK-104, F2c of the ideation plan, approved and merged. The
+      author ran tests by name, kept to `AGENTS.md`, and checked a claim of the Desk's
+      against the code. The `test` line named only the unselected command, so the author
+      thought a selection kept the tier filter, and one name, a project's, ran all of Core
+      for six minutes. The line now names the command a selection runs. The Desk's
+      description settled design choices of its own: step 8.
 - [ ] **8** The Desk's standing text, the owner's and the mends' are templates, `desk.md`,
       `owner.md` and one for each mend, with what depends on the configuration or the call
       left in code and passed as values. Each gives the same text, character for
