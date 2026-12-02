@@ -46,6 +46,9 @@ queues for availability when the machine has not got it.
 - The user, 2026-12-02, on Open (f): "as you lean is fine." A step's time is its own and a longest
   wait (C3.1).
 
+- The user, 2026-12-02, on D2: cut to what the page shows. A waiting call or check says so on the
+  step, with its place and how long; who holds what is the sidebar's Machine block alone.
+
 - The user, 2026-12-02, on Open (b), (c) and (h), each as the author leant: the queue stays a file
   any salon process changes, with no service; model turns claim nothing; a command that starts
   others is claimed and measured as a whole, by its job, until its shell exits.
@@ -407,18 +410,11 @@ a driver started by `salon` is given the queue, two real driver processes were s
 the log records a wait and the view folds it, a mock scene (`queue`) shows a task waiting behind two
 others, and the host reads the queue file, read-only, for a machine block in the sidebar.
 
-Built but not ticked:
-
-- D2. A step on the task's page says "waiting for resources" with its place and how long, as
-  waiting and not failed or running, and `WorldView` does not fail a step for a wait. But what is
-  held by whom (task and size) is shown only by the machine block in the sidebar (D4), not in the
-  task's own page; see under D2.
-
 Built and verified 2026-12-02: C3, as C3.1 to C3.4. A call that waits five minutes is answered with
 its place and its likely turn, its place kept; a step's time leaves half an hour for waits. B4 and
 E1 to E3 are built and verified the same day: `validate` warns of a claim the budget could never
 grant, the documents say what was built, and every open point is settled. Not built: the Stretch.
-D2 waits for the user's choice; D5 and F8 need the user.
+D2 is cut to what the page shows, by the user's choice, and ticked. D5 and F8 need the user.
 
 Switched on by F5 (2026-12-02): every build, test and look call and every check claims, the
 estimate from its kind's recent runs where `salon.json` declares nothing, and this repository's
@@ -437,8 +433,6 @@ D1, D3 and D4 are built after that.
 
 Still waiting:
 
-- **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
-  the page shows.
 - **D5** needs the user.
 - **F8** needs the user: two real tasks testing at once, on an installed build of F5 or later.
 
@@ -665,10 +659,11 @@ Still waiting:
       `A_check_that_does_not_wait_records_neither_event`, `A_cancelled_waiting_check_records_no_grant`.
       Differences: the place is the one seen at the first look and is not updated as the line moves, so the
       page's "place in line" is the place when the wait began; the wait's length is shown from `Since`.
-- [ ] **D2** The task's page shows "waiting for resources" with the place in line and what is
-      held by whom (task and size), and shows it as waiting, not as failed or running. A step's
-      status in `WorldView` is not failed because of a wait.
-      Not ticked: partly done. Done: `StepDetail.razor` shows a queued call (`li.salon-tool.queued.waiting`,
+- [x] **D2** The task's page shows "waiting for resources" with the place in line and how long,
+      and shows it as waiting, not as failed or running. A step's status in `WorldView` is not
+      failed because of a wait. Cut by the user, 2026-12-02 (see Decided): what is held by whom is
+      the Machine block's alone. As first written, the step asked for that on the task's page too.
+      Read against the code 2026-11-29 by a reader other than the author. Done: `StepDetail.razor` shows a queued call (`li.salon-tool.queued.waiting`,
       "⏳ Waiting for resources, 2nd in line of 4, 40 s", from `CallState` and `WaitText`) and a queued check
       (`p.check.queued.waiting`, `role="status"`), neither with the `failed` or `running` class;
       `WorldNode.WaitingFor` ("waiting for resources", `WorldView.cs:270`) is set only on a step that is still
@@ -681,8 +676,7 @@ Still waiting:
       That is shown only by the machine block (`MachineBlock.razor`, D4), which is in the sidebar of every
       page (`Sidebar.razor`, `MainLayout.razor`), is hidden when the sidebar is collapsed, and is
       not part of the task's page or of a step. It shows holders and waiters by task and size
-      for the machine, not for one task's wait. Either the task's page shows it, or the step is cut to what
-      the page shows.
+      for the machine, not for one task's wait.
 - [x] **D3** A mock scene (`serve --mock <scene>`) has a task that waits behind two others.
       `src/Salon.Mock/Scenes.cs:81,154-176`: the scene `queue` has three tasks of one repository, two with
       a `build` check holding the machine and the third with a check queued at place 3 of 3, granted
