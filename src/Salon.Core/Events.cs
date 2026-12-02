@@ -257,6 +257,12 @@ public sealed record ToolCallFinished : TaskEvent
     public string End { get; init; } = Completed;
     public long DurationMs { get; init; }
 
+    /// <summary>The most memory the command and everything it started had committed at once, in megabytes; null where it was not measured.</summary>
+    public long? PeakMemoryMb { get; init; }
+
+    /// <summary>The processor time the command and everything it started took; null where it was not measured.</summary>
+    public long? ProcessorMs { get; init; }
+
     /// <summary>Paths the call left changed that were clean before it.</summary>
     public IReadOnlyList<string> ChangedPaths { get; init; } = [];
 }
@@ -343,6 +349,12 @@ public sealed record CheckResult : TaskEvent
     public required string Name { get; init; }
     public required int ExitCode { get; init; }
     public string Output { get; init; } = "";
+
+    /// <inheritdoc cref="ToolCallFinished.PeakMemoryMb"/>
+    public long? PeakMemoryMb { get; init; }
+
+    /// <inheritdoc cref="ToolCallFinished.ProcessorMs"/>
+    public long? ProcessorMs { get; init; }
 }
 
 public sealed record StepFinished : TaskEvent

@@ -10,7 +10,8 @@ internal enum ToolProcessEnd
     Stopped,
 }
 
-internal sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End);
+/// <param name="Usage">What the command and everything it started took; null where it was not measured.</param>
+internal sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End, CommandUsage? Usage = null);
 
 /// <summary>Runs a command line for a tool call: bounded in time and output, and stoppable with everything it started.</summary>
 internal static class ToolProcess
@@ -26,6 +27,7 @@ internal static class ToolProcess
         var info = Processes.ShellStartInfo(commandLine, workingDirectory);
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
+        using var measure = CommandMeasure.Of(process);
         try
         {
             started?.Invoke(process);
@@ -55,7 +57,7 @@ internal static class ToolProcess
         }
 
         await Task.WhenAny(reading, Task.Delay(Drain, CancellationToken.None));
-        return new ToolProcessResult(process.ExitCode, output.ToString(), clock.Elapsed, end);
+        return new ToolProcessResult(process.ExitCode, output.ToString(), clock.Elapsed, end, measure?.Read());
     }
 
     private static void Kill(Process process)

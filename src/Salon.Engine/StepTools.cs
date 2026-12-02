@@ -311,7 +311,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     ToolProcessEnd.TimedOut => ToolCallFinished.TimedOut,
                     ToolProcessEnd.Stopped => ToolCallFinished.Stopped,
                     _ => ToolCallFinished.Completed,
-                }) with { DurationMs = (long)result.Duration.TotalMilliseconds, ChangedPaths = changed });
+                }) with
+                {
+                    DurationMs = (long)result.Duration.TotalMilliseconds,
+                    PeakMemoryMb = result.Usage?.PeakMemoryMb,
+                    ProcessorMs = result.Usage?.ProcessorMs,
+                    ChangedPaths = changed,
+                });
 
                 var report = ReportOf(tool, result);
                 var number = _calls.Count + 1;

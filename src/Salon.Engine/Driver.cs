@@ -1222,7 +1222,7 @@ public sealed class Driver
                 {
                     foreach (var name in names)
                     {
-                        var (exitCode, output) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
+                        var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
                         if (exitCode != 0)
                         {
                             (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
@@ -1397,7 +1397,7 @@ public sealed class Driver
         /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
         /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
         {
             var claim = config.CheckClaims.GetValueOrDefault(name) ?? new Dictionary<string, int>();
             var waitingSince = 0L;
@@ -1435,8 +1435,17 @@ public sealed class Driver
             var what = "";
             foreach (var name in step.Checks)
             {
-                var (exitCode, output) = await RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken);
-                Append(new CheckResult { StepId = step.Id, Attempt = attempt, Name = name, ExitCode = exitCode, Output = output });
+                var (exitCode, output, usage) = await RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken);
+                Append(new CheckResult
+                {
+                    StepId = step.Id,
+                    Attempt = attempt,
+                    Name = name,
+                    ExitCode = exitCode,
+                    Output = output,
+                    PeakMemoryMb = usage?.PeakMemoryMb,
+                    ProcessorMs = usage?.ProcessorMs,
+                });
                 if (exitCode != 0)
                 {
                     failed.Add(name);

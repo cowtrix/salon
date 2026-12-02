@@ -10,7 +10,7 @@ internal static class CheckRuns
     /// <param name="queued">Called once if the claim has to be waited for.</param>
     /// <param name="granted">Called once the claim is held, waited for or not.</param>
     /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
-    public static async Task<(int ExitCode, string Output)> RunAsync(
+    public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
         string folder,
@@ -27,7 +27,7 @@ internal static class CheckRuns
         if (name == Plans.CheckName)
         {
             var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes);
-            return (passed ? 0 : 1, output);
+            return (passed ? 0 : 1, output, null);
         }
 
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
@@ -35,7 +35,7 @@ internal static class CheckRuns
         var queue = resources is not null && claim.Count > 0 ? resources : null;
         if (queue?.Budget.Refusal(claim) is { } tooBig)
         {
-            return (-1, tooBig);
+            return (-1, tooBig, null);
         }
 
         IResourceClaim? held = null;
@@ -52,8 +52,8 @@ internal static class CheckRuns
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             return result.End == ToolProcessEnd.TimedOut
-                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]")
-                : (result.ExitCode, result.Output);
+                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]", result.Usage)
+                : (result.ExitCode, result.Output, result.Usage);
         }
         finally
         {
@@ -210,7 +210,7 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
         {
             foreach (var name in checks)
             {
-                var (exitCode, output) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
+                var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
                 if (exitCode != 0)
                 {
                     return (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);

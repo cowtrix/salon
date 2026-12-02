@@ -215,6 +215,33 @@ public class CommandRunnerSeamTests
     }
 
     [Fact]
+    public async Task A_check_records_what_its_command_was_measured_to_take_and_one_not_measured_records_nothing()
+    {
+        using var repo = new TestRepo(Config());
+        var table = new TableCommandRunner().Answers(Build, 0, "built", usage: new CommandUsage(512, 1500)).Answers(Test, 0, "tested");
+
+        var result = await DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
+
+        Assert.Equal(
+            [("build", (long?)512, (long?)1500), ("test", null, null)],
+            repo.Events(result.TaskId).OfType<CheckResult>().Select(c => (c.Name, c.PeakMemoryMb, c.ProcessorMs)));
+    }
+
+    [Fact]
+    public async Task An_agents_call_records_what_its_command_was_measured_to_take()
+    {
+        using var repo = new TestRepo(Config());
+        var table = new TableCommandRunner().Answers(Build, 0, "built", usage: new CommandUsage(700, 2400)).Answers(Test, 0, "tested");
+        var driver = repo.Driver(new FakeProvider(Script(Passing with { ToolCalls = [new FakeToolCall { Tool = "build" }] })));
+        driver.Commands = table;
+
+        var result = await driver.StartAsync(Direct, new TaskOptions());
+
+        var call = Assert.Single(repo.Events(result.TaskId).OfType<ToolCallFinished>(), f => f.StepId == "implement");
+        Assert.Equal(((long?)700, (long?)2400), (call.PeakMemoryMb, call.ProcessorMs));
+    }
+
+    [Fact]
     public async Task A_failing_check_is_recorded_stops_the_later_ones_and_escalates()
     {
         using var repo = new TestRepo(Config());

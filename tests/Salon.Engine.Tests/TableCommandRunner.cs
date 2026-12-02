@@ -50,8 +50,8 @@ internal sealed class TableCommandRunner : ICommandRunner
     /// <summary>Waits until a request has arrived that was not yet waited for; for a test that must queue behind a held answer.</summary>
     public Task ArrivedAsync(TimeSpan within) => _arrived.WaitAsync(within);
 
-    public TableCommandRunner Answers(string commandLine, int exitCode = 0, string output = "", TimeSpan? duration = null) =>
-        Put(commandLine, Result(exitCode, output, duration, ToolProcessEnd.Completed), null);
+    public TableCommandRunner Answers(string commandLine, int exitCode = 0, string output = "", TimeSpan? duration = null, CommandUsage? usage = null) =>
+        Put(commandLine, Result(exitCode, output, duration, ToolProcessEnd.Completed) with { Usage = usage }, null);
 
     public TableCommandRunner AnswersMatching(string pattern, int exitCode = 0, string output = "", TimeSpan? duration = null) =>
         PutPattern(pattern, Result(exitCode, output, duration, ToolProcessEnd.Completed), null);

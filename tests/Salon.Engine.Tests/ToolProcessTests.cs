@@ -29,6 +29,25 @@ public class ToolProcessTests : IDisposable
         ToolProcess.RunShellAsync(commandLine, _directory, timeout ?? Long, cancellationToken);
 
     [Fact]
+    public async Task A_command_is_measured_with_what_a_process_it_started_took_on_windows_and_not_elsewhere()
+    {
+        var result = await Run(OperatingSystem.IsWindows()
+            ? "powershell -NoProfile -Command \"$a = [byte[]]::new(300MB); $a[0] = 1\""
+            : "true");
+
+        Assert.Equal(0, result.ExitCode);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Null(result.Usage);
+            return;
+        }
+
+        var usage = Assert.IsType<CommandUsage>(result.Usage);
+        Assert.InRange(usage.PeakMemoryMb, 300, 4_000);
+        Assert.True(usage.ProcessorMs > 0);
+    }
+
+    [Fact]
     public async Task A_command_gives_its_exit_code_and_both_streams()
     {
         var passed = await Run("echo to-out&& echo to-err 1>&2");
