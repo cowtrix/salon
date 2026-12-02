@@ -101,7 +101,7 @@ was the person's and was not put to them:":
   plan of the repository, an approved plan, and a plan that another unfinished task
   writes, rewrites or builds a step of. The plan's check, run on what the task writes,
   refuses a rewrite that changes, removes or re-letters a ticked step. Tests cover each.
-- [ ] [[d]] An answer is dated where it was given. An answer, a withdrawal and the
+- [x] [[d]] {by SAL-TK-114} An answer is dated where it was given. An answer, a withdrawal and the
   person's other words carry the date of the machine that recorded them, and the
   planner's prompt gives that date. Tests with an offset that moves the day.
 - [ ] [[e]] {after a, b, c, d; gate} What the plan built lands.

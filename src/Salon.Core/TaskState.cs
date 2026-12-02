@@ -25,6 +25,9 @@ public sealed record TaskState
     public string? BaseCommit { get; init; }
     public string Description { get; init; } = "";
 
+    /// <summary>When the task was started, and so when its description was given.</summary>
+    public DateTimeOffset StartedAt { get; init; }
+
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
@@ -114,8 +117,8 @@ public sealed record TaskState
     /// </summary>
     public string? SentBackBy { get; init; }
 
-    /// <summary>Per step, what the human said when they had it run again. Dropped once the step finishes an attempt.</summary>
-    public ImmutableDictionary<string, string> Notes { get; init; } = ImmutableDictionary<string, string>.Empty;
+    /// <summary>Per step, what was said by whoever had it run again. Dropped once the step finishes an attempt.</summary>
+    public ImmutableDictionary<string, StepNote> Notes { get; init; } = ImmutableDictionary<string, StepNote>.Empty;
 
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
@@ -158,6 +161,7 @@ public sealed record TaskState
                 TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
                 Description = x.Description,
+                StartedAt = x.At,
                 DispatchedBy = x.DispatchedBy,
                 PlanSteps = x.Steps ?? [],
                 Plan = x.Plan,
@@ -225,7 +229,7 @@ public sealed record TaskState
                 Outcome = TaskOutcome.Running,
                 WaitsOn = null,
                 SentBackBy = x.StepId,
-                Notes = Noted(x.BackTo, x.Note),
+                Notes = Noted(x.BackTo, x.Note, x.At),
                 SummaryRecorded = false,
             },
             Retried x => this with
@@ -236,7 +240,7 @@ public sealed record TaskState
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
-                Notes = Noted(x.StepId, x.Note),
+                Notes = Noted(x.StepId, x.Note, x.At),
                 GivenUp = false,
                 NotUpToDate = null,
                 WaitsOn = null,
@@ -259,6 +263,9 @@ public sealed record TaskState
         return next with { LastSeq = e.Seq };
     }
 
-    private ImmutableDictionary<string, string> Noted(string stepId, string note) =>
-        note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, note);
+    private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
+        note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, new StepNote(note, at));
 }
+
+/// <summary>What was said to a step that was to run again, and when.</summary>
+public sealed record StepNote(string Text, DateTimeOffset At);

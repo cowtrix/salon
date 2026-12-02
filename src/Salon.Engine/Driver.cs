@@ -817,7 +817,8 @@ public sealed class Driver
         {
             lock (_store)
             {
-                var stamped = e with { Seq = State.LastSeq + 1, At = driver._time.GetUtcNow() };
+                // With this machine's offset, so that the record holds the date it was here, wherever it is read.
+                var stamped = e with { Seq = State.LastSeq + 1, At = driver._time.GetLocalNow() };
                 _store.Append(stamped);
                 State = State.Apply(stamped);
                 return stamped;
