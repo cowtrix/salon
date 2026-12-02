@@ -48,7 +48,7 @@ internal static class CheckRuns
             {
                 var told = false;
                 held = await queue.ClaimAsync(
-                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim),
+                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, MeasuredClaims.Takes(resources, repositoryRoot, kind)),
                     cancellationToken,
                     queued is null ? null : place =>
                     {

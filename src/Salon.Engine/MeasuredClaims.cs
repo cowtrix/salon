@@ -34,6 +34,19 @@ internal static class MeasuredClaims
         return ClaimEstimate.Of(queue.Budget, runs, declared);
     }
 
+    /// <summary>How long a kind of command in a repository is expected to run, from its recent runs; null where none is kept.</summary>
+    public static TimeSpan? Takes(IResourceQueue? queue, string repositoryRoot, string kind)
+    {
+        try
+        {
+            return queue?.Runs is { } kept ? QueueForecast.Takes(kept.Of(repositoryRoot, kind)) : null;
+        }
+        catch (ResourceQueueException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Records what a command that ran to its end took, where it was measured and there is somewhere to keep it.</summary>
     public static void Record(IResourceQueue? queue, string repositoryRoot, string kind, ToolProcessResult result)
     {

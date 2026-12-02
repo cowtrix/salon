@@ -278,7 +278,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _afterStarted?.Invoke();
                 if (queued)
                 {
-                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim);
+                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind));
                     place = _places.Take(kind) ?? new WaitingPlace((cancel, moved) => _resources!.ClaimAsync(request, cancel, moved), _closing.Token);
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
@@ -598,7 +598,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     {
         var where = place.Latest is { } at ? $", {at.Place} of {at.Total} in line," : "";
         var waited = place.WaitingSince == 0 ? _callWait : Stopwatch.GetElapsedTime(place.WaitingSince);
-        return $"{tool} has not started: it waits for the machine's memory and processors{where} and has waited {Spoken(waited)}. "
+        var turn = place.Latest?.Until is { } until
+            ? until.TotalMinutes < 1 ? " Its turn is likely in under a minute." : $" Its turn is likely in about {Spoken(until)}."
+            : "";
+        return $"{tool} has not started: it waits for the machine's memory and processors{where} and has waited {Spoken(waited)}.{turn} "
             + $"Its place is kept. Call {tool} again to go on waiting in it; once its turn comes it is held for {Spoken(_places.Grace)}.";
     }
 

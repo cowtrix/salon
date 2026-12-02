@@ -6,7 +6,8 @@ namespace Salon.Engine;
 
 /// <summary>What a command asks for, and who is asking.</summary>
 /// <param name="Owner">A name for the caller, as shown to a person.</param>
-public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim);
+/// <param name="Takes">How long the command is expected to run once granted; null where that is not known.</param>
+public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim, TimeSpan? Takes = null);
 
 /// <summary>A claim held or waiting for, as written in the queue's file.</summary>
 public sealed record QueueEntry(
@@ -19,7 +20,8 @@ public sealed record QueueEntry(
     int? CommandProcessId,
     DateTimeOffset? CommandStartedAt,
     Dictionary<string, int> Claim,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    long? TakesMs = null);
 
 /// <summary>What the queue's file holds: the claims now held, and the waiters in the order they asked.</summary>
 public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadOnlyList<QueueEntry> Waiters);
@@ -113,7 +115,7 @@ public sealed class ResourceQueue : IResourceQueue
         using var self = Process.GetCurrentProcess();
         var id = Guid.NewGuid().ToString("N");
         var entry = new QueueEntry(id, request.Owner, request.Task, request.Step, self.Id, ProcessIdentity.StartOf(self),
-            null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow());
+            null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow(), (long?)request.Takes?.TotalMilliseconds);
 
         Change(state =>
         {
@@ -142,7 +144,7 @@ public sealed class ResourceQueue : IResourceQueue
                     var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), _readings?.Memory());
                     if (!admitted.Contains(place))
                     {
-                        seen = new QueuePlace(place + 1, state.Waiters.Count);
+                        seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place));
                         return false;
                     }
 
@@ -179,6 +181,17 @@ public sealed class ResourceQueue : IResourceQueue
 
             throw;
         }
+    }
+
+    /// <summary>About how long until the waiter at <paramref name="place"/> is granted, to the second above; null where that cannot be told.</summary>
+    private TimeSpan? Until(Working state, int place)
+    {
+        var now = _time.GetUtcNow();
+        var held = state.Claims
+            .Select(c => new RunningClaim(c.Claim, c.TakesMs is { } ms ? TimeSpan.FromTicks(Math.Max(0, (c.At + TimeSpan.FromMilliseconds(ms) - now).Ticks)) : null))
+            .ToList();
+        var waiters = state.Waiters.Select(w => new WaitingClaim(w.Claim, w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null)).ToList();
+        return QueueForecast.Until(Budget, held, waiters, place) is { } until ? TimeSpan.FromSeconds(Math.Ceiling(until.TotalSeconds)) : null;
     }
 
     async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel, Action<QueuePlace>? queued) =>
@@ -308,8 +321,8 @@ public interface IResourceQueue
     Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null);
 }
 
-/// <summary>A waiter's place in the line: 1 for first, and how many wait in all.</summary>
-public readonly record struct QueuePlace(int Place, int Total);
+/// <summary>A waiter's place in the line: 1 for first, how many wait in all, and about how long until it is granted where that can be told.</summary>
+public readonly record struct QueuePlace(int Place, int Total, TimeSpan? Until = null);
 
 /// <summary>A claim held. Disposing lets it go.</summary>
 public interface IResourceClaim : IDisposable

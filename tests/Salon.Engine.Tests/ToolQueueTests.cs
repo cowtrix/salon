@@ -47,6 +47,7 @@ public class ToolQueueTests
         public bool Throws;
         public Action? OnClaim;
         public bool HoldUntilReleased;
+        public QueuePlace Told = new(2, 3);
         public readonly List<ResourceRequest> Requests = [];
         public readonly List<FakeClaim> Claims = [];
         public readonly SemaphoreSlim Released = new(0);
@@ -70,7 +71,7 @@ public class ToolQueueTests
             {
                 if (Free.CurrentCount == 0)
                 {
-                    queued?.Invoke(new QueuePlace(2, 3));
+                    queued?.Invoke(Told);
                     Waiting.Release();
                 }
 
@@ -344,6 +345,23 @@ public class ToolQueueTests
         Assert.Equal([ToolCallFinished.Waiting, ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
         Assert.Equal(calls.Cast<long?>(), log.OfType<ResourceQueued>().Select(q => q.Call));
         Assert.Equal(calls[1], Assert.Single(log.OfType<ResourceGranted>()).Call);
+    }
+
+    [Theory]
+    [InlineData(240, "Its turn is likely in about 4 minutes.")]
+    [InlineData(30, "Its turn is likely in under a minute.")]
+    public async Task A_call_answered_that_it_still_waits_is_told_when_its_turn_is_likely(int seconds, string told)
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true, Told = new QueuePlace(1, 2, TimeSpan.FromSeconds(seconds)) };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(200));
+
+        var answered = await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        Assert.Contains($", 1 of 2 in line, and has waited ", answered.Text);
+        Assert.Contains(told, answered.Text);
     }
 
     [Fact]

@@ -364,6 +364,31 @@ public class ResourceQueueTests
         Assert.Equal([new QueuePlace(2, 2), new QueuePlace(1, 1)], told);
     }
 
+    [Fact]
+    public async Task A_waiter_is_told_about_when_its_turn_comes_from_how_long_the_commands_ahead_are_expected_to_take()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var holder = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600), TimeSpan.FromMinutes(3)));
+        using var cancel = new CancellationTokenSource();
+        var told = new List<QueuePlace>();
+
+        var waiting = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)), cancel.Token, place =>
+        {
+            lock (told)
+            {
+                told.Add(place);
+            }
+        });
+        QueueProbes.WaitFor(() => { lock (told) { return told.Count > 0; } }, "the waiter to be told its place");
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+        var first = told[0];
+        Assert.Equal((1, 1), (first.Place, first.Total));
+        Assert.InRange(first.Until!.Value, TimeSpan.FromMinutes(2.5), TimeSpan.FromMinutes(3));
+    }
+
     // Crash cleanup, with real processes.
 
     [Fact]
