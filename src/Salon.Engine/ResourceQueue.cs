@@ -47,6 +47,12 @@ public sealed class ResourceQueue : IResourceQueue
     /// <summary>How much a step's time is lengthened where its calls may wait in the line, so that a wait up to it is not counted.</summary>
     public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(30);
 
+    /// <summary>How long one tool call waits in the line before it is answered that it still waits, its place kept.</summary>
+    public static readonly TimeSpan CallWait = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a place granted while no call waits on it is held for the next call.</summary>
+    public static readonly TimeSpan KeptGrace = TimeSpan.FromMinutes(2);
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -93,6 +99,7 @@ public sealed class ResourceQueue : IResourceQueue
     /// <summary>
     /// Waits for the claim to fit and be first in line, and returns it held; disposing it lets it go.
     /// A claim larger than the whole budget is refused at once and never waits. Cancelling leaves the line.
+    /// <paramref name="queued"/> is called when the caller is first found waiting, and again each time its place changes.
     /// </summary>
     public async Task<ResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
     {
@@ -114,7 +121,7 @@ public sealed class ResourceQueue : IResourceQueue
             return true;
         });
 
-        var told = queued is null;
+        var told = default(QueuePlace);
         try
         {
             while (true)
@@ -149,10 +156,10 @@ public sealed class ResourceQueue : IResourceQueue
                     return new ResourceClaim(this, id, request.Claim);
                 }
 
-                if (!told && seen.Place > 0)
+                if (queued is not null && seen.Place > 0 && seen != told)
                 {
-                    told = true;
-                    queued!(seen);
+                    told = seen;
+                    queued(seen);
                 }
 
                 await Task.Delay(_poll, _time, cancel).ConfigureAwait(false);
@@ -295,7 +302,8 @@ public interface IResourceQueue
 
     /// <summary>
     /// Waits for the claim and returns it held. Cancelling leaves the line. <paramref name="queued"/>, when given, is
-    /// called once, when the caller is first found waiting; a claim granted at the first try never calls it.
+    /// called when the caller is first found waiting and again each time its place changes; a claim granted at the
+    /// first try never calls it.
     /// </summary>
     Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null);
 }

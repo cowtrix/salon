@@ -244,6 +244,9 @@ public sealed record ToolCallFinished : TaskEvent
     public const string TimedOut = "timedOut";
     public const string Stopped = "stopped";
 
+    /// <summary>The call waited its while in the machine's line and was answered that it still waits, its place kept.</summary>
+    public const string Waiting = "waiting";
+
     /// <summary>Salon could not carry the call out. <see cref="Output"/> says why.</summary>
     public const string Failed = "failed";
 

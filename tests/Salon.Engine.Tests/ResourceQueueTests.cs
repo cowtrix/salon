@@ -335,6 +335,35 @@ public class ResourceQueueTests
         Assert.Single(queue.Read().Claims);
     }
 
+    [Fact]
+    public async Task A_waiter_is_told_its_place_when_first_found_waiting_and_again_when_it_moves_up()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var holder = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(600)));
+        using var cancelAhead = new CancellationTokenSource();
+        using var cancelLast = new CancellationTokenSource();
+        var told = new List<QueuePlace>();
+
+        var ahead = queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600)), cancelAhead.Token);
+        QueueProbes.WaitFor(() => queue.Read().Waiters.Count == 1, "the first waiter to queue");
+        var last = queue.ClaimAsync(new ResourceRequest("c", "t3", "build", QueueProbes.Claim(600)), cancelLast.Token, place =>
+        {
+            lock (told)
+            {
+                told.Add(place);
+            }
+        });
+        QueueProbes.WaitFor(() => { lock (told) { return told.Count == 1; } }, "the second waiter to be told its place");
+        cancelAhead.Cancel();
+        QueueProbes.WaitFor(() => { lock (told) { return told.Count == 2; } }, "the second waiter to be told it moved up");
+        cancelLast.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ahead);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => last);
+        Assert.Equal([new QueuePlace(2, 2), new QueuePlace(1, 1)], told);
+    }
+
     // Crash cleanup, with real processes.
 
     [Fact]

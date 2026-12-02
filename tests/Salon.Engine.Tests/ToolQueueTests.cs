@@ -88,7 +88,7 @@ public class ToolQueueTests
         }
     }
 
-    private static (StepTools Tools, List<TaskEvent> Log) Tools(TestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null)
+    private static (StepTools Tools, List<TaskEvent> Log) Tools(TestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null)
     {
         var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
@@ -109,7 +109,9 @@ public class ToolQueueTests
             false,
             true,
             queue,
-            "task-1");
+            "task-1",
+            callWait: callWait,
+            keptGrace: keptGrace);
         return (tools, log);
     }
 
@@ -313,6 +315,125 @@ public class ToolQueueTests
         Assert.Equal(started.Seq, granted.Call);
         Assert.True(granted.WaitedMs >= 200, $"{granted.WaitedMs} ms");
         Assert.True(queued.Seq < granted.Seq && granted.Seq < Assert.Single(log.OfType<ToolCallFinished>()).Seq);
+    }
+
+    [Fact]
+    public async Task A_call_that_waits_its_while_is_answered_with_its_place_and_the_next_call_of_its_kind_waits_on_in_it()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(300), keptGrace: TimeSpan.FromMinutes(1));
+
+        var answered = await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        var again = tools.CallAsync("test", [], CancellationToken.None);
+        await Task.Delay(100);
+        queue.Free.Release();
+        var ran = await again.WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        Assert.Null(answered.ExitCode);
+        Assert.Contains("test has not started: it waits for the machine's memory and processors, 2 of 3 in line,", answered.Text);
+        Assert.Contains("Its place is kept. Call test again to go on waiting in it; once its turn comes it is held for 1 minute.", answered.Text);
+        Assert.Equal(0, ran.ExitCode);
+        Assert.Single(queue.Requests);
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+
+        var calls = log.OfType<ToolCallStarted>().Select(c => c.Seq).ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.Equal([ToolCallFinished.Waiting, ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
+        Assert.Equal(calls.Cast<long?>(), log.OfType<ResourceQueued>().Select(q => q.Call));
+        Assert.Equal(calls[1], Assert.Single(log.OfType<ResourceGranted>()).Call);
+    }
+
+    [Fact]
+    public async Task A_call_of_another_kind_takes_a_place_of_its_own()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var config = DefaultConfig with
+        {
+            Tools = new ToolsConfig
+            {
+                Build = new ToolCommand { Command = "git --version", Claims = Small },
+                Test = new ToolCommand { Command = "git --version", Claims = Small },
+            },
+        };
+        var (tools, _) = Tools(repo, config, queue, callWait: TimeSpan.FromMilliseconds(200));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.CallAsync("build", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        Assert.Equal(2, queue.Requests.Count);
+        Assert.Empty(queue.Claims);
+    }
+
+    [Fact]
+    public async Task A_place_granted_while_no_call_takes_it_is_let_go_after_the_grace()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(200), keptGrace: TimeSpan.FromMilliseconds(300));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        queue.Free.Release();
+        Assert.True(await queue.Released.WaitAsync(TimeSpan.FromSeconds(10)), "The granted place was not let go.");
+        var claim = Assert.Single(queue.Claims);
+
+        queue.Free.Release();
+        var ran = await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+
+        Assert.Equal(0, ran.ExitCode);
+        Assert.Equal(1, claim.Disposed);
+        Assert.Equal(2, queue.Requests.Count);
+    }
+
+    [Fact]
+    public async Task The_end_of_the_attempt_lets_go_a_place_kept_and_granted()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(200), keptGrace: TimeSpan.FromMinutes(5));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        queue.Free.Release();
+        await WaitUntil(() => queue.Claims.Count == 1);
+        await tools.DisposeAsync();
+
+        Assert.True(await queue.Released.WaitAsync(TimeSpan.FromSeconds(10)), "The kept place was not let go.");
+        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+    }
+
+    [Fact]
+    public async Task The_end_of_the_attempt_takes_a_kept_place_out_of_the_line()
+    {
+        using var repo = new TestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("git --version", Small), queue, callWait: TimeSpan.FromMilliseconds(200));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        await tools.DisposeAsync();
+        queue.Free.Release();
+        await Task.Delay(300);
+
+        Assert.Empty(queue.Claims);
+        Assert.Equal(1, queue.Free.CurrentCount);
+    }
+
+    private static async Task WaitUntil(Func<bool> holds)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!holds())
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "It did not come about in ten seconds.");
+            await Task.Delay(20);
+        }
     }
 
     [Fact]

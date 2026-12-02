@@ -414,6 +414,23 @@ public class PromptAndScratchTests
     }
 
     [Fact]
+    public async Task With_a_queue_the_harness_waits_on_a_call_for_the_tools_time_and_the_calls_wait()
+    {
+        using var repo = new SimulatedTestRepo(DefaultConfig with { ToolTimeoutMinutes = 4 });
+        var withQueue = new FakeProvider(Script(Passing));
+        var driver = repo.DriverWithChecks(withQueue);
+        driver.Resources = new OpenQueue();
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        using var other = new SimulatedTestRepo(DefaultConfig with { ToolTimeoutMinutes = 4 });
+        var withoutQueue = new FakeProvider(Script(Passing));
+        await other.DriverWithChecks(withoutQueue).StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        Assert.All(withQueue.Requests, request => Assert.Equal(TimeSpan.FromMinutes(4) + ResourceQueue.CallWait, request.ToolTimeout));
+        Assert.All(withoutQueue.Requests, request => Assert.Equal(TimeSpan.FromMinutes(4), request.ToolTimeout));
+    }
+
+    [Fact]
     public async Task Without_configuration_the_timeout_is_thirty_minutes_and_compression_is_the_providers_choice()
     {
         using var repo = new SimulatedTestRepo();

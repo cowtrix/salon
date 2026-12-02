@@ -288,6 +288,7 @@
         ToolCallView.Interrupted => "Interrupted",
         ToolCallFinished.TimedOut => $"Timed out · {Seconds(call)}",
         ToolCallFinished.Stopped => $"Stopped · {Seconds(call)}",
+        ToolCallFinished.Waiting => "Still waiting",
         ToolCallFinished.Failed => "Failed",
         _ => $"Exit {call.ExitCode} · {Seconds(call)}",
     };

@@ -1522,7 +1522,8 @@ public sealed class Driver
                     TaskId = taskId,
                     Tools = offered.Count > 0 ? tools : null,
                     ToolEndpoint = endpoint,
-                    ToolTimeout = toolTimeout,
+                    // A call may wait in the machine's line before its command is given the tool's time.
+                    ToolTimeout = toolTimeout + (driver.Resources is null ? TimeSpan.Zero : ResourceQueue.CallWait),
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Role = step.Role,

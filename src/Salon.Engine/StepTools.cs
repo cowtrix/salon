@@ -63,6 +63,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
+    private readonly TimeSpan _callWait;
+    private readonly WaitingPlaces _places;
 
     /// <summary>Why a question put by this attempt is refused though the step may ask; null while it may.</summary>
     private readonly string? _noMoreQuestions;
@@ -74,6 +76,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="planNotes">Where the repository's plans keep their notes on this machine. Null when it has nowhere.</param>
     /// <param name="scratch">The step's scratch directory, where the pictures of a look go. Null when it has none.</param>
     /// <param name="planDocument">The task's plan's document, whose steps of the task's the step may tick and split. Null for a task of no plan.</param>
+    /// <param name="callWait">How long a call waits in the machine's line before it is answered that it still waits.</param>
+    /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -95,8 +99,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string? scratch = null,
         bool asking = false,
         string? noMoreQuestions = null,
-        PlanDocumentChange? planDocument = null)
+        PlanDocumentChange? planDocument = null,
+        TimeSpan? callWait = null,
+        TimeSpan? keptGrace = null)
     {
+        _callWait = callWait ?? ResourceQueue.CallWait;
+        _places = new WaitingPlaces(keptGrace ?? ResourceQueue.KeptGrace);
         _planDocument = planDocument;
         _noMoreQuestions = noMoreQuestions;
         _looker = looker ?? new PageLooker();
@@ -264,21 +272,35 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             var marks = FileMark.OfAll(_worktree.Folder, before);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
             IResourceClaim? held = null;
+            WaitingPlace? place = null;
             try
             {
                 _afterStarted?.Invoke();
                 if (queued)
                 {
-                    var waitingSince = 0L;
-                    held = await _resources!.ClaimAsync(
-                        new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim),
-                        stop.Token,
-                        place =>
+                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim);
+                    place = _places.Take(kind) ?? new WaitingPlace((cancel, moved) => _resources!.ClaimAsync(request, cancel, moved), _closing.Token);
+                    place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
+                    using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
+                    {
+                        var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, waited.Token));
+                        await waited.CancelAsync();
+                        place.TellOnce(null);
+                        if (first != place.Claim && !stop.IsCancellationRequested)
                         {
-                            waitingSince = Stopwatch.GetTimestamp();
-                            _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = place.Place, Total = place.Total });
-                        });
-                    if (waitingSince != 0)
+                            _places.Keep(kind, place);
+                            var still = StillWaiting(tool, place);
+                            place = null;
+                            _append(Finished(started, -1, still, ToolCallFinished.Waiting));
+                            return new ToolCallResult(still, null);
+                        }
+                    }
+
+                    stop.Token.ThrowIfCancellationRequested();
+                    var since = place.WaitingSince;
+                    held = await place.Claim;
+                    place = null;
+                    if (since != 0)
                     {
                         _append(new ResourceGranted
                         {
@@ -286,7 +308,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                             Attempt = _attempt,
                             Call = started.Seq,
                             Claim = claim,
-                            WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
+                            WaitedMs = (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds,
                         });
                     }
                 }
@@ -344,6 +366,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             finally
             {
                 Interlocked.Exchange(ref held, null)?.Dispose();
+                place?.Abandon();
             }
         }
         finally
@@ -358,6 +381,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         await _closing.CancelAsync();
         await _turn.WaitAsync();
         _closed = true;
+        _places.Dispose();
         _turn.Release();
     }
 
@@ -568,6 +592,22 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _append(Finished(started, 0, text, ToolCallFinished.Completed));
         return new ToolCallResult(text, 0);
     }
+
+    /// <summary>What a call is answered that waited its while in the machine's line and was not granted.</summary>
+    private string StillWaiting(string tool, WaitingPlace place)
+    {
+        var where = place.Latest is { } at ? $", {at.Place} of {at.Total} in line," : "";
+        var waited = place.WaitingSince == 0 ? _callWait : Stopwatch.GetElapsedTime(place.WaitingSince);
+        return $"{tool} has not started: it waits for the machine's memory and processors{where} and has waited {Spoken(waited)}. "
+            + $"Its place is kept. Call {tool} again to go on waiting in it; once its turn comes it is held for {Spoken(_places.Grace)}.";
+    }
+
+    private static string Spoken(TimeSpan span) => span.TotalMinutes switch
+    {
+        < 1 => $"{Math.Max(1, (int)span.TotalSeconds)} seconds",
+        < 2 => "1 minute",
+        var minutes => $"{(int)minutes} minutes",
+    };
 
     private static string NamesIn(IReadOnlyList<string> names) =>
         names.Count == 0

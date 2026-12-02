@@ -65,6 +65,17 @@ public class QueuedStepDetailTests : BunitContext
     }
 
     [Fact]
+    public void A_call_answered_that_it_still_waits_says_so_and_is_marked_waiting_and_not_failed()
+    {
+        var cut = Render(Agent(new ToolCallView { Tool = "test", State = ToolCallFinished.Waiting, Output = "test has not started." }));
+
+        Assert.Equal("Still waiting", cut.Find(".call-state").TextContent.Trim());
+        var line = cut.Find("li.salon-tool");
+        Assert.Contains("waiting", line.ClassList);
+        Assert.DoesNotContain("failed", line.ClassList);
+    }
+
+    [Fact]
     public void A_queued_call_is_marked_waiting_and_never_failed_or_running()
     {
         var cut = Render(Agent(Queued()));
