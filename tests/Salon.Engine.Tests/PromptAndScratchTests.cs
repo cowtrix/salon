@@ -375,6 +375,44 @@ public class PromptAndScratchTests
         });
     }
 
+    private sealed class OpenQueue : IResourceQueue
+    {
+        public ResourceBudget Budget { get; } = ResourceBudget.Of(1000, 4);
+
+        public Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null) =>
+            Task.FromResult<IResourceClaim>(new Granted());
+
+        private sealed class Granted : IResourceClaim
+        {
+            public string Id => "granted";
+
+            public void Attach(System.Diagnostics.Process command)
+            {
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_step_offered_a_command_that_may_wait_in_the_queue_is_given_its_time_and_the_longest_wait()
+    {
+        using var repo = new SimulatedTestRepo(DefaultConfig with { StepTimeoutMinutes = 7 });
+        var provider = new FakeProvider(Script(Passing));
+        var driver = repo.DriverWithChecks(provider);
+        driver.Resources = new OpenQueue();
+
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        var offered = provider.Requests.Where(r => r.Tools?.Names.Contains(ToolCommands.Test) == true).ToList();
+        Assert.NotEmpty(offered);
+        Assert.All(provider.Requests, request => Assert.Equal(
+            TimeSpan.FromMinutes(7) + (offered.Contains(request) ? ResourceQueue.LongestWait : TimeSpan.Zero),
+            request.Timeout));
+    }
+
     [Fact]
     public async Task Without_configuration_the_timeout_is_thirty_minutes_and_compression_is_the_providers_choice()
     {

@@ -44,6 +44,9 @@ public sealed class ResourceQueue : IResourceQueue
     /// <summary>How often a waiter looks again at whether it is first and fits.</summary>
     public static readonly TimeSpan DefaultPoll = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>How much a step's time is lengthened where its calls may wait in the line, so that a wait up to it is not counted.</summary>
+    public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(30);
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
