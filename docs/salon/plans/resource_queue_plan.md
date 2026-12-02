@@ -171,8 +171,8 @@ asks again at a short interval, and takes its claim when it is first in line and
   holds already, as above). It must not count against the step's timeout either, and that needs a
   change in how the step's timeout is kept; see Open (f).
 
-**Declared costs only at first.** Nothing is measured. Calibrating the numbers from the peaks
-that commands are seen to reach is a stretch item.
+**Declared costs only at first.** Nothing is measured. Superseded on 2026-12-01: a claim comes
+from what the command was measured to take. "Measured claims" below has the shape.
 
 ## Alternatives considered
 
@@ -383,8 +383,9 @@ the user's answers to Open (e) and (f), which are still open), all of E and the 
 user.
 
 Nothing in this plan is switched on yet. A check or tool claims nothing unless `claims` are given, and
-`docs/salon/salon.json` of this repository has none (no `claims` on its checks or tools, and no `limit`),
-so no task here queues until E2 gives its `build` and `test` claims.
+`docs/salon/salon.json` of this repository gives none. It is not to: the user decided on 2026-12-01
+that a claim comes from what the command was measured to take. The queue is switched on by section F,
+which claims the estimate where nothing is declared.
 
 The check path (C4, C5 for checks, and the check timeout) was built outside a salon task, so no task
 record describes it. It was verified here by a reader of the code and the tests, and the tests were
@@ -405,9 +406,9 @@ Still waiting:
 - **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
   the page shows.
 - **D5** needs the user.
-- **E** waits for what D records. E2 names `CLAUDE.md` and `salon.json`, which the `docs` workflow
-  may not write; and nothing in this plan is on until `claims` are given in `docs/salon/salon.json`,
-  which has none today.
+- **E** waits for what D and F record. E2 names `CLAUDE.md`, which the `docs` workflow may not
+  write.
+- **F** waits on nothing for F1. F2 and F4 wait on Open (l) to (o).
 
 ## Steps
 
@@ -660,9 +661,9 @@ Still waiting:
 
 - [ ] **E1** `design.md` records the decision and the settled open points, as under "What
       design.md will need".
-- [ ] **E2** `CLAUDE.md` describes where the budget is kept, how a check or a tool declares
-      claims, and that a command may wait; and `salon.json` of this repository gives `claims` to
-      its `build` and `test`.
+- [ ] **E2** `CLAUDE.md` describes where the budget is kept, how a claim is come by, and that a
+      command may wait. `salon.json` of this repository declares no claims: they are measured
+      (section F).
 - [ ] **E3** This plan's open points are each answered, or moved to Stretch, before the plan is
       moved to `plans/done/`.
 
