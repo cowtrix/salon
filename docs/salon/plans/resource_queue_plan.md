@@ -50,8 +50,8 @@ queues for availability when the machine has not got it.
   any salon process changes, with no service; model turns claim nothing; a command that starts
   others is claimed and measured as a whole, by its job, until its shell exits.
 
-The shape below is the author's proposal, open to the user. The points the user may want to
-settle are under Open.
+The shape below was the author's proposal; what was built is under Steps, and each point under
+Open is settled.
 
 ## What the code shows
 
@@ -341,7 +341,7 @@ Each has the author's leaning, then the alternatives.
   the driver and the memory is briefly over-promised. The first leaves an orphan running, as now;
   it only stops the queue from granting its memory away.
 
-## Measured claims (2026-12-01; the author's, open to the user)
+## Measured claims (2026-12-01; the author's, settled with the user 2026-12-02)
 
 What stands today, read from the code and the repository:
 
@@ -378,7 +378,7 @@ project at a time, does not press this machine. The run the machine stopped for 
 memory on 2026-12-01 was started without `-m:1`, and what else the machine held then was
 not recorded: its cause is not known.
 
-Open to the user:
+Settled with the user:
 
 - **(l) A call with no history.** Settled 2026-12-02: a fixed default claim of a third of the
   budget, used until the first run is measured. The user: "I think option A, but with a 1/3rd
