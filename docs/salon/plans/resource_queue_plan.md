@@ -707,11 +707,17 @@ Still waiting:
       plan's branch are measured but have no record to carry it; `look` is not measured; a job the
       system refuses leaves the call unmeasured, which its record does not tell from one off Windows.
       Checked against the code by Sonnet, read-only, 2026-12-02; its run of the two test classes passed.
-- [ ] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call, of memory and of
+- [x] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call, of memory and of
       processors, from its recent runs, as settled in Open (l), (m) and (n): a third of the
       budget with no run measured, else the largest of the last five and a quarter. A run's
       processors are its processor time over its duration. A declared claim is used in its
       place. Tests.
+      Built 2026-12-02. `ClaimEstimate.Of` and `MeasuredRun` (`src/Salon.Core/ClaimEstimate.cs`),
+      rounded up, runs taken oldest first; a declared claim, even an empty one, is returned as given.
+      Beyond the step: an estimate is capped at the budget, so a command once measured above it is
+      not refused for ever. A run measured at no processor time claims no processors.
+      `tests/Salon.Core.Tests/ClaimEstimateTests.cs`. Checked against the code by Sonnet, read-only,
+      2026-12-02; its run of the tests passed.
 - [ ] **F3** The machine keeps the recent runs of each kind of call in each repository, their
       peak memory and processors, in the data folder under the queue's lock: `build`, `test`
       whole, `test` selected, `look`, and each check by name. Tests, with two processes writing at once.
