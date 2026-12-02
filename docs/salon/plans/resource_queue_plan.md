@@ -19,6 +19,10 @@ queues for availability when the machine has not got it.
   what the command was measured to take. "Measured claims" below has the shape, and section
   F the steps; the user: "Yes, this is worth folding into the plan."
 
+- The user, 2026-12-02, on Open (l): a kind of call that has never been measured claims a third
+  of the budget until its first run is measured. "I think option A, but with a 1/3rd estimate as
+  a bit safer."
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -349,8 +353,9 @@ not recorded: its cause is not known.
 
 Open to the user:
 
-- **(l) A call with no history.** The author leans to a fixed default claim, a quarter of the
-  budget, used until the first run is measured. The alternative is that it runs alone.
+- **(l) A call with no history.** Settled 2026-12-02: a fixed default claim of a third of the
+  budget, used until the first run is measured. The user: "I think option A, but with a 1/3rd
+  estimate as a bit safer."
 - **(m) How many runs, what margin, what reserve.** The author leans to the last five runs, a
   quarter over the largest, and a reserve of a tenth of the machine's memory. To be set from
   what F1 records, not before.
