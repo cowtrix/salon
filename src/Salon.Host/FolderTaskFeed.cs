@@ -400,6 +400,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
                     var view = PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip) with { Escalations = escalations.Views };
                     _warned.Remove(name);
+                    var unread = $"{name} document";
+                    if (read.Problems is [var first, ..])
+                    {
+                        Warn(unread, first.Message, () => logger.LogWarning("The document of plan {Plan} of {Path} on branch {Branch} reads with problems, the first: {Problem}", name, path, branch, first.Message));
+                    }
+                    else
+                    {
+                        _warned.Remove(unread);
+                    }
+
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;

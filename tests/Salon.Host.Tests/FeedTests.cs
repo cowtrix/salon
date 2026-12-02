@@ -458,6 +458,30 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_plan_whose_document_reads_with_problems_is_warned_of_once_and_stays_on_the_page()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        repo.Git("checkout", "tst/pl-1");
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [x] **a** One.\n- [ ] [[b]] {gate} Land.\n");
+        // The document alone: the plan's log, not committed, stays where the feed reads it.
+        repo.Git("commit", "--quiet", "--message", "The bold form", "docs/salon/plans/TST-PL-1-first.md");
+        repo.Git("checkout", "-");
+        var logger = new Capture();
+        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
+
+        feed.Refresh();
+        feed.Refresh();
+
+        Assert.Equal(["b"], Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Contains("TST-PL-1", warning);
+        Assert.Contains("Line 5 is a checkbox that is not a step: its label is in bold.", warning);
+    }
+
+    [Fact]
     public async Task A_plans_escalations_follow_its_tasks_logs_and_what_it_has_spent()
     {
         using var repo = new TestRepo();
