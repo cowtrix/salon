@@ -409,16 +409,16 @@ others, and the host reads the queue file, read-only, for a machine block in the
 
 Built but not ticked:
 
-- B4. A claim larger than the budget is a warning naming the check, but it is printed only when
-  `salon task` starts (`Program.cs:459`), not by `validate` or `Preflight`; see under B4.
 - D2. A step on the task's page says "waiting for resources" with its place and how long, as
   waiting and not failed or running, and `WorldView` does not fail a step for a wait. But what is
   held by whom (task and size) is shown only by the machine block in the sidebar (D4), not in the
   task's own page; see under D2.
 
 Built and verified 2026-12-02: C3, as C3.1 to C3.4. A call that waits five minutes is answered with
-its place and its likely turn, its place kept; a step's time leaves half an hour for waits. Not built:
-all of E and the Stretch. D5 needs the user.
+its place and its likely turn, its place kept; a step's time leaves half an hour for waits. B4 and
+E1 to E3 are built and verified the same day: `validate` warns of a claim the budget could never
+grant, the documents say what was built, and every open point is settled. Not built: the Stretch.
+D2 waits for the user's choice; D5 and F8 need the user.
 
 Switched on by F5 (2026-12-02): every build, test and look call and every check claims, the
 estimate from its kind's recent runs where `salon.json` declares nothing, and this repository's
@@ -437,13 +437,9 @@ D1, D3 and D4 are built after that.
 
 Still waiting:
 
-- **B4** waits for the warning to be shown where the step says (`Preflight` or `validate`); today it
-  is printed only at `salon task` (`Program.cs:459`).
 - **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
   the page shows.
 - **D5** needs the user.
-- **E** waits for what D and F record. E2 names `CLAUDE.md`, which the `docs` workflow may not
-  write.
 - **F8** needs the user: two real tasks testing at once, on an installed build of F5 or later.
 
 ## Steps
@@ -542,17 +538,17 @@ Still waiting:
       tool's `claims` is written by its own property. `ClaimsConfigTests.Claims_are_kept_when_the_configuration_is_written_back`
       (round trip, and a plain string stays a string) and
       `A_config_with_no_claims_is_written_as_it_was_before_claims_existed`.
-- [ ] **B4** `Preflight` or `validate` reports a claim larger than the machine's budget as a warning
+- [x] **B4** `Preflight` or `validate` reports a claim larger than the machine's budget as a warning
       that names the check, so that it is seen before a task is started.
-      Not ticked (read again 2026-11-29; nothing has changed): partly done, and done elsewhere.
-      `src/Salon.Engine/ClaimWarnings.cs` gives one warning
-      for each claim of a check, or of a tool's own, larger than the budget, naming the check or tool and
-      carrying `ResourceBudget.Refusal`'s message; `ClaimWarningsTests` covers it. But it is called only
-      from `salon task` (`src/Salon.Cli/Program.cs:459`, the only use of `ClaimWarnings` in `src`), which prints it to standard error just before
-      the task starts. `Preflight` (`SalonConfig.cs`) and `validate` do not report it, and nothing shows it
-      on the page. It is also a warning for the tool's own claims only, not for a claim a tool takes from its
-      check (that one is the check's). It gives none where there is no data folder or the budget cannot
-      be read.
+      Built 2026-12-02 in cca722b. `salon validate` and `salon task` both print, to standard error,
+      one warning for each claim of a check, or of a tool's own (`build`, `test`, `look`), larger than
+      the budget, naming it and carrying `ResourceBudget.Refusal`'s message (`Program.cs`,
+      `WarnOfClaims`; `ClaimWarnings.cs`). `validate` still passes. Tests: `ClaimWarningsTests` and
+      `CliTests.Validate_warns_of_a_claim_the_machines_budget_could_never_grant_and_still_passes`.
+      `Preflight` does not report it, and nothing shows it on the page. A measured estimate is capped
+      at the budget, so only a declared claim is warned of. None is given outside a repository, with
+      no data folder, or where the budget cannot be read. Checked against the code by a reader other
+      than the author (Sonnet), read-only, 2026-12-02.
 
 ### C. Using the queue
 
@@ -719,13 +715,19 @@ Still waiting:
 
 ### E. Documents
 
-- [ ] **E1** `design.md` records the decision and the settled open points, as under "What
+- [x] **E1** `design.md` records the decision and the settled open points, as under "What
       design.md will need".
-- [ ] **E2** `CLAUDE.md` describes where the budget is kept, how a claim is come by, and that a
+- [x] **E2** `CLAUDE.md` describes where the budget is kept, how a claim is come by, and that a
       command may wait. `salon.json` of this repository declares no claims: they are measured
       (section F).
-- [ ] **E3** This plan's open points are each answered, or moved to Stretch, before the plan is
+- [x] **E3** This plan's open points are each answered, or moved to Stretch, before the plan is
       moved to `plans/done/`.
+  E1 to E3 built 2026-12-02: `design.md` §3 "What it shows", §5 "Tools salon gives agents" and §11
+  "Sharing the machine" (e903538 and earlier); `CLAUDE.md`'s paragraph on claims (49a19e7, 587130e,
+  fdd57c5), whose numbers match the code; this repository's `salon.json` declares no claims. Open
+  (b), (c) and (h) were decided by the user the same day, and every other point is settled or in
+  Stretch. Checked against the code by a reader other than the author (Sonnet), read-only, the same
+  day.
 
 ### F. Measured claims
 
