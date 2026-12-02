@@ -707,13 +707,20 @@ Still waiting:
       plan's branch are measured but have no record to carry it; `look` is not measured; a job the
       system refuses leaves the call unmeasured, which its record does not tell from one off Windows.
       Checked against the code by Sonnet, read-only, 2026-12-02; its run of the two test classes passed.
-- [ ] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call from its recent
-      peaks, as settled in Open (l) and (m). A declared claim is used in its place. Tests.
-- [ ] **F3** The machine keeps the recent peaks of each kind of call in each repository, in
-      the data folder under the queue's lock: `build`, `test` whole, `test` selected, `look`,
-      and each check by name. Tests, with two processes writing at once.
+- [ ] **F2** In `Salon.Core`, with no I/O: the estimate for a kind of call, of memory and of
+      processors, from its recent runs, as settled in Open (l), (m) and (n): a third of the
+      budget with no run measured, else the largest of the last five and a quarter. A run's
+      processors are its processor time over its duration. A declared claim is used in its
+      place. Tests.
+- [ ] **F3** The machine keeps the recent runs of each kind of call in each repository, their
+      peak memory and processors, in the data folder under the queue's lock: `build`, `test`
+      whole, `test` selected, `look`, and each check by name. Tests, with two processes writing at once.
 - [ ] **F4** The memory a claim is admitted against is what the machine has free, less the
-      reserve, less what admitted claims have yet to take up, and never above `budget.json`.
+      reserve (a tenth of its memory), less what admitted claims have yet to take up, and never
+      above `budget.json`; the processors, the machine's count less what admitted claims have yet
+      to take up. What a claim has yet to take is its estimate less what its command holds now,
+      read live from the command's job, which is given a name for it (Open (o)); a job that
+      cannot be read counts its whole estimate.
       The arithmetic is in `Salon.Core` and tested there; the readings are `Salon.Engine`'s.
 - [ ] **F5** `StepTools` and `Driver.RunChecks` claim the estimate where nothing is declared,
       and record the peak when the command ends. Tests with a queue that starts nothing, and
