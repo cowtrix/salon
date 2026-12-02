@@ -413,9 +413,9 @@ Built but not ticked:
   held by whom (task and size) is shown only by the machine block in the sidebar (D4), not in the
   task's own page; see under D2.
 
-Not built: C3 (the step's timeout and `MCP_TOOL_TIMEOUT` still run while a call waits; it waits for
-the user's answers to Open (e) and (f), which are still open), all of E and the Stretch. D5 needs the
-user.
+Built and verified 2026-12-02: C3, as C3.1 to C3.4. A call that waits five minutes is answered with
+its place and its likely turn, its place kept; a step's time leaves half an hour for waits. Not built:
+all of E and the Stretch. D5 needs the user.
 
 Switched on by F5 (2026-12-02): every build, test and look call and every check claims, the
 estimate from its kind's recent runs where `salon.json` declares nothing, and this repository's
@@ -436,7 +436,6 @@ Still waiting:
 
 - **B4** waits for the warning to be shown where the step says (`Preflight` or `validate`); today it
   is printed only at `salon task` (`Program.cs:459`).
-- **C3** is decided (Open (e) and (f)) and split into parts, to be built.
 - **D2** waits for the task's page to show what is held by whom, or for the step to be cut to what
   the page shows.
 - **D5** needs the user.
@@ -572,14 +571,14 @@ Still waiting:
       `ToolProcess.RunShellAsync` starts its clock and `CancelAfter` inside, after the claim;
       `ToolQueueTests.The_tool_timeout_does_not_run_while_the_call_waits` (grant after 1.5 s, timeout 1 s,
       the call completes).
-- [ ] **C3** The step's timeout does not run out in a wait, as decided in Open (f), tested with the
+- [x] **C3** The step's timeout does not run out in a wait, as decided in Open (f), tested with the
       fake provider; and a queued call that would pass `MCP_TOOL_TIMEOUT` is answered as decided in
       Open (e) and keeps its place.
-  - [ ] **C3.1** A step whose driver has a queue and that is offered `build`, `test` or `look` is
+  - [x] **C3.1** A step whose driver has a queue and that is offered `build`, `test` or `look` is
         given its own time and `ResourceQueue.LongestWait`, 30 minutes, for the waits of its calls.
         A step with nothing to wait for keeps its own time. Tested with the fake provider, by the
         request's timeout.
-  - [ ] **C3.2** A call that has waited `ResourceQueue.CallWait`, 5 minutes, without its claim is
+  - [x] **C3.2** A call that has waited `ResourceQueue.CallWait`, 5 minutes, without its claim is
         answered that it still waits: its place, how many wait, how long it has waited, and that
         calling the tool again keeps its place. It is recorded as ended `waiting`, and the page shows
         it so. The place stays in the line for the step: the next call of the same kind of command
@@ -587,13 +586,19 @@ Still waiting:
         while no call waits on it is held 2 minutes for the call, then let go. Every place is let go
         when the step ends. The harness is told to wait on a call for the tool's time, the call's
         wait and its margin, so a call that is granted late still has its whole time to run.
-  - [ ] **C3.3** The answer says about how long until the claim is likely granted, where every
+  - [x] **C3.3** The answer says about how long until the claim is likely granted, where every
         claim held and waiting ahead has a measured run: each queue entry carries how long its
         command is expected to take (the longest of its kind's recent runs), and `QueueForecast`
         in `Salon.Core` plays the line forward against the budget. Where an entry ahead has none,
         the answer gives no estimate.
-  - [ ] **C3.4** `CLAUDE.md` and `design.md` "Sharing the machine" say that a long wait is answered
+  - [x] **C3.4** `CLAUDE.md` and `design.md` "Sharing the machine" say that a long wait is answered
         and its place kept, and that a step's time does not count a wait up to the longest.
+  Built 2026-12-02 in 9d0e86c, 3b3e33f, aa162b9, fdd57c5 and c39d399; checked against the code by a
+  reader other than the author (Sonnet), read-only, the same day: all four done. Mended after that
+  reading: a call that takes a place already granted is not shown waiting. `StepTime` lengthens a
+  step for `build`, `test` and `look` only, which are the only commands that claim. The forecast
+  goes by the budget alone, not by the machine's free memory, so it is "about". The process tier
+  passed at fdd57c5.
 - [x] **C4** `Driver.RunChecks` claims for each check before it runs, as decided in Open (g), and
       releases when it ends; a check with no claim runs at once. A test shows a second driver's
       check waits for the first's.
