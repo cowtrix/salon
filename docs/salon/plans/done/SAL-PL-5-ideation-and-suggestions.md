@@ -1,7 +1,8 @@
 # Ideation and suggestions: planning before building, and what to do next
 
-Not yet a plan of work. It records what was asked, what the code does today and a proposed
-shape; steps are written once the open points are closed.
+Retired 2026-12-02, never approved: built by hand and by tasks that built its steps. What it
+built is ticked. Its open steps are dropped, each saying where its work went. The human,
+2026-12-02, of the open F steps: "F2 only".
 
 ## Why
 
@@ -497,45 +498,46 @@ Not in R: a mend for a plan's branch going before the others, which waits on pla
 the server holding a ready step back before it asks for a brief (`plan_execution_plan.md`,
 B4), which will count with the same rule.
 
-F1, a task that waits on a task:
+F1, a task that waits on a task. Dropped 2026-12-02 but for f1a: plans order work beyond one
+task.
 
 - [x] [[f1a]] {by SAL-TK-106} A proposal is made under a task's address. `propose_task` mints the next
   `TK` address from the repository's catalogue and records it as the proposal's id; its
   reply names the address. A refused call mints nothing. A proposal recorded with a `P`
   id is still read, shown and answered.
-- [ ] [[f1b]] A task starts under an address it is given. The driver's start takes an
+- [ ] [[f1b]] {dropped} A task starts under an address it is given. The driver's start takes an
   address and then mints none. It refuses one the catalogue has not given, and one a
   task already has. The launcher passes the proposal's address on approval, and the
   task's branch and page carry it.
-- [ ] [[f1c]] `after` names addresses. A proposal's `where` may be `after:` and one or
+- [ ] [[f1c]] {dropped} `after` names addresses. A proposal's `where` may be `after:` and one or
   more addresses. Each is held at the call to be a task or a proposal of the repository
   that is not rejected, declined or turned down; otherwise the call is refused with the
   address at fault. The proposal keeps them as a list.
-- [ ] [[f1d]] A proposal is approved only after what it follows. While anything it
+- [ ] [[f1d]] {dropped} A proposal is approved only after what it follows. While anything it
   follows is a proposal not yet approved, its Approve is disabled and the preview says
   `Depends on SAL-TK-23`, naming each such address and nothing else. An approval sent
   anyway is refused.
-- [ ] [[f1d2]] Approving what follows something unmerged starts nothing. The approval is
+- [ ] [[f1d2]] {dropped} Approving what follows something unmerged starts nothing. The approval is
   recorded with no task, the Desk is told it waits and on what, and the preview keeps its
   `Depends on` line. With everything it follows merged already, approval starts the task
   as now.
-- [ ] [[f1e]] The server starts it. On its regular reading of the Desks, the server
+- [ ] [[f1e]] {dropped} The server starts it. On its regular reading of the Desks, the server
   starts an approved, waiting proposal once everything it follows is merged, from the
   branch as it then stands, records the task, and tells the Desk. It is started once,
   whatever else answers at the same moment, and a server started later takes up what
   waits.
-- [ ] [[f1f]] What it follows ended without a merge. When something a proposal follows
+- [ ] [[f1f]] {dropped} What it follows ended without a merge. When something a proposal follows
   is rejected, declined or turned down, salon withdraws the proposal, approved or not,
   and every proposal that follows it, each recorded as turned down with the address at
   fault. None is started. The Desk is told once. A task sent back at its gate, escalated,
   or approved and not merged withdraws nothing.
-- [ ] [[f1g]] A waiting proposal may be turned down, and what follows it is then treated
+- [ ] [[f1g]] {dropped} A waiting proposal may be turned down, and what follows it is then treated
   as in F1f.
-- [ ] [[f1h]] The Desk is told. Its standing text says that `after` is acted on, that it
+- [ ] [[f1h]] {dropped} The Desk is told. Its standing text says that `after` is acted on, that it
   names addresses, that a proposal's address is in the tool's reply, and that tasks
   touching the same files are proposed as a chain. It no longer says every task starts
   as soon as it is approved.
-- [ ] [[f1i]] {human, spends} A real Desk proposes two tasks, the second after the
+- [ ] [[f1i]] {human, spends, dropped} A real Desk proposes two tasks, the second after the
   first; both are approved at once, and the second starts from the first's merge.
 
 P, a planning task that asks before it writes. Written 2026-12-01. The shape is the
@@ -667,7 +669,7 @@ done, and P6's texts are templates from the first.
   disabled while anything is refused; a plan not approved waits on the user on every view,
   and has no owner to talk to; "Merged" is read as committed in the checkout, so a plan
   written by hand and committed is shown the same way.
-- [ ] [[p9]] {human, spends} A real Desk is asked for something not yet planned,
+- [ ] [[p9]] {human, spends, dropped} A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.
   Run 2026-12-02 as SAL-TK-102, which wrote SAL-PL-3: the check and the review passed at the
@@ -687,6 +689,7 @@ done, and P6's texts are templates from the first.
   changes the plan and is costly to undo, and uses `meanwhile`; an open question shows the
   task as waiting on the person while its step runs; a planning task may be given an
   unapproved plan's address to rewrite; an answer's date is the local one.
+  Carried, with those four, to SAL-PL-7.
 - [x] [[p10]] The planner asks what is the person's. `plan.md` says that a setting,
   command or file the plan adds, behaviour it takes away, how far the work reaches where
   the request leaves it open, what more or fewer tokens buy, and words the person is to
@@ -724,13 +727,15 @@ F2, a started task brought up to date:
   what it waits on. Run again without `--after`, or with another address, it is
   replaced.
   - [x] [[f2c.1]] {by SAL-TK-104} A task's address may be waited on.
-  - [ ] [[f2c.2]] {after f1c} A proposal's address may be waited on.
-- [ ] [[f2d]] The server retries it. When the address is merged the server brings the
+  - [ ] [[f2c.2]] {after f1c} A proposal's address may be waited on. Dropped with F1,
+    2026-12-02; a part takes no mark, so it stays unticked.
+- [ ] [[f2d]] {dropped} The server retries it. When the address is merged the server brings the
   task up to date and runs the failed step again, once. If what it waits on is rejected,
   declined or turned down, it goes back to waiting on the person and its Desk is told.
-- [ ] [[f2e]] The page offers it. Retry on a task that waits after an escalation may name
+- [ ] [[f2e]] {dropped} The page offers it. Retry on a task that waits after an escalation may name
   a task to wait for.
-- [ ] [[f2f]] The Desk is told that a task which stopped for want of another's work may
+- [ ] [[f2f]] {dropped} The Desk is told that a task which stopped for want of another's work may
   be retried after it, and to say so to the person in place of proposing it again.
+  F2d to F2f are carried to SAL-PL-6.
 
-- [ ] [[land]] {gate} What the plan has built lands.
+- [ ] [[land]] {gate, dropped} What the plan has built lands.

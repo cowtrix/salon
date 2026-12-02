@@ -1109,7 +1109,7 @@ merit to trying to keep tasks linear, and so parallel work is represented by mul
 tasks." A task's steps run one at a time. Work that can go side by side is several tasks,
 each with its worktree, branch and gate, and what orders them is a dependency between
 tasks, not a join inside one: "our dependency system is required here I think (e.g. after
-TK task, after PLa plan step)". `plans/SAL-PL-5-ideation-and-suggestions.md` holds it. What
+TK task, after PLa plan step)". `plans/done/SAL-PL-5-ideation-and-suggestions.md` holds it. What
 follows in this section is kept as it was proposed, and is not being built.
 
 A swarm is a group of steps the workflow runs in parallel, each in its own worktree, sharing a
