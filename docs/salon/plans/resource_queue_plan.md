@@ -752,9 +752,20 @@ Still waiting:
       `ResourceQueueTests` (a stand-in machine, and the live reading) and
       `ToolProcessTests.A_command_in_a_named_job_is_read_by_that_name_while_it_runs_on_windows_and_not_elsewhere`.
       Checked against the code by Sonnet, read-only, 2026-12-02; its run of the tests passed.
-- [ ] **F5** `StepTools` and `Driver.RunChecks` claim the estimate where nothing is declared,
+- [x] **F5** `StepTools` and `Driver.RunChecks` claim the estimate where nothing is declared,
       and record the peak when the command ends. Tests with a queue that starts nothing, and
       one with two real drivers whose second command waits for the first's memory.
+      Built 2026-12-02. `MeasuredClaims` (`src/Salon.Engine/MeasuredClaims.cs`) gives the claim,
+      declared or estimated from `ResourceQueue.Runs`, and records a command that ran to its end
+      and was measured; runs that cannot be read are as none, and a failed record is let go.
+      `ToolCommands.DeclaredClaims` tells a claim not declared from `claims: {}`, which claims
+      nothing. `CheckRuns.RunAsync` gives its callbacks the claim made, so the log records the
+      estimate; the checks on a plan's branch estimate and record as a task's do. Tests:
+      `CheckQueueTests` and `ToolQueueTests` (a third of the budget with nothing kept, the estimate
+      and a run recorded with one kept, `{}` claiming nothing), `LookToolTests`, and
+      `TwoDriverQueueTests.Two_driver_processes_whose_checks_claim_nothing_declared_wait_for_each_others_measured_memory`.
+      Left: a `look` call is not measured, so it always claims a third of the budget.
+      Checked against the code by Sonnet, read-only, 2026-12-02.
 - [ ] **F6** The host's view of the machine gives, for each claim held, the estimate and
       what the command holds now. Test.
 - [ ] **F7** `CLAUDE.md` and `design.md` say how a claim is come by.
