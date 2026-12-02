@@ -98,10 +98,12 @@ information about the plan, not planning itself."
 
 ## Steps
 
-- [ ] **1** Labels with groups: a step's label is a small letter and then small letters
-      and digits, read by `Plans.Read`, `Addresses.ParseStep` and `Addresses.ParseAfter`
-      (`SAL-PL-5f2c`: the number's digits, then the label); `salon plan check` refuses
-      any other. Tests in `Salon.Core.Tests`.
+- [x] **1** Labels with groups: a step's label is a small letter and then small letters
+      and digits, at most eight, read by `Plans.Read`, `Addresses.ParseStep` and
+      `Addresses.ParseAfter` (`SAL-PL-5f2c`: the number's digits, then the label); `salon
+      plan check` refuses any other. Tests in `Salon.Core.Tests`. Built 2026-12-02. A
+      label is not a mark, and a mark written after a comma in `after` is refused, since
+      `gate` and `human` now fit a label.
 - [ ] **2** Parts in `Plans`: `Plans.Read` reads parts and `by`; `PlanStep` carries its
       parts and `By`; a step with parts reads as ticked when every part is; `salon plan
       check` refuses a part under no step, a part of a part, a part's number twice, and

@@ -12,6 +12,10 @@ public class StepAddressTests
     [InlineData("SAL-PL-1A", "a")]
     [InlineData("SAL-PL-001z", "z")]
     [InlineData("SAL-PL-1aa", "aa")]
+    [InlineData("SAL-PL-1i", "i")]
+    [InlineData("SAL-PL-1f2c", "f2c")]
+    [InlineData("sal-pl-1F1D2", "f1d2")]
+    [InlineData("SAL-PL-1p10", "p10")]
     public void A_step_is_read_in_either_case_and_written_one_way(string text, string letter)
     {
         var step = Addresses.ParseStep(text);
@@ -24,15 +28,13 @@ public class StepAddressTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("SAL-PL-1")]
-    [InlineData("SAL-PL-1i")]
-    [InlineData("SAL-PL-1l")]
-    [InlineData("SAL-PL-1o")]
-    [InlineData("SAL-PL-1ai")]
     [InlineData("SAL-TK-1a")]
     [InlineData("SAL-PL-a")]
     [InlineData("SAL-PL-1/a")]
     [InlineData("SAL-PL-1a ")]
-    [InlineData("SAL-PL-1a1")]
+    [InlineData("SAL-PL-1f2.c")]
+    [InlineData("SAL-PL-1f2-c")]
+    [InlineData("SAL-PL-1abcdefghj")]
     [InlineData("SAL-PL-0a")]
     [InlineData("SAL-PL")]
     [InlineData("abc")]
@@ -51,7 +53,9 @@ public class StepAddressTests
         Assert.Equal(new After(new("SAL", "PL", 2), null), Addresses.ParseAfter("SAL-PL-2"));
         Assert.Equal(new After(new("SAL", "PL", 2), "c"), Addresses.ParseAfter("SAL-PL-2c"));
         Assert.Equal("SAL-PL-2c", Addresses.ParseAfter("sal-pl-2C")!.Value.ToString());
+        Assert.Equal(new After(new("SAL", "PL", 25), "f2c"), Addresses.ParseAfter("SAL-PL-25f2c"));
         Assert.Null(Addresses.ParseAfter("SAL-TK-7a"));
+        Assert.Null(Addresses.ParseAfter("SAL-TK-7f2c"));
         Assert.Null(Addresses.ParseAfter("b"));
         Assert.Null(Addresses.ParseAfter("SAL-TK-7/implement"));
     }
@@ -124,6 +128,21 @@ public class PlanReadingTests
         Assert.True(plan.Find("e")!.Dropped);
         Assert.True(plan.Find("f")!.Gate);
         Assert.Equal(5, plan.Find("a")!.Line);
+    }
+
+    [Fact]
+    public void A_steps_letter_may_carry_its_group()
+    {
+        var plan = Plan("""
+            - [x] **f1i** Told.
+            - [ ] **f2c** (after f1i, SAL-PL-2p10) Waits.
+            - [ ] **f2d** (after f2c, SAL-PL-1f1i; gate) Land.
+            """);
+
+        Assert.Empty(plan.Problems);
+        Assert.Equal(["f1i", "f2c", "f2d"], plan.Steps.Select(s => s.Letter));
+        Assert.Equal([new After(One, "f1i"), new After(Two, "p10")], plan.Find("f2c")!.After);
+        Assert.Equal(["f2c", "f1i"], plan.WaitsOn(plan.Find("f2d")!));
     }
 
     [Fact]
@@ -240,13 +259,17 @@ public class PlanReadingTests
     [InlineData("- [  ] **a** Two spaces in the box.", PlanProblemCode.NotAStep)]
     [InlineData("- [ x ] **a** A spaced tick.", PlanProblemCode.NotAStep)]
     [InlineData("> - [ ] **a** Quoted.", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] **i** Never given.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ] **o** Never given.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **1** A digit first.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **2a** A digit first.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **abcdefghj** Too long.", PlanProblemCode.BadLetter)]
+    [InlineData("- [ ] **gate** A mark.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] **a** (optional) Text.", PlanProblemCode.UnknownMark)]
     [InlineData("- [ ] **a** (after b, human) Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] **a** (after SAL-PL-1) Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] **a** (after SAL-TK-7/implement) Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] **a** (after l) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after 1) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after F2c) Text.", PlanProblemCode.BadAfter)]
+    [InlineData("- [ ] **a** (after b, gate) Text.", PlanProblemCode.BadAfter)]
     public void What_cannot_be_read_is_reported_with_its_line(string line, PlanProblemCode code)
     {
         var plan = Plan("# Plan\n\n" + line);

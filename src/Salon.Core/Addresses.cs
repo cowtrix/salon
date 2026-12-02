@@ -28,12 +28,19 @@ public readonly record struct After(Address Thing, string? Letter)
     public override string ToString() => $"{Thing}{Letter}";
 }
 
-/// <summary>The letters of a plan's steps: <c>a</c> to <c>z</c> without <c>i</c>, <c>l</c> and <c>o</c>, then <c>aa</c>.</summary>
+/// <summary>The letters salon gives a plan's steps: <c>a</c> to <c>z</c> without <c>i</c>, <c>l</c> and <c>o</c>, then <c>aa</c>.</summary>
 public static class StepLetters
 {
     public const string Alphabet = "abcdefghjkmnpqrstuvwxyz";
 
     public static bool IsLetter(string? text) => text is { Length: > 0 and <= 4 } && text.All(Alphabet.Contains);
+
+    /// <summary>
+    /// What a plan may write as a step's letter: a small letter, then small letters and digits, so that a step may
+    /// carry its group (<c>f2c</c>). Every letter salon gives is one.
+    /// </summary>
+    public static bool IsLabel(string? text) =>
+        text is { Length: > 0 and <= 8 } && char.IsAsciiLetterLower(text[0]) && text.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c));
 
     /// <summary>Where a letter stands in the order they are given, from 1. Nought for what is not one.</summary>
     public static int Index(string? letter)
@@ -108,33 +115,33 @@ public static class Addresses
 
     /// <summary>
     /// Reads what something may come after, written in either case: an address, or a plan's address with a
-    /// step's letter. Null for anything else, a letter after what is not a plan among it.
+    /// step's letter after its number's digits. Null for anything else, a letter after what is not a plan among it.
     /// </summary>
     public static After? ParseAfter(string? text)
     {
-        if (text is null)
+        if (text?.Split('-') is not [var prefix, var kind, var rest])
         {
             return null;
         }
 
-        var end = text.Length;
-        while (end > 0 && char.IsAsciiLetter(text[end - 1]))
+        var digits = 0;
+        while (digits < rest.Length && char.IsAsciiDigit(rest[digits]))
         {
-            end--;
+            digits++;
         }
 
-        if (end == 0 || text[end - 1] == '-' || Parse(text[..end].ToUpperInvariant()) is not { } thing)
+        if (Parse($"{prefix}-{kind}-{rest[..digits]}".ToUpperInvariant()) is not { } thing)
         {
             return null;
         }
 
-        if (end == text.Length)
+        if (digits == rest.Length)
         {
             return new After(thing, null);
         }
 
-        var letter = text[end..].ToLowerInvariant();
-        return thing.Kind == Plan && StepLetters.IsLetter(letter) ? new After(thing, letter) : null;
+        var letter = rest[digits..].ToLowerInvariant();
+        return thing.Kind == Plan && StepLetters.IsLabel(letter) ? new After(thing, letter) : null;
     }
 
     /// <summary>

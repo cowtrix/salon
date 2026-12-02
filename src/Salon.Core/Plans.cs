@@ -139,7 +139,7 @@ public static partial class Plans
     [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
     private static partial Regex Fence();
 
-    [GeneratedRegex(@"^\*\*([a-z]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
+    [GeneratedRegex(@"^\*\*([a-z0-9]+)\*\*\s*(?:\(([^)]*)\))?\s*(.*)$")]
     private static partial Regex StepLine();
 
     /// <summary>The address of the plan a file holds, from its name: <c>SAL-PL-1-a-slug.md</c>, or <c>SAL-PL-1.md</c>. Null for any other file.</summary>
@@ -303,10 +303,10 @@ public static partial class Plans
             }
 
             var letter = written.Groups[1].Value;
-            if (!StepLetters.IsLetter(letter))
+            if (!StepLetters.IsLabel(letter) || Marks.Contains(letter))
             {
                 problems.Add(new(PlanProblemCode.BadLetter, address, letter, read.Line,
-                    $"Line {read.Line} has the letter '{letter}', which is never given to a step: the letters are a to z without i, l and o, then aa."));
+                    $"Line {read.Line} has the letter '{letter}', which is not a step's: a step's letter is a small letter, then small letters and digits, at most eight, and not a mark."));
                 return;
             }
 
@@ -352,7 +352,14 @@ public static partial class Plans
             {
                 foreach (var named in part[6..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var read = StepLetters.IsLetter(named) ? new After(plan, named) : Addresses.ParseAfter(named);
+                    if (Marks.Contains(named))
+                    {
+                        problems.Add(new(PlanProblemCode.BadAfter, plan, step.Letter, step.Line,
+                            $"Step {step.Letter} comes after '{named}', which is a mark. Marks are written after a ';': `(after b; {named})`."));
+                        continue;
+                    }
+
+                    var read = StepLetters.IsLabel(named) ? new After(plan, named) : Addresses.ParseAfter(named);
                     if (read is null || read == new After(plan, null))
                     {
                         problems.Add(new(PlanProblemCode.BadAfter, plan, step.Letter, step.Line,
