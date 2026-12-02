@@ -34,6 +34,11 @@ queues for availability when the machine has not got it.
   less what it holds now, read live from its named job; a job that cannot be read counts its
   whole estimate.
 
+- The user, 2026-12-02, on processors in F4: no machine reading says how many processors are
+  free, so what a command uses now cannot be taken from one. Processors are admitted against the
+  budget's processors less the estimates of the claims held; only memory is read live. Chosen
+  from three put: this, the machine's idle share sampled live, or the tighter of both.
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -730,8 +735,8 @@ Still waiting:
       F5. Checked against the code by Sonnet, read-only, 2026-12-02; its run of the tests passed.
 - [ ] **F4** The memory a claim is admitted against is what the machine has free, less the
       reserve (a tenth of its memory), less what admitted claims have yet to take up, and never
-      above `budget.json`; the processors, the machine's count less what admitted claims have yet
-      to take up. What a claim has yet to take is its estimate less what its command holds now,
+      above `budget.json`; the processors, the budget's less the estimates of the claims held
+      (Decided, 2026-12-02). What a claim has yet to take is its estimate less what its command holds now,
       read live from the command's job, which is given a name for it (Open (o)); a job that
       cannot be read counts its whole estimate.
       The arithmetic is in `Salon.Core` and tested there; the readings are `Salon.Engine`'s.
