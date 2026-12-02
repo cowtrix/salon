@@ -60,6 +60,12 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         return (await LaunchAsync(arguments, ends: [Program.Ok])).Outcome;
     }
 
+    /// <summary>Follows a task's wait for the task at <paramref name="after"/>. Done once the task is driven on, or its wait ended.</summary>
+    public async Task<CommandOutcome> FollowWaitAsync(string taskId, string after) =>
+        Validator.IsValidTaskId(taskId)
+            ? (await LaunchAsync([Detached, "retry", taskId, "--waited", after], ends: [Program.Ok])).Outcome
+            : new CommandOutcome(false, $"'{taskId}' is not a task id.");
+
     /// <summary>
     /// Ends a task as <c>salon abandon</c> does, and waits for that to be over: <c>abandon</c> exits with the
     /// outcome the task ended with. False when it was not ended, or not within the time a command is given.

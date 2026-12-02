@@ -31,6 +31,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.InterveneAsync(taskId, Intervention.Retry, note, 0)
             : Task.FromResult(new CommandOutcome(false, why));
 
+    public Task<CommandOutcome> FollowWaitAsync(string repository, string taskId, string after) =>
+        Launcher(repository, out var why) is { } launcher
+            ? launcher.FollowWaitAsync(taskId, after)
+            : Task.FromResult(new CommandOutcome(false, why));
+
     public Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId) =>
         Launcher(repository, out var why) is { } launcher
             ? launcher.UpdateAsync(taskId)

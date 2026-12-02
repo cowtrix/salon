@@ -504,9 +504,11 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            var back = task.Workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
-            return new Retried { StepId = back, From = failed, Note = (note ?? "").Trim(), By = _repo.UserName() };
+            return Retry(task.Workflow, failed, (note ?? "").Trim(), _repo.UserName());
         });
+
+    private static Retried Retry(Workflow workflow, string failed, string note, string by) =>
+        new() { StepId = workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed, From = failed, Note = note, By = by };
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
@@ -538,7 +540,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' cannot wait on itself, {address}.");
         }
 
-        if (TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events) is { GivenUp: true } or { Outcome: TaskOutcome.Rejected } or { Finished: true, Outcome: not TaskOutcome.Approved })
+        if (TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events).EndedUnmerged)
         {
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} ended without being merged, so nothing waits on it.");
         }
@@ -563,8 +565,66 @@ public sealed class Driver
         }
 
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        task.BringUpToDate();
+        if (task.BringUpToDate() is { } nothing)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, nothing.Why);
+        }
+
         return Task.FromResult(task.Result());
+    }
+
+    /// <summary>
+    /// Does what the wait of a task of no plan is for, once the task at <paramref name="after"/> is merged: brings
+    /// the waiting task up to date and has its failed work run again, with the wait's note. Where the awaited task
+    /// ended unmerged, or the waiting one cannot be brought up to date, the wait is ended with the reason and nothing
+    /// is run. Refused where the task no longer waits for that address, or the awaited task has not ended yet.
+    /// </summary>
+    public async Task<TaskResult> FollowWaitAsync(string taskId, string after, CancellationToken cancellationToken = default)
+    {
+        using var held = Hold(taskId);
+        var task = Open(taskId);
+        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, Plan: null, CurrentStep: { } failed }
+            || Addresses.Parse(after) is not { } address || Addresses.Parse(task.State.WaitsOn) != address)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not a task of no plan that waits for {after}.");
+        }
+
+        var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+        if (archive.TaskIdOf(address) is not { } otherId)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
+        }
+
+        var awaited = TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events);
+        if (awaited.EndedUnmerged)
+        {
+            return End($"Task {address} ended without being merged.");
+        }
+
+        if (!awaited.IsMerged)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} is not merged yet.");
+        }
+
+        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+
+        // Having everything already is no obstacle: the person, or a follow cut off before the retry, brought it up.
+        var why = task.BringUpToDate() is { } nothing ? nothing.HasAll ? null : nothing.Why : task.State.NotUpToDate;
+        if (why is not null)
+        {
+            return End($"Task {address} was merged, but this task could not be brought up to date: {why}");
+        }
+
+        var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
+        task.Append(Retry(task.Workflow, failed, note, _repo.UserName()));
+        Driving?.Invoke(taskId, task.Directory);
+        return await task.LoopAsync(cancellationToken);
+
+        TaskResult End(string reason)
+        {
+            task.Append(new WaitEnded { Address = address.ToString(), Reason = reason });
+            return task.Result();
+        }
     }
 
     /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
@@ -1270,7 +1330,11 @@ public sealed class Driver
             }
         }
 
-        public void BringUpToDate()
+        /// <summary>
+        /// Brings the task up to date, or records why not. Where there is nothing to do it records nothing and says
+        /// why, and whether that is because the task has everything already; null where it did either of the others.
+        /// </summary>
+        public (string Why, bool HasAll)? BringUpToDate()
         {
             var plan = Plan?.State().Branch;
             if (State.Plan is not null && plan is null)
@@ -1304,17 +1368,17 @@ public sealed class Driver
                         Append(new UpToDateHeld { With = with, Reason = $"Branch {branch} was moved outside salon: it is at {tip[..Math.Min(12, tip.Length)]}, and the task expects {head[..Math.Min(12, head.Length)]}." });
                     }
 
-                    return;
+                    return null;
                 }
 
                 if (unchanged ? target == head : Repo.IsAncestor(target, head))
                 {
-                    throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' already has everything {with} is at.");
+                    return ($"Task '{taskId}' already has everything {with} is at.", true);
                 }
 
                 if (!unchanged && Repo.IsAncestor(head, target))
                 {
-                    throw new SalonSetupException(SetupError.NothingToActOn, $"The work of task '{taskId}' is in {with} already.");
+                    return ($"The work of task '{taskId}' is in {with} already.", false);
                 }
 
                 if (unchanged)
@@ -1344,6 +1408,8 @@ public sealed class Driver
             {
                 Append(new UpToDateHeld { With = with, Reason = e.Message });
             }
+
+            return null;
         }
 
         private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";

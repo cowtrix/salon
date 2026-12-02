@@ -135,6 +135,14 @@ public sealed record TaskState
     /// <summary>The address of the task this one, escalated, is to be retried after; null when it waits on none.</summary>
     public string? WaitsOn { get; init; }
 
+    /// <summary>Why salon last cleared the task's wait without retrying it; null once it is moved or given another wait.</summary>
+    public string? WaitEndReason { get; init; }
+
+    public bool IsMerged => Merge is { Done: true };
+
+    /// <summary>The task has ended in a way that leaves it never merged.</summary>
+    public bool EndedUnmerged => !IsMerged && (GivenUp || Outcome == TaskOutcome.Rejected || (Finished && Outcome != TaskOutcome.Approved));
+
     /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
     public string? Tag { get; init; }
     public long LastSeq { get; init; }
@@ -220,6 +228,7 @@ public sealed record TaskState
                 SentBackBy = x.StepId,
                 Notes = Noted(x.BackTo, x.Note),
                 SummaryRecorded = false,
+                WaitEndReason = null,
             },
             Retried x => this with
             {
@@ -233,13 +242,15 @@ public sealed record TaskState
                 GivenUp = false,
                 NotUpToDate = null,
                 WaitsOn = null,
+                WaitEndReason = null,
             },
-            WaitSet x => this with { WaitsOn = x.Address },
+            WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
+            WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
             BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
-            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null },
+            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.
-            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
+            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
