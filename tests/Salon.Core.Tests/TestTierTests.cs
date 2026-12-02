@@ -20,6 +20,9 @@ public partial class TestTierTests
         "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", "SpendingLimit.Of(", "new TaskLauncher(",
     ];
 
+    /// <summary>Text that starts salon itself, which reads a data folder.</summary>
+    private static readonly string[] SalonStarters = ["salon.dll", "new TaskLauncher(", "HostApp.Build("];
+
     [GeneratedRegex(@"^(?:public|internal)[^\r\n;(]*?\b(?:class|record|struct)\s+(\w+)", RegexOptions.Multiline)]
     private static partial Regex TypeDeclaration();
 
@@ -46,6 +49,24 @@ public partial class TestTierTests
         var found = TestProjects().SelectMany(Unmarked).ToList();
 
         Assert.True(found.Count == 0, "These start a process and have no Tier:\n" + string.Join('\n', found));
+    }
+
+    /// <summary>
+    /// Salon started by a test reads the data folder <c>SALON_HOME</c> names, and the machine's where it names none: its
+    /// queue, its list of repositories, its runs. A project that starts salon names another for every process it starts.
+    /// </summary>
+    [Fact]
+    public void A_project_that_starts_salon_keeps_it_off_the_machines_data_folder()
+    {
+        var found = TestProjects()
+            .Where(project => project.Any(t => SalonStarters.Any(t.Body.Contains)))
+            .Where(project => !project.Any(t => t.Body.Contains("[ModuleInitializer]", StringComparison.Ordinal)
+                && t.Body.Contains("\"SALON_HOME\"", StringComparison.Ordinal)
+                && t.Body.Contains("Environment.SetEnvironmentVariable(", StringComparison.Ordinal)))
+            .Select(project => project[0].File.Split('/', '\\')[0])
+            .ToList();
+
+        Assert.True(found.Count == 0, "These start salon and set no SALON_HOME for every process they start:\n" + string.Join('\n', found));
     }
 
     [Fact]

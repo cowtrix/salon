@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -18,15 +17,6 @@ internal sealed class TestHome : IDisposable
     public RepositoryList List => new(Path);
 
     public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
-
-    /// <summary>
-    /// Every process a test starts without a data folder of its own gets this one, never the machine's.
-    /// </summary>
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void KeepOffTheRealFolder() =>
-        Environment.SetEnvironmentVariable(Variable, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", $"home-unset-{Environment.ProcessId}"));
 
     public TestHome Listing(params TestRepo[] repositories)
     {
