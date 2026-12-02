@@ -160,7 +160,7 @@ public class InterveningStateTests
         Assert.Equal((TaskOutcome.Running, "implement", StepPhase.Ready), (state.Outcome, state.CurrentStep, state.Phase));
         Assert.NotEmpty(waiting.LoopCounts);
         Assert.Empty(state.LoopCounts);
-        Assert.Equal("try X", state.Notes["implement"]);
+        Assert.Equal("try X", state.Notes["implement"].Text);
         Assert.Equal("check", state.SentBackBy);
         Assert.False(state.Finished);
         Assert.Equal(99, state.LastSeq);
@@ -222,7 +222,7 @@ public class InterveningStateTests
         var state = atGate.Apply(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "smaller" });
 
         Assert.Equal((TaskOutcome.Running, "implement", StepPhase.Ready), (state.Outcome, state.CurrentStep, state.Phase));
-        Assert.Equal("smaller", state.Notes["implement"]);
+        Assert.Equal("smaller", state.Notes["implement"].Text);
         Assert.Equal("approve", state.SentBackBy);
         Assert.False(state.SummaryRecorded);
         Assert.False(state.Finished);
@@ -263,7 +263,7 @@ public class InterveningStateTests
             Done("implement", 2, true));
 
         Assert.Equal(["review"], state.Notes.Keys);
-        Assert.Equal("b", state.Notes["review"]);
+        Assert.Equal("b", state.Notes["review"].Text);
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public class InterveningPromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         Assert.Contains(Heading, prompt);
-        Assert.Contains("They had this step run again, and said:\n\n~~~\nuse the other API\n~~~\n", prompt);
+        Assert.Contains("They had this step run again on 0001-01-01, and said:\n\n~~~\nuse the other API\n~~~\n", prompt);
         Assert.DoesNotContain(Heading, PromptBuilder.Build(Review, 1, state, [], "change.diff"));
     }
 

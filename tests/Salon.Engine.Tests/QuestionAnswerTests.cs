@@ -1,3 +1,4 @@
+using System.Globalization;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
@@ -27,6 +28,68 @@ public class QuestionAnswerTests
     }
 
     private static int AuthorRuns(FakeProvider provider) => provider.Requests.Count(r => r.Kind == AgentStepKind.Author);
+
+    private sealed class ZonedTime(DateTimeOffset now, int hours) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(hours), "test", "test");
+    }
+
+    private static Driver DriverAt(SimulatedTestRepo repo, FakeProvider provider, TimeProvider time) =>
+        new(repo.Root, provider, time, sourceControl: repo.Source) { Commands = new SimulatedChecks() };
+
+    private static void RecordedAt(DateTimeOffset utc, int hours, params TaskEvent[] events) =>
+        Assert.All(events, e => Assert.Equal((utc, TimeSpan.FromHours(hours)), (e.At, e.At.Offset)));
+
+    [Theory]
+    [InlineData("2026-12-02T22:30:00Z", 10, "2026-12-03")]
+    [InlineData("2026-12-03T02:30:00Z", -8, "2026-12-02")]
+    public async Task A_request_a_reply_and_a_withdrawal_are_recorded_with_the_local_offset_and_the_planner_is_given_the_local_date(string utc, int hours, string date)
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("sean");
+        var now = DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture);
+        var provider = new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ToolCalls = [Ask, Blocking] }, SimulatedTestRepo.Passing));
+        var driver = DriverAt(repo, provider, new ZonedTime(now, hours));
+        var result = await driver.StartAsync(Planning, new TaskOptions { TaskId = "asking", Description = "Plan it." });
+        var questions = repo.Events(result.TaskId).OfType<QuestionPut>().Select(q => q.Seq).ToList();
+
+        await driver.AnswerAsync(result.TaskId, questions[0], "The team.");
+        await driver.AnswerAsync(result.TaskId, questions[0], "And the auditors.");
+        await driver.AnswerAsync(result.TaskId, questions[1], "", withdraw: true);
+
+        var events = repo.Events(result.TaskId);
+        RecordedAt(now, hours, [Assert.Single(events.OfType<TaskStarted>()), .. events.OfType<QuestionMove>()]);
+        var prompt = provider.Requests.Last(r => r.Kind == AgentStepKind.Author).Prompt;
+        Assert.Contains($"The person asked this on {date}:\n\n> Plan it.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains($"sean, {date}, said:\n~~~\nThe team.\n~~~", prompt, StringComparison.Ordinal);
+        Assert.Contains($"sean, {date}, said:\n~~~\nAnd the auditors.\n~~~", prompt, StringComparison.Ordinal);
+        Assert.Contains($"sean withdrew it, {date}.", prompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("2026-12-02T22:30:00Z", 10, "2026-12-03")]
+    [InlineData("2026-12-03T02:30:00Z", -8, "2026-12-02")]
+    public async Task A_note_to_retry_and_one_sending_work_back_are_recorded_with_the_local_offset_and_the_planner_is_given_the_local_date(string utc, int hours, string date)
+    {
+        using var repo = new SimulatedTestRepo();
+        var now = DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture);
+        var provider = new FakeProvider(SimulatedTestRepo.Script(new FakeAttempt { Result = "nothing written" }, SimulatedTestRepo.Passing));
+        var driver = DriverAt(repo, provider, new ZonedTime(now, hours));
+        var result = await driver.StartAsync(Planning, new TaskOptions { TaskId = "asking" });
+        string Latest() => provider.Requests.Last(r => r.Kind == AgentStepKind.Author).Prompt;
+
+        await driver.RetryAsync(result.TaskId, "Try again.");
+
+        Assert.Contains($"They had this step run again on {date}, and said:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
+
+        await driver.SendBackAsync(result.TaskId, "Make it smaller.");
+
+        Assert.Contains($"They had this step run again on {date}, and said:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
+        var events = repo.Events(result.TaskId);
+        RecordedAt(now, hours, Assert.Single(events.OfType<Retried>()), Assert.Single(events.OfType<GateSentBack>()));
+    }
 
     [Fact]
     public async Task A_reply_to_the_last_question_that_blocks_is_recorded_with_its_time_and_the_step_that_asked_runs_again()

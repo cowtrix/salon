@@ -49,7 +49,15 @@ public static class PromptBuilder
 
         if (state.Description.Length > 0)
         {
-            sb.Append("\n## Task\n\n").Append(Quote(state.Description)).Append('\n');
+            sb.Append("\n## Task\n\n");
+
+            // A plan quotes the person's words with their date, and its task's description may be those words.
+            if (state.WritesPlan is not null && state.DispatchedBy.Length == 0)
+            {
+                sb.Append($"The person asked this on {Date(state.StartedAt)}:\n\n");
+            }
+
+            sb.Append(Quote(state.Description)).Append('\n');
         }
 
         if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
@@ -62,7 +70,7 @@ public static class PromptBuilder
         if (state.Notes.TryGetValue(step.Id, out var note))
         {
             sb.Append("\n## A note from the person who looks after this task\n\n");
-            sb.Append("They had this step run again, and said:\n\n").Append(Fenced(note)).Append('\n');
+            sb.Append($"They had this step run again on {Date(note.At)}, and said:\n\n").Append(Fenced(note.Text)).Append('\n');
         }
 
         if (step.Kind == StepKind.Author)
@@ -315,7 +323,7 @@ public static class PromptBuilder
             foreach (var reply in thread.Replies)
             {
                 var who = reply.By.Length > 0 ? OneLine(reply.By) : "The person";
-                var date = reply.At.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var date = Date(reply.At);
                 if (reply.Option is { } letter)
                 {
                     var label = options.FirstOrDefault(o => o.Id == letter)?.Label ?? letter;
@@ -334,7 +342,7 @@ public static class PromptBuilder
 
             if (thread.Withdrawn is { } withdrawn)
             {
-                sb.Append($"{(withdrawn.By.Length > 0 ? OneLine(withdrawn.By) : "The person")} withdrew it, {withdrawn.At.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.\n");
+                sb.Append($"{(withdrawn.By.Length > 0 ? OneLine(withdrawn.By) : "The person")} withdrew it, {Date(withdrawn.At)}.\n");
             }
             else if (thread.Open)
             {
@@ -346,6 +354,9 @@ public static class PromptBuilder
 
         return sb.ToString().TrimEnd('\n');
     }
+
+    /// <summary>The date where the record was made: <paramref name="at"/> keeps that machine's offset and is converted to no other.</summary>
+    private static string Date(DateTimeOffset at) => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 
