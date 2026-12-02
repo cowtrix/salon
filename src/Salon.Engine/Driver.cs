@@ -1472,7 +1472,8 @@ public sealed class Driver
                 looker: driver.Looker,
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
-                noMoreQuestions: Questions.NoMore(State, step, action.Attempt));
+                noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
+                planDocument: PlanDocumentIn(worktree));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

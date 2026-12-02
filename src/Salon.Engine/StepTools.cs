@@ -62,6 +62,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly string? _planNotes;
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
+    private readonly PlanDocumentChange? _planDocument;
 
     /// <summary>Why a question put by this attempt is refused though the step may ask; null while it may.</summary>
     private readonly string? _noMoreQuestions;
@@ -72,6 +73,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="commands">Whether the step is offered the project's build and test.</param>
     /// <param name="planNotes">Where the repository's plans keep their notes on this machine. Null when it has nowhere.</param>
     /// <param name="scratch">The step's scratch directory, where the pictures of a look go. Null when it has none.</param>
+    /// <param name="planDocument">The task's plan's document, whose steps of the task's the step may tick and split. Null for a task of no plan.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -92,8 +94,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IPageLooker? looker = null,
         string? scratch = null,
         bool asking = false,
-        string? noMoreQuestions = null)
+        string? noMoreQuestions = null,
+        PlanDocumentChange? planDocument = null)
     {
+        _planDocument = planDocument;
         _noMoreQuestions = noMoreQuestions;
         _looker = looker ?? new PageLooker();
         _scratch = scratch;
@@ -113,7 +117,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -204,6 +208,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool is Questions.Ask or Questions.Choose)
             {
                 return Put(tool, select);
+            }
+
+            if (tool == PlanStepTool.Tool)
+            {
+                return PlanStep(select);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
@@ -679,6 +688,61 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         {
             _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
             return new ToolCallResult($"{PlanNotes.Tool} could not be carried out: {e.Message}", null);
+        }
+    }
+
+    private ToolCallResult PlanStep(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(PlanStepTool.Tool) || _planDocument is not { } document)
+        {
+            return Refuse(PlanStepTool.Tool, given, "This step builds no step of a plan.");
+        }
+
+        if (given is not [var action, var step, ..] || action is not (PlanStepTool.Tick or PlanStepTool.Split) || string.IsNullOrWhiteSpace(step))
+        {
+            return Refuse(PlanStepTool.Tool, given, $"Give the action, {PlanStepTool.Tick} or {PlanStepTool.Split}, and the step or part.");
+        }
+
+        if (PlanFiles.PathsOf(_worktree.Folder, document.Plan) is not [var path])
+        {
+            return Refuse(PlanStepTool.Tool, given, $"There is not one document of plan {document.Plan} in {Plans.Folder} here.");
+        }
+
+        var file = Path.Combine(_worktree.Folder, path);
+        string text;
+        try
+        {
+            text = File.ReadAllText(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Refuse(PlanStepTool.Tool, given, $"{path} could not be read: {e.Message}");
+        }
+
+        var write = action == PlanStepTool.Tick
+            ? PlanStepTool.Ticking(document.Plan, text, step, document.Steps, document.Task!.Value)
+            : PlanStepTool.Splitting(document.Plan, text, step, given.Count > 2 ? given[2] ?? "" : "", document.Steps, document.Task!.Value);
+        if (write.Text is null)
+        {
+            return Refuse(PlanStepTool.Tool, given, write.Said);
+        }
+
+        if (document.Refusals(path, write.Text) is { Count: > 0 } refused)
+        {
+            return Refuse(PlanStepTool.Tool, given, $"{path} holds changes since the task began that it may not keep: {string.Join(" ", refused)} Undo them, then call again.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = PlanStepTool.Tool, Select = Shown(given) });
+        try
+        {
+            File.WriteAllText(file, write.Text);
+            _append(Finished(started, 0, write.Said, ToolCallFinished.Completed));
+            return new ToolCallResult($"{write.Said} Written in {path}.", 0);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
+            return new ToolCallResult($"{PlanStepTool.Tool} could not be carried out: {e.Message}", null);
         }
     }
 

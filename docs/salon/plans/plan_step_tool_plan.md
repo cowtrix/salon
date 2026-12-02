@@ -149,10 +149,17 @@ information about the plan, not planning itself."
       change, and the document then needs no place in its write scope or territory. A
       split step's own box is not compared, since its parts give its tick; the reviewer
       judges a part's text and what it comes after.
-- [ ] **6** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
+- [x] **6** The tool: `plan_step` with `tick` and `split`, in `Salon.Tools.Mcp`, offered
       to an author whose task names steps of a plan, writing into the step's worktree
       through `Plans`, refusing what step 5 would refuse and saying why. Tests of each
       refusal and of a split read back by `Plans.Read`.
+      Built 2026-12-02: `PlanStepTool` and the right `plan-step`. A tick writes `by` on
+      the step's first line and leaves the rest as written. A split's parts are written
+      beneath the step, or in place of the part split, whose letter the first keeps. Its
+      parts come after what that part came after, and are marked human or spends as their
+      step is. The tool checks what it would write against the document as it stands, and
+      salon then against the document where the task began. The author's prompt says the
+      tool in a few lines; step 10 writes the standing texts.
 - [ ] **7** The scheduler and the merge with parts: a part is ready as a step is, once
       what its step comes after is met as well as its own, and is started once; a step
       with parts is never started whole once split (`PlanSchedule.Ready` offers it today,

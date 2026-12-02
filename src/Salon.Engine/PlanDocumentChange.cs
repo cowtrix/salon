@@ -11,17 +11,23 @@ namespace Salon.Engine;
 /// <param name="After">The text at a path as the step left it; null where there is none.</param>
 internal sealed record PlanDocumentChange(Address Plan, IReadOnlyCollection<string> Steps, Address? Task, Func<string, string?> Before, Func<string, string?> After)
 {
+    /// <summary>Whether the task may tick and split its steps: it has an address and builds steps of the plan.</summary>
+    public bool Offered => Task is not null && Steps.Count > 0;
+
     public bool Holds(string path) => PlanTasks.IsDocumentOf(Plan, Globs.Normalize(path));
 
     /// <summary>Why the change at the plan's document is not kept; empty where it is.</summary>
-    public IReadOnlyList<string> Refusals(string path)
+    public IReadOnlyList<string> Refusals(string path) => Refusals(path, After(Globs.Normalize(path)));
+
+    /// <summary>Why the plan's document, were it to hold <paramref name="after"/>, would not be kept; empty where it would.</summary>
+    public IReadOnlyList<string> Refusals(string path, string? after)
     {
         var normalized = Globs.Normalize(path);
-        return (Before(normalized), After(normalized)) switch
+        return (Before(normalized), after) switch
         {
             (null, _) => [$"{normalized} is not {Plan}'s document where the task began. A task changes only the document its plan has."],
             (_, null) => [$"{normalized} is taken away. A task ticks its steps in its plan's document and leaves the rest."],
-            ({ } before, { } after) => TaskPlanChanges.Refusals(Plan, before, after, Steps, Task),
+            ({ } was, { } now) => TaskPlanChanges.Refusals(Plan, was, now, Steps, Task),
         };
     }
 

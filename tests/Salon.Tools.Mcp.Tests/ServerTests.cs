@@ -69,7 +69,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -157,6 +157,21 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["background", "blocks", "question"], Required("ask"));
         Assert.Equal(["fork", "options"], Required("choose"));
         Assert.All(new[] { "ask", "choose" }, tool => Assert.Contains("Only the author of a planning task", tools[tool].Description));
+    }
+
+    [Fact]
+    public async Task The_plan_step_tool_passes_the_action_the_step_and_the_parts_as_one_document()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tool = Assert.Single(await client.ListToolsAsync(), t => t.Name == "plan_step");
+        var ticked = await client.CallToolAsync("plan_step", new Dictionary<string, object?> { ["action"] = "tick", ["step"] = "c" });
+        var parts = JsonDocument.Parse("""[{"text":"One","built":true},{"text":"Two","after":["b"]}]""").RootElement;
+        var split = await client.CallToolAsync("plan_step", new Dictionary<string, object?> { ["action"] = "split", ["step"] = "c", ["parts"] = parts });
+
+        Assert.Equal("ran plan_step tick,c,", Text(ticked));
+        Assert.Equal("""ran plan_step split,c,[{"text":"One","built":true},{"text":"Two","after":["b"]}]""", Text(split));
+        Assert.Equal(["action", "step"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
     }
 
     [Fact]

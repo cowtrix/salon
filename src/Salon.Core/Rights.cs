@@ -28,6 +28,9 @@ public static class Rights
     /// <summary>Leave the note for the owner of a plan, with <see cref="PlanNotes.Tool"/>.</summary>
     public const string PlanNote = "plan-note";
 
+    /// <summary>Tick and split the steps of a plan the task builds, with <see cref="PlanStepTool.Tool"/>.</summary>
+    public const string PlanStep = "plan-step";
+
     /// <summary>Put questions and choices to the person, with <see cref="Questions.Ask"/> and <see cref="Questions.Choose"/>.</summary>
     public const string Question = "question";
 
@@ -48,6 +51,7 @@ public static class Rights
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
+        new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
     ];
 
@@ -156,8 +160,8 @@ public static class Rights
             + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
     }
 
-    /// <summary>The rights a step holds, given whether it is offered checks, naming and questions.</summary>
-    public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false)
+    /// <summary>The rights a step holds, given whether it is offered checks, naming and questions, and whether its task builds steps of a plan.</summary>
+    public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)
     {
         var held = new List<string>();
         if (step.Kind == StepKind.Author && step.WriteScope.Count > 0)
@@ -185,6 +189,11 @@ public static class Rights
             held.Add(PlanNote);
         }
 
+        if (planSteps && PlanStepTool.OfferedTo(step))
+        {
+            held.Add(PlanStep);
+        }
+
         if (asking && step.Kind == StepKind.Author)
         {
             held.Add(Question);
@@ -195,9 +204,10 @@ public static class Rights
 
     /// <summary>The names of salon's tools a step is offered, in a fixed order.</summary>
     /// <param name="asking">Whether the step may put questions to the person: <see cref="Questions.OfferedTo"/>.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false)
+    /// <param name="planSteps">Whether the step's task builds steps of a plan, and may say so in the plan.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)
     {
-        var held = Held(step, checks, naming, asking);
+        var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
         foreach (var right in All)
         {
@@ -219,6 +229,9 @@ public static class Rights
                     break;
                 case PlanNote:
                     tools.Add(PlanNotes.Tool);
+                    break;
+                case PlanStep:
+                    tools.Add(PlanStepTool.Tool);
                     break;
                 case Question:
                     tools.Add(Questions.Ask);

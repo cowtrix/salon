@@ -9,7 +9,11 @@ public sealed record PlanChanged(string? Text, IReadOnlyList<string> Touched, IR
 public static partial class Plans
 {
     /// <summary>A step or a part as one line of a plan's document; a part is indented beneath its step.</summary>
-    public static string Render(Address plan, PlanStep step)
+    public static string Render(Address plan, PlanStep step) =>
+        $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] [[{step.Letter}]] {(MarksOf(plan, step) is { Length: > 0 } marks ? $"{{{marks}}} " : "")}{step.Text}".TrimEnd();
+
+    /// <summary>What a step's braces hold, as <see cref="Render"/> writes them; empty where it has no mark.</summary>
+    public static string MarksOf(Address plan, PlanStep step)
     {
         var marks = new List<string>();
         if (step.After.Count > 0)
@@ -28,7 +32,7 @@ public static partial class Plans
             marks.Add(string.Join(", ", flags.Where(flag => flag is not null)));
         }
 
-        return $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] [[{step.Letter}]] {(marks.Count > 0 ? $"{{{string.Join("; ", marks)}}} " : "")}{step.Text}".TrimEnd();
+        return string.Join("; ", marks);
     }
 
     /// <summary>

@@ -180,6 +180,14 @@ public static class PromptBuilder
                 sb.Append($"The note may be at most {PlanNotes.Longest} characters; a longer one is refused. Each call replaces the note whole.\n");
             }
 
+            if (tools.Contains(PlanStepTool.Tool))
+            {
+                sb.Append("\n## The plan's steps\n\n");
+                sb.Append($"The code and the plan change together. Before you finish, call `{PlanStepTool.Tool}` with `{PlanStepTool.Tick}` for each step or part of this task's that you built whole. ");
+                sb.Append($"Where you built only some of one, call it with `{PlanStepTool.Split}`: give the parts that together say what it said, mark those you built, and give a part left for later what it waits on. ");
+                sb.Append("Salon writes the plan's document; do not edit it yourself.\n");
+            }
+
             if (tools.Contains(Questions.Ask))
             {
                 var rounds = Questions.LimitOf(step).ToString(CultureInfo.InvariantCulture);
@@ -194,7 +202,7 @@ public static class PromptBuilder
                     : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

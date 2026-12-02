@@ -307,6 +307,68 @@ public class PlanTaskTests
         Assert.Equal(ticked, repo.Show("tst/pl-1", Document) + "\n");
     }
 
+    private static FakeAttempt Building(params FakeToolCall[] calls) => new() { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [.. calls] };
+
+    private static FakeToolCall PlanStep(string action, string step, string parts = "") => new() { Tool = PlanStepTool.Tool, Select = [action, step, parts] };
+
+    [Fact]
+    public async Task A_task_ticks_its_step_with_the_tool_and_the_tick_names_it_on_the_plans_branch()
+    {
+        using var repo = Approved();
+
+        var result = await Start(repo, "t", Building(PlanStep("tick", "b")), "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}"), repo.Show("tst/pl-1", Document) + "\n");
+        var finished = Assert.Single(repo.Events("t").OfType<ToolCallFinished>());
+        Assert.Equal((0, "Step b is ticked, by TST-TK-1."), (finished.ExitCode, finished.Output));
+    }
+
+    [Fact]
+    public async Task A_step_the_task_split_is_left_as_its_parts_say_when_its_work_is_merged()
+    {
+        using var repo = Approved();
+
+        var result = await Start(repo, "t", Building(PlanStep("split", "TST-PL-1b", """[{ "text": "The half built.", "built": true }, { "text": "The half left." }]""")), "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        var plan = Plans.Read(One, repo.Show("tst/pl-1", Document));
+        Assert.Empty(Plans.Check(plan));
+        Assert.False(plan.Find("b")!.Ticked);
+        Assert.Equal([(true, (Address?)new Address("TST", "TK", 1)), (false, null)], plan.PartsOf("b").Select(p => (p.Ticked, p.By)));
+    }
+
+    [Fact]
+    public async Task The_tool_refuses_what_is_not_the_tasks_and_is_offered_to_no_task_of_no_plan()
+    {
+        using var repo = Approved();
+
+        await Start(repo, "t", Building(PlanStep("tick", "c"), PlanStep("untick", "b")), "TST-PL-1b");
+        await repo.DriverWithChecks(new FakeProvider(Script(Building(PlanStep("tick", "TST-PL-1b"))))).StartAsync(Direct, new TaskOptions { TaskId = "free" });
+
+        Assert.Equal(
+            ["Step c is not this task's. This task builds TST-PL-1b, and their parts.", "Give the action, tick or split, and the step or part."],
+            repo.Events("t").OfType<ToolCallRefused>().Select(r => r.Reason));
+        Assert.Equal(["This step builds no step of a plan."], repo.Events("free").OfType<ToolCallRefused>().Select(r => r.Reason));
+        Assert.False(Plans.Read(One, repo.Show("tst/pl-1", Document)).Find("c")!.Ticked);
+    }
+
+    [Fact]
+    public async Task The_tool_writes_nothing_while_the_document_holds_a_change_since_the_task_began_that_it_may_not_keep()
+    {
+        using var repo = Approved();
+        var attempt = Building(PlanStep("tick", "b"), PlanStep("tick", ""));
+        attempt.Files[Document] = Text.Replace("Three.", "Three, reworded.");
+
+        await Start(repo, "t", attempt, "TST-PL-1b");
+
+        var refused = repo.Events("t").OfType<ToolCallRefused>().Select(r => r.Reason).ToList();
+        Assert.Equal(2, refused.Count);
+        Assert.StartsWith($"{Document} holds changes since the task began that it may not keep: The plan's document is changed outside step b.", refused[0]);
+        Assert.Equal("Give the action, tick or split, and the step or part.", refused[1]);
+        Assert.NotEmpty(repo.Events("t").OfType<ScopeViolation>());
+    }
+
     [Fact]
     public async Task A_task_of_a_plan_keeps_no_other_change_of_the_plans_document_and_is_told_why()
     {

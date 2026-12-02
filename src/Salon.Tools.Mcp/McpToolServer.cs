@@ -176,6 +176,16 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, PlanNotes.Tool, [plan, text], cancellationToken);
 
+    [McpServerTool(Name = PlanStepTool.Tool)]
+    [Description("Keeps the plan in step with the code: ticks a step or part of the plan that this task built, or splits one into parts where the task built only some of it. Salon writes it into the plan's document. A step already split is ticked through its parts. Only an author whose task builds steps of a plan may call it, and only for that task's steps.")]
+    public static Task<string> PlanStep(
+        IHttpContextAccessor accessor,
+        [Description("tick, or split.")] string action,
+        [Description("The step or part, by its letter or its address, like c, c.2 or SAL-PL-1c.")] string step,
+        [Description("For split: the parts, 2 to 9, as an array of { \"text\", \"built\", \"after\" }, each text one line. Together they say what the step said and nothing more; built is true for what this task built; after lists the steps a part left for later must wait on, where known.")] JsonElement? parts = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, PlanStepTool.Tool, [action, step, Raw(parts) ?? ""], cancellationToken);
+
     [McpServerTool(Name = Questions.Ask)]
     [Description("Asks the person something only they can say: what they intend, a requirement, a preference. Recorded on the task, where they answer it. Only the author of a planning task may call it.")]
     public static Task<string> Ask(

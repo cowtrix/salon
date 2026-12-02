@@ -96,9 +96,9 @@ public class RightsTests
     }
 
     [Fact]
-    public void The_registry_holds_the_six_rights_each_with_a_name_and_what_it_lets()
+    public void The_registry_holds_the_seven_rights_each_with_a_name_and_what_it_lets()
     {
-        Assert.Equal(["write", "checks", "name", "give-up", "plan-note", "question"], Rights.All.Select(r => r.Name));
+        Assert.Equal(["write", "checks", "name", "give-up", "plan-note", "plan-step", "question"], Rights.All.Select(r => r.Name));
         Assert.All(Rights.All, r => Assert.False(string.IsNullOrWhiteSpace(r.Lets)));
     }
 }
