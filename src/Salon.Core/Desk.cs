@@ -549,6 +549,11 @@ public static class Desk
             sb.Append($"Not brought up to date:\n{SetIn(held, AccountLimit)}\n");
         }
 
+        if (task.WaitEndReason is { Length: > 0 } unmet)
+        {
+            sb.Append($"It was to be retried after another task, and was not:\n{SetIn(unmet, AccountLimit)}\n");
+        }
+
         sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");
         foreach (var step in task.Steps)
         {

@@ -47,7 +47,7 @@ Budget: 1,600,000
 
 ## Steps
 
-- [ ] [[a]] The server retries a waiting task. On its regular look at each listed
+- [x] [[a]] {by SAL-TK-108} The server retries a waiting task. On its regular look at each listed
   repository, for a task of no plan that waits after escalating with `WaitsOn` set: once
   that task is merged, it brings the task up to date and runs its failed work again, with
   the note `WaitSet` carried, once; where bringing it up to date would conflict it

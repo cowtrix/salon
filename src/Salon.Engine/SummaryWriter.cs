@@ -83,6 +83,7 @@ public static class SummaryWriter
             UpToDateHeld x => $"- not done: {OneLine(x.Reason)}",
             _ => "",
         });
+        Section(sb, "Waits ended without a retry", events.OfType<WaitEnded>(), w => $"- {OneLine(w.Reason)}");
         Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "rejected")}");
         Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or WaitSet or BudgetRaised or GivenUp), e => e switch
         {

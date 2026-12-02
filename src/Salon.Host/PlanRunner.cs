@@ -4,9 +4,16 @@ using Salon.UI;
 
 namespace Salon.Host;
 
-/// <summary>What the server has done for a plan by itself.</summary>
+/// <summary>What the server has done for plans and waiting tasks by itself.</summary>
 public interface IPlanCommands
 {
+    /// <summary>
+    /// Follows the wait of a task of no plan for the task at <paramref name="after"/>, in the listed repository of
+    /// that key: it is brought up to date and retried, or its wait is ended with the reason.
+    /// </summary>
+    Task<CommandOutcome> FollowWaitAsync(string repository, string taskId, string after) =>
+        Task.FromResult(new CommandOutcome(false, "No wait can be followed here."));
+
     /// <summary>Starts a task for a ready step of an approved plan, in the listed repository of that key.</summary>
     Task<CommandOutcome> StartStepAsync(string repository, StepToStart step);
 
@@ -41,7 +48,8 @@ public interface IPlanCommands
 /// with no approved plan costs a look at one folder. A plan's branch that took the repository's branch in has
 /// its checks run here, apart from the starting, one run for a plan at a time. Where the plans have owners, each
 /// owner is told what happens to its plan and given a turn on it, and a ready step is the owner's to brief until
-/// that turn has ended: then it is started here with its line.
+/// that turn has ended: then it is started here with its line. A task of no plan that waits to be retried after
+/// another is followed here too, in every listed repository; one that cannot be is left for a while.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -62,6 +70,8 @@ public sealed class PlanRunner(
 
     private readonly Dictionary<string, PlanScheduler> _schedulers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), Task> _checking = [];
+    private readonly Dictionary<string, RetryWaits> _waits = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CancellationToken _stopping;
 
@@ -74,6 +84,8 @@ public sealed class PlanRunner(
         var started = 0;
         foreach (var repository in repositories.Read())
         {
+            await FollowAsync(repository);
+
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
                 _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources };
@@ -153,6 +165,54 @@ public sealed class PlanRunner(
         }
 
         return started;
+    }
+
+    /// <summary>Follows the waits of a repository's tasks that are over. The command records what came of each.</summary>
+    private async Task FollowAsync(ListedRepository repository)
+    {
+        IReadOnlyList<WaitDue> due;
+        try
+        {
+            if (!_waits.TryGetValue(repository.Path, out var waits))
+            {
+                _waits[repository.Path] = waits = new RetryWaits(repository.Path, sourceControl);
+            }
+
+            due = waits.Due();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The waiting tasks of {Repository} could not be read.", repository.Key);
+            return;
+        }
+
+        foreach (var wait in due)
+        {
+            if (_unfollowed.TryGetValue((repository.Path, wait), out var at) && _time.GetUtcNow() - at < PlanScheduler.Patience)
+            {
+                continue;
+            }
+
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.FollowWaitAsync(repository.Key, wait.TaskId, wait.After);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            if (outcome.Done)
+            {
+                _unfollowed.Remove((repository.Path, wait));
+            }
+            else
+            {
+                _unfollowed[(repository.Path, wait)] = _time.GetUtcNow();
+                logger?.LogWarning("Task {Task} of {Repository} was not retried after {After}: {Why}", wait.TaskId, repository.Key, wait.After, outcome.Message);
+            }
+        }
     }
 
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>

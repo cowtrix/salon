@@ -79,7 +79,8 @@ public static class Program
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
-        retry --after records that an escalated task waits for another task to be merged; it runs nothing yet. Only a task's address is taken.
+        retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
+        of no plan the server retries it once that task is merged. Only a task's address is taken.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
         --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
         the task is in hand, and from then on writes to driver.out in the task folder.
@@ -128,6 +129,8 @@ public static class Program
                 ["retry", var taskId, "--after", var after] => await RetryAfterAsync(taskId, after, null),
                 ["retry", var taskId, "--after", var after, "--note", var note] => await RetryAfterAsync(taskId, after, note),
                 ["retry", var taskId, "--note", var note, "--after", var after] => await RetryAfterAsync(taskId, after, note),
+                // What the server runs once the wait of a task of no plan is over.
+                ["retry", var taskId, "--waited", var after] => await FollowWaitAsync(taskId, after),
                 ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
@@ -355,7 +358,7 @@ public static class Program
             is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
             or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
             or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
-            or ["retry", _, "--note", _, "--after", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
             || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
             || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
                 && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
@@ -598,6 +601,19 @@ public static class Program
         var result = await (await DriverFor(taskId)).RetryAfterAsync(taskId, after, note);
         Console.Out.WriteLine($"task {result.TaskId}: waits for {Addresses.Parse(after)} to be merged, then to be retried");
         return Ok;
+    }
+
+    private static async Task<int> FollowWaitAsync(string taskId, string after)
+    {
+        var result = await (await DriverFor(taskId)).FollowWaitAsync(taskId, after);
+        var state = TaskState.Fold(new TaskArchive(Directory.GetCurrentDirectory()).Events(taskId).ReadFrom(0).Events);
+        if (state.WaitEndReason is { } ended)
+        {
+            Console.Out.WriteLine($"task {taskId}: not retried. {ended}");
+            return Ok;
+        }
+
+        return Report(result);
     }
 
     private static async Task<int> UpdateAsync(string taskId)

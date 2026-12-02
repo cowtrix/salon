@@ -38,6 +38,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(GateSentBack), "gateSentBack")]
 [JsonDerivedType(typeof(Retried), "retried")]
 [JsonDerivedType(typeof(WaitSet), "waitSet")]
+[JsonDerivedType(typeof(WaitEnded), "waitEnded")]
 [JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
@@ -448,6 +449,15 @@ public sealed record WaitSet : TaskEvent
     public required string Address { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+}
+
+/// <summary>
+/// Salon cleared the wait for <see cref="Address"/> without retrying the task, which goes on waiting on the human.
+/// </summary>
+public sealed record WaitEnded : TaskEvent
+{
+    public required string Address { get; init; }
+    public required string Reason { get; init; }
 }
 
 /// <summary>The human added to the budget of a task that had stopped for it.</summary>

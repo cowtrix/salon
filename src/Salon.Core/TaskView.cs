@@ -212,6 +212,9 @@ public sealed record TaskView
     /// <summary>The address of the task this one, escalated, is to be retried after; null when it waits on none.</summary>
     public string? WaitsOn { get; init; }
 
+    /// <summary>Why salon cleared the task's wait without retrying it; null when it has not.</summary>
+    public string? WaitEndReason { get; init; }
+
     /// <summary>Since when the task has waited its turn to run; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
@@ -517,6 +520,7 @@ public sealed record TaskView
             Merge = state.Merge,
             NotUpToDate = state.NotUpToDate,
             WaitsOn = state.WaitsOn,
+            WaitEndReason = state.WaitEndReason,
             QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,
