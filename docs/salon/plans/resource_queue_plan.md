@@ -46,6 +46,10 @@ queues for availability when the machine has not got it.
 - The user, 2026-12-02, on Open (f): "as you lean is fine." A step's time is its own and a longest
   wait (C3.1).
 
+- The user, 2026-12-02, on Open (b), (c) and (h), each as the author leant: the queue stays a file
+  any salon process changes, with no service; model turns claim nothing; a command that starts
+  others is claimed and measured as a whole, by its job, until its shell exits.
+
 The shape below is the author's proposal, open to the user. The points the user may want to
 settle are under Open.
 
@@ -260,13 +264,12 @@ Each has the author's leaning, then the alternatives.
   without changing the file.
 - **(b) Who owns the budget.** *Settled in the built code (A2), 2026-11-28:* a file in the
   data folder (`resource-queue.json`, under `resource-queue.lock`) that any process can use, in
-  `ResourceQueue.cs`; there is no grant service. Stays open to the user, since the user has not
-  confirmed it. The author leans to a lock file any driver can use, because it is
+  `ResourceQueue.cs`; there is no grant service. Confirmed by the user, 2026-12-02. The author leans to a lock file any driver can use, because it is
   the same device as the existing files, needs no server, and survives a host restart (a driver
   that runs while the host is stopped can still queue). The alternative is a grant service in the
   host: better ordering and a live view, but drivers would need the host to be up, or a fallback,
   and a task started with `salon task` with no server (`CLAUDE.md`) would not queue.
-- **(c) Whether turns count.** The author leans to leave model turns out: they cost the machine
+- **(c) Whether turns count.** *Decided by the user, 2026-12-02: turns claim nothing.* The author leans to leave model turns out: they cost the machine
   little and their cost is the spending limit's concern. The alternative is a small claim for each
   provider process. Adding it later is a new claim by a new caller.
 - **(d) Strict first in, first out, or bounded jumping.** *Settled in the built code (A1), 2026-11-28,
@@ -309,7 +312,7 @@ Each has the author's leaning, then the alternatives.
   2026-11-28:* a claim can record one command process (`ResourceClaim.Attach`), and is kept
   while that process lives. Update 2026-11-29: `StepTools` and `Driver.RunChecks` now pass
   `held.Attach` to `ToolProcess.RunShellAsync`, which calls it with the shell's process, so the claim
-  is of the shell. Still open to the user. `dotnet test` starts a host per project,
+  is of the shell. Decided by the user, 2026-12-02: the whole command. `dotnet test` starts a host per project,
   and `cmd.exe` is the process salon sees. The claim is of the whole command, held until the
   shell exits, which `Kill(entireProcessTree: true)` in `ToolProcess` already treats as the unit.
   The author leans to this. The alternative, per child, is not something salon can see.

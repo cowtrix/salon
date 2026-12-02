@@ -180,7 +180,12 @@ What it shows:
 
 - **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
-- **Step detail.** Streaming transcript, tool calls, files touched, tokens and cost.
+- **Step detail.** Streaming transcript, tool calls, files touched, tokens and cost. A call
+  or a check that waits for the machine shows "Waiting for resources", its place in line and
+  how long, as waiting and not as failed; a call answered that it still waits shows "Still
+  waiting".
+- **Machine.** In the sidebar: the machine's budget, the commands that hold it with what each
+  holds now of its claim, and those waiting, while anything holds or waits.
 - **Artifacts.** Plan, diff, test results, review, rendered side by side.
 - **Inbox.** Everything waiting on the human: plan approval, clarifying questions, escalations,
   merge.
@@ -704,6 +709,12 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   task's own plan steps.** It is offered to an author whose task names steps of a plan.
   Salon writes the change into the plan's document in the step's worktree, refuses any
   other change to it, and the reviewer holds it to the code.
+- **Built 2026-12-02** (`plans/resource_queue_plan.md`): **a call may wait before it
+  begins.** A `build`, `test` or `look`, and each check, claims memory and processors from
+  the machine first, and waits in one line with every salon command on the machine. A check or
+  tool may declare `claims` in `salon.json` in place of the measured estimate. A call that
+  waits long is answered with its place, and keeps it. Section 11, "Sharing the machine", has
+  the rest.
 - **Provider-neutral.** Any harness that speaks MCP gets the same tools. Boards, the Desk and
   spawn requests can be reached through the same server later.
 - **`ask` and `choose`,** by which the author of a `plan` task raises a thread or offers
@@ -1356,6 +1367,19 @@ ends. The user, 2026-12-02: "let's keep the agents place in the queue as much as
 give feedback/place in queue/eta to them if possible." A step offered a command that may wait
 is given half an hour more than its own time, so that a wait up to that is not counted against
 it.
+
+Settled as built, 2026-11-28 and 2026-11-29. Memory and processors are the only resources, in
+whole megabytes and whole processors. The budget is three quarters of what the machine reports,
+and at least one of each; a container may report its host's, which `budget.json` corrects. A held
+claim stays while its driver or its command lives, so a command left running by a killed driver
+keeps what it claimed until it ends. A check has a time limit, `checkTimeoutMinutes`, and
+stopping the task ends a check that runs or waits.
+
+Decided by the user, 2026-12-02. The line stays a file that any salon process changes under a
+lock, with no service, so a task started while no server runs still waits its turn. An agent's
+model turns claim nothing: they cost the machine little, and their cost is the spending limit's.
+A command that starts others, as `dotnet test` starts a host for each project, is claimed and
+measured as a whole, by its job, until its shell exits.
 
 The five runs, the quarter and the tenth are provisional, to be looked at again once a day of
 real tasks is measured. `plans/resource_queue_plan.md` has the rest.
