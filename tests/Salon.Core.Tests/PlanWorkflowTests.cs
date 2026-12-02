@@ -98,11 +98,24 @@ public class PlanWorkflowTests
 
         Assert.Contains("\"Decided\": only what the person said or the request says", planner, StringComparison.Ordinal);
         Assert.Contains("\"The author's choices\": what you chose where the person would not mind which way", planner, StringComparison.Ordinal);
-        Assert.Contains("Ask the person, do not decide for them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, and words they are to approve.", planner, StringComparison.Ordinal);
-        Assert.Contains("A request that says what the plan is to settle asks you to settle it with the person.", planner, StringComparison.Ordinal);
-        Assert.Contains("The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
-        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, or words they are to approve.", reviewer, StringComparison.Ordinal);
+        Assert.Contains("Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under \"The author's choices\" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: write the one you reckon under \"The author's choices\", with how you reckoned it. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not decide for them", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("what more or fewer tokens buy", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("asks you to settle it with the person", planner, StringComparison.Ordinal);
+        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.", reviewer, StringComparison.Ordinal);
+        Assert.DoesNotContain("where the request leaves it open", reviewer, StringComparison.Ordinal);
+        Assert.DoesNotContain("what more or fewer tokens buy", reviewer, StringComparison.Ordinal);
         Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_step_that_may_ask_is_told_to_ask_only_what_is_worth_asking()
+    {
+        var questions = Texts.Template("questions");
+
+        Assert.Contains("Read the request and the code first, and ask only what neither tells you. Ask only where the answer changes the plan and a wrong guess would be costly to undo.", questions, StringComparison.Ordinal);
+        Assert.Contains("Where you elevate an option, set `meanwhile`, unless a plan written on it would be wasted were the person to choose otherwise.", questions, StringComparison.Ordinal);
+        Assert.DoesNotContain("before the person answers", questions, StringComparison.Ordinal);
     }
 
     [Fact]

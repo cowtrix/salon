@@ -87,7 +87,7 @@ was the person's and was not put to them:":
 
 ## Steps
 
-- [ ] [[a]] The planner asks what is worth asking. `plan.md`, `questions.md` and
+- [x] [[a]] {by SAL-TK-111} The planner asks what is worth asking. `plan.md`, `questions.md` and
   `review-plan.md` say what "The words of the planner" gives, word for word, and nothing
   of theirs that it replaces. Tests in `PlanWorkflowTests` find each.
 - [ ] [[b]] A question shows the task as waiting on the person as soon as it is put. A
