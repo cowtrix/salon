@@ -188,7 +188,7 @@ information about the plan, not planning itself."
       step's. A split step runs while it or a part runs, and is ready where a part is. The
       column lists the parts, each in its state, its tick's task in a tip. An address naming
       a part selects nothing. A part's own `after` draws no line.
-- [ ] **10** The texts: the author's standing text says that where its task builds steps
+- [x] **10** The texts: the author's standing text says that where its task builds steps
       of a plan, it keeps the plan in step with the code through `plan_step`; the
       reviewer's that it holds the plan's change to the code; the Desk's that a task
       names the steps it builds and is not told to leave the plan alone; the owner's what
