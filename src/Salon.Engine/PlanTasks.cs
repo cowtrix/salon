@@ -86,7 +86,8 @@ public static class PlanTasks
             throw Refused(refusal);
         }
 
-        if (steps.Select(s => Addresses.ParseStep(s)!.Value).FirstOrDefault(s => state.Steps.All(a => a.Letter != s.Letter || a.Dropped)) is { Letter: not null } unapproved)
+        // A part is approved with its step.
+        if (steps.Select(s => Addresses.ParseStep(s)!.Value).FirstOrDefault(s => state.Steps.All(a => a.Letter != (StepLetters.StepOf(s.Letter) ?? s.Letter) || a.Dropped)) is { Letter: not null } unapproved)
         {
             throw Refused($"{unapproved} is not a step {address} was approved with.");
         }
@@ -304,7 +305,8 @@ public static class PlanTasks
         var letters = start.Steps.Select(s => Addresses.ParseStep(s)!.Value.Letter).ToList();
         foreach (var letter in letters)
         {
-            if (state.Change is { } change && change.Touches.Contains(letter))
+            var whole = StepLetters.StepOf(letter) ?? letter;
+            if (state.Change is { } change && change.Touches.Contains(whole))
             {
                 throw Refused($"{state.Plan}{letter} is altered by change {change.Number} to the plan, which waits on the user.");
             }
@@ -314,6 +316,11 @@ public static class PlanTasks
                 throw Refused(other.Merged is null
                     ? $"{state.Plan}{letter} is being done by {other.Address}."
                     : $"{state.Plan}{letter} was done by {other.Address}.");
+            }
+
+            if (whole != letter && state.TaskOf(whole) is { Merged: null } doing)
+            {
+                throw Refused($"{state.Plan}{letter} is a part of step {whole}, which is being done by {doing.Address}.");
             }
         }
 

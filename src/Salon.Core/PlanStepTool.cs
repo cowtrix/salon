@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Salon.Core;
 
@@ -13,17 +12,13 @@ public sealed record PlanStepWrite(string? Text, string Said);
 /// The tool by which a task keeps its plan in step with its code: it ticks the task's own steps and parts, naming the
 /// task, and splits them into parts. It writes nothing else of the plan.
 /// </summary>
-public static partial class PlanStepTool
+public static class PlanStepTool
 {
     public const string Tool = "plan_step";
     public const string Tick = "tick";
     public const string Split = "split";
     public const int FewestParts = 2;
     public const int MostParts = 9;
-
-    /// <summary>The box, the label and the marks of a step's first line, and what follows them.</summary>
-    [GeneratedRegex(@"^(\s*[-*] )\[[ xX]\](\s+)\[\[([^\[\]]*)\]\]\s*(\{[^}]*\})?(.*)$")]
-    private static partial Regex FirstLine();
 
     /// <summary>Whether a step is offered the tool, where its task builds steps of a plan.</summary>
     public static bool OfferedTo(Step step) => step.Kind == StepKind.Author && step.WriteScope.Count > 0;
@@ -48,22 +43,7 @@ public static partial class PlanStepTool
             return new(null, $"{Name(step)} is ticked already.");
         }
 
-        var lines = text.Split('\n').ToList();
-        var ticked = step with { Ticked = true, By = task };
-        var eol = lines[step.Line - 1].EndsWith('\r') ? "\r" : "";
-        var line = FirstLine().Match(lines[step.Line - 1].TrimEnd('\r'));
-        if (line.Groups[4].Success || Plans.MarksOf(plan, step).Length == 0)
-        {
-            lines[step.Line - 1] = $"{line.Groups[1].Value}[x]{line.Groups[2].Value}[[{step.Letter}]] {{{Plans.MarksOf(plan, ticked)}}}{Spaced(line.Groups[5].Value)}{eol}";
-        }
-        else
-        {
-            // Its marks are on a line beneath its label, so the step is written again whole.
-            lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
-            lines.Insert(step.Line - 1, Plans.Render(plan, ticked) + eol);
-        }
-
-        var written = Plans.Tick(plan, string.Join('\n', lines), []);
+        var written = Plans.TickBy(plan, text, [step.Letter], task);
         if (Unkept(plan, text, written, steps, task) is { } unkept)
         {
             return unkept;
@@ -216,8 +196,6 @@ public static partial class PlanStepTool
     }
 
     private static string Name(PlanStep step) => step.Of is null ? $"Step {step.Letter}" : $"Part {step.Letter}";
-
-    private static string Spaced(string rest) => rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}";
 
     private static List<PartWritten>? Parse(string parts)
     {

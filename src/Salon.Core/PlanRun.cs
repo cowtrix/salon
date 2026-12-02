@@ -111,6 +111,10 @@ public sealed record TaskMerged : PlanEvent
 
     /// <summary>The commit the plan's branch was at once it held the task's work and the ticks.</summary>
     public required string Commit { get; init; }
+
+    /// <summary>The parts of each step the task split, as the plan's document writes them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Parts { get; init; }
 }
 
 /// <summary>A task ended without its work being merged, or never began. Its steps are no one's again.</summary>
@@ -376,6 +380,9 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
     /// <summary>The commit of the plan's branch that holds its work; null until it is merged.</summary>
     public string? Merged { get; init; }
 
+    /// <summary>The parts of each step it split, as its merge left them in the plan's document.</summary>
+    public IReadOnlyList<string> Parts { get; init; } = [];
+
     public bool Dropped { get; init; }
 
     /// <summary>It was dropped before it began.</summary>
@@ -587,7 +594,7 @@ public sealed record PlanState
                     ? new MendMerged(x.TaskId, x.At, TaskEscalation?.Commit, TookInEscalation?.Commit, LandingEscalation?.Commit)
                     : Mended,
                 SentBack = Tasks.LastOrDefault(t => t.TaskId == x.TaskId) is { Steps.Count: 0, Mend: null, Started: var started } ? [.. SentBack.Where(note => note.Seq > started)] : SentBack,
-                Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit } : t)],
+                Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit, Parts = x.Parts ?? [] } : t)],
             },
             TaskSentBack x => this with { SentBack = [.. SentBack, new TaskNote(x.TaskId, x.Note, x.By, x.Seq)] },
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
@@ -667,8 +674,10 @@ public sealed record PlanState
 public static class PlanSchedule
 {
     /// <summary>
-    /// The steps to start now, in the order written: each approved, unticked, a task's to do, and after nothing
-    /// that is unmet. A step is started once: one a task began on is not ready again, however that task ended.
+    /// The steps and parts to start now, in the order written: each approved, unticked, a task's to do, and after
+    /// nothing that is unmet. A part is approved with its step and comes after what its step does as well as its
+    /// own; a step with parts is started only by its parts. Each is started once: one a task began on is not ready
+    /// again, however that task ended, and a part is not ready while a task of its step is under way.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
     /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
     /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, a conflict with the repository's branch, or
@@ -687,12 +696,18 @@ public static class PlanSchedule
 
         return [.. onBranch.Steps.Where(step =>
             step is { Runs: true, Ticked: false, Gate: false, Planning: false }
-            && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
-            && state.Change?.Touches.Contains(step.Letter) != true
-            && state.Tasks.All(task => task.NeverBegan || task.Discarded || !task.Steps.Contains(step.Letter))
-            && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
-            && step.After.Where(after => after.Thing != onBranch.Address).All(met))];
+            && onBranch.PartsOf(step.Letter).Count == 0
+            && (step.Of is null ? step : onBranch.Find(step.Of)) is { Runs: true } whole
+            && state.Steps.Any(approved => approved.Letter == whole.Letter && !approved.Dropped)
+            && state.Change?.Touches.Contains(whole.Letter) != true
+            && state.Tasks.All(task => task.NeverBegan || task.Discarded
+                || (!task.Steps.Contains(step.Letter) && (step.Of is null || task.Merged is not null || task.Dropped || !task.Steps.Contains(step.Of))))
+            && Met(onBranch, step, met) && (step.Of is null || Met(onBranch, whole, met)))];
     }
+
+    private static bool Met(PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
+        onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
+        && step.After.Where(after => after.Thing != onBranch.Address).All(met);
 
     /// <summary>
     /// The first gate, as written, whose landing is next: approved, unticked, and everything it waits on done.
@@ -702,8 +717,7 @@ public static class PlanSchedule
         !state.Approved || state.Declined is not null || state.Rejected is not null ? null : onBranch.Steps.FirstOrDefault(step =>
             step is { Gate: true, Ticked: false, Dropped: false }
             && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
-            && onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
-            && step.After.Where(after => after.Thing != onBranch.Address).All(met));
+            && Met(onBranch, step, met));
 }
 
 /// <summary>Where a repository keeps what happened to its plans.</summary>

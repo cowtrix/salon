@@ -49,7 +49,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         var key = Owner.ReadyKey(step.Step);
         if (!conversation.Told.ContainsKey(key))
         {
-            Tell(settings, key, Owner.ReadyText(step.Step, step.Text));
+            Tell(settings, key, Owner.ReadyText(step.Step, step.Text, step.Of));
             return true;
         }
 
@@ -59,7 +59,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     /// <summary>The step as it is to be started: with the owner's brief before its line where the owner gave one.</summary>
     public StepToStart Briefed(StepToStart step) =>
         !step.Mend && Live(step.Plan) is not null && ConversationHost.Read(Settings(step.Plan).Directory).Briefs.TryGetValue(step.Step, out var brief)
-            ? step with { Description = Owner.Briefed(brief, step.Text, step.Description) }
+            ? step with { Description = Owner.Briefed(brief, step.Text, step.Description, step.Of is not null) }
             : step;
 
     /// <summary>

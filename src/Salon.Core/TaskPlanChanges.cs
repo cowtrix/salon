@@ -7,6 +7,18 @@ namespace Salon.Core;
 public static class TaskPlanChanges
 {
     /// <summary>
+    /// The parts, as the document after the task's work writes them, of each step the task split: one with a part
+    /// that is new or written anew. Empty where it split none.
+    /// </summary>
+    public static IReadOnlyList<string> Split(Address plan, string? before, string after)
+    {
+        var was = before is null ? [] : Plans.Read(plan, before).Steps.Where(s => s.Of is not null).Select(s => (s.Letter, s.Text)).ToHashSet();
+        var now = Plans.Read(plan, after);
+        var split = now.Steps.Where(s => s.Of is not null && !was.Contains((s.Letter, s.Text))).Select(s => s.Of!).ToHashSet();
+        return [.. now.Steps.Where(s => s.Of is { } of && split.Contains(of)).Select(s => Plans.Render(plan, s))];
+    }
+
+    /// <summary>
     /// Why the document, read before and after the task's work, holds a change the task may not keep; empty where
     /// it may. <paramref name="steps"/> are the letters of the task's steps and parts in this plan.
     /// </summary>

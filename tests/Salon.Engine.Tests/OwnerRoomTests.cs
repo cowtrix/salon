@@ -272,7 +272,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.True(again.First);
         Assert.NotEqual(provider.Turns[0].SessionId, again.SessionId);
         Assert.StartsWith("You are the owner of plan TST-PL-1", again.Message);
-        Assert.Contains("- [x] [[a]] One.", again.Message);
+        Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", again.Message);
         Assert.Contains("Mind the scheduler.", again.Message);
         Assert.Contains("## The plan's tasks so far", again.Message);
         Assert.Contains("(task id `t`), for step a: merged into the plan's branch.\n", again.Message);

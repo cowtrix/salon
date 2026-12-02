@@ -409,6 +409,42 @@ public static partial class Plans
         bool Done(PlanStep step) => plan.PartsOf(step.Letter) is { Count: > 0 } parts ? parts.All(Ticking) : Ticking(step);
     }
 
+    /// <summary>
+    /// The document with those steps and parts ticked, each naming the task, and each step whose parts are then all
+    /// ticked. The rest of a step's lines is left as written. A step with parts, one ticked already and a letter
+    /// that is no step of it change nothing.
+    /// </summary>
+    public static string TickBy(Address address, string text, IReadOnlyCollection<string> letters, Address by)
+    {
+        var plan = Read(address, text);
+        var lines = text.Split('\n').ToList();
+
+        // From the last, since a step written again whole may take fewer lines.
+        foreach (var step in plan.Steps.Where(s => letters.Contains(s.Letter) && !s.Ticked && plan.PartsOf(s.Letter).Count == 0).OrderByDescending(s => s.Line))
+        {
+            var ticked = step with { Ticked = true, By = by };
+            var eol = lines[step.Line - 1].EndsWith('\r') ? "\r" : "";
+            var line = FirstLine().Match(lines[step.Line - 1].TrimEnd('\r'));
+            if (line.Groups[4].Success || MarksOf(address, step).Length == 0)
+            {
+                var rest = line.Groups[5].Value;
+                lines[step.Line - 1] = $"{line.Groups[1].Value}[x]{line.Groups[2].Value}[[{step.Letter}]] {{{MarksOf(address, ticked)}}}{(rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}")}{eol}";
+            }
+            else
+            {
+                // Its marks are on a line beneath its label, so the step is written again whole.
+                lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
+                lines.Insert(step.Line - 1, Render(address, ticked) + eol);
+            }
+        }
+
+        return Tick(address, string.Join('\n', lines), []);
+    }
+
+    /// <summary>The box, the label and the marks of a step's first line, and what follows them.</summary>
+    [GeneratedRegex(@"^(\s*[-*] )\[[ xX]\](\s+)\[\[([^\[\]]*)\]\]\s*(\{[^}]*\})?(.*)$")]
+    private static partial Regex FirstLine();
+
     private static PlanStep ReadMarks(PlanStep step, string marks, Address plan, List<PlanProblem> problems)
     {
         var after = new List<After>();

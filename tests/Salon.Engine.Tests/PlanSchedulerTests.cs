@@ -78,6 +78,26 @@ public class PlanSchedulerTests
     }
 
     [Fact]
+    public async Task A_split_steps_part_is_started_with_its_steps_line_and_its_merge_ticks_the_step_with_it()
+    {
+        var split = Text.Replace("- [ ] [[c]]", "  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The other half.\n- [ ] [[c]]");
+        using var repo = Approved(split);
+        var scheduler = Scheduler(repo);
+
+        var next = scheduler.Next(Noon);
+
+        Assert.Equal(["TST-PL-1b.2", "TST-PL-1d"], next.Select(s => s.Step));
+        Assert.Equal(("The other half.", "Two."), (next[0].Text, next[0].Of));
+        Assert.StartsWith("The other half.\n\nThis is part TST-PL-1b.2 of step TST-PL-1b of the plan in", next[0].Description);
+        Assert.EndsWith("The step's line, as the user approved it: Two.", next[0].Description);
+
+        await Start(repo, "t", Passing, "TST-PL-1b.2");
+
+        Assert.Contains("- [x] [[b]] Two.\n  - [x] [[b.1]] Half.\n  - [x] [[b.2]] {by TST-TK-1} The other half.", repo.Show("tst/pl-1", Document));
+        Assert.Equal(["TST-PL-1c", "TST-PL-1d"], Next(scheduler));
+    }
+
+    [Fact]
     public async Task A_step_follows_once_the_one_before_it_is_merged_and_ticked_on_the_plans_branch()
     {
         using var repo = Approved();
@@ -306,7 +326,7 @@ public class PlanSchedulerTests
         Assert.Equal([was, main], source.Describe(tip).Parents);
         Assert.Equal("moved", repo.Show("tst/pl-1", "notes.txt").Trim());
         Assert.NotEqual(before, repo.Tree("tst/pl-1"));
-        Assert.Contains("- [x] [[b]] Two.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[b]] {by TST-TK-1} Two.", repo.Show("tst/pl-1", Document));
         Assert.Equal(main, repo.Head());
         Assert.Equal(status, repo.Status());
         var took = Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchTookIn>());

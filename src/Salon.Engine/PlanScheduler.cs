@@ -9,8 +9,11 @@ namespace Salon.Engine;
 /// <param name="Step">The step's address, as <c>SAL-PL-1b</c>.</param>
 public sealed record StepToStart(Address Plan, string Step, string Workflow, string Description)
 {
-    /// <summary>The step's line as approved. Empty for a mend.</summary>
+    /// <summary>The step's line as approved, or the part's as its step was split. Empty for a mend.</summary>
     public string Text { get; init; } = "";
+
+    /// <summary>For a part, its step's line as approved; null for a step.</summary>
+    public string? Of { get; init; }
 
     /// <summary>The task mends the plan's branch, in conflict with the repository's, and is for no step: <see cref="Step"/> is the plan.</summary>
     public bool Mend { get; init; }
@@ -293,6 +296,11 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
+            if (step.Of is { } of && document.Find(of) is { } whole)
+            {
+                return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is part {address} of step {new StepAddress(plan, of)} of the plan in {state.Document}. The step's line, as the user approved it: {whole.Text}") { Text = step.Text, Of = whole.Text };
+            }
+
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.") { Text = step.Text };
         })], true, null);
     }

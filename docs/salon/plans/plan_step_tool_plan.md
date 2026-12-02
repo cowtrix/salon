@@ -27,7 +27,7 @@ information about the plan, not planning itself."
 - A task of an approved plan is given its steps by `--steps` (`TaskState.PlanSteps`). When
   its review passes, the driver merges it into the plan's branch and ticks those steps with
   `Plans.Tick` (`Driver.cs`, near `TaskMerged`). A task that built part of a step has it
-  ticked whole.
+  ticked whole (until step 7).
 - A task of a plan could not write its plan's document: `Driver.OutsideScope` refused it
   (until step 5). The built-in workflows' authors write `src/**` and `tests/**`. A task of no plan that
   builds a step, as SAL-TK-104 did, cannot write the plan either.
@@ -160,12 +160,17 @@ information about the plan, not planning itself."
       step is. The tool checks what it would write against the document as it stands, and
       salon then against the document where the task began. The author's prompt says the
       tool in a few lines; step 10 writes the standing texts.
-- [ ] **7** The scheduler and the merge with parts: a part is ready as a step is, once
+- [x] **7** The scheduler and the merge with parts: a part is ready as a step is, once
       what its step comes after is met as well as its own, and is started once; a step
       with parts is never started whole once split (`PlanSchedule.Ready` offers it today,
       and `ForTask` refuses it); the merge ticks
       only the task's steps it neither ticked nor split, with `by`; the owner is told of
       a split. Tests in `Salon.Engine.Tests`.
+      Built 2026-12-02: `Plans.TickBy`, which the tool and the merge share. A part is
+      approved with its step, waits while a task of its step is under way, and is not
+      started for a step that is the person's. Its task is told the step's line after its
+      own. The plan's log records the parts a task split, read from the task's own work,
+      and the owner is told them with the merge.
 - [ ] **8** A Desk proposal may name steps of a plan with an address that is not
       approved, and its task is offered the tool for them; `propose_task` says so.
 - [ ] **9** The page: `PlanView` carries a step's parts, and the right-hand column shows

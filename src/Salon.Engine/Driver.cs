@@ -1122,14 +1122,18 @@ public sealed class Driver
                     }
                     else
                     {
+                        var address = Addresses.Parse(State.Plan)!.Value;
                         var letters = State.PlanSteps.Select(s => Addresses.ParseStep(s)!.Value.Letter).ToList();
-                        commit = Ticked(merged, document, text, Plans.Tick(Addresses.Parse(State.Plan)!.Value, text, letters));
+                        var ticked = Addresses.Parse(State.Address) is { } task ? Plans.TickBy(address, text, letters, task) : Plans.Tick(address, text, letters);
+                        commit = Ticked(merged, document, text, ticked);
                         if (commit != at)
                         {
                             Advance(Repo, branch, commit, at);
                         }
 
-                        return new TaskMerged { TaskId = taskId, Commit = commit };
+                        // Read from the task's own work, so that a merge found made already says the same.
+                        var parts = Repo.ReadFileAt(head, document) is { } done ? TaskPlanChanges.Split(address, Repo.ReadFileAt(State.BaseCommit!, document), done) : [];
+                        return new TaskMerged { TaskId = taskId, Commit = commit, Parts = parts.Count == 0 ? null : parts };
                     }
 
                     return null;

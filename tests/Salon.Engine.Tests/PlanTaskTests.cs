@@ -89,7 +89,7 @@ public class PlanTaskTests
         Assert.True(repo.IsAncestor(cut, tip));
         Assert.True(repo.IsAncestor(repo.Rev("tst/tk-1"), tip));
         Assert.Equal("pass", repo.Show("tst/pl-1", "src/ok.txt"));
-        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]]"), repo.Show("tst/pl-1", Document) + "\n");
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}"), repo.Show("tst/pl-1", Document) + "\n");
         Assert.True(repo.BranchHas("tst/pl-1", "docs/salon/tasks/t/summary.md"));
         Assert.Equal([Document], repo.ChangedIn(tip));
         Assert.Equal(tip, Assert.Single(Plan(repo).Tasks).Merged);
@@ -249,6 +249,19 @@ public class PlanTaskTests
     }
 
     [Fact]
+    public async Task A_part_is_given_to_no_task_while_a_task_of_its_step_is_under_way()
+    {
+        using var repo = Approved();
+        Assert.Equal(TaskOutcome.Escalated, (await Start(repo, "one", new FakeAttempt(), "TST-PL-1b")).Outcome);
+        var split = Text.Replace("- [ ] [[c]]", "  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The rest.\n- [ ] [[c]]");
+        repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [Document] = split }, "By hand"));
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "two", Passing, "TST-PL-1b.2"));
+
+        Assert.Contains("TST-PL-1b.2 is a part of step b, which is being done by TST-TK-1.", refused.Message);
+    }
+
+    [Fact]
     public async Task Of_two_starts_for_one_step_at_the_same_moment_one_is_refused()
     {
         using var repo = Approved();
@@ -291,7 +304,7 @@ public class PlanTaskTests
 
         Assert.Equal(["TST-PL-1c", "TST-PL-1b"], State(repo, "t").PlanSteps);
         Assert.Equal(["c", "b"], Assert.Single(Plan(repo).Tasks).Steps);
-        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("- [ ] [[c]]", "- [x] [[c]]"), repo.Show("tst/pl-1", Document) + "\n");
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}").Replace("- [ ] [[c]] {after b}", "- [x] [[c]] {after b; by TST-TK-1}"), repo.Show("tst/pl-1", Document) + "\n");
     }
 
     [Fact]
@@ -336,6 +349,18 @@ public class PlanTaskTests
         Assert.Empty(Plans.Check(plan));
         Assert.False(plan.Find("b")!.Ticked);
         Assert.Equal([(true, (Address?)new Address("TST", "TK", 1)), (false, null)], plan.PartsOf("b").Select(p => (p.Ticked, p.By)));
+
+        var state = Plan(repo);
+        Assert.Equal(["  - [x] [[b.1]] {by TST-TK-1} The half built.", "  - [ ] [[b.2]] The half left."], Assert.Single(state.Tasks).Parts);
+        var told = Owner.Events(state, []).Single(e => e.Key == "merged:t").Text;
+        Assert.Contains("split it into parts, which the plan's branch now has:\n\n  - [x] [[b.1]] {by TST-TK-1} The half built.\n  - [ ] [[b.2]] The half left.", told);
+        Assert.Equal(["b.2"], PlanSchedule.Ready(state with { Owed = null }, plan, _ => true).Select(s => s.Letter));
+
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", Writes("src/rest.txt", "pass"), "TST-PL-1b.2")).Outcome);
+        var done = Plans.Read(One, repo.Show("tst/pl-1", Document));
+        Assert.True(done.Find("b")!.Ticked);
+        Assert.Equal(new Address("TST", "TK", 2), done.Find("b.2")!.By);
+        Assert.Empty(Plan(repo).Tasks[1].Parts);
     }
 
     [Fact]

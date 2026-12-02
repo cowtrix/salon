@@ -283,6 +283,99 @@ public class PlanScheduleTests
         Assert.Empty(Ready(Approved(done), done));
     }
 
+    private const string Split = """
+        - [x] [[a]] One.
+        - [ ] [[b]] {after a} Two.
+          - [x] [[b.1]] {by TST-TK-1} The half built.
+          - [ ] [[b.2]] {after c} The half left.
+          - [ ] [[b.3]] The rest.
+        - [ ] [[c]] Three.
+        - [ ] [[d]] {after b} Four.
+        - [ ] [[h]] {gate} Land.
+        """;
+
+    [Fact]
+    public void A_split_step_is_started_by_its_parts_each_once_what_it_and_its_step_come_after_is_met()
+    {
+        // The plan was approved before b was split: its parts are approved with it.
+        var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]"));
+
+        Assert.Equal(["b.3", "c"], Ready(approved, Split));
+        Assert.Equal(["b.2", "b.3"], Ready(approved, Split.Replace("- [ ] [[c]]", "- [x] [[c]]")));
+        Assert.DoesNotContain(Ready(approved, Split.Replace("- [x] [[a]]", "- [ ] [[a]]").Replace("- [ ] [[c]]", "- [x] [[c]]")), s => s.StartsWith('b'));
+
+        var begun = approved.Apply(new TaskDispatched { Seq = 2, TaskId = "u", Address = "TST-TK-2", Steps = ["b.3"] });
+        Assert.Equal(["c"], Ready(begun, Split));
+        Assert.Equal(["c"], Ready(begun.Apply(new TaskDropped { Seq = 3, TaskId = "u" }), Split));
+    }
+
+    [Fact]
+    public void A_part_waits_while_a_task_of_its_step_is_under_way_and_not_once_that_is_merged()
+    {
+        var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]"));
+        var whole = approved.Apply(new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["b"] });
+
+        Assert.Equal(["c"], Ready(whole, Split));
+        Assert.Equal(["b.3", "c"], Ready(whole.Apply(new TaskMerged { Seq = 3, TaskId = "t", Commit = "c1", Parts = ["  - [ ] [[b.3]] The rest."] }), Split));
+        Assert.Equal(["b.3", "c"], Ready(whole.Apply(new TaskDropped { Seq = 3, TaskId = "t" }), Split));
+    }
+
+    [Fact]
+    public void A_part_of_a_step_that_is_dropped_or_that_a_waiting_change_touches_is_not_ready()
+    {
+        var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]").Replace("[[b]] Two.", "[[b]] {dropped} Two."));
+        var touched = Approved(Text.Replace("[[c]] {after b}", "[[c]]"), new ChangeProposed { Seq = 2, Change = 1, Lines = "", Touches = ["b"] });
+
+        Assert.Equal(["c"], Ready(approved, Split));
+        Assert.Equal(["c"], Ready(touched, Split));
+    }
+
+    [Fact]
+    public void A_part_waits_on_what_its_step_comes_after_outside_the_plan_and_no_part_of_the_persons_step_is_ready()
+    {
+        var text = "- [ ] [[a]] {after TST-PL-2b} Build.\n  - [x] [[a.1]] Half.\n  - [ ] [[a.2]] {after TST-TK-7} Rest.\n- [ ] [[b]] {human} Decide.\n  - [ ] [[b.1]] One.\n  - [ ] [[b.2]] Two.\n- [ ] [[c]] {gate} Land.\n";
+        var approved = Approved(text);
+
+        Assert.Empty(Ready(approved, text, after => after.Thing.Kind == Addresses.Task));
+        Assert.Empty(Ready(approved, text, after => after.Thing.Kind == Addresses.Plan));
+        Assert.Equal(["a.2"], Ready(approved, text, _ => true));
+    }
+
+    [Fact]
+    public void The_owner_is_told_a_part_is_ready_with_its_steps_line_and_its_brief_names_the_parts_line()
+    {
+        var ready = Owner.ReadyText("TST-PL-1b.2", "The rest.", "Two.");
+        var briefed = Owner.Briefed("Do it so.", "The rest.", "The rest.\n\nThis is part TST-PL-1b.2.", part: true);
+
+        Assert.StartsWith("Part TST-PL-1b.2 is ready to start. Its line, as the task that split its step wrote it: \"The rest.\". Its step's line, as the user approved it: \"Two.\".", ready);
+        Assert.EndsWith("salon starts the part with that line as its brief.", ready);
+        Assert.Equal("Do it so.\n\nThe part's line: The rest.\n\nThis is part TST-PL-1b.2.", briefed);
+        Assert.StartsWith("Step TST-PL-1b is ready to start. Its line, as the user approved it: \"Two.\".", Owner.ReadyText("TST-PL-1b", "Two."));
+    }
+
+    [Fact]
+    public void A_step_after_a_split_step_waits_until_every_part_is_ticked()
+    {
+        var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]"));
+        var done = Split.Replace("- [ ] [[b.2]]", "- [x] [[b.2]]").Replace("- [ ] [[b.3]]", "- [x] [[b.3]]").Replace("- [ ] [[b]]", "- [x] [[b]]");
+
+        Assert.DoesNotContain("d", Ready(approved, Split));
+        Assert.Equal(["c", "d"], Ready(approved, done));
+    }
+
+    [Fact]
+    public void A_task_merged_with_the_parts_it_split_carries_them_in_the_log()
+    {
+        var merged = new TaskMerged { Seq = 3, At = Noon, TaskId = "t", Commit = "c1", Parts = ["  - [ ] [[b.2]] Left."] };
+        var plain = new TaskMerged { Seq = 3, At = Noon, TaskId = "t", Commit = "c1" };
+
+        var read = Assert.IsType<TaskMerged>(SalonJson.ParsePlanEvent(SalonJson.SerializePlanEvent(merged)));
+        Assert.Equal(merged.Parts, read.Parts);
+        Assert.DoesNotContain("parts", SalonJson.SerializePlanEvent(plain));
+        var state = Approved(Text, new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["b"] }, merged);
+        Assert.Equal(merged.Parts, state.Tasks.Single().Parts);
+    }
+
     private const string Gated = "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after TST-PL-2a; gate} Other.\n- [ ] [[e]] {gate} Land.\n";
 
     private static string? Reached(PlanState state, string text, Func<After, bool>? met = null) =>

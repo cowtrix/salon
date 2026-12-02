@@ -116,7 +116,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.True(state.Tasks.Single(t => t.TaskId == "m") is { Merged: not null, Steps.Count: 0, Mend: null });
         Assert.Null(state.Revising);
         Assert.True(repo.BranchHas("tst/pl-1", "src/m.txt"));
-        Assert.Contains("- [x] [[a]] One.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", repo.Show("tst/pl-1", Document));
         var output = new StringWriter();
         PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
         Assert.DoesNotContain("was sent back", output.ToString());

@@ -287,7 +287,7 @@ public class PlanLandingTests
         Assert.Equal(repo.Head(), Tip(repo));
         Assert.Equal([shown.Commit], Source(repo).Describe(repo.Head()).Parents);
         Assert.Equal(main, repo.CheckedOutBranch());
-        Assert.Contains("- [x] [[a]] One.", repo.Show(main, Document));
+        Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", repo.Show(main, Document));
         Assert.Contains("- [x] [[b]] {after a; gate} Land.", repo.Show(main, Document));
         Assert.Contains("- [ ] [[c]] Three.", repo.Show(main, Document));
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());

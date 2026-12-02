@@ -193,7 +193,7 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Contains("change 1 is approved, and written into the plan's document on tst/pl-1", output.ToString());
         Assert.Equal(
-            "# A plan\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a, e; gate} Land.\n- [ ] [[e]] Five.\n- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {gate} Land.",
+            "# A plan\n\n- [x] [[a]] {by TST-TK-1} One.\n- [ ] [[b]] {after a, e; gate} Land.\n- [ ] [[e]] Five.\n- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {gate} Land.",
             repo.Show("tst/pl-1", Document).ReplaceLineEndings("\n").TrimEnd());
         Assert.Equal([was], Source(repo).Describe(Tip(repo)).Parents);
         Assert.Equal(main, repo.Head());
@@ -211,7 +211,7 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Equal(["TST-PL-1e"], Next(scheduler));
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "e", "TST-PL-1e")).Outcome);
-        Assert.Contains("- [x] [[e]] Five.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[e]] {by TST-TK-2} Five.", repo.Show("tst/pl-1", Document));
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Null(state.TaskOf("a"));
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "v", "TST-PL-1a")).Outcome);
-        Assert.Contains("- [x] [[a]] One.", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[a]] {by TST-TK-2} One.", repo.Show("tst/pl-1", Document));
         Assert.Equal("v", State(repo).TaskOf("a")!.TaskId);
     }
 

@@ -107,15 +107,21 @@ public static class Owner
 
     /// <summary>What the owner is told when a step is ready for a brief.</summary>
     /// <param name="step">The step's address, as <c>SAL-PL-1b</c>.</param>
-    public static string ReadyText(string step, string line) =>
-        $"Step {step} is ready to start. Its line, as the user approved it: \"{OneLine(line).Replace('"', '\'')}\". "
+    /// <param name="of">For a part, its step's line; null for a step.</param>
+    public static string ReadyText(string step, string line, string? of = null) =>
+        (of is null
+            ? $"Step {step} is ready to start. Its line, as the user approved it: \"{Quoted(line)}\". "
+            : $"Part {step} is ready to start. Its line, as the task that split its step wrote it: \"{Quoted(line)}\". Its step's line, as the user approved it: \"{Quoted(of)}\". ")
         + $"Call `{Brief}` with what its task is to be told, written from the plan's branch as it now stands. "
-        + "If you end this turn without, salon starts the step with that line as its brief.";
+        + $"If you end this turn without, salon starts the {(of is null ? "step" : "part")} with that line as its brief.";
 
     /// <summary>What a briefed step's task is told: the brief, then the step's line and what names the step.</summary>
     /// <param name="description">What the task would be told with no brief, which begins with the line.</param>
-    public static string Briefed(string brief, string line, string description) =>
-        $"{brief}\n\nThe step's line, as the user approved it: {line}\n\n{(description.StartsWith(line, StringComparison.Ordinal) ? description[line.Length..].TrimStart('\n') : description)}";
+    /// <param name="part">It is a part, whose line was written when its step was split.</param>
+    public static string Briefed(string brief, string line, string description, bool part = false) =>
+        $"{brief}\n\n{(part ? "The part's line" : "The step's line, as the user approved it")}: {line}\n\n{(description.StartsWith(line, StringComparison.Ordinal) ? description[line.Length..].TrimStart('\n') : description)}";
+
+    private static string Quoted(string line) => OneLine(line).Replace('"', '\'');
 
     /// <summary>
     /// Whether what the owner was told under a key still waits on its turn: it was said, no turn has answered it,
@@ -160,7 +166,8 @@ public static class Owner
                 : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}";
             if (task.Merged is not null)
             {
-                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch.", null));
+                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch."
+                    + (task.Parts.Count == 0 ? "" : $" It built part of what it was given, and split it into parts, which the plan's branch now has:\n\n{string.Join('\n', task.Parts)}\n\nA part left unticked is started as a step is."), null));
             }
             else if (task.Dropped)
             {

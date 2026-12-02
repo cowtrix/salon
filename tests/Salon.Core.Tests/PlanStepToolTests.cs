@@ -169,6 +169,34 @@ public class PlanStepToolTests
     }
 
     [Fact]
+    public void Ticking_by_a_task_names_it_on_each_step_and_part_and_leaves_one_split_ticked_or_not_a_step_alone()
+    {
+        var ticked = Plans.TickBy(One, Text, ["b", "c", "c.2", "a", "z"], Task);
+
+        Assert.Equal(
+            Text.Replace("- [ ] [[b]] {after a; spends}", "- [x] [[b]] {after a; by SAL-TK-7; spends}")
+                .Replace("- [ ] [[c.2]] {after a}", "- [x] [[c.2]] {after a; by SAL-TK-7}")
+                .Replace("- [ ] [[c]] Third.", "- [x] [[c]] Third."),
+            ticked);
+        Assert.Equal(Text, Plans.TickBy(One, Text, ["c", "a"], Task));
+
+        const string beneath = "- [ ] [[a]]\r\n      {after b} One.\r\n- [ ] [[b]] Two.\r\n- [ ] [[d]] {gate} Land.";
+        Assert.Equal("- [x] [[a]] {after b; by SAL-TK-7} One.\r\n- [x] [[b]] {by SAL-TK-7} Two.\r\n- [ ] [[d]] {gate} Land.", Plans.TickBy(One, beneath, ["a", "b"], Task));
+    }
+
+    [Fact]
+    public void A_task_that_split_a_step_is_said_to_have_written_its_parts_and_one_that_only_ticked_is_not()
+    {
+        var split = Split("b", """[{ "text": "The half built.", "built": true }, { "text": "The half left." }]""", "b").Text!;
+        var again = Split("c.2", """[{ "text": "Two, built.", "built": true }, { "text": "Two, left." }]""", "c.2").Text!;
+
+        Assert.Equal(["  - [x] [[b.1]] {by SAL-TK-7; spends} The half built.", "  - [ ] [[b.2]] {spends} The half left."], TaskPlanChanges.Split(One, Text, split));
+        Assert.Equal(["  - [x] [[c.1]] {by SAL-TK-3} One.", "  - [x] [[c.2]] {after a; by SAL-TK-7} Two, built.", "  - [ ] [[c.3]] {after a} Two, left."], TaskPlanChanges.Split(One, Text, again));
+        Assert.Empty(TaskPlanChanges.Split(One, Text, Tick("c.2", "c.2").Text!));
+        Assert.Empty(TaskPlanChanges.Split(One, Text, Text));
+    }
+
+    [Fact]
     public void The_tool_is_offered_to_an_author_that_writes_whose_task_builds_steps_of_a_plan()
     {
         var author = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["src/**"] };
