@@ -403,7 +403,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
                     {
-                        Warn(unread, first.Message, () => logger.LogWarning("The document of plan {Plan} of {Path} on branch {Branch} reads with problems, the first: {Problem}", name, path, branch, first.Message));
+                        Warn(unread, first.Message, () => logger.LogWarning("{Plan} on {Branch} ({Path}), errors: {Count}. {Error}", name, branch, path, read.Problems.Count, first.Message));
                     }
                     else
                     {

@@ -38,7 +38,7 @@ public sealed class PlanShowTests
     }
 
     [Fact]
-    public void A_step_line_in_the_bold_form_on_the_plans_branch_is_shown_as_a_line_salon_does_not_read()
+    public void A_step_line_in_the_bold_form_on_the_plans_branch_is_shown_as_an_error()
     {
         using var repo = Approved();
         OnBranch(repo, "# A plan\n\n- [x] **a** One.\n- [ ] **b** Land.\n");
@@ -46,7 +46,7 @@ public sealed class PlanShowTests
         Assert.Equal(
             [
                 "TST-PL-1 on tst/pl-1, landing in main: 0 of 0 steps done.",
-                "The document on tst/pl-1 has lines salon does not read:",
+                "Errors in TST-PL-1 on tst/pl-1:",
                 "  Line 3 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
                 "  Line 4 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
                 "Budget: 0 of 1000 tokens used.",
@@ -60,6 +60,6 @@ public sealed class PlanShowTests
         using var repo = Approved();
         OnBranch(repo, null);
 
-        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main. The plan's document is not on tst/pl-1.", "Budget: 0 of 1000 tokens used."], Shown(repo));
+        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main: docs/salon/plans/TST-PL-1-a-plan.md is not on tst/pl-1.", "Budget: 0 of 1000 tokens used."], Shown(repo));
     }
 }

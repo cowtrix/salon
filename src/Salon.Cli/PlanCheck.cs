@@ -120,11 +120,11 @@ public static class PlanCheck
         var document = repository.ReadFileAt(tip, state.Document!) is { } text ? Plans.Read(plan, text) : null;
         var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
         output.WriteLine(document is null
-            ? $"{plan} on {branch}, landing in {into}. The plan's document is not on {branch}."
+            ? $"{plan} on {branch}, landing in {into}: {state.Document} is not on {branch}."
             : $"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
         if (document is { Problems.Count: > 0 })
         {
-            output.WriteLine($"The document on {branch} has lines salon does not read:");
+            output.WriteLine($"Errors in {plan} on {branch}:");
             foreach (var problem in document.Problems)
             {
                 output.WriteLine($"  {problem.Message}");

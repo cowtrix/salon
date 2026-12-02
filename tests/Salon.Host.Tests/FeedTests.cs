@@ -458,7 +458,7 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
-    public void A_plan_whose_document_reads_with_problems_is_warned_of_once_and_stays_on_the_page()
+    public void A_plan_whose_document_has_errors_is_warned_of_once_and_stays_on_the_page()
     {
         using var repo = new TestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
@@ -477,7 +477,8 @@ public class FolderTaskFeedTests
 
         Assert.Equal(["b"], Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
         var warning = Assert.Single(logger.Warnings);
-        Assert.Contains("TST-PL-1", warning);
+        Assert.Contains("TST-PL-1 on tst/pl-1", warning);
+        Assert.Contains("errors: 1.", warning);
         Assert.Contains("Line 5 is a checkbox that is not a step: its label is in bold.", warning);
     }
 
