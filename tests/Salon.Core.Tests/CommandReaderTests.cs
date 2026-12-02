@@ -240,6 +240,87 @@ public class CommandReaderTests
         Assert.Contains("MSB1009", report.Reason);
     }
 
+    private const string CompilerCrash = """
+          Determining projects to restore...
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error : Process terminated. [C:\repo\tests\A.Tests\A.Tests.csproj]
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error : System.IndexOutOfRangeException: Index was outside the bounds of the array. [C:\repo\tests\A.Tests\A.Tests.csproj]
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error :    at System.Collections.Immutable.ImmutableArray`1.Enumerator.get_Current() [C:\repo\tests\A.Tests\A.Tests.csproj]
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error :    at Microsoft.CodeAnalysis.CSharp.Binder.BindStatement(StatementSyntax node) [C:\repo\tests\A.Tests\A.Tests.csproj]
+
+        Build FAILED.
+
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error : Process terminated. [C:\repo\tests\A.Tests\A.Tests.csproj]
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error : System.IndexOutOfRangeException: Index was outside the bounds of the array. [C:\repo\tests\A.Tests\A.Tests.csproj]
+        C:\sdk\Roslyn\Microsoft.CSharp.Core.targets(97,5): error :    at System.Collections.Immutable.ImmutableArray`1.Enumerator.get_Current() [C:\repo\tests\A.Tests\A.Tests.csproj]
+            0 Warning(s)
+            4 Error(s)
+        """;
+
+    [Fact]
+    public void A_crash_alone_breaks_the_build_off_with_its_cause_and_lists_no_frame()
+    {
+        var report = Build.Read(CompilerCrash)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Equal("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.", report.Reason);
+        Assert.Equal(
+            ["Process terminated.", "System.IndexOutOfRangeException: Index was outside the bounds of the array."],
+            report.Errors.Select(e => e.Message));
+        Assert.All(report.Errors, e => Assert.Equal(("", 97), (e.Code, e.Line)));
+    }
+
+    [Theory]
+    [InlineData("/sdk/Roslyn/X.targets(97,5): error : Process terminated. [/repo/A.csproj]")]
+    [InlineData("/sdk/Roslyn/X.targets(97,5): error :    at A.B() [/repo/A.csproj]")]
+    [InlineData("/sdk/Roslyn/X.targets(97,5): error : Process terminated. [/repo/A.csproj]\n/sdk/Roslyn/X.targets(97,5): error :    at A.B() [/repo/A.csproj]")]
+    public void A_crash_that_gives_no_cause_names_only_what_crashed(string text)
+    {
+        var report = Build.Read(text)!;
+
+        Assert.Equal(ReportEnd.BrokenOff, report.End);
+        Assert.Equal("the build broke off: X.targets crashed", report.Reason);
+    }
+
+    [Fact]
+    public void A_crash_beside_coded_errors_is_a_failed_build_with_the_coded_errors_first()
+    {
+        var report = Build.Read(CompilerCrash.Replace(
+            "Build FAILED.",
+            """
+            C:\repo\tests\A.Tests\RoomTests.cs(239,32): error CS1061: 'TestRepo' does not contain a definition for 'Status' [C:\repo\tests\A.Tests\A.Tests.csproj]
+            Build FAILED.
+            """))!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Null(report.Reason);
+        Assert.Equal(["CS1061", "", ""], report.Errors.Select(e => e.Code));
+        Assert.DoesNotContain(report.Errors, e => e.Message.StartsWith("at ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_uncoded_error_that_is_no_crash_fails_the_build_and_is_listed()
+    {
+        var report = Build.Read("""
+            C:\repo\src\A.csproj(12,5): error : The command "x" exited with code 1. [C:\repo\src\A.csproj]
+            """)!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Null(report.Reason);
+        Assert.Equal(new BuildDiagnostic(@"C:\repo\src\A.csproj", 12, "", "The command \"x\" exited with code 1."), Assert.Single(report.Errors));
+        var full = ReportText.Full(report);
+        Assert.Contains("- C:\\repo\\src\\A.csproj(12): The command \"x\" exited with code 1.", full);
+    }
+
+    [Fact]
+    public void A_warning_without_a_code_is_not_read()
+    {
+        var report = Build.Read("/repo/A.csproj : warning : something odd [/repo/A.csproj]\nBuild succeeded.")!;
+
+        Assert.Equal(ReportEnd.Passed, report.End);
+        Assert.Empty(report.Warnings);
+        Assert.Empty(report.Errors);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   \n  ")]

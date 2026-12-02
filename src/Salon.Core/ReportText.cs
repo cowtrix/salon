@@ -207,7 +207,8 @@ public static class ReportText
         foreach (var d in items.Take(shown))
         {
             var where = d.Line is { } line ? $"{d.File}({line})" : d.File;
-            sb.Append($"- {where}: {d.Code}: {Clipped(d.Message, MessageLimit).ReplaceLineEndings(" ")}\n");
+            var code = d.Code.Length == 0 ? "" : $"{d.Code}: ";
+            sb.Append($"- {where}: {code}{Clipped(d.Message, MessageLimit).ReplaceLineEndings(" ")}\n");
         }
 
         More(sb, items.Count, shown, title.ToLowerInvariant());
