@@ -5,7 +5,7 @@ namespace Salon.SourceControl;
 /// that is not there, a branch that is not where it was expected, or a repository that cannot be read.
 /// Each member of the contract says which of these it throws this for, and which it reports otherwise.
 /// </summary>
-public sealed class SourceControlException(string message) : Exception(message);
+public class SourceControlException(string message) : Exception(message);
 
 /// <summary>A name and an email: who a commit is made by.</summary>
 public sealed record Signature(string Name, string Email);

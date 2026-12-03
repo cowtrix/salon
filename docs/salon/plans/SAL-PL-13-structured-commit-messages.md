@@ -160,7 +160,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] **A commit message has a type.** `Salon.SourceControl.Abstractions` defines
+- [x] [[a]] {by SAL-TK-142} **A commit message has a type.** `Salon.SourceControl.Abstractions` defines
   `CommitMessage` and `CommitKind` in new files, and references `Salon.Core`. Salon's kinds are
   `implement`, `write`, `plan`, `work`, `merge`, `take-in`, `up-to-date`, `tick`, `land`,
   `summary`, `outcome`, `change` and `begin-merge`. The kinds by hand are `plan`, `write-up`,
