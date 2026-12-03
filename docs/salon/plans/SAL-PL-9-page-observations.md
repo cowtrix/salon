@@ -3,6 +3,9 @@
 Five things the person found on the page, 2026-12-03, after SAL-PL-6 and SAL-PL-7 went
 through the resource queue to their gates.
 
+The human, 2026-12-03: "we approved PL-7, but the gate still shows the escalated orange
+state".
+
 The human, 2026-12-03: "the resource queue did seem to work, and for a brief period I saw
 it display in the left panel. But this should be a persistent view that I can see at any
 time, and we should use graphical controls like progress bars to indicate values, with the
@@ -23,7 +26,7 @@ don't have the information needed to add budget - and while inputting a number i
 flow, it would be better to have +%10, +%25, etc. buttons to add on from the current value."
 
 Territory: src/**, tests/**
-Budget: 2,800,000
+Budget: 3,100,000
 
 ## What is there already
 
@@ -58,8 +61,8 @@ Budget: 2,800,000
   that is too long. A part takes a title the same way, and none is asked of it.
 - Each tip says what the click does, in a few words. The words are below, for approval
   with the plan.
-- The budget, by SAL-PL-8's sizes: a, b, d and e medium, c small, 2,404,000, and a sixth
-  more for the owner.
+- The budget, by SAL-PL-8's sizes: a, b, d and e medium, c and h small, 2,632,000, and a
+  sixth more for the owner.
 
 ## The words
 
@@ -102,6 +105,10 @@ Budget: 2,800,000
   of used against budget, the figures as a tip, amber at three quarters and red when used
   up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a
   number. Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[f]] {after a, b, c, d, e; gate} **Landing.** The page as a whole.
+- [ ] [[h]] **An approved landing waits on no one.** A gate whose landing is approved and
+  not yet merged, while the server takes in the repository's branch and runs the checks
+  again, is drawn as running, not as waiting on the person, and is not counted under
+  "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.
+- [ ] [[f]] {after a, b, c, d, e, h; gate} **Landing.** The page as a whole.
 - [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
   page with a plan at a gate.
