@@ -187,7 +187,7 @@ Nothing.
   `src/Salon.Core/PromptBuilder.cs`. Tests in `Salon.Core.Tests`: a note outlives the
   author's attempt and a loop back, reaches the reviewer, and a task of no plan is told of
   no territory.
-- [ ] [[b]] {after SAL-PL-9i} **The owner is told the territory.** What the owner is told
+- [x] [[b]] {after SAL-PL-9i; by SAL-TK-153} **The owner is told the territory.** What the owner is told
   of a ready step (`Owner.ReadyText`) lists the plan's territory, and the description of
   `brief` says that a brief asks for no change outside it and that such a change is to be
   passed up. No brief is refused for its paths. Changes `src/Salon.Core/Owner.cs` and
