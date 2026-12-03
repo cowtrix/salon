@@ -70,7 +70,7 @@ Budget: 2,500,000
   as a pass after a taking in does. It is refused, with the reason, where no check has
   failed or the checks are already running. The escalation of a failed check names the
   command. Tests in `Salon.Engine.Tests` and `Salon.UI.Tests`.
-- [ ] [[d]] {after a, h, c, f, g; gate} What the plan built lands.
+- [x] [[d]] {after a, h, c, f, g; gate} What the plan built lands.
 - [ ] [[e]] {after d; human} Salon's own checks are given `ignores` in `salon.json`, for
   the paths under `docs/salon/` that no test reads, shown by a search of the tests. A
   commit of a plan document on `main` while a plan waits at a gate then carries its
