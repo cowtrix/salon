@@ -1436,7 +1436,7 @@ public sealed class Driver
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
             Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
-            if (step.Rights is { Count: > 0 } rights)
+            if (Rights.HeldBy(step) is { Count: > 0 } rights)
             {
                 // Only what the approved workflow's step carries; a right is never added here.
                 Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
@@ -1582,7 +1582,8 @@ public sealed class Driver
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
-                planDocument: PlanDocumentIn(worktree));
+                planDocument: PlanDocumentIn(worktree),
+                fetched: State.Fetches.GetValueOrDefault(step.Id));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

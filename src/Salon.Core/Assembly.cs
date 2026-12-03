@@ -121,11 +121,6 @@ public static class Assembly
             }
 
             // A non-author keeps what it named in Build so that it is refused here, as territories are.
-            if (step.Rights is { Count: > 0 } && step.Kind != StepKind.Author)
-            {
-                problems.Add($"Step '{step.Id}' writes nothing, and may not be granted rights. Only an author may.");
-            }
-
             problems.AddRange(Rights.Refusals(step, config));
 
             if (step.Kind == StepKind.Check && config.OrdinaryChecks.Count == 0)
