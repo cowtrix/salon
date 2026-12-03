@@ -437,7 +437,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary>
         /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
-        /// document, the logs there are, <c>salon.json</c> or the commit checked out has changed; with no plan's document, git is not asked.
+        /// document, a finished one's, the logs there are, <c>salon.json</c> or the commit checked out has changed; with no plan's document, git is not asked.
         /// </summary>
         private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
         {
@@ -448,7 +448,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _repository ??= PlanLandings.Open(path);
                 var files = PlanFiles.Stamp(path);
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
-                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head]);
+                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head]);
                 if (stamp == _unapprovedStamp)
                 {
                     return false;
@@ -466,11 +466,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     guarded = Policy.BuiltInProtectedPaths;
                 }
 
-                _unapproved = [.. read.Where(r => !logged.Contains(r.Document.Address)).Select(r =>
+                var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
+                var pricing = unapproved.Count > 0 ? PlanPricing.Read(_repository) : null;
+                _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted));
+                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing!.Of(r.Document)));
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);

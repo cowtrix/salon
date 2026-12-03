@@ -330,6 +330,20 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] {after b} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.Circle)]
     public void A_plan_is_refused_for(string text, PlanProblemCode code) => Assert.Contains(code, Codes(text));
 
+    [Theory]
+    [InlineData("- [ ] [[a]] {gate; small} Land.", PlanProblemCode.BadSize)]
+    [InlineData("- [ ] [[a]] {human; large} Ask.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.BadSize)]
+    [InlineData("- [ ] [[a]] {plan; small} Plan it.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.BadSize)]
+    [InlineData("- [ ] [[a]] {dropped; large} No.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.BadSize)]
+    [InlineData("- [ ] [[a]] One.\n  - [ ] [[a.1]] {small} Half.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.BadSize)]
+    [InlineData("- [ ] [[a]] {small, large} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.TwoSizes)]
+    [InlineData("- [ ] [[a]] {small; large} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.TwoSizes)]
+    public void A_size_is_refused_where_it_cannot_hold(string text, PlanProblemCode code) => Assert.Equal([code], Codes(text));
+
+    [Fact]
+    public void A_step_a_task_does_may_have_a_size_and_keeps_it_when_split() =>
+        Assert.Empty(Codes("- [ ] [[a]] {small} One.\n- [ ] [[b]] {after a; spends; large} Two.\n  - [ ] [[b.1]] Half.\n- [ ] [[c]] {gate} Land."));
+
     [Fact]
     public void A_step_after_itself_is_refused_once() =>
         Assert.Equal([PlanProblemCode.Itself], Codes("- [ ] [[a]] {after a} One.\n- [ ] [[b]] {gate} Land."));

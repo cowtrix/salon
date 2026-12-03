@@ -73,6 +73,23 @@ public sealed class SpendingLimitTests : IDisposable
             new TurnUsage { Turn = 1, InputTokens = input, OutputTokens = output, At = at });
 
     [Fact]
+    public void Each_task_of_a_plan_is_counted_as_the_plan_is_and_one_with_no_usage_to_be_had_is_left_out()
+    {
+        TaskLog("one", "model-a", 100, 50, Noon);
+        Directory.CreateDirectory(Path.Combine(Driver.TasksDirectory(Repository), "idle"));
+        File.WriteAllText(Path.Combine(Driver.TasksDirectory(Repository), "idle", "events.jsonl"), "");
+        Directory.CreateDirectory(Path.Combine(Driver.TasksDirectory(Repository), "broken"));
+        File.WriteAllText(Path.Combine(Driver.TasksDirectory(Repository), "broken", "events.jsonl"), "not a log\n");
+        var state = PlanState.Initial with { Tasks = [.. new[] { "one", "idle", "broken", "gone", "one" }.Select(id => new PlanTask(id, "", ["a"]))] };
+        var limit = Limit();
+
+        var each = limit.EachTask(state);
+
+        Assert.Equal([("idle", 0L), ("one", 150L)], each.OrderBy(task => task.Key, StringComparer.Ordinal).Select(task => (task.Key, task.Value)));
+        Assert.Equal(150, limit.Plan(new Address("TST", "PL", 1), state).Tasks);
+    }
+
+    [Fact]
     public void With_no_limit_in_the_configuration_there_is_no_state_and_no_refusal()
     {
         TaskLog("t", "model-a", 100_000, 0, Noon);

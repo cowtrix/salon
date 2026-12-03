@@ -11,7 +11,7 @@ public interface IPlanMoves
 {
     /// <summary>
     /// Approves a plan that was never approved, as its document is committed, with the territory it names. The budget
-    /// is used in place of the document's; null takes the document's.
+    /// is used in place of any other; null takes the document's, else the one worked out from the plan's steps.
     /// </summary>
     Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => Refused();
 

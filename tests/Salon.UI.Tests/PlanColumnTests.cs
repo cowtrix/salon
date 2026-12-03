@@ -113,6 +113,52 @@ public class PlanColumnTests : PlaneContext
     private static PlanView Unapproved(long? budget, params string[] refusals) =>
         new() { Address = First, Title = "T", Unapproved = true, Budget = budget, Territory = ["src/**"], Refusals = refusals };
 
+    /// <summary>A budget of a plan of one unmarked step, worked out over one past task or none.</summary>
+    private static PlanBudget WorkedOut(params long[] past)
+    {
+        var plan = Plans.Read(First, "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        return PlanBudget.Of(plan, [plan], [.. past.Select(tokens => new PastTask("reviewed", tokens, default, []))]);
+    }
+
+    [Fact]
+    public void A_plan_not_approved_shows_the_worked_out_budget_and_its_account_and_is_approved_on_it()
+    {
+        var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut(6_000) });
+
+        Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("Budget: 7,000 tokens.", cut.Find(".plan-account").TextContent);
+        Assert.False(cut.Find(".plan-account").HasAttribute("open"));
+
+        Press(cut, ".plan-approval", "Approve");
+        Answers(cut, "Answered: approve plan TST-PL-1 as written");
+    }
+
+    [Fact]
+    public void A_documents_budget_is_shown_beside_the_worked_out_one_and_a_number_may_be_given_in_place_of_both()
+    {
+        var cut = Column(true, Unapproved(5_000) with { WorkedOut = WorkedOut(6_000) });
+
+        Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
+        cut.Find(".plan-approval input").Input("0");
+        Assert.True(cut.FindAll(".plan-approval button").Single().HasAttribute("disabled"));
+        cut.Find(".plan-approval input").Input("20000");
+
+        Press(cut, ".plan-approval", "Approve");
+        Answers(cut, "Answered: approve plan TST-PL-1 20000");
+    }
+
+    [Fact]
+    public void Where_no_budget_is_named_or_worked_out_why_is_shown_and_one_must_be_given()
+    {
+        var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut() });
+
+        Assert.Contains("None", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("No budget is worked out.", cut.Find(".plan-account").TextContent);
+        Assert.True(cut.Find(".plan-account").HasAttribute("open"));
+        Assert.True(cut.FindAll(".plan-approval button").Single().HasAttribute("disabled"));
+    }
+
     [Fact]
     public void A_plan_not_approved_is_approved_with_its_documents_budget_and_offers_nothing_else()
     {
@@ -121,7 +167,6 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["Approve"], Buttons(cut));
         Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
         Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
-        Assert.Empty(cut.FindAll(".plan-approval input"));
         Assert.Empty(cut.FindAll(".plan-refusals"));
         Assert.Equal("not approved", WorldSession.StateName(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!));
 

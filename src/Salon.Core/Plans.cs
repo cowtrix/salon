@@ -33,6 +33,15 @@ public sealed record PlanStep
 
     public bool Dropped { get; init; }
 
+    /// <summary>Marked <c>small</c>. A step with neither this nor <see cref="Large"/> is of the size between.</summary>
+    public bool Small { get; init; }
+
+    /// <summary>Marked <c>large</c>.</summary>
+    public bool Large { get; init; }
+
+    /// <summary>The size its marks give. A step marked both, which the check refuses, is taken as large.</summary>
+    public StepSize Size => Large ? StepSize.Large : Small ? StepSize.Small : StepSize.Between;
+
     public string Text { get; init; } = "";
 
     /// <summary>The line of the document it is written on, from 1.</summary>
@@ -68,6 +77,8 @@ public enum PlanProblemCode
     BadPart,
     BadBy,
     PartsUnticked,
+    BadSize,
+    TwoSizes,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -133,7 +144,7 @@ public static partial class Plans
     /// <summary>Salon's own check, which a check step may name with no command in <c>salon.json</c>: what <c>salon plan check</c> says of a worktree's plans.</summary>
     public const string CheckName = "plans";
 
-    public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped"];
+    public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped", "small", "large"];
 
     [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]
     private static partial Regex FileName();
@@ -152,7 +163,7 @@ public static partial class Plans
     private static partial Regex AnyBox();
 
     /// <summary>Marks written at the end of a step's text, where they are not read.</summary>
-    [GeneratedRegex(@"\{(?:after [^{}]*|by [^{}]*|(?:human|spends|gate|plan|dropped)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped))*)\}[.\s]*$")]
+    [GeneratedRegex(@"\{(?:after [^{}]*|by [^{}]*|(?:human|spends|gate|plan|dropped|small|large)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped|small|large))*)\}[.\s]*$")]
     private static partial Regex TrailingMarks();
 
     /// <summary>The line that opens or closes a fenced block: up to three spaces, then three or more of one mark.</summary>
@@ -505,6 +516,8 @@ public static partial class Plans
                     case "gate": step = step with { Gate = true }; break;
                     case "plan": step = step with { Planning = true }; break;
                     case "dropped": step = step with { Dropped = true }; break;
+                    case "small": step = step with { Small = true }; break;
+                    case "large": step = step with { Large = true }; break;
                     default:
                         problems.Add(new(PlanProblemCode.UnknownMark, plan, step.Letter, step.Line,
                             $"Step {step.Letter} is marked '{mark}'. The marks are: {string.Join(", ", Marks)}; what it comes after is written `after` and the addresses, and the task that ticked it `by` and its address."));
@@ -634,6 +647,17 @@ public static partial class Plans
             if (step.Gate && (step.Human || step.Planning))
             {
                 problems.Add(new(PlanProblemCode.GateMarks, at, step.Letter, step.Line, $"Step {step.Letter} is a gate and also marked human or plan. A gate is neither."));
+            }
+
+            if ((step.Small || step.Large) && (step.Gate || step.Human || step.Planning || step.Dropped || step.Of is not null))
+            {
+                problems.Add(new(PlanProblemCode.BadSize, at, step.Letter, step.Line,
+                    $"{(step.Of is null ? "Step" : "Part")} {step.Letter} is marked small or large. Only a step a task does has a size: not a gate, a human, plan or dropped step, or a part."));
+            }
+
+            if (step is { Small: true, Large: true })
+            {
+                problems.Add(new(PlanProblemCode.TwoSizes, at, step.Letter, step.Line, $"Step {step.Letter} is marked both small and large. A step has one size."));
             }
 
             if (step.By is { } by && !step.Ticked)

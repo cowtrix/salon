@@ -47,6 +47,20 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public async Task A_plan_with_sized_steps_and_no_budget_passes_and_its_agents_are_told_of_sizes()
+    {
+        using var repo = new SimulatedTestRepo();
+        var sized = Good.Replace("[[a]] Do", "[[a]] {small} Do", StringComparison.Ordinal);
+        var provider = new FakeProvider(new FakeScript { Steps = { ["plan"] = [Writes(sized)] } });
+
+        var result = await repo.DriverWithChecks(provider).StartAsync(Plan, new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Contains("mark it `small` or `large`", provider.Requests.Single(r => r.StepId == "plan").Prompt, StringComparison.Ordinal);
+        Assert.Contains("Each step's size is borne out by its text.", provider.Requests.Single(r => r.StepId == "review").Prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_plan_the_check_refuses_goes_back_to_the_planner_with_what_was_refused()
     {
         using var repo = new SimulatedTestRepo();

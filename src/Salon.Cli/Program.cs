@@ -79,7 +79,8 @@ public static class Program
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
-        its steps are refused for.
+        its steps are refused for, and the budget worked out from the steps of each that is not approved.
+        plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.

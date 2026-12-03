@@ -127,8 +127,10 @@ step offered such a command is given half an hour more than its own time for the
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] [[a]] {after b, SAL-PL-2c; human} text`, its label in
-`[[ ]]` and its marks in `{ }`, which are `after`, `human`, `spends`, `gate`, `plan` and
-`dropped`. A step may be split into parts, written beneath it one level only:
+`[[ ]]` and its marks in `{ }`, which are `after`, `human`, `spends`, `gate`, `plan`, `dropped`,
+`small` and `large`. `small` and `large` give the size of a step that a task does; a step with
+neither is the size between. The plan's check refuses a size on a gate, a `human`, `plan` or
+`dropped` step or a part, and both sizes on one step. A step may be split into parts, written beneath it one level only:
 `  - [x] [[c.1]] {by SAL-TK-7} text`, a part being `SAL-PL-1c.1`. Together the parts say what
 the step said; the step's own line stays as approved, and it is ticked with its last part. `by` names the task that ticked a box, and only
 salon writes it. The document names what the plan asks for in lines of their own, outside any

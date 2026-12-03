@@ -181,7 +181,8 @@ public static class TaskPlanChanges
     private static bool Same(PlanStep one, PlanStep other) =>
         one.Letter == other.Letter && one.Of == other.Of && one.Ticked == other.Ticked && one.By == other.By
         && one.After.SequenceEqual(other.After) && one.Human == other.Human && one.Spends == other.Spends
-        && one.Gate == other.Gate && one.Planning == other.Planning && one.Dropped == other.Dropped && one.Text == other.Text;
+        && one.Gate == other.Gate && one.Planning == other.Planning && one.Dropped == other.Dropped
+        && one.Small == other.Small && one.Large == other.Large && one.Text == other.Text;
 
     private static string And(IEnumerable<string> items)
     {

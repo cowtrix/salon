@@ -40,7 +40,7 @@ internal static class ToolProcess
         process.StandardInput.Close();
         var limit = outputLimit ?? OutputLimit;
         var output = limit == int.MaxValue ? new CutText(int.MaxValue, 0) : new CutText(Math.Min(OutputHead, limit), Math.Max(0, limit - OutputHead));
-        var reading = Task.WhenAll(ReadAsync(process.StandardOutput, output), ReadAsync(process.StandardError, output));
+        var reading = Task.WhenAll(ReadOnOwnThread(process.StandardOutput, output), ReadOnOwnThread(process.StandardError, output));
 
         var end = ToolProcessEnd.Completed;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -72,13 +72,17 @@ internal static class ToolProcess
         }
     }
 
-    private static async Task ReadAsync(StreamReader reader, CutText output)
+    /// <summary>Reads on a thread of its own: a read that waits its turn on a busy thread pool can miss the whole drain, and the output is lost.</summary>
+    private static Task ReadOnOwnThread(StreamReader reader, CutText output) =>
+        Task.Factory.StartNew(() => Read(reader, output), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static void Read(StreamReader reader, CutText output)
     {
         var buffer = new char[4096];
         try
         {
             int read;
-            while ((read = await reader.ReadAsync(buffer)) > 0)
+            while ((read = reader.Read(buffer)) > 0)
             {
                 output.Append(buffer.AsSpan(0, read));
             }

@@ -114,7 +114,7 @@ public sealed record WorldNode
 
     public int? Attempt { get; init; }
 
-    /// <summary>For a plan step: its letter, the text of its line, its marks (human, spends, gate, plan, dropped) and where it stands.</summary>
+    /// <summary>For a plan step: its letter, the text of its line, its marks (human, spends, gate, plan, dropped, small, large) and where it stands.</summary>
     public string? Letter { get; init; }
 
     public string? Text { get; init; }
@@ -375,6 +375,16 @@ public sealed class WorldView
         if (step.Dropped)
         {
             yield return "dropped";
+        }
+
+        if (step.Small)
+        {
+            yield return "small";
+        }
+
+        if (step.Large)
+        {
+            yield return "large";
         }
     }
 

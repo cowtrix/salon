@@ -51,21 +51,21 @@ Budget: 2,100,000
 
 ## Steps
 
-- [ ] [[a]] A step has a size. `small` and `large` are marks of a step that a task does;
+- [x] [[a]] {by SAL-TK-121} A step has a size. `small` and `large` are marks of a step that a task does;
   `Plans.Read` reads them, and the check refuses one on a gate, a `human`, `plan` or
   dropped step, or a part, and both on one step. Tests.
-- [ ] [[b]] {after a} Salon works out a plan's budget. Given the plan and the
+- [x] [[b]] {after a; by SAL-TK-122} Salon works out a plan's budget. Given the plan and the
   repository's past tasks, a figure for each size, as decided above, summed over the
   steps a task does, and the owner's share added; with how each figure was reached.
   Tests over made-up tasks.
-- [ ] [[c]] {after b} The approval uses it. `salon plan approve` and the page's Approve
+- [x] [[c]] {after b; by SAL-TK-125} The approval uses it. `salon plan approve` and the page's Approve
   take the worked-out budget where neither `--budget` nor the document gives one, and
   say it and how it was reached, beside the one used where one is given; `salon plan
   check` says it for a plan not approved.
   Tests.
-- [ ] [[d]] {after a} The planner sizes its steps. `plan.md` tells it to mark a step
+- [x] [[d]] {after a; by SAL-TK-123} The planner sizes its steps. `plan.md` tells it to mark a step
   `small` or `large` against the others, and to write no budget; `review-plan.md` makes
   a finding of a step whose size its text does not bear out. Tests in `PlanWorkflowTests`.
-- [ ] [[e]] {after b} A plan's summary gives each step's size beside what its task used.
+- [x] [[e]] {after b; by SAL-TK-126} A plan's summary gives each step's size beside what its task used.
   Tests.
-- [ ] [[f]] {after c, d, e; gate} What the plan built lands.
+- [x] [[f]] {after c, d, e; gate} What the plan built lands.

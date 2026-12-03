@@ -135,7 +135,7 @@ public class PlanWorkflowTests
 
         Assert.Contains("\"Decided\": only what the person said or the request says", planner, StringComparison.Ordinal);
         Assert.Contains("\"The author's choices\": what you chose where the person would not mind which way", planner, StringComparison.Ordinal);
-        Assert.Contains("Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under \"The author's choices\" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: write the one you reckon under \"The author's choices\", with how you reckoned it. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
+        Assert.Contains("Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under \"The author's choices\" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: salon works it out from the steps. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
         Assert.DoesNotContain("do not decide for them", planner, StringComparison.Ordinal);
         Assert.DoesNotContain("what more or fewer tokens buy", planner, StringComparison.Ordinal);
         Assert.DoesNotContain("asks you to settle it with the person", planner, StringComparison.Ordinal);
@@ -143,6 +143,21 @@ public class PlanWorkflowTests
         Assert.DoesNotContain("where the request leaves it open", reviewer, StringComparison.Ordinal);
         Assert.DoesNotContain("what more or fewer tokens buy", reviewer, StringComparison.Ordinal);
         Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_planner_is_told_to_size_its_steps_and_write_no_budget_and_the_reviewer_to_hold_each_size_to_its_text()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked.", planner, StringComparison.Ordinal);
+        Assert.Contains("A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both.", planner, StringComparison.Ordinal);
+        Assert.Contains("Salon works the plan's budget out from the sizes: write no budget.", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("Budget:", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("reckon", planner, StringComparison.Ordinal);
+        Assert.Contains("Of the steps a task does that are not ticked, one marked `small` or `large`, or left unmarked as the size between, whose text does not bear that out against the plan's other steps is a finding.", reviewer, StringComparison.Ordinal);
+        Assert.DoesNotContain("budget", reviewer, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
