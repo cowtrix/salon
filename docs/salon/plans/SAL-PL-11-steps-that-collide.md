@@ -78,6 +78,22 @@ Budget: 3,900,000
   those, put it after that step or that plan", of SAL-PL-8, SAL-PL-9 and SAL-PL-10, and
   "Within this plan, name for each step the files it will change, and order steps that share
   one."
+- 2026-12-03, cowtrix, asked which of fixes 1, 2, 3, 4 and 7 the plan takes, and in what
+  order (choice 51), took option a: "All five: 7 first, then 1, then 2; 3 and 4 as soon as
+  the plans they wait on allow."
+- 2026-12-03, cowtrix, asked whether a plan's owner may hold a ready step until another
+  step's task is merged, through `brief`, fix 5 (choice 52), took option a: "Leave it out."
+- 2026-12-03, cowtrix, asked what happens with a brief that asks for a path outside the
+  plan's territory, fix 6 (choice 53), took option a: "Do not refuse; tell the owner, the
+  author and the reviewer the territory."
+- 2026-12-03, cowtrix, asked whether the steps that share files with SAL-PL-9, which is not
+  approved, wait for it (choice 54), took option a: "Wait, as the request says."
+- 2026-12-03, cowtrix, asked whether the words for `plan.md` and `review-plan.md` under "The
+  words" are the ones (choice 55), took option a: "These words."
+- 2026-12-03, cowtrix, asked whether the two new templates and their words under "The words"
+  are the ones (choice 177), took option a: "These words, in these two files."
+- 2026-12-03, cowtrix, asked what the page's label for the side-by-side list is (choice
+  178), took option a: "Side by side".
 
 ## The author's choices
 
@@ -144,24 +160,7 @@ In a new `review-conflict.md`, to its reviewer:
 
 ## Open
 
-Each was put to the user on 2026-12-03 and has no answer yet.
-
-- Which of fixes 1, 2, 3, 4 and 7 the plan takes, and in what order (choice 51). Written
-  with all five: 7 first, then 1, then 2, and 3 and 4 as the plans they wait on allow.
-  Holds up every step.
-- Whether the owner may hold a ready step until another step's task is merged, through
-  `brief`, fix 5 (choice 52). Written without it. Taking it would add a step.
-- What happens with a brief that asks for a path outside the territory, fix 6 (choice 53).
-  Written with no refusal: the owner and the reviewer are told the territory. Holds up b and
-  part of a.
-- Whether steps that share files with SAL-PL-9, which is not approved, wait for it (choice
-  54). Written waiting: until SAL-PL-9 is approved and lands, only a can start, and if it is
-  declined b, c, e and f need a change to this plan. Holds up b, c, d, e and f.
-- The words for `plan.md` and `review-plan.md` under "The words" (choice 55). Holds up e.
-- The two new templates and their words under "The words" (choice 177). Written with both.
-  Holds up c.
-- The label on the page for the side-by-side list (choice 178). Written as "Side by side".
-  Holds up part of f.
+Nothing.
 
 ## Steps
 
