@@ -47,9 +47,11 @@ Budget: 3,900,000
   `Driver.MarksLeft` refuses an end that still holds a mark. `PlanScheduler.Mendable` leaves
   to a person a conflict in the plan's document or outside the territory.
 - `Driver.BringUpToDate` records `UpToDateHeld` where the merge would conflict. Where the
-  task's branch has moved, it takes it only as a merge of two parents, the first the task's
-  head, with salon's own author and the message "bring … up to date"; anything else is
-  "moved outside salon".
+  task's branch has moved, it records `BroughtUpToDate` in two cases: the task had no work
+  yet (its head is its base) and the branch's tip is already in the branch it is brought up
+  to; or the tip is a merge of two parents, the first the task's head, with salon's own
+  author and the message "bring … up to date". Anything else is held as "moved outside
+  salon".
 - `Driver.RetryAsync` records `Retried` with a note and leaves the task's base where it is.
 - `TaskState.Notes` holds a note for the one step that runs again and drops it when that
   step ends an attempt. `PromptBuilder` shows it to that step only. A Verify step's prompt
@@ -65,9 +67,6 @@ Budget: 3,900,000
 - On the page, a plan not approved has its own Approve: `PlanCommands.razor` shows its
   refusals, territory and budget from the `PlanView` that `PlanView.OfUnapproved` makes. It
   says nothing of steps side by side either.
-- `TaskDetail.razor` shows a task from its `TaskView`, its facts under "Details". Nothing in
-  `src/Salon.UI/` shows that a task was brought up to date, and no step of SAL-PL-9 changes
-  what that file shows.
 
 ## Decided
 
@@ -94,6 +93,8 @@ forward there.
 - A conflict found only as salon merges an ended task, the branch having moved in between,
   is held as now. So is work that merges cleanly and does not compile: the checks of the
   plan's branch find it and the owner mends it.
+- A task resolving its own conflict adds nothing to the page or to the task's summary: fix 1
+  asks for neither. The task's log records it, and its prompts say it.
 - `salon update` takes a merge by hand whatever its message and author, where it is one
   merge commit on the task's head, of a commit the branch it is brought up to holds, with no
   mark left. Commits on top of it are refused, so that what is recorded stays one merge. The
@@ -104,8 +105,8 @@ forward there.
 - The side-by-side list is said by `salon plan check`, by `salon plan approve` and by the
   page beside a plan's Approve, since the request wants the person to see it at the
   approval and they may approve in either place. On the page it stands with the territory
-  and the budget, under "Side by side". It is not a refusal, and the `plans` check of a
-  planning task does not fail on it.
+  and the budget, under the label asked about in choice 178. It is not a refusal, and the
+  `plans` check of a planning task does not fail on it.
 - `salon update`'s behaviour and the new event are left for the documentation to describe
   once the plan is carried out.
 - The budget, reckoned from the quartiles of past `reviewed` tasks that SAL-PL-8 gives
@@ -125,6 +126,22 @@ In `review-plan.md`:
 > Two steps with nothing between them that change the same file are a finding. Read the code
 > to tell which files a step changes.
 
+In a new `step-conflict.md`, to the author that resolves its task's conflict:
+
+> Your work conflicts with `{{branch}}`, the branch of plan `{{plan}}`, in: {{files}}. Your
+> worktree holds the merge of that branch into your work, begun. Each of those files has both
+> sides where they differ: your side after a line that begins <<<<<<<, then a line =======,
+> then the branch's side, ended by a line that begins >>>>>>>. Change each file so that it
+> keeps what both sides meant and holds none of those lines. A file one side deleted has no
+> such lines and is there as the other left it. The branch's other changes are merged in
+> already, and your work may need changing to fit them. Do not run git: salon finishes the
+> merge.
+
+In a new `review-conflict.md`, to its reviewer:
+
+> `{{branch}}` was merged into this work, and these files were in conflict: {{files}}. Check
+> that each keeps what both sides meant.
+
 ## Open
 
 Each was put to the user on 2026-12-03 and has no answer yet.
@@ -140,7 +157,11 @@ Each was put to the user on 2026-12-03 and has no answer yet.
 - Whether steps that share files with SAL-PL-9, which is not approved, wait for it (choice
   54). Written waiting: until SAL-PL-9 is approved and lands, only a can start, and if it is
   declined b, c, e and f need a change to this plan. Holds up b, c, d, e and f.
-- The words above (choice 55). Holds up e.
+- The words for `plan.md` and `review-plan.md` under "The words" (choice 55). Holds up e.
+- The two new templates and their words under "The words" (choice 177). Written with both.
+  Holds up c.
+- The label on the page for the side-by-side list (choice 178). Written as "Side by side".
+  Holds up part of f.
 
 ## Steps
 
@@ -165,28 +186,26 @@ Each was put to the user on 2026-12-03 and has no answer yet.
   with the commit that is its base from then on and the marked files, and runs again the
   author that the last step's loop goes back to, told which files to resolve and not to run
   git; the checks and review follow as before, with the loops counted from nothing. The
-  reviewer is told which files were in conflict. `Driver.MarksLeft` holds these files as it
-  does a mend's. A conflict in the plan's document is written by salon, as the plan's branch
-  has it with the task's ticks and splits made again. The task escalates as now, saying
-  which, where a conflicted file is one the author may not write, the document cannot be so
-  written, the workflow's last step has no loop to an author, git cannot say, or it has
-  done this twice. `TaskView` carries each time this was done, with the commit and the
-  files; the task's "Details" on the page lists the files under "Conflicts resolved", and
-  shows nothing there for a task it never happened to; the task's summary says the same.
-  Changes `src/Salon.Core/Events.cs`, `TaskState.cs`, `TaskView.cs`, `TaskPlanChanges.cs`,
-  `PromptBuilder.cs`, a new template in `src/Salon.Core/Texts/`,
-  `src/Salon.Engine/Driver.cs` and `SummaryWriter.cs`, and
-  `src/Salon.UI/Components/TaskDetail.razor`. Tests in `Salon.Core.Tests`,
-  `Salon.Engine.Tests` and `Salon.UI.Tests`: two tasks that change the same lines both
-  merge; adjacent ticks in the document; a mark left; each way it escalates; the page lists
-  the files.
+  author is told what `step-conflict.md` holds and the reviewer what `review-conflict.md`
+  holds, both under "The words". `Driver.MarksLeft` holds these files as it does a mend's.
+  A conflict in the plan's document is written by salon, as the plan's branch has it with the
+  task's ticks and splits made again. The task escalates as now, saying which, where a
+  conflicted file is one the author may not write, the document cannot be so written, the
+  workflow's last step has no loop to an author, git cannot say, or it has done this twice.
+  Changes `src/Salon.Core/Events.cs`, `TaskState.cs`, `TaskPlanChanges.cs`,
+  `PromptBuilder.cs`, new `step-conflict.md` and `review-conflict.md` in
+  `src/Salon.Core/Texts/`, and `src/Salon.Engine/Driver.cs`. Tests in `Salon.Core.Tests` and
+  `Salon.Engine.Tests`: two tasks that change the same lines both merge; adjacent ticks in
+  the document; a mark left; each way it escalates; what the author and the reviewer are
+  told.
 - [ ] [[d]] {after c} **A merge by hand is recorded.** `salon update` records as brought up
   to date a task whose branch is at one merge commit whose first parent is the task's head
   and whose second is a commit that the plan's branch, or for a task of no plan the
   repository's, holds and the task did not, whatever its message and author; the second
   parent is the base from then on. It is held, with the reason, where a file the two
   conflicted in still has a mark, and for anything else the branch was moved to, saying the
-  form it takes. The escalation of a task whose work conflicts says that it may be merged by
+  form it takes; a task with no work yet whose branch is at a commit that branch holds is
+  recorded as now. The escalation of a task whose work conflicts says that it may be merged by
   hand on the task's branch and recorded with `salon update`, then retried. Changes
   `src/Salon.Engine/Driver.cs`. Tests in `Salon.Engine.Tests`.
 - [ ] [[e]] {after SAL-PL-8d, SAL-PL-9c} **The planner knows steps run side by side.**
