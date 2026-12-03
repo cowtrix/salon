@@ -560,7 +560,8 @@ public sealed class Driver
     /// <summary>
     /// Brings a task that waits after escalating up to the commit the repository is on, or for a task of a plan
     /// the commit the plan's branch is at, which is its base from then on. A task that has changed nothing has its branch moved there; one with work of its own has that
-    /// commit merged into its branch, unless that would conflict. The task goes on waiting either way.
+    /// commit merged into its branch, unless that would conflict. A branch already moved to a merge of such a commit
+    /// into the task's work, made by hand or by salon, is recorded as it is. The task goes on waiting either way.
     /// </summary>
     public Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
     {
@@ -1149,21 +1150,23 @@ public sealed class Driver
                     return false;
                 }
 
-                var lead = $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}.";
+                bool Unresolved(string why) => Escalates(
+                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task.");
+
                 if (State.ConflictsBegun >= ConflictsResolved)
                 {
-                    return Escalates($"{lead} It has set out to resolve its own conflict twice already, and does not a third time.");
+                    return Unresolved("It has set out to resolve its own conflict twice already, and does not a third time.");
                 }
 
                 if (AuthorToResolve() is not { } author)
                 {
-                    return Escalates($"{lead} The last step of its workflow has no loop to an author, so no step can resolve them.");
+                    return Unresolved("The last step of its workflow has no loop to an author, so no step can resolve them.");
                 }
 
                 var theirs = conflicts.Where(path => path != document).ToList();
                 if (OutsideScope(author, _protectedPaths, theirs, State.Territory) is { Count: > 0 } barred)
                 {
-                    return Escalates($"{lead} Its author may not write {string.Join(", ", barred)}.");
+                    return Unresolved($"Its author may not write {string.Join(", ", barred)}.");
                 }
 
                 string? rewritten = null;
@@ -1172,7 +1175,7 @@ public sealed class Driver
                     var (text, why) = DocumentAgain(document, head, at);
                     if (text is null)
                     {
-                        return Escalates($"{lead} The plan's document cannot be written as the branch has it with the task's ticks and splits made again: {why}");
+                        return Unresolved($"The plan's document cannot be written as the branch has it with the task's ticks and splits made again: {why}");
                     }
 
                     rewritten = text;
@@ -1180,7 +1183,7 @@ public sealed class Driver
 
                 if (Repo.MergeMarked(head, at, ConflictMessage) is not { } merged)
                 {
-                    return Escalates($"{lead} git could not say how to merge them with the marks left.");
+                    return Unresolved("git could not say how to merge them with the marks left.");
                 }
 
                 if (rewritten is not null)
@@ -1263,10 +1266,7 @@ public sealed class Driver
             try
             {
                 var mend = State.Mend is null ? [] : Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [];
-                var left = mend.Union(State.ConflictMarked, StringComparer.Ordinal)
-                    .Where(path => Repo.ReadFileAt(State.Head!, path) is { } text
-                        && text.Split('\n').Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line.StartsWith(">>>>>>> ", StringComparison.Ordinal)))
-                    .ToList();
+                var left = Marked(State.Head!, mend.Union(State.ConflictMarked, StringComparer.Ordinal));
                 return left.Count > 0 ? $"The marks of the merge are still in {string.Join(", ", left)}." : null;
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
@@ -1274,6 +1274,11 @@ public sealed class Driver
                 return $"The files of the merge could not be read for its marks: {e.Message}";
             }
         }
+
+        /// <summary>Which of the files hold a mark of a merge in the commit; one that is not there holds none.</summary>
+        private List<string> Marked(string commit, IEnumerable<string> paths) =>
+            [.. paths.Where(path => Repo.ReadFileAt(commit, path) is { } text
+                && text.Split('\n').Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line.StartsWith(">>>>>>> ", StringComparison.Ordinal)))];
 
         /// <summary>
         /// Merges the task's work into its plan's branch, ticks its steps in the plan's document there, and moves
@@ -1518,20 +1523,23 @@ public sealed class Driver
                 var unchanged = head == State.BaseCommit;
                 if (tip != head)
                 {
-                    // Cut off between moving the branch and saying so: the branch is already where this would put it.
-                    var merge = Repo.Describe(tip);
+                    // Moved by hand, or by salon when it was cut off before saying so.
                     if (unchanged && Repo.IsAncestor(tip, target))
                     {
                         Append(new BroughtUpToDate { With = with, Base = tip, Head = tip, By = by });
                     }
-                    else if (merge.Parents.Count == 2 && merge.Parents[0] == head && merge.Subject == UpToDateMessage
-                        && merge.Author.Name == Engine.Git.AuthorName && merge.Author.Email == Engine.Git.AuthorEmail)
+                    else if (Repo.Describe(tip).Parents is [var first, var second] && first == head
+                        && Repo.IsAncestor(second, target) && !Repo.IsAncestor(second, head))
                     {
-                        Append(new BroughtUpToDate { With = with, Base = merge.Parents[1], Head = tip, By = by });
+                        RecordMerge(with, tip, head, second, by);
                     }
                     else
                     {
-                        Append(new UpToDateHeld { With = with, Reason = $"Branch {branch} was moved outside salon: it is at {tip[..Math.Min(12, tip.Length)]}, and the task expects {head[..Math.Min(12, head.Length)]}." });
+                        Append(new UpToDateHeld
+                        {
+                            With = with,
+                            Reason = $"Branch {branch} was moved outside salon: it is at {Short(tip)}, and the task expects {Short(head)}. A merge by hand is recorded where {branch} is at one merge commit whose first parent is {Short(head)} and whose second is a commit that {with} holds and the task did not.",
+                        });
                     }
 
                     return null;
@@ -1577,6 +1585,29 @@ public sealed class Driver
 
             return null;
         }
+
+        /// <summary>
+        /// Records that the task's branch is at a merge of <paramref name="second"/> into its work, which is its base
+        /// from then on; or why not, where a file the two conflicted in still has a mark.
+        /// </summary>
+        private void RecordMerge(string with, string tip, string head, string second, string by)
+        {
+            var at = $"Branch {State.TaskBranch} is at the merge {Short(tip)}";
+            if (Repo.Conflicts(head, second) is not { } conflicts)
+            {
+                Append(new UpToDateHeld { With = with, Reason = $"{at}, and git could not say which files conflicted in it, so they cannot be read for marks. It needs git 2.38 or later, and a history shared with the branch." });
+            }
+            else if (Marked(tip, conflicts) is { Count: > 0 } left)
+            {
+                Append(new UpToDateHeld { With = with, Reason = $"{at}, and the marks of the merge are still in {string.Join(", ", left)}." });
+            }
+            else
+            {
+                Append(new BroughtUpToDate { With = with, Base = second, Head = tip, By = by });
+            }
+        }
+
+        private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
 
         private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";
 

@@ -133,6 +133,7 @@ public class PlanConflictTests
         Assert.Equal(2, repo.Events("t").OfType<ConflictBegun>().Count());
         Assert.Contains("conflicts with tst/pl-1 in src/ok.txt. It has set out to resolve its own conflict twice already", Reason(repo));
         Assert.Equal("review", repo.Events("t").OfType<Escalated>().Last().StepId);
+        AssertMayBeMergedByHand(repo);
     }
 
     [Fact]
@@ -145,8 +146,34 @@ public class PlanConflictTests
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains("has no loop to an author", Reason(repo));
+        AssertMayBeMergedByHand(repo);
         Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
     }
+
+    [Fact]
+    public async Task A_conflict_resolved_by_hand_is_recorded_and_the_retried_task_is_merged()
+    {
+        using var repo = Approved();
+        var unlooped = Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "review")] };
+        var driver = Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "pass, their way\n");
+        await Start(driver, unlooped, "TST-PL-1b");
+        var theirs = repo.Rev("tst/pl-1");
+        var merge = repo.MakeMerge(State(repo).Head!, theirs, new Dictionary<string, string?> { ["src/ok.txt"] = "pass, both ways\n" }, "Resolved");
+        repo.MoveBranch(repo.Branch("t"), merge);
+
+        await driver.BringUpToDateAsync("t");
+
+        var brought = Assert.Single(repo.Events("t").OfType<BroughtUpToDate>());
+        Assert.Equal(("tst/pl-1", theirs, merge), (brought.With, brought.Base, brought.Head));
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t");
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal("pass, both ways", repo.Show("tst/pl-1", "src/ok.txt"));
+    }
+
+    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo) => Assert.EndsWith(
+        $"It may be merged by hand: merge tst/pl-1 into {repo.Branch("t")} in one merge commit, record that with 'salon update {State(repo).Address}', then retry the task.",
+        Reason(repo));
 
     [Fact]
     public async Task A_conflicted_file_the_author_may_not_write_escalates()
@@ -164,6 +191,7 @@ public class PlanConflictTests
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains("Its author may not write docs/notes/a.md.", Reason(repo));
+        AssertMayBeMergedByHand(repo);
     }
 
     [Fact]
@@ -177,6 +205,7 @@ public class PlanConflictTests
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains("The plan's document cannot be written", Reason(repo));
+        AssertMayBeMergedByHand(repo);
     }
 
     [Fact]

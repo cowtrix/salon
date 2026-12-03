@@ -210,7 +210,7 @@ Nothing.
   `Salon.Engine.Tests`: two tasks that change the same lines both merge; adjacent ticks in
   the document; a mark left; each way it escalates; what the author and the reviewer are
   told.
-- [ ] [[d]] {after c} **A merge by hand is recorded.** `salon update` records as brought up
+- [x] [[d]] {after c; by SAL-TK-158} **A merge by hand is recorded.** `salon update` records as brought up
   to date a task whose branch is at one merge commit whose first parent is the task's head
   and whose second is a commit that the plan's branch, or for a task of no plan the
   repository's, holds and the task did not, whatever its message and author; the second
