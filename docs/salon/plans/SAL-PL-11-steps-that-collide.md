@@ -240,4 +240,4 @@ Nothing.
   `src/Salon.Host/FolderTaskFeed.cs` and `src/Salon.UI/Components/PlanCommands.razor`.
   Tests in `Salon.Core.Tests`, `Salon.Host.Tests`, `Salon.UI.Tests` and beside the tests of
   `PlanCheck`, one of which names a step of another, running plan.
-- [ ] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.
+- [x] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.
