@@ -8,5 +8,8 @@ internal static class ThreadPoolSetup
     {
         ThreadPool.GetMinThreads(out var workers, out var io);
         ThreadPool.SetMinThreads(Math.Max(workers, Environment.ProcessorCount * 8), io);
+
+        // bUnit's one second runs out on a loaded machine. A wait that holds returns at once, so only a failing one is slower.
+        Bunit.BunitContext.DefaultWaitTimeout = TimeSpan.FromSeconds(10);
     }
 }
