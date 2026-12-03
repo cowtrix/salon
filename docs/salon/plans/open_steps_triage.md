@@ -11,7 +11,7 @@ Read 2026-12-04 from the code and the plans. Nothing was built or run. Verdicts:
 
 - **Built**: the code does it.
 - **Overtaken**: a plan with an address does it or replaces it.
-- **Person's**: marked human, spends tokens, or only the person can decide or write it.
+- **Person's**: the person's to try. Marked human, done by hand, or spends tokens.
 - **Wanted**: still wanted and built by no plan.
 - **Not meant**: no longer meant.
 
@@ -24,7 +24,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 
 | Step | Verdict | Evidence |
 |---|---|---|
-| P1 | Wanted | By hand on project-nova; the plan records no result. Unsure whether it was run elsewhere. |
+| P1 | Person's | By hand on project-nova ("By hand, stage 0"); the plan records no result. Unsure whether it was run elsewhere. |
 | P2 | Person's | Read-only agents over project-nova: spends tokens. No answers recorded. |
 | P3 | Person's | A proposal written outside project-nova, read by a second model: spends tokens. Waits on P1, P2. |
 
@@ -33,7 +33,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | Step | Verdict | Evidence |
 |---|---|---|
 | A1 | Wanted | Code built: `CommandReport.cs`, `DotnetTestReader.cs`, `DotnetBuildReader.cs`. The plan's "Differs": not tested on the recorded outputs of SAL-TK-4 and SAL-TK-5. |
-| D1 | Built | `salon.json` gives `reads` for `build`, `test` and `process`; `design.md` names the readers (about line 690); `CLAUDE.md` lists `failing-checks`. Unsure that `CLAUDE.md` describes reports beyond that. |
+| D1 | Wanted | In part: `salon.json` gives `reads` for `build`, `test` and `process`; `design.md` names the readers (about line 690). `CLAUDE.md` does not describe reports, readers or `reads`; it only lists the scene `failing-checks`. What is left is `CLAUDE.md`, which no workflow writes. |
 | E1 | Person's | Marked human. |
 
 ## desk_and_dogfooding_plan.md
@@ -45,11 +45,11 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | R1 | Wanted | Same work as `standing_texts_plan.md` 9. `reviewed.json` and `docs.json` give the review no `inputs`. |
 | R2 | Wanted | Same work as `standing_texts_plan.md` 10. No "Your account last time" in `src/`. |
 | R3 | Wanted | No event or list of a passing review's findings found. SAL-PL-11a shows retry notes to reviewers, not this. Has a point to settle first. |
-| R4 | Person's | A juncture for the user; no code until then. |
+| R4 | Wanted | A juncture to settle with the user; no code until then. Not marked human. |
 | R5 | Wanted | `command-runs.json` keeps memory, processors and duration of the last five runs, for claims only. Nothing compares check times or says a check slowed. |
 | R6 | Wanted | No store of tests that failed and then passed found. SAL-PL-10g runs failed checks again but lists nothing. |
 | R7 | Wanted | Unsure: no record of unknown usage found in `Driver.cs`; a step stopped at its time now keeps its work (`standing_texts_plan.md` 12), which says nothing of usage. |
-| R8 | Person's | In part done: `salon.json` names readers. No `claims` (measured now, `resource_queue_plan.md` F) and no `limit`. |
+| R8 | Person's | Marked human. In part done: `salon.json` names readers. No `claims` (measured now, `resource_queue_plan.md` F) and no `limit`. The rest of `command_reports_plan.md` D1 is not in R8's wording. |
 | R9 | Wanted | Unsure: the named UI tests were not read or run, and the plan records no cause. |
 | R10 | Wanted | A second `docs` review is given nothing of the first. Bears on `standing_texts_plan.md` 13. |
 | R11 | Built | Taken into `standing_texts_plan.md` 6, ticked: `PromptBuilder` and `Texts/step.md` say scope and time. Warnings as errors are left to `AGENTS.md` by the human's decision there. |
@@ -81,7 +81,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | G1 | Overtaken | SAL-PL-1c, SAL-PL-1d. A plan beneath the step it came from is not built (see P4). |
 | G2 | Overtaken | SAL-PL-2b, SAL-PL-2c; approving a plan is SAL-PL-5p8. |
 | G3 | Overtaken | SAL-PL-2e. |
-| G4 | Built | Scene `plans` in `Salon.Mock/Scenes.cs`. Unsure that it holds an escalation on its way up. |
+| G4 | Wanted | In part: scene `plans` (`Salon.Mock/Scenes.cs:487`) has steps done, running and waiting. It has no landing waiting (gates e and h are `Waiting`, none `AtGate`) and no escalation. |
 | G5 | Wanted | `CLAUDE.md` describes plans at length. Unsure of `design.md`, which was not read through. |
 | G6 | Person's | Marked human, spends. |
 
@@ -172,9 +172,9 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | R2 | Built | `rights` parsed in `SalonJson.cs` (about line 250); `RightsConfigTests`. |
 | R3 | Built | `rights` among `AssembledStepGives` (`SalonJson.cs:70`); `StepRightsTests`. |
 | R4 | Built | `Events.cs`, `Driver.cs`, `SummaryWriter.cs`; `RightsGrantDriverTests`, `RightsGrantSummaryTests`. |
-| R5 | Built | `ProposalView.razor`, `Desk.cs`. Unsure that a named workflow gets the same preview. |
-| R6 | Built | `WebFetcher.cs`, `fetch` in `Rights.cs` and `StepTools.cs`; `WebFetcherTests`, `FetchToolTests`. Not checked case by case against the step's list. |
-| R8 | Person's | Blocked until the user chooses a search provider. No `search` tool; `CLAUDE.md` says "planned, not built". |
+| R5 | Built | `Desk.cs`; `World/Widgets/ProposalView.razor` shows rights for assembled steps and for a named workflow's (lines 98 to 112). |
+| R6 | Built | `WebFetcher.cs`, `fetch` in `Rights.cs` and `StepTools.cs`. `WebFetcherTests` and `FetchToolTests` name each refusal and cap the step lists. |
+| R8 | Wanted | Blocked until the user chooses a search provider. No `search` tool; `CLAUDE.md` says "planned, not built". |
 | R9 | Person's | Marked human. `salon.json` has no `rights`. |
 | R10 | Person's | Marked human, spends. Waits on R9. |
 | R12 | Built | `CLAUDE.md`, "The server", "Rights". |
@@ -228,13 +228,13 @@ from a full comparison; a planner is to check it.
 | Group | Steps | What it is for | Touches |
 |---|---|---|---|
 | 1. What reviews and retries are told | desk R1, R2, R3, R10; standing 9, 10, 13 | An author and a reviewer each see what the other said, and findings are not lost. | SAL-PL-11 (a, c: `PromptBuilder.cs`, `TaskState.cs`, `Events.cs`), SAL-PL-13 (c), SAL-PL-14 (c) |
-| 2. Standing texts and addresses | standing 8, 11, 14; desk C2 | The Desk's, owner's and mends' words are templates, and agents name steps by address. C2 and part of 11 are `CLAUDE.md`, the person's to write. | SAL-PL-11 (b: `Owner.cs`; e: texts), SAL-PL-12, SAL-PL-13, SAL-PL-14 (d) |
+| 2. Standing texts and addresses | standing 8, 11, 14; desk C2; command reports D1 | The Desk's, owner's and mends' words are templates, agents name steps by address, and `CLAUDE.md` is brought up to date. C2, D1 and part of 11 are `CLAUDE.md`, which no workflow writes. | SAL-PL-11 (b: `Owner.cs`; e: texts), SAL-PL-12, SAL-PL-13, SAL-PL-14 (d) |
 | 3. Measuring from task to task | desk R5, R6, R7 | Slow checks, tests that fail then pass, and lost usage are seen. | SAL-PL-12 (how usage is counted), SAL-PL-9 (`PlanView`, the page), SAL-PL-11 (`Driver.cs`) |
 | 4. Small mends | desk R9, R12, H2; command reports A1 | Flaky tests, the small faults of point 11, the commit's time, the readers tried on real logs. | SAL-PL-11 (c, d: `Driver.cs`), SAL-PL-13 (source control types and commits) |
 | 5. Source control seam | test tiers B2, B3, B5 | `Salon.Engine` no longer holds or defaults to git. | SAL-PL-11 (c, d), SAL-PL-13 (a, b) |
 | 6. Faster tests | test tiers A4, D1 to D5; page pass H1 | Engine and host tests run on the simulation, and the tiers are measured. | The tests of SAL-PL-9, 11, 12, 13 and 14 are in the same projects; best after they land |
 | 7. Schemes and icons | styles V2 to V5 | Colours, sizes and symbols are set in one place. | SAL-PL-9 (page, `salon.css`), SAL-PL-12 (d, e), SAL-PL-14 (e) |
 | 8. Words on the page | styles L3 to L5 | Every view keeps to `styles/language.md`, and a test holds it. | SAL-PL-9, SAL-PL-11 (f), SAL-PL-12 (d, e), SAL-PL-14 (e) |
-| 9. What plans and questions still lack | plan execution P4, E6, G5; planning step A14, B5, E1 | Plan steps that are plans, escalations shown where they began, questions in summaries and the mock, and the design brought in line. | SAL-PL-9 (page), SAL-PL-11 (page, `PlanView.cs`), SAL-PL-14 (questions) |
+| 9. What plans and questions still lack | plan execution P4, E6, G4, G5; planning step A14, B5, E1 | Plan steps that are plans, escalations shown where they began, a landing and an escalation in the mock, questions in summaries and the mock, and the design brought in line. | SAL-PL-9 (page), SAL-PL-11 (page, `PlanView.cs`), SAL-PL-14 (questions) |
 | 10. Queue stretch | resource queue S2, S3 | Named resources and small claims going first. Neither has shown a need. | None seen |
-| 11. A second repository | adoption P1 | Salon's checks proved on project-nova before anything is written for it. By hand. | None |
+| 11. Waiting on the person's choice | desk R4; rights R8 | What the gate is for, and a `search` right once a provider is chosen. Neither can be planned before the choice. | R4: none, no code until settled. R8: SAL-PL-12, SAL-PL-13 (`McpToolServer.cs`), SAL-PL-13, SAL-PL-14 (`StepTools.cs`) |
