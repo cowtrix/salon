@@ -1,0 +1,107 @@
+# The machine, a plan's gate, its budget and its steps' titles on the page
+
+Five things the person found on the page, 2026-12-03, after SAL-PL-6 and SAL-PL-7 went
+through the resource queue to their gates.
+
+The human, 2026-12-03: "the resource queue did seem to work, and for a brief period I saw
+it display in the left panel. But this should be a persistent view that I can see at any
+time, and we should use graphical controls like progress bars to indicate values, with the
+hard numbers on hover, and status colouring for under strain."
+
+"selecting a gate within a plan does not offer the ability to approve the gate, despite it
+being the natural entry point for this control. … we have an "About" section which should
+be tooltips on the buttons themselves explaining what happens when you click them. We also
+have both a "Reject" and a "Decline..." control, and it is somewhat ambigious what the
+distinction there is."
+
+"Steps within plans are labeled a, b, c, etc. but really need a short title (like we create
+for tasks) that appends to the letter, so that when we select a step it has a good, one
+sentence summary of its role, as well as a slightly longer paragraph."
+
+"the Add Budget widget should be coupled with the current budget usage display, else we
+don't have the information needed to add budget - and while inputting a number is a useful
+flow, it would be better to have +%10, +%25, etc. buttons to add on from the current value."
+
+Territory: src/**, tests/**
+Budget: 2,800,000
+
+## What is there already
+
+- `MachineBlock.razor` draws the machine in the open sidebar only, and nothing at all while
+  `MachineView.Idle`: a line of text, "Using N of M MB, …", and lists of what holds and
+  what waits. `MachineFeed.Refresh` reads nothing while the queue file is unchanged and the
+  view is idle, so a quiet machine's budget is never read and stays 0.
+- `PlanCommands.razor` is drawn only for the plan's node (`WorldColumn.razor`). The
+  landing's buttons are Approve, Send back and Reject, explained under a closed "About";
+  Decline… sits below, after Add budget.
+- Add budget is a number box and a button. The page is not given what a running plan has
+  used: `PlanView.Budget` is the document's, for a plan not approved.
+  `SpendingLimit.Plan` (Engine) gives `PlanSpent`, which `salon plan show` prints.
+- A step's node is labelled with its letter alone (`WorldView`), and the plan's list of
+  steps shows the letter and the text cut at 60 characters. `PlanStep` has a letter and a
+  text, and no title.
+- A task's name is at most 40 characters, one line of plain text (`TaskNames`).
+
+## Decided
+
+- 2026-12-03, the human: a step's title is written first in its text, in bold, ending in
+  a full stop. The landing's Reject is shown as Discard…, and the plan's Decline… as End
+  plan…, set apart from the landing; the commands keep their names. With the sidebar
+  collapsed, two thin bars stay at its foot.
+
+## The author's choices
+
+- Strain is drawn in two colours. Amber where either bar is at three quarters of the
+  budget or more; red where anything waits. The figures are on hover, as a tip.
+- A step written without a title shows its first words, cut at 40 characters. The plan
+  check does not require a title, so the plans already approved still pass; it refuses one
+  that is too long. A part takes a title the same way, and none is asked of it.
+- Each tip says what the click does, in a few words. The words are below, for approval
+  with the plan.
+- The budget, by SAL-PL-8's sizes: a, b, d and e medium, c small, 2,404,000, and a sixth
+  more for the owner.
+
+## The words
+
+- Approve: "Lands this work on the repository's branch."
+- Send back: "Keeps the work and gives the owner your note."
+- Discard…: "Throws away this stretch's work and holds the plan."
+- End plan…: "Ends the plan and every task of it still running."
+- +10%, +25%, +50%: "Adds N tokens", with N worked out.
+- The planner, in `plan.md`, where it says how a step is written: "Begin each step with a
+  title of a few words in bold, ending in a full stop, at most 40 characters:
+  `**Retry after a merge.**`. The rest of the step says what is built and how it is
+  shown to hold."
+
+## Steps
+
+- [ ] [[a]] **The machine, always shown.** The sidebar shows the machine whenever the
+  server has a data folder, idle or not: a bar each for memory and processors, filled to
+  what is held of the budget, the figures as a tip, amber at three quarters or more and red
+  while anything waits; beneath them what holds and what waits, as now. With the sidebar
+  collapsed the two bars stay, thin, at its foot. The feed reads the budget on its first
+  look and whenever the budget file changes. A scene of `serve --mock` shows each colour.
+  Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
+- [ ] [[b]] **Steps have titles.** A step or part whose text begins with a bold run ending
+  in a full stop has that as its title, without the full stop; `PlanStep` and
+  `PlanStepView` carry it. One without has its first words, cut at 40 characters. The plan
+  check refuses a title longer than 40 characters, or not on one line, with the reason and
+  the right form. The page shows the letter and title wherever it showed the letter alone,
+  the plan's list of steps included, and a selected step shows its title as a heading and
+  the rest of its text beneath. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
+- [ ] [[c]] {after b} **The planner writes titles.** `plan.md` tells the planner to title
+  each step, in the words above, and its example steps have titles. `TextsTests` holds the
+  words.
+- [ ] [[d]] **The gate decides its landing.** Selecting the step a landing waits at shows
+  the landing's moves, as the plan's node does. They are Approve, Send back and Discard…,
+  each with its tip from the words above, and Discard… asks to be confirmed as End plan…
+  does; the "About" is gone. End plan… is on the plan's node only, apart from the landing.
+  Tests in `Salon.UI.Tests`.
+- [ ] [[e]] **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
+  what it has used and its budget, from `SpendingLimit.Plan`. The plan's node shows a bar
+  of used against budget, the figures as a tip, amber at three quarters and red when used
+  up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a
+  number. Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
+- [ ] [[f]] {after a, b, c, d, e; gate} **Landing.** The page as a whole.
+- [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
+  page with a plan at a gate.
