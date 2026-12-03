@@ -370,7 +370,7 @@ public class PlanScheduleTests
         var brief = Assert.Single(standing.Split('\n'), line => line.StartsWith("- `brief` ", StringComparison.Ordinal));
 
         Assert.Contains("A brief asks for no change outside the plan's territory", brief);
-        Assert.Contains("it may name a file there to be read", brief);
+        Assert.Contains("It may name a file outside it to be read.", brief);
         Assert.Contains("Such a change is to be passed up with `pass_up`.", brief);
     }
 
