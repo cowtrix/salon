@@ -56,7 +56,7 @@ public static class PlanStepTool
     /// <summary>
     /// The document with one of the task's steps written as parts beneath it, or one of its parts written again as
     /// parts. The first of a part's parts keeps its letter. A part comes after what the part it was split from came
-    /// after, as well as what it is given; it is marked as its step is.
+    /// after, as well as what it is given; it is marked as its step is, but for the size, which a part has none of.
     /// </summary>
     /// <param name="parts">The parts, as a JSON array of <c>{ "text", "built", "after" }</c>.</param>
     public static PlanStepWrite Splitting(Address plan, string text, string given, string parts, IReadOnlyCollection<string> steps, Address task)

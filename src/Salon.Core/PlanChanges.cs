@@ -26,7 +26,11 @@ public static partial class Plans
             marks.Add($"by {by}");
         }
 
-        string?[] flags = [step.Human ? "human" : null, step.Spends ? "spends" : null, step.Gate ? "gate" : null, step.Planning ? "plan" : null, step.Dropped ? "dropped" : null];
+        string?[] flags =
+        [
+            step.Human ? "human" : null, step.Spends ? "spends" : null, step.Gate ? "gate" : null, step.Planning ? "plan" : null, step.Dropped ? "dropped" : null,
+            step.Small ? "small" : null, step.Large ? "large" : null,
+        ];
         if (flags.Any(flag => flag is not null))
         {
             marks.Add(string.Join(", ", flags.Where(flag => flag is not null)));
@@ -148,6 +152,8 @@ public static partial class Plans
             Gate = step.Gate,
             Planning = step.Planning,
             Dropped = step.Dropped,
+            Small = step.Small,
+            Large = step.Large,
         })],
         []);
 

@@ -51,7 +51,7 @@ Budget: 2,100,000
 
 ## Steps
 
-- [ ] [[a]] A step has a size. `small` and `large` are marks of a step that a task does;
+- [x] [[a]] {by SAL-TK-121} A step has a size. `small` and `large` are marks of a step that a task does;
   `Plans.Read` reads them, and the check refuses one on a gate, a `human`, `plan` or
   dropped step, or a part, and both on one step. Tests.
 - [ ] [[b]] {after a} Salon works out a plan's budget. Given the plan and the

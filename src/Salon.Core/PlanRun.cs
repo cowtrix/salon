@@ -44,6 +44,8 @@ public sealed record ApprovedStep
     public bool Gate { get; init; }
     public bool Planning { get; init; }
     public bool Dropped { get; init; }
+    public bool Small { get; init; }
+    public bool Large { get; init; }
 
     /// <summary>It was ticked in the document when the plan was approved.</summary>
     public bool Ticked { get; init; }
@@ -58,6 +60,8 @@ public sealed record ApprovedStep
         Gate = step.Gate,
         Planning = step.Planning,
         Dropped = step.Dropped,
+        Small = step.Small,
+        Large = step.Large,
         Ticked = step.Ticked,
     };
 }
