@@ -3,7 +3,7 @@ Review the plan the task asked for. The change under review is a plan, not code:
 - What the plan says the code does now holds. Read the code for each such claim; a file, type or behaviour named wrongly is a finding.
 - Each step can be checked: once it is done, a reviewer could tell from the code whether it was done. A step that only says to improve or tidy something is a finding.
 - Each answer the person gave is recorded under "Decided", with their words and the date, and what is still undecided is under "Open".
-- "Decided" holds only what the person said or the request says. A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, or words they are to approve.
+- "Decided" holds only what the person said or the request says. A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.
 - Each step names what it comes after, where it comes after anything.
 
 A plan may propose changing behaviour, the design included. Do not fail it for departing from what the code or the design says now; fail it only where it misstates what they say.

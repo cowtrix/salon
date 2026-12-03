@@ -19,7 +19,7 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -27,6 +27,7 @@ public static class Program
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
                   [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+        salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
@@ -72,6 +73,8 @@ public static class Program
         plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
         --builds names the steps of one plan that is not approved which a task builds, such as SAL-PL-3a. The task runs as any
         task does, and ticks those steps itself.
+        --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
+        the plan keeps its address, and what is ticked in it stays as it is.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
@@ -517,7 +520,7 @@ public static class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "mend")).ToDictionary(f => f.Key, f => f.Value);
+        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value);
         if (providerOptions.TryGetValue("script", out var script))
         {
             providerOptions["script"] = Path.GetFullPath(script);
@@ -551,6 +554,7 @@ public static class Program
             DispatchedBy = flags.GetValueOrDefault("dispatched-by", ""),
             Steps = steps,
             Builds = builds,
+            Rewrites = flags.GetValueOrDefault("rewrites"),
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };

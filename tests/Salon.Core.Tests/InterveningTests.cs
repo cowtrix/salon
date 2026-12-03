@@ -160,7 +160,7 @@ public class InterveningStateTests
         Assert.Equal((TaskOutcome.Running, "implement", StepPhase.Ready), (state.Outcome, state.CurrentStep, state.Phase));
         Assert.NotEmpty(waiting.LoopCounts);
         Assert.Empty(state.LoopCounts);
-        Assert.Equal("try X", state.Notes["implement"]);
+        Assert.Equal("try X", state.Notes["implement"].Text);
         Assert.Equal("check", state.SentBackBy);
         Assert.False(state.Finished);
         Assert.Equal(99, state.LastSeq);
@@ -222,7 +222,7 @@ public class InterveningStateTests
         var state = atGate.Apply(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "smaller" });
 
         Assert.Equal((TaskOutcome.Running, "implement", StepPhase.Ready), (state.Outcome, state.CurrentStep, state.Phase));
-        Assert.Equal("smaller", state.Notes["implement"]);
+        Assert.Equal("smaller", state.Notes["implement"].Text);
         Assert.Equal("approve", state.SentBackBy);
         Assert.False(state.SummaryRecorded);
         Assert.False(state.Finished);
@@ -263,7 +263,7 @@ public class InterveningStateTests
             Done("implement", 2, true));
 
         Assert.Equal(["review"], state.Notes.Keys);
-        Assert.Equal("b", state.Notes["review"]);
+        Assert.Equal("b", state.Notes["review"].Text);
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public class InterveningPromptTests
 
     private static StepFinished Done(string step, bool ok = true, string result = "ok") => new() { StepId = step, Attempt = 1, Succeeded = ok, Result = result };
 
-    private const string Heading = "## A note from the person who looks after this task";
+    private const string Heading = "## A note on why this step runs again";
 
     [Fact]
     public void The_step_that_runs_again_is_given_the_note_and_no_other_step_is()
@@ -403,7 +403,7 @@ public class InterveningPromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         Assert.Contains(Heading, prompt);
-        Assert.Contains("They had this step run again, and said:\n\n~~~\nuse the other API\n~~~\n", prompt);
+        Assert.Contains("It was given on 0001-01-01:\n\n~~~\nuse the other API\n~~~\n", prompt);
         Assert.DoesNotContain(Heading, PromptBuilder.Build(Review, 1, state, [], "change.diff"));
     }
 

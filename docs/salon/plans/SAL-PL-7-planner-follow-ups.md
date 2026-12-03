@@ -87,24 +87,24 @@ was the person's and was not put to them:":
 
 ## Steps
 
-- [ ] [[a]] The planner asks what is worth asking. `plan.md`, `questions.md` and
+- [x] [[a]] {by SAL-TK-111} The planner asks what is worth asking. `plan.md`, `questions.md` and
   `review-plan.md` say what "The words of the planner" gives, word for word, and nothing
   of theirs that it replaces. Tests in `PlanWorkflowTests` find each.
-- [ ] [[b]] A question shows the task as waiting on the person as soon as it is put. A
+- [x] [[b]] {by SAL-TK-112} A question shows the task as waiting on the person as soon as it is put. A
   task whose running step has a question open that blocks is shown on the page and in
   the Desk's status as waiting on the person, and stops being so when it is answered or
   the step ends. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[c]] A planning task may rewrite a plan not yet approved. `salon task plan
+- [x] [[c]] {by SAL-TK-113} A planning task may rewrite a plan not yet approved. `salon task plan
   --rewrites SAL-PL-4 <description>`, and `rewrites` of `propose_task`, give the task that
   plan's address and mint none; the planner is told the plan is there to be rewritten in
   place. Refused, with the reason: a workflow other than `plan`, an address that is no
   plan of the repository, an approved plan, and a plan that another unfinished task
   writes, rewrites or builds a step of. The plan's check, run on what the task writes,
   refuses a rewrite that changes, removes or re-letters a ticked step. Tests cover each.
-- [ ] [[d]] An answer is dated where it was given. An answer, a withdrawal and the
+- [x] [[d]] {by SAL-TK-114} An answer is dated where it was given. An answer, a withdrawal and the
   person's other words carry the date of the machine that recorded them, and the
   planner's prompt gives that date. Tests with an offset that moves the day.
-- [ ] [[e]] {after a, b, c, d; gate} What the plan built lands.
+- [x] [[e]] {after a, b, c, d; gate} What the plan built lands.
 - [ ] [[f]] {after e; human, spends} A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.

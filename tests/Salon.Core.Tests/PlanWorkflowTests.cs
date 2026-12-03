@@ -38,6 +38,43 @@ public class PlanWorkflowTests
         Assert.EndsWith("1 plan read, 1 refused.", told, StringComparison.Ordinal);
     }
 
+    private const string Ticked = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The rest.\n- [ ] [[d]] {gate} It lands.\n";
+
+    private static (bool Passed, string Output) Rewritten(string now) =>
+        Plans.Report([Plans.Read(One, now)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-a-plan.md", Ticked));
+
+    [Theory]
+    [InlineData("[x] [[a]] Done.", "[x] [[a]] Done over.", "Ticked step a is changed.")]
+    [InlineData("[x] [[a]] Done.", "[ ] [[a]] Done.", "Ticked step a is changed.")]
+    [InlineData("- [x] [[a]] Done.\n", "", "Ticked step a is removed.")]
+    [InlineData("[[a]] Done.", "[[c]] Done.", "Ticked step a is re-lettered c.")]
+    [InlineData("Half.", "Most.", "Ticked part b.1 is changed.")]
+    [InlineData("[[b.1]]", "[[b.3]]", "Ticked part b.1 is re-lettered b.3.")]
+    public void A_rewrite_that_does_not_keep_what_is_ticked_is_refused(string was, string now, string said)
+    {
+        var (passed, output) = Rewritten(Ticked.Replace(was, now));
+
+        Assert.False(passed);
+        Assert.Contains($"TST-PL-1: {said}", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_rewrite_that_keeps_what_is_ticked_may_change_the_rest()
+    {
+        var now = "# Another name\n\nTerritory: src/**, tests/**\n\n## Steps\n\n- [ ] [[b]] Two, otherwise.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] What is left.\n- [x] [[a]] Done.\n- [ ] [[e]] New.\n- [ ] [[d]] {after e; gate} It lands.\n";
+
+        Assert.Equal((true, "1 plan read, nothing refused."), Rewritten(now));
+    }
+
+    [Fact]
+    public void A_rewrite_whose_earlier_document_cannot_be_had_is_refused()
+    {
+        var (passed, output) = Plans.Report([Plans.Read(One, Good)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-gone.md", null));
+
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1-gone.md is not at the task's base commit", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Without_a_plan_of_its_own_the_check_holds_every_plan_as_salon_plan_check_does()
     {
@@ -98,11 +135,24 @@ public class PlanWorkflowTests
 
         Assert.Contains("\"Decided\": only what the person said or the request says", planner, StringComparison.Ordinal);
         Assert.Contains("\"The author's choices\": what you chose where the person would not mind which way", planner, StringComparison.Ordinal);
-        Assert.Contains("Ask the person, do not decide for them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, and words they are to approve.", planner, StringComparison.Ordinal);
-        Assert.Contains("A request that says what the plan is to settle asks you to settle it with the person.", planner, StringComparison.Ordinal);
-        Assert.Contains("The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
-        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, or words they are to approve.", reviewer, StringComparison.Ordinal);
+        Assert.Contains("Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under \"The author's choices\" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: write the one you reckon under \"The author's choices\", with how you reckoned it. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not decide for them", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("what more or fewer tokens buy", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("asks you to settle it with the person", planner, StringComparison.Ordinal);
+        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.", reviewer, StringComparison.Ordinal);
+        Assert.DoesNotContain("where the request leaves it open", reviewer, StringComparison.Ordinal);
+        Assert.DoesNotContain("what more or fewer tokens buy", reviewer, StringComparison.Ordinal);
         Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_step_that_may_ask_is_told_to_ask_only_what_is_worth_asking()
+    {
+        var questions = Texts.Template("questions");
+
+        Assert.Contains("Read the request and the code first, and ask only what neither tells you. Ask only where the answer changes the plan and a wrong guess would be costly to undo.", questions, StringComparison.Ordinal);
+        Assert.Contains("Where you elevate an option, set `meanwhile`, unless a plan written on it would be wasted were the person to choose otherwise.", questions, StringComparison.Ordinal);
+        Assert.DoesNotContain("before the person answers", questions, StringComparison.Ordinal);
     }
 
     [Fact]

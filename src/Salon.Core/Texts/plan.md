@@ -24,7 +24,7 @@ A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its letter in do
 
 ## What is the person's to decide
 
-Ask the person, do not decide for them: a setting, command or file the plan adds, behaviour it takes away, how far the work reaches where the request leaves it open, what more or fewer tokens buy, and words they are to approve. A request that says what the plan is to settle asks you to settle it with the person. The approval takes the plan as written: it is not where a question is answered.
+Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under "The author's choices" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: write the one you reckon under "The author's choices", with how you reckoned it. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.
 
 ## How far a plan goes
 

@@ -83,6 +83,39 @@ public class QuestionRoundTests
         Assert.True(prompt.IndexOf("### Question 2", StringComparison.Ordinal) < prompt.IndexOf("### Question 3", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(2026, 12, 3, 8, 10, "2026-12-03")]
+    [InlineData(2026, 12, 2, 18, -8, "2026-12-02")]
+    public void An_answer_is_dated_by_the_offset_it_was_recorded_with_to_the_planner_and_to_its_reviewer(int year, int month, int day, int hour, int offset, string date)
+    {
+        var at = new DateTimeOffset(year, month, day, hour, 30, 0, TimeSpan.FromHours(offset));
+        Assert.NotEqual(at.Day, at.UtcDateTime.Day);
+        var state = State(
+            Asked(2, 1),
+            Asked(3, 1),
+            new QuestionReplied { Seq = 4, At = at, Question = 2, Text = "The team.", By = "sean" },
+            new QuestionWithdrawn { Seq = 5, At = at, Question = 3, By = "sean" });
+        var review = new Step { Id = "review", Kind = StepKind.Verify, Role = "Review.", Verifies = ["plan"] };
+
+        foreach (var prompt in new[] { Prompt(state, 2), PromptBuilder.Build(review, 1, state, [], "change.diff") })
+        {
+            Assert.Contains($"sean, {date}, said:", prompt, StringComparison.Ordinal);
+            Assert.Contains($"sean withdrew it, {date}.", prompt, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("SAL-PL-1", "", true)]
+    [InlineData("SAL-PL-1", Desk.Dispatcher, false)]
+    [InlineData(null, "", false)]
+    public void The_request_is_dated_only_for_a_planning_task_the_person_started_themselves(string? writes, string dispatchedBy, bool dated)
+    {
+        var state = TaskState.Fold([new TaskStarted { TaskId = "t", WorkflowId = Plans.Workflow, BaseCommit = "c", TaskBranch = "sal/tk-1", Description = "Plan it.", WritesPlan = writes, DispatchedBy = dispatchedBy, At = At, Seq = 1 }]);
+
+        Assert.Equal(dated, Prompt(state, 1).Contains("The person asked this on 2026-12-01:\n\n> Plan it.\n", StringComparison.Ordinal));
+        Assert.Equal(dated, Prompt(state, 1).Contains("asked this on", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_first_attempt_and_a_step_that_never_asked_are_told_of_no_answers()
     {

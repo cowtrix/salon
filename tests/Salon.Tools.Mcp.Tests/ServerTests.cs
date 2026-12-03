@@ -192,11 +192,15 @@ public sealed class ServerTests : IAsyncLifetime
         var closing = await client.CallToolAsync("propose_task", Asked(("steps", "[],\"id\":\"reviewed\"")));
         var building = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("builds", "SAL-PL-3a, SAL-PL-3b")));
         var assembledBuilding = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("builds", "SAL-PL-3a")));
+        var rewriting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rewrites", "SAL-PL-4")));
+        var assembledRewriting = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("builds", " "), ("rewrites", "SAL-PL-4")));
 
         Assert.Equal("ran propose_task n,d,,0,w,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
         Assert.Equal("ran propose_task n,d,direct,0,w", Text(named));
         Assert.Equal("ran propose_task n,d,direct,0,w,,SAL-PL-3a, SAL-PL-3b", Text(building));
         Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},SAL-PL-3a""", Text(assembledBuilding));
+        Assert.Equal("ran propose_task n,d,plan,0,w,,,SAL-PL-4", Text(rewriting));
+        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},,SAL-PL-4""", Text(assembledRewriting));
         Assert.Equal("ran propose_task n,d,direct,0,w", Text(blank));
         Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[{"from":"b","backTo":"a","limit":2}]}""", Text(both));
         Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(stepsOnly));
@@ -218,7 +222,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["file", "task"], Parameters("task_changes").Order());
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["budget", "builds", "description", "loops", "name", "steps", "why", "workflow"], Parameters("propose_task").Order());
+        Assert.Equal(["budget", "builds", "description", "loops", "name", "rewrites", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.All(new[] { "list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note", "repository_state" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));

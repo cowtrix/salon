@@ -110,7 +110,8 @@ public sealed record ProposalWidget(
     string Note,
     Salon.Core.Workflow? Assembled = null,
     Salon.Core.Workflow? Named = null,
-    IReadOnlyList<string>? Builds = null) : Widget(Widgets.Propose, From, At)
+    IReadOnlyList<string>? Builds = null,
+    string? Rewrites = null) : Widget(Widgets.Propose, From, At)
 {
     public override bool Open => State == ProposalState.Open;
 
