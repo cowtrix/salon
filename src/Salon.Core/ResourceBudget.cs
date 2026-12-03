@@ -173,3 +173,9 @@ public sealed record HeldClaim(IReadOnlyDictionary<string, int> Claim, long? Hol
 
 /// <summary>The machine's memory as read at one moment.</summary>
 public sealed record MemoryReading(long FreeMb, long TotalMb);
+
+/// <summary>
+/// The machine's processor time since some fixed moment, summed over its <paramref name="Cpus"/> processors: all of it,
+/// and the part spent busy. Only the difference between two readings says how busy it is.
+/// </summary>
+public sealed record CpuReading(long BusyMs, long AllMs, int Cpus);

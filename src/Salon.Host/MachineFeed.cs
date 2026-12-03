@@ -5,10 +5,11 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>
-/// The machine's budget, and who holds and awaits it, read from the budget and queue files in the data folder. It
-/// writes nothing: <see cref="ResourceQueue.Read"/> takes no lock and drops claims whose processes have gone from
-/// what it returns only, never from the file. Both files are read on the first look; after that a quiet machine costs
-/// only a look at their sizes and times, every <see cref="Interval"/>.
+/// The machine's budget, and who holds and awaits it, read from the budget and queue files in the data folder, with
+/// the machine's own load where there are readings. It writes nothing: <see cref="ResourceQueue.Read"/> takes no lock
+/// and drops claims whose processes have gone from what it returns only, never from the file. Both files are read on
+/// the first look; after that a quiet machine costs only a look at their sizes and times, and at its load, every
+/// <see cref="Interval"/>.
 /// </summary>
 public sealed class MachineFeed : BackgroundService, IMachineFeed
 {
@@ -23,8 +24,12 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     // Null until the first look.
     private ((long Length, DateTime Written)? Queue, (long Length, DateTime Written)? Budget)? _stamps;
     private volatile MachineView _view = MachineView.Empty;
+    // The ids of the claims in the view, in its order.
+    private IReadOnlyList<string> _held = [];
+    // The last reading of processor time, and each claim's at that moment.
+    private (CpuReading Machine, Dictionary<string, long> Claims)? _sample;
 
-    /// <param name="readings">What tells how much a held claim's command holds now; without it, that is not shown.</param>
+    /// <param name="readings">What tells the machine's load, and what a held claim's command holds now; without it, neither is shown.</param>
     public MachineFeed(string dataFolder, ITaskFeed tasks, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null)
     {
         _readings = readings;
@@ -45,13 +50,8 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         lock (_gate)
         {
             var stamps = (Queue: ResourceQueue.Stamp(_dataFolder), Budget: MachineBudget.Stamp(_dataFolder));
-            if (stamps == _stamps && _view.Idle)
-            {
-                // Neither file has changed and nothing is held: nothing to read, and nothing a process ending could change.
-                return false;
-            }
-
-            next = Build();
+            // Where neither file has changed and nothing is held, there is nothing in them that could have changed.
+            next = Loaded(stamps == _stamps && _view.Idle ? _view : Build());
             _stamps = stamps;
             if (next.SameAs(_view))
             {
@@ -76,8 +76,64 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         return true;
     }
 
+    /// <summary>
+    /// The view with the machine's load as it is now. What salon's commands use is taken from the machine's use, to leave
+    /// the rest; where a command's own use cannot be read, its claim is taken instead.
+    /// </summary>
+    private MachineView Loaded(MachineView view) => view with { MemoryLoad = MemoryLoad(view), CpuLoad = CpuLoad(view) };
+
+    private MachineLoad? MemoryLoad(MachineView view)
+    {
+        if (_readings?.Memory() is not { } memory)
+        {
+            return null;
+        }
+
+        var salon = view.Claims.Sum(c => c.HoldsMb ?? c.MemoryMb);
+        // In steps of 64 MB, so that the page is not drawn again for every small change.
+        return new MachineLoad(memory.TotalMb, Math.Max(0, memory.TotalMb - memory.FreeMb - salon) / 64 * 64);
+    }
+
+    private MachineLoad? CpuLoad(MachineView view)
+    {
+        if (_readings?.Cpu() is not { } now)
+        {
+            _sample = null;
+            return null;
+        }
+
+        var taken = new Dictionary<string, long>();
+        foreach (var id in _held)
+        {
+            if (_readings.CpuMs(id) is { } ms)
+            {
+                taken[id] = ms;
+            }
+        }
+
+        var last = _sample;
+        if (last is { } same && now.AllMs <= same.Machine.AllMs)
+        {
+            // No time has passed to measure over.
+            return _view.CpuLoad;
+        }
+
+        _sample = (now, taken);
+        if (last is not { } before)
+        {
+            return null;
+        }
+
+        var elapsed = (double)(now.AllMs - before.Machine.AllMs) / now.Cpus;
+        var busy = (now.BusyMs - before.Machine.BusyMs) / elapsed;
+        var salon = _held.Zip(view.Claims, (id, claim) =>
+            taken.TryGetValue(id, out var ms) && before.Claims.TryGetValue(id, out var was) ? (ms - was) / elapsed : claim.Cpus).Sum();
+        return new MachineLoad(now.Cpus, Math.Round(Math.Clamp(busy - salon, 0, now.Cpus), 1));
+    }
+
     private MachineView Build()
     {
+        _held = [];
         ResourceBudget budget;
         var problem = (string?)null;
         try
@@ -111,6 +167,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
 
         var claims = state.Claims.Select(c => Entry(c, held: true)).ToList();
         var waiters = state.Waiters.Select(w => Entry(w, held: false)).ToList();
+        _held = state.Claims.Select(c => c.Id).ToList();
         return new MachineView(
             budget.Of(ResourceNames.Memory),
             budget.Of(ResourceNames.Cpus),

@@ -21,8 +21,15 @@ public sealed record MachineEntry(
 }
 
 /// <summary>
+/// The whole machine's amount of a resource, and how much of it is in use by other than salon's commands: memory in
+/// megabytes, or processors.
+/// </summary>
+public sealed record MachineLoad(double Total, double Other);
+
+/// <summary>
 /// What the machine's budget is and who holds or waits for it: a snapshot, never changed. Totals of 0 are unknown, as
 /// when the budget file cannot be read. <see cref="Problem"/> says why the queue or the budget could not be understood.
+/// <see cref="MemoryLoad"/> and <see cref="CpuLoad"/> are null where the machine's own load was not read.
 /// </summary>
 public sealed record MachineView(
     int MemoryMb,
@@ -35,13 +42,17 @@ public sealed record MachineView(
 {
     public static MachineView Empty { get; } = new(0, 0, 0, 0, [], [], null);
 
+    public MachineLoad? MemoryLoad { get; init; }
+
+    public MachineLoad? CpuLoad { get; init; }
+
     /// <summary>Nothing held, nothing waiting and nothing wrong.</summary>
     public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
 
     public bool SameAs(MachineView other) =>
         MemoryMb == other.MemoryMb && Processors == other.Processors
         && UsedMemoryMb == other.UsedMemoryMb && UsedProcessors == other.UsedProcessors
-        && Problem == other.Problem
+        && Problem == other.Problem && MemoryLoad == other.MemoryLoad && CpuLoad == other.CpuLoad
         && Claims.SequenceEqual(other.Claims) && Waiters.SequenceEqual(other.Waiters);
 }
 
