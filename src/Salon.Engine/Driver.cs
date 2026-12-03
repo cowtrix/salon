@@ -1288,15 +1288,18 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
+                string? errors = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
                     foreach (var name in names)
                     {
+                        RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
                         var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
                         if (exitCode != 0)
                         {
+                            errors = ReportText.FirstErrors(config, name, output);
                             (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
                             break;
                         }
@@ -1318,12 +1321,17 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Output = said,
+                    Errors = errors,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
                 // Not recorded, so `salon merge` runs them again.
+            }
+            finally
+            {
+                RunningChecks.End(log, driver._time, commit);
             }
         }
 
@@ -1436,7 +1444,7 @@ public sealed class Driver
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
             Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
-            if (step.Rights is { Count: > 0 } rights)
+            if (Rights.HeldBy(step) is { Count: > 0 } rights)
             {
                 // Only what the approved workflow's step carries; a right is never added here.
                 Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
@@ -1582,7 +1590,8 @@ public sealed class Driver
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
-                planDocument: PlanDocumentIn(worktree));
+                planDocument: PlanDocumentIn(worktree),
+                fetched: State.Fetches.GetValueOrDefault(step.Id));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

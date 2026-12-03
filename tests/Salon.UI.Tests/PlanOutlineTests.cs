@@ -89,6 +89,25 @@ public class PlanOutlineTests : PlaneContext
     }
 
     [Fact]
+    public void A_step_is_listed_and_spoken_by_its_letter_and_title()
+    {
+        var world = WorldWith(new PlanView
+        {
+            Address = PlanAddress,
+            Title = "T",
+            Runs = true,
+            Steps = [Step("a", PlanStepState.Ready) with { Text = "**Retry after a merge.** The task runs again." }],
+        });
+        var node = world.Nodes.Single(n => n.Kind == NodeKind.PlanStep);
+        var row = Listed(world).Find($"[id='{RowId(node)}']");
+
+        Assert.Equal("a Retry after a merge The task runs again.", row.QuerySelector(".what")!.TextContent);
+        Assert.Equal("a", row.QuerySelector(".letter")!.TextContent);
+        Assert.Contains("a Retry after a merge", row.GetAttribute("aria-label"));
+        Assert.DoesNotContain("**", row.OuterHtml);
+    }
+
+    [Fact]
     public void A_finished_or_declined_plan_reads_as_ended()
     {
         foreach (var (plan, word) in new[]

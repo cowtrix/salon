@@ -14,7 +14,7 @@ A plan is a document that salon reads and carries out, one task for each step, a
 
 ## Steps
 
-A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its letter in double square brackets, its marks in braces, then its text.
+A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`: its letter in double square brackets, its marks in braces, then its text, which begins with its title. Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.
 
 - Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
 - In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither.

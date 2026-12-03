@@ -167,6 +167,13 @@ public static class PromptBuilder
                 }
             }
 
+            if (tools?.Contains(ToolCommands.Look) == true && state.Looks.Where(look => step.Verifies.Contains(look.StepId)).ToList() is { Count: > 0 } looks)
+            {
+                sb.Append("\n## What was looked at\n\n");
+                sb.Append($"The calls to `{ToolCommands.Look}` that {Listed(step.Verifies)} made in this task, in order. You can look at the same pages:\n\n");
+                sb.Append(Fenced(string.Join('\n', looks.Select(look => $"{(look.View.Length > 0 ? $"view {look.View}, " : "")}paths {string.Join(' ', look.Paths)}")))).Append('\n');
+            }
+
             if (state.Threads.Count > 0)
             {
                 sb.Append('\n').Append(Texts.Fill("asked", new Dictionary<string, string> { ["threads"] = Threads(state.Threads, "The planner") })).Append('\n');

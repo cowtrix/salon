@@ -528,6 +528,6 @@ its own work, that process is followed by hand:
 - **Write a task summary** for each unit of work at `docs/salon/tasks/<yyyymmdd-hhmm>-<slug>/summary.md`,
   including a Friction section on where the process helped or got in the way.
 - **The human commits and merges.** Do not commit unless asked.
-- **Commit messages** are short (under 100 words), a plain functional description of what
-  changed, with no agent credit or co-author lines.
+- **Commit messages** follow "Commits" in `AGENTS.md`: `[<address> <kind>] what changed`,
+  short and plain, with no agent credit or co-author lines.
 - When every required step of a plan is verified, move it to `plans/done/`.

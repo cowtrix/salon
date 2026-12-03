@@ -39,6 +39,34 @@ public static class ReportText
         }
     }
 
+    public const int FirstErrorsKept = 5;
+    public const int FirstErrorLimit = 300;
+
+    /// <summary>
+    /// The first errors the check's reader finds in all it printed, a line each: why the run broke off, then the failed
+    /// tests or errors. Null with no reader, or where it finds none.
+    /// </summary>
+    public static string? FirstErrors(SalonConfig? config, string check, string? output)
+    {
+        if (Of(config, check, output) is not { } report)
+        {
+            return null;
+        }
+
+        List<string> lines = [];
+        if (report.End == ReportEnd.BrokenOff)
+        {
+            lines.Add(Short(BrokenOff(report), FirstErrorLimit));
+        }
+
+        var found = report.FailedTests
+            .Select(test => $"{test.Name}: {test.Message.Trim().ReplaceLineEndings("\n").Split('\n')[0]}")
+            .Concat(report.Errors.Select(error =>
+                $"{(error.Line is { } line ? $"{error.File}({line})" : error.File)}: {(error.Code.Length == 0 ? "" : $"{error.Code}: ")}{error.Message}"));
+        lines.AddRange(found.Take(FirstErrorsKept).Select(line => Short(line, FirstErrorLimit)));
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
+
     /// <summary>The most characters of each of one test's message, trace and output in <see cref="Detail"/>.</summary>
     public const int DetailPartLimit = 6_000;
 

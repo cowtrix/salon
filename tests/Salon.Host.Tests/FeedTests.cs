@@ -538,6 +538,66 @@ public class FolderTaskFeedTests
         Assert.DoesNotContain(Assert.Single(feed.Plans).Plan.Escalations, e => e.TaskId == "of-plan");
     }
 
+    [Fact]
+    public async Task A_running_plans_view_carries_what_it_has_used_and_its_budget_as_they_move()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1_000, ["src/**"], TimeProvider.System);
+        var log = new PlanLog(repo.Root, plan);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        var data = Directory.CreateTempSubdirectory("salon-feed-").FullName;
+        try
+        {
+            var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance, dataFolder: data);
+            PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key()).Plan(plan, log.State());
+            PlanSpent Shown() => Assert.Single(feed.Plans).Plan.Spent!;
+            feed.Refresh();
+            Assert.Equal(new PlanSpent(0, 0, 1_000), Shown());
+
+            // Only the task's own log is written.
+            await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+            Assert.True(feed.Refresh());
+            var ofTask = Shown();
+            Assert.True(ofTask.Tasks > 0);
+            Assert.Equal(Counted(), ofTask);
+            Assert.False(feed.Refresh());
+
+            // Only the owner's log is written, with nothing escalated changed by it.
+            var folder = Path.Combine(PlanNoteFile.Folder(data, repo.Key()), plan.ToString());
+            Directory.CreateDirectory(folder);
+            var owner = Path.Combine(folder, ConversationHost.LogFile);
+            new EventStore(owner).Append(new TurnUsage { Turn = 1, InputTokens = 30, OutputTokens = 12, Seq = 1, At = DateTimeOffset.UnixEpoch });
+            Assert.True(feed.Refresh());
+            Assert.Equal(ofTask with { Owner = 42 }, Shown());
+            Assert.Equal(Counted(), Shown());
+
+            // A log that cannot be read for now counts as it last did.
+            using (var held = new FileStream(owner, FileMode.Append, FileAccess.Write, FileShare.None))
+            {
+                held.Write("\n"u8);
+                held.Flush();
+                feed.Refresh();
+                Assert.Equal(ofTask with { Owner = 42 }, Shown());
+            }
+
+            log.Append(TimeProvider.System, _ => new PlanBudgetRaised { Tokens = 500 });
+            Assert.True(feed.Refresh());
+            Assert.Equal(1_500, Shown().Budget);
+            Assert.Equal(Counted(), Shown());
+
+            log.Append(TimeProvider.System, _ => new PlanDeclined { Commit = repo.Git("rev-parse", "tst/pl-1").Trim(), Tag = "declined" });
+            Assert.True(feed.Refresh());
+            Assert.Null(Assert.Single(feed.Plans).Plan.Spent);
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
     private sealed class Capture : Microsoft.Extensions.Logging.ILogger<FolderTaskFeed>
     {
         public List<string> Warnings { get; } = [];

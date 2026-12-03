@@ -117,7 +117,7 @@ public class PlanWorkflowTests
 
         Assert.Equal((StepKind.Author, StepKind.Verify), (planner.Kind, reviewer.Kind));
         Assert.Contains("`Territory: src/**, tests/**`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} text`", planner.Role, StringComparison.Ordinal);
+        Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Decided\"", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Open\"", planner.Role, StringComparison.Ordinal);
         Assert.Contains("Do not change `docs/salon/design.md`", planner.Role, StringComparison.Ordinal);

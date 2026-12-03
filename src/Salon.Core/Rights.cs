@@ -76,6 +76,11 @@ public static class Rights
     public static IReadOnlyList<string> Refusals(Step step, SalonConfig config)
     {
         var problems = new List<string>();
+        if (step.Rights is { Count: > 0 } && step.Kind != StepKind.Author)
+        {
+            problems.Add($"Step '{step.Id}' writes nothing, and may not be granted rights. Only an author may.");
+        }
+
         var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var right in step.Rights ?? [])
         {
@@ -159,6 +164,23 @@ public static class Rights
         return $"Step '{step.Id}' is granted the right '{name}', which the repository does not offer. "
             + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
     }
+
+    /// <summary>The granted rights a step holds: an author's. A verifier holds none, whatever its step says.</summary>
+    public static IReadOnlyList<StepRight> HeldBy(Step step) => step.Kind == StepKind.Author ? step.Rights ?? [] : [];
+
+    /// <summary>
+    /// Whether two workflows grant the same: each step the same rights, reaching the same hosts. A null workflow, and a
+    /// step that holds none, grant nothing.
+    /// </summary>
+    public static bool SameGrants(Workflow? one, Workflow? other) => Grants(one).SetEquals(Grants(other));
+
+    private static HashSet<string> Grants(Workflow? workflow) =>
+    [
+        .. from step in workflow?.Steps ?? []
+           from right in step.Rights ?? []
+           select string.Join('\n', [step.Id, right.Name, right.Any ? "any" : "",
+               .. (right.Hosts ?? []).Select(h => h?.ToLowerInvariant() ?? "").Distinct().Order(StringComparer.Ordinal)]),
+    ];
 
     /// <summary>The rights a step holds, given whether it is offered checks, naming and questions, and whether its task builds steps of a plan.</summary>
     public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)

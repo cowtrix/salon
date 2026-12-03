@@ -164,8 +164,9 @@ public sealed partial class PlanBranches
             }
 
             // Asked for on the commit it failed at, so the branch moving on does not stop it.
-            var (failed, said, passed) = await RunInWorktreeAsync(log.Plan, config, checks, commit, cancellationToken);
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
+            using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
+            var (failed, said, passed, errors) = await RunInWorktreeAsync(log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken);
             var made = log.Append(_time, plan =>
             {
                 if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)
@@ -181,6 +182,7 @@ public sealed partial class PlanBranches
                     Failed = failed,
                     Passed = passed,
                     Output = said,
+                    Errors = errors,
                     Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
                     By = repository.UserName(),
                 };
@@ -205,4 +207,9 @@ public sealed partial class PlanBranches
     }
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
+
+    private sealed class Ending(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
 }

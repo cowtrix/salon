@@ -207,7 +207,20 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 case Widgets.Approve:
                     var description = note.Length > 0 ? note : asked.Description;
                     var changed = description != asked.Description;
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, asked.Assembled, builds: asked.Builds, rewrites: asked.Rewrites);
+                    var assembled = asked.Assembled;
+                    if (assembled is null)
+                    {
+                        // A right the user has not seen is not granted: the file may have changed since the proposal.
+                        var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+                        if (refusal is not null)
+                        {
+                            return new CommandOutcome(false, refusal);
+                        }
+
+                        assembled = now;
+                    }
+
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites);
                     if (!started.Done)
                     {
                         return started;

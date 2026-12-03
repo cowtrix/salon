@@ -15,6 +15,8 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
+[JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
+[JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
@@ -206,6 +208,10 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
+    /// <summary>The first errors the check's reader found in all it said, a line each; null where there is no reader or it found none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
+
     /// <summary>
     /// The checks of a commit that came after this one had already been recorded, so this neither raises an
     /// escalation about the branch nor ends one: the newest commit checked says how the branch stands.
@@ -248,6 +254,10 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
+
     /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Gate { get; init; }
@@ -281,10 +291,14 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
+
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
 }
 
 /// <summary>
-/// A run of checks on the plan's branch, for a landing or after a taking in, was stopped: the branch had left the
+/// A run of checks on the plan's branch, for a landing or after a taking in, gave no result: the branch had left the
 /// commit it checked. It says nothing of how either commit stands.
 /// </summary>
 public sealed record ChecksStopped : PlanEvent
@@ -298,6 +312,10 @@ public sealed record ChecksStopped : PlanEvent
 
     /// <summary>The commit the plan's branch had moved to.</summary>
     public required string MovedTo { get; init; }
+
+    /// <summary>The run had ended before the move was seen, and its result was dropped.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ended { get; init; }
 }
 
 /// <summary>
@@ -526,7 +544,11 @@ public sealed record PlanDecline(string By, string Reason, string Commit, string
 public sealed record StrandedStep(string Letter, string After);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
-public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
+public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output)
+{
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    public string? Errors { get; init; }
+}
 
 /// <summary>A mend of the plan's branch as it was merged: when, and the commit each check that then failed had failed at.</summary>
 public sealed record MendMerged(string TaskId, DateTimeOffset At, string? Task, string? TookIn, string? Landing);
@@ -696,7 +718,7 @@ public sealed record PlanState
             return this;
         }
 
-        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output };
+        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output, Errors = x.Errors };
         return x.Of switch
         {
             BranchFailure.AfterTask => this with { TaskEscalation = still },
@@ -744,7 +766,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
-                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
+                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Errors = x.Errors },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 Approving = x.Overtaken || x.Failed is null ? Approving : null,
             },
@@ -755,7 +777,7 @@ public sealed record PlanState
                 Checked = [.. Checked, x.Commit],
                 TookInCarried = WithRun(TookInCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 Owed = Owed == x.Commit ? null : Owed,
-                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Errors = x.Errors },
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
                 Approving = x.Failed is null ? Approving : null,
             },
@@ -771,7 +793,7 @@ public sealed record PlanState
             {
                 Landing = null,
                 Approving = null,
-                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Errors = x.Errors },
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
             },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
@@ -822,8 +844,51 @@ public sealed record PlanState
             _ => this,
         };
 
-        return next with { LastSeq = e.Seq };
+        return next.Followed(e) with { LastSeq = e.Seq };
     }
+
+    /// <summary>The checks that began and have not ended. Whether what ran them still lives is not known here.</summary>
+    public ChecksBegun? Checking { get; init; }
+
+    /// <summary>The last run that gave no result because the branch moved, until a result is recorded.</summary>
+    public ChecksStopped? DroppedRun { get; init; }
+
+    /// <summary>Why the landing under way last went round again; null where it has not.</summary>
+    public LandingRestart? Restarted { get; init; }
+
+    /// <summary>The gate whose landing is being checked, shown or approved, or failed its checks; null when none is.</summary>
+    public string? Gating { get; init; }
+
+    private BranchTookIn? LastTakingIn { get; init; }
+
+    private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
+
+    private PlanState Followed(PlanEvent e) => e switch
+    {
+        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating },
+        ChecksCutOff x => this with { Checking = Unended(x.Commit) },
+        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
+        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
+        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate },
+        LandingApproved x => this with { Gating = x.Gate },
+        BranchTookIn x => this with
+        {
+            LastTakingIn = x,
+            Restarted = Gating is { } gate ? new LandingRestart(gate, LandingRestartCause.TookIn, x.From, x.Commit) : Restarted,
+        },
+        TaskMerged x when Gating is { } gate => this with { Restarted = new LandingRestart(gate, LandingRestartCause.TaskMerged, x.Commit, x.Commit) },
+        ChecksStopped x => this with
+        {
+            Checking = Unended(x.Commit),
+            DroppedRun = x,
+            Gating = x.Gate ?? Gating,
+            Restarted = (x.Gate ?? Gating) is not { } gate || Restarted?.To == x.MovedTo ? Restarted
+                : LastTakingIn is { } took && took.Commit == x.MovedTo ? new LandingRestart(gate, LandingRestartCause.TookIn, took.From, x.MovedTo)
+                : new LandingRestart(gate, LandingRestartCause.BranchMoved, x.MovedTo, x.MovedTo),
+        },
+        LandingMerged or LandingRevised or LandingRejected or PlanDeclined => this with { Checking = null, DroppedRun = null, Restarted = null, Gating = null },
+        _ => this,
+    };
 }
 
 /// <summary>Which steps of an approved plan may be started.</summary>

@@ -1,0 +1,27 @@
+@* How much of a limit is used, its figures a tip: amber from three quarters, red once used up, and never past full.
+   With no limit above nought it is empty and neither. Where Waiting is given, red says that something waits, and a
+   full bar is only amber. *@
+<div class="meter @Level" role="img" tabindex="0" aria-label="@Tip" data-tip="@Tip">
+    <span style="width: @Format.Percent(Used, Limit)"></span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public long Used { get; set; }
+
+    [Parameter, EditorRequired]
+    public long Limit { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Tip { get; set; } = "";
+
+    [Parameter]
+    public bool? Waiting { get; set; }
+
+    private string? Level =>
+        Waiting == true ? "over"
+        : Limit <= 0 ? null
+        : Used >= Limit && Waiting is null ? "over"
+        : Used >= Limit - Limit / 4 ? "near"
+        : null;
+}

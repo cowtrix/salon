@@ -47,12 +47,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     public event Action? Changed;
 
-    /// <summary>The scene has tasks that wait for the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
+    /// <summary>The scene has checks that claim the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
     internal bool ShowsMachine { get; set; }
 
     private volatile MachineView _machine = MachineView.Empty;
 
-    /// <summary>The machine's budget as the scene plays it. Idle, which hides the page's block, unless the scene has queued work.</summary>
+    /// <summary>The machine's budget as the scene plays it.</summary>
     public MachineView Machine => _machine;
 
     /// <summary>The scene's own moment: where its events are dated, for reckoning what the page shows as elapsed.</summary>
@@ -427,8 +427,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return task;
     }
 
-    /// <summary>An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.</summary>
-    internal void AddPlan(string repository, string title, bool finished, params PlanStepView[] steps)
+    /// <summary>
+    /// An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.
+    /// <paramref name="spent"/> is what a plan that runs has used, and is null for a finished one.
+    /// </summary>
+    internal void AddPlan(string repository, string title, bool finished, PlanSpent? spent, params PlanStepView[] steps)
     {
         var number = 1 + _plans.Count(p => p.Repository == repository);
         _plans.Add(new RepositoryPlan(repository, new PlanView
@@ -437,10 +440,20 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             Title = title,
             Runs = !finished,
             Finished = finished,
+            Spent = spent,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
             TasksUnderWay = !finished,
         }));
+    }
+
+    /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
+    internal void CheckingLanding(string gate)
+    {
+        var plan = _plans[^1];
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3) };
+        var restarted = new LandingRestart(gate, LandingRestartCause.TookIn, "fa03c1490d2e", under.Commit).Said("main");
+        _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
     }
 
     /// <summary>The repository's Desk, which may be talked to.</summary>
@@ -615,7 +628,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. _plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = ShowsMachine ? MachineOf(tasks, codes) : MachineView.Empty;
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>

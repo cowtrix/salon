@@ -5,10 +5,10 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>
-/// The machine's budget, and who holds and awaits it, read from the queue file in the data folder. It writes
-/// nothing: <see cref="ResourceQueue.Read"/> takes no lock and drops claims whose processes have gone from what it
-/// returns only, never from the file. A quiet queue costs a look at two files' sizes and times, every
-/// <see cref="Interval"/>.
+/// The machine's budget, and who holds and awaits it, read from the budget and queue files in the data folder. It
+/// writes nothing: <see cref="ResourceQueue.Read"/> takes no lock and drops claims whose processes have gone from
+/// what it returns only, never from the file. Both files are read on the first look; after that a quiet machine costs
+/// only a look at their sizes and times, every <see cref="Interval"/>.
 /// </summary>
 public sealed class MachineFeed : BackgroundService, IMachineFeed
 {
@@ -20,7 +20,8 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private readonly TimeSpan _interval;
     private readonly IMachineReadings? _readings;
     private readonly Lock _gate = new();
-    private (long Length, DateTime Written)? _stamp;
+    // Null until the first look.
+    private ((long Length, DateTime Written)? Queue, (long Length, DateTime Written)? Budget)? _stamps;
     private volatile MachineView _view = MachineView.Empty;
 
     /// <param name="readings">What tells how much a held claim's command holds now; without it, that is not shown.</param>
@@ -37,21 +38,21 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
 
     public MachineView Machine => _view;
 
-    /// <summary>Looks at the queue file again. Returns whether the view changed.</summary>
+    /// <summary>Looks at the files again. Returns whether the view changed.</summary>
     public bool Refresh()
     {
         MachineView next;
         lock (_gate)
         {
-            var stamp = ResourceQueue.Stamp(_dataFolder);
-            if (stamp == _stamp && _view.Idle)
+            var stamps = (Queue: ResourceQueue.Stamp(_dataFolder), Budget: MachineBudget.Stamp(_dataFolder));
+            if (stamps == _stamps && _view.Idle)
             {
-                // Nothing in the file and nothing held: nothing to read, and nothing a process ending could change.
+                // Neither file has changed and nothing is held: nothing to read, and nothing a process ending could change.
                 return false;
             }
 
-            _stamp = stamp;
             next = Build();
+            _stamps = stamps;
             if (next.SameAs(_view))
             {
                 return false;
