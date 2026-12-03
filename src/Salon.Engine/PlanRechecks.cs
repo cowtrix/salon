@@ -151,7 +151,8 @@ public sealed partial class PlanBranches
                 continue;
             }
 
-            var (failed, said) = await RunAsync(log.Plan, config, checks, commit, cancellationToken);
+            // Asked for on the commit it failed at, so the branch moving on does not stop it.
+            var (failed, said) = await RunInWorktreeAsync(log.Plan, config, checks, commit, cancellationToken);
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             var made = log.Append(_time, plan =>
             {

@@ -152,6 +152,7 @@ public static class PlanSummary
         BranchChecked { Failed: { } check, Overtaken: false } => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.",
         LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.",
         BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.",
+        ChecksStopped x => $"{(x.Gate is { } gate ? $"The checks for the landing at gate {gate}" : $"The checks on the plan's branch after it took in {state.Into}")} were stopped: the branch moved from {Short(x.Commit)} to {Short(x.MovedTo)}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
         TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",
@@ -182,7 +183,9 @@ public static class PlanSummary
         sb.Append('\n');
     }
 
-    private static string By(string who) => who.Length > 0 ? $" by {who}" : "";
+    private static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;
+
+    private static string By(string who)=> who.Length > 0 ? $" by {who}" : "";
 
     private static string Why(string reason) =>
         OneLine(reason) is { Length: > 0 } said ? $": {said}{(".!?".Contains(said[^1]) ? "" : ".")}" : ".";

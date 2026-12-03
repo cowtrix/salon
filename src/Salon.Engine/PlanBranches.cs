@@ -99,6 +99,9 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
 
     internal TimeSpan? CheckTimeout { get; set; }
 
+    /// <summary>How often a run of checks looks whether the plan's branch is still at the commit it checks.</summary>
+    internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
+
     /// <summary>
     /// Merges the repository's branch into the plan's branch where that is clean, and records it, as no other
     /// write to the plan can come between. Null when the plan's branch holds it already. The checks are owed after.
@@ -171,6 +174,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// <summary>
     /// Runs the checks a task runs on the plan's branch as taking the repository's branch in left it,
     /// and records what they said in the plan's log. A check that fails is an escalation about the branch.
+    /// A run the branch moves past is stopped and recorded as that, and the checks are owed where it moved to.
     /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed, as they are
     /// while other checks of the plan's branch run.
     /// </summary>
@@ -182,13 +186,18 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
 
         using var running = TakeChecks(log);
-        if (running is null || log.State() is not { Declined: null, Owed: { } commit })
+        if (running is null || log.State() is not { Declined: null, Owed: { } commit, Branch: { } branch })
         {
             return;
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
-        var (failed, said) = await RunAsync(log.Plan, config, config.OrdinaryChecks, commit, cancellationToken);
+        if (await RunAsync(log.Plan, branch, config, config.OrdinaryChecks, commit, cancellationToken) is not (var failed, var said))
+        {
+            RecordStopped(log, null, commit);
+            return;
+        }
+
         log.Append(_time, plan => plan.Owed != commit || plan.Declined is not null ? null : new BranchChecked
         {
             Commit = commit,
@@ -201,7 +210,8 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// <summary>
     /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, and records what
     /// they said: passing, the gate is shown. Nothing is run where they were run for the commit already, or the
-    /// branch waits on something else, and nothing is recorded where the branch moved meanwhile.
+    /// branch waits on something else. A run the branch moves past is stopped and recorded as that; nothing is
+    /// recorded of checks that ended before the move was seen.
     /// </summary>
     public async Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default)
     {
@@ -218,21 +228,95 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
-        var (failed, said) = await RunAsync(log.Plan, config, config.LandingChecks, commit, cancellationToken);
+        if (await RunAsync(log.Plan, log.State().Branch!, config, config.LandingChecks, commit, cancellationToken) is not (var failed, var said))
+        {
+            RecordStopped(log, gate, commit);
+            return;
+        }
+
         if (log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = failed, Output = said }) is LandingChecked { Failed: null })
         {
             PlanLandings.WriteDiff(repository, log);
         }
     }
 
-    /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails.</summary>
-    private async Task<(string? Failed, string Said)> RunAsync(Address plan, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
+    /// <summary>Records a run as stopped, with where the branch is as no other write to the plan can come between.</summary>
+    private void RecordStopped(PlanLog log, string? gate, string commit) =>
+        log.Append(_time, plan =>
+        {
+            var tip = repository.ResolveBranch(plan.Branch!);
+            return tip == commit || plan.Declined is not null ? null : new ChecksStopped { Gate = gate, Commit = commit, MovedTo = tip };
+        });
+
+    /// <summary>
+    /// Runs checks on a commit of a plan's branch for as long as the branch stays there. Null where it left the
+    /// commit first: nothing more is run, a claim held or waited for is let go and the worktree is removed.
+    /// </summary>
+    private async Task<(string? Failed, string Said)?> RunAsync(Address plan, string branch, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
     {
         if (checks.Count == 0)
         {
             return (null, "");
         }
 
+        if (HasLeft(branch, commit))
+        {
+            return null;
+        }
+
+        using var overtaken = new CancellationTokenSource();
+        using var ended = new CancellationTokenSource();
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, overtaken.Token);
+        var watching = WatchAsync(branch, commit, overtaken, ended.Token);
+        try
+        {
+            return await RunInWorktreeAsync(plan, config, checks, commit, running.Token);
+        }
+        catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            await ended.CancelAsync();
+            await watching;
+        }
+    }
+
+    /// <summary>Cancels <paramref name="overtaken"/> once the branch is found to have left the commit. Another process may move it.</summary>
+    private async Task WatchAsync(string branch, string commit, CancellationTokenSource overtaken, CancellationToken ended)
+    {
+        try
+        {
+            do
+            {
+                await Task.Delay(WatchEvery, _time, ended);
+            }
+            while (!HasLeft(branch, commit));
+
+            await overtaken.CancelAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // A branch that cannot be read just now is not known to have moved.
+    private bool HasLeft(string branch, string commit)
+    {
+        try
+        {
+            return repository.ResolveBranch(branch) != commit;
+        }
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails.</summary>
+    private async Task<(string? Failed, string Said)> RunInWorktreeAsync(Address plan, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
+    {
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);

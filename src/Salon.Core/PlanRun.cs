@@ -14,6 +14,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
+[JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
@@ -245,6 +246,23 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
+}
+
+/// <summary>
+/// A run of checks on the plan's branch, for a landing or after a taking in, was stopped: the branch had left the
+/// commit it checked. It says nothing of how either commit stands.
+/// </summary>
+public sealed record ChecksStopped : PlanEvent
+{
+    /// <summary>The landing's gate; null for the checks after a taking in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Gate { get; init; }
+
+    /// <summary>The commit that was being checked.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary>The commit the plan's branch had moved to.</summary>
+    public required string MovedTo { get; init; }
 }
 
 /// <summary>
@@ -585,7 +603,8 @@ public sealed record PlanState
 
     /// <summary>
     /// The commit the plan's branch was at when it last took the repository's branch in, until checks with no
-    /// task are recorded for it: a task's checks of the same commit may be fewer.
+    /// task are recorded for it: a task's checks of the same commit may be fewer. Where those checks are stopped
+    /// because the branch left the commit, it is the commit the branch moved to.
     /// </summary>
     public string? Owed { get; init; }
     public long Budget { get; init; }
@@ -689,6 +708,8 @@ public sealed record PlanState
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with { Landing = new PlanLanding(x.Gate, x.Commit), LandingEscalation = null },
             LandingChecked x => this with { Landing = null, Approving = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
+            // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
+            ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn => this with { Landing = null, Approving = null },
             LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count },
