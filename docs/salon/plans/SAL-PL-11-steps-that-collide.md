@@ -99,6 +99,9 @@ Budget: 3,900,000
   to any other sentence except by its shortcode, and that vague subjects like "it" are too
   ambigious." Asked whether the words for it under "The words" are the ones, took "These
   words".
+- 2026-12-03, the human, after SAL-PL-8c and SAL-PL-10c, of two plans approved together,
+  changed the same file and needed a mend (SAL-TK-131): "Yes, add cross-plan side by side to
+  SAL-PL-11f".
 
 ## The author's choices
 
@@ -221,7 +224,7 @@ Nothing.
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.
-- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c}
+- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9a, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c}
   **The approval says what runs side by side.** `Salon.Core` works out, for a plan, the
   pairs of steps and parts that a task does, unticked and not dropped, where neither comes
   after the other, directly or through others, a part also coming after what its step does.
@@ -229,8 +232,12 @@ Nothing.
   naming those it may run beside, and `salon plan approve` says the same of the plan it
   approves. `PlanView.OfUnapproved` carries the same lines, and the page shows them under
   "Side by side" beside the plan's territory and budget, above its Approve, and nothing
-  where there are none. Nothing is refused for it. Changes a new file in `src/Salon.Core/`,
-  `src/Salon.Core/PlanView.cs`, `src/Salon.Cli/PlanCheck.cs` and
-  `src/Salon.UI/Components/PlanCommands.razor`. Tests in `Salon.Core.Tests`,
-  `Salon.UI.Tests` and beside the tests of `PlanCheck`.
+  where there are none. Nothing is refused for it. The same lines also name each step or
+  part of another plan that is approved and not ended, unticked on that plan's branch and
+  not dropped, where neither step comes after the other, directly or through others, so a
+  plan approved beside a running plan is shown what it may run beside. Changes a new file in
+  `src/Salon.Core/`, `src/Salon.Core/PlanView.cs`, `src/Salon.Cli/PlanCheck.cs`,
+  `src/Salon.Host/FolderTaskFeed.cs` and `src/Salon.UI/Components/PlanCommands.razor`.
+  Tests in `Salon.Core.Tests`, `Salon.Host.Tests`, `Salon.UI.Tests` and beside the tests of
+  `PlanCheck`, one of which names a step of another, running plan.
 - [ ] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.

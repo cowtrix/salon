@@ -86,7 +86,25 @@ Found while planning these fixes: the planner of SAL-PL-11 offered its choices w
 number, which the refusal does not give. An answer to a question that proceeds meanwhile
 should be taken while the task runs, and the refusal should say when it will be.
 
+## The same, between two plans: SAL-TK-131
+
+SAL-PL-8 and SAL-PL-10 were approved together, neither after the other. SAL-PL-8c (the
+page's Approve says the worked-out budget) and SAL-PL-10c (the landing says which checks
+were carried) each changed `src/Salon.UI/Components/PlanCommands.razor`. SAL-PL-8 landed
+first. When SAL-PL-10's landing was approved, its branch took in `main` and conflicted in
+that file; the conflict withdrew the approval, and the server started a mend, SAL-TK-131.
+That is salon working as built, but it costs a mend's tokens, a second run of the landing's
+checks and a second approval.
+
+The planner of SAL-PL-11, told to mind both plans, saw it: SAL-PL-11f comes after both
+SAL-PL-8c and SAL-PL-10c for that very file. Nothing looked at the two plans against each
+other when they were approved. Fix 4 (`salon plan check` lists side-by-side steps) is
+within one plan; the same list across plans approved together, or running, would have
+shown this pair.
+
 ## Where my own process failed
 
 I wrote SAL-PL-10f and SAL-PL-10g by hand and gave them no `after`. I did not ask which
-files each would change, though I had read `PlanBranches.cs` while writing b.
+files each would change, though I had read `PlanBranches.cs` while writing b. I then called
+SAL-PL-8 and SAL-PL-10 "safe to run" together without comparing the files their steps would
+change.

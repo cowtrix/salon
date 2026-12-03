@@ -28,7 +28,6 @@ don't have the information needed to add budget - and while inputting a number i
 flow, it would be better to have +%10, +%25, etc. buttons to add on from the current value."
 
 Territory: src/**, tests/**
-Budget: 3,700,000
 
 ## What is there already
 
@@ -53,6 +52,9 @@ Budget: 3,700,000
   a full stop. The landing's Reject is shown as Discard…, and the plan's Decline… as End
   plan…, set apart from the landing; the commands keep their names. With the sidebar
   collapsed, two thin bars stay at its foot.
+- 2026-12-03, the human: the steps that change the same files come after one another, b
+  first, then d, e, i, a and h, and c after b; and the budget is worked out from the steps,
+  the hand-reckoned one being dropped.
 
 ## The author's choices
 
@@ -80,7 +82,7 @@ Budget: 3,700,000
 
 ## Steps
 
-- [ ] [[a]] **The machine, always shown.** The sidebar shows the machine whenever the
+- [ ] [[a]] {after e} **The machine, always shown.** The sidebar shows the machine whenever the
   server has a data folder, idle or not: a bar each for memory and processors, filled to
   what is held of the budget, the figures as a tip, amber at three quarters or more and red
   while anything waits; beneath them what holds and what waits, as now. With the sidebar
@@ -97,21 +99,21 @@ Budget: 3,700,000
 - [ ] [[c]] {after b, SAL-PL-7} **The planner writes titles.** `plan.md` tells the planner to title
   each step, in the words above, and its example steps have titles. `TextsTests` holds the
   words.
-- [ ] [[d]] **The gate decides its landing.** Selecting the step a landing waits at shows
+- [ ] [[d]] {after b} **The gate decides its landing.** Selecting the step a landing waits at shows
   the landing's moves, as the plan's node does. They are Approve, Send back and Discard…,
   each with its tip from the words above, and Discard… asks to be confirmed as End plan…
   does; the "About" is gone. End plan… is on the plan's node only, apart from the landing.
   Tests in `Salon.UI.Tests`.
-- [ ] [[e]] **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
+- [ ] [[e]] {after d} **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
   what it has used and its budget, from `SpendingLimit.Plan`. The plan's node shows a bar
   of used against budget, the figures as a tip, amber at three quarters and red when used
   up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a
   number. Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[h]] **An approved landing waits on no one.** A gate whose landing is approved and
+- [ ] [[h]] {after a} **An approved landing waits on no one.** A gate whose landing is approved and
   not yet merged, while the server takes in the repository's branch and runs the checks
   again, is drawn as running, not as waiting on the person, and is not counted under
   "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.
-- [ ] [[i]] **What a landing is doing.** The plan's log records when checks on the plan's
+- [ ] [[i]] {after e} **What a landing is doing.** The plan's log records when checks on the plan's
   branch begin, which, on which commit, and why: a gate reached, a taking in of a commit it
   names, a task's merge. `salon plan show` and the landing on the page then say what is
   under way, as "Checking on 867d777: build passed, process running since 00:46", and each
