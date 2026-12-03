@@ -19,8 +19,16 @@ public class MachineBlockTests : BunitContext
     private static MachineEntry Entry(string id, string step, int memory, int cpus, string? repository = "demo", string? address = null, string? name = null) =>
         new(id, step, memory, cpus, Since, repository, address, name);
 
-    private static IEnumerable<string?> Levels<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
-        shown.FindAll(".machine .meter").Select(m => m.GetAttribute("class")?.Replace("meter", "").Trim());
+    /// <summary>Each bar's segments and mark, as their class and style.</summary>
+    private static IEnumerable<string> Bars<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
+        shown.FindAll(".machine .meter").Select(m => string.Join("; ", m.QuerySelectorAll("i").Select(i => $"{i.ClassName} {i.GetAttribute("style")}")));
+
+    private IRenderedComponent<MachineBlock> Opened()
+    {
+        var block = Render<MachineBlock>();
+        block.Find(".machine-toggle").Click();
+        return block;
+    }
 
     private static IEnumerable<string?> Tips<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
         shown.FindAll(".machine .meter").Select(m => m.GetAttribute("data-tip"));
@@ -34,13 +42,12 @@ public class MachineBlockTests : BunitContext
 
         Assert.Equal("Machine", block.Find("section.machine").GetAttribute("aria-label"));
         Assert.Equal(["Memory", "Processors"], block.FindAll(".machine-label").Select(l => l.TextContent));
-        Assert.Equal(["", ""], Levels(block));
-        Assert.All(block.FindAll(".meter span"), s => Assert.Equal("width: 0%", s.GetAttribute("style")));
-        Assert.Empty(block.FindAll("ul, ol, [role=alert]"));
+        Assert.Equal(["salon width: 0%", "salon width: 0%"], Bars(block));
+        Assert.Empty(block.FindAll("ul, ol, [role=alert], .machine-waiting, .other"));
     }
 
     [Fact]
-    public void An_idle_machine_is_in_the_sidebar()
+    public void An_idle_machine_is_at_the_foot_of_the_sidebar()
     {
         Services.AddSingleton<ITaskFeed>(new FakeFeed());
         _machine.Machine = new(6144, 8, 0, 0, [], []);
@@ -48,23 +55,76 @@ public class MachineBlockTests : BunitContext
         var side = Render<Salon.UI.Layout.Sidebar>();
 
         Assert.Equal(2, side.FindAll(".machine .meter").Count);
+        Assert.NotNull(side.Find(".side > .machine:last-child"));
     }
 
-    [Theory]
-    [InlineData(4095, 3, false, "", "")]
-    [InlineData(4608, 5, false, "near", "")]
-    [InlineData(4607, 6, false, "", "near")]
-    [InlineData(6144, 8, false, "near", "near")]
-    [InlineData(1024, 1, true, "over", "over")]
-    [InlineData(6144, 8, true, "over", "over")]
-    [InlineData(0, 0, true, "over", "over")]
-    public void A_bar_is_amber_from_three_quarters_and_both_are_red_while_anything_waits(int memory, int cpus, bool waits, string memoryLevel, string processorLevel)
+    [Fact]
+    public void A_bar_shows_salons_hold_and_the_rest_of_the_machine_with_a_mark_where_the_budget_ends()
     {
-        _machine.Machine = new(6144, 8, memory, cpus, [], waits ? [Entry("t-9", "check", 1, 1)] : []);
+        _machine.Machine = new(8192, 8, 4096, 2, [], []) { MemoryLoad = new(16384, 4096), CpuLoad = new(16, 3.5) };
 
         var block = Render<MachineBlock>();
 
-        Assert.Equal([memoryLevel, processorLevel], Levels(block));
+        Assert.Equal(
+            ["salon width: 25%; other width: 25%; budget-mark left: 50%", "salon width: 12.5%; other width: 21.9%; budget-mark left: 50%"],
+            Bars(block));
+        Assert.Equal(
+            ["4096 of 8192 MB of memory held; other use 4096 MB; machine 16384 MB", "2 of 8 processors held; other use 3.5; machine 16"],
+            Tips(block));
+        Assert.Equal(["Salon", "Other"], block.FindAll(".machine-key span").Select(s => s.TextContent));
+    }
+
+    [Fact]
+    public void The_two_segments_never_pass_the_whole_machine_and_a_budget_as_large_as_it_has_no_mark()
+    {
+        _machine.Machine = new(1000, 8, 600, 8, [], []) { MemoryLoad = new(1000, 900), CpuLoad = new(8, 2) };
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal(["salon width: 60%; other width: 40%", "salon width: 100%; other width: 0%"], Bars(block));
+    }
+
+    [Fact]
+    public void Waiting_changes_no_bar()
+    {
+        _machine.Machine = new(6144, 8, 6144, 8, [], []);
+        var quiet = Bars(Render<MachineBlock>()).ToList();
+        _machine.Machine = new(6144, 8, 6144, 8, [], [Entry("t-9", "check", 1, 1)]);
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal(quiet, Bars(block));
+        Assert.All(block.FindAll(".meter"), m => Assert.Equal("meter machine-bar", m.ClassName));
+    }
+
+    [Fact]
+    public void With_the_detail_closed_a_count_says_that_something_waits()
+    {
+        _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1), Entry("t-8", "check", 1, 1)]);
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal("2 waiting", block.Find(".machine-waiting").TextContent);
+        block.Find(".machine-toggle").Click();
+        Assert.Empty(block.FindAll(".machine-waiting"));
+    }
+
+    [Fact]
+    public void A_click_opens_holding_and_waiting_and_another_closes_them()
+    {
+        _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], [Entry("t-9", "check", 1, 1)]);
+        var block = Render<MachineBlock>();
+        Assert.Equal("false", block.Find(".machine-toggle").GetAttribute("aria-expanded"));
+        Assert.Empty(block.FindAll(".machine-detail, ul, ol"));
+
+        block.Find(".machine-toggle").Click();
+
+        Assert.Equal("true", block.Find(".machine-toggle").GetAttribute("aria-expanded"));
+        Assert.Equal(["Holding", "Waiting"], block.FindAll(".machine-heading").Select(h => h.TextContent));
+
+        block.Find(".machine-toggle").Click();
+
+        Assert.Empty(block.FindAll(".machine-detail, ul, ol"));
     }
 
     [Fact]
@@ -80,42 +140,31 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void A_tip_says_how_many_wait()
-    {
-        _machine.Machine = new(6144, 1, 0, 1, [], [Entry("t-9", "check", 1, 1), Entry("t-8", "check", 1, 1)]);
-
-        var block = Render<MachineBlock>();
-
-        Assert.Equal(["0 of 6144 MB of memory held, 2 waiting", "1 of 1 processor held, 2 waiting"], Tips(block));
-    }
-
-    [Fact]
     public void An_unknown_total_leaves_the_bar_empty_and_the_tip_says_so()
     {
         _machine.Machine = new(0, 0, 2048, 1, [Entry("t-1", "check", 2048, 1)], [], "The budget cannot be understood.");
 
         var block = Render<MachineBlock>();
 
-        Assert.Equal(["", ""], Levels(block));
+        Assert.Equal(["salon width: 0%", "salon width: 0%"], Bars(block));
         Assert.Equal(["2048 MB of memory held, budget unknown", "1 processor held, budget unknown"], Tips(block));
     }
 
     [Fact]
-    public void The_collapsed_sidebar_keeps_the_two_bars_with_their_colours_and_tips_and_no_lists()
+    public void The_collapsed_sidebar_keeps_the_two_bars_with_their_tips_and_nothing_else()
     {
         Services.AddSingleton<ITaskFeed>(new FakeFeed());
         _machine.Machine = new(6144, 8, 6144, 2, [Entry("t-1", "check", 6144, 2)], [Entry("t-9", "check", 1, 1)], "Something is wrong.");
         var side = Render<Salon.UI.Layout.Sidebar>();
+        side.Find(".machine-toggle").Click();
 
         side.Find(".side-toggle").Click();
 
         Assert.Single(side.FindAll(".side.collapsed .machine.thin"));
-        Assert.Equal(["over", "over"], Levels(side));
-        Assert.Equal(["6144 of 6144 MB of memory held, 1 waiting", "2 of 8 processors held, 1 waiting"], Tips(side));
-        Assert.Empty(side.FindAll(".machine ul, .machine ol, .machine h2, .machine h3, .machine p, .machine-label"));
-
-        side.Find(".side-toggle").Click();
-        Assert.Single(side.FindAll(".machine-claims li"));
+        Assert.Equal(["salon width: 100%", "salon width: 25%"], Bars(side));
+        Assert.Equal(["6144 of 6144 MB of memory held", "2 of 8 processors held"], Tips(side));
+        Assert.All(side.FindAll(".machine .meter"), m => Assert.Equal("0", m.GetAttribute("tabindex")));
+        Assert.Empty(side.FindAll(".machine ul, .machine ol, .machine h3, .machine p, .machine button, .machine-label, .machine-waiting"));
     }
 
     [Fact]
@@ -131,25 +180,23 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void It_lists_holders_and_waiters_in_order_with_text()
+    public void It_lists_holders_and_waiters_in_order_with_their_parts()
     {
         _machine.Machine = new(6144, 8, 2048, 2, [Entry("t-1", "check", 2048, 2, address: "SAL-TK-1", name: "First")],
             [Entry("t-9", "check", 4096, 4, address: "SAL-TK-9"), Entry("t-8", "test", 512, 1), Entry("t-7", "x", 1, 1), Entry("t-6", "y", 1, 1)]);
 
-        var block = Render<MachineBlock>();
+        var block = Opened();
 
         var holder = Assert.Single(block.FindAll(".machine-claims li"));
-        Assert.Contains("SAL-TK-1", holder.TextContent);
-        Assert.Contains("First", holder.TextContent);
-        Assert.Contains("check", holder.TextContent);
-        Assert.Contains("2048 MB, 2 processors", holder.TextContent);
-        Assert.Contains("since", holder.TextContent);
+        Assert.Equal("SAL-TK-1", holder.QuerySelector(".machine-task")!.TextContent);
+        Assert.Equal(("First", "First"), (holder.QuerySelector(".machine-name")!.TextContent, holder.QuerySelector(".machine-name")!.GetAttribute("data-tip")));
+        Assert.Equal("check", holder.QuerySelector(".machine-step")!.TextContent);
+        Assert.Equal("2048 MB, 2 processors", holder.QuerySelector(".machine-size")!.TextContent);
+        Assert.StartsWith("since ", holder.QuerySelector(".machine-since")!.TextContent);
         var waiters = block.FindAll(".machine-waiters li");
-        Assert.StartsWith("1st: SAL-TK-9 check", waiters[0].TextContent);
-        Assert.StartsWith("2nd: t-8 test", waiters[1].TextContent);
-        Assert.StartsWith("3rd:", waiters[2].TextContent);
-        Assert.StartsWith("4th:", waiters[3].TextContent);
-        Assert.Contains("4096 MB, 4 processors", waiters[0].TextContent);
+        Assert.Equal(["SAL-TK-9", "t-8", "t-7", "t-6"], waiters.Select(w => w.QuerySelector(".machine-task")!.TextContent));
+        Assert.Equal(["1st", "2nd", "3rd", "4th"], waiters.Select(w => w.QuerySelector(".machine-place")!.TextContent));
+        Assert.Equal("4096 MB, 4 processors", waiters[0].QuerySelector(".machine-size")!.TextContent);
     }
 
     [Fact]
@@ -158,7 +205,7 @@ public class MachineBlockTests : BunitContext
         _machine.Machine = new(6144, 8, 3072, 3,
             [Entry("t-1", "check", 2048, 2) with { HoldsMb = 700 }, Entry("t-2", "build", 1024, 1)], []);
 
-        var block = Render<MachineBlock>();
+        var block = Opened();
 
         var sizes = block.FindAll(".machine-claims .machine-size");
         Assert.Equal("700 of 2048 MB, 2 processors", sizes[0].TextContent);
@@ -172,7 +219,7 @@ public class MachineBlockTests : BunitContext
     {
         _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1, address: "SAL-TK-9"), Entry("t-8", "check", 1, 1, repository: null)]);
 
-        var block = Render<MachineBlock>();
+        var block = Opened();
 
         var link = Assert.Single(block.FindAll(".machine-waiters a"));
         Assert.Equal("r/demo/tasks/t-9", link.GetAttribute("href"));
@@ -192,7 +239,7 @@ public class MachineBlockTests : BunitContext
     [Fact]
     public void It_follows_the_feed_and_stops_listening_when_disposed()
     {
-        var block = Render<MachineBlock>();
+        var block = Opened();
         Assert.Equal(1, _machine.Listeners);
 
         _machine.Machine = new(100, 1, 0, 0, [], [Entry("t-1", "check", 1, 1)]);

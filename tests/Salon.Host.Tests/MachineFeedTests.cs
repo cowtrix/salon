@@ -137,6 +137,75 @@ public sealed class MachineQueueViewTests : IDisposable
         public MemoryReading? Memory() => null;
 
         public long? HoldsMb(string claimId) => held.TryGetValue(claimId, out var holds) ? holds : null;
+
+        public CpuReading? Cpu() => null;
+
+        public long? CpuMs(string claimId) => null;
+    }
+
+    /// <summary>A machine whose load a test sets.</summary>
+    private sealed class Loads : IMachineReadings
+    {
+        public MemoryReading? Now { get; set; }
+
+        public CpuReading? Time { get; set; }
+
+        public Dictionary<string, long> Held { get; } = [];
+
+        public Dictionary<string, long> Taken { get; } = [];
+
+        public MemoryReading? Memory() => Now;
+
+        public long? HoldsMb(string claimId) => Held.TryGetValue(claimId, out var holds) ? holds : null;
+
+        public CpuReading? Cpu() => Time;
+
+        public long? CpuMs(string claimId) => Taken.TryGetValue(claimId, out var ms) ? ms : null;
+    }
+
+    [Fact]
+    public void The_machines_load_is_what_it_uses_less_what_salons_commands_use_or_claim_where_that_is_not_read()
+    {
+        var me = Environment.ProcessId;
+        Write([Entry("a", "t-1", "check", 2048, 2, me, 1), Entry("b", "t-2", "build", 1024, 1, me, 2)], []);
+        var loads = new Loads { Now = new MemoryReading(FreeMb: 6144, TotalMb: 16384), Time = new CpuReading(1000, 8000, 8) };
+        loads.Held["a"] = 512;
+        loads.Taken["a"] = 100;
+        var feed = new MachineFeed(_folder, new TasksOf([]), readings: loads);
+
+        feed.Refresh();
+
+        // 10240 in use, less 512 that one holds and the 1024 the other claims.
+        Assert.Equal(new MachineLoad(16384, 8704), feed.Machine.MemoryLoad);
+        Assert.Null(feed.Machine.CpuLoad);
+
+        // A second on eight processors, five of them busy: one with the first command, and the second claims one.
+        loads.Time = new CpuReading(6000, 16000, 8);
+        loads.Taken["a"] = 1100;
+        Assert.True(feed.Refresh());
+        Assert.Equal(new MachineLoad(8, 3), feed.Machine.CpuLoad);
+
+        // No time has passed: the load stands.
+        Assert.False(feed.Refresh());
+        Assert.Equal(new MachineLoad(8, 3), feed.Machine.CpuLoad);
+    }
+
+    [Fact]
+    public void An_idle_queue_still_follows_the_machines_load_and_a_load_that_cannot_be_read_is_none()
+    {
+        var loads = new Loads { Now = new MemoryReading(FreeMb: 1024, TotalMb: 2048) };
+        var feed = new MachineFeed(_folder, new TasksOf([]), readings: loads);
+        feed.Refresh();
+        Assert.Equal(new MachineLoad(2048, 1024), feed.Machine.MemoryLoad);
+
+        loads.Now = new MemoryReading(FreeMb: 512, TotalMb: 2048);
+        Assert.True(feed.Refresh());
+        Assert.Equal(new MachineLoad(2048, 1536), feed.Machine.MemoryLoad);
+
+        loads.Now = null;
+        Assert.True(feed.Refresh());
+        Assert.Null(feed.Machine.MemoryLoad);
+        Assert.Null(feed.Machine.CpuLoad);
     }
 
     [Fact]

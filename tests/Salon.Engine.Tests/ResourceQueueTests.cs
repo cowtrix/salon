@@ -157,6 +157,10 @@ public class ResourceQueueTests
 
         public MemoryReading? Memory() => Now;
 
+        public CpuReading? Cpu() => null;
+
+        public long? CpuMs(string claimId) => null;
+
         public long? HoldsMb(string claimId)
         {
             lock (Asked)
@@ -200,6 +204,22 @@ public class ResourceQueueTests
         Assert.NotNull(memory);
         Assert.InRange(memory.FreeMb, 1, memory.TotalMb);
         Assert.Null(MachineReadings.Live.HoldsMb(Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
+    public void The_machine_reads_its_processor_time_as_busy_for_some_of_it_on_windows_and_linux()
+    {
+        var cpu = MachineReadings.Live.Cpu();
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        {
+            Assert.Null(cpu);
+            return;
+        }
+
+        Assert.NotNull(cpu);
+        Assert.InRange(cpu.BusyMs, 1, cpu.AllMs);
+        Assert.Equal(Environment.ProcessorCount, cpu.Cpus);
+        Assert.Null(MachineReadings.Live.CpuMs(Guid.NewGuid().ToString("N")));
     }
 
     [Fact]
