@@ -48,6 +48,15 @@ takes the same. A node is named `demo/<task id>` for a task, `demo/<task id>/<st
 step, `demo/@plan/<address>` for a plan, `demo/@plan/<address>/<letter>` for a plan's step and
 `demo/@desk` for the Desk. `/list` shows what a scene holds.
 
+## Commits
+
+A commit message opens with a prefix in brackets, the address the commit serves and its
+kind, then a line of what changed, in plain words: `[SAL-PL-11 plan] Steps that change the
+same files come after one another`, `[SAL-TK-136 write-up] The reviewer had to find out how
+to use look`. A commit that serves no address gives its kind alone: `[docs] …`. Beneath it,
+where that line is not enough, say what changed and why in under 100 words. No agent credit
+or co-author lines.
+
 ## Invariants
 
 Each says the test that holds it. One held by no test is held by these words alone.
