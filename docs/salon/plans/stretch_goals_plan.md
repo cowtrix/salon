@@ -44,6 +44,18 @@ Each is a step marked for the human in the plan named, and is still unticked the
 - `done/task_names_and_intervening_plan.md`, B10
 - `done/where_work_is_plan.md`, D1
 
+From plans not finished, sorted 2026-12-04 (`open_steps_triage.md`):
+
+- `adoption_plan.md`, P2, P3 (spend tokens)
+- `command_reports_plan.md`, E1
+- `desk_and_dogfooding_plan.md`, A7, B10, G4, H5, C1; R4 (a juncture to settle), R8
+  (`salon.json`)
+- `look_plan.md`, 7
+- `plan_execution_plan.md`, G6
+- `plane_plans_plan.md`, 5
+- `resource_queue_plan.md`, D5, F8
+- `rights_plan.md`, R8 (a search provider to choose), R9, R10
+
 ## Open points and proposals in finished plans
 
 These plans have a section of points never answered or proposals never given steps. They
