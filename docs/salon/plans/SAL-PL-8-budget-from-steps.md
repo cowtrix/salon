@@ -34,20 +34,20 @@ Budget: 2,100,000
   and none written for the size between.
 - Until this plan lands, the planner writes the budget it reckons under "The author's
   choices", with how it reckoned it, and does not ask (SAL-PL-7).
+- 2026-12-03, the human, of how a size becomes tokens: until there are sized tasks,
+  `small` is the quarter of the tokens the repository's past `reviewed` tasks used, a
+  step with no size the half, and `large` the three quarters.
+- 2026-12-03, the human: once a size has 10 tasks of plans that carried it, its figure
+  is the three quarters of the last 10, and a quarter more. A size with fewer keeps the
+  figure above.
+- 2026-12-03, the human: the owner's share is a sixth of what the steps sum to.
+- 2026-12-03, the human: a `Budget:` line in the document, and `--budget` at the
+  approval, are used in place of the sum. The sum is said beside either.
 
 ## The author's choices
 
 - The budget, reckoned as this plan would: a, d and e small, b and c medium, 1,772,000,
   and a sixth more for the owner.
-
-## Open
-
-- How each size is turned into tokens before plan tasks carry sizes: the author would take
-  the quarter, half and three quarters of the repository's past `reviewed` tasks.
-- How many sized tasks are weighed once there are some, and how much is added above them.
-- The owner's share: the author would take a sixth of what the steps sum to.
-- Whether a `Budget:` line written in the document still overrides the sum, as
-  `--budget` does.
 
 ## Steps
 
@@ -55,12 +55,13 @@ Budget: 2,100,000
   `Plans.Read` reads them, and the check refuses one on a gate, a `human`, `plan` or
   dropped step, or a part, and both on one step. Tests.
 - [ ] [[b]] {after a} Salon works out a plan's budget. Given the plan and the
-  repository's past tasks, a figure for each size, as settled under Open, summed over the
+  repository's past tasks, a figure for each size, as decided above, summed over the
   steps a task does, and the owner's share added; with how each figure was reached.
   Tests over made-up tasks.
 - [ ] [[c]] {after b} The approval uses it. `salon plan approve` and the page's Approve
   take the worked-out budget where neither `--budget` nor the document gives one, and
-  say it and how it was reached; `salon plan check` says it for a plan not approved.
+  say it and how it was reached, beside the one used where one is given; `salon plan
+  check` says it for a plan not approved.
   Tests.
 - [ ] [[d]] {after a} The planner sizes its steps. `plan.md` tells it to mark a step
   `small` or `large` against the others, and to write no budget; `review-plan.md` makes
