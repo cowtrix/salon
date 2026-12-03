@@ -166,7 +166,12 @@ public sealed record BranchConflicted : PlanEvent
     public required IReadOnlyList<string> Paths { get; init; }
 }
 
-/// <summary>The repository's checks were run on the plan's branch after a merge.</summary>
+/// <summary>A check not run on a commit: it passed at an earlier one, and it ignores every path changed since.</summary>
+/// <param name="From">The commit it was run and passed at.</param>
+/// <param name="Changed">How many paths differ between the two commits.</param>
+public sealed record CarriedCheck(string Check, string From, int Changed);
+
+/// <summary>What the repository's checks said of the plan's branch after a merge, each run there or carried.</summary>
 public sealed record BranchChecked : PlanEvent
 {
     public required string Commit { get; init; }
@@ -174,8 +179,14 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The task whose merge was checked; empty when the repository's branch was taken in.</summary>
     public string TaskId { get; init; } = "";
 
-    /// <summary>The check that failed; null when all passed.</summary>
+    /// <summary>The check that failed; null when none that ran did.</summary>
     public string? Failed { get; init; }
+
+    /// <summary>The checks that were run on the commit and passed.</summary>
+    public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
+    public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
@@ -216,6 +227,9 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary>The check that failed; null when all passed.</summary>
     public string? Failed { get; init; }
 
+    /// <summary>The checks of those asked for that were run and passed.</summary>
+    public IReadOnlyList<string> Passed { get; init; } = [];
+
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
@@ -231,8 +245,8 @@ public sealed record BranchRechecked : PlanEvent
 }
 
 /// <summary>
-/// The checks of a landing were run on the plan's branch, every step its gate waits on being done. Passing, the
-/// gate is shown; failing, none is, and it is an escalation about the branch.
+/// What the checks of a landing said of the plan's branch, each run there or carried, every step its gate waits on
+/// being done. Passing, the gate is shown; failing, none is, and it is an escalation about the branch.
 /// </summary>
 public sealed record LandingChecked : PlanEvent
 {
@@ -241,8 +255,14 @@ public sealed record LandingChecked : PlanEvent
 
     public required string Commit { get; init; }
 
-    /// <summary>The check that failed; null when all passed.</summary>
+    /// <summary>The check that failed; null when none that ran did.</summary>
     public string? Failed { get; init; }
+
+    /// <summary>The checks that were run on the commit and passed.</summary>
+    public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary>The checks that were not run, being carried.</summary>
+    public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
     /// <summary>The end of what the failed check said.</summary>
     public string Output { get; init; } = "";

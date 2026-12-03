@@ -1288,6 +1288,7 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
+                List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
@@ -1299,6 +1300,8 @@ public sealed class Driver
                             (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
                             break;
                         }
+
+                        passed.Add(name);
                     }
                 }
                 finally
@@ -1313,6 +1316,7 @@ public sealed class Driver
                     Commit = commit,
                     TaskId = taskId,
                     Failed = failed,
+                    Passed = passed,
                     Output = said,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });

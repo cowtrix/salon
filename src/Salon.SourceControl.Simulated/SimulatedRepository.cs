@@ -134,6 +134,13 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return store.MergeTrees(a, b).Conflicts;
     });
 
+    public IReadOnlyList<string> PathsChanged(string from, string to) => Locked<IReadOnlyList<string>>(() =>
+    {
+        var a = store.Find(from).Tree;
+        var b = store.Find(to).Tree;
+        return [.. a.Keys.Union(b.Keys).Where(path => a.GetValueOrDefault(path) != b.GetValueOrDefault(path)).Order(StringComparer.Ordinal)];
+    });
+
     public string? UnderWay() => Locked<string?>(() => store.UnderWay);
 
     public bool HasUncommittedChanges() => Locked(() => Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree).Count > 0);

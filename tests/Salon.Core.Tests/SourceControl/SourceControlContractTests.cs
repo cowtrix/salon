@@ -666,6 +666,48 @@ public abstract class SourceControlContractTests : IDisposable
         Fails(() => repo.R.WriteDiff(repo.Base, next, Path.Combine(blocker, "x.diff")));
     }
 
+    // ---- PathsChanged
+
+    [Fact]
+    public void PathsChanged_lists_what_was_changed_added_and_removed_in_ordinal_order()
+    {
+        var repo = Make();
+        var next = NewCommit(repo, repo.Base, ("dir/c.txt", "delta\n"), ("added.txt", "fresh\n"), ("b.txt", null));
+        var after = NewCommit(repo, next, ("a.txt", "omega\n"));
+
+        Assert.Equal(["added.txt", "b.txt", "dir/c.txt"], repo.R.PathsChanged(repo.Base, next));
+        Assert.Equal(["a.txt", "added.txt", "b.txt", "dir/c.txt"], repo.R.PathsChanged(repo.Base, after));
+        Assert.Empty(repo.R.PathsChanged(next, next));
+    }
+
+    [Fact]
+    public void PathsChanged_gives_both_paths_of_a_rename()
+    {
+        var repo = Make();
+        var next = NewCommit(repo, repo.Base, ("a.txt", null), ("dir/renamed.txt", Files["a.txt"]));
+
+        Assert.Equal(["a.txt", "dir/renamed.txt"], repo.R.PathsChanged(repo.Base, next));
+    }
+
+    [Fact]
+    public void PathsChanged_counts_only_how_the_two_commits_differ()
+    {
+        var repo = Make();
+        var changed = NewCommit(repo, repo.Base, ("a.txt", "omega\n"));
+        var back = NewCommit(repo, changed, ("a.txt", Files["a.txt"]), ("b.txt", "other\n"));
+
+        Assert.Equal(["b.txt"], repo.R.PathsChanged(repo.Base, back));
+    }
+
+    [Fact]
+    public void PathsChanged_throws_when_a_commit_is_not_there()
+    {
+        var repo = Make();
+
+        Fails(() => repo.R.PathsChanged("no-such-commit", repo.Base));
+        Fails(() => repo.R.PathsChanged(repo.Base, "no-such-commit"));
+    }
+
     // ---- UserName
 
     [Fact]

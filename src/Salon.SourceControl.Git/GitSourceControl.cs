@@ -169,6 +169,14 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         };
     }
 
+    public IReadOnlyList<string> PathsChanged(string from, string to)
+    {
+        var (a, b) = (Resolve(from), Resolve(to));
+        return [.. Must(_main, null, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", a, b, "--")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Order(StringComparer.Ordinal)];
+    }
+
     public string? UnderWay()
     {
         foreach (var (name, what) in new[]

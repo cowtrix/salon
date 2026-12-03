@@ -102,6 +102,13 @@ public interface IRepository
     IReadOnlyList<string>? Conflicts(string ours, string theirs);
 
     /// <summary>
+    /// Every path whose file differs between two commits, added and removed ones included, from the top with forward
+    /// slashes, sorted ordinally. A rename is its two paths. What lies between the two in history is not counted.
+    /// Throws when a commit is not there.
+    /// </summary>
+    IReadOnlyList<string> PathsChanged(string from, string to);
+
+    /// <summary>
     /// What the main checkout is in the middle of, in plain words: a merge, a rebase, paths left unmerged, and
     /// the like. Null when it is in the middle of nothing.
     /// </summary>

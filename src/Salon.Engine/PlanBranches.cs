@@ -173,7 +173,8 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
 
     /// <summary>
     /// Runs the checks a task runs on the plan's branch as taking the repository's branch in left it,
-    /// and records what they said in the plan's log. A check that fails is an escalation about the branch.
+    /// those carried from an earlier commit left out, and records what they said in the plan's log. A check that
+    /// fails is an escalation about the branch.
     /// A run the branch moves past is stopped and recorded as that, and the checks are owed where it moved to.
     /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed, as they are
     /// while other checks of the plan's branch run.
@@ -192,7 +193,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
-        if (await RunAsync(log.Plan, branch, config, config.OrdinaryChecks, commit, cancellationToken) is not (var failed, var said))
+        if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, commit, cancellationToken) is not var (ran, carried))
         {
             RecordStopped(log, null, commit);
             return;
@@ -201,16 +202,18 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         log.Append(_time, plan => plan.Owed != commit || plan.Declined is not null ? null : new BranchChecked
         {
             Commit = commit,
-            Failed = failed,
-            Output = said,
+            Failed = ran.Failed,
+            Passed = ran.Passed,
+            Carried = carried,
+            Output = ran.Said,
             Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
         });
     }
 
     /// <summary>
-    /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, and records what
-    /// they said: passing, the gate is shown. Nothing is run where they were run for the commit already, or the
-    /// branch waits on something else. A run the branch moves past is stopped and recorded as that; nothing is
+    /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, those carried from an
+    /// earlier landing's left out, and records what they said: passing, the gate is shown. Nothing is run where they
+    /// were run for the commit already, or the branch waits on something else. A run the branch moves past is stopped and recorded as that; nothing is
     /// recorded of checks that ended before the move was seen.
     /// </summary>
     public async Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default)
@@ -228,13 +231,13 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
-        if (await RunAsync(log.Plan, log.State().Branch!, config, config.LandingChecks, commit, cancellationToken) is not (var failed, var said))
+        if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, commit, cancellationToken) is not var (ran, carried))
         {
             RecordStopped(log, gate, commit);
             return;
         }
 
-        if (log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = failed, Output = said }) is LandingChecked { Failed: null })
+        if (log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said }) is LandingChecked { Failed: null })
         {
             PlanLandings.WriteDiff(repository, log);
         }
@@ -249,14 +252,17 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         });
 
     /// <summary>
-    /// Runs checks on a commit of a plan's branch for as long as the branch stays there. Null where it left the
-    /// commit first: nothing more is run, a claim held or waited for is let go and the worktree is removed.
+    /// Runs checks on a commit of a plan's branch, those carried left out, for as long as the branch stays there.
+    /// Null where it left the commit first: nothing more is run, a claim held or waited for is let go and the
+    /// worktree is removed. Where there is nothing to run, no worktree is made and where the branch is is not asked.
     /// </summary>
-    private async Task<(string? Failed, string Said)?> RunAsync(Address plan, string branch, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
+    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
     {
-        if (checks.Count == 0)
+        var carried = Carried(log, landing, config, checks, commit);
+        List<string> left = [.. checks.Where(name => carried.All(c => c.Check != name))];
+        if (left.Count == 0)
         {
-            return (null, "");
+            return (new Ran(null, "", []), carried);
         }
 
         if (HasLeft(branch, commit))
@@ -270,7 +276,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return await RunInWorktreeAsync(plan, config, checks, commit, running.Token);
+            return (await RunInWorktreeAsync(log.Plan, config, left, commit, running.Token), carried);
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -314,24 +320,30 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
     }
 
+    /// <summary>What a run of checks said: the one that failed, if any, the end of what it said, and those that passed.</summary>
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed);
+
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails.</summary>
-    private async Task<(string? Failed, string Said)> RunInWorktreeAsync(Address plan, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
+    private async Task<Ran> RunInWorktreeAsync(Address plan, SalonConfig config, IReadOnlyList<string> checks, string commit, CancellationToken cancellationToken)
     {
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
+            List<string> passed = [];
             foreach (var name in checks)
             {
                 var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
                 if (exitCode != 0)
                 {
-                    return (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                    return new Ran(name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output, passed);
                 }
+
+                passed.Add(name);
             }
 
-            return (null, "");
+            return new Ran(null, "", passed);
         }
         finally
         {

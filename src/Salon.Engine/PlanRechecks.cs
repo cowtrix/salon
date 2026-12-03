@@ -28,7 +28,7 @@ internal static class ChecksLock
 
 /// <summary>A failed check of a plan's branch that is to be run again.</summary>
 /// <param name="Commit">The commit it failed at, which it is run on.</param>
-/// <param name="Checks">The one that failed and those that run left unrun.</param>
+/// <param name="Checks">The one that failed and those that run left unrun, none it carried among them.</param>
 public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList<string> Checks);
 
 /// <summary>
@@ -77,7 +77,7 @@ public sealed partial class PlanBranches
             {
                 if (state.FailureOf(of) is { } escalation)
                 {
-                    failed.Add(new FailedChecks(of, escalation.Commit, Unpassed(config, of, escalation)));
+                    failed.Add(new FailedChecks(of, escalation.Commit, Unpassed(log, config, of, escalation)));
                 }
             }
 
@@ -108,8 +108,11 @@ public sealed partial class PlanBranches
         return state.Failing is null ? throw Refused($"No check of plan {log.Plan} has failed, so there is none to run again.") : state;
     }
 
-    /// <summary>A run stops at the first check that fails, so those listed after it have not run on that commit.</summary>
-    private IReadOnlyList<string> Unpassed(SalonConfig config, BranchFailure of, BranchEscalation escalation)
+    /// <summary>
+    /// A run stops at the first check that fails, so those listed after it have not run on that commit, and have not
+    /// passed there unless that run carried them.
+    /// </summary>
+    private IReadOnlyList<string> Unpassed(PlanLog log, SalonConfig config, BranchFailure of, BranchEscalation escalation)
     {
         var list = of switch
         {
@@ -118,7 +121,16 @@ public sealed partial class PlanBranches
             _ => config.OrdinaryChecks,
         };
         var from = list.ToList().IndexOf(escalation.Check);
+        var carried = log.Read()
+            .Select(e => e switch
+            {
+                LandingChecked x when of == BranchFailure.ForLanding && x.Commit == escalation.Commit => x.Carried,
+                BranchChecked { TaskId.Length: 0 } x when of == BranchFailure.AfterTakingIn && x.Commit == escalation.Commit => x.Carried,
+                _ => null,
+            })
+            .LastOrDefault(found => found is not null) ?? [];
         List<string> checks = from < 0 ? [escalation.Check, .. list] : [.. list.Skip(from)];
+        checks.RemoveAll(name => carried.Any(c => c.Check == name));
         if (checks.FirstOrDefault(name => name != Plans.CheckName && !config.Checks.ContainsKey(name)) is { } unknown)
         {
             throw Refused($"The repository has no check '{unknown}' any more, so it cannot be run again.");
@@ -152,7 +164,7 @@ public sealed partial class PlanBranches
             }
 
             // Asked for on the commit it failed at, so the branch moving on does not stop it.
-            var (failed, said) = await RunInWorktreeAsync(log.Plan, config, checks, commit, cancellationToken);
+            var (failed, said, passed) = await RunInWorktreeAsync(log.Plan, config, checks, commit, cancellationToken);
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             var made = log.Append(_time, plan =>
             {
@@ -167,6 +179,7 @@ public sealed partial class PlanBranches
                     Commit = commit,
                     Checks = checks,
                     Failed = failed,
+                    Passed = passed,
                     Output = said,
                     Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
                     By = repository.UserName(),
