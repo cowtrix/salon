@@ -39,6 +39,9 @@ public sealed record PlanStep
     /// <summary>Marked <c>large</c>.</summary>
     public bool Large { get; init; }
 
+    /// <summary>The size its marks give. A step marked both, which the check refuses, is taken as large.</summary>
+    public StepSize Size => Large ? StepSize.Large : Small ? StepSize.Small : StepSize.Between;
+
     public string Text { get; init; } = "";
 
     /// <summary>The line of the document it is written on, from 1.</summary>
