@@ -123,6 +123,6 @@ Territory: src/**, tests/**
   its reader finds (`DotnetBuildReader`, `DotnetTestReader`, where `reads` names one), so a
   crash's cause is not cut off; the owner is told those first. Tests in
   `Salon.Core.Tests`, `Salon.Engine.Tests` and `Salon.UI.Tests`.
-- [ ] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
+- [x] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
 - [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
   page with a plan at a gate.
