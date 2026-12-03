@@ -126,6 +126,36 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
     }
 }
 
+/// <summary>Whose figure a plan was approved with.</summary>
+public enum BudgetFrom
+{
+    /// <summary>The one given with the approval.</summary>
+    Approval,
+
+    /// <summary>The document's <c>Budget:</c> line.</summary>
+    Document,
+
+    /// <summary>The one worked out from the plan's steps.</summary>
+    Steps,
+}
+
+/// <summary>A plan approved as its document is written.</summary>
+/// <param name="Worked">The budget worked out from the plan's steps, whether or not it is the one used.</param>
+public sealed record ApprovalAsWritten(PlanApproved Approved, BudgetFrom From, PlanBudget Worked)
+{
+    /// <summary>Whose budget was used, and how the worked-out one was reached or why there is none, as lines to say to the person.</summary>
+    public IReadOnlyList<string> BudgetAccount() =>
+    [
+        From switch
+        {
+            BudgetFrom.Approval => "The budget is the one given at the approval. Worked out from the steps:",
+            BudgetFrom.Document => "The budget is the one the document's `Budget:` line names. Worked out from the steps:",
+            _ => "The budget is the one worked out from the steps:",
+        },
+        .. Worked.Account().Select(line => $"  {line}"),
+    ];
+}
+
 /// <summary>Approving a plan: the one way a plan comes to have a branch and a log.</summary>
 public static class PlanApprovals
 {
@@ -137,26 +167,36 @@ public static class PlanApprovals
         Approve(SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder), plan, budget, territory, time);
 
     /// <summary>
-    /// Approves the plan with the territory its document names, and with the budget given or else the one the
-    /// document names. Throws where the document names no territory, or no budget is given or named.
+    /// Approves the plan with the territory its document names, and with the budget given, else the one the
+    /// document names, else the one worked out from its steps. Throws where the document names no territory, or
+    /// there is none of the three budgets.
     /// </summary>
-    public static PlanApproved AsWritten(string folder, ISourceControl? sourceControl, Address plan, long? budget, TimeProvider time)
+    public static ApprovalAsWritten AsWritten(string folder, ISourceControl? sourceControl, Address plan, long? budget, TimeProvider time)
     {
         var repository = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder);
         var document = PlanFiles.PathsOf(repository.MainRootFolder, plan) is [var path] && repository.ReadFileAt(repository.Head(), path) is { } committed
             ? Plans.Read(plan, committed)
             : null;
-        if (document is { Territory: null })
+        if (document is null)
+        {
+            // There is nothing to work a budget out from, and the approval says why the plan is refused.
+            Approve(repository, plan, budget ?? 0, [], time);
+            throw Refused($"Plan {plan} has no committed document.");
+        }
+
+        if (document.Territory is null)
         {
             throw Refused($"Plan {plan} names no territory. Write a line in its document for the paths its tasks may write, as `Territory: src/**, tests/**`, commit it, and approve again.");
         }
 
-        if (document is not null && (budget ?? document.Budget) is null)
+        var worked = PlanPricing.Read(repository).Of(document);
+        if ((budget ?? document.Budget ?? worked.Total) is not { } used)
         {
-            throw Refused($"Plan {plan} names no budget. Give one with --budget <tokens>, or write a line in its document, as `Budget: 2,000,000`.");
+            throw Refused($"Plan {plan} has no budget: none is given, its document names none, and none is worked out from its steps.\n{string.Join("\n", worked.Account())}\nGive one at the approval (--budget <tokens>, or the page's Budget field), or write a line in its document, as `Budget: 2,000,000`, and commit it.");
         }
 
-        return Approve(repository, plan, budget ?? document?.Budget ?? 0, document?.Territory ?? [], time);
+        var from = budget is not null ? BudgetFrom.Approval : document.Budget is not null ? BudgetFrom.Document : BudgetFrom.Steps;
+        return new(Approve(repository, plan, used, document.Territory, time), from, worked);
     }
 
     /// <inheritdoc cref="Approve(string, ISourceControl?, Address, long, IReadOnlyList{string}, TimeProvider)"/>

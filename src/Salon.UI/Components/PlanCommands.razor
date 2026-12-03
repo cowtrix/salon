@@ -37,16 +37,30 @@
                 @if (plan.Budget is { } budget)
                 {
                     <dt>Budget</dt>
-                    <dd>@budget.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</dd>
+                    <dd>@Number(budget)</dd>
+                }
+                @if (plan.WorkedOut is { } worked)
+                {
+                    <dt>Worked out</dt>
+                    <dd>@(worked.Total is { } total ? Number(total) : "None")</dd>
                 }
             </dl>
+            @if (plan.WorkedOut is { } reckoned)
+            {
+                <details class="about plan-account" open="@(reckoned.Total is null && plan.Budget is null)">
+                    <summary>How it is worked out</summary>
+                    <ul>
+                        @foreach (var line in reckoned.Account())
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                </details>
+            }
             <div class="commands">
-                @if (plan.Budget is null)
-                {
-                    <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Budget" @bind="_budget" @bind:event="oninput" />
-                }
-                <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || (plan.Budget is null && _budget is not > 0))"
-                        @onclick="() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, plan.Budget is null ? _budget : null))">Approve</button>
+                <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Other budget" @bind="_budget" @bind:event="oninput" />
+                <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || _budget is <= 0 || (_budget ?? plan.Budget ?? plan.WorkedOut?.Total) is null)"
+                        @onclick="() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget))">Approve</button>
             </div>
         </section>
     }
@@ -133,6 +147,7 @@
     private int? _change;
     private long? _tokens;
     private long? _budget;
+    private (string, Address)? _of;
     private bool _declining;
     private string _declineReason = "";
     private ElementReference _keep;
@@ -156,6 +171,13 @@
             _watching.Changed += OnMoved;
         }
 
+        // Nor a budget typed for one plan.
+        if (_of != (Plan.Repository, Plan.Plan.Address))
+        {
+            _of = (Plan.Repository, Plan.Plan.Address);
+            _budget = null;
+        }
+
         // A reason typed for one change is not sent for the one that took its place.
         if (_change != Plan.Plan.Change?.Number)
         {
@@ -174,6 +196,8 @@
     }
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
     private void AskToDecline()
     {

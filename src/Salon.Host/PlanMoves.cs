@@ -23,9 +23,12 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => MakeAsync(repository, plan, (_, folder) =>
     {
-        var approved = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, _time);
+        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, _time);
+        var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
-        return new CommandOutcome(true, $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}");
+        return new CommandOutcome(true, string.Join("\n", [
+            $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
+            .. written.BudgetAccount()]));
     });
 
     public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, folder) =>

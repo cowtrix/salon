@@ -58,7 +58,7 @@ Budget: 2,100,000
   repository's past tasks, a figure for each size, as decided above, summed over the
   steps a task does, and the owner's share added; with how each figure was reached.
   Tests over made-up tasks.
-- [ ] [[c]] {after b} The approval uses it. `salon plan approve` and the page's Approve
+- [x] [[c]] {after b; by SAL-TK-125} The approval uses it. `salon plan approve` and the page's Approve
   take the worked-out budget where neither `--budget` nor the document gives one, and
   say it and how it was reached, beside the one used where one is given; `salon plan
   check` says it for a plan not approved.

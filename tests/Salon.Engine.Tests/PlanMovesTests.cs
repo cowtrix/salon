@@ -88,7 +88,7 @@ public class PlanMovesTests
         using var repo = Committed("Territory: src/**, tests/**\n\n" + Text);
         var told = 0;
 
-        Refused("names no budget", await Moves(repo).ApprovePlanAsync(Key, One, null));
+        Refused("has no budget", await Moves(repo).ApprovePlanAsync(Key, One, null));
         var outcome = await Moves(repo, changed: () => told++).ApprovePlanAsync(Key, One, 50_000);
 
         Done("TST-PL-1 approved: 4 steps, 50000 tokens, on branch tst/pl-1. Its tasks may write: src/**, tests/**", outcome);
@@ -106,6 +106,23 @@ public class PlanMovesTests
         using var bare = Committed("Budget: 7,000\n\n- [ ] [[a]] One.\n");
         Refused("names no territory", await Moves(bare).ApprovePlanAsync(Key, One, null));
         Assert.False(new PlanLog(bare.Root, One).State().Approved);
+    }
+
+    [Fact]
+    public async Task A_plan_approved_from_the_page_takes_the_worked_out_budget_where_none_is_given_or_named_and_says_it()
+    {
+        using var repo = Committed("Territory: src/**\n\n" + Text);
+        const string Summary = "docs/salon/tasks/past/summary.md";
+        repo.Write(Summary, "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.CommitPath(Summary, "A past task");
+
+        var outcome = await Moves(repo).ApprovePlanAsync(Key, One, null);
+
+        // Two steps of 600, and a sixth more.
+        Done("TST-PL-1 approved: 4 steps, 1400 tokens", outcome);
+        Done("The budget is the one worked out from the steps:", outcome);
+        Done("Budget: 1,400 tokens.", outcome);
+        Assert.Equal(1400, State(repo).Budget);
     }
 
     [Fact]

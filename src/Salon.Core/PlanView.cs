@@ -118,6 +118,9 @@ public sealed record PlanView
     /// <summary>For a plan not approved: the tokens its document asks for; null where it names none.</summary>
     public long? Budget { get; init; }
 
+    /// <summary>For a plan not approved: the budget worked out from its steps, or why there is none.</summary>
+    public PlanBudget? WorkedOut { get; init; }
+
     /// <summary>For a plan not approved: the paths its document asks its tasks may write; empty where it names none.</summary>
     public IReadOnlyList<string> Territory { get; init; } = [];
 
@@ -216,9 +219,9 @@ public sealed record PlanView
     /// <summary>
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
     /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
-    /// given at the approval. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// given at the approval or worked out. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null)
     {
         var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
         if (uncommitted)
@@ -231,6 +234,7 @@ public sealed record PlanView
             Unapproved = true,
             Refusals = refusals,
             Budget = document.Budget,
+            WorkedOut = workedOut,
             Territory = document.Territory ?? [],
         };
     }

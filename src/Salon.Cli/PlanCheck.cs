@@ -7,7 +7,7 @@ namespace Salon.Cli;
 /// <summary><c>salon plan check</c>: reads every addressed plan of a repository and says what it is refused for.</summary>
 public static class PlanCheck
 {
-    public static int Run(string repository, TextWriter output)
+    public static int Run(string repository, TextWriter output, ISourceControl? sourceControl = null)
     {
         var plans = PlanFiles.Read(repository);
         var together = Plans.CheckTogether(plans);
@@ -17,9 +17,23 @@ public static class PlanCheck
             output.WriteLine($"{problem.Plan}: {problem.Message}");
         }
 
-        foreach (var plan in plans.Where(plan => plan.Territory is null && !Approved(repository, plan.Address)))
+        var unapproved = plans.Where(plan => !Approved(repository, plan.Address)).ToList();
+        foreach (var plan in unapproved.Where(plan => plan.Territory is null))
         {
             output.WriteLine($"{plan.Address} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
+        }
+
+        if (unapproved.Count > 0)
+        {
+            var pricing = PlanPricing.Read(repository, sourceControl);
+            foreach (var plan in unapproved)
+            {
+                output.WriteLine($"{plan.Address}, budget worked out from its steps:");
+                foreach (var line in pricing.Of(plan).Account())
+                {
+                    output.WriteLine($"  {line}");
+                }
+            }
         }
 
         foreach (var edges in together.Edges)
@@ -86,14 +100,20 @@ public static class PlanCheck
 
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan || flags.Count != given.Count * 2 || given.Count != (budget is null ? 0 : 1))
         {
-            output.WriteLine("A plan is approved by its address, with a budget in tokens where its document names none: salon plan approve SAL-PL-1 [--budget 2000000]");
+            output.WriteLine("A plan is approved by its address, with a budget in tokens where one is to be used in place of its document's or the one worked out from its steps: salon plan approve SAL-PL-1 [--budget 2000000]");
             return Program.Invalid;
         }
 
-        var approved = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
+        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
+        var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch} from {approved.Into}.");
         output.WriteLine($"Its tasks may write: {string.Join(", ", approved.Territory)}");
+        foreach (var line in written.BudgetAccount())
+        {
+            output.WriteLine(line);
+        }
+
         return Program.Ok;
     }
 

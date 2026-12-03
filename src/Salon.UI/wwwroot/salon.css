@@ -624,6 +624,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }
 .column .plan-moves .plan-asks dd { margin: 0; overflow-wrap: anywhere; }
+.column .plan-moves .plan-account ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.column .plan-moves .plan-answer { overflow-wrap: anywhere; white-space: pre-wrap; }
 .column .owner-note-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
