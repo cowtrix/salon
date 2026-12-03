@@ -38,7 +38,28 @@ public sealed class FetchToolTests
 
     private static StepRight Web(params string[] hosts) => new() { Name = Rights.WebRead, Hosts = hosts };
 
-    private static (StepTools Tools, List<TaskEvent> Log, FakeTransport Transport) Make(SimulatedTestRepo repo, SalonConfig config, Step step, string? redirectTo = null)
+    [Fact]
+    public async Task The_count_limit_is_for_the_step_over_all_its_attempts()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (first, log, _) = Make(repo, Config(fetches: 2), Author(Web("docs.example.com")));
+        await using (first)
+        {
+            await first.CallAsync(Rights.FetchTool, ["https://docs.example.com/a"], CancellationToken.None);
+        }
+
+        var (second, _, transport) = Make(repo, Config(fetches: 2), Author(Web("docs.example.com")), fetched: TaskState.Fold(log).Fetches["implement"]);
+        await using var _ = second;
+
+        await second.CallAsync(Rights.FetchTool, ["https://docs.example.com/b"], CancellationToken.None);
+        var third = await second.CallAsync(Rights.FetchTool, ["https://docs.example.com/c"], CancellationToken.None);
+
+        Assert.True(third.Refused);
+        Assert.Contains("2 fetches", third.Text, StringComparison.Ordinal);
+        Assert.Equal(1, transport.Calls);
+    }
+
+    private static (StepTools Tools, List<TaskEvent> Log, FakeTransport Transport) Make(SimulatedTestRepo repo, SalonConfig config, Step step, string? redirectTo = null, int fetched = 0)
     {
         var log = new List<TaskEvent>();
         var transport = new FakeTransport { RedirectTo = redirectTo };
@@ -53,7 +74,8 @@ public sealed class FetchToolTests
                 log.Add(stamped);
                 return stamped;
             },
-            fetcher: new WebFetcher(transport, new FakeResolver()));
+            fetcher: new WebFetcher(transport, new FakeResolver()),
+            fetched: fetched);
         return (tools, log, transport);
     }
 

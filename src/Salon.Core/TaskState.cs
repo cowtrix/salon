@@ -108,6 +108,9 @@ public sealed record TaskState
     /// <summary>Per step, the rights its latest attempt was granted. A step never granted any is not in it.</summary>
     public ImmutableDictionary<string, IReadOnlyList<StepRight>> Granted { get; init; } = ImmutableDictionary<string, IReadOnlyList<StepRight>>.Empty;
 
+    /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
+    public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
+
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
@@ -197,6 +200,7 @@ public sealed record TaskState
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
+            ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
             UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
             StepFinished x => this with
             {

@@ -259,6 +259,16 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         return (addresses[0], null);
     }
 
+    /// <summary>
+    /// The IPv6 forms that carry an IPv4 address, which a translator or tunnel may deliver to: IPv4-compatible,
+    /// IPv4-translated, NAT64, 6to4 and Teredo. The IPv4-mapped form is not among them: it is judged as the address it carries.
+    /// </summary>
+    private static bool CarriesIPv4(byte[] b) =>
+        b[..12] is [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            or [0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0]
+            or [0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0]
+        || b is [0, 0x64, 0xFF, 0x9B, 0, 1, ..] or [0x20, 0x02, ..] or [0x20, 0x01, 0, 0, ..];
+
     /// <summary>True for an address on the public internet; false for loopback, private, link-local, metadata, multicast and the like.</summary>
     public static bool IsPublic(IPAddress address)
     {
@@ -284,7 +294,7 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
                 return false;
             if ((b[0] & 0xFE) == 0xFC) // unique local fc00::/7, which holds fd00:ec2::254
                 return false;
-            return true;
+            return !CarriesIPv4(b);
         }
         return false;
     }
