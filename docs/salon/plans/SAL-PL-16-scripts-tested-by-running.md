@@ -112,11 +112,14 @@ Territory: src/**, tests/**
 
 ## Open
 
-Nothing.
+- **Choice 150 of SAL-TK-146: the words and limits of `look`'s steps.** It holds up SAL-PL-16e,
+  and through it the gate, SAL-PL-16g. The options: the words and limits as under "The words"
+  (elevated, and what the plan is written on); the same with 50 steps, 24 pictures and `ms` up to
+  30000; or the same with no picture added, a call with steps and no `picture` being refused.
 
 ## The words
 
-These stand on choice 52.
+Proposed, and not yet the person's: choice 150 settles them.
 
 `look` takes `steps`, a list run in order on each path once the page has loaded and settled.
 Each is an object with `do` and what that needs:
@@ -203,7 +206,8 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   nothing sent when blank or composing; `/` and Ctrl+K leading to the box, `/` written into an
   empty one with its input event, and neither while writing elsewhere, with a modal open or when
   already taken; `open`; `start` twice doing once; and nothing heard after `stop`.
-- [ ] [[e]] {after a; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as "The
+- [ ] [[e]] {after a; large} **`look` takes steps.** Waits on choice 150, under "Open": its words
+  and limits are built as the person settles them. `ToolCommands.Looking` reads `steps` as "The
   words" give them into the `LookRequest`, and refuses, before anything starts, an unknown `do`,
   a missing or extra field, a target with both `name` and `css`, `ms` out of range, more than 20
   steps and more than 12 pictures over the paths. `McpToolServer.Look` has the parameter with its
@@ -224,5 +228,5 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   and comes to rest with the task's parts in view; and the page throws no error through any of
   them.
 - [ ] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
-  `look` takes steps. The person looks at the work, with the pictures of a look that opens the
-  bar and goes into a task.
+  `look` takes steps. The person looks at the work and, once the salon that runs holds it, has an
+  agent take a `look` whose steps open the bar and go into a task, and sees its pictures.
