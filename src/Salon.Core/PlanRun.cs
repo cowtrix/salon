@@ -10,6 +10,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(TaskDropped), "taskDropped")]
 [JsonDerivedType(typeof(TaskSentBack), "taskSentBack")]
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
+[JsonDerivedType(typeof(BranchRechecked), "branchRechecked")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
@@ -184,6 +185,48 @@ public sealed record BranchChecked : PlanEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Overtaken { get; init; }
+}
+
+/// <summary>Which of the failed checks of a plan's branch.</summary>
+public enum BranchFailure
+{
+    /// <summary><see cref="PlanState.TaskEscalation"/>.</summary>
+    AfterTask,
+
+    /// <summary><see cref="PlanState.TookInEscalation"/>.</summary>
+    AfterTakingIn,
+
+    /// <summary><see cref="PlanState.LandingEscalation"/>.</summary>
+    ForLanding,
+}
+
+/// <summary>
+/// The user had checks that failed run again, on the commit they failed at. It speaks only of a failure of that
+/// kind and commit that still stands: passing ends it, failing replaces what it said.
+/// </summary>
+public sealed record BranchRechecked : PlanEvent
+{
+    public required BranchFailure Of { get; init; }
+    public required string Commit { get; init; }
+
+    /// <summary>The checks asked for: the one that had failed and those it left unrun.</summary>
+    public required IReadOnlyList<string> Checks { get; init; }
+
+    /// <summary>The check that failed; null when all passed.</summary>
+    public string? Failed { get; init; }
+
+    /// <summary>The end of what the failed check said.</summary>
+    public string Output { get; init; } = "";
+
+    /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Gate { get; init; }
+
+    /// <summary>A later commit's checks were recorded, so a pass after a taking in does not end what a task's checks said.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Overtaken { get; init; }
+
+    public string By { get; init; } = "";
 }
 
 /// <summary>
@@ -564,6 +607,31 @@ public sealed record PlanState
 
     public static PlanState Fold(IEnumerable<PlanEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
+    /// <summary>The failed check of that kind that stands; null when none does.</summary>
+    public BranchEscalation? FailureOf(BranchFailure of) => of switch
+    {
+        BranchFailure.AfterTask => TaskEscalation,
+        BranchFailure.AfterTakingIn => TookInEscalation,
+        _ => LandingEscalation,
+    };
+
+    private PlanState Rechecked(BranchRechecked x)
+    {
+        // A run of a commit that no failure of its kind is of says nothing: a newer one has taken that one's place.
+        if (FailureOf(x.Of) is not { } standing || standing.Commit != x.Commit)
+        {
+            return this;
+        }
+
+        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output };
+        return x.Of switch
+        {
+            BranchFailure.AfterTask => this with { TaskEscalation = still },
+            BranchFailure.AfterTakingIn => this with { TookInEscalation = still, TaskEscalation = still is null && !x.Overtaken ? null : TaskEscalation },
+            _ => this with { LandingEscalation = still, Landing = still is null && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing },
+        };
+    }
+
     public PlanState Apply(PlanEvent e)
     {
         var next = e switch
@@ -617,6 +685,7 @@ public sealed record PlanState
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
                 Approving = x.Failed is null ? Approving : null,
             },
+            BranchRechecked x => Rechecked(x),
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with { Landing = new PlanLanding(x.Gate, x.Commit), LandingEscalation = null },
             LandingChecked x => this with { Landing = null, Approving = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },

@@ -228,6 +228,10 @@ public static class PlanCheck
         if (state.Escalation is { } escalation)
         {
             output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");
+            if (state.Declined is null)
+            {
+                output.WriteLine($"  salon plan recheck {plan}");
+            }
         }
 
         if (state.Landing is { } landing && landing.Commit == tip)
@@ -256,6 +260,38 @@ public static class PlanCheck
         }
 
         return Program.Ok;
+    }
+
+    /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
+    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            output.WriteLine("A plan's failed checks are run again by its address: salon plan recheck SAL-PL-1");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        using var recheck = new PlanBranches(repository, time) { Resources = resources }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        foreach (var failed in recheck.Failed)
+        {
+            output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
+        }
+
+        var recorded = await recheck.RunAsync();
+        foreach (var ran in recorded)
+        {
+            output.WriteLine(ran.Failed is { } check
+                ? $"The check '{check}' failed at {Short(ran.Commit)}.\n{ran.Output}"
+                : $"The checks passed at {Short(ran.Commit)}.{(ran.Gate is { } gate ? $" A landing waits at gate {gate}." : "")}");
+        }
+
+        if (recorded.Count < recheck.Failed.Count)
+        {
+            output.WriteLine("Not every run was recorded: what it was for no longer stands.");
+        }
+
+        return recorded.Any(ran => ran.Failed is not null) ? Program.Escalated : Program.Ok;
     }
 
     /// <summary><c>salon plan budget</c>: the person adds to an approved plan's budget, and is told which of its tasks stopped for it.</summary>

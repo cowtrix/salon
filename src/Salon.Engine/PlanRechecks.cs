@@ -1,0 +1,194 @@
+using System.Text.Json;
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// Held for as long as checks of a plan's branch run in a worktree of the plan's: one run at a time, in any process.
+/// </summary>
+internal static class ChecksLock
+{
+    /// <summary>
+    /// The lock of the plan whose checks' worktrees are made under <paramref name="worktrees"/>; null while another
+    /// has it. The file is beside that folder: held as long as checks run, it must be in no checkout.
+    /// </summary>
+    public static IDisposable? TryTake(string worktrees)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(worktrees)!);
+            return new FileStream($"{worktrees}.checks.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>A failed check of a plan's branch that is to be run again.</summary>
+/// <param name="Commit">The commit it failed at, which it is run on.</param>
+/// <param name="Checks">The one that failed and those that run left unrun.</param>
+public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList<string> Checks);
+
+/// <summary>
+/// Failed checks of a plan, taken up to be run again. No other run of the plan's checks starts until this is
+/// disposed of.
+/// </summary>
+public sealed class PlanRecheck : IDisposable
+{
+    private readonly IDisposable _running;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<BranchRechecked>>> _run;
+
+    internal PlanRecheck(IReadOnlyList<FailedChecks> failed, IDisposable running, Func<CancellationToken, Task<IReadOnlyList<BranchRechecked>>> run) =>
+        (Failed, _running, _run) = (failed, running, run);
+
+    public IReadOnlyList<FailedChecks> Failed { get; }
+
+    /// <summary>
+    /// Runs them and records what each said. Gives what was recorded: nothing is for a failure that another has
+    /// taken the place of meanwhile, or of a plan since declined.
+    /// </summary>
+    public Task<IReadOnlyList<BranchRechecked>> RunAsync(CancellationToken cancellationToken = default) => _run(cancellationToken);
+
+    public void Dispose() => _running.Dispose();
+}
+
+public sealed partial class PlanBranches
+{
+    /// <summary>
+    /// Takes up every failed check that stands on a plan's branch or for its landing, to be run again on the commit
+    /// it failed at. No branch is moved. Throws <see cref="SalonSetupException"/>, saying why, where none has
+    /// failed or checks of the plan are running. This is the user's move only.
+    /// </summary>
+    public PlanRecheck BeginRecheck(PlanLog log)
+    {
+        Failing(log);
+        var running = TakeChecks(log) ??throw Refused($"The checks of plan {log.Plan} are running already.");
+        try
+        {
+            var state = Failing(log);
+            var config = ConfigLoader.Load(repository.MainRootFolder);
+
+            // A landing last: what the others end may be all that keeps its gate from being shown.
+            BranchFailure[] order = [BranchFailure.AfterTakingIn, BranchFailure.AfterTask, BranchFailure.ForLanding];
+            List<FailedChecks> failed = [];
+            foreach (var of in order)
+            {
+                if (state.FailureOf(of) is { } escalation)
+                {
+                    failed.Add(new FailedChecks(of, escalation.Commit, Unpassed(config, of, escalation)));
+                }
+            }
+
+            return new PlanRecheck(failed, running, cancellationToken => RecheckAsync(log, config, failed, cancellationToken));
+        }
+        catch
+        {
+            running.Dispose();
+            throw;
+        }
+    }
+
+    private IDisposable? TakeChecks(PlanLog log) => ChecksLock.TryTake(Driver.WorktreeRootOf(repository.MainRootFolder, log.Plan.ToString()));
+
+    private static PlanState Failing(PlanLog log)
+    {
+        var state = log.State();
+        if (!state.Approved)
+        {
+            throw Refused($"Plan {log.Plan} is not approved, so no check of it has failed.");
+        }
+
+        if (state.Declined is not null)
+        {
+            throw Refused($"Plan {log.Plan} was declined, which ended it.");
+        }
+
+        return state.Failing is null ? throw Refused($"No check of plan {log.Plan} has failed, so there is none to run again.") : state;
+    }
+
+    /// <summary>A run stops at the first check that fails, so those listed after it have not run on that commit.</summary>
+    private IReadOnlyList<string> Unpassed(SalonConfig config, BranchFailure of, BranchEscalation escalation)
+    {
+        var list = of switch
+        {
+            BranchFailure.ForLanding => config.LandingChecks,
+            BranchFailure.AfterTask => ChecksOfTask(escalation.TaskId) ?? config.OrdinaryChecks,
+            _ => config.OrdinaryChecks,
+        };
+        var from = list.ToList().IndexOf(escalation.Check);
+        List<string> checks = from < 0 ? [escalation.Check, .. list] : [.. list.Skip(from)];
+        if (checks.FirstOrDefault(name => name != Plans.CheckName && !config.Checks.ContainsKey(name)) is { } unknown)
+        {
+            throw Refused($"The repository has no check '{unknown}' any more, so it cannot be run again.");
+        }
+
+        return checks;
+    }
+
+    /// <summary>The checks of a task's workflow, as after its merge; null when they cannot be read.</summary>
+    private IReadOnlyList<string>? ChecksOfTask(string taskId)
+    {
+        try
+        {
+            var workflow = SalonJson.ParseWorkflow(File.ReadAllText(Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), taskId, "workflow.json")));
+            return [.. workflow.Steps.Where(s => s.Kind == StepKind.Check).SelectMany(s => s.Checks).Distinct(StringComparer.Ordinal)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, CancellationToken cancellationToken)
+    {
+        List<BranchRechecked> recorded = [];
+        foreach (var (of, commit, checks) in failures)
+        {
+            if (log.State() is var before && (before.Declined is not null || before.FailureOf(of)?.Commit != commit))
+            {
+                continue;
+            }
+
+            var (failed, said) = await RunAsync(log.Plan, config, checks, commit, cancellationToken);
+            var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
+            var made = log.Append(_time, plan =>
+            {
+                if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)
+                {
+                    return null;
+                }
+
+                var result = new BranchRechecked
+                {
+                    Of = of,
+                    Commit = commit,
+                    Checks = checks,
+                    Failed = failed,
+                    Output = said,
+                    Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
+                    By = repository.UserName(),
+                };
+
+                // The gate is shown only where it would be due with the failure ended: never for a commit the branch has left.
+                return failed is null && gate is not null && repository.ResolveBranch(plan.Branch!) == commit && plan.Apply(result).LandingDue(gate, commit)
+                    ? result with { Gate = gate }
+                    : result;
+            });
+
+            if (made is BranchRechecked rechecked)
+            {
+                recorded.Add(rechecked);
+                if (rechecked.Gate is not null)
+                {
+                    PlanLandings.WriteDiff(repository, log);
+                }
+            }
+        }
+
+        return recorded;
+    }
+
+    private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
+}

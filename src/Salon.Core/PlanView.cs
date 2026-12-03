@@ -67,6 +67,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 /// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
 public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string> Difference);
 
+/// <summary>A check that failed on a plan's branch or for its landing, and still stands.</summary>
+public sealed record PlanFailedCheckView(BranchFailure Of, string Check, string Commit);
+
 /// <summary>Something of a plan that stands and waits on someone above its tasks, as the page shows it.</summary>
 /// <param name="Key">The engine's key of it.</param>
 /// <param name="About">What an agent names it by: <c>budget</c>, <c>branch</c>, <c>conflict</c>, a task's reference or a step's address.</param>
@@ -126,6 +129,9 @@ public sealed record PlanView
 
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }
+
+    /// <summary>The failed checks that may be run again; none for a plan that has ended.</summary>
+    public IReadOnlyList<PlanFailedCheckView> FailedChecks { get; init; } = [];
 
     /// <summary>A task of the plan has neither merged nor been dropped: declining the plan ends it.</summary>
     public bool TasksUnderWay { get; init; }
@@ -204,6 +210,11 @@ public sealed record PlanView
             Steps = steps,
             Landing = declined || finished ? null : LandingOf(document, state, tip),
             Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
+            FailedChecks = declined || finished
+                ? []
+                : [.. Enum.GetValues<BranchFailure>()
+                    .Where(of => state.FailureOf(of) is not null)
+                    .Select(of => new PlanFailedCheckView(of, state.FailureOf(of)!.Check, state.FailureOf(of)!.Commit))],
             TasksUnderWay = state.Tasks.Any(task => !task.Dropped && task.Merged is null),
             Escalations = EscalationsOf(document, state, escalations ?? []),
         };

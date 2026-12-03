@@ -34,6 +34,7 @@ public class PlanColumnTests : PlaneContext
         public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Take($"reject {plan} '{reason}'");
         public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Take($"approve change {plan} {number}");
         public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Take($"reject change {plan} {number} '{reason}'");
+        public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Take($"recheck {plan}");
         public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Take($"budget {plan} {tokens}");
         public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Take($"decline {plan} '{reason}'");
     }
@@ -88,6 +89,26 @@ public class PlanColumnTests : PlaneContext
 
     private static void Answers(IRenderedComponent<WorldColumn> cut, string expected) =>
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
+
+    [Fact]
+    public void Check_again_stands_beside_a_failed_check_and_asks_for_the_plans_checks()
+    {
+        var cut = Column(true, Running() with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef")] });
+
+        Assert.Equal("process failed for the landing, at 0123456789ab", cut.Find(".plan-checks li").TextContent.Trim());
+        Press(cut, ".plan-checks", "Check again");
+
+        Answers(cut, $"Answered: recheck {First}");
+    }
+
+    [Fact]
+    public void There_is_no_check_again_where_no_check_failed()
+    {
+        var cut = Column(true, Running());
+
+        Assert.DoesNotContain("Check again", Buttons(cut));
+        Assert.Empty(cut.FindAll(".plan-checks"));
+    }
 
     private static PlanView Unapproved(long? budget, params string[] refusals) =>
         new() { Address = First, Title = "T", Unapproved = true, Budget = budget, Territory = ["src/**"], Refusals = refusals };

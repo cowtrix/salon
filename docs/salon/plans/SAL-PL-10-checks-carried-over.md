@@ -71,7 +71,7 @@ Budget: 2,500,000
   in the plan's log with the commit that moved it; the checks are then owed on the new
   commit as now. A task's checks of its merge are not stopped. Tests in
   `Salon.Engine.Tests`.
-- [ ] [[g]] Failed checks are run again on asking. `salon plan recheck <address>`, and
+- [x] [[g]] {by SAL-TK-119} Failed checks are run again on asking. `salon plan recheck <address>`, and
   "Check again" on the page beside a check that failed on the plan's branch or for its
   landing, run the checks that failed on the commit they failed at, with no move of the
   repository's branch; it is recorded in the plan's log, and a pass ends the escalation

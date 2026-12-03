@@ -83,6 +83,21 @@
         </section>
     }
 
+    @if (runs && plan.FailedChecks.Count > 0)
+    {
+        <section class="plan-checks" aria-label="Failed checks">
+            <ul>
+                @foreach (var failed in plan.FailedChecks)
+                {
+                    <li><code>@failed.Check</code> failed @After(failed.Of), at @failed.Commit[..Math.Min(12, failed.Commit.Length)]</li>
+                }
+            </ul>
+            <div class="commands">
+                <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RecheckAsync(repository, address))">Check again</button>
+            </div>
+        </section>
+    }
+
     @if (runs && plan.Change is { } change)
     {
         var number = change.Number;
@@ -174,6 +189,13 @@
     }
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private static string After(BranchFailure of) => of switch
+    {
+        BranchFailure.AfterTask => "after a task's merge",
+        BranchFailure.AfterTakingIn => "after a take in",
+        _ => "for the landing",
+    };
 
     private void AskToDecline()
     {

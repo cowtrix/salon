@@ -151,6 +151,7 @@ public static class PlanSummary
             $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.",
         BranchChecked { Failed: { } check, Overtaken: false } => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.",
         LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.",
+        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
         TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",

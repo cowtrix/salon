@@ -89,7 +89,7 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
 /// branch does not move.
 /// </summary>
-public sealed class PlanBranches(IRepository repository, TimeProvider? time = null)
+public sealed partial class PlanBranches(IRepository repository, TimeProvider? time = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -171,11 +171,18 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
     /// <summary>
     /// Runs the checks a task runs on the plan's branch as taking the repository's branch in left it,
     /// and records what they said in the plan's log. A check that fails is an escalation about the branch.
-    /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed.
+    /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed, as they are
+    /// while other checks of the plan's branch run.
     /// </summary>
     public async Task CheckAsync(PlanLog log, CancellationToken cancellationToken = default)
     {
-        if (log.State() is not { Declined: null, Owed: { } commit })
+        if (log.State() is not { Declined: null, Owed: not null })
+        {
+            return;
+        }
+
+        using var running = TakeChecks(log);
+        if (running is null || log.State() is not { Declined: null, Owed: { } commit })
         {
             return;
         }
@@ -200,6 +207,12 @@ public sealed class PlanBranches(IRepository repository, TimeProvider? time = nu
     {
         bool Due(PlanState plan) => plan.LandingDue(gate, commit) && repository.ResolveBranch(plan.Branch!) == commit;
         if (!Due(log.State()))
+        {
+            return;
+        }
+
+        using var running = TakeChecks(log);
+        if (running is null || !Due(log.State()))
         {
             return;
         }

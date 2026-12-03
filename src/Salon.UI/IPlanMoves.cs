@@ -33,6 +33,12 @@ public interface IPlanMoves
     /// <summary>Rejects the change to the plan that waits, named by its number. The reason may be empty.</summary>
     Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Refused();
 
+    /// <summary>
+    /// Runs the plan's failed checks again, on the commit they failed at. Done when they are under way: what they
+    /// say is recorded in the plan's log.
+    /// </summary>
+    Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Refused();
+
     /// <summary>Adds tokens to the plan's budget.</summary>
     Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Refused();
 

@@ -17,9 +17,50 @@ public sealed class PlanMoves(
     string? dataFolder = null,
     Action? changed = null,
     ISourceControl? sourceControl = null,
-    TimeProvider? time = null) : IPlanMoves
+    TimeProvider? time = null,
+    Func<IResourceQueue>? resources = null,
+    Action<Exception>? broke = null,
+    CancellationToken stopping = default) : IPlanMoves
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>The runs of failed checks that were asked for, done when each has ended.</summary>
+    public Task Rechecks { get; private set; } = Task.CompletedTask;
+
+    public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke() };
+        var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
+
+        // The checks take far longer than a page is to wait for an answer.
+        var run = Task.Run(async () =>
+        {
+            try
+            {
+                using (recheck)
+                {
+                    await recheck.RunAsync(stopping);
+                }
+            }
+            catch (Exception e)
+            {
+                // Nothing is recorded, so the failure stands and may be asked about again.
+                broke?.Invoke(e);
+            }
+            finally
+            {
+                changed?.Invoke();
+            }
+        });
+        lock (_rechecking)
+        {
+            Rechecks = Task.WhenAll(Rechecks, run);
+        }
+
+        return new CommandOutcome(true, $"{plan}: running the failed checks again.");
+    });
+
+    private readonly Lock _rechecking = new();
 
     public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => MakeAsync(repository, plan, (_, folder) =>
     {

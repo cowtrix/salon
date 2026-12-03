@@ -103,7 +103,10 @@ public static class HostApp
             {
                 services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>()));
                 services.AddSingleton<IPlanMoves>(provider => commands is IPlanTaskEnding ending
-                    ?new PlanMoves(repositories, ending, desks, () => provider.GetRequiredService<FolderTaskFeed>().Refresh())
+                    ?new PlanMoves(repositories, ending, desks, () => provider.GetRequiredService<FolderTaskFeed>().Refresh(),
+                        resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
+                        broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),
+                        stopping: provider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping)
                     : new NoPlanMoves());
             }
 
