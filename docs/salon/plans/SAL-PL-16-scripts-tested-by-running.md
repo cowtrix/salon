@@ -100,15 +100,18 @@ Territory: src/**, tests/**
 - **`chat.js` and `tooltip.js` are left.** The request names `plane.js` and `bar.js`. The
   harness serves them as well as these.
 - **A defect a running test finds is mended by the step that finds it**, with the test, and said
-  in the step's last message.
+  in the step's last message. A defect is where the script does not do what the step's line or
+  `docs/salon/design.md` says. Where it is unclear which behaviour is meant, the step leaves the
+  script as it is, claims neither, and says so in its last message.
 - **`look`'s steps stay within what `look` already holds to**: the same refusals, record and
   claims, and a browser that reaches nothing but this machine. A step acts on the page the
   repository's own command serves.
 - **No change to `salon.json`.** `tools.look` serves as it is.
-- **No wait on another plan.** SAL-PL-13b and SAL-PL-14d also change `StepTools.cs`, and
-  SAL-PL-13b `McpToolServer.cs` and `PromptBuilder.cs`. SAL-PL-16e changes only what concerns
+- **No wait on another plan.** SAL-PL-13c also changes `StepTools.cs`, `McpToolServer.cs` and
+  `PromptBuilder.cs`, and SAL-PL-14d `StepTools.cs`. SAL-PL-16e changes only what concerns
   `look` in them, and neither plan should hold this one.
-- **`AGENTS.md` and `docs/salon/design.md` are brought in line after the plan is carried out.**
+- **`AGENTS.md` and `docs/salon/design.md` are brought in line after the plan is carried out**,
+  by SAL-PL-16h. It is the person's: no task of this plan may write either file.
 
 ## Open
 
@@ -230,3 +233,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
 - [ ] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
   `look` takes steps. The person looks at the work and, once the salon that runs holds it, has an
   agent take a `look` whose steps open the bar and go into a task, and sees its pictures.
+- [ ] [[h]] {after g; human} Bring the documents in line. In `AGENTS.md`, say that the `process`
+  tier needs Edge or Chrome on the machine, that the page's scripts are tested by running them,
+  and, under "Looking at the page", that `look` takes steps. Have `docs/salon/design.md` say the
+  same of the tests and of `look`.
