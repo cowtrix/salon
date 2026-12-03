@@ -12,7 +12,7 @@ workflows. For instance, would a planning agent have caught this lack of depende
 of the fixes listed: "Yes, write SAL-PL-11 through the planner".
 
 Territory: src/**, tests/**
-Budget: 3,500,000
+Budget: 3,900,000
 
 ## What happened, 2026-12-03
 
@@ -62,6 +62,12 @@ Budget: 3,500,000
 - `salon plan check` (`PlanCheck.Run`) prints refusals, plans with no territory, and how
   many steps of two plans come after one another's. It says nothing of steps within a plan
   that may run side by side.
+- On the page, a plan not approved has its own Approve: `PlanCommands.razor` shows its
+  refusals, territory and budget from the `PlanView` that `PlanView.OfUnapproved` makes. It
+  says nothing of steps side by side either.
+- `TaskDetail.razor` shows a task from its `TaskView`, its facts under "Details". Nothing in
+  `src/Salon.UI/` shows that a task was brought up to date, and no step of SAL-PL-9 changes
+  what that file shows.
 
 ## Decided
 
@@ -95,14 +101,16 @@ forward there.
 - Every retry note of a task is shown to its reviewers and to later attempts of its author,
   whoever wrote it: the record does not tell the owner's from the person's. A note amends
   the brief and the task's description, never a plan's step line as approved.
-- The side-by-side list is said by `salon plan check` and `salon plan approve`, not by the
-  page, as the request names the check. It is not a refusal, and the `plans` check of a
+- The side-by-side list is said by `salon plan check`, by `salon plan approve` and by the
+  page beside a plan's Approve, since the request wants the person to see it at the
+  approval and they may approve in either place. On the page it stands with the territory
+  and the budget, under "Side by side". It is not a refusal, and the `plans` check of a
   planning task does not fail on it.
 - `salon update`'s behaviour and the new event are left for the documentation to describe
   once the plan is carried out.
 - The budget, reckoned from the quartiles of past `reviewed` tasks that SAL-PL-8 gives
-  (228,000, 544,000, 1,540,000): c large; a medium; b, d, e and f small; 2,996,000, and a
-  sixth more for the owner, rounded to 3,500,000.
+  (228,000, 544,000, 1,540,000): c large; a and f medium; b, d and e small; 3,312,000, and
+  a sixth more for the owner, rounded to 3,900,000.
 
 ## The words
 
@@ -162,12 +170,16 @@ Each was put to the user on 2026-12-03 and has no answer yet.
   has it with the task's ticks and splits made again. The task escalates as now, saying
   which, where a conflicted file is one the author may not write, the document cannot be so
   written, the workflow's last step has no loop to an author, git cannot say, or it has
-  done this twice. The page and the task's summary say that it was done. Changes
-  `src/Salon.Core/Events.cs`, `TaskState.cs`, `TaskView.cs`, `TaskPlanChanges.cs`,
-  `PromptBuilder.cs`, a new template in `src/Salon.Core/Texts/`, and
-  `src/Salon.Engine/Driver.cs` and `SummaryWriter.cs`. Tests in `Salon.Core.Tests` and
-  `Salon.Engine.Tests`: two tasks that change the same lines both merge; adjacent ticks in
-  the document; a mark left; each way it escalates.
+  done this twice. `TaskView` carries each time this was done, with the commit and the
+  files; the task's "Details" on the page lists the files under "Conflicts resolved", and
+  shows nothing there for a task it never happened to; the task's summary says the same.
+  Changes `src/Salon.Core/Events.cs`, `TaskState.cs`, `TaskView.cs`, `TaskPlanChanges.cs`,
+  `PromptBuilder.cs`, a new template in `src/Salon.Core/Texts/`,
+  `src/Salon.Engine/Driver.cs` and `SummaryWriter.cs`, and
+  `src/Salon.UI/Components/TaskDetail.razor`. Tests in `Salon.Core.Tests`,
+  `Salon.Engine.Tests` and `Salon.UI.Tests`: two tasks that change the same lines both
+  merge; adjacent ticks in the document; a mark left; each way it escalates; the page lists
+  the files.
 - [ ] [[d]] {after c} **A merge by hand is recorded.** `salon update` records as brought up
   to date a task whose branch is at one merge commit whose first parent is the task's head
   and whose second is a commit that the plan's branch, or for a task of no plan the
@@ -181,12 +193,16 @@ Each was put to the user on 2026-12-03 and has no answer yet.
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.
-- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9i, SAL-PL-10c} **The check says what runs side by
-  side.** `Salon.Core` works out, for a plan, the pairs of steps and parts that a task does,
-  unticked and not dropped, where neither comes after the other, directly or through others,
-  a part also coming after what its step does. `salon plan check` says them for each plan
-  not approved that has any, a line for each step naming those it may run beside, and `salon
-  plan approve` says the same of the plan it approves. Nothing is refused for it. Changes a
-  new file in `src/Salon.Core/` and `src/Salon.Cli/PlanCheck.cs`. Tests in
-  `Salon.Core.Tests` and beside the tests of `PlanCheck`.
+- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c}
+  **The approval says what runs side by side.** `Salon.Core` works out, for a plan, the
+  pairs of steps and parts that a task does, unticked and not dropped, where neither comes
+  after the other, directly or through others, a part also coming after what its step does.
+  `salon plan check` says them for each plan not approved that has any, a line for each step
+  naming those it may run beside, and `salon plan approve` says the same of the plan it
+  approves. `PlanView.OfUnapproved` carries the same lines, and the page shows them under
+  "Side by side" beside the plan's territory and budget, above its Approve, and nothing
+  where there are none. Nothing is refused for it. Changes a new file in `src/Salon.Core/`,
+  `src/Salon.Core/PlanView.cs`, `src/Salon.Cli/PlanCheck.cs` and
+  `src/Salon.UI/Components/PlanCommands.razor`. Tests in `Salon.Core.Tests`,
+  `Salon.UI.Tests` and beside the tests of `PlanCheck`.
 - [ ] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.
