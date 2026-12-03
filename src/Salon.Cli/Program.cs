@@ -162,7 +162,7 @@ public static class Program
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan),
-                ["plan", "budget", var plan, var tokens] =>PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
+                ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "revise", "--reason", var note] => PlanCheck.Revise(Directory.GetCurrentDirectory(), plan, note, Console.Out),
                 ["plan", "decide", var plan, "reject"] => PlanCheck.Reject(Directory.GetCurrentDirectory(), plan, null, Console.Out),

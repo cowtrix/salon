@@ -64,7 +64,7 @@ public sealed partial class PlanBranches
     public PlanRecheck BeginRecheck(PlanLog log)
     {
         Failing(log);
-        var running = TakeChecks(log) ??throw Refused($"The checks of plan {log.Plan} are running already.");
+        var running = TakeChecks(log) ?? throw Refused($"The checks of plan {log.Plan} are running already.");
         try
         {
             var state = Failing(log);
