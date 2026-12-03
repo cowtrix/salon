@@ -171,6 +171,7 @@ public sealed class PageLookerTests : IDisposable
 
         Assert.Empty(result.Pages);
         Assert.Contains("ended with code 0 before the page answered", result.Failure);
+        Assert.True(result.ServingEnded);
         Assert.Contains("could not start on ", result.Served);
         Assert.DoesNotContain("{port}", result.Served);
         Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));
