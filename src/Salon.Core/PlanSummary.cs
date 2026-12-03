@@ -182,7 +182,7 @@ public static class PlanSummary
 
     private static string Twice(CheckRerun? rerun) => rerun is null ? "" : $" It failed twice: the second run ran {rerun.Again()}.";
 
-    private static void Section(StringBuilder sb,string title, IEnumerable<string> lines)
+    private static void Section(StringBuilder sb, string title, IEnumerable<string> lines)
     {
         var all = lines.ToList();
         if (all.Count == 0)

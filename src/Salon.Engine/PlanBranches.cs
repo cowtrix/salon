@@ -66,7 +66,7 @@ internal static class CheckRuns
             }
 
             var result = await commands.RunAsync(
-                new CommandRequest(selected ?? config.Checks[name], folder,timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is null)

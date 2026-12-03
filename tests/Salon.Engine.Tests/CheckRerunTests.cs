@@ -106,9 +106,9 @@ public class CheckRerunTests
         Assert.Equal([Whole, Whole], table.CommandLines);
     }
 
-    private static async Task<SimulatedTestRepo> Merged(SimulatedChecks checks)
+    private static async Task<SimulatedTestRepo> Merged(SimulatedChecks checks, SalonConfig? config = null)
     {
-        var repo = new SimulatedTestRepo(Planned);
+        var repo = new SimulatedTestRepo(config ?? Planned);
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.CommitPath(Document, "A plan");
@@ -180,6 +180,28 @@ public class CheckRerunTests
 
         Assert.Equal(3, checks.Table.CommandLines.Count(line => line == Build));
         AssertRecorded(repo, BranchFailure.AfterTask, again);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Named_tests_that_fail_after_a_task_are_run_again_with_the_selected_command(bool again)
+    {
+        var config = Planned with { Checks = Named.Checks.Append(new("build", Build)).ToDictionary(), CheckReaders = Named.CheckReaders, Tools = Named.Tools };
+        var checks = new SimulatedChecks();
+        // The first is the task's own check step.
+        checks.Table.AnswersOnce(Whole, 0, OnePassed).AnswersOnce(Whole, 1, Failure())
+            .AnswersMatching(Selected, again ? 1 : 0, again ? Failure() : OnePassed);
+
+        using var repo = await Merged(checks, config);
+
+        var tests = checks.Table.CommandLines.Where(line => line != Build).ToList();
+        Assert.Equal(3, tests.Count);
+        Assert.Equal([Whole, Whole], tests[..2]);
+        Assert.Matches(Selected, tests[2]);
+        var state = Log(repo).State();
+        var rerun = again ? state.FailureOf(BranchFailure.AfterTask)!.Rerun! : Assert.Single(state.PassedUnchanged).Rerun;
+        Assert.Equal(["A.FooTests.One"], rerun.Tests);
     }
 
     [Theory]

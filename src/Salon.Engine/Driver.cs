@@ -1526,7 +1526,8 @@ public sealed class Driver
                 },
                 cancellationToken,
                 Addresses.Parse(State.WritesPlan),
-                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null);
+                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
+                selected);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
