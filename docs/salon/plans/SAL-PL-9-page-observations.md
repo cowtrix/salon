@@ -99,7 +99,7 @@ Territory: src/**, tests/**
 - [ ] [[c]] {after b, SAL-PL-7} **The planner writes titles.** `plan.md` tells the planner to title
   each step, in the words above, and its example steps have titles. `TextsTests` holds the
   words.
-- [ ] [[d]] {after b} **The gate decides its landing.** Selecting the step a landing waits at shows
+- [x] [[d]] {after b; by SAL-TK-134} **The gate decides its landing.** Selecting the step a landing waits at shows
   the landing's moves, as the plan's node does. They are Approve, Send back and Discard…,
   each with its tip from the words above, and Discard… asks to be confirmed as End plan…
   does; the "About" is gone. End plan… is on the plan's node only, apart from the landing.

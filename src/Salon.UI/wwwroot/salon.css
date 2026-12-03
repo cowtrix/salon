@@ -621,6 +621,7 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
 .column .plan-moves .plan-budget, .column .plan-moves .plan-decline { margin-top: 1.4rem; }
+.column .plan-moves .plan-decline { border-top: 1px solid var(--line); padding-top: 1rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }
