@@ -76,12 +76,14 @@ public sealed class ScriptFixtureTests(ScriptFixture scripts)
     [Fact]
     public async Task A_browser_stopped_while_it_starts_is_ended_and_its_profile_discarded()
     {
+        var executable = HeadlessBrowser.FindBrowser();
+        Assert.True(executable is not null, "No Edge or Chrome was found on this machine.");
         var profile = Path.Combine(Path.GetTempPath(), $"salon-scripts-{Guid.NewGuid():N}");
         using var stop = new CancellationTokenSource();
         var process = 0;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HeadlessBrowser.StartAsync(
-            HeadlessBrowser.FindBrowser()!, profile, p => { process = p.Id; stop.Cancel(); }, stop.Token));
+            executable, profile, p => { process = p.Id; stop.Cancel(); }, stop.Token));
 
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(process));
         Assert.False(Directory.Exists(profile), $"{profile} is left.");
