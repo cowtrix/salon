@@ -115,7 +115,7 @@ public class InterveningTests
     }
 
     [Fact]
-    public async Task The_note_reaches_only_the_attempt_that_follows_it()
+    public async Task A_retry_note_reaches_every_later_attempt_and_is_why_only_the_next_one_runs()
     {
         var (repo, driver, provider, _) = await Escalated();
         using var _ = repo;
@@ -123,7 +123,8 @@ public class InterveningTests
         await driver.RetryAsync("r", "the note");
 
         var withNote = provider.Requests.Where(r => r.Prompt.Contains("the note", StringComparison.Ordinal)).ToList();
-        Assert.Equal([("implement", 4)], withNote.Select(r => (r.StepId, r.Attempt)));
+        Assert.Equal([("implement", 4), ("implement", 5), ("implement", 6)], withNote.Select(r => (r.StepId, r.Attempt)));
+        Assert.Equal([4], withNote.Where(r => r.Prompt.Contains("## A note on why this step runs again", StringComparison.Ordinal)).Select(r => r.Attempt));
     }
 
     [Fact]

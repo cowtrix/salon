@@ -161,6 +161,26 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void The_planner_is_told_to_order_steps_that_change_the_same_files_and_the_reviewer_to_fail_two_that_are_not()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("Steps with nothing between them start at once, each on a branch of its own, and neither sees the other's work until it is merged. Where two steps change the same files, put one after the other. Name in each step the files or folders it changes.", planner, StringComparison.Ordinal);
+        Assert.Contains("Two steps with nothing between them that change the same file are a finding. Read the code to tell which files a step changes.", reviewer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_planner_is_told_to_write_each_step_in_whole_sentences_and_the_reviewer_to_fail_one_that_is_not()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("Write each step in whole sentences, each of which stands alone. Name what a sentence is about: never \"it\", \"this\", \"that\" or \"the above\" for something another sentence said. Name another step only by its full address, such as `SAL-PL-2c`, and a part of the plan by its heading.", planner, StringComparison.Ordinal);
+        Assert.Contains("A step with a sentence that is not whole, or that names its subject only by \"it\", \"this\", \"that\" or \"the above\", is a finding; so is a step named other than by its full address.", reviewer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_step_that_may_ask_is_told_to_ask_only_what_is_worth_asking()
     {
         var questions = Texts.Template("questions");

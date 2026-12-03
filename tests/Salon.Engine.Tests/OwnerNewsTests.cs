@@ -70,6 +70,7 @@ public sealed class OwnerNewsTests : IDisposable
         var said = Assert.Single(SaidBySalon);
         Assert.StartsWith("Step TST-PL-1a is ready to start. Its line, as the user approved it: \"One 'thing'.\".", said);
         Assert.Contains("`brief`", said);
+        Assert.Contains("territory, outside which its brief asks for no change: `src/**`, `tests/**`.", said);
         var due = Assert.Single(news.Due());
         Assert.Equal((One, Conversation.Pending.Last().Seq, (int?)null), (due.Plan, due.UpTo, due.OpenTurn));
 
@@ -103,6 +104,36 @@ public sealed class OwnerNewsTests : IDisposable
             $"Write src/ok.txt so that it says pass.\n\nThe step's line, as the user approved it: One \"thing\".\n\nThis is step TST-PL-1a of the plan in {Document}.",
             news.Briefed(steps[0]).Description);
         Assert.Equal(steps[1], news.Briefed(steps[1]));
+    }
+
+    [Fact]
+    public void A_ready_part_is_told_with_the_territory_as_an_approved_change_left_it()
+    {
+        using var repo = Approved();
+        var step = Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1a");
+        var log = new PlanLog(repo.Root, One);
+        var approved = log.State();
+        log.Append(TimeProvider.System, _ => new ChangeProposed { Change = 1, Lines = "", Territory = ["docs/**"] });
+        log.Append(TimeProvider.System, _ => new ChangeApproved { Change = 1, Steps = approved.Steps, Territory = ["docs/**"], Budget = approved.Budget, Commit = "c1" });
+
+        Assert.True(News(repo).Holds(step with { Step = "TST-PL-1a.1", Of = step.Text }));
+
+        var said = Assert.Single(SaidBySalon);
+        Assert.StartsWith("Part TST-PL-1a.1 is ready to start.", said);
+        Assert.Contains("territory, outside which its brief asks for no change: `docs/**`. Call `brief`", said);
+    }
+
+    [Fact]
+    public async Task A_brief_that_names_a_path_outside_the_territory_is_accepted()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.True(news.Holds(Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1a")));
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Briefs("is ready", "a", "Read CLAUDE.md, then change docs/other.md."))));
+
+        Assert.Contains("Recorded.", Assert.Single(Answers));
+        Assert.Equal("Read CLAUDE.md, then change docs/other.md.", Assert.Single(Conversation.Briefs).Value);
     }
 
     [Fact]

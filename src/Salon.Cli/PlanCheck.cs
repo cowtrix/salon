@@ -34,6 +34,12 @@ public static class PlanCheck
                     output.WriteLine($"  {line}");
                 }
             }
+
+            var approved = OnBranches(repository, sourceControl, output);
+            foreach (var plan in unapproved)
+            {
+                WriteSideBySide(output, plan, plans, approved);
+            }
         }
 
         foreach (var edges in together.Edges)
@@ -57,6 +63,59 @@ public static class PlanCheck
         {
             return true;
         }
+    }
+
+    private static void WriteSideBySide(TextWriter output, PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PlanOnBranch> approved)
+    {
+        if (PlanSideBySide.Lines(plan, plans, approved) is { Count: > 0 } lines)
+        {
+            output.WriteLine($"{plan.Address}, side by side:");
+            foreach (var line in lines)
+            {
+                output.WriteLine($"  {line}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The approved plans that have not ended, each as its branch has it. One that cannot be read is said to be left
+    /// out. The repository is opened only where there is such a plan.
+    /// </summary>
+    private static List<PlanOnBranch> OnBranches(string folder, ISourceControl? sourceControl, TextWriter output)
+    {
+        var read = new List<PlanOnBranch>();
+        var repository = new Lazy<IRepository>(() => PlanLandings.Open(folder, sourceControl));
+        var runs = Path.Combine(folder, PlanRuns.Folder);
+        foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName).Order(StringComparer.Ordinal) : Enumerable.Empty<string?>())
+        {
+            if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
+            {
+                continue;
+            }
+
+            try
+            {
+                var state = new PlanLog(folder, plan).State();
+                if (state is not { Approved: true, Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
+                {
+                    continue;
+                }
+
+                if (repository.Value.ReadFileAt(repository.Value.ResolveBranch(branch), document) is { } text)
+                {
+                    read.Add(new PlanOnBranch(Plans.Read(plan, text), state));
+                    continue;
+                }
+
+                output.WriteLine($"{plan} is left out of what runs side by side: {document} is not on {branch}.");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SourceControlException or GitException)
+            {
+                output.WriteLine($"{plan} is left out of what runs side by side: {e.Message}");
+            }
+        }
+
+        return read;
     }
 
     /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
@@ -113,6 +172,11 @@ public static class PlanCheck
         {
             output.WriteLine(line);
         }
+
+        // Approving refuses a document with changes not committed, so the checkout's is the one approved.
+        var root = PlanLandings.Open(folder, sourceControl).MainRootFolder;
+        var plans = PlanFiles.Read(root);
+        WriteSideBySide(output, plans.Single(p => p.Address == plan), plans, OnBranches(root, sourceControl, output));
 
         return Program.Ok;
     }

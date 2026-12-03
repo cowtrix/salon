@@ -52,6 +52,16 @@
                     <dt>Worked out</dt>
                     <dd>@(worked.Total is { } total ? Number(total) : "None")</dd>
                 }
+                @if (plan.SideBySide.Count > 0)
+                {
+                    <dt>Side by side</dt>
+                    <dd class="plan-beside">
+                        @foreach (var line in plan.SideBySide)
+                        {
+                            <div>@line</div>
+                        }
+                    </dd>
+                }
             </dl>
             @if (plan.WorkedOut is { } reckoned)
             {

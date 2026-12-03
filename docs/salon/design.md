@@ -246,7 +246,7 @@ detailed view should be gated on selection, not on zoom distance."
   the picture, from the task's own place, and take no share of the circle: no neighbour
   moves aside, and no region changes size, for what is opened. The layout is still worked
   out, never simulated, and keeps no history: things move when a task arrives or finishes.
-  (Changed 2026-12-01, `plans/plane_stable_layout_plan.md`, stage 1: this replaces "An opened
+  (Changed 2026-12-01, `plans/done/plane_stable_layout_plan.md`, stage 1: this replaces "An opened
   task takes a wider share for its parts and its neighbours move aside" and "or is opened".
   A task starting or finishing can still move other tasks, since stage 2, kept slots, is not
   built and not decided; the plan says where it stands.)

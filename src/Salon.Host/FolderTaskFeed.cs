@@ -415,7 +415,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, read, escalations) { Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -439,7 +439,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary>
         /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
-        /// document, a finished one's, the logs there are, <c>salon.json</c> or the commit checked out has changed; with no plan's document, git is not asked.
+        /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
+        /// branch or whether that plan has ended has changed; with no plan's document, git is not asked.
         /// </summary>
         private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
         {
@@ -450,7 +451,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _repository ??= PlanLandings.Open(path);
                 var files = PlanFiles.Stamp(path);
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
-                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head]);
+                var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
+                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
                 if (stamp == _unapprovedStamp)
                 {
                     return false;
@@ -470,11 +472,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                 var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
                 var pricing = unapproved.Count > 0 ? PlanPricing.Read(_repository) : null;
+                IReadOnlyList<PlanOnBranch> approved = [.. _read.Values.Select(r => new PlanOnBranch(r.Document, r.State))];
                 _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing!.Of(r.Document)));
+                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing!.Of(r.Document), approved));
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);
@@ -542,6 +545,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && a.FailedChecks.SequenceEqual(b.FailedChecks)
+            && a.SideBySide.SequenceEqual(b.SideBySide)
             && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))
@@ -553,6 +557,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
         private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan, PlanDocument Document, EscalationRead Escalations)
         {
+            /// <summary>The plan's state as its log had it when <see cref="Document"/> was read.</summary>
+            public required PlanState State { get; init; }
+
             public bool Unmet { get; init; }
 
             public long At { get; init; }
