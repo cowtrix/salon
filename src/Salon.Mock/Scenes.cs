@@ -499,30 +499,30 @@ public static class Scenes
             new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
 
         world.AddPlan("demo", "The importer reads dates", finished: true,
-            Step("a", "The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
-            Step("b", "A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
-            Step("c", "The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
+            Step("a", "**Dates in three forms.** The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
+            Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
+            Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
         var stopped = Done(6, 120);
         world.AddPlan("demo", "The export may be resumed", finished: false,
-            Step("a", "An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
-            Step("b", "The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
-            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
+            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
+            Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
             {
                 After = ["a"],
                 Parts =
                 [
-                    Step("c.1", "A broken export is found where it stopped.", PlanStepState.Done, false, stopped) with { By = Addresses.Parse(stopped.Shortcode) },
+                    Step("c.1", "**Find the break.** A broken export is found where it stopped.", PlanStepState.Done, false, stopped) with { By = Addresses.Parse(stopped.Shortcode) },
                     Step("c.2", "It is taken up from there.", PlanStepState.Running, false, export),
                 ],
             },
-            Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
-            Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
-            Step("f", "A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
+            Step("d", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
+            Step("e", "**First landing.** The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
+            Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
-            Step("h", "The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
+            Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

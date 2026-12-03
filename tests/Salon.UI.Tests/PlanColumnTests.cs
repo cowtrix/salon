@@ -450,6 +450,50 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_step_is_listed_by_letter_and_title_and_selected_shows_its_title_as_a_heading_with_the_rest_beneath()
+    {
+        var plan = Running() with
+        {
+            Steps =
+            [
+                new PlanStepView
+                {
+                    Letter = "b",
+                    Text = "**Retry after a merge.** The task runs again.",
+                    Parts = [new() { Letter = "b.1", Text = "**Find the break.** Half." }],
+                },
+                new PlanStepView { Letter = "c", Text = "The check runs over every plan there is, and refuses what it must." },
+            ],
+        };
+        var cut = Column(false, plan);
+
+        Assert.Equal(["b Retry after a merge", "c The check runs over every plan there…"], cut.FindAll(".plan-steps li .as-link").Select(b => b.TextContent.Trim()));
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
+        cut.Render();
+
+        Assert.Contains("b Retry after a merge", cut.Find("h2").TextContent);
+        Assert.Equal("The task runs again.", cut.Find(".step-text").TextContent);
+        Assert.Equal("b.1 Find the break Half.", cut.Find(".step-parts li span").TextContent);
+        Assert.DoesNotContain("**", cut.Markup);
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "c")));
+        cut.Render();
+
+        Assert.Contains("c The check runs over every plan there…", cut.Find("h2").TextContent);
+        Assert.Equal("The check runs over every plan there is, and refuses what it must.", cut.Find(".step-text").TextContent);
+    }
+
+    [Fact]
+    public void A_landing_names_its_gate_by_letter_and_title()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting with { Text = "**The moves.** The moves land." } });
+
+        Assert.Equal("Landing at gate d The moves", cut.Find(".plan-landing h3").TextContent);
+        Assert.Equal("The moves land.", cut.Find(".plan-landing p").TextContent);
+    }
+
+    [Fact]
     public void An_escalation_of_an_ended_plan_says_so()
     {
         var cut = Column(false, new PlanView { Address = First, Declined = true, Escalations = [new("budget:1", "budget", "Used up.", Escalations.User)] });

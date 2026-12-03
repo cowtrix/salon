@@ -405,7 +405,7 @@
 
     private static string BoundName(WorldNode within) => within.Kind switch
     {
-        NodeKind.PlanStep => $"{within.Address} {within.Text}",
+        NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
         NodeKind.Task => Format.Title(within),
         _ => within.Label,
     };
@@ -531,7 +531,8 @@
         NodeKind.Desk => "Desk",
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
         NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 28) : null,
-        NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? $"{node.Letter} {node.Text}" : node.Text ?? "", 22),
+        // A gate draws its shape where another step draws its letter.
+        NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? node.Label : StepTitles.Of(node.Text ?? ""), 22),
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => Format.Cut(node.Label, 14),
     };
@@ -540,7 +541,8 @@
     {
         NodeKind.Desk => "Desk",
         NodeKind.Repository => node.Id,
-        NodeKind.PlanStep or NodeKind.Plan or NodeKind.Task when node.Address is { Length: > 0 } address => address,
+        NodeKind.PlanStep when node.Address is { Length: > 0 } address => Format.Cut($"{address} {StepTitles.Of(node.Text ?? "")}", 28),
+        NodeKind.Plan or NodeKind.Task when node.Address is { Length: > 0 } address => address,
         _ => Format.Cut(node.Label, 16),
     };
 

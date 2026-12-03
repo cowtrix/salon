@@ -195,7 +195,7 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? one.Address : one.Label)</button>
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
                                 @if (one.State != NodeState.AwaitingHuman)
                                 {
                                     <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
@@ -263,14 +263,18 @@
                     @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
                     {
                         <li @key="one.Id">
-                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @Format.Cut(one.Text ?? "", 60)</button>
+                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
                             <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                         </li>
                     }
                 </ul>
                 break;
             case NodeKind.PlanStep:
-                <p class="step-text">@node.Text</p>
+                @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
+                {
+                    <p class="step-text">@beneath</p>
+                }
+
                 @if (node.Marks.Count > 0)
                 {
                     <p class="muted">@string.Join(", ", node.Marks)</p>
@@ -283,7 +287,7 @@
                         @foreach (var part in node.Parts)
                         {
                             <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
-                                <span><b>@part.Letter</b> @part.Text</span>
+                                <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
                                 <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
                             </li>
                         }

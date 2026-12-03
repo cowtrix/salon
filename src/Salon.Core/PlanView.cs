@@ -26,6 +26,10 @@ public sealed record PlanStepView
 {
     public required string Letter { get; init; }
     public string Text { get; init; } = "";
+
+    /// <summary>The title written first in <see cref="Text"/>, or its first words: see <see cref="StepTitles"/>.</summary>
+    public string Title => StepTitles.Of(Text);
+
     public bool Human { get; init; }
     public bool Spends { get; init; }
     public bool Gate { get; init; }

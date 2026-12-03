@@ -89,7 +89,7 @@ Territory: src/**, tests/**
   collapsed the two bars stay, thin, at its foot. The feed reads the budget on its first
   look and whenever the budget file changes. A scene of `serve --mock` shows each colour.
   Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[b]] **Steps have titles.** A step or part whose text begins with a bold run ending
+- [x] [[b]] {by SAL-TK-132} **Steps have titles.** A step or part whose text begins with a bold run ending
   in a full stop has that as its title, without the full stop; `PlanStep` and
   `PlanStepView` carry it. One without has its first words, cut at 40 characters. The plan
   check refuses a title longer than 40 characters, or not on one line, with the reason and

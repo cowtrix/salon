@@ -68,8 +68,12 @@
     @if (runs && plan.Landing is { } landing)
     {
         <section class="plan-landing" aria-label="Landing">
-            <h3>Landing at gate @landing.Gate</h3>
-            <p>@landing.Text</p>
+            <h3>Landing at gate @landing.Gate @StepTitles.Of(landing.Text)</h3>
+            @if (StepTitles.Beneath(landing.Text) is { Length: > 0 } beneath)
+            {
+                <p>@beneath</p>
+            }
+
             @if (landing.Carried is { } carried)
             {
                 <p class="muted">@(carried.NoneRan ? "No check run. All carried:" : "Carried checks:")</p>
@@ -129,7 +133,7 @@
         <section class="plan-change" aria-label="Change">
             <h3>Change @number</h3>
             <p class="why">@change.Why</p>
-            <pre class="output difference">@string.Join("\n", change.Difference)</pre>
+            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
             <div class="commands">
                 <input type="text" aria-label="Reason for rejecting the change" placeholder="Reason, if any" @bind="_changeReason" />
                 <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number))">Approve</button>
