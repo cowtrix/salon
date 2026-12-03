@@ -153,7 +153,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
 
 ## Steps
 
-- [ ] [[a]] {large} **Salon has one browser driver, and a test can run a script in it.** A new
+- [ ] [[a]] {large} **Salon has one browser driver.** A test can run a script in it. A new
   `Salon.Engine/HeadlessBrowser.cs` takes over what `PageLooker` now holds (finding,
   starting and ending the browser, and `Cdp`) and defines, on a tab: loading an address, emulating size,
   colour scheme and reduced motion, evaluating an expression, waiting until one is true, taking
@@ -184,7 +184,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   `PlaneScriptSecondPassTests`, the tests of the report and of the key in `PlaneScriptFixTests`,
   and the script assertions of the dashes-of-focus test in `PlanePageTests`, whose stylesheet
   assertions stay.
-- [ ] [[c]] {after b} **The plane's motion and its stopping are tested by running it.** Tests of
+- [ ] [[c]] {after b} **The plane's motion and stopping.** Both are tested by running it. Tests of
   `plane.js` hold: `moveTo` passing through views between and ending on the box; a later move or
   wheel turn replacing one under way; a wheel turn closing on its zoom over several frames, and
   ending where the zoom can go no further; with reduced motion, each arriving at once; a press
