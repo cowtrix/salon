@@ -62,7 +62,7 @@
                 <ul class="plan-carried" aria-label="Carried checks">
                     @foreach (var check in carried.Checks)
                     {
-                        <li title="@check.Changed @(check.Changed == 1 ? "path" : "paths") changed since"><code>@check.Check</code> passed at @check.From[..Math.Min(12, check.From.Length)]</li>
+                        <li data-tip="@check.Changed @(check.Changed == 1 ? "path" : "paths") changed since"><code>@check.Check</code> passed at @check.From[..Math.Min(12, check.From.Length)]</li>
                     }
                 </ul>
             }
