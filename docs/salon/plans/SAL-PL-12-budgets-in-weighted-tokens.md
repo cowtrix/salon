@@ -37,7 +37,12 @@ Territory: src/**, tests/**
   weights.
 - `SummaryWriter` writes a task's summary with `tokens:` and `budget:` in its head and a table
   of steps with a model and unweighted tokens for each finished attempt. `PlanSummary` writes
-  what `SpendingLimit` gives.
+  what `SpendingLimit` gives, and says `tokens unknown` for a task it gives nothing for. A
+  plan's last landing and its decline write that summary through `PlanSummaries`.
+- `FolderTaskFeed` builds each task's `TaskView` with the `salon.json` it read for that task,
+  and does not read it again once it has one. `PlanMoves.AddPlanBudgetAsync` (`Salon.Host`)
+  records the tokens, then counts what the plan has used, and where that fails says the tokens
+  were added and gives the error.
 - `PlanPricing.Read` takes each past task's `tokens` from its committed `summary.md`.
   `PlanBudget` takes a figure for each size from those and adds a sixth for the owner.
 - A task's `events.jsonl` is not committed (`docs/salon/.gitignore`); its summary is.
@@ -66,7 +71,9 @@ Territory: src/**, tests/**
   the limit takes them, and not by the models a task's log holds. A model no role level names
   now, or a report with no model, counts for 1, as in `SalonConfig.WeightOf`.
 - A summary written while `salon.json` cannot be read leaves its `tokens:` line and the token
-  cells of its table empty, and still has its `by-model:` line, which needs no weight.
+  cells of its table empty, and still has its `by-model:` line, which needs no weight. A plan's
+  summary written then leaves its `tokens:` line empty and says what the plan and each task used
+  is unknown. A broken file thereby stops no task's end, landing or decline.
 - A summary without a `by-model:` line is weighed from the task's log where the log is on the machine
   and reads to its end. Otherwise the task counts for no figure. Its unweighted `tokens:` line
   is never used, and its table of steps is not parsed, since the table leaves out attempts
@@ -82,7 +89,8 @@ Territory: src/**, tests/**
   records, not budgets, and stay unweighted. The usage page's limit and Weighted column are
   weighted already.
 - The sizes: a and b large, each changing how a budget is counted and held across a dozen
-  files or so in several projects; c unmarked; d and e small.
+  files or so in several projects; c unmarked; d unmarked, its changes being words, but in some
+  twenty files and the tests that hold them; e small.
 
 ## Open
 
@@ -119,15 +127,19 @@ Territory: src/**, tests/**
   compares like with like against the limit. A `SpendingLimit` that remembers logs keeps
   unweighted tokens by model and weighs them on each read, and the page reads a plan's
   escalations again when `salon.json` changes. Where `salon.json` cannot be read, plans'
-  budgets are treated as Choice 132 under "Open" says, with a test of it.
-  Changes `src/Salon.Core/Spending.cs`, `src/Salon.Engine/SpendingLimit.cs`, `Driver.cs`,
-  `PlanScheduler.cs`, `DeskRoom.cs`, `OwnerRoom.cs`, `OwnerNews.cs`, `PlanSummaries.cs`,
-  `PlanBudgets.cs`, `PlanChanges.cs`, `src/Salon.Cli/PlanCheck.cs` and
-  `src/Salon.Host/FolderTaskFeed.cs`, where each must handle the unread configuration. Tests in `Salon.Core.Tests`, `Salon.Engine.Tests`
+  budgets are treated as Choice 132 under "Open" says; on a, `PlanScheduler`, `Driver`,
+  `OwnerNews` and the page stop nothing and raise no escalation for a plan's budget,
+  `add_budget`, `add_plan_budget` and `salon plan show` fail with the configuration's error,
+  `salon plan budget` and `PlanMoves.AddPlanBudgetAsync` say the tokens were added and give that
+  error, and a plan's summary is written as under "The author's choices".
+  Changes `src/Salon.Core/Spending.cs`, `PlanSummary.cs`, `src/Salon.Engine/SpendingLimit.cs`,
+  `Driver.cs`, `PlanScheduler.cs`, `DeskRoom.cs`, `OwnerRoom.cs`, `OwnerNews.cs`,
+  `PlanSummaries.cs`, `src/Salon.Cli/PlanCheck.cs`, `src/Salon.Host/FolderTaskFeed.cs` and
+  `PlanMoves.cs`. Tests in `Salon.Core.Tests`, `Salon.Engine.Tests`
   (`SpendingLimitTests`, `SpendingLimitSimulatedTests`, `PlanBudgetTests`) and
   `Salon.Host.Tests`: a verifier's tokens count double and a cheap model's a twentieth, a
-  changed weight changes a remembered plan's count, and a plan stops at its budget in weighted
-  tokens.
+  changed weight changes a remembered plan's count, a plan stops at its budget in weighted
+  tokens, and what is done while `salon.json` cannot be read.
 - [ ] [[b]] {after a; large} **A task's budget is weighted.** `TaskState` keeps a
   task's unweighted tokens by model and gives its weighted use, by the count SAL-PL-12a
   defines, in place of `TokensUsed`. `Planner` and `Driver` hold a task's budget against that
@@ -136,14 +148,19 @@ Territory: src/**, tests/**
   recorded. `TaskView` gives the weighted use of the task, of each model and of each step,
   beside the unweighted in and out of each attempt, and every builder of a view that reports
   use passes the configuration, among them `OwnerRoom`, `PlanEscalations`, `DeskRoom` and the
-  Desk's task status. Where `salon.json` cannot be read, tasks' budgets are treated as
-  Choice 132 says, with a test of it.
+  Desk's task status. `FolderTaskFeed` builds the page's views again when the main checkout's
+  `salon.json` changes. Where `salon.json` cannot be read, tasks' budgets are treated as
+  Choice 132 says; on a, a view gives no weighted use, `Planner` stops nothing for a task's
+  budget, `salon budget` and `add_budget` fail with the configuration's error, and the Desk's
+  task status and the page give no used figure.
   Changes `src/Salon.Core/TaskState.cs`, `Planner.cs`, `TaskView.cs`, `Desk.cs`,
-  `src/Salon.Engine/Driver.cs`, `OwnerRoom.cs`, `PlanEscalations.cs`, `DeskRoom.cs`, and the
-  uses of `TokensUsed` in `src/Salon.UI/` and `src/Salon.Mock/` as far as the build needs.
-  Tests in `Salon.Core.Tests` and `Salon.Engine.Tests`: a task stops at its budget in weighted
-  tokens, one whose steps run on two models counts each at its weight, an old log counts
-  weighted, and each refusal of too small an addition.
+  `src/Salon.Engine/Driver.cs`, `OwnerRoom.cs`, `PlanEscalations.cs`, `DeskRoom.cs`,
+  `src/Salon.Host/FolderTaskFeed.cs`, and the uses of `TokensUsed` in `src/Salon.UI/` and
+  `src/Salon.Mock/` as far as the build needs. Tests in `Salon.Core.Tests`,
+  `Salon.Engine.Tests` and `Salon.Host.Tests`: a task stops at its budget in weighted tokens,
+  one whose steps run on two models counts each at its weight, an old log counts weighted, a
+  changed weight changes a task's view, each refusal of too small an addition, and what is done
+  while `salon.json` cannot be read.
 - [ ] [[c]] {after b} **Summaries and figures are weighted.** `SummaryWriter` writes a task's
   `tokens:` line and its table of steps in weighted tokens under the main checkout's
   `salon.json`, and adds the `by-model:` head line, as Choice 133 under "Open" says. The same
@@ -158,7 +175,7 @@ Territory: src/**, tests/**
   `src/Salon.Host/FolderTaskFeed.cs`. Tests in `Salon.Engine.Tests` (`PlanPricingTests` and
   the summaries' tests): each of the three sources of a past task, a changed weight changing a
   figure, and a summary's `by-model:` line.
-- [ ] [[d]] {after c, SAL-PL-9b, SAL-PL-9h; small}
+- [ ] [[d]] {after c, SAL-PL-9b, SAL-PL-9h}
   **Salon says the unit.** Every sentence salon writes or tells that gives or asks for a
   number of tokens counted against a budget says "weighted tokens": the usage and refusals of
   `salon task`, `salon start`, `salon budget`, `salon plan approve`, `salon plan budget` and
@@ -170,15 +187,17 @@ Territory: src/**, tests/**
   `src/Salon.Core/PlanBudget.cs`, `PlanSummary.cs`, `Plans.cs`, `PlanRun.cs`, `Owner.cs`,
   `Escalations.cs`, `Desk.cs`, `src/Salon.Engine/Driver.cs`, `DeskRoom.cs`, `OwnerRoom.cs`,
   `OwnerNews.cs`, `PlanBudgets.cs`, `PlanChanges.cs`, `PlanLog.cs`, `SummaryWriter.cs`,
-  `src/Salon.Cli/PlanCheck.cs`, `Program.cs`, `TaskLauncher.cs` and
-  `src/Salon.Tools.Mcp/McpToolServer.cs`, where each holds such a sentence. Tests that hold
+  `src/Salon.Cli/PlanCheck.cs`, `Program.cs`, `TaskLauncher.cs`,
+  `src/Salon.Host/PlanMoves.cs` and `src/Salon.Tools.Mcp/McpToolServer.cs`, where each holds
+  such a sentence. Tests that hold
   those sentences are brought in line.
 - [ ] [[e]] {after b, SAL-PL-9b, SAL-PL-9d; small}
   **The page shows weighted budgets.** A task's tokens used and budget, the budget meter, the
   per-model table and the total column of the per-step table in `BudgetPanel` are weighted,
   and the per-step in and out columns stay unweighted. A plan's used and budget are weighted.
   The page's short labels stay as they are, and a tip of a few words says "Weighted tokens"
-  where a budget is shown or typed. The scenes of `serve --mock` build with weighted use.
+  where a budget is shown or typed. Where there is no weighted use to show, no used figure or
+  meter is drawn. The scenes of `serve --mock` build with weighted use.
   Changes `src/Salon.UI/Components/BudgetPanel.razor`, `TaskDetail.razor`,
   `InterveneCommands.razor`, `PlanCommands.razor`, `StartTask.razor`,
   `src/Salon.UI/World/Widgets/ProposalView.razor`, and `src/Salon.Mock/`. Tests in
