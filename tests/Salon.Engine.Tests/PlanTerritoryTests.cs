@@ -108,7 +108,7 @@ public class PlanTerritoryTests
         Assert.Contains("1 plan read, nothing refused.", said.ToString());
 
         using var unpriced = Written("Territory: src/**\n\n" + Steps);
-        Assert.Contains("TST-PL-1 names no budget", Assert.Throws<SalonSetupException>(() => PlanCheck.Approve(unpriced.Root, "TST-PL-1", [], new StringWriter(), unpriced.Source)).Message);
+        Assert.Contains("TST-PL-1 has no budget", Assert.Throws<SalonSetupException>(() => PlanCheck.Approve(unpriced.Root, "TST-PL-1", [], new StringWriter(), unpriced.Source)).Message);
         Assert.False(State(unpriced).Approved);
         said = new StringWriter();
         Assert.Equal(Program.Ok, PlanCheck.Run(unpriced.Root, said));

@@ -371,6 +371,24 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void The_budget_worked_out_for_a_plan_not_approved_is_the_one_its_approval_takes()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
+        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.Commit("A plan and a past task");
+        var feed = Feed(repo);
+
+        feed.Refresh();
+
+        var shown = Assert.Single(feed.Plans).Plan.WorkedOut!;
+        Assert.Equal(700, shown.Total);
+        var approval = PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), null, TimeProvider.System);
+        Assert.Equal(shown.Account(), approval.Worked.Account());
+        Assert.Equal(700, approval.Approved.Budget);
+    }
+
+    [Fact]
     public void A_plan_never_approved_is_read_from_the_checkout_with_what_approving_it_would_be_refused_for()
     {
         using var repo = new TestRepo();

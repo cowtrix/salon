@@ -49,20 +49,32 @@ public static class PlanFiles
     /// <summary>A mark of the plans' documents and of <c>salon.json</c> as they stand on disk, which changes when either is written.</summary>
     public static string Stamp(string checkout)
     {
-        var folder = Path.Combine(checkout, Plans.Folder);
-        var files = Directory.Exists(folder)
-            ? Directory.EnumerateFiles(folder, "*.md").Where(path => Plans.AddressOf(Path.GetFileName(path)) is not null).Order(StringComparer.Ordinal).Select(path => new FileInfo(path))
-            : [];
         var config = new FileInfo(Path.Combine(checkout, SalonConfig.RelativePath));
         return string.Join("|", [
-            .. files.Select(f => $"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}"),
+            .. Marks(Path.Combine(checkout, Plans.Folder)),
             config.Exists ? $"{config.Length}:{config.LastWriteTimeUtc.Ticks}" : ""]);
     }
 
+    /// <summary>The same mark of the finished plans' documents in <c>done/</c>.</summary>
+    public static string FinishedStamp(string checkout) => string.Join("|", Marks(Finished(checkout)));
+
     /// <summary>Every such plan under a folder that holds the repository's files, in the order of their numbers.</summary>
-    public static IReadOnlyList<PlanDocument> Read(string checkout)
+    public static IReadOnlyList<PlanDocument> Read(string checkout) => ReadIn(Path.Combine(checkout, Plans.Folder));
+
+    /// <summary>Those <see cref="Read"/> gives, and after them the finished ones in <c>done/</c>.</summary>
+    public static IReadOnlyList<PlanDocument> ReadWithFinished(string checkout) => [.. Read(checkout), .. ReadIn(Finished(checkout))];
+
+    private static string Finished(string checkout) => Path.Combine(checkout, Plans.Folder, "done");
+
+    private static IEnumerable<string> Marks(string folder) =>
+        !Directory.Exists(folder)
+            ? []
+            : Directory.EnumerateFiles(folder, "*.md").Where(path => Plans.AddressOf(Path.GetFileName(path)) is not null).Order(StringComparer.Ordinal)
+                .Select(path => new FileInfo(path))
+                .Select(f => $"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}");
+
+    private static IReadOnlyList<PlanDocument> ReadIn(string folder)
     {
-        var folder = Path.Combine(checkout, Plans.Folder);
         if (!Directory.Exists(folder))
         {
             return [];
