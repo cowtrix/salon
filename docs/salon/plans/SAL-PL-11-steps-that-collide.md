@@ -192,7 +192,7 @@ Nothing.
   `brief` says that a brief asks for no change outside it and that such a change is to be
   passed up. No brief is refused for its paths. Changes `src/Salon.Core/Owner.cs` and
   `src/Salon.Engine/OwnerNews.cs`. Tests in `Salon.Core.Tests` and `Salon.Engine.Tests`.
-- [ ] [[c]] {after a, SAL-PL-9i} **A task resolves its own conflict.** Where a task of a
+- [x] [[c]] {after a, SAL-PL-9i; by SAL-TK-154} **A task resolves its own conflict.** Where a task of a
   plan would end approved and its work conflicts with the plan's branch, salon begins the
   merge of that branch into the task's with the marks left, records it in the task's log
   with the commit that is its base from then on and the marked files, and runs again the
