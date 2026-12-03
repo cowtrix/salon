@@ -137,7 +137,6 @@ public sealed class WebFetcherTests
     [InlineData("[::1]")]
     [InlineData("[fe80::1]")]
     [InlineData("[fd00:ec2::254]")]
-    [InlineData("[::ffff:127.0.0.1]")]
     public async Task Local_private_link_local_and_metadata_hosts_are_refused_even_when_listed(string host)
     {
         var transport = new FakeTransport(_ => Ok("x"));
@@ -148,6 +147,52 @@ public sealed class WebFetcherTests
         Assert.False(result.Ok);
         Assert.Empty(transport.Calls);
     }
+
+    // Any host is granted, so that no host list can be what refuses the literal.
+    [Theory]
+    [InlineData("[::ffff:127.0.0.1]")]
+    [InlineData("[::ffff:10.0.0.1]")]
+    [InlineData("[::ffff:169.254.169.254]")]
+    public async Task An_IPv4_mapped_literal_of_a_local_address_is_refused_by_its_address(string host)
+    {
+        var transport = new FakeTransport(_ => Ok("x"));
+        var fetcher = new WebFetcher(transport, Dns());
+
+        var result = await fetcher.FetchAsync($"http://{host}/", Rules() with { Any = true, AllowAny = true });
+
+        Assert.False(result.Ok);
+        Assert.Contains("address, and is refused", result.Refusal);
+        Assert.Empty(transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("64:ff9b::808:808")] // NAT64, 64:ff9b::/96
+    [InlineData("64:ff9b:1::808:808")] // NAT64, 64:ff9b:1::/48
+    [InlineData("::8.8.8.8")] // IPv4-compatible
+    [InlineData("::ffff:0:8.8.8.8")] // IPv4-translated
+    [InlineData("2002:808:808::1")] // 6to4
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")] // Teredo
+    public async Task An_IPv6_address_that_carries_an_IPv4_one_is_refused_as_not_public(string ip)
+    {
+        var transport = new FakeTransport(_ => Ok("x"));
+        var fetcher = new WebFetcher(transport, Dns(("docs.example.com", ip)));
+
+        var named = await fetcher.FetchAsync("https://docs.example.com/", Rules("docs.example.com"));
+        var literal = await fetcher.FetchAsync($"https://[{ip}]/", Rules() with { Any = true, AllowAny = true });
+
+        Assert.False(WebFetcher.IsPublic(IPAddress.Parse(ip)));
+        Assert.Contains("address, and is refused", named.Refusal);
+        Assert.Contains("address, and is refused", literal.Refusal);
+        Assert.Empty(transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("2606:4700:4700::1111")]
+    [InlineData("2001:4860:4860::8888")]
+    [InlineData("64:ff9c::1")]
+    [InlineData("::ffff:93.184.216.34")]
+    public void An_IPv6_address_outside_those_forms_stays_public(string ip) =>
+        Assert.True(WebFetcher.IsPublic(IPAddress.Parse(ip)));
 
     [Theory]
     [InlineData("127.0.0.1")]

@@ -147,6 +147,25 @@ public sealed class LookToolTests
         Assert.Equal(1, Assert.Single(log.OfType<ToolCallFinished>()).ExitCode);
     }
 
+    [Theory]
+    [InlineData("serve --no-build {view} {port}", true, true)]
+    [InlineData("serve --no-build {view} {port}", false, false)]
+    [InlineData("serve {view} {port}", true, false)]
+    public async Task A_serving_command_that_ended_is_said_to_need_a_build_first_only_where_it_runs_without_one(string serve, bool ended, bool told)
+    {
+        using var repo = new SimulatedTestRepo();
+        var config = Config with { Tools = new ToolsConfig { Look = new LookTool { Serve = serve } } };
+        var (tools, log, looker, _) = Make(repo, config, Author);
+        await using var _ = tools;
+        looker.Gives = _ => new LookResult([], "Not served.", "salon.exe was not found", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed, ended);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Contains("salon.exe was not found", result.Text, StringComparison.Ordinal);
+        Assert.Equal(told, result.Text.Contains("`build` must be called first in this worktree", StringComparison.Ordinal));
+        Assert.Equal(told, Assert.Single(log.OfType<ToolCallFinished>()).Output.Contains("must be called first", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_page_with_no_picture_fails_the_call_and_what_it_wrote_to_the_console_is_given()
     {
