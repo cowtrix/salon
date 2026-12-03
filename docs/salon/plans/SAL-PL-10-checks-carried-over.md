@@ -54,17 +54,9 @@ Budget: 2,500,000
 - [x] [[a]] {by SAL-TK-117} A check in `salon.json` may give `"ignores"`, a list of path patterns; one
   that is not a list of non-empty strings is refused, with the right form. It is kept when
   `salon.json` is written back. Tests in `Salon.Core.Tests`.
-- [ ] [[b]] {after a} The plan's branch and its landing carry a check. Before running
-  checks on a commit, `PlanBranches` finds for each the last commit of the same kind it
-  passed at, and the paths changed since; a check whose `ignores` match every one is not
-  run and is recorded as carried from that commit. Where every check is carried nothing is
-  run and no worktree is made; the gate is shown, or an approved landing lands, as after
-  a pass. Tests in `Salon.Engine.Tests` with the simulated repository: a change only to
-  ignored paths carries, one other path runs, a check without `ignores` runs, a failed
-  check is not carried, and a base that is not an ancestor runs.
-- [ ] [[c]] {after b} It is said. `salon plan show`, the plan's summary and the landing
-  on the page say which checks were carried and the commit they passed at. Tests in
-  `Salon.Core.Tests` and `Salon.UI.Tests`.
+- [ ] [[b]] {after a; dropped} The plan's branch and its landing carry a check. Before running checks on a commit, `PlanBranches` finds for each the last commit of the same kind it passed at, and the paths changed since; a check whose `ignores` match every one is not run and is recorded as carried from that commit. Where every check is carried nothing is run and no worktree is made; the gate is shown, or an approved landing lands, as after a pass. Tests in `Salon.Engine.Tests` with the simulated repository: a change only to ignored paths carries, one other path runs, a check without `ignores` runs, a failed check is not carried, and a base that is not an ancestor runs.
+- [ ] [[h]] {after a, f, g} The plan's branch and its landing carry a check. Before running checks on a commit, `PlanBranches` finds for each the last commit of the same kind it passed at, and the paths changed since; a check whose `ignores` match every one is not run and is recorded as carried from that commit. Where every check is carried nothing is run and no worktree is made; the gate is shown, or an approved landing lands, as after a pass. Tests in `Salon.Engine.Tests` with the simulated repository: a change only to ignored paths carries, one other path runs, a check without `ignores` runs, a failed check is not carried, and a base that is not an ancestor runs.
+- [ ] [[c]] {after h} It is said. `salon plan show`, the plan's summary and the landing on the page say which checks were carried and the commit they passed at. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
 - [x] [[f]] {by SAL-TK-118} A run overtaken is stopped. Checks run on the plan's branch, for a landing or
   after a taking in, are stopped as soon as the branch moves past the commit they check,
   their claim on the machine let go and their worktree removed, and the stop is recorded
@@ -78,7 +70,7 @@ Budget: 2,500,000
   as a pass after a taking in does. It is refused, with the reason, where no check has
   failed or the checks are already running. The escalation of a failed check names the
   command. Tests in `Salon.Engine.Tests` and `Salon.UI.Tests`.
-- [ ] [[d]] {after a, b, c, f, g; gate} What the plan built lands.
+- [ ] [[d]] {after a, h, c, f, g; gate} What the plan built lands.
 - [ ] [[e]] {after d; human} Salon's own checks are given `ignores` in `salon.json`, for
   the paths under `docs/salon/` that no test reads, shown by a search of the tests. A
   commit of a plan document on `main` while a plan waits at a gate then carries its
