@@ -205,7 +205,7 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
     /// <summary>The first errors the check's reader found in all it said, a line each; null where there is no reader or it found none.</summary>
@@ -251,7 +251,7 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary>The checks of those asked for that were run and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
     /// <summary><see cref="BranchChecked.Errors"/>.</summary>
@@ -289,7 +289,7 @@ public sealed record LandingChecked : PlanEvent
     /// <summary>The checks that were not run, being carried.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
     /// <summary><see cref="BranchChecked.Errors"/>.</summary>

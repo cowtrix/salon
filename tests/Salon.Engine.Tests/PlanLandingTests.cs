@@ -100,6 +100,31 @@ public class PlanLandingTests
     }
 
     [Fact]
+    public async Task A_long_output_of_a_check_failed_for_a_landing_or_after_taking_in_is_recorded_with_its_start_and_end()
+    {
+        var said = $"the start{new string('x', 20_000)}the end";
+        using var repo = Approved(WithProcess);
+        var (scheduler, asked) = Scheduler(repo);
+        asked.Answers(Process, 1, said);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+
+        Assert.Null(await scheduler.CheckAsync(One));
+        repo.Write("notes.txt", "moved\n");
+        repo.CommitPath("notes.txt", "Change notes");
+        asked.Answers("echo ok", 1, said);
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+
+        var landing = Assert.Single(Log(repo).Read().OfType<LandingChecked>());
+        var tookIn = Log(repo).Read().OfType<BranchChecked>().Last();
+        Assert.Equal(("process", CheckOutput.Kept(said)), (landing.Failed, landing.Output));
+        Assert.Equal(("build", CheckOutput.Kept(said)), (tookIn.Failed, tookIn.Output));
+        Assert.StartsWith("the start", landing.Output);
+        Assert.EndsWith("the end", tookIn.Output);
+    }
+
+    [Fact]
     public async Task Before_a_gate_is_shown_the_repositorys_branch_is_taken_in_and_its_checks_leave_out_one_for_landings_only()
     {
         using var repo = Approved(WithProcess);

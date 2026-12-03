@@ -18,9 +18,6 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
 public static class PlanTasks
 {
-    /// <summary>How much of a failed check's output a plan's log keeps, from its end.</summary>
-    public const int OutputKept = 4000;
-
     /// <summary>
     /// Reads the steps a task is started for against their plan as approved and as its document stands on the
     /// plan's branch. Throws <see cref="SalonSetupException"/> when the task may not be started for them.

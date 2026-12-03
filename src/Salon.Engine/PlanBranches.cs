@@ -68,9 +68,13 @@ internal static class CheckRuns
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             MeasuredClaims.Record(resources, repositoryRoot, kind, result);
-            return result.End == ToolProcessEnd.TimedOut
-                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]", result.Usage)
-                : (result.ExitCode, result.Output, result.Usage);
+            if (result.End != ToolProcessEnd.TimedOut)
+            {
+                return (result.ExitCode, result.Output, result.Usage);
+            }
+
+            List<string> gave = [.. ReportText.Of(config, name, result.Output)?.Projects.Select(p => p.Name).Distinct() ?? []];
+            return (-1, CheckOutput.Stopped(result.Output, timeout, MeasuredClaims.Recent(resources, repositoryRoot, kind), gave), result.Usage);
         }
         finally
         {
@@ -353,7 +357,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
     }
 
-    /// <summary>What a run of checks said: the one that failed, if any, the end of what it said, and those that passed.</summary>
+    /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
     private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, string? Errors = null);
 
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
@@ -373,7 +377,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
                 if (exitCode != 0)
                 {
-                    return new Ran(name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output, passed, ReportText.FirstErrors(config, name, output));
+                    return new Ran(name, CheckOutput.Kept(output), passed, ReportText.FirstErrors(config, name, output));
                 }
 
                 passed.Add(name);

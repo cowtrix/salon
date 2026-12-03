@@ -1300,7 +1300,7 @@ public sealed class Driver
                         if (exitCode != 0)
                         {
                             errors = ReportText.FirstErrors(config, name, output);
-                            (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                            (failed, said) = (name, CheckOutput.Kept(output));
                             break;
                         }
 

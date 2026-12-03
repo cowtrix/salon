@@ -298,6 +298,14 @@ public static class PromptBuilder
             {
                 sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. What its output said:\n\n");
                 sb.Append(Fenced(ReportText.Full(report))).Append('\n');
+
+                // A report of a run stopped at its limit does not say what it was doing; the end of the output may.
+                if (CheckOutput.StopOf(check.Output) is not null)
+                {
+                    sb.Append("\nThe end of its output:\n\n");
+                    sb.Append(Fenced(Clip.Tail(check.Output, CheckOutputLimit))).Append('\n');
+                }
+
                 continue;
             }
 

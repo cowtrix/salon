@@ -265,6 +265,6 @@ public static class ReportText
         return t.Length <= limit ? t : t[..(limit - 1)] + "…";
     }
 
-    private static string Duration(TimeSpan d) =>
+    internal static string Duration(TimeSpan d) =>
         d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}m {d.Seconds}s" : d.TotalSeconds >= 1 ? $"{d.TotalSeconds:0.#}s".Replace(',', '.') : $"{(int)d.TotalMilliseconds}ms";
 }

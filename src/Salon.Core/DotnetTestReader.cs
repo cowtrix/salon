@@ -124,7 +124,8 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             return null;
         }
 
-        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var stopped = CheckOutput.StopOf(output);
+        var lines = (stopped?.Before ?? output).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var projects = new List<TestProjectReport>();
         var failures = new List<FailedTest>();
         var aborted = false;
@@ -187,6 +188,22 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             {
                 anyDiagnostic = true;
             }
+        }
+
+        // Whatever finished, the run did not: projects that passed say nothing of the rest.
+        if (stopped is not null)
+        {
+            // Salon's list was made from the whole output; the summaries here may have lost some to a cut.
+            var gave = stopped.Projects.Count > 0 ? stopped.Projects : [.. projects.Select(p => p.Name).Distinct()];
+            return new CommandReport
+            {
+                Reader = ReaderName,
+                End = ReportEnd.BrokenOff,
+                Projects = projects,
+                FailedTests = failures,
+                Reason = $"{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}")}",
+                RunningTest = running,
+            };
         }
 
         if (!aborted && projects.Count == 0 && failures.Count == 0)
