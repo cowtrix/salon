@@ -73,6 +73,8 @@ Territory: src/**, tests/**
 - 2026-12-04, cowtrix, choice 53 of SAL-TK-146, the tests that read `plane.js` as text, took
   option a: "Each is removed by the step that tests the same claim by running the script; none is
   left for plane.js at the end".
+- 2026-12-04, cowtrix, choice 150 of SAL-TK-146, the words and limits of `look`'s steps, took
+  option a: "These words and limits". They are as under "The words".
 
 ## The author's choices
 
@@ -115,14 +117,11 @@ Territory: src/**, tests/**
 
 ## Open
 
-- **Choice 150 of SAL-TK-146: the words and limits of `look`'s steps.** It holds up SAL-PL-16e,
-  and through it the gate, SAL-PL-16g. The options: the words and limits as under "The words"
-  (elevated, and what the plan is written on); the same with 50 steps, 24 pictures and `ms` up to
-  30000; or the same with no picture added, a call with steps and no `picture` being refused.
+Nothing.
 
 ## The words
 
-Proposed, and not yet the person's: choice 150 settles them.
+The person's, by choice 150.
 
 `look` takes `steps`, a list run in order on each path once the page has loaded and settled.
 Each is an object with `do` and what that needs:
@@ -207,11 +206,11 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   to nothing; Escape and the close control dismissing it, the focus on the stand-in, and it
   staying shut until typing or a press; Enter submitting once, Shift+Enter making a line, and
   nothing sent when blank or composing; `/` and Ctrl+K leading to the box, `/` written into an
-  empty one with its input event, and neither while writing elsewhere, with a modal open or when
-  already taken; `open`; `start` twice doing once; and nothing heard after `stop`.
-- [ ] [[e]] {after a; large} **`look` takes steps.** Waits on choice 150, under "Open": its words
-  and limits are built as the person settles them. `ToolCommands.Looking` reads `steps` as "The
-  words" give them into the `LookRequest`, and refuses, before anything starts, an unknown `do`,
+  empty one with its input event; `/` alone ignored while writing elsewhere, and Ctrl+K taken
+  everywhere; neither taken with a modal open or when already taken; `open`; `start` twice doing
+  once; and no key from the page is heard after `stop`.
+- [ ] [[e]] {after a; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as
+  "The words" give them into the `LookRequest`, and refuses, before anything starts, an unknown `do`,
   a missing or extra field, a target with both `name` and `css`, `ms` out of range, more than 20
   steps and more than 12 pictures over the paths. `McpToolServer.Look` has the parameter with its
   description, `PromptBuilder` says what steps do, and `PageLooker` runs them on each path with
