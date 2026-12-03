@@ -1,0 +1,229 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+using Salon.SourceControl;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class PlanRecheckTests
+{
+    private static readonly Workflow Direct = Templates.Load("direct");
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+    private const string Build = "echo ok";
+    private const string Process = "run the process tier";
+
+    private static readonly SalonConfig WithProcess = DefaultConfig with
+    {
+        Checks = new Dictionary<string, string> { ["build"] = Build, ["test"] = PassingTest, ["process"] = Process },
+        LandingOnly = new HashSet<string> { "process" },
+        Landing = ["build", "process"],
+    };
+
+    private static async Task<SimulatedTestRepo> Merged()
+    {
+        var repo = new SimulatedTestRepo(WithProcess);
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        return repo;
+    }
+
+    private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
+
+    private static IRepository Opened(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
+
+    private static (string Plan, string Repository) Branches(SimulatedTestRepo repo) =>
+        (Opened(repo).ResolveBranch("tst/pl-1"), Opened(repo).Head());
+
+    private static SimulatedChecks Checks(string? failing = null)
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Answers(Process, failing == Process ? 1 : 0, failing == Process ? "2 tests failed" : "ok");
+        if (failing == Build)
+        {
+            checks.Table.Answers(Build, 1, "broke");
+        }
+
+        return checks;
+    }
+
+    private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) => new(Opened(repo)) { Commands = checks };
+
+    private static async Task<IReadOnlyList<BranchRechecked>> Recheck(SimulatedTestRepo repo, SimulatedChecks checks)
+    {
+        using var recheck = Runner(repo, checks).BeginRecheck(Log(repo));
+        return await recheck.RunAsync();
+    }
+
+    /// <summary>The plan's gate is reached and the landing's second check fails.</summary>
+    private static async Task<SimulatedTestRepo> LandingFailed()
+    {
+        var repo = await Merged();
+        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = Checks(failing: Process) };
+        scheduler.Next(Noon);
+        await scheduler.CheckAsync(One);
+        Assert.NotNull(Log(repo).State().LandingEscalation);
+        return repo;
+    }
+
+    /// <summary>The plan's branch takes the repository's in, and the first of the checks after that fails.</summary>
+    private static async Task<SimulatedTestRepo> TakingInFailed()
+    {
+        var repo = await Merged();
+        repo.Write("notes.txt", "moved\n");
+        repo.CommitPath("notes.txt", "Change notes");
+        Runner(repo, Checks()).TakeIn(Log(repo));
+        await Runner(repo, Checks(failing: Build)).CheckAsync(Log(repo));
+        Assert.NotNull(Log(repo).State().TookInEscalation);
+        return repo;
+    }
+
+    private static async Task<SimulatedTestRepo> AfterTaskFailed()
+    {
+        var repo = await Merged();
+        var tip = Branches(repo).Plan;
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = tip, TaskId = "t", Failed = "build", Output = "broke" });
+        Assert.NotNull(Log(repo).State().TaskEscalation);
+        return repo;
+    }
+
+    private static Task<SimulatedTestRepo> Failed(BranchFailure of) => of switch
+    {
+        BranchFailure.AfterTask => AfterTaskFailed(),
+        BranchFailure.AfterTakingIn => TakingInFailed(),
+        _ => LandingFailed(),
+    };
+
+    [Fact]
+    public async Task A_landings_failed_check_that_passes_on_asking_shows_the_gate_and_moves_no_branch_of_the_repository()
+    {
+        using var repo = await LandingFailed();
+        var before = Branches(repo);
+        var checks = Checks();
+
+        var ran = Assert.Single(await Recheck(repo, checks));
+
+        Assert.Equal([Process], checks.Table.CommandLines);
+        Assert.Null(ran.Failed);
+        Assert.Equal("b", ran.Gate);
+        var state = Log(repo).State();
+        Assert.Null(state.Escalation);
+        Assert.Equal(new PlanLanding("b", before.Plan), state.Landing);
+        var recorded = Assert.Single(Log(repo).Read().OfType<BranchRechecked>());
+        Assert.Equal((BranchFailure.ForLanding, before.Plan, "test"), (recorded.Of, recorded.Commit, recorded.By));
+        Assert.Equal(before, Branches(repo));
+        Assert.Equal(0, repo.WorkingCopyCount());
+    }
+
+    [Theory]
+    [InlineData(BranchFailure.AfterTask)]
+    [InlineData(BranchFailure.AfterTakingIn)]
+    public async Task A_failed_check_of_the_plans_branch_that_passes_on_asking_is_run_with_those_it_left_unrun_and_ends_the_escalation(BranchFailure of)
+    {
+        using var repo = await Failed(of);
+        var before = Branches(repo);
+        var checks = Checks();
+
+        var ran = Assert.Single(await Recheck(repo, checks));
+
+        Assert.Equal(["build", "test"], ran.Checks);
+        // The other of the two is the test the simulation answers itself, which the table does not record.
+        Assert.Equal([Build], checks.Table.CommandLines);
+        Assert.Null(ran.Failed);
+        Assert.Null(Log(repo).State().Escalation);
+        Assert.Single(Log(repo).Read().OfType<BranchRechecked>());
+        Assert.Equal(before, Branches(repo));
+    }
+
+    [Theory]
+    [InlineData(BranchFailure.AfterTask, Build, "broke")]
+    [InlineData(BranchFailure.AfterTakingIn, Build, "broke")]
+    [InlineData(BranchFailure.ForLanding, Process, "2 tests failed")]
+    public async Task A_check_that_fails_again_on_asking_stays_an_escalation_of_the_same_commit(BranchFailure of, string failing, string said)
+    {
+        using var repo = await Failed(of);
+        var stood = Log(repo).State().FailureOf(of)!;
+        var before = Branches(repo);
+
+        var ran = Assert.Single(await Recheck(repo, Checks(failing)));
+
+        Assert.NotNull(ran.Failed);
+        var state = Log(repo).State();
+        Assert.Equal(stood with { Output = said }, state.FailureOf(of));
+        Assert.Null(state.Landing);
+        Assert.Single(Log(repo).Read().OfType<BranchRechecked>());
+        Assert.Equal(before, Branches(repo));
+    }
+
+    [Fact]
+    public async Task A_pass_on_a_commit_the_plans_branch_has_left_shows_no_gate_there()
+    {
+        using var repo = await LandingFailed();
+        var failed = Branches(repo).Plan;
+        repo.Write("notes.txt", "moved\n");
+        repo.CommitPath("notes.txt", "Change notes");
+        Runner(repo, Checks()).TakeIn(Log(repo));
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+
+        var ran = Assert.Single(await Recheck(repo, Checks()));
+
+        Assert.Equal(failed, ran.Commit);
+        Assert.Null(ran.Gate);
+        Assert.Null(Log(repo).State().Landing);
+        Assert.Null(Log(repo).State().Escalation);
+        Assert.True(Log(repo).State().LandingDue("b", Branches(repo).Plan));
+    }
+
+    [Fact]
+    public async Task Asking_where_no_check_has_failed_is_refused()
+    {
+        using var repo = await Merged();
+
+        var refused = Assert.Throws<SalonSetupException>(() => Runner(repo, Checks()).BeginRecheck(Log(repo)));
+
+        Assert.Contains("No check of plan TST-PL-1 has failed", refused.Message);
+        Assert.Empty(Log(repo).Read().OfType<BranchRechecked>());
+    }
+
+    [Fact]
+    public async Task Asking_while_the_checks_run_is_refused_and_nothing_else_runs_them_meanwhile()
+    {
+        using var repo = await TakingInFailed();
+        var first = Runner(repo, Checks()).BeginRecheck(Log(repo));
+
+        var refused = Assert.Throws<SalonSetupException>(() => Runner(repo, Checks()).BeginRecheck(Log(repo)));
+        Assert.Contains("running already", refused.Message);
+
+        repo.Write("more.txt", "moved\n");
+        repo.CommitPath("more.txt", "Change more");
+        Runner(repo, Checks()).TakeIn(Log(repo));
+        var meanwhile = Checks();
+        await Runner(repo, meanwhile).CheckAsync(Log(repo));
+        Assert.Empty(meanwhile.Table.CommandLines);
+        Assert.NotNull(Log(repo).State().Owed);
+
+        first.Dispose();
+        await Runner(repo, meanwhile).CheckAsync(Log(repo));
+        Assert.Null(Log(repo).State().Owed);
+    }
+
+    [Fact]
+    public async Task The_escalation_of_each_failed_check_names_the_command()
+    {
+        foreach (var of in Enum.GetValues<BranchFailure>())
+        {
+            using var repo = await Failed(of);
+
+            var told = Assert.Single(Owner.Events(Log(repo).State(), []), e => e.Key.StartsWith("branch:", StringComparison.Ordinal));
+
+            Assert.Contains("`salon plan recheck TST-PL-1`", told.Text);
+        }
+    }
+}

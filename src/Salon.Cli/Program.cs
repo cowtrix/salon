@@ -47,6 +47,7 @@ public static class Program
         salon plan approve <address> [--budget <tokens>]
         salon plan budget <address> <tokens>
         salon plan show <address>
+        salon plan recheck <address>
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
@@ -81,6 +82,7 @@ public static class Program
         its steps are refused for.
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
+        plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
@@ -159,6 +161,7 @@ public static class Program
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
+                ["plan", "recheck", var plan] => await RecheckAsync(plan),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "revise", "--reason", var note] => PlanCheck.Revise(Directory.GetCurrentDirectory(), plan, note, Console.Out),
@@ -190,6 +193,12 @@ public static class Program
                 await server.DisposeAsync();
             }
         }
+    }
+
+    private static async Task<int> RecheckAsync(string plan)
+    {
+        ChildProcesses.EndWithThisProcess();
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root));
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>

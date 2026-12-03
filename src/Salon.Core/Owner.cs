@@ -149,6 +149,9 @@ public static class Owner
     public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
         [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text))];
 
+    private static string Recheck(PlanState state) =>
+        $" Where it failed for nothing in the code, running it again on that commit is the user's to do, with `salon plan recheck {state.Plan}`, and you have no tool for it.";
+
     private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent)
     {
         var events = new List<(string, string, string?)>();
@@ -182,17 +185,17 @@ public static class Owner
 
         if (state.TaskEscalation is { } merged)
         {
-            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands.{MayMend}", Core.Escalations.Branch));
+            events.Add(($"branch:task:{merged.Commit}", $"The check `{merged.Check}` failed on the plan's branch at {Short(merged.Commit)}, after task `{merged.TaskId}` was merged into it. No step of the plan starts while that stands.{Recheck(state)}{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.TookInEscalation is { } tookIn)
         {
-            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the checks pass on it again.{MayMend}", Core.Escalations.Branch));
+            events.Add(($"branch:took-in:{tookIn.Commit}", $"The check `{tookIn.Check}` failed on the plan's branch at {Short(tookIn.Commit)}, after it took the repository's branch in. No step of the plan starts until the checks pass on it again.{Recheck(state)}{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.LandingEscalation is { } landing)
         {
-            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the branch has moved and the checks pass.{MayMend}", Core.Escalations.Branch));
+            events.Add(($"branch:landing:{landing.Commit}", $"The landing's check `{landing.Check}` failed on the plan's branch at {Short(landing.Commit)}. No gate is shown until the checks pass, on the branch once it has moved or on that commit run again.{Recheck(state)}{MayMend}", Core.Escalations.Branch));
         }
 
         if (state.Revising is { } revising)
