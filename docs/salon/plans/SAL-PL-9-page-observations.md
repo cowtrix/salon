@@ -82,7 +82,7 @@ Territory: src/**, tests/**
 
 ## Steps
 
-- [ ] [[a]] {after e} **The machine, always shown.** The sidebar shows the machine whenever the
+- [x] [[a]] {after e; by SAL-TK-137} **The machine, always shown.** The sidebar shows the machine whenever the
   server has a data folder, idle or not: a bar each for memory and processors, filled to
   what is held of the budget, the figures as a tip, amber at three quarters or more and red
   while anything waits; beneath them what holds and what waits, as now. With the sidebar

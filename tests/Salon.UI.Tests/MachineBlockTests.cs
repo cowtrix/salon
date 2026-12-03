@@ -19,33 +19,115 @@ public class MachineBlockTests : BunitContext
     private static MachineEntry Entry(string id, string step, int memory, int cpus, string? repository = "demo", string? address = null, string? name = null) =>
         new(id, step, memory, cpus, Since, repository, address, name);
 
+    private static IEnumerable<string?> Levels<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
+        shown.FindAll(".machine .meter").Select(m => m.GetAttribute("class")?.Replace("meter", "").Trim());
+
+    private static IEnumerable<string?> Tips<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
+        shown.FindAll(".machine .meter").Select(m => m.GetAttribute("data-tip"));
+
     [Fact]
-    public void An_idle_queue_adds_nothing()
+    public void An_idle_machine_shows_two_empty_bars_and_no_lists()
     {
+        _machine.Machine = new(6144, 8, 0, 0, [], []);
+
         var block = Render<MachineBlock>();
 
-        Assert.Equal("", block.Markup.Trim());
+        Assert.Equal("Machine", block.Find("section.machine").GetAttribute("aria-label"));
+        Assert.Equal(["Memory", "Processors"], block.FindAll(".machine-label").Select(l => l.TextContent));
+        Assert.Equal(["", ""], Levels(block));
+        Assert.All(block.FindAll(".meter span"), s => Assert.Equal("width: 0%", s.GetAttribute("style")));
+        Assert.Empty(block.FindAll("ul, ol, [role=alert]"));
     }
 
     [Fact]
-    public void An_idle_queue_adds_nothing_to_the_sidebar()
+    public void An_idle_machine_is_in_the_sidebar()
     {
         Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        _machine.Machine = new(6144, 8, 0, 0, [], []);
 
         var side = Render<Salon.UI.Layout.Sidebar>();
 
-        Assert.Empty(side.FindAll(".machine"));
+        Assert.Equal(2, side.FindAll(".machine .meter").Count);
+    }
+
+    [Theory]
+    [InlineData(4095, 3, false, "", "")]
+    [InlineData(4608, 5, false, "near", "")]
+    [InlineData(4607, 6, false, "", "near")]
+    [InlineData(6144, 8, false, "near", "near")]
+    [InlineData(1024, 1, true, "over", "over")]
+    [InlineData(6144, 8, true, "over", "over")]
+    [InlineData(0, 0, true, "over", "over")]
+    public void A_bar_is_amber_from_three_quarters_and_both_are_red_while_anything_waits(int memory, int cpus, bool waits, string memoryLevel, string processorLevel)
+    {
+        _machine.Machine = new(6144, 8, memory, cpus, [], waits ? [Entry("t-9", "check", 1, 1)] : []);
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal([memoryLevel, processorLevel], Levels(block));
     }
 
     [Fact]
-    public void It_shows_what_is_used_of_the_total()
+    public void The_figures_are_each_bars_tip_and_its_label_for_a_screen_reader_and_not_on_its_face()
     {
         _machine.Machine = new(6144, 8, 4096, 4, [Entry("t-1", "check", 2048, 2), Entry("t-2", "build", 2048, 2)], []);
 
         var block = Render<MachineBlock>();
 
-        Assert.Equal("Using 4096 of 6144 MB, 4 of 8 processors", block.Find(".machine-use").TextContent);
-        Assert.Equal("Machine", block.Find("section.machine").GetAttribute("aria-label"));
+        Assert.Equal(["4096 of 6144 MB of memory held", "4 of 8 processors held"], Tips(block));
+        Assert.All(block.FindAll(".meter"), m => Assert.Equal(("img", m.GetAttribute("data-tip")), (m.GetAttribute("role"), m.GetAttribute("aria-label"))));
+        Assert.DoesNotContain("6144", block.Find("section.machine").TextContent);
+    }
+
+    [Fact]
+    public void A_tip_says_how_many_wait()
+    {
+        _machine.Machine = new(6144, 1, 0, 1, [], [Entry("t-9", "check", 1, 1), Entry("t-8", "check", 1, 1)]);
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal(["0 of 6144 MB of memory held, 2 waiting", "1 of 1 processor held, 2 waiting"], Tips(block));
+    }
+
+    [Fact]
+    public void An_unknown_total_leaves_the_bar_empty_and_the_tip_says_so()
+    {
+        _machine.Machine = new(0, 0, 2048, 1, [Entry("t-1", "check", 2048, 1)], [], "The budget cannot be understood.");
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal(["", ""], Levels(block));
+        Assert.Equal(["2048 MB of memory held, budget unknown", "1 processor held, budget unknown"], Tips(block));
+    }
+
+    [Fact]
+    public void The_collapsed_sidebar_keeps_the_two_bars_with_their_colours_and_tips_and_no_lists()
+    {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        _machine.Machine = new(6144, 8, 6144, 2, [Entry("t-1", "check", 6144, 2)], [Entry("t-9", "check", 1, 1)], "Something is wrong.");
+        var side = Render<Salon.UI.Layout.Sidebar>();
+
+        side.Find(".side-toggle").Click();
+
+        Assert.Single(side.FindAll(".side.collapsed .machine.thin"));
+        Assert.Equal(["over", "over"], Levels(side));
+        Assert.Equal(["6144 of 6144 MB of memory held, 1 waiting", "2 of 8 processors held, 1 waiting"], Tips(side));
+        Assert.Empty(side.FindAll(".machine ul, .machine ol, .machine h2, .machine h3, .machine p, .machine-label"));
+
+        side.Find(".side-toggle").Click();
+        Assert.Single(side.FindAll(".machine-claims li"));
+    }
+
+    [Fact]
+    public void With_no_feed_the_sidebar_shows_no_machine()
+    {
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton<ITaskFeed>(new FakeFeed());
+
+        var side = context.Render<Salon.UI.Layout.Sidebar>();
+
+        Assert.Empty(side.FindAll(".machine"));
     }
 
     [Fact]

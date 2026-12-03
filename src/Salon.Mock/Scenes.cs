@@ -107,6 +107,8 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
+        (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
+        (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
         (new("review-loop", "a review loop", false), ReviewLoop),
         (new("loops", "one task at its gate whose five loops have each sent work back", false), ManyLoops),
         (new("swarm", "a swarm of five with a board", true), Swarm),
@@ -203,6 +205,27 @@ public static class Scenes
         world.Play(first, TimeSpan.FromSeconds(12));
         world.Play(second, TimeSpan.FromSeconds(20));
         world.Play(third, TimeSpan.FromSeconds(14));
+    }
+
+    private static void HalfHeld(MockWorld world) => Holding(world, 1);
+
+    private static void FullyHeld(MockWorld world) => Holding(world, 2);
+
+    /// <summary>Tasks whose checks hold their claims for a long while, so that the machine stays as it is while it is looked at.</summary>
+    private static void Holding(MockWorld world, int tasks)
+    {
+        world.AddRepository("demo");
+        world.ShowsMachine = true;
+        for (var n = 0; n < tasks; n++)
+        {
+            var task = world.AddTask("demo", MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), 5, Minutes(2));
+            world.Play(task, Minutes(10));
+            if (n == 0)
+            {
+                // A last word, so that the scene moves as the others do.
+                world.At(TimeSpan.FromSeconds(4), () => world.Say(world.StepNode(task, "implement"), "implement", "It is written; the checks are running."));
+            }
+        }
     }
 
     private static void ReviewLoop(MockWorld world)

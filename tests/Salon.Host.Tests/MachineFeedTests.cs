@@ -61,6 +61,40 @@ public sealed class MachineQueueViewTests : IDisposable
     }
 
     [Fact]
+    public void The_budget_is_read_on_the_first_look_with_no_queue_file()
+    {
+        var feed = Feed();
+
+        Assert.True(feed.Refresh());
+
+        Assert.Equal((6144, 8), (feed.Machine.MemoryMb, feed.Machine.Processors));
+        Assert.True(feed.Machine.Idle);
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public void A_budget_file_written_rewritten_or_removed_is_read_while_the_queue_is_quiet()
+    {
+        var budget = Path.Combine(_folder, MachineBudget.FileName);
+        File.Delete(budget);
+        var feed = Feed();
+        feed.Refresh();
+
+        File.WriteAllText(budget, """{ "memoryMb": 1000, "cpus": 2 }""");
+        feed.Refresh();
+        Assert.Equal((1000, 2), (feed.Machine.MemoryMb, feed.Machine.Processors));
+
+        File.WriteAllText(budget, """{ "memoryMb": 20000, "cpus": 3 }""");
+        Assert.True(feed.Refresh());
+        Assert.Equal((20000, 3), (feed.Machine.MemoryMb, feed.Machine.Processors));
+
+        File.Delete(budget);
+        Assert.True(feed.Refresh());
+        var reported = MachineBudget.Read(_folder);
+        Assert.Equal((reported.Of(ResourceNames.Memory), reported.Of(ResourceNames.Cpus)), (feed.Machine.MemoryMb, feed.Machine.Processors));
+    }
+
+    [Fact]
     public void An_empty_queue_is_idle()
     {
         Write([], []);

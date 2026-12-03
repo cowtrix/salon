@@ -47,12 +47,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     public event Action? Changed;
 
-    /// <summary>The scene has tasks that wait for the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
+    /// <summary>The scene has checks that claim the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
     internal bool ShowsMachine { get; set; }
 
     private volatile MachineView _machine = MachineView.Empty;
 
-    /// <summary>The machine's budget as the scene plays it. Idle, which hides the page's block, unless the scene has queued work.</summary>
+    /// <summary>The machine's budget as the scene plays it.</summary>
     public MachineView Machine => _machine;
 
     /// <summary>The scene's own moment: where its events are dated, for reckoning what the page shows as elapsed.</summary>
@@ -619,7 +619,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. _plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = ShowsMachine ? MachineOf(tasks, codes) : MachineView.Empty;
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>

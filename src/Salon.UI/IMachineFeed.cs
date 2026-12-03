@@ -35,7 +35,7 @@ public sealed record MachineView(
 {
     public static MachineView Empty { get; } = new(0, 0, 0, 0, [], [], null);
 
-    /// <summary>Nothing held, nothing waiting and nothing wrong: the page shows nothing of it.</summary>
+    /// <summary>Nothing held, nothing waiting and nothing wrong.</summary>
     public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
 
     public bool SameAs(MachineView other) =>

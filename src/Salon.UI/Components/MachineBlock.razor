@@ -1,21 +1,32 @@
 @implements IDisposable
 @inject IServiceProvider Services
 
-@if (Feed?.Machine is { Idle: false } machine)
+@if (Feed?.Machine is { } machine)
 {
-    <section class="machine" aria-label="Machine">
-        <h2 class="side-heading">Machine</h2>
-        @if (machine.Problem is { } problem)
+    <section class="machine @(Collapsed ? "thin" : "")" aria-label="Machine">
+        @if (!Collapsed)
         {
-            <p class="problem" role="alert">@problem</p>
+            <h2 class="side-heading">Machine</h2>
+            @if (machine.Problem is { } problem)
+            {
+                <p class="problem" role="alert">@problem</p>
+            }
         }
 
-        @if (machine.Claims.Count > 0 || machine.Waiters.Count > 0)
-        {
-            <p class="machine-use">@Use(machine)</p>
-        }
+        <div class="machine-meters">
+            @foreach (var (label, used, total, tip) in Meters(machine))
+            {
+                <div class="machine-meter">
+                    @if (!Collapsed)
+                    {
+                        <span class="machine-label">@label</span>
+                    }
+                    <UsageMeter Used="used" Limit="total" Waiting="machine.Waiters.Count > 0" Tip="@tip" />
+                </div>
+            }
+        </div>
 
-        @if (machine.Claims.Count > 0)
+        @if (!Collapsed && machine.Claims.Count > 0)
         {
             <h3 class="machine-heading">Holding</h3>
             <ul class="machine-list machine-claims">
@@ -26,7 +37,7 @@
             </ul>
         }
 
-        @if (machine.Waiters.Count > 0)
+        @if (!Collapsed && machine.Waiters.Count > 0)
         {
             <h3 class="machine-heading">Waiting</h3>
             <ol class="machine-list machine-waiters">
@@ -40,6 +51,10 @@
 }
 
 @code {
+    /// <summary>Only the two bars, as the collapsed sidebar shows them.</summary>
+    [Parameter]
+    public bool Collapsed { get; set; }
+
     private IMachineFeed? Feed => Services.GetService(typeof(IMachineFeed)) as IMachineFeed;
 
     private IMachineFeed? _watching;
@@ -71,12 +86,14 @@
         }
     });
 
-    private static string Use(MachineView m)
-    {
-        var memory = m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB" : $"{m.UsedMemoryMb} MB";
-        var processors = m.Processors > 0 ? $"{m.UsedProcessors} of {m.Processors} processors" : $"{m.UsedProcessors} processors";
-        return $"Using {memory}, {processors}";
-    }
+    private static (string Label, int Used, int Total, string Tip)[] Meters(MachineView m) =>
+    [
+        ("Memory", m.UsedMemoryMb, m.MemoryMb, Tip(m, m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")),
+        ("Processors", m.UsedProcessors, m.Processors, Tip(m, m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")),
+    ];
+
+    // The red of a bar says that something waits, so the tip says it too.
+    private static string Tip(MachineView m, string figures) => m.Waiters.Count > 0 ? $"{figures}, {m.Waiters.Count} waiting" : figures;
 
     private static string Size(MachineEntry entry)
     {
