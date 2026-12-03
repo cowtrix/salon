@@ -4,10 +4,10 @@ address: SAL-TK-145
 workflow: plan
 stopped: gate
 started: 2026-12-03T14:24:54Z
-ended: 2026-12-03T14:34:12Z
+ended: 2026-12-03T14:46:44Z
 branch: sal/tk-145
 base: e68b2fa25fa6c21f948aad3fdb7a664f06218b12
-tokens: 350346
+tokens: 408695
 budget: 0
 ---
 
@@ -40,16 +40,21 @@ budget: 0
 | plan | 2 | claude-sonnet-5-5 | passed: I've revised the plan to answer the review's three points and left a note for the plan's owner. I'm now writing up the result.  I revised `docs/salon/plans/SAL-PL-15-friction-recorded-as-it-happens.md` and changed no code. The plan has steps a to g and records what gets in the way of tasks: salon counts it from the log, agents can report it, and it can be read in summaries, across tasks, by the Desk and on the page.  **The review's three points** - **The Desk's standing-text paragraph:** it's now put to you as choice 121, either as written or without its last sentence about agents' reports not being instructions. - **The harness's refusals:** I removed this from "The author's choices" and put it to you as choice 120, either salon's refusals only or the harness's as well. The steps assume both. If you choose salon's only, step b is dropped and step c's waits change as the plan's "Open" section sets out. - **Step a's size:** it's now marked `large`. I didn't split it.  **Still open:** choices 56 to 60 have no answer yet, and 120 and 121 are new. All seven are under "Open". The plan is written on option a for 56 to 60 and 121, and option b for 120. Because you haven't answered any of them, "Decided" holds only what your request says.  **Not verified** - I couldn't run `salon plan check` or any build or tests; salon runs the plan check next. - No real refused harness call has been seen. The recorded lines I know of in `compaction.jsonl` say the call was accepted, so what step b has to read is unproven. I didn't check the matching lines in the other two fixture files.  **A limit of the plan:** counting repeated calls alone would probably not have caught SAL-TK-136's search for how to call `look`, because most of those calls differed. Catching that kind of trouble relies on the agent reporting it (step c, choice 56). | 28037 | 4a39b107 |
 | check | 2 | driver | passed: checks passed | 0 |  |
 | review | 2 | claude-opus-5-5 | passed: - No blocking findings. Each claim in 'What is there already' holds in the code: SummaryWriter.Write and Process (src/Salon.Engine/SummaryWriter.cs:11,110) have no Friction section; PlanSummary.Write writes '## Friction' and 'None the plan's log has.' (src/Salon.Core/PlanSummary.cs:85-89); the task events named are in src/Salon.Core/Events.cs, and CheckResult has no commit and no duration; ClaudeStream.Read reads only assistant, system/compact_boundary and result lines (ClaudeStream.cs:50-63); the compaction.jsonl fixture's permission_decision values are all 'accept'; IAgentProvider.cs has no event for a tool's result; the quotes from design.md sections 8 and 14 are accurate; the built-in loops have limit 2; the Desk, DeskRoom, TaskArchive, UsagePage and Sidebar files exist as named. - Decided holds only what the request says, quoted and dated 2026-12-04. Choices 56-60, 120 and 121 are all unanswered, and each is under Open with the option the steps are written on and the step it holds up. - Every step names what it comes after, and the SAL-PL-12/13/14 steps it names exist. The sizes are consistent with one another: a is large, e is small, and the rest are unmarked. - Minor, not failing: the plan says R3 is 'taken up whole', but R3 asks for findings to be kept as an event, and the plan reads them from StepFinished and adds no event. The plan says so openly, so this is an allowed change of design rather than a misstatement. The person may want to know about it at the gate. | 44211 |  |
+| plan | 3 | claude-sonnet-5-5 | passed: I'm recording your seven answers in SAL-PL-15 and dropping step b. The edits and the owner's note are saved, so all that's left is my final report.  I updated `docs/salon/plans/SAL-PL-15-friction-recorded-as-it-happens.md` for the answers of 2026-12-04. I couldn't run `salon plan check` or anything else here.  - **Decided:** choices 56, 57, 58, 59, 60, 120 and 121 are now recorded there, each as option a with the option quoted and dated. Choice 120 also carries your words on why only salon's refusals are counted. - **Open:** it now reads "Nothing." - **Step b:** it is marked `{dropped}` and kept as a one-line entry, so steps c to g keep their letters. Step c now waits on a, SAL-PL-13c, SAL-PL-14c and SAL-PL-14d. - **Follow-on wording:** I removed the mentions of harness refusals under "What salon counts" and "Counted on reading". I also removed the "if choice … is answered" conditions under "The words". - **Owner's note:** I replaced it to match.  One consequence of choice 120: a call refused by the harness's permissions will show only if the same call is repeated 3 or more times in an attempt with no file changed between, or if the agent reports it with `report_friction`. | 34935 | c4a1675e |
+| check | 3 | driver | passed: checks passed | 0 |  |
+| review | 3 | claude-opus-5-5 | passed: - No blocking findings. All seven answers (choices 56, 57, 58, 59, 60, 120 and 121) are under 'Decided', each with cowtrix's words and the date 2026-12-04. Choice 120 also carries the person's added remark. 'Open' says Nothing, which is right because no question is left without an answer. - Choice 120 (a) is carried through. Step b is marked {dropped} and cites the choice. Step a counts `refused` from `ToolCallRefused` alone. 'What is there already' still says correctly that the harness's refusals are in no log. - The wording under 'The words' matches what the person approved: choice 56's prompt paragraph and choice 121 (a)'s standing text for the Desk. Step c caps the tool at 600 characters and refuses a third call in an attempt, as choice 56 (a) said ('at most 2 calls an attempt, 600 characters each'). - Every step names what it comes after. I confirmed that the outside steps it names exist: SAL-PL-12d and 12e, SAL-PL-13c and 13d, and SAL-PL-14c, 14d and 14e. The sizes fit the text: a is `large`, e is `small`, and c, d and f are the middle size. - The code claims I checked hold. `task_status` is in `src/Salon.Core/Desk.cs:77`. `ToolCallRefused` and `ResourceGranted.WaitedMs` are in `src/Salon.Core/Events.cs`. `Rights` is in `src/Salon.Core/Rights.cs`. The Usage link is in `src/Salon.UI/Layout/Sidebar.razor:28`. Review 2 checked the rest, and that section has not changed since. - Minor, not failing: the request names 'a review loop gone round three times', but the plan counts a step's 4th attempt across loops, send-backs and retries. Its thresholds are constants of the author's choosing. The plan says so openly under 'The author's choices', and gate g puts the thresholds to the person, so I did not count this as a choice taken from them. - Minor, not failing: the second entry under 'Decided' ('not asked of every step for nothing') quotes the request's question, not an answer. It is the person's own request, so it is allowed there, but its content is really settled by choice 56. | 23414 |  |
 
 ## Checks
 
 - check attempt 1: `plans` exited 0
 - check attempt 2: `plans` exited 0
+- check attempt 3: `plans` exited 0
 
 ## Tool calls
 
 - plan attempt 1: `plan_note` 1
 - plan attempt 2: `plan_note` 1
+- plan attempt 3: `plan_note` 1
 
 ## Session compressions
 
@@ -58,6 +63,10 @@ budget: 0
 ## Loops
 
 - review back to plan, iteration 1
+
+## What the human did
+
+- at gate approve, sent the work back to plan: Choices 56, 57, 58, 59, 60, 120 and 121 are answered, each with option a, on 2026-12-04. Move them from Open to Decided, dated. Choice 120 takes option a, salon's refusals only, where the plan was written on b: drop step b and change what waited on it, as the plan's Open section sets out. Change nothing else.
 
 ## Files reported changed
 
