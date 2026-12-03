@@ -78,27 +78,24 @@ Budget: 3,900,000
   those, put it after that step or that plan", of SAL-PL-8, SAL-PL-9 and SAL-PL-10, and
   "Within this plan, name for each step the files it will change, and order steps that share
   one."
-- 2026-12-03, cowtrix, asked which of fixes 1, 2, 3, 4 and 7 the plan takes, and in what
+- 2026-12-03, the human, asked which of fixes 1, 2, 3, 4 and 7 the plan takes, and in what
   order (choice 51), took option a: "All five: 7 first, then 1, then 2; 3 and 4 as soon as
   the plans they wait on allow."
-- 2026-12-03, cowtrix, asked whether a plan's owner may hold a ready step until another
+- 2026-12-03, the human, asked whether a plan's owner may hold a ready step until another
   step's task is merged, through `brief`, fix 5 (choice 52), took option a: "Leave it out."
-- 2026-12-03, cowtrix, asked what happens with a brief that asks for a path outside the
+- 2026-12-03, the human, asked what happens with a brief that asks for a path outside the
   plan's territory, fix 6 (choice 53), took option a: "Do not refuse; tell the owner, the
   author and the reviewer the territory."
-- 2026-12-03, cowtrix, asked whether the steps that share files with SAL-PL-9, which is not
+- 2026-12-03, the human, asked whether the steps that share files with SAL-PL-9, which is not
   approved, wait for it (choice 54), took option a: "Wait, as the request says."
-- 2026-12-03, cowtrix, asked whether the words for `plan.md` and `review-plan.md` under "The
+- 2026-12-03, the human, asked whether the words for `plan.md` and `review-plan.md` under "The
   words" are the ones (choice 55), took option a: "These words."
-- 2026-12-03, cowtrix, asked whether the two new templates and their words under "The words"
+- 2026-12-03, the human, asked whether the two new templates and their words under "The words"
   are the ones (choice 177), took option a: "These words, in these two files."
-- 2026-12-03, cowtrix, asked what the page's label for the side-by-side list is (choice
+- 2026-12-03, the human, asked what the page's label for the side-by-side list is (choice
   178), took option a: "Side by side".
 
 ## The author's choices
-
-Where a choice rests on a question under "Open", the plan is written on the option put
-forward there.
 
 - A task resolves its own conflict at most twice; a third escalates as now. The plan's
   branch can move again while it works, and without a bound two tasks could chase each other.
