@@ -8,10 +8,11 @@ approved landing for another run of the process tier.
 The human, 2026-12-03: "your commits only changed the plan docs, but has now triggered
 another long process test run when that behaviour won't have changed." Asked whether the
 paths are named once for the repository or for each check: "The second sounds reasonable
-here".
+here". Of SAL-PL-6's landing checks, which ran on to the end after the branch had moved
+twice beneath them: asked whether such a run is stopped, "Yes, add both".
 
 Territory: src/**, tests/**
-Budget: 1,600,000
+Budget: 2,200,000
 
 ## What is there already
 
@@ -59,7 +60,13 @@ Budget: 1,600,000
 - [ ] [[c]] {after b} It is said. `salon plan show`, the plan's summary and the landing
   on the page say which checks were carried and the commit they passed at. Tests in
   `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[d]] {after a, b, c; gate} What the plan built lands.
+- [ ] [[f]] A run overtaken is stopped. Checks run on the plan's branch, for a landing or
+  after a taking in, are stopped as soon as the branch moves past the commit they check,
+  their claim on the machine let go and their worktree removed, and the stop is recorded
+  in the plan's log with the commit that moved it; the checks are then owed on the new
+  commit as now. A task's checks of its merge are not stopped. Tests in
+  `Salon.Engine.Tests`.
+- [ ] [[d]] {after a, b, c, f; gate} What the plan built lands.
 - [ ] [[e]] {after d; human} Salon's own checks are given `ignores` in `salon.json`, for
   the paths under `docs/salon/` that no test reads, shown by a search of the tests. A
   commit of a plan document on `main` while a plan waits at a gate then carries its

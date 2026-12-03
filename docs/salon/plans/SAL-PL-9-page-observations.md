@@ -4,7 +4,9 @@ Five things the person found on the page, 2026-12-03, after SAL-PL-6 and SAL-PL-
 through the resource queue to their gates.
 
 The human, 2026-12-03: "we approved PL-7, but the gate still shows the escalated orange
-state".
+state". And of SAL-PL-6, approved, taking in and checking again unseen: "SAL-PL-6 is
+in fact going back through the gate, which perhaps indicates our visibility here is poor". Of the build that failed with its cause cut off, asked whether the first
+errors are kept: "Yes, execute on all 3".
 
 The human, 2026-12-03: "the resource queue did seem to work, and for a brief period I saw
 it display in the left panel. But this should be a persistent view that I can see at any
@@ -26,7 +28,7 @@ don't have the information needed to add budget - and while inputting a number i
 flow, it would be better to have +%10, +%25, etc. buttons to add on from the current value."
 
 Territory: src/**, tests/**
-Budget: 3,100,000
+Budget: 3,700,000
 
 ## What is there already
 
@@ -61,8 +63,8 @@ Budget: 3,100,000
   that is too long. A part takes a title the same way, and none is asked of it.
 - Each tip says what the click does, in a few words. The words are below, for approval
   with the plan.
-- The budget, by SAL-PL-8's sizes: a, b, d and e medium, c and h small, 2,632,000, and a
-  sixth more for the owner.
+- The budget, by SAL-PL-8's sizes: a, b, d and e medium, i medium, c and h small, 3,176,000,
+  and a sixth more for the owner.
 
 ## The words
 
@@ -109,6 +111,16 @@ Budget: 3,100,000
   not yet merged, while the server takes in the repository's branch and runs the checks
   again, is drawn as running, not as waiting on the person, and is not counted under
   "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.
-- [ ] [[f]] {after a, b, c, d, e, h; gate} **Landing.** The page as a whole.
+- [ ] [[i]] **What a landing is doing.** The plan's log records when checks on the plan's
+  branch begin, which, on which commit, and why: a gate reached, a taking in of a commit it
+  names, a task's merge. `salon plan show` and the landing on the page then say what is
+  under way, as "Checking on 867d777: build passed, process running since 00:46", and each
+  time a landing went round again, the commit that sent it: "Started again: main moved
+  (fa03c14)." A run whose result was dropped because the branch moved says so. A check
+  that fails on the plan's branch keeps, with the end of what it printed, the first errors
+  its reader finds (`DotnetBuildReader`, `DotnetTestReader`, where `reads` names one), so a
+  crash's cause is not cut off; the owner is told those first. Tests in
+  `Salon.Core.Tests`, `Salon.Engine.Tests` and `Salon.UI.Tests`.
+- [ ] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
 - [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
   page with a plan at a gate.
