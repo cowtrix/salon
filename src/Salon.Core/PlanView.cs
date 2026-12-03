@@ -31,6 +31,8 @@ public sealed record PlanStepView
     public bool Gate { get; init; }
     public bool Planning { get; init; }
     public bool Dropped { get; init; }
+    public bool Small { get; init; }
+    public bool Large { get; init; }
 
     /// <summary>The tasks of the plan that cover the step or one of its parts, not dropped, in the order started.</summary>
     public IReadOnlyList<string> TaskIds { get; init; } = [];
@@ -180,6 +182,8 @@ public sealed record PlanView
             Gate = step.Gate,
             Planning = step.Planning,
             Dropped = step.Dropped,
+            Small = step.Small,
+            Large = step.Large,
             TaskIds = [.. state.Tasks
                 .Where(t => !t.Dropped && (t.Steps.Contains(step.Letter) || t.Steps.Any(s => parts.Any(p => p.Letter == s))))
                 .Select(t => t.TaskId)],

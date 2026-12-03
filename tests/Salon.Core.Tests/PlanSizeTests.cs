@@ -64,6 +64,17 @@ public class PlanSizeTests
     }
 
     [Fact]
+    public void The_page_is_given_each_steps_size_among_its_marks()
+    {
+        var view = PlanView.Of(Plan(Sized), PlanState.Initial, "Title");
+        var world = WorldView.Of([new("demo")], [], [new RepositoryPlan("demo", view)]);
+
+        Assert.Equal(
+            ["small", "spends large", "", "gate"],
+            world.Nodes.Where(n => n.Kind == NodeKind.PlanStep).Select(n => string.Join(' ', n.Marks)));
+    }
+
+    [Fact]
     public void An_approval_logged_with_no_sizes_still_reads()
     {
         var read = (PlanApproved)SalonJson.ParsePlanEvent(
