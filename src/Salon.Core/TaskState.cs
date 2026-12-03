@@ -129,6 +129,15 @@ public sealed record TaskState
     /// <summary>Every note the task was retried with, in the order given. None is ever dropped: it may amend what the task asks.</summary>
     public ImmutableList<RetryNote> RetryNotes { get; init; } = [];
 
+    /// <summary>The latest conflict with its plan's branch that the task set out to resolve; null when it has had none.</summary>
+    public ConflictBegun? Conflict { get; init; }
+
+    /// <summary>How many times, over its whole life, the task has set out to resolve its own conflict.</summary>
+    public int ConflictsBegun { get; init; }
+
+    /// <summary>Every file the task has had to resolve itself, none of which it may end with a mark in.</summary>
+    public ImmutableSortedSet<string> ConflictMarked { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
 
@@ -272,6 +281,21 @@ public sealed record TaskState
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
             BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
+            // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
+            ConflictBegun x => this with
+            {
+                BaseCommit = x.Base,
+                Head = x.Head,
+                CurrentStep = x.StepId,
+                Phase = StepPhase.Ready,
+                LoopCounts = ImmutableDictionary<string, int>.Empty,
+                TimeOuts = ImmutableDictionary<string, int>.Empty,
+                SentBackBy = null,
+                NotUpToDate = null,
+                Conflict = x,
+                ConflictsBegun = ConflictsBegun + 1,
+                ConflictMarked = ConflictMarked.Union(x.Marked),
+            },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
             BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.

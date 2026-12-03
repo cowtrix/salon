@@ -115,6 +115,17 @@ public static class PromptBuilder
 
             sb.Append("If anything else is created or changed, the whole attempt is discarded.\n");
 
+            if (state.Conflict is { } conflict && conflict.StepId == step.Id)
+            {
+                // The plan's document is salon's to write, so it is named only where there is nothing else to name.
+                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("step-conflict", new Dictionary<string, string>
+                {
+                    ["branch"] = conflict.With,
+                    ["plan"] = state.Plan!,
+                    ["files"] = Listed(conflict.Marked.Count > 0 ? conflict.Marked : conflict.Files),
+                })).Append('\n');
+            }
+
             if (attempt > 1 && state.SentBackBy is { } from)
             {
                 SentBack(sb, attempt, from, state, config);
@@ -145,6 +156,15 @@ public static class PromptBuilder
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
+
+            if (state.Conflict is { } merged)
+            {
+                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("review-conflict", new Dictionary<string, string>
+                {
+                    ["branch"] = merged.With,
+                    ["files"] = Listed(merged.Files),
+                })).Append('\n');
+            }
 
             if (StepStanding.BuiltPlan(state) is { } built)
             {
