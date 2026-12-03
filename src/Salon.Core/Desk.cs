@@ -151,8 +151,11 @@ public static class Desk
     /// <summary>The longest path `task_changes` looks for.</summary>
     public const int LongestPath = 1000;
 
-    /// <summary>The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps.</summary>
-    public const int DescriptionLimit = 8000;
+    /// <summary>
+    /// The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps. Room for
+    /// the longest mend: a failed check's report and output, the owner's note after them, and salon's words around both.
+    /// </summary>
+    public const int DescriptionLimit = ReportText.FullLimit + FailedCheckText.HeadShown + FailedCheckText.TailShown + Owner.BriefLimit + 1_000;
 
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;

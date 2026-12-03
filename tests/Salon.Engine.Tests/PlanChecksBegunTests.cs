@@ -69,8 +69,9 @@ public class PlanChecksBegunTests
         await Branches(repo, new Failing()).CheckAsync(Log(repo));
 
         var failure = Log(repo).State().TookInEscalation!;
-        Assert.Contains("CS1002: ; expected", failure.Errors);
         Assert.DoesNotContain("CS1002", failure.Output);
+        Assert.Contains("CS1002", PlanScheduler.FixText(Log(repo).State(), One, failure));
+        Assert.Contains("CS1002", FailedCheckText.ForOwner(failure));
     }
 
     [Fact]

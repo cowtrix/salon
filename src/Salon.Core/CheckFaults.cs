@@ -12,6 +12,9 @@ public static partial class CheckFaults
     /// <summary>The most failed tests that are run again alone.</summary>
     public const int MostTestsRunAgain = 5;
 
+    /// <summary>The longest a crash line is kept as the reason of a fault.</summary>
+    public const int CrashLineLimit = 300;
+
     /// <summary>The tool whose selected command runs named tests again.</summary>
     public const string Tool = "test";
 
@@ -71,7 +74,7 @@ public static partial class CheckFaults
         return null;
     }
 
-    private static string Cut(string line) => line.Length > ReportText.FirstErrorLimit ? line[..ReportText.FirstErrorLimit] : line;
+    private static string Cut(string line) => line.Length > CrashLineLimit ? line[..CrashLineLimit] : line;
 
     /// <summary>
     /// The failed tests of a run that may be run again alone, a theory named without its arguments. Null where they may

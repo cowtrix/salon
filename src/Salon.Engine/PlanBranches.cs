@@ -225,7 +225,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 Passed = ran.Passed,
                 Carried = carried,
                 Output = ran.Said,
-                Errors = ran.Errors,
+                Report = ran.Report,
                 Rerun = ran.Rerun,
                 Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
             });
@@ -270,7 +270,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 return;
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Errors = ran.Errors, Rerun = ran.Rerun });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -365,7 +365,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     }
 
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
-    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, string? Errors = null, CheckRerun? Rerun = null);
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null);
 
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
     private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken)
@@ -388,7 +388,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                     () => CheckReruns.Changed(repository, log.State(), commit));
                 if (outcome.ExitCode != 0)
                 {
-                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, ReportText.FirstErrors(config, name, outcome.Output), outcome.Rerun);
+                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun);
                 }
 
                 if (outcome.PassedUnchanged)

@@ -1288,7 +1288,7 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
-                string? errors = null;
+                FailureReport? report = null;
                 CheckRerun? rerun = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
@@ -1304,7 +1304,7 @@ public sealed class Driver
                             () => CheckReruns.Changed(Repo, log.State(), commit));
                         if (outcome.ExitCode != 0)
                         {
-                            errors = ReportText.FirstErrors(config, name, outcome.Output);
+                            report = FailureReport.Of(config, name, outcome.Output);
                             (failed, said, rerun) = (name, CheckOutput.Kept(outcome.Output), outcome.Rerun);
                             break;
                         }
@@ -1331,7 +1331,7 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Output = said,
-                    Errors = errors,
+                    Report = report,
                     Rerun = rerun,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });

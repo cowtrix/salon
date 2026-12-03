@@ -4,6 +4,22 @@ using System.Text;
 namespace Salon.Core;
 
 /// <summary>
+/// What the report of a failed check says, in full and in brief. It is made from all the check printed, so a run
+/// whose output is not kept whole records it.
+/// </summary>
+public sealed record FailureReport(string Full, string Brief)
+{
+    /// <summary>
+    /// Null where <see cref="ReportText.Of"/> gives none, and where the report says nothing true or useful of a
+    /// failure: one that reads as passed, or a run broken off for no reason given.
+    /// </summary>
+    public static FailureReport? Of(SalonConfig? config, string check, string? output) =>
+        ReportText.Of(config, check, output) is { End: not ReportEnd.Passed } report && !(report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason))
+            ? new FailureReport(ReportText.Full(report), ReportText.Brief(report))
+            : null;
+}
+
+/// <summary>
 /// The words for a <see cref="CommandReport"/>, in one place: in full for an agent to read, and in a single line.
 /// Both are pure and bounded, so that no report can make text of more than a few thousand characters.
 /// </summary>
@@ -19,6 +35,23 @@ public static class ReportText
 
     /// <summary>No full rendering is longer than this, whatever the report holds.</summary>
     public const int FullLimit = 8_000;
+
+    /// <summary>The most characters of one failed test's or error's message in the brief rendering.</summary>
+    public const int BriefMessageLimit = 150;
+
+    public const int BriefProjectsShown = 5;
+    public const int BriefFailedTestsShown = 8;
+    public const int BriefErrorsShown = 8;
+    public const int BriefWarningsShown = 3;
+
+    /// <summary>No brief rendering is longer than this.</summary>
+    public const int BriefLimit = 4_000;
+
+    private sealed record Bounds(int Message, int Projects, int FailedTests, int Errors, int Warnings, int Whole);
+
+    private static readonly Bounds InFull = new(MessageLimit, ProjectsShown, FailedTestsShown, ErrorsShown, WarningsShown, FullLimit);
+
+    private static readonly Bounds InBrief = new(BriefMessageLimit, BriefProjectsShown, BriefFailedTestsShown, BriefErrorsShown, BriefWarningsShown, BriefLimit);
 
     /// <summary>The longest a name may be in the one-line form.</summary>
     public const int NameLimit = 60;
@@ -37,34 +70,6 @@ public static class ReportText
         {
             return null;
         }
-    }
-
-    public const int FirstErrorsKept = 5;
-    public const int FirstErrorLimit = 300;
-
-    /// <summary>
-    /// The first errors the check's reader finds in all it printed, a line each: why the run broke off, then the failed
-    /// tests or errors. Null with no reader, or where it finds none.
-    /// </summary>
-    public static string? FirstErrors(SalonConfig? config, string check, string? output)
-    {
-        if (Of(config, check, output) is not { } report)
-        {
-            return null;
-        }
-
-        List<string> lines = [];
-        if (report.End == ReportEnd.BrokenOff)
-        {
-            lines.Add(Short(BrokenOff(report), FirstErrorLimit));
-        }
-
-        var found = report.FailedTests
-            .Select(test => $"{test.Name}: {test.Message.Trim().ReplaceLineEndings("\n").Split('\n')[0]}")
-            .Concat(report.Errors.Select(error =>
-                $"{(error.Line is { } line ? $"{error.File}({line})" : error.File)}: {(error.Code.Length == 0 ? "" : $"{error.Code}: ")}{error.Message}"));
-        lines.AddRange(found.Take(FirstErrorsKept).Select(line => Short(line, FirstErrorLimit)));
-        return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
     /// <summary>The most characters of each of one test's message, trace and output in <see cref="Detail"/>.</summary>
@@ -112,7 +117,12 @@ public static class ReportText
     }
 
     /// <summary>The report in full: how it ended, each project, each failure and each diagnostic, clipped with "and N more".</summary>
-    public static string Full(CommandReport report)
+    public static string Full(CommandReport report) => Rendered(report, InFull);
+
+    /// <summary>The report as <see cref="Full"/> gives it, with less of each part. Names and why a run broke off are cut no shorter.</summary>
+    public static string Brief(CommandReport report) => Rendered(report, InBrief);
+
+    private static string Rendered(CommandReport report, Bounds bounds)
     {
         var sb = new StringBuilder();
         sb.Append(Heading(report)).Append('\n');
@@ -123,29 +133,35 @@ public static class ReportText
             if (!string.IsNullOrWhiteSpace(report.RunningTest))
             {
                 sb.Append($"The test running at the time: {Clipped(report.RunningTest, MessageLimit)}\n");
+                foreach (var other in report.AlsoRunning.Take(FailedTestsShown))
+                {
+                    sb.Append($"Also running: {Clipped(other, MessageLimit)}\n");
+                }
+
+                More(sb, report.AlsoRunning.Count, FailedTestsShown, "running tests");
             }
         }
 
         if (report.Projects.Count > 0)
         {
             sb.Append("\nProjects:\n");
-            foreach (var p in report.Projects.Take(ProjectsShown))
+            foreach (var p in report.Projects.Take(bounds.Projects))
             {
                 var framework = string.IsNullOrEmpty(p.Framework) ? "" : $" ({p.Framework})";
                 var took = p.Duration is { } d ? $", {Duration(d)}" : "";
                 sb.Append($"- {Clipped(p.Name, MessageLimit)}{framework}: {p.Passed} passed, {p.Failed} failed, {p.Skipped} skipped{took}\n");
             }
 
-            More(sb, report.Projects.Count, ProjectsShown, "projects");
+            More(sb, report.Projects.Count, bounds.Projects, "projects");
         }
 
         if (report.FailedTests.Count > 0)
         {
             sb.Append("\nFailed tests:\n");
-            foreach (var t in report.FailedTests.Take(FailedTestsShown))
+            foreach (var t in report.FailedTests.Take(bounds.FailedTests))
             {
                 sb.Append($"- {Clipped(t.Name, MessageLimit)}\n");
-                var message = Clipped(t.Message, MessageLimit);
+                var message = Clipped(t.Message, bounds.Message);
                 if (message.Length > 0)
                 {
                     foreach (var line in message.ReplaceLineEndings("\n").Split('\n'))
@@ -160,14 +176,14 @@ public static class ReportText
                 }
             }
 
-            More(sb, report.FailedTests.Count, FailedTestsShown, "failed tests");
+            More(sb, report.FailedTests.Count, bounds.FailedTests, "failed tests");
         }
 
-        Diagnostics(sb, "Errors", report.Errors, ErrorsShown);
-        Diagnostics(sb, "Warnings", report.Warnings, WarningsShown);
+        Diagnostics(sb, "Errors", report.Errors, bounds.Errors, bounds.Message);
+        Diagnostics(sb, "Warnings", report.Warnings, bounds.Warnings, bounds.Message);
 
         var text = sb.ToString().TrimEnd('\n');
-        return text.Length <= FullLimit ? text : text[..(FullLimit - 40)].TrimEnd() + "\n[the rest of the report is left out]";
+        return text.Length <= bounds.Whole ? text : text[..(bounds.Whole - 40)].TrimEnd() + "\n[the rest of the report is left out]";
     }
 
     /// <summary>The report in one line, such as "1 test failed: `MachineFeedTests.A_folder…`" or "build failed: 3 errors".</summary>
@@ -192,7 +208,28 @@ public static class ReportText
     private static string BrokenOff(CommandReport report)
     {
         var line = $"run broken off: {(string.IsNullOrWhiteSpace(report.Reason) ? "no reason given" : Short(report.Reason, 100))}";
-        return string.IsNullOrWhiteSpace(report.RunningTest) ? line : $"{line} (running: `{Short(report.RunningTest, NameLimit)}`)";
+        var more = report.AlsoRunning.Count > 0 ? $" and {report.AlsoRunning.Count} more" : "";
+        return string.IsNullOrWhiteSpace(report.RunningTest) ? line : $"{line} (running: `{ShortTest(report.RunningTest, NameLimit)}`{more})";
+    }
+
+    /// <summary>A test's name cut to a size from its start, keeping the method, which tells it from its neighbours, and then its arguments.</summary>
+    private static string ShortTest(string name, int limit)
+    {
+        var t = name.ReplaceLineEndings(" ").Trim();
+        if (t.Length <= limit)
+        {
+            return t;
+        }
+
+        var arguments = t.IndexOf('(');
+        if (arguments <= 0)
+        {
+            return "…" + t[^(limit - 1)..];
+        }
+
+        var method = t.LastIndexOf('.', arguments) + 1;
+        var spare = Math.Max(0, limit - 1 - (t.Length - method));
+        return Short("…" + t[Math.Max(0, method - spare)..], limit);
     }
 
     private static string Passed(CommandReport report)
@@ -224,7 +261,7 @@ public static class ReportText
         return $"{Count(failed, "test")} failed{first}{(first.Length > 0 ? more : "")}";
     }
 
-    private static void Diagnostics(StringBuilder sb, string title, IReadOnlyList<BuildDiagnostic> items, int shown)
+    private static void Diagnostics(StringBuilder sb, string title, IReadOnlyList<BuildDiagnostic> items, int shown, int messageLimit)
     {
         if (items.Count == 0)
         {
@@ -236,7 +273,7 @@ public static class ReportText
         {
             var where = d.Line is { } line ? $"{d.File}({line})" : d.File;
             var code = d.Code.Length == 0 ? "" : $"{d.Code}: ";
-            sb.Append($"- {where}: {code}{Clipped(d.Message, MessageLimit).ReplaceLineEndings(" ")}\n");
+            sb.Append($"- {where}: {code}{Clipped(d.Message, messageLimit).ReplaceLineEndings(" ")}\n");
         }
 
         More(sb, items.Count, shown, title.ToLowerInvariant());
