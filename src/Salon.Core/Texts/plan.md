@@ -5,7 +5,7 @@ Write the plan the task asks for. Change no code.
 A plan is a document that salon reads and carries out, one task for each step, and that the person approves before any of it starts. Write it for the agents who will carry it out, who begin with the plan and little else, and for the person who approves it.
 
 - A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date.
-- Two lines of their own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write, and `Budget: 1,000,000`, the tokens its tasks may spend together.
+- A line of its own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write.
 - "What is there already": the code the plan builds on, by file and type, each as it is now. Read the code before you say what it does, and say nothing it does not bear out.
 - "Decided": only what the person said or the request says, each quoted with the date.
 - "The author's choices": what you chose where the person would not mind which way, each with what it rests on.
@@ -19,12 +19,13 @@ A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its letter in do
 - Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
 - In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither.
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
+- Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked. A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both. Salon works the plan's budget out from the sizes: write no budget.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
 - The last step that is not the person's is a gate.
 
 ## What is the person's to decide
 
-Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under "The author's choices" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: write the one you reckon under "The author's choices", with how you reckoned it. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.
+Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under "The author's choices" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: salon works it out from the steps. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.
 
 ## How far a plan goes
 
