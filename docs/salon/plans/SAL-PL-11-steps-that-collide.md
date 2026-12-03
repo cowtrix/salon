@@ -224,7 +224,7 @@ Nothing.
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.
-- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9a, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c}
+- [x] [[f]] {after SAL-PL-8c, SAL-PL-9a, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c; by SAL-TK-156}
   **The approval says what runs side by side.** `Salon.Core` works out, for a plan, the
   pairs of steps and parts that a task does, unticked and not dropped, where neither comes
   after the other, directly or through others, a part also coming after what its step does.

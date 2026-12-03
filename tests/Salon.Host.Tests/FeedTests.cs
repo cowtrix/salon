@@ -421,6 +421,39 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_plan_not_approved_says_what_it_may_run_beside_as_a_running_plans_branch_moves_and_ends()
+    {
+        using var repo = new TestRepo();
+        const string Running = "docs/salon/plans/TST-PL-1-first.md";
+        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        repo.Commit("Plans");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
+        var feed = Feed(repo);
+        IReadOnlyList<string> Beside() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.SideBySide;
+
+        feed.Refresh();
+
+        Assert.Equal(["a: TST-PL-1a, TST-PL-1b"], Beside());
+        Assert.False(feed.Refresh());
+
+        repo.Git("checkout", "tst/pl-1");
+        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        // The document alone: the plan's log, not committed, stays where the feed reads it.
+        repo.Git("commit", "--quiet", "--message", "A step ticked", Running);
+        repo.Git("checkout", "-");
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(["a: TST-PL-1b"], Beside());
+
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
+
+        Assert.True(feed.Refresh());
+        Assert.Empty(Beside());
+    }
+
+    [Fact]
     public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
     {
         using var repo = new TestRepo();
