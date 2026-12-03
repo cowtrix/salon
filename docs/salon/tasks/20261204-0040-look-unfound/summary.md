@@ -39,6 +39,7 @@ Nothing tells an agent what is particular to this project's page:
 1. **`AGENTS.md` says how to look at salon's page**: a view is a scene of `serve --mock`,
    naming the scenes; build before looking; and how `?at=` names a repository, a plan, a
    step and a task in a scene. It is a context file, so every task's agents are given it.
+   Done by hand, 2026-12-04, under "Looking at the page".
 2. **`look` says when the page's command could not start what it serves**, and that a
    build may be needed, where the command line has `--no-build`.
 3. **The reviewer is told the author's `look` calls**: the views and paths it used, so it

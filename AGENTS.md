@@ -38,6 +38,16 @@ process tier only where you changed what starts git, salon or a server.
 
 The build treats analyzer warnings as errors. Fix the warning; do not suppress it.
 
+## Looking at the page
+
+`look` serves the page with `serve --mock`, from the build in your worktree: call `build`
+first. Its view is a scene of `src/Salon.Mock/Scenes.cs`, such as `plans`, `quiet-task`,
+`questions` or `failing-checks`. Most scenes have one repository, `demo`. A path selects a
+node with `?at=`, escaped: `/plane?at=demo%2F%40plan%2FDEM-PL-2` selects a plan, and `/list`
+takes the same. A node is named `demo/<task id>` for a task, `demo/<task id>/<step>` for its
+step, `demo/@plan/<address>` for a plan, `demo/@plan/<address>/<letter>` for a plan's step and
+`demo/@desk` for the Desk. `/list` shows what a scene holds.
+
 ## Invariants
 
 Each says the test that holds it. One held by no test is held by these words alone.
