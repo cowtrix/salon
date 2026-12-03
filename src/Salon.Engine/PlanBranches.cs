@@ -219,7 +219,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 Passed = ran.Passed,
                 Carried = carried,
                 Output = ran.Said,
-                Errors = ran.Errors,
+                Report = ran.Report,
                 Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
             });
             if (made is null)
@@ -263,7 +263,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 return;
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Errors = ran.Errors });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -358,7 +358,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     }
 
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
-    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, string? Errors = null);
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null);
 
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
     private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken)
@@ -377,7 +377,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
                 if (exitCode != 0)
                 {
-                    return new Ran(name, CheckOutput.Kept(output), passed, ReportText.FirstErrors(config, name, output));
+                    return new Ran(name, CheckOutput.Kept(output), passed, FailureReport.Of(config, name, output));
                 }
 
                 passed.Add(name);

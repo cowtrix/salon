@@ -208,7 +208,11 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
-    /// <summary>The first errors the check's reader found in all it said, a line each; null where there is no reader or it found none.</summary>
+    /// <summary>What the check's report says, made from all it printed; null where <see cref="FailureReport.Of"/> gives none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
+    /// <summary>The first errors found in all the check said, a line each. Only logs written before <see cref="Report"/> have them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Errors { get; init; }
 
@@ -254,6 +258,10 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
     /// <summary><see cref="BranchChecked.Errors"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Errors { get; init; }
@@ -291,6 +299,10 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
+
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
 
     /// <summary><see cref="BranchChecked.Errors"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -546,6 +558,9 @@ public sealed record StrandedStep(string Letter, string After);
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output)
 {
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    public FailureReport? Report { get; init; }
+
     /// <summary><see cref="BranchChecked.Errors"/>.</summary>
     public string? Errors { get; init; }
 }
@@ -718,7 +733,7 @@ public sealed record PlanState
             return this;
         }
 
-        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output, Errors = x.Errors };
+        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output, Report = x.Report, Errors = x.Errors };
         return x.Of switch
         {
             BranchFailure.AfterTask => this with { TaskEscalation = still },
@@ -766,7 +781,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
-                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Errors = x.Errors },
+                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 Approving = x.Overtaken || x.Failed is null ? Approving : null,
             },
@@ -777,7 +792,7 @@ public sealed record PlanState
                 Checked = [.. Checked, x.Commit],
                 TookInCarried = WithRun(TookInCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 Owed = Owed == x.Commit ? null : Owed,
-                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Errors = x.Errors },
+                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors },
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
                 Approving = x.Failed is null ? Approving : null,
             },
@@ -793,7 +808,7 @@ public sealed record PlanState
             {
                 Landing = null,
                 Approving = null,
-                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Errors = x.Errors },
+                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors },
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
             },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.

@@ -149,18 +149,15 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         return asks;
     }
 
-    public const int PrintedKept = 1500;
-
-    /// <summary>The end of what a check that failed on the plan's branch printed, for the owner told of it under this key; empty for anything else.</summary>
+    /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
     private static string Printed(PlanState state, string key)
     {
         var failed = key.StartsWith("branch:task:", StringComparison.Ordinal) ? state.TaskEscalation
             : key.StartsWith("branch:took-in:", StringComparison.Ordinal) ? state.TookInEscalation
             : key.StartsWith("branch:landing:", StringComparison.Ordinal) ? state.LandingEscalation
             : null;
-        var output = (failed?.Output ?? "").Trim();
-        var errors = failed?.Errors is { } found ? $"\n\nThe first errors it found:\n\n{found}" : "";
-        return errors + (output.Length == 0 ? "" : $"\n\nThe end of what the check printed:\n\n{(output.Length > PrintedKept ? output[^PrintedKept..] : output)}");
+        var said = failed is null ? "" : FailedCheckText.ForOwner(failed);
+        return said.Length == 0 ? "" : $"\n\n{said}";
     }
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>

@@ -49,7 +49,7 @@ public class CommandReportWordingTests
     }
 
     [Fact]
-    public async Task The_retry_is_given_the_report_in_place_of_the_tail()
+    public async Task The_retry_is_given_the_report_and_what_was_printed()
     {
         using var repo = new TestRepo(Reading);
         var provider = new FakeProvider(Script(Passing));
@@ -59,7 +59,7 @@ public class CommandReportWordingTests
         var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
         Assert.Contains("Check `test` exited with 1. What its output said:", retry.Prompt);
         Assert.Contains("1 failed", retry.Prompt);
-        Assert.DoesNotContain("The end of its output", retry.Prompt);
+        Assert.Contains("What it printed:", retry.Prompt);
     }
 
     [Fact]

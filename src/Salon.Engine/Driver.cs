@@ -1288,7 +1288,7 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
-                string? errors = null;
+                FailureReport? report = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
@@ -1299,7 +1299,7 @@ public sealed class Driver
                         var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
                         if (exitCode != 0)
                         {
-                            errors = ReportText.FirstErrors(config, name, output);
+                            report = FailureReport.Of(config, name, output);
                             (failed, said) = (name, CheckOutput.Kept(output));
                             break;
                         }
@@ -1321,7 +1321,7 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Output = said,
-                    Errors = errors,
+                    Report = report,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
