@@ -162,7 +162,7 @@ person took":
 
 ## Steps
 
-- [ ] [[a]] **Questions have a form in a plan.** A new file in `Salon.Core`,
+- [x] [[a]] {by SAL-TK-143} **Questions have a form in a plan.** A new file in `Salon.Core`,
   `PlanQuestions.cs`, reads the entries headed as under "The words" in the "Decided", "The
   author's choices" and "Open" sections of a plan's document, each entry running over the
   indented lines beneath its first and none read inside a fenced block. SAL-PL-14a defines
