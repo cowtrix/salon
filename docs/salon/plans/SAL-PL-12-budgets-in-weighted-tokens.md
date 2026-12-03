@@ -31,8 +31,10 @@ Territory: src/**, tests/**
   budget at or under it. `TaskView.TokensUsed` is the same figure. `TaskView.TokensByModel`
   and each attempt's in and out are unweighted. The owner's `add_budget` (`OwnerRoom`) asks
   for more than the task was over by when it stopped, as the log's `BudgetExceeded` recorded.
-- `Driver` reads the repository's limit from the main checkout's `salon.json`. A task's log
-  holds its own models, and no weights.
+- `Driver` reads the repository's limit from the main checkout's `salon.json`, and applies no
+  limit while that cannot be read. Neither `Planner`'s check of a task's budget nor
+  `SpendingLimit.Plan` takes a configuration. A task's log holds its own models, and no
+  weights.
 - `SummaryWriter` writes a task's summary with `tokens:` and `budget:` in its head and a table
   of steps with a model and unweighted tokens for each finished attempt. `PlanSummary` writes
   what `SpendingLimit` gives.
@@ -63,14 +65,9 @@ Territory: src/**, tests/**
 - The weights are those of the main checkout's `salon.json`, by the model's concrete name, as
   the limit takes them, and not by the models a task's log holds. A model no role level names
   now, or a report with no model, counts for 1, as in `SalonConfig.WeightOf`.
-- Where `salon.json` cannot be read, no budget is held or reported from a made-up weight: a
-  running task or plan is not stopped for its budget then, as it is not for the limit, and a
-  command that would report a budget fails with the configuration's error.
-- A task's summary gains a head line, `by-model:`, with the unweighted tokens of each model,
-  as `claude-opus-5-5=17594, claude-sonnet-5-5=32351`, so that a committed summary can be
-  weighed anywhere and again after a weight changes. Its `tokens:` line and its table of steps
-  are weighted at the weights of the writing.
-- A summary without that line is weighed from the task's log where the log is on the machine
+- A summary written while `salon.json` cannot be read leaves its `tokens:` line and the token
+  cells of its table empty, and still has its `by-model:` line, which needs no weight.
+- A summary without a `by-model:` line is weighed from the task's log where the log is on the machine
   and reads to its end. Otherwise the task counts for no figure. Its unweighted `tokens:` line
   is never used, and its table of steps is not parsed, since the table leaves out attempts
   that never finished.
@@ -84,7 +81,8 @@ Territory: src/**, tests/**
 - `compressAt`, the size of a session or context, and the usage page's columns are sizes or
   records, not budgets, and stay unweighted. The usage page's limit and Weighted column are
   weighted already.
-- The sizes: b large, d and e small, a and c unmarked.
+- The sizes: a and b large, each changing how a budget is counted and held across a dozen
+  files or so in several projects; c unmarked; d and e small.
 
 ## Open
 
@@ -100,18 +98,28 @@ Territory: src/**, tests/**
   SAL-PL-12a and SAL-PL-12b.
 - Choice 60, which past tasks give the figures. The plan is written on a: every committed past
   task that can be weighed. The choice holds up SAL-PL-12c.
+- Choice 132, what happens to budgets while the main checkout's `salon.json` cannot be read.
+  Today neither a task's nor a plan's budget depends on that file. The plan is written on a:
+  no budget is held until the file reads again, as the limit is not, so a running task or plan
+  is not stopped for its budget then, and a command that would report one fails with the
+  configuration's error. The choice holds up SAL-PL-12a, SAL-PL-12b and SAL-PL-12c.
+- Choice 133, what a task's committed summary records. The plan is written on a: a new head
+  line, `by-model:`, with the unweighted tokens of each model, as
+  `claude-opus-5-5=17594, claude-sonnet-5-5=32351`, so that a committed summary can be weighed
+  anywhere and again after a weight changes; and the `tokens:` line and the table of steps,
+  unweighted today, weighted at the weights of the writing. The choice holds up SAL-PL-12c.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f} **A plan's budget is weighted.** `Salon.Core` defines, in
+- [ ] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f; large} **A plan's budget is weighted.** `Salon.Core` defines, in
   `Spending.cs`, the weighted count of a list of `Spent` under a `SalonConfig`, as under "The
   author's choices". `SpendingLimit.Plan` and `SpendingLimit.EachTask` give that count, with
   weights from the main checkout's `salon.json`; `PlanSpent` is therefore weighted wherever a
   plan is held to its budget, stopped, topped up or reported, and `DeskRoom.AddPlanBudget`
   compares like with like against the limit. A `SpendingLimit` that remembers logs keeps
   unweighted tokens by model and weighs them on each read, and the page reads a plan's
-  escalations again when `salon.json` changes. Where `salon.json` cannot be read, no plan is
-  stopped for its budget and a command that reports one fails with the configuration's error.
+  escalations again when `salon.json` changes. Where `salon.json` cannot be read, plans'
+  budgets are treated as Choice 132 under "Open" says, with a test of it.
   Changes `src/Salon.Core/Spending.cs`, `src/Salon.Engine/SpendingLimit.cs`, `Driver.cs`,
   `PlanScheduler.cs`, `DeskRoom.cs`, `OwnerRoom.cs`, `OwnerNews.cs`, `PlanSummaries.cs`,
   `PlanBudgets.cs`, `PlanChanges.cs`, `src/Salon.Cli/PlanCheck.cs` and
@@ -128,7 +136,8 @@ Territory: src/**, tests/**
   recorded. `TaskView` gives the weighted use of the task, of each model and of each step,
   beside the unweighted in and out of each attempt, and every builder of a view that reports
   use passes the configuration, among them `OwnerRoom`, `PlanEscalations`, `DeskRoom` and the
-  Desk's task status. Where `salon.json` cannot be read, no task is stopped for its budget.
+  Desk's task status. Where `salon.json` cannot be read, tasks' budgets are treated as
+  Choice 132 says, with a test of it.
   Changes `src/Salon.Core/TaskState.cs`, `Planner.cs`, `TaskView.cs`, `Desk.cs`,
   `src/Salon.Engine/Driver.cs`, `OwnerRoom.cs`, `PlanEscalations.cs`, `DeskRoom.cs`, and the
   uses of `TokensUsed` in `src/Salon.UI/` and `src/Salon.Mock/` as far as the build needs.
@@ -136,12 +145,14 @@ Territory: src/**, tests/**
   tokens, one whose steps run on two models counts each at its weight, an old log counts
   weighted, and each refusal of too small an addition.
 - [ ] [[c]] {after b} **Summaries and figures are weighted.** `SummaryWriter` writes a task's
-  `tokens:` line and its table of steps in weighted tokens and adds the `by-model:` head line
-  described under "The author's choices". A plan's summary gives weighted tokens from
+  `tokens:` line and its table of steps in weighted tokens under the main checkout's
+  `salon.json`, and adds the `by-model:` head line, as Choice 133 under "Open" says. The same
+  log under the same weights gives the same text. A plan's summary gives weighted tokens from
   `SpendingLimit`. `PlanPricing` gives each past task its weighted tokens under the checkout's
   `salon.json`: from `by-model:`, else from the task's log where the log reads to its end, and
   otherwise leaves the task out; the unweighted `tokens:` line of an older summary is used
-  nowhere. Where `salon.json` cannot be read, no figure is worked out. `PlanBudget`'s rules do
+  nowhere. Where `salon.json` cannot be read, no figure is worked out and a summary is written
+  as under "The author's choices", both as far as Choice 132 stands on a. `PlanBudget`'s rules do
   not change. The page works the figures out again when `salon.json` changes. Changes
   `src/Salon.Engine/SummaryWriter.cs`, `PlanPricing.cs`, `PlanSummaries.cs` and
   `src/Salon.Host/FolderTaskFeed.cs`. Tests in `Salon.Engine.Tests` (`PlanPricingTests` and
