@@ -18,13 +18,17 @@ public sealed class PlanMoveState
     /// <summary>The last move was a decline that did not go through, so declining stays offered to finish it.</summary>
     public bool DeclineUnfinished { get; private set; }
 
-    public async Task SendAsync(Func<Task<CommandOutcome>> move, bool decline = false)
+    /// <summary>The gate whose landing the last move decided, so that its answer outlasts the landing there; null after any other move.</summary>
+    public string? LandingGate { get; private set; }
+
+    public async Task SendAsync(Func<Task<CommandOutcome>> move, bool decline = false, string? landingGate = null)
     {
         if (Busy)
         {
             return;
         }
 
+        LandingGate = landingGate;
         Busy = true;
         Answer = null;
         Changed?.Invoke();

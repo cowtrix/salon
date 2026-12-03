@@ -280,6 +280,13 @@
                     <p class="muted">@string.Join(", ", node.Marks)</p>
                 }
 
+                @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
+                    && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
+                {
+                    var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
+                    <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
+                }
+
                 @if (node.Parts.Count > 0)
                 {
                     <h3>Parts</h3>
