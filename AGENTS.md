@@ -55,9 +55,9 @@ kind, then a line of what changed, in plain words: `[SAL-PL-11 plan] Steps that 
 same files come after one another`, `[SAL-TK-136 write-up] The reviewer had to find out how
 to use look`. A commit that serves no address gives its kind alone: `[docs] …`. Beneath it,
 where that line is not enough, say what changed and why in under 100 words. No agent credit
-or co-author lines. Salon's own commits begin `salon: ` before the prefix, as
-`salon: [SAL-TK-136 SAL-PL-9e implement·1] Add budget beside what is used`; no other
-commit does.
+or co-author lines. Salon commits its agents' work itself, and its source control adapter
+writes `salon: ` before the prefix of each commit salon makes, as
+`salon: [SAL-TK-136 SAL-PL-9e implement·1] Add budget beside what is used`.
 
 ## Invariants
 
