@@ -104,7 +104,7 @@ was the person's and was not put to them:":
 - [x] [[d]] {by SAL-TK-114} An answer is dated where it was given. An answer, a withdrawal and the
   person's other words carry the date of the machine that recorded them, and the
   planner's prompt gives that date. Tests with an offset that moves the day.
-- [ ] [[e]] {after a, b, c, d; gate} What the plan built lands.
+- [x] [[e]] {after a, b, c, d; gate} What the plan built lands.
 - [ ] [[f]] {after e; human, spends} A real Desk is asked for something not yet planned,
   proposes a `plan` task, the planner asks, the person answers on the page, and the plan
   that reaches the gate passes `salon plan check` and is approved from the page.
