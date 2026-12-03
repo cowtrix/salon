@@ -4,10 +4,10 @@ address: SAL-TK-127
 workflow: plan
 stopped: gate
 started: 2026-12-03T09:20:19Z
-ended: 2026-12-03T09:37:55Z
+ended: 2026-12-03T09:41:41Z
 branch: sal/tk-127
 base: 137ff0edf4bacc659b0ad5a5570c34d9a8ef43f2
-tokens: 496283
+tokens: 590523
 budget: 0
 ---
 
@@ -57,23 +57,32 @@ budget: 0
 | plan | 3 | claude-sonnet-5-5 | passed: I fixed the plan for all four review findings. It is in `docs/salon/plans/SAL-PL-11-steps-that-collide.md`, I changed no code, and I replaced the owner's note.  **The four findings** - **Page section in step c:** I took out "Conflicts resolved", the summary lines and the `TaskView` changes, because fix 1 asks for none of them. This is recorded under "The author's choices". - **New template words:** step c now names two new templates, `step-conflict.md` (for the author) and `review-conflict.md` (for the reviewer). Their draft words are under "The words", and I put them to you as choice 177. - **Page label:** "Side by side" is now your decision, as choice 178. The plan is written with that label for now. - **`Driver.BringUpToDate`:** "What is there already" now gives both cases in which a moved branch is accepted. Step d says the case of a task with no work yet is kept.  **Still waiting on you**  None of these has an answer yet. The plan is written on the option I put forward in each, and lists them all under "Open". The approval takes the plan as written, so please answer them before you approve.  \| Choice \| Question \| What the plan assumes \| Steps held up \| \|---\|---\|---\|---\| \| 51 \| Which of fixes 1, 2, 3, 4 and 7 to take \| All five \| All \| \| 52 \| Fix 5: may the owner hold a ready step? \| Left out \| None; taking it would add a step \| \| 53 \| Fix 6: a brief asking for a path outside the territory \| Not refused; the owner and reviewer are told the territory \| b and part of a \| \| 54 \| Whether to wait for SAL-PL-9, which is not approved \| Wait \| b, c, d, e, f \| \| 55 \| Words for `plan.md` and `review-plan.md` \| As drafted \| e \| \| 177 \| The two new templates and their words \| Both, as drafted \| c \| \| 178 \| The page label \| "Side by side" \| Part of f \|  Because of the wait in choice 54, only step a can start until SAL-PL-9 is approved and lands. If SAL-PL-9 is declined, steps b, c, e and f need a change to this plan.  I could not run `salon plan check` or any build or tests here. | 54007 | e73122b6 |
 | check | 3 | driver | passed: checks passed | 0 |  |
 | review | 3 | claude-opus-5-5 | passed: - Not blocking: step b says 'the description of `brief`' changes, and names only `src/Salon.Core/Owner.cs` (the tool line in `Owner.ToolLine`). The brief tool has a second description, the `[Description]` on `Brief` at `src/Salon.Tools.Mcp/McpToolServer.cs:213`. A reviewer of step b cannot tell whether that one is meant to change too. - Not blocking: 'What is there already' leaves out that the owner's `retry_task` already takes `after` (`Owner.ToolLine` at `src/Salon.Core/Owner.cs:291`, and the `WaitSet` event). With it, an escalated task waits until another task is merged, is brought up to date, and is then retried. This is close to fix 5, and the person may want to know it when they answer choice 52. | 70934 |  |
+| plan | 4 | claude-sonnet-5-5 | passed: I moved all seven answered choices (51–55, 177 and 178, each option a) from "Open" to "Decided" in `docs/salon/plans/SAL-PL-11-steps-that-collide.md`. Each entry is dated 2026-12-03, attributed to cowtrix, and quotes the option taken. "Open" now reads "Nothing."  I changed nothing else in the plan: the steps, words, territory and budget are as they were. Because of that, two lines in "The author's choices" still read as they did when the questions were open: - "Where a choice rests on a question under "Open", the plan is written on the option put forward there." It now applies to nothing and could be deleted. - "under the label asked about in choice 178" is still true, and the label is now settled as "Side by side".  I also replaced the note for the plan's owner so it says that nothing is open. I could not run `salon plan check` or any build or test here; salon runs the plan check next. | 27899 | 18d9ff90 |
+| check | 4 | driver | passed: checks passed | 0 |  |
+| review | 4 | claude-opus-5-5 | passed: - Not blocking: under "The author's choices", the first line says "Where a choice rests on a question under 'Open', the plan is written on the option put forward there." But "Open" now says "Nothing.", and every choice (51 to 55, 177 and 178) is answered under "Decided". The line is left over from earlier attempts and could be removed. - Not blocking: step b says that "the description of `brief`" changes, and names only `src/Salon.Core/Owner.cs` and `src/Salon.Engine/OwnerNews.cs`. That points to `Owner.ToolLine` (`src/Salon.Core/Owner.cs:290`). The tool has a second description, the `[Description]` on `Brief` at `src/Salon.Tools.Mcp/McpToolServer.cs:213`. Since the plan does not name `McpToolServer.cs`, a reviewer of step b would take that one as unchanged. - Checked and found to hold: `PlanSchedule.Ready` (`PlanRun.cs:688`); the end check `MarksLeft() ?? PlanConflicts()` and its text "Its work conflicts with … in …" (`Driver.cs:945`, `Driver.cs:1094`); `PlanTasks.ForMend` and `MergeMarked` (`PlanTasks.cs:245`, `PlanTasks.cs:314`); `PlanScheduler.Mendable` leaving the plan's document and paths outside the territory to a person (`PlanScheduler.cs:343`); both cases in which `BringUpToDate` takes a moved branch, and `UpToDateHeld` otherwise (`Driver.cs:1363` to `1374`); `TaskState.Notes` dropped when the step ends an attempt (`TaskState.cs:211`); `PromptBuilder` giving the territory only to an author (`PromptBuilder.cs:96`); `brief`'s refusals with no check on paths (`OwnerRoom.cs:162` to `188`); `ReadyText` and `Standing` not listing the territory's paths; what `PlanCheck.Run` prints; and the Territory and Budget of `PlanCommands.razor`. - Checked and found to hold: the steps' order. Within the plan, a and c share `TaskState.cs` and `PromptBuilder.cs`, and c comes after a. c and d share `Driver.cs`, and d comes after c. Across plans, e comes after SAL-PL-8d and SAL-PL-9c (`plan.md`, `review-plan.md`). f comes after SAL-PL-8c, 9b, 9d, 9e, 9i and 10c (`PlanCheck.cs`, `PlanView.cs`, the page). A step of another plan named in `after` is met only once that step is ticked on the repository's branch (`PlanScheduler.cs:253`), which is when its plan lands. So f also waits for SAL-PL-10g and SAL-PL-9h, which may touch the same files. - Checked and found to hold: every answer to questions 51 to 55, 177 and 178 is under "Decided" with the person's words and the date, and no question is left open. The budget sums correctly from SAL-PL-8's figures: 1,540,000 + 2 × 544,000 + 3 × 228,000 = 3,312,000, and with a sixth added, about 3,864,000, rounded to 3,900,000. - Not verified: which files SAL-PL-9i and SAL-PL-8's steps change, as those plans do not name them. Whether step a (`TaskState.cs`, `PromptBuilder.cs`), which waits on nothing, collides with them comes from reading their step text alone. I found nothing in them that touches those two files. | 66341 |  |
 
 ## Checks
 
 - check attempt 1: `plans` exited 0
 - check attempt 2: `plans` exited 0
 - check attempt 3: `plans` exited 0
+- check attempt 4: `plans` exited 0
 
 ## Tool calls
 
 - plan attempt 1: `plan_note` 1
 - plan attempt 2: `plan_note` 1
 - plan attempt 3: `plan_note` 1
+- plan attempt 4: `plan_note` 1
 
 ## Loops
 
 - review back to plan, iteration 1
 - review back to plan, iteration 2
+
+## What the human did
+
+- at gate approve, sent the work back to plan: All seven choices were answered as the plan is written (51-55, 177, 178, each option a). Move them from Open to Decided, dated 2026-12-03, and change nothing else.
 
 ## Files reported changed
 
