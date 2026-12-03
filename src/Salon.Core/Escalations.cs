@@ -61,7 +61,7 @@ public static class Escalations
             news.Add(($"news:{plan}:landed:{landed.Gate}", $"Plan {plan} landed at gate {landed.Gate}: the user approved it, and it is merged into the repository's branch."));
         }
 
-        if (state.Landing is { } shown)
+        if (state.Landing is { } shown && shown != state.Approving)
         {
             news.Add(($"news:{plan}:gate:{shown.Gate}:{shown.Commit}", $"Plan {plan} waits at gate {shown.Gate} for the user to approve its landing."));
         }

@@ -6,7 +6,7 @@ public enum PlanStepState
     /// <summary>Ticked in the plan's document, or a gate whose landing was merged.</summary>
     Done,
 
-    /// <summary>A task of the plan has it and is not merged.</summary>
+    /// <summary>A task of the plan has it and is not merged, or it is a gate whose landing is approved and not yet merged.</summary>
     Running,
 
     /// <summary>Salon would start it now.</summary>
@@ -15,7 +15,7 @@ public enum PlanStepState
     /// <summary>Not done and not startable: it waits on something, or is the person's, or is held.</summary>
     Waiting,
 
-    /// <summary>A gate whose landing is shown, or approved and not yet merged.</summary>
+    /// <summary>A gate whose landing is shown and not approved.</summary>
     AtGate,
 
     Dropped,
@@ -294,12 +294,13 @@ public sealed record PlanView
             return PlanStepState.Done;
         }
 
-        if (step.Gate && (state.Landing?.Gate == step.Letter || state.Approving?.Gate == step.Letter))
+        // A landing shown that is not the one approved is still the person's to decide.
+        if (step.Gate && state.Landing is { } shown && shown.Gate == step.Letter && shown != state.Approving)
         {
             return PlanStepState.AtGate;
         }
 
-        if (state.TaskOf(step.Letter) is { Merged: null })
+        if ((step.Gate && state.Approving?.Gate == step.Letter) || state.TaskOf(step.Letter) is { Merged: null })
         {
             return PlanStepState.Running;
         }

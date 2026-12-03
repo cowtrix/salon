@@ -109,7 +109,7 @@ Territory: src/**, tests/**
   of used against budget, the figures as a tip, amber at three quarters and red when used
   up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a
   number. Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[h]] {after a} **An approved landing waits on no one.** A gate whose landing is approved and
+- [x] [[h]] {after a; by SAL-TK-140} **An approved landing waits on no one.** A gate whose landing is approved and
   not yet merged, while the server takes in the repository's branch and runs the checks
   again, is drawn as running, not as waiting on the person, and is not counted under
   "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.

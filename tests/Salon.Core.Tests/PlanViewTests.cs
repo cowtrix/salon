@@ -283,6 +283,32 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void An_approved_landings_gate_runs_and_waits_on_no_one_until_it_is_withdrawn()
+    {
+        var all = Text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("- [ ] [[c]]", "- [x] [[c]]").Replace("- [ ] [[d]]", "- [x] [[d]]")
+            .Replace("- [ ] [[f]]", "- [x] [[f]]");
+        var shown = Approved(all, new LandingChecked { Seq = 2, Gate = "h", Commit = "c1" });
+        var approved = shown.Apply(new LandingApproved { Seq = 3, Gate = "h", Commit = "c1" });
+        var tookIn = approved.Apply(new BranchTookIn { Seq = 4, Commit = "c2", From = "m1" });
+        var passed = tookIn.Apply(new LandingChecked { Seq = 5, Gate = "h", Commit = "c2" });
+
+        (PlanStepState, NodeState, bool) Gate(PlanState state)
+        {
+            var view = PlanView.Of(Read(all), state, "");
+            var node = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)])
+                .Find(WorldView.PlanStepNodeId("demo", One, "h"))!;
+            return (Step(view, "h").State, node.State, node.WaitsOnHuman);
+        }
+
+        Assert.Equal((PlanStepState.AtGate, NodeState.AwaitingHuman, true), Gate(shown));
+        Assert.All([approved, tookIn, passed], state => Assert.Equal((PlanStepState.Running, NodeState.Running, false), Gate(state)));
+        Assert.Equal((PlanStepState.Waiting, NodeState.Waiting, false), Gate(passed.Apply(new LandingWithdrawn { Seq = 6, Gate = "h" })));
+        Assert.Equal((PlanStepState.AtGate, NodeState.AwaitingHuman, true), Gate(approved.Apply(new LandingChecked { Seq = 4, Gate = "h", Commit = "moved" })));
+        Assert.Single(Escalations.DeskNews(One, shown));
+        Assert.All([approved, passed], state => Assert.Empty(Escalations.DeskNews(One, state)));
+    }
+
+    [Fact]
     public void A_declined_plan_runs_no_more_and_starts_nothing()
     {
         var declined = Approved(Text, new PlanDeclined { Seq = 2, Commit = "c1", Tag = "salon/declined/sal/pl-1" });
