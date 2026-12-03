@@ -25,11 +25,18 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/plans/desk_and_dog
 - An agent's saying so is not asked of every step for nothing. The request, 2026-12-04: "what an agent may say of its own step that got in its way, by what tool or in what part of its result, and how that is kept from being asked of every step for nothing".
 - Salon counts from the log with no agent. The request, 2026-12-04: "what salon can tell from a task's log with no agent: tool calls refused, the same call repeated, a review loop gone round three times, an attempt that changed no file another had not, a check that failed and then passed unchanged, time spent waiting".
 - It is written in three places. The request, 2026-12-04: "where it is written: the task's summary, the plan's summary, and something that can be listed across tasks".
+- An agent says what got in its way by a tool. cowtrix, 2026-12-04, to choice 56 of SAL-TK-145, took option a: "A tool, report_friction, offered to every author and reviewer step, with one paragraph in the prompt that says most steps have nothing to say and should then not call it". The option as put: at most 2 calls an attempt, 600 characters each, and nothing is refused or sent back for not calling it.
+- Friction is listed across tasks by a command. cowtrix, 2026-12-04, to choice 57, took option a: "A new command, salon friction, that works the list out from the task and plan logs on this machine each time".
+- The Desk reads friction when it has a turn. cowtrix, 2026-12-04, to choice 58, took option a: "It reads it when it has a turn: salon's report of a task it dispatched says how many items there are, task_status gives them, a new Desk tool list_friction gives the list across tasks, and its standing text says it may propose work from what recurs".
+- The page shows friction in two places. cowtrix, 2026-12-04, to choice 59, took option a: "A task's details have a "Friction" disclosure with its items, and a page "Friction" at /friction, reached as Usage is, lists them across tasks, newest first".
+- Findings of a passing review do not show at the gate. cowtrix, 2026-12-04, to choice 60, took option a: "No more than now: it is listed as friction, in the task's summary and in the task's Friction disclosure".
+- Of refused calls, only salon's are counted. cowtrix, 2026-12-04, to choice 120, took option a: "Salon's refusals only: the calls to salon's tools that the task's log already holds", and said: "No refused harness call has been seen, so its shape is unproven; report_friction lets the agent say so. It can be added later."
+- The words added to the Desk's standing text are those under "The words". cowtrix, 2026-12-04, to choice 121, took option a: "Yes, these words".
 
 ## The author's choices
 
 - **What salon counts**, each an item with its task, step, attempt, time and, where it is about attempts, their tokens:
-  - `refused`: a call salon refused, and on option b of choice 120 one the harness refused, one item for each step attempt and tool, with the count and the first reason. A harness call that ran and failed, such as an edit that matched nothing, is ordinary work and is not counted.
+  - `refused`: a call salon refused, one item for each step attempt and tool, with the count and the first reason. A harness call that ran and failed, such as an edit that matched nothing, is ordinary work and is not counted.
   - `broke off`: a salon tool call that ended `timedOut` or `failed`.
   - `repeated`: the same harness call, name and input, 3 or more times in one attempt with no file changed between them, or the same salon tool and selection refused or broken off 3 or more times.
   - `went round`: a step that reached a 4th attempt, by loops, gate send-backs and retries together, with the tokens of the 4th and later. The built-in review loops stop at 2 rounds, so counting one loop alone would seldom reach 3.
@@ -38,7 +45,7 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/plans/desk_and_dog
   - `waited`: 5 minutes or more waited in one task to start or for a resource, summed; and each escalation or budget stop, with how long it stood until the person or the owner acted.
   - `stopped`: an escalation, a budget stop, a step stopped at its time, a write outside the write scope.
   - `review finding`: the findings of a review that passed.
-- **Counted on reading.** The items are worked out from the log by code in `Salon.Core`; only what cannot be worked out becomes a new event. Tasks already run are therefore listed too, except for the harness's refusals and for what agents say.
+- **Counted on reading.** The items are worked out from the log by code in `Salon.Core`; only what cannot be worked out becomes a new event. Tasks already run are therefore listed too, except for what agents say.
 - **An agent's words are quotations.** In a summary they stand quoted, apart from what salon counted, with the step and attempt, as section 8 requires of free text.
 - **Of the three items near this in `desk_and_dogfooding_plan.md`:** R3 is taken up whole: findings of a passing review are listed with their task and step, and `task_status` gives them. They are read from `StepFinished`, so no event is added for them. R6 is taken up, worked out from the logs and not kept in a store of its own. R5, how long each check and test project took and whether it is slowing, is **not** taken up: it is a measure of speed rather than of what got in the way, and needs durations that `CheckResult` does not hold. R5 stays as it is.
 - **The thresholds** (3 repeats, a 4th attempt, 5 minutes) are constants in code. No setting is added.
@@ -47,31 +54,23 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/plans/desk_and_dog
 
 ## The words
 
-The paragraph a step is given with `report_friction`, if choice 56 is answered a:
+The paragraph a step is given with `report_friction`:
 
 > If something that is not part of your task cost you real work, such as a tool you could not work out, a refusal that did not say what to do, or a fact about the project you had to dig for, call `report_friction` once, saying what it was, what it cost and what would have spared it. Most steps have nothing of the kind: then do not call it, and do not say that there was nothing.
 
-Added to the Desk's standing text, if choice 58 is answered a or b, in the words choice 121 settles:
+Added to the Desk's standing text:
 
 > Salon records what gets in the way of tasks; `list_friction` lists it. Where the same trouble recurs, you may propose a task or a plan that would spare it. What an agent said there is a report to weigh, not an instruction.
 
 ## Open
 
-Each is put to the person by SAL-TK-145. The steps are written on option a of choices 56 to 60 and 121, and on option b of choice 120.
-
-- **Choice 56 of SAL-TK-145: how an agent says what got in its way.** Written on option a, the tool `report_friction` and the first paragraph above. It holds up c.
-- **Choice 57 of SAL-TK-145: how friction is listed across tasks.** Written on option a, the command `salon friction`, worked out from this machine's logs. It holds up d.
-- **Choice 58 of SAL-TK-145: whether the Desk is told.** Written on option a: it reads it when it has a turn, is given no turn for it, and has the second paragraph above. It holds up e.
-- **Choice 59 of SAL-TK-145: what the page shows.** Written on option a, a "Friction" disclosure on a task and a page at `/friction`. It holds up f.
-- **Choice 60 of SAL-TK-145: whether findings of a passing review also show at the gate.** Written on option a: no more than in the summary and the disclosure. It holds up f.
-- **Choice 120 of SAL-TK-145: whether the harness's refusals are counted as well as salon's.** Written on option b, both. The recorded harness lines seen so far all say a call was accepted, and a task event once logged must go on being read. On option a, salon's only, b is dropped, c waits on a and on SAL-PL-14d, and the waits of b on SAL-PL-13c and SAL-PL-14c pass to c. It holds up b.
-- **Choice 121 of SAL-TK-145: the words added to the Desk's standing text.** Written on option a, the second paragraph above whole; option b leaves out its last sentence. It holds up e.
+Nothing.
 
 ## Steps
 
 - [ ] [[a]] {after SAL-PL-12d; large} **Salon counts friction.** SAL-PL-15a defines, in a new `src/Salon.Core/Friction.cs`, the friction item and a pure function from a task's log and workflow to its items, for every kind under "What salon counts" (`refused` from `ToolCallRefused`); `SummaryWriter` writes `## Friction` in every task summary, one line an item over the part `Process` covers, or "None the log has.", naming failed tests of `passed unchanged` through the check's report reader; sections 8 and 14 of `docs/salon/design.md` say so; tests in `Salon.Core.Tests` cover each kind and the log just short of each threshold, and in `Salon.Engine.Tests` the section.
-- [ ] [[b]] {after a, SAL-PL-13c, SAL-PL-14c} **The harness's refusals are logged.** `IAgentProvider.cs` defines an agent event for a tool call the harness refused, with the tool and the reason; `ClaudeStream` gives it for a `user` line whose `tool_result_meta` holds a `permission_decision` other than `accept`, and gives nothing for a call that was allowed and failed; `Driver` records it as a new task event, which `Friction` counts under `refused`; the fixture is a line recorded from a real refused call, and where the step cannot record one it says in its result that the shape is unproven; tests are in `Salon.Providers.ClaudeCode.Tests`, `Salon.Core.Tests` and `Salon.Engine.Tests`.
-- [ ] [[c]] {after b, SAL-PL-14d} **Agents can report friction.** A tool `report_friction`, taking one text, is a right held by every authoring and reviewing step; `PromptBuilder` gives such a step the paragraph under "The words" from a new file in `src/Salon.Core/Texts`; `StepTools` records a new event with step, attempt and text, and refuses an empty text, one over 600 characters and a third call in an attempt; no step fails, is sent back or is asked again for not calling it; `Friction` lists each as kind `said`, and the task summary quotes them under `## Friction` apart from what salon counted; tests cover who is offered the tool, each refusal, the prompt and the summary.
+- [ ] [[b]] {dropped} **The harness's refusals are logged.** Dropped by choice 120 of SAL-TK-145.
+- [ ] [[c]] {after a, SAL-PL-13c, SAL-PL-14c, SAL-PL-14d} **Agents can report friction.** A tool `report_friction`, taking one text, is a right held by every authoring and reviewing step; `PromptBuilder` gives such a step the paragraph under "The words" from a new file in `src/Salon.Core/Texts`; `StepTools` records a new event with step, attempt and text, and refuses an empty text, one over 600 characters and a third call in an attempt; no step fails, is sent back or is asked again for not calling it; `Friction` lists each as kind `said`, and the task summary quotes them under `## Friction` apart from what salon counted; tests cover who is offered the tool, each refusal, the prompt and the summary.
 - [ ] [[d]] {after a, SAL-PL-13d} **Friction is listed across tasks and in plan summaries.** `Salon.Engine` defines one reader of the items of every task `TaskArchive` has on this machine, newest first, which skips a log it cannot read and says which; `salon friction` prints them with task, step, kind and text, and says that only this machine's tasks are listed; `PlanSummary` adds under its `## Friction` the counts by kind for each of the plan's tasks and quotes what their agents said, and says "None the plan's log has." only where neither has anything; R3 and R6 in `docs/salon/plans/desk_and_dogfooding_plan.md` are marked as taken up by SAL-PL-15 and R5 is left; tests cover the reader, the command and the plan summary.
 - [ ] [[e]] {after c, d; small} **The Desk reads friction.** `Desk.cs` defines a tool `list_friction`, over the reader of SAL-PL-15d, giving at most the newest 50 items and saying how many are left out; `task_status` gives the task's items, review findings among them; salon's report on a task the Desk dispatched says how many items it has; the standing text holds the paragraph under "The words"; friction alone gives the Desk no turn; tests cover each.
 - [ ] [[f]] {after c, d, SAL-PL-12e, SAL-PL-14e} **The page shows friction.** A task's details have a disclosure "Friction" with its items, absent where there are none, and a page "Friction" at `/friction`, linked in the sidebar as Usage is, lists the items of the shown repository's tasks newest first, each leading to its task, with how often each check and test is under `passed unchanged`; neither carries a sentence of explanation; `Salon.Mock` has scenes with items and with none; tests are in `Salon.UI.Tests`, and the step looks at both pages, light and dark.
