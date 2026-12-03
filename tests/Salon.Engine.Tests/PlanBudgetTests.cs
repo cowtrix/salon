@@ -571,6 +571,127 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Equal(1000, new PlanLog(other.Root, One).State().Budget);
     }
 
+    private const string NotValid = "docs/salon/salon.json is not valid";
+
+    private static void Break(SimulatedTestRepo repo) => repo.Write(SalonConfig.RelativePath, "{ not json");
+
+    private static void Mend(SimulatedTestRepo repo) => repo.WriteConfig(DefaultConfig);
+
+    private static void Weigh(SimulatedTestRepo repo, double weight) =>
+        repo.WriteConfig(DefaultConfig with { Weights = DefaultConfig.Models.Keys.ToDictionary(level => level, _ => weight) });
+
+    [Fact]
+    public async Task A_plan_stops_at_its_budget_in_weighted_tokens_and_goes_on_where_the_weights_leave_it_under()
+    {
+        using var repo = Approved();
+        Weigh(repo, 2);
+
+        var stopped = await Start(repo, "t", "TST-PL-1a", Costly);
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, stopped.Outcome);
+        var stop = Assert.Single(repo.Events("t").OfType<BudgetExceeded>());
+        Assert.Equal((1100, 1000, "TST-PL-1"), (stop.Used, stop.Budget, stop.Plan));
+        Weigh(repo, 1);
+        Assert.Equal(new PlanSpent(550, 0, 1000), Spent(repo));
+        Assert.Equal(TaskOutcome.Approved, (await repo.DriverWithChecks(new FakeProvider(Script(Costly))).ResumeAsync("t")).Outcome);
+    }
+
+    [Fact]
+    public async Task While_the_weights_cannot_be_read_a_task_goes_on_past_its_plans_budget()
+    {
+        using var repo = Approved();
+        await UsedUp(repo);
+        using var broken = new TempFolder();
+        Directory.CreateDirectory(Path.Combine(broken.Path, "docs", "salon"));
+        File.WriteAllText(Path.Combine(broken.Path, SalonConfig.RelativePath), "{ not json");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Other)));
+        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = broken.Path };
+
+        Assert.Equal(TaskOutcome.Approved, (await driver.ResumeAsync("u")).Outcome);
+
+        Assert.Single(repo.Events("u").OfType<BudgetExceeded>());
+    }
+
+    [Fact]
+    public async Task While_the_weights_cannot_be_read_the_scheduler_holds_no_step_back_for_the_budget()
+    {
+        using var repo = Approved();
+        await UsedUp(repo);
+        Assert.Empty(Scheduler(repo).Next(Noon));
+        using var unconfigured = new TempFolder();
+        var scheduler = Scheduler(repo);
+        scheduler.Spending = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = unconfigured.Path };
+
+        Assert.NotEmpty(scheduler.Next(Noon));
+    }
+
+    [Fact]
+    public async Task While_salon_json_cannot_be_read_the_owner_is_not_told_of_the_budget_and_show_and_budget_give_the_error()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await UsedUp(repo);
+        Break(repo);
+
+        Assert.Empty(Scheduler(repo).Next(Noon));
+        news.Due();
+        news.Pass();
+
+        Assert.DoesNotContain(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
+        Assert.Contains(SaidBySalon, line => line.Contains("stopped at its plan's budget", StringComparison.Ordinal));
+        var shown = Assert.Throws<SalonSetupException>(() => PlanCheck.Show(repo.Root, "TST-PL-1", new StringWriter(), repo.Source));
+        Assert.Contains(NotValid, shown.Message);
+        Assert.StartsWith($"TST-PL-1: 50 tokens added. What the plan has used could not be counted: {NotValid}", Budget(repo, "50"));
+        Assert.Equal(1050, new PlanLog(repo.Root, One).State().Budget);
+
+        Mend(repo);
+        news.Due();
+        Assert.Single(SaidBySalon, line => line.StartsWith("The plan has used 1100 tokens of its budget of 1050", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_owner_cannot_add_to_a_tasks_budget_while_salon_json_cannot_be_read()
+    {
+        var (repo, _) = await OneOverItsOwnBudget();
+        using var __ = repo;
+        Break(repo);
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
+
+        Assert.Contains($"Refused: {NotValid}", string.Join(" ", Answers));
+        Assert.Empty(Conversation.Asks);
+    }
+
+    [Fact]
+    public async Task The_desk_cannot_add_to_a_plans_budget_while_salon_json_cannot_be_read()
+    {
+        var (repo, _) = await OutAndWithTheDesk();
+        using var __ = repo;
+        Break(repo);
+
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "200")));
+
+        Assert.Contains($"Refused: {NotValid}", Assert.Single(DeskAnswers));
+        Assert.Empty(DeskConversation.Asks);
+    }
+
+    [Fact]
+    public async Task A_plan_declined_while_salon_json_cannot_be_read_has_a_summary_that_says_what_was_used_is_unknown()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a", Costly);
+        Break(repo);
+
+        var done = await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+
+        Assert.NotNull(done.SummaryCommit);
+        var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
+        Assert.Contains("\ntokens: \nbudget: 1000\n", summary);
+        Assert.Contains("What the plan and each task used is unknown", summary);
+        Assert.Contains("(tokens unknown)", summary);
+    }
+
     [Fact]
     public void The_desk_is_told_in_one_line_when_a_plan_waits_lands_or_is_declined_and_is_given_no_turn_for_it()
     {

@@ -219,7 +219,16 @@ public sealed class OwnerRoom
                     return Refused($"Task `{name}` has used {stop.Used} tokens of a budget of {stop.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, stop.Used - stop.Budget)}.");
                 }
 
-                var spent = room._spending.Plan(room.Plan, state);
+                PlanSpent spent;
+                try
+                {
+                    spent = room._spending.Plan(room.Plan, state);
+                }
+                catch (SalonSetupException e)
+                {
+                    return Refused(e.Message);
+                }
+
                 if (more > spent.Left)
                 {
                     return Refused($"Plan {room.Plan} has {spent.Left} tokens left of its budget of {spent.Budget}, and {more} is more than that.");
@@ -265,7 +274,7 @@ public sealed class OwnerRoom
                 }
             }
 
-            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).FirstOrDefault(e => e.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal));
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.TryPlan(room.Plan, state)).FirstOrDefault(e => e.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal));
             if (waits is not null && (Escalations.With(state.Passes, waits.Key) != Escalations.Owner || ConversationHost.Read(room.Settings.Directory).Passed.ContainsKey(waits.Key)))
             {
                 return Refused($"You passed up what waits on task `{name}`, or it went up when your turn on it ended. It is no longer yours to act on.");
@@ -318,7 +327,7 @@ public sealed class OwnerRoom
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
             var about = state.Conflict is not null ? Escalations.Conflict : Escalations.Branch;
-            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).Where(e => e.About == about).ToList();
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.TryPlan(room.Plan, state)).Where(e => e.About == about).ToList();
             if (waits.Count == 0)
             {
                 return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing or task of it is sent back, and it is in no conflict that no task mends.");
@@ -413,7 +422,7 @@ public sealed class OwnerRoom
             }
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
-            var named = PlanEscalations.Named(room._archive, state, room._spending.Plan(room.Plan, state), about)
+            var named = PlanEscalations.Named(room._archive, state, room._spending.TryPlan(room.Plan, state), about)
                 .Where(e => conversation.Told.TryGetValue(e.Key, out var told) && told > 0)
                 .ToList();
             if (named.Count == 0)

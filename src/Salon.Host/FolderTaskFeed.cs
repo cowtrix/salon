@@ -366,7 +366,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
-                        if (before.Escalations.Failed ? now - before.Escalations.At < UnmetLook : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths))
+                        // What could not be read or counted is also tried again with nothing moved.
+                        var lately = now - before.Escalations.At < UnmetLook;
+                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (before.Escalations.Spent is not null || lately))
                         {
                             continue;
                         }
@@ -498,6 +500,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>
         /// What the plan has used and what stands escalated, read as <c>salon plan show</c> reads them. Where they cannot
         /// be read the last reading stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
+        /// Where only the weights in <c>salon.json</c> cannot be read, what was used is unknown and the budget raises
+        /// nothing, and the rest is read as ever.
         /// </summary>
         private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
         {
@@ -507,14 +511,23 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var root = _repository!.MainRootFolder;
                 _tasks ??= new TaskArchive(root);
                 _spending ??= SpendingLimit.ForPlans(root, dataFolder, key);
-                var paths = _spending.PlanLogs(plan, state);
+                IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
 
-                // Looked at before the logs are read, so that what is written meanwhile is seen next time.
-                var logs = SpendingLimit.Stamps(paths);
-                var spent = _spending.Plan(plan, state);
+                // Looked at before the files are read, so that what is written meanwhile is seen next time.
+                var stamps = SpendingLimit.Stamps(paths);
+                PlanSpent? spent = null;
+                try
+                {
+                    spent = _spending.Plan(plan, state);
+                    _warned.Remove(warning);
+                }
+                catch (SalonSetupException e)
+                {
+                    Warn(warning, e.Message, () => logger.LogWarning("What plan {Plan} of {Path} has used could not be counted: {Reason}", name, path, e.Message));
+                }
+
                 var standing = PlanEscalations.Current(_tasks, state, spent);
-                _warned.Remove(warning);
-                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, logs) { Spent = spent };
+                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, At = Environment.TickCount64 };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -565,10 +578,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             public long At { get; init; }
         }
 
-        /// <param name="Paths">The logs the reading depends on, and <paramref name="Logs"/> how they stood before it.</param>
+        /// <param name="Paths">The files the reading depends on, the logs and <c>salon.json</c>, and <paramref name="Logs"/> how they stood before it.</param>
         private sealed record EscalationRead(IReadOnlyList<PlanEscalationView> Views, IReadOnlyList<string> Paths, string Logs)
         {
-            /// <summary>What the plan had used and its budget; null where never read.</summary>
+            /// <summary>What the plan had used and its budget; null where never read or not to be counted.</summary>
             public PlanSpent? Spent { get; init; }
 
             /// <summary>It could not be read; <see cref="At"/> is when that was found.</summary>

@@ -126,7 +126,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f; large}
+- [x] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f; by SAL-TK-163; large}
   **A plan's budget is weighted.** `Salon.Core` defines, in `Spending.cs`, the weighted count of
   a list of `Spent` under a `SalonConfig`. The weighted count is the sum of each report's tokens
   times its model's weight, rounded up once to a whole token, and cached tokens count for

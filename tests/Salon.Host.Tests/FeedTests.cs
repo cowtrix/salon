@@ -572,6 +572,42 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public async Task A_plans_view_is_weighted_anew_as_salon_json_changes_and_raises_nothing_for_the_budget_while_it_cannot_be_read()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        PlanView Shown() => Assert.Single(feed.Plans).Plan;
+        feed.Refresh();
+        var used = Shown().Spent!.Used;
+        Assert.True(used > 0);
+        Assert.Single(Shown().Escalations, e => e.About == Escalations.Budget);
+
+        void Write(string text) => repo.Write(SalonConfig.RelativePath, text);
+        var tripled = SalonJson.Serialize(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => 3.0) });
+        Write(tripled);
+        Assert.True(feed.Refresh());
+        Assert.Equal(used * 3, Shown().Spent!.Used);
+
+        Write("{ not json");
+        Assert.True(feed.Refresh());
+        Assert.Null(Shown().Spent);
+        Assert.DoesNotContain(Shown().Escalations, e => e.About == Escalations.Budget);
+        Assert.Single(Shown().Escalations, e => e.TaskId == "of-plan");
+
+        Write(tripled);
+        Assert.True(feed.Refresh());
+        Assert.Equal(used * 3, Shown().Spent!.Used);
+        Assert.Single(Shown().Escalations, e => e.About == Escalations.Budget);
+    }
+
+    [Fact]
     public async Task A_running_plans_view_carries_what_it_has_used_and_its_budget_as_they_move()
     {
         using var repo = new TestRepo();

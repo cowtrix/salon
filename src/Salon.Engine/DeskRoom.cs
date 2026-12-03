@@ -329,7 +329,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl).Plan(plan, state);
+                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl).TryPlan(plan, state);
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
                     .Select(e => Escalations.DeskKey(plan, e.Key))
@@ -412,6 +412,11 @@ public sealed class DeskRoom
 
                 host.Record(room.Settings, new OwnerAsked { Kind = Desk.AddPlanBudget, Task = plan.ToString(), Tokens = more, About = key });
                 return new ToolCallResult($"Recorded. Salon adds {more} tokens to the budget of plan {plan} and has its stopped tasks go on, and tells you only if it could not.", 0);
+            }
+            catch (SalonSetupException e)
+            {
+                // What the plan has used cannot be counted without the weights salon.json gives.
+                return Refused(e.Message);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {

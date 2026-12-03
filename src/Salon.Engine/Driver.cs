@@ -117,7 +117,7 @@ public sealed class Driver
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl);
+        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -364,13 +364,15 @@ public sealed class Driver
         }
         else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
         {
-            if (task.PlanSpent() is not { } spent)
+            // Where the weights cannot be read nothing is held to a plan's budget, and the task goes on.
+            var spent = task.PlanSpent(out var unweighed);
+            if (spent is null && !unweighed)
             {
                 throw new SalonSetupException(SetupError.LimitReached,
                     $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
             }
 
-            if (spent.Out)
+            if (spent is { Out: true })
             {
                 throw new SalonSetupException(SetupError.LimitReached,
                     $"Plan {task.State.Plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <tokens>");
@@ -902,12 +904,26 @@ public sealed class Driver
             }
         }
 
-        /// <summary>How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log cannot be read just now.</summary>
-        public PlanSpent? PlanSpent()
+        /// <summary>
+        /// How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log or
+        /// the weights it is counted with cannot be read just now.
+        /// </summary>
+        public PlanSpent? PlanSpent() => PlanSpent(out _);
+
+        /// <param name="unweighed">It is null for the weights: the main checkout's salon.json cannot be read.</param>
+        public PlanSpent? PlanSpent(out bool unweighed)
         {
+            unweighed = false;
             try
             {
-                return Plan is { } log && log.State() is { Approved: true } state ? driver.Limit.Plan(log.Plan, state) : null;
+                if (Plan is not { } log || log.State() is not { Approved: true } state)
+                {
+                    return null;
+                }
+
+                var spent = driver.Limit.TryPlan(log.Plan, state);
+                unweighed = spent is null;
+                return spent;
             }
             catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
             {

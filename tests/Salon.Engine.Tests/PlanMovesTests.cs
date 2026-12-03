@@ -231,6 +231,18 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task Tokens_added_while_salon_json_cannot_be_read_are_said_to_be_added_with_the_files_error()
+    {
+        using var repo = Approved();
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+
+        var outcome = await Moves(repo).AddPlanBudgetAsync(Key, One, 500);
+
+        Done("500 tokens added. What the plan has used could not be read: docs/salon/salon.json is not valid", outcome);
+        Assert.Equal(100_500, State(repo).Budget);
+    }
+
+    [Fact]
     public async Task Tokens_are_added_to_a_plans_budget_when_more_than_none()
     {
         using var repo = Approved();

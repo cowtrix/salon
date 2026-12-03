@@ -419,7 +419,18 @@ public static class PlanCheck
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var state = PlanBudgets.Raise(repository, plan, more, time ?? TimeProvider.System);
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        PlanSpent spent;
+        try
+        {
+            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        }
+        catch (SalonSetupException e)
+        {
+            // The tokens are recorded already, and must not be added twice.
+            output.WriteLine($"{plan}: {more} tokens added. What the plan has used could not be counted: {e.Message}");
+            return Program.Ok;
+        }
+
         output.WriteLine($"{plan}: {more} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.");
         if (spent.Out)
         {

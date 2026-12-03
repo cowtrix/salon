@@ -81,7 +81,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 var settings = Settings(plan);
                 var conversation = Begun(plan, settings);
                 var waiting = Waiting(state);
-                foreach (var (key, text) in Owner.Events(state, waiting, Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                foreach (var (key, text) in Owner.Events(state, waiting, Spending.TryPlan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -323,7 +323,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         {
             var state = log.State();
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            return Spending.Plan(plan, state).Out ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
+            return Spending.TryPlan(plan, state) is { Out: true } ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
         {
@@ -426,7 +426,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         var state = new PlanLog(repositoryRoot, plan).State();
-        foreach (var (key, _) in Owner.Events(state, Waiting(state), Spending.Plan(plan, state)))
+        foreach (var (key, _) in Owner.Events(state, Waiting(state), Spending.TryPlan(plan, state)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }
@@ -462,7 +462,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 var log = new PlanLog(repositoryRoot, plan);
                 var settings = Settings(plan);
                 var conversation = ConversationHost.Read(settings.Directory);
-                var escalations = PlanEscalations.Current(Archive, state, Spending.Plan(plan, state));
+                var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state));
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner))
                 {
                     if (!conversation.Told.TryGetValue(escalation.Key, out var line) || line == 0)

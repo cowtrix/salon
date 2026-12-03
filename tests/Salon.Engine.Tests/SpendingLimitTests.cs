@@ -80,13 +80,83 @@ public sealed class SpendingLimitTests : IDisposable
         File.WriteAllText(Path.Combine(Driver.TasksDirectory(Repository), "idle", "events.jsonl"), "");
         Directory.CreateDirectory(Path.Combine(Driver.TasksDirectory(Repository), "broken"));
         File.WriteAllText(Path.Combine(Driver.TasksDirectory(Repository), "broken", "events.jsonl"), "not a log\n");
-        var state = PlanState.Initial with { Tasks = [.. new[] { "one", "idle", "broken", "gone", "one" }.Select(id => new PlanTask(id, "", ["a"]))] };
+        var state = Tasks("one", "idle", "broken", "gone", "one");
+        WriteConfig(Config());
         var limit = Limit();
 
         var each = limit.EachTask(state);
 
         Assert.Equal([("idle", 0L), ("one", 150L)], each.OrderBy(task => task.Key, StringComparer.Ordinal).Select(task => (task.Key, task.Value)));
-        Assert.Equal(150, limit.Plan(new Address("TST", "PL", 1), state).Tasks);
+        Assert.Equal(150, limit.Plan(One, state).Tasks);
+    }
+
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private static PlanState Tasks(params string[] ids) => PlanState.Initial with { Tasks = [.. ids.Select(id => new PlanTask(id, "", ["a"]))] };
+
+    private void WriteConfig(SalonConfig config) => WriteConfig(SalonJson.Serialize(config));
+
+    private void WriteConfig(string text)
+    {
+        var path = Path.Combine(Repository, SalonConfig.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    [Fact]
+    public void A_plan_and_each_of_its_tasks_are_counted_in_weighted_tokens()
+    {
+        WriteConfig(Config(weights: new() { ["cheap"] = 0.05, ["strong"] = 2 }));
+        TaskLog("light", "model-a", 60, 40, Noon);
+        TaskLog("heavy", "model-b", 100, 0, Noon);
+        var state = Tasks("light", "heavy");
+
+        Assert.Equal(205, Limit().Plan(One, state).Tasks);
+        Assert.Equal([5L, 200L], new[] { "light", "heavy" }.Select(id => Limit().EachTask(state)[id]));
+    }
+
+    [Fact]
+    public void What_a_plan_used_is_rounded_up_once_from_its_tasks_and_its_owner_together()
+    {
+        WriteConfig(Config(weights: new() { ["cheap"] = 0.05 }));
+        TaskLog("one", "model-a", 5, 0, Noon);
+        TaskLog("two", "model-a", 5, 0, Noon);
+        var plans = Path.Combine(_root, "plans");
+        Write(Path.Combine(plans, One.ToString(), ConversationHost.LogFile),
+            new TurnStarted { Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a" },
+            new TurnUsage { Turn = 1, InputTokens = 10, OutputTokens = 0, At = Noon });
+
+        var spent = new SpendingLimit(Repository, _clock, plansFolder: plans).Plan(One, Tasks("one", "two"));
+
+        Assert.Equal((1L, 0L, 1L), (spent.Tasks, spent.Owner, spent.Used));
+    }
+
+    [Fact]
+    public void A_plan_counted_before_is_weighted_as_the_configuration_says_now()
+    {
+        WriteConfig(Config());
+        TaskLog("one", "model-a", 100, 0, Noon);
+        var limit = new SpendingLimit(Repository, _clock) { Remembers = true };
+        Assert.Equal(100, limit.Plan(One, Tasks("one")).Used);
+
+        WriteConfig(Config(weights: new() { ["cheap"] = 3 }));
+
+        Assert.Equal(300, limit.Plan(One, Tasks("one")).Used);
+    }
+
+    [Fact]
+    public void A_plan_is_not_counted_while_the_configuration_cannot_be_read()
+    {
+        TaskLog("one", "model-a", 100, 0, Noon);
+        var limit = Limit();
+
+        var missing = Assert.Throws<SalonSetupException>(() => limit.Plan(One, Tasks("one")));
+        Assert.Equal(SetupError.ConfigMissing, missing.Error);
+        WriteConfig("{ not json");
+
+        Assert.Equal(SetupError.ConfigInvalid, Assert.Throws<SalonSetupException>(() => limit.Plan(One, Tasks("one"))).Error);
+        Assert.Throws<SalonSetupException>(() => limit.EachTask(Tasks("one")));
+        Assert.Null(limit.TryPlan(One, Tasks("one")));
     }
 
     [Fact]
