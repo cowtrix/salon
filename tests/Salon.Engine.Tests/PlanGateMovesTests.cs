@@ -652,6 +652,6 @@ public sealed class PlanGateMovesTests : IDisposable
 
         var mended = state.Apply(new TaskDispatched { TaskId = "late", Address = "TST-TK-5", Steps = [], Seq = 13 }).Apply(new TaskMerged { TaskId = "late", Commit = "m5", Seq = 14 });
         Assert.Empty(mended.SentBack);
-        Assert.Contains("- Task TST-TK-1 was sent back after it was merged by ann: First.", PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000)));
+        Assert.Contains("- Task TST-TK-1 was sent back after it was merged by ann: First.", PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>()));
     }
 }

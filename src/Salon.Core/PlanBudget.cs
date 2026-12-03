@@ -178,7 +178,7 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
         _ => "three quarters",
     };
 
-    private static string Name(StepSize size) => size switch
+    internal static string Name(StepSize size) => size switch
     {
         StepSize.Small => "small",
         StepSize.Between => "unmarked",

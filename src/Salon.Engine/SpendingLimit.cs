@@ -81,6 +81,25 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         OwnerLog(plan) is { } owner ? Used(owner) : 0,
         state.Budget);
 
+    /// <summary>
+    /// What each task of a plan has used, by its id, in the tokens <see cref="Plan"/> counts. A task whose log is
+    /// not there or cannot be read to its end is left out, though <see cref="Plan"/> counts what can be read of it.
+    /// </summary>
+    public IReadOnlyDictionary<string, long> EachTask(PlanState state)
+    {
+        var each = new Dictionary<string, long>();
+        foreach (var id in TaskIds(state))
+        {
+            var log = TaskLog(id);
+            if (File.Exists(log) && TrySpent(log, whole: true) is { } spent)
+            {
+                each[id] = spent.Sum(s => s.Tokens);
+            }
+        }
+
+        return each;
+    }
+
     /// <summary>The logs <see cref="Plan"/> counts, whether or not each is there.</summary>
     public IReadOnlyList<string> PlanLogs(Address plan, PlanState state) =>
         OwnerLog(plan) is { } owner ? [.. TaskLogs(state), owner] : [.. TaskLogs(state)];
@@ -93,11 +112,11 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, long Tokens)> _remembered = new();
 
-    private IEnumerable<string> TaskLogs(PlanState state)
-    {
-        var tasks = Driver.TasksDirectory(_root);
-        return state.Tasks.Select(task => task.TaskId).Distinct().Select(id => Path.Combine(tasks, id, "events.jsonl"));
-    }
+    private static IEnumerable<string> TaskIds(PlanState state) => state.Tasks.Select(task => task.TaskId).Distinct();
+
+    private string TaskLog(string id) => Path.Combine(Driver.TasksDirectory(_root), id, "events.jsonl");
+
+    private IEnumerable<string> TaskLogs(PlanState state) => TaskIds(state).Select(TaskLog);
 
     private string? OwnerLog(Address plan) =>
         plansFolder is null ? null : Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile);
@@ -258,11 +277,13 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     private static IReadOnlyList<Spent> Spent(string log) => TrySpent(log) ?? [];
 
-    private static IReadOnlyList<Spent>? TrySpent(string log)
+    /// <param name="whole">Whether a log with a line that cannot be read gives nothing, rather than what comes before it.</param>
+    private static IReadOnlyList<Spent>? TrySpent(string log, bool whole = false)
     {
         try
         {
-            return Spending.Of(new EventStore(log).ReadFrom(0).Events);
+            var read = new EventStore(log).ReadFrom(0);
+            return whole && read.Problem is not null ? null : Spending.Of(read.Events);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {

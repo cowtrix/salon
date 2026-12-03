@@ -12,7 +12,8 @@ public static class PlanSummaries
         log.Plan,
         [.. log.Read(), .. coming],
         text is null ? null : Plans.Read(log.Plan, text),
-        spending.Plan(log.Plan, state));
+        spending.Plan(log.Plan, state),
+        spending.EachTask(state));
 
     /// <summary>
     /// Commits the summary of a declined plan on the plan's branch, which is kept; where that branch is checked out

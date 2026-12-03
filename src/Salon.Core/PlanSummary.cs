@@ -12,7 +12,8 @@ public static class PlanSummary
     public static string PathOf(Address plan) => $"{PlanRuns.FolderOf(plan)}/{FileName}";
 
     /// <param name="document">The plan as it stands where it ended; null where it could not be read.</param>
-    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent spent)
+    /// <param name="used">The tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
+    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent spent, IReadOnlyDictionary<string, long> used)
     {
         var state = PlanState.Fold(events);
         var steps = document?.Steps ?? Plans.AsApproved(plan, state.Steps).Steps;
@@ -39,7 +40,7 @@ public static class PlanSummary
         sb.Append("## Steps\n\n");
         foreach (var step in steps)
         {
-            sb.Append($"- **{step.Letter}** {OneLine(step.Text)}\n  {Became(state, step, events)}\n");
+            sb.Append($"- **{step.Letter}** {OneLine(step.Text)}\n  {Became(state, step, events, used)}\n");
         }
 
         sb.Append('\n');
@@ -95,7 +96,7 @@ public static class PlanSummary
         return sb.ToString();
     }
 
-    private static string Became(PlanState state, PlanStep step, IReadOnlyList<PlanEvent> events)
+    private static string Became(PlanState state, PlanStep step, IReadOnlyList<PlanEvent> events, IReadOnlyDictionary<string, long> used)
     {
         if (step.Dropped)
         {
@@ -107,16 +108,21 @@ public static class PlanSummary
             return events.OfType<LandingMerged>().LastOrDefault(merged => merged.Gate == step.Letter) is { } merged ? $"Landed {Stamp(merged.At)}." : "Not landed.";
         }
 
-        var tasks = state.Tasks.Where(task => task.Steps.Contains(step.Letter)).Select(task => $"{Name(task)}: {Ended(task, events)}").ToList();
-        if (tasks.Count > 0)
-        {
-            return string.Join(" ", tasks);
-        }
-
-        return events.OfType<PlanApproved>().FirstOrDefault()?.Steps.Any(approved => approved.Letter == step.Letter && approved.Ticked) == true ? "Done before the plan was approved."
+        // A step's tasks are its parts' too. Only the step gives their tokens, so that none is read twice under it.
+        var sized = step is { Of: null, Human: false, Planning: false };
+        var tasks = state.Tasks
+            .Where(task => task.Steps.Any(letter => letter == step.Letter || StepLetters.StepOf(letter) == step.Letter))
+            .Select(task => $"{Name(task)}{(sized ? $" ({Tokens(task, used)})" : "")}: {Ended(task, events)}")
+            .ToList();
+        var became = tasks.Count > 0 ? string.Join(" ", tasks)
+            : events.OfType<PlanApproved>().FirstOrDefault()?.Steps.Any(approved => approved.Letter == step.Letter && approved.Ticked) == true ? "Done before the plan was approved."
             : step.Ticked ? "Done, and by no task of the plan."
             : "Not done.";
+        return sized ? $"Size: {PlanBudget.Name(step.Size)}. {became}" : became;
     }
+
+    private static string Tokens(PlanTask task, IReadOnlyDictionary<string, long> used) =>
+        used.TryGetValue(task.TaskId, out var tokens) ? $"{Number(tokens)} tokens" : "tokens unknown";
 
     private static string Name(PlanTask task) => task.Address.Length > 0 ? task.Address : task.TaskId;
 

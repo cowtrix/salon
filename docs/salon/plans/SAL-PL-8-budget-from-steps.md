@@ -66,6 +66,6 @@ Budget: 2,100,000
 - [x] [[d]] {after a; by SAL-TK-123} The planner sizes its steps. `plan.md` tells it to mark a step
   `small` or `large` against the others, and to write no budget; `review-plan.md` makes
   a finding of a step whose size its text does not bear out. Tests in `PlanWorkflowTests`.
-- [ ] [[e]] {after b} A plan's summary gives each step's size beside what its task used.
+- [x] [[e]] {after b; by SAL-TK-126} A plan's summary gives each step's size beside what its task used.
   Tests.
 - [ ] [[f]] {after c, d, e; gate} What the plan built lands.

@@ -65,8 +65,10 @@ public class PlanSummaryTests
         var summary = repo.Show(Main, Summary);
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
         Assert.Contains($"Finished: its last gate, d, landed in {Main}.", summary);
-        Assert.Contains("- **a** One.\n  TST-TK-1: merged.", summary);
-        Assert.Contains("- **c** Three.\n  TST-TK-2: merged.", summary);
+        var each = new SpendingLimit(repo.Root).EachTask(Log(repo).State());
+        Assert.Contains($"- **a** One.\n  Size: unmarked. TST-TK-1 ({each["t"]:N0} tokens): merged.", summary);
+        Assert.Contains($"- **c** Three.\n  Size: unmarked. TST-TK-2 ({each["u"]:N0} tokens): merged.", summary);
+        Assert.Contains($"{each["t"] + each["u"]:N0} by its tasks", summary);
         Assert.Equal(2, summary.Split("\n  Landed 2").Length - 1);
         Assert.Contains("gate b: approved by test.", summary);
         Assert.Contains("gate d: landed.", summary);
@@ -106,8 +108,8 @@ public class PlanSummaryTests
         Assert.False(File.Exists(Path.Combine(repo.Root, Summary)));
         Assert.Contains("outcome: declined\n", summary);
         Assert.Contains("Declined by test: not wanted. Its branch as it stood is tagged salon/declined/tst/pl-1.", summary);
-        Assert.Contains("- **a** One.\n  TST-TK-1: merged.", summary);
-        Assert.Contains("- **c** Three.\n  TST-TK-2: ended unmerged.", summary);
+        Assert.Matches(@"- \*\*a\*\* One\.\n  Size: unmarked\. TST-TK-1 \([\d,]+ tokens\): merged\.", summary);
+        Assert.Matches(@"- \*\*c\*\* Three\.\n  Size: unmarked\. TST-TK-2 \([\d,]+ tokens\): ended unmerged\.", summary);
         Assert.Contains("- **d** Land.\n  Not landed.", summary);
         Assert.Contains("- Task TST-TK-2 ended unmerged.", summary);
 
@@ -132,6 +134,59 @@ public class PlanSummaryTests
         Assert.Equal(stood, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.False(File.Exists(Path.Combine(repo.Root, Summary)));
         Assert.Equal((null, false), PlanSummaries.Declined(Source(repo), new Address("TST", "PL", 2), null, TimeProvider.System));
+    }
+
+    [Fact]
+    public void A_summary_gives_each_steps_size_beside_what_each_of_its_tasks_used()
+    {
+        var document = Plans.Read(One,
+            "# A plan\n\n## Steps\n\n- [x] [[a]] {small} A.\n- [x] [[b]] {large} B.\n- [ ] [[c]] C.\n"
+            + "- [ ] [[d]] {large} D.\n  - [x] [[d.1]] Half.\n  - [ ] [[d.2]] Rest.\n"
+            + "- [ ] [[e]] {human} E.\n- [ ] [[f]] {plan} F.\n- [ ] [[g]] {dropped} G.\n- [ ] [[h]] {gate} Land.\n");
+        Assert.Empty(document.Problems);
+        PlanEvent[] events =
+        [
+            new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] },
+            new TaskDispatched { TaskId = "two", Address = "TST-TK-2", Steps = ["b"] },
+            new TaskDropped { TaskId = "two" },
+            new TaskDispatched { TaskId = "three", Address = "TST-TK-3", Steps = ["b"] },
+            new TaskMerged { TaskId = "three", Commit = "m3" },
+            new TaskDispatched { TaskId = "four", Address = "TST-TK-4", Steps = ["d"] },
+            new TaskMerged { TaskId = "four", Commit = "m4" },
+            new TaskDispatched { TaskId = "five", Address = "TST-TK-5", Steps = ["d.2"] },
+            new TaskDispatched { TaskId = "six", Address = "TST-TK-6", Steps = ["f"] },
+        ];
+        events = [.. events.Select((e, index) => e with { Seq = index + 1, At = Noon })];
+        var used = new Dictionary<string, long> { ["one"] = 1200, ["three"] = 30_000, ["four"] = 500, ["five"] = 0, ["six"] = 9 };
+
+        var summary = PlanSummary.Write(One, events, document, new PlanSpent(31_709, 0, 100_000), used);
+
+        Assert.Contains(
+            "## Steps\n\n"
+            + "- **a** A.\n  Size: small. TST-TK-1 (1,200 tokens): not ended.\n"
+            + "- **b** B.\n  Size: large. TST-TK-2 (tokens unknown): ended unmerged. TST-TK-3 (30,000 tokens): merged.\n"
+            + "- **c** C.\n  Size: unmarked. Not done.\n"
+            + "- **d** D.\n  Size: large. TST-TK-4 (500 tokens): merged. TST-TK-5 (0 tokens): not ended.\n"
+            + "- **d.1** Half.\n  Done, and by no task of the plan.\n"
+            + "- **d.2** Rest.\n  TST-TK-5: not ended.\n"
+            + "- **e** E.\n  Not done.\n"
+            + "- **f** F.\n  TST-TK-6: not ended.\n"
+            + "- **g** G.\n  Dropped.\n"
+            + "- **h** Land.\n  Not landed.\n\n",
+            summary);
+    }
+
+    [Fact]
+    public void A_summary_with_no_document_takes_the_sizes_the_steps_were_approved_with()
+    {
+        PlanEvent[] events =
+        [
+            new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [new() { Letter = "a", Text = "A.", Small = true }], Budget = 1000, Territory = ["src/**"], Seq = 1, At = Noon },
+        ];
+
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>());
+
+        Assert.Contains("- **a** A.\n  Size: small. Not done.\n", summary);
     }
 
     [Fact]
@@ -166,12 +221,14 @@ public class PlanSummaryTests
         ];
         events = [.. events.Select((e, index) => e with { Seq = index + 1, At = at.AddMinutes(index) })];
 
-        var summary = PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750));
+        var used = new Dictionary<string, long> { ["one"] = 200, ["two"] = 400, ["fix"] = 100 };
 
-        Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750)));
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used);
+
+        Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used));
         Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:21:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
-        Assert.Contains("- **z** Step z.\n  Done before the plan was approved.", summary);
-        Assert.Contains("- **a** Step a.\n  TST-TK-1: ended unmerged. It ended Escalated. TST-TK-2: merged, and discarded with a rejected landing.", summary);
+        Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before the plan was approved.", summary);
+        Assert.Contains("- **a** Step a.\n  Size: unmarked. TST-TK-1 (200 tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 tokens): merged, and discarded with a rejected landing.", summary);
         Assert.Contains("## Mends\n\n- TST-TK-3: merged, and discarded with a rejected landing.", summary);
         Assert.Contains("- 2026-11-30T12:13:00Z gate b: sent back by ann: Name it better", summary);
         Assert.Contains("gate b: rejected by ann: No. The plan's branch as it stood is tagged salon/rejected/tst/pl-1.", summary);
