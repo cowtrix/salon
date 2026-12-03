@@ -67,6 +67,19 @@ public sealed class OwnerMendTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_is_told_the_first_errors_and_then_the_end()
+    {
+        var (repo, news) = await CheckFailed();
+        using var _ = repo;
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = "0123456789ab", TaskId = "u", Failed = "build", Output = "the end", Errors = "the first error" });
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo);
+
+        Assert.EndsWith("\n\nThe first errors it found:\n\nthe first error\n\nThe end of what the check printed:\n\nthe end", SaidBySalon[^1]);
+    }
+
+    [Fact]
     public async Task The_owner_dispatches_a_mend_for_a_check_that_fails_on_the_plans_branch_and_its_merge_ends_the_escalation()
     {
         var (repo, news) = await CheckFailed();

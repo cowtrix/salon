@@ -361,7 +361,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     _repository ??= PlanLandings.Open(path);
                     var tip = _repository.ResolveBranch(branch);
                     var now = Environment.TickCount64;
+                    // What ran checks may be gone with nothing of the log moved.
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
+                        && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
                         if (before.Escalations.Failed ? now - before.Escalations.At < UnmetLook : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths))
@@ -398,7 +400,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = With(PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip), escalations);
+                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip), escalations);
                     _warned.Remove(name);
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
@@ -538,6 +540,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private static bool Same(PlanView a, PlanView b) =>
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
+            && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && a.FailedChecks.SequenceEqual(b.FailedChecks)
             && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
