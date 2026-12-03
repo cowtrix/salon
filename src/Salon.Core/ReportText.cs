@@ -133,6 +133,12 @@ public static class ReportText
             if (!string.IsNullOrWhiteSpace(report.RunningTest))
             {
                 sb.Append($"The test running at the time: {Clipped(report.RunningTest, MessageLimit)}\n");
+                foreach (var other in report.AlsoRunning.Take(FailedTestsShown))
+                {
+                    sb.Append($"Also running: {Clipped(other, MessageLimit)}\n");
+                }
+
+                More(sb, report.AlsoRunning.Count, FailedTestsShown, "running tests");
             }
         }
 
@@ -202,7 +208,28 @@ public static class ReportText
     private static string BrokenOff(CommandReport report)
     {
         var line = $"run broken off: {(string.IsNullOrWhiteSpace(report.Reason) ? "no reason given" : Short(report.Reason, 100))}";
-        return string.IsNullOrWhiteSpace(report.RunningTest) ? line : $"{line} (running: `{Short(report.RunningTest, NameLimit)}`)";
+        var more = report.AlsoRunning.Count > 0 ? $" and {report.AlsoRunning.Count} more" : "";
+        return string.IsNullOrWhiteSpace(report.RunningTest) ? line : $"{line} (running: `{ShortTest(report.RunningTest, NameLimit)}`{more})";
+    }
+
+    /// <summary>A test's name cut to a size from its start, keeping the method, which tells it from its neighbours, and then its arguments.</summary>
+    private static string ShortTest(string name, int limit)
+    {
+        var t = name.ReplaceLineEndings(" ").Trim();
+        if (t.Length <= limit)
+        {
+            return t;
+        }
+
+        var arguments = t.IndexOf('(');
+        if (arguments <= 0)
+        {
+            return "…" + t[^(limit - 1)..];
+        }
+
+        var method = t.LastIndexOf('.', arguments) + 1;
+        var spare = Math.Max(0, limit - 1 - (t.Length - method));
+        return Short("…" + t[Math.Max(0, method - spare)..], limit);
     }
 
     private static string Passed(CommandReport report)

@@ -21,8 +21,16 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
     [GeneratedRegex(@"The active test run was aborted\. Reason:\s*(?<reason>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex AbortedReason();
 
-    [GeneratedRegex(@"(?:running when the crash occurred|while executing following test\(s\)|while running tests?\(?s?\)?)\s*:\s*(?<test>.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:running when (?:the )?(?:crash|hang)[^:]{0,40}|while executing following test\(s\)|while running tests?\(?s?\)?)\s*:\s*(?<test>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex RunningTestLine();
+
+    // Anchored at the line's start, so that a failed test quoting the words is not taken for a hang.
+    [GeneratedRegex(@"^\s*(?:Data collector 'Blame' message:\s*)?(?:The )?(?:specified )?inactivity time(?:out)?(?: of (?<time>.{1,40}?))? has elapsed", RegexOptions.IgnoreCase)]
+    private static partial Regex HangLine();
+
+    /// <summary>A fully qualified test name, with a theory's arguments where it has them.</summary>
+    [GeneratedRegex(@"^[\p{L}_][\w+`<>]*(?:\.[\w+`<>]+)+(?:\(.*\))?$")]
+    private static partial Regex TestName();
 
     [GeneratedRegex(@"(?<n>\d+)\s*(?<unit>ms|h|m|s)\b")]
     private static partial Regex DurationPart();
@@ -76,7 +84,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             {
                 var next = lines[j];
                 var trimmed = next.Trim();
-                if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next)
+                if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next) || IsBlame(next)
                     || trimmed.StartsWith("The active test run was aborted", StringComparison.OrdinalIgnoreCase)
                     || trimmed.StartsWith("Test Run Aborted", StringComparison.OrdinalIgnoreCase)
                     || trimmed.StartsWith("The test running when the crash occurred", StringComparison.OrdinalIgnoreCase)
@@ -131,6 +139,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         var aborted = false;
         string? reason = null;
         string? running = null;
+        string? hang = null;
         var buildFailed = false;
         var anyDiagnostic = false;
 
@@ -180,6 +189,13 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 running = name.Length > 0 ? name : null;
             }
 
+            if (hang is null && HangLine().Match(line) is { Success: true } elapsed)
+            {
+                hang = elapsed.Groups["time"].Success
+                    ? $"a test hung: no activity for {elapsed.Groups["time"].Value}"
+                    : "a test hung: no activity within the hang timeout";
+            }
+
             if (line.Trim().StartsWith("Build FAILED", StringComparison.Ordinal))
             {
                 buildFailed = true;
@@ -188,6 +204,17 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             {
                 anyDiagnostic = true;
             }
+        }
+
+        IReadOnlyList<string> alsoRunning = [];
+        if (hang is not null)
+        {
+            // A hung run is killed, so it did not finish even where the lines saying it was aborted are gone.
+            aborted = true;
+            reason = hang;
+            var names = HungTests(lines);
+            running = names.FirstOrDefault();
+            alsoRunning = [.. names.Skip(1)];
         }
 
         // Whatever finished, the run did not: projects that passed say nothing of the rest.
@@ -201,8 +228,9 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 End = ReportEnd.BrokenOff,
                 Projects = projects,
                 FailedTests = failures,
-                Reason = $"{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}")}",
+                Reason = $"{(hang is null ? "" : $"{hang}; ")}{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}")}",
                 RunningTest = running,
+                AlsoRunning = alsoRunning,
             };
         }
 
@@ -227,6 +255,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 FailedTests = failures,
                 Reason = string.IsNullOrEmpty(reason) ? "the test run was aborted" : reason,
                 RunningTest = running,
+                AlsoRunning = alsoRunning,
             };
         }
 
@@ -240,6 +269,59 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         };
     }
 
+    /// <summary>
+    /// Each test a hung run lists as running, once. Only what has the shape of a test's name is taken, so that a
+    /// heading with nothing under it gives none.
+    /// </summary>
+    private static List<string> HungTests(string[] lines)
+    {
+        var names = new List<string>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (RunningTestLine().Match(lines[i]) is not { Success: true } heading)
+            {
+                continue;
+            }
+
+            var found = Add(heading.Groups["test"].Value.Trim());
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var next = lines[j].Trim();
+                if (next.Length == 0 && !found)
+                {
+                    continue;
+                }
+
+                if (!Add(next))
+                {
+                    break;
+                }
+
+                found = true;
+            }
+        }
+
+        return names;
+
+        bool Add(string name)
+        {
+            if (!TestName().IsMatch(name))
+            {
+                return false;
+            }
+
+            if (!names.Contains(name))
+            {
+                names.Add(name);
+            }
+
+            return true;
+        }
+    }
+
+    private static bool IsBlame(string line) =>
+        line.TrimStart().StartsWith("Data collector 'Blame'", StringComparison.Ordinal) || HangLine().IsMatch(line);
+
     /// <summary>Reads one failed test's block, adds it unless it repeats one, and returns the index of its last line.</summary>
     private static int ReadFailure(string[] lines, int start, string name, List<FailedTest> failures)
     {
@@ -251,7 +333,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         {
             var next = lines[i + 1];
             var trimmed = next.Trim();
-            if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next)
+            if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next) || IsBlame(next)
                 || trimmed.StartsWith("Standard Output", StringComparison.Ordinal)
                 || trimmed.StartsWith("The active test run was aborted", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("Test Run Aborted", StringComparison.OrdinalIgnoreCase)
