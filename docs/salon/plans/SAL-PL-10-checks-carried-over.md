@@ -9,10 +9,12 @@ The human, 2026-12-03: "your commits only changed the plan docs, but has now tri
 another long process test run when that behaviour won't have changed." Asked whether the
 paths are named once for the repository or for each check: "The second sounds reasonable
 here". Of SAL-PL-6's landing checks, which ran on to the end after the branch had moved
-twice beneath them: asked whether such a run is stopped, "Yes, add both".
+twice beneath them: asked whether such a run is stopped, "Yes, add both". Of the empty
+commit on `main` that had SAL-PL-6's checks run again after a crash of the machine: "this
+is a bit of a hacky gap, that we needed to make an empty commit to retrigger".
 
 Territory: src/**, tests/**
-Budget: 2,200,000
+Budget: 2,500,000
 
 ## What is there already
 
@@ -43,6 +45,9 @@ Budget: 2,200,000
   changed.
 - Which paths salon's own checks ignore is set in `salon.json` by hand, being protected
   from agents, once it is shown that no test reads them.
+- Running failed checks again on the same commit is the user's move only. The owner and
+  the Desk are not given it: where a check fails for nothing in the code, they say so and
+  pass it up.
 
 ## Steps
 
@@ -66,7 +71,14 @@ Budget: 2,200,000
   in the plan's log with the commit that moved it; the checks are then owed on the new
   commit as now. A task's checks of its merge are not stopped. Tests in
   `Salon.Engine.Tests`.
-- [ ] [[d]] {after a, b, c, f; gate} What the plan built lands.
+- [ ] [[g]] Failed checks are run again on asking. `salon plan recheck <address>`, and
+  "Check again" on the page beside a check that failed on the plan's branch or for its
+  landing, run the checks that failed on the commit they failed at, with no move of the
+  repository's branch; it is recorded in the plan's log, and a pass ends the escalation
+  as a pass after a taking in does. It is refused, with the reason, where no check has
+  failed or the checks are already running. The escalation of a failed check names the
+  command. Tests in `Salon.Engine.Tests` and `Salon.UI.Tests`.
+- [ ] [[d]] {after a, b, c, f, g; gate} What the plan built lands.
 - [ ] [[e]] {after d; human} Salon's own checks are given `ignores` in `salon.json`, for
   the paths under `docs/salon/` that no test reads, shown by a search of the tests. A
   commit of a plan document on `main` while a plan waits at a gate then carries its
