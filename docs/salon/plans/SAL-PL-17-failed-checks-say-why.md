@@ -1,8 +1,9 @@
-# A failed check says why, and the process tier fails before the landing
+# A failed check says why
 
 What this is for. The person, 2026-12-04, of a review of where salon needs improvement: "I think all of these
 are worth doing", then "Let's start item 2 planner". The request: "Write a plan by which a check that fails says
-why, and a fault in the process tier is found before a plan's landing."
+why, and a fault in the process tier is found before a plan's landing." The person has since left a process-tier
+fault to be found by the landing (choice 65, under "Decided"), so nothing in this plan runs the tier earlier.
 
 Territory: src/**, tests/**, docs/salon/design.md
 
@@ -50,8 +51,7 @@ From Friction in the plan runs and the two task summaries:
 | SAL-PL-8 | 1 of 611 Engine tests | a race in reading output, under load | SAL-TK-129, 49,945 tokens |
 
 By these records none of the process-tier failures was clearly a task breaking a test that its changed files point
-to. Running process tests earlier is therefore the smaller part of this plan's worth. Saying why, naming hangs and
-handling faults are the larger.
+to. This plan's worth is in saying why, naming hangs and handling faults.
 
 ## Decided
 
@@ -61,12 +61,26 @@ handling faults are the larger.
 - The person, 2026-11-29, "Your recommendations sound reasonable", accepting that "A task's `test` check is the
   first tier. The process tier is run by hand before `salon install`, until a workflow can name a second check for
   its last step."
+- cowtrix, 2026-12-04, choice 64, one rerun before anyone is told: option a, "One rerun, recorded and shown". A
+  broken-off run is run once more on the same commit; where only a few named tests failed, those alone are run
+  again. Both runs are kept, and a pass the second time is said as "failed, then passed unchanged" to the owner, on
+  the page and in a list of flaky tests. Never a second rerun.
+- cowtrix, 2026-12-04, choice 65, how a process-tier fault is found before the landing: option d, "Leave it to the
+  landing". Nothing new runs earlier. The words given: "By the plan's own reading, none of the four landing failures
+  was a task breaking a test its changed files point to. The faster-test steps of test_tiers_plan.md would do more
+  for landings."
+- cowtrix, 2026-12-04, choice 66, the hang dump: option a, "Add --blame-hang to the command". The person adds
+  `--blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none` to the `process` check, and it applies to every
+  run of the check.
+- cowtrix, 2026-12-04, choice 67, what a check's time limit is measured from: option a, "Fixed limit, slowness
+  said". The limit stays as set, and salon's report of a time-out says the limit and how long the check's recent
+  completed runs took.
+- cowtrix, 2026-12-04, choice 124, how a compiler crash or short memory is told from a real failure: option a,
+  "Patterns built into salon". Nothing is set up; a new kind of crash needs a change to salon, and other toolchains
+  get none.
 
 ## The author's choices
 
-- **A task's own check stays the first tier.** Steps g and h add process tests only to the check of a plan's branch
-  after a merge. Rests on the 2026-11-29 acceptance above, which is about a task's `test` check, and on choice 65,
-  still open.
 - **Start and end are kept.** A failed run on a plan's branch keeps 4,000 characters of start and 8,000 of end, cut
   by one function. Rests on SAL-TK-116, which needed the start, and on test summaries being at the end.
 - **The report comes first.** Mend, owner and sent-back author get what the report says (failed tests by name, or
@@ -74,20 +88,10 @@ handling faults are the larger.
 - **What counts as a fault.** The time limit; a report that ends BrokenOff; a build whose output has a crash line
   (an unhandled exception, "Process terminated.", out of memory, a build node that exited early) even beside coded
   errors. A failure of a few named tests is not called a fault until they pass unchanged. Nothing else is guessed.
-  Where the crash lines come from is not yet the person's word: choice 124, under "Open".
+  The crash lines are built into salon (choice 124).
 - **What keeps a rerun from hiding a fault.** One rerun and no more. Named tests are rerun alone only where the run
   was complete, at most 5 failed, and none is in a test class named after a changed file (`FooTests` for `Foo.cs`).
   Both runs' output is kept, and every pass on the second run is said and listed.
-- **How process tests are chosen.** By text, as `TestTierTests` reads test sources: the types declared in the
-  changed C# files; the test files marked for the tier that name one of them, and changed test files so marked. At
-  most 20 files, those naming most of the changed types first, and the number left out is said.
-- **What `{selection}` becomes.** The names of the classes in the chosen files that declare a test, each written
-  with `tools.test.each` and joined by `tools.test.join`, as a `test` call's names are, with no limit of 20 names.
-  Salon adds no quotes: the check's `run` holds `{selection}` inside double quotes of its own, so that it can stand
-  within a larger filter. A name that is not letters, digits, '.' and '_' is never put in.
-- **Where they run.** On the plan's branch after a task's merge, after the task workflow's checks pass, in the same
-  run (`Driver.CheckPlanBranchAsync`), which goes to its end and records `Overtaken` where a later merge was checked
-  first. A failure there is a failed check of the branch like any other.
 - **Which near steps are taken up.** From `open_steps_triage.md` "To take up": of group 3, R6 of
   `desk_and_dogfooding_plan.md` (step f), for tests that passed unchanged on a rerun or on the next check. **Not
   taken:** R5 (times across tasks; step a only quotes what `command-runs.json` holds), R7, and of group 6 A4 and D1
@@ -99,23 +103,6 @@ handling faults are the larger.
 
 ## Open
 
-Five choices are put to the person; the steps are written on option a of each.
-
-- **Choice 64**, one rerun before anyone is told. Holds up the rerun in d and e. With "no rerun", d and e only tell
-  a fault and escalate it, and f counts passes on a recheck.
-- **Choice 65**, how a process fault is found before the landing. Holds up g, h and m. "Whole tier" replaces the
-  selection by running `process` itself after each merge; "task's own check" moves h into the check step; "leave
-  it" drops g, h and m.
-- **Choice 66**, the hang dump. Holds up c and k. With "only on the run after a time-out", c also defines a setting
-  for that second command and d uses it; with "leave it", c and k are dropped.
-- **Choice 67**, what the limit is measured from. Holds up the limit part of a. With "measured", a also sets the
-  limit to the larger of the set minutes and twice the longest of the last five completed runs.
-- **Choice 124**, how a crash or short memory is told from a failure where the command just exits as failed. Left
-  open on 2026-12-02 (`checks_that_fail_unfairly_plan.md`: "a run again that passes, or patterns the repository
-  names"). Holds up the crash lines in d, and so what e does with them. The steps are written on patterns built into
-  salon. With patterns the repository names, or both, d also defines a setting on a check that lists them, refused
-  where empty, and its lines go in `docs/salon/salon.json` by the person's hand; with none, d tells a fault by the
-  time limit, a broken-off run and the rerun alone.
 - Whether the crash of SAL-TK-116 would be told as a fault is not known: its start was not kept, and it printed
   coded errors. Step a keeps the start, so a crash line missed can be added when one is seen. Holds up nothing.
 
@@ -127,8 +114,5 @@ Five choices are put to the person; the steps are written on option a of each.
 - [ ] [[d]] {after a} `Salon.Core` defines whether a failed check is a fault, as under "What counts as a fault". A check on a plan's branch, for a landing or in a recheck that faults is run once more on the same commit; one that failed only named tests, within the limits under "What keeps a rerun from hiding a fault", has those alone run again with the `tools.test` selected command, a theory named without its arguments; where `tools.test.selected` is unset or refuses a name, they are not run again. A pass counts as passed and is recorded as failed then passed unchanged, with both outputs; a second failure is escalated, saying both runs. The plan's page and the owner's news say each. Tests with `TableCommandRunner`: each kind of fault, each limit, never a third run. `large`
 - [ ] [[e]] {after d} A task's check step uses d's judgement and rerun. A check that still faults does not send the work back to its author: the task stops escalated, saying it was a fault and what both runs said, and the user may have the check run again. A real failure is sent back as now. The task's log and page show a pass on the second run. Tests in the simulation.
 - [ ] [[f]] {after d, e} Salon keeps in the machine's data folder each test that failed a check and passed unchanged, on d's or e's rerun or on `salon plan recheck`: the repository, check, test, commit and time. `/usage` lists them by test with the count and the last time, and `task_status` names those of its task. A store that cannot be read or written never fails a check. This is R6 of `desk_and_dogfooding_plan.md`.
-- [ ] [[g]] {after a} `salon.json` gains a check that selects: its `run` holds `{selection}`, and `selects` names the tier mark text and the test files' paths; a top-level `afterMerge` lists such checks. `Salon.Core` defines the selection under "How process tests are chosen", from file texts given to it, and the text that replaces `{selection}`, under "What `{selection}` becomes". Loading refuses `selects` without `{selection}` exactly once inside double quotes, a selecting check where `tools.test.selected` is unset, a selecting check in `landing` or in a workflow's check step, and an `afterMerge` name that is not a selecting check. A repository with neither behaves as now. Tests for the selection, the replacing text and each refusal.
-- [ ] [[h]] {after b, d, g; large} After a task merges into a plan's branch and its workflow's checks pass, `Driver.CheckPlanBranchAsync` runs the `afterMerge` checks with g's selection and replacing text for the files that merge changed; nothing selected runs nothing and says so. `BranchChecked` records the test files chosen and the number left out. Like the checks before it, the run is not stopped when a later merge lands: it ends and records `Overtaken`. A failure is a failed check of the branch that is mended, rerun by d and, on `salon plan recheck`, run again on the recorded selection. Where `salon merge` runs the task's missing branch checks, it runs these too. Tests in the simulation.
-- [ ] [[j]] {after b, c, e, f, h; gate} The whole is shown working: `docs/salon/design.md` says what is kept and told of a failed check, what a fault is, the one rerun, the list of flaky tests and the `selects` and `afterMerge` settings, and a process-tier test drives a check that faults once and passes through a plan's branch.
+- [ ] [[j]] {after b, c, e, f; gate} The whole is shown working: `docs/salon/design.md` says what is kept and told of a failed check, what a fault is, the one rerun and the list of flaky tests, and a process-tier test drives a check that faults once and passes through a plan's branch.
 - [ ] [[k]] {human} Add to the `process` check's command in `docs/salon/salon.json`: `--blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none`. It can be done at once; step c makes salon name the test. Check once that no test of the tier is silent for 5 minutes under load.
-- [ ] [[m]] {after j; human} After the landing and `salon install`, add to `docs/salon/salon.json` a check `process-changed` with `"run": "dotnet test -m:1 --filter \"Tier=process&({selection})\""` (g's text for `{selection}` is, for classes `GitTests` and `ServeTests`, `FullyQualifiedName~GitTests|FullyQualifiedName~ServeTests`), the `dotnet-test` reader, the same `ignores` as `process`, and `selects` naming the mark `[Trait("Tier", "process")]` and `tests/**/*.cs`; and `"afterMerge": ["process-changed"]`.
