@@ -94,6 +94,11 @@ Budget: 3,900,000
   are the ones (choice 177), took option a: "These words, in these two files."
 - 2026-12-03, the human, asked what the page's label for the side-by-side list is (choice
   178), took option a: "Side by side".
+- 2026-12-03, the human, of SAL-PL-10c's line, which began "It is said.": "let's ensure that
+  we ask the planner to state each step description as a complete sentence that doesn't refer
+  to any other sentence except by its shortcode, and that vague subjects like "it" are too
+  ambigious." Asked whether the words for it under "The words" are the ones, took "These
+  words".
 
 ## The author's choices
 
@@ -134,10 +139,18 @@ In `plan.md`, under "Steps":
 > sees the other's work until it is merged. Where two steps change the same files, put one
 > after the other. Name in each step the files or folders it changes.
 
+> Write each step in whole sentences, each of which stands alone. Name what a sentence is
+> about: never "it", "this", "that" or "the above" for something another sentence said.
+> Name another step only by its full address, such as `SAL-PL-2c`, and a part of the plan
+> by its heading.
+
 In `review-plan.md`:
 
 > Two steps with nothing between them that change the same file are a finding. Read the code
 > to tell which files a step changes.
+
+> A step with a sentence that is not whole, or that names its subject only by "it", "this",
+> "that" or "the above", is a finding; so is a step named other than by its full address.
 
 In a new `step-conflict.md`, to the author that resolves its task's conflict:
 
@@ -204,7 +217,7 @@ Nothing.
   recorded as now. The escalation of a task whose work conflicts says that it may be merged by
   hand on the task's branch and recorded with `salon update`, then retried. Changes
   `src/Salon.Engine/Driver.cs`. Tests in `Salon.Engine.Tests`.
-- [ ] [[e]] {after SAL-PL-8d, SAL-PL-9c} **The planner knows steps run side by side.**
+- [ ] [[e]] {after SAL-PL-8d, SAL-PL-9c} **The planner orders and words steps.**
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.
