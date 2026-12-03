@@ -175,6 +175,24 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_plan_not_approved_shows_what_may_run_side_by_side()
+    {
+        var cut = Column(true, Unapproved(5_000) with { SideBySide = ["a: b, TST-PL-2c", "b: a"] });
+
+        Assert.Contains("Side by side", cut.FindAll(".plan-approval dt").Select(t => t.TextContent));
+        Assert.Equal(["a: b, TST-PL-2c", "b: a"], cut.FindAll(".plan-beside div").Select(d => d.TextContent));
+    }
+
+    [Fact]
+    public void A_plan_not_approved_with_nothing_side_by_side_shows_no_label_for_it()
+    {
+        var cut = Column(true, Unapproved(5_000));
+
+        Assert.DoesNotContain("Side by side", cut.Find(".plan-approval").TextContent);
+        Assert.Empty(cut.FindAll(".plan-beside"));
+    }
+
+    [Fact]
     public void A_plan_whose_document_names_no_budget_is_approved_only_once_one_is_given()
     {
         var cut = Column(true, Unapproved(null));
