@@ -546,6 +546,7 @@ public static class Scenes
             Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
+        world.CheckingLanding("e");
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

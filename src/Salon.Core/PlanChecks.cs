@@ -1,0 +1,104 @@
+using System.Text.Json.Serialization;
+
+namespace Salon.Core;
+
+/// <summary>The process that runs checks, told apart from a later one of the same id by when it started.</summary>
+public sealed record ChecksRunner(int ProcessId, DateTimeOffset? StartedAt);
+
+/// <summary>
+/// A check on the plan's branch began. One is recorded for each check run; carried checks are not run. A later one
+/// replaces it, and a result, a stop or a cut-off of its commit ends it.
+/// </summary>
+public sealed record ChecksBegun : PlanEvent
+{
+    public required string Commit { get; init; }
+
+    /// <summary>The checks the run is to make, in order.</summary>
+    public required IReadOnlyList<string> Checks { get; init; }
+
+    /// <summary>Those of <see cref="Checks"/> the run has passed; the first of the others is running.</summary>
+    public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary>What the checks are for; of a recheck, the failure it runs again.</summary>
+    public required BranchFailure Why { get; init; }
+
+    /// <summary>The gate reached, for a landing's checks.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Gate { get; init; }
+
+    /// <summary>The commit of the repository's branch taken in, for the checks after a taking in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? From { get; init; }
+
+    /// <summary>The task whose merge is checked; empty otherwise.</summary>
+    public string TaskId { get; init; } = "";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ChecksRunner? Runner { get; init; }
+
+    public string? Running => Checks.FirstOrDefault(check => !Passed.Contains(check));
+
+    /// <param name="since">When it began, as the reader is shown a time.</param>
+    public string Said(string since)
+    {
+        var passed = Passed.Select(check => $"{check} passed");
+        var running = Running is { } check ? new[] { $"{check} running since {since}" } : [];
+        return $"Checking on {PlanChecksText.Short(Commit)}: {string.Join(", ", passed.Concat(running))}";
+    }
+}
+
+/// <summary>A run of checks ended with nothing to record: it was cut off, or its result had no place.</summary>
+public sealed record ChecksCutOff : PlanEvent
+{
+    public required string Commit { get; init; }
+}
+
+public enum LandingRestartCause
+{
+    TookIn,
+    BranchMoved,
+    TaskMerged,
+}
+
+/// <summary>Why a landing last went round again.</summary>
+/// <param name="Commit">The commit that sent it: of the repository's branch where that moved, else of the plan's.</param>
+/// <param name="To">The commit the plan's branch was left at.</param>
+public sealed record LandingRestart(string Gate, LandingRestartCause Cause, string Commit, string To)
+{
+    public string Said(string? into) => $"Started again: {Cause switch
+    {
+        LandingRestartCause.TookIn => $"{into ?? "main"} moved",
+        LandingRestartCause.TaskMerged => "a task was merged",
+        _ => "the branch moved",
+    }} ({PlanChecksText.Short(Commit)}).";
+}
+
+/// <summary>What is going on with the checks of a plan's branch, as the page shows it.</summary>
+/// <param name="Gate">The gate whose landing it is of; null where of none.</param>
+/// <param name="UnderWay">The checks that run now.</param>
+/// <param name="Restarted">The line saying the landing went round again.</param>
+/// <param name="Dropped">The line saying a run's result was dropped.</param>
+public sealed record PlanChecksView(string? Gate, ChecksBegun? UnderWay, string? Restarted, string? Dropped)
+{
+    /// <summary>Whether two say the same; a record of the log is told apart by its number.</summary>
+    public bool Same(PlanChecksView other) =>
+        Gate == other.Gate && Restarted == other.Restarted && Dropped == other.Dropped && UnderWay?.Seq == other.UnderWay?.Seq;
+
+    /// <summary>Null where there is nothing to say.</summary>
+    public static PlanChecksView? Of(PlanState state)
+    {
+        var restarted = state.Restarted?.Said(state.Into);
+        var dropped = state.DroppedRun is { } run ? PlanChecksText.Dropped(run) : null;
+        return state.Checking is null && restarted is null && dropped is null
+            ? null
+            : new PlanChecksView(state.Checking?.Gate ?? state.Restarted?.Gate ?? state.DroppedRun?.Gate ?? state.Gating, state.Checking, restarted, dropped);
+    }
+}
+
+public static class PlanChecksText
+{
+    public static string Short(string commit) => commit.Length > 7 ? commit[..7] : commit;
+
+    public static string Dropped(ChecksStopped stopped) =>
+        $"{(stopped.Ended ? "Result" : "Checks")} on {Short(stopped.Commit)} {(stopped.Ended ? "dropped" : "stopped, no result")}: the branch moved ({Short(stopped.MovedTo)}).";
+}

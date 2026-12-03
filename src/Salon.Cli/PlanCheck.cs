@@ -245,6 +245,22 @@ public static class PlanCheck
             output.WriteLine($"{into} conflicts with {branch} in {string.Join(", ", conflict.Paths)}.");
         }
 
+        var live = RunningChecks.Standing(state);
+        if (live.Restarted is { } restarted)
+        {
+            output.WriteLine(restarted.Said(into));
+        }
+
+        if (live.DroppedRun is { } dropped)
+        {
+            output.WriteLine(PlanChecksText.Dropped(dropped));
+        }
+
+        if (live.Checking is { } checking)
+        {
+            output.WriteLine($"{checking.Said(checking.At.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}");
+        }
+
         if (state.Escalation is { } escalation)
         {
             output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");

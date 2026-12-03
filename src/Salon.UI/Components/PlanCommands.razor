@@ -9,6 +9,7 @@
     var runs = plan.Runs;
     var whole = Step is null;
     var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
+    var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step ? State.Answer : null;
 
     // A declined plan, or a finished one, may be declined again while that still ends something.
@@ -17,7 +18,7 @@
     var busy = State.Busy;
 }
 
-@if (whole || shownLanding is not null || answered is not null)
+@if (whole || shownLanding is not null || checks is not null || answered is not null)
 {
 <div class="plan-moves">
     @if (answered is { } answer)
@@ -69,6 +70,24 @@
                 <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || _budget is <= 0 || (_budget ?? plan.Budget ?? plan.WorkedOut?.Total) is null)"
                         @onclick="() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget))">Approve</button>
             </div>
+        </section>
+    }
+
+    @if (checks is not null)
+    {
+        <section class="plan-checking" aria-label="Checks under way">
+            @if (checks.Restarted is { } restarted)
+            {
+                <p>@restarted</p>
+            }
+            @if (checks.Dropped is { } dropped)
+            {
+                <p class="muted">@dropped</p>
+            }
+            @if (checks.UnderWay is { } under)
+            {
+                <p role="status">@under.Said(Since(under.At))</p>
+            }
         </section>
     }
 
@@ -300,6 +319,8 @@
     }
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private static string Since(DateTimeOffset at) => at.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string After(BranchFailure of) => of switch
     {

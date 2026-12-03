@@ -447,6 +447,15 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }));
     }
 
+    /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
+    internal void CheckingLanding(string gate)
+    {
+        var plan = _plans[^1];
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3) };
+        var restarted = new LandingRestart(gate, LandingRestartCause.TookIn, "fa03c1490d2e", under.Commit).Said("main");
+        _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
+    }
+
     /// <summary>The repository's Desk, which may be talked to.</summary>
     internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
     {

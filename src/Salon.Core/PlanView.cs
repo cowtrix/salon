@@ -153,6 +153,9 @@ public sealed record PlanView
     /// <summary>The landing that waits, or is approved and not merged; null when there is neither.</summary>
     public PlanLandingView? Landing { get; init; }
 
+    /// <summary>The checks under way, and why a landing went round again; null where there is neither, and for a plan that has ended.</summary>
+    public PlanChecksView? Checks { get; init; }
+
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }
 
@@ -237,6 +240,7 @@ public sealed record PlanView
             Declined = declined,
             Steps = steps,
             Landing = declined || finished ? null : LandingOf(document, state, tip),
+            Checks = declined || finished ? null : PlanChecksView.Of(state),
             Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             FailedChecks = declined || finished
                 ? []

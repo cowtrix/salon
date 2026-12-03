@@ -166,6 +166,32 @@ public class PlanChecksStoppedTests
         Assert.Equal(new PlanLanding("b", Tip(repo)), Log(repo).State().Landing);
     }
 
+    [Fact]
+    public async Task A_landings_result_that_ends_before_the_move_is_seen_is_said_to_be_dropped()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a");
+        var was = Tip(repo);
+        var (checks, held) = Holding();
+        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = checks, WatchEvery = TimeSpan.FromHours(1) };
+
+        var run = branches.CheckLandingAsync(Log(repo), "b", was);
+        await checks.Table.ArrivedAsync(Soon);
+        await Start(repo, "u", "TST-PL-1c");
+        held.Release();
+        await run.WaitAsync(Soon);
+
+        var dropped = Assert.Single(Log(repo).Read().OfType<ChecksStopped>());
+        Assert.Equal(("b", was, true), (dropped.Gate, dropped.Commit, dropped.Ended));
+        Assert.Empty(Log(repo).Read().OfType<LandingChecked>());
+        Assert.Null(Log(repo).State().Checking);
+
+        var shown = new StringWriter();
+        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        Assert.Contains($"Result on {was[..7]} dropped: the branch moved (", shown.ToString());
+        Assert.Contains("Started again: a task was merged (", shown.ToString());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -247,21 +273,22 @@ public class PlanChecksStoppedTests
     }
 
     [Fact]
-    public async Task Checks_cut_off_by_their_caller_record_nothing()
+    public async Task Checks_cut_off_by_their_caller_record_no_result()
     {
         using var repo = Approved();
         var was = TookIn(repo);
         var (checks, _) = Holding();
         var queue = new Queue();
         using var stopping = new CancellationTokenSource();
-        var seq = Log(repo).State().LastSeq;
+        var made = Log(repo).Read().Count;
 
         var run = Branches(repo, checks, queue).CheckAsync(Log(repo), stopping.Token);
         await checks.Table.ArrivedAsync(Soon);
         await stopping.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Soon));
-        Assert.Equal((seq, was), (Log(repo).State().LastSeq, Log(repo).State().Owed));
+        Assert.Equal([typeof(ChecksBegun), typeof(ChecksCutOff)], Log(repo).Read().Skip(made).Select(e => e.GetType()));
+        Assert.Equal(was, Log(repo).State().Owed);
         Assert.Equal((1, 1), (queue.Granted, queue.Released));
         Assert.Equal(0, repo.WorkingCopyCount());
     }

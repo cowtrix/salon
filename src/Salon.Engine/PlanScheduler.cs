@@ -357,7 +357,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     public static string FixText(PlanState state, Address plan, BranchEscalation failing) => $"""
         Mend the branch of plan {plan}, {state.Branch}: its check `{failing.Check}` fails at {(failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit)}. Your worktree is that branch as it stands. Change what makes the check fail, and nothing more.
 
-        What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
+        {(failing.Errors is { } errors ? $"The first errors it found:\n\n{errors}\n\n" : "")}What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
 
         {(failing.Output.Length > OutputLimit ? failing.Output[^OutputLimit..] : failing.Output)}
         """;

@@ -113,7 +113,7 @@ Territory: src/**, tests/**
   not yet merged, while the server takes in the repository's branch and runs the checks
   again, is drawn as running, not as waiting on the person, and is not counted under
   "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.
-- [ ] [[i]] {after e} **What a landing is doing.** The plan's log records when checks on the plan's
+- [x] [[i]] {after e; by SAL-TK-138} **What a landing is doing.** The plan's log records when checks on the plan's
   branch begin, which, on which commit, and why: a gate reached, a taking in of a commit it
   names, a task's merge. `salon plan show` and the landing on the page then say what is
   under way, as "Checking on 867d777: build passed, process running since 00:46", and each
