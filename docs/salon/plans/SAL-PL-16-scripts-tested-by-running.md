@@ -63,10 +63,18 @@ Territory: src/**, tests/**
   said".
 - 2026-12-04, the request: "`styles_plan.md` S1 is near it and has no address. Say in the plan
   whether it is taken up."
+- 2026-12-04, cowtrix, choice 50 of SAL-TK-146, how a script is run in a test, took option a:
+  "The machine's Edge or Chrome over its debugging socket, as `look` does, with salon's own
+  client; no new package".
+- 2026-12-04, cowtrix, choice 51 of SAL-TK-146, the tier and what is claimed, took option a:
+  "The `process` tier; a machine with no Edge or Chrome fails them, as PageLookerTests does now".
+- 2026-12-04, cowtrix, choice 52 of SAL-TK-146, steps in `look`, took option a: "Steps, naming a
+  thing by its role and spoken name, or by a CSS selector".
+- 2026-12-04, cowtrix, choice 53 of SAL-TK-146, the tests that read `plane.js` as text, took
+  option a: "Each is removed by the step that tests the same claim by running the script; none is
+  left for plane.js at the end".
 
 ## The author's choices
-
-The steps are written on option a of choices 50 to 53, listed under "Open".
 
 - **`styles_plan.md` S1 is not taken up as a step: `look` has met it.** S1 asks that named mock
   scenes be rendered to images, with a browser already on the machine, in light and dark. `look`
@@ -104,16 +112,7 @@ The steps are written on option a of choices 50 to 53, listed under "Open".
 
 ## Open
 
-- **Choice 50 of SAL-TK-146: how a script is run in a test.** Written on option a: the machine's
-  Edge or Chrome over its debugging socket, with salon's own client and no new package. Holds up
-  every step.
-- **Choice 51 of SAL-TK-146: the tier and what is claimed.** Written on option a: the `process`
-  tier, failing where no browser is found. Holds up SAL-PL-16a.
-- **Choice 52 of SAL-TK-146: steps in `look`.** Written on option a: steps that name a thing by
-  role and spoken name, or by CSS selector. Holds up SAL-PL-16a, SAL-PL-16e and the words below.
-- **Choice 53 of SAL-TK-146: the tests that read `plane.js` as text.** Written on option a: each
-  is removed by the step that tests its claim by running the script. Holds up SAL-PL-16b and
-  SAL-PL-16c.
+Nothing.
 
 ## The words
 
