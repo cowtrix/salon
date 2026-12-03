@@ -83,11 +83,25 @@ Territory: src/**, tests/**
   what is staged, keeps the person's own author, writes no `salon: `, writes the prefix and
   trailers from its arguments, and refuses a kind not in the set and an address the repository
   has not given. `AGENTS.md` then says to commit with the command.
+- **Choice 54, salon's kinds**, option a (the person, 2026-12-04): `implement`, `write`,
+  `plan` and `work` for authors, an author's commit taking its step's id where that is one of
+  the first three and `work` otherwise; `merge`, `take-in`, `up-to-date`, `tick`, `land`,
+  `summary`, `outcome`, `change` and `begin-merge` for salon's own.
+- **Choice 55, kinds by hand**, option a (the person, 2026-12-04): `plan`, `write-up`,
+  `docs`, `fix`, `change` and `merge`; salon's other kinds are refused by hand.
+- **Choice 56, the line of what changed**, option a (the person, 2026-12-04): as the person's
+  examples, at most 72 characters after the prefix; the step's title where the task serves
+  one plan step that has one, else the first line of the task's description, cut.
+- **Choice 57, the body**, option a (the person, 2026-12-04): authors give it with a tool,
+  `describe_change`, at most 100 words; with no call the commit has no body; `salon commit`
+  takes a second `-m` as the body, under the same limit.
+- **Choice 58, what an attempt needs**, option a (the person, 2026-12-04): a work kind needs
+  an attempt and every other kind refuses one; no plan step is needed, so a task of no plan
+  reads `[SAL-TK-139 plan·1]`.
 
 ## The author's choices
 
-Choices 54 to 58 are put to the person. The steps are written on the option elevated in each,
-as "Open" says.
+The steps are written on choices 54 to 58 as "Decided" records them.
 
 - **The typed message** is a record `CommitMessage` in `Salon.SourceControl.Abstractions`:
   `Kind`, `Task` (`Address?`), `Plan` (`Address?`), `Steps` (a list of `StepAddress`, empty
@@ -142,18 +156,7 @@ The form of a refusal, here for an unknown kind:
 
 ## Open
 
-- **Choice 54, salon's kinds.** Elevated: `implement`, `write`, `plan` and `work` for
-  authors; `merge`, `take-in`, `up-to-date`, `tick`, `land`, `summary`, `outcome`, `change`
-  and `begin-merge`. Holds up SAL-PL-13a and SAL-PL-13b.
-- **Choice 55, kinds by hand.** Elevated: `plan`, `write-up`, `docs`, `fix`, `change`,
-  `merge`. Holds up SAL-PL-13a, SAL-PL-13d and SAL-PL-13f.
-- **Choice 56, the line of what changed.** Elevated: as the person's examples, at most 72
-  characters after the prefix. Holds up SAL-PL-13a and SAL-PL-13b.
-- **Choice 57, the body.** Elevated: a tool `describe_change`, at most 100 words. Holds up
-  SAL-PL-13c, and the second `-m` of SAL-PL-13d. An answer of "no body" drops SAL-PL-13c.
-- **Choice 58, what an attempt needs.** The person gave "an attempt with no step" as a message
-  to refuse. Elevated: a work kind, which names the workflow step, needs an attempt, every
-  other kind refuses one, and no plan step is needed. Holds up SAL-PL-13a.
+Nothing.
 
 ## Steps
 
