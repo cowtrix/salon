@@ -51,7 +51,7 @@ Budget: 2,500,000
 
 ## Steps
 
-- [ ] [[a]] A check in `salon.json` may give `"ignores"`, a list of path patterns; one
+- [x] [[a]] {by SAL-TK-117} A check in `salon.json` may give `"ignores"`, a list of path patterns; one
   that is not a list of non-empty strings is refused, with the right form. It is kept when
   `salon.json` is written back. Tests in `Salon.Core.Tests`.
 - [ ] [[b]] {after a} The plan's branch and its landing carry a check. Before running

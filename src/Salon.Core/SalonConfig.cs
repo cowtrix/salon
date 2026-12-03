@@ -40,6 +40,14 @@ public sealed record SalonConfig
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> CheckClaims { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, int>>();
 
+    /// <summary>
+    /// The path patterns a check ignores, as <see cref="Globs"/> matches them, by check name, for the checks given as an
+    /// object with an <c>ignores</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> CheckIgnores { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
+
     /// <summary>The checks given with <c>"landing": true</c>: run before a plan's landing and by no task.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlySet<string> LandingOnly { get; init; } = new HashSet<string>();
