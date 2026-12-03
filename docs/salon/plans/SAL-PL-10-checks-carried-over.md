@@ -65,7 +65,7 @@ Budget: 2,500,000
 - [ ] [[c]] {after b} It is said. `salon plan show`, the plan's summary and the landing
   on the page say which checks were carried and the commit they passed at. Tests in
   `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[f]] A run overtaken is stopped. Checks run on the plan's branch, for a landing or
+- [x] [[f]] {by SAL-TK-118} A run overtaken is stopped. Checks run on the plan's branch, for a landing or
   after a taking in, are stopped as soon as the branch moves past the commit they check,
   their claim on the machine let go and their worktree removed, and the stop is recorded
   in the plan's log with the commit that moved it; the checks are then owed on the new

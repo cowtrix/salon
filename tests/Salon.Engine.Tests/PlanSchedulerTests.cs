@@ -693,21 +693,42 @@ public class PlanSchedulerTests
         Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
     }
 
+    /// <summary>
+    /// A task's merge and its checks, made as the first check of the plan's branch is answered: those checks end
+    /// before the move of the branch is seen.
+    /// </summary>
+    private sealed class MergedAsTheChecksEnd(SimulatedTestRepo repo, string? failed) : ICommandRunner
+    {
+        private readonly SimulatedChecks _checks = new();
+
+        public string? Later { get; private set; }
+
+        public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken)
+        {
+            if (Later is null)
+            {
+                var main = repo.CheckedOutBranch()!;
+                repo.CheckOutBranch("tst/pl-1");
+                repo.Write("src/more.txt", "more\n");
+                repo.CommitPath("src/more.txt", "A task's merge");
+                Later = repo.Head();
+                repo.CheckOutBranch(main);
+                new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = Later, TaskId = "t", Failed = failed });
+            }
+
+            return _checks.RunAsync(request, cancellationToken);
+        }
+    }
+
     [Fact]
     public async Task A_failure_of_the_checks_owed_stands_though_a_later_commit_was_checked_and_passed()
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
-        var main = repo.CheckedOutBranch()!;
         CommitOnMain(repo, "notes.txt", "moved\n");
         Assert.Empty(Next(scheduler));
         var owed = Plan(repo).Owed!;
-        repo.CheckOutBranch("tst/pl-1");
-        repo.Write("src/more.txt", "more\n");
-        repo.CommitPath("src/more.txt", "A task's merge");
-        var later = repo.Head();
-        repo.CheckOutBranch(main);
-        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = later, TaskId = "t" });
+        scheduler.Commands = new MergedAsTheChecksEnd(repo, null);
 
         Assert.Null(await scheduler.CheckAsync(One));
 
@@ -722,21 +743,16 @@ public class PlanSchedulerTests
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
-        var main = repo.CheckedOutBranch()!;
         CommitOnMain(repo, "src/ok.txt", "pass\n");
         Assert.Empty(Next(scheduler));
-        repo.CheckOutBranch("tst/pl-1");
-        repo.Write("src/more.txt", "more\n");
-        repo.CommitPath("src/more.txt", "A task's merge");
-        var later = repo.Head();
-        repo.CheckOutBranch(main);
-        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = later, TaskId = "t", Failed = "build" });
+        var merged = new MergedAsTheChecksEnd(repo, "build");
+        scheduler.Commands = merged;
 
         Assert.Null(await scheduler.CheckAsync(One));
 
         var state = Plan(repo);
         Assert.Null(state.Owed);
-        Assert.Equal((later, "build"), (state.Escalation?.Commit, state.Escalation?.Check));
+        Assert.Equal((merged.Later, "build"), (state.Escalation?.Commit, state.Escalation?.Check));
     }
 
     [Fact]
@@ -781,22 +797,17 @@ public class PlanSchedulerTests
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
-        var main = repo.CheckedOutBranch()!;
         CommitOnMain(repo, "src/ok.txt", "pass\n");
         Assert.Empty(Next(scheduler));
-        repo.CheckOutBranch("tst/pl-1");
-        repo.Write("src/more.txt", "more\n");
-        repo.CommitPath("src/more.txt", "A task's merge");
-        var later = repo.Head();
-        repo.CheckOutBranch(main);
-        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = later, TaskId = "t", Failed = "test" });
+        var merged = new MergedAsTheChecksEnd(repo, "test");
+        scheduler.Commands = merged;
 
         Assert.Null(await scheduler.CheckAsync(One));
 
         var state = Plan(repo);
         Assert.Null(state.Owed);
         Assert.True(new PlanLog(repo.Root, One).Read().OfType<BranchChecked>().Last().Overtaken);
-        Assert.Equal((later, "t"), (state.Escalation?.Commit, state.Escalation?.TaskId));
+        Assert.Equal((merged.Later, "t"), (state.Escalation?.Commit, state.Escalation?.TaskId));
         Assert.Empty(Next(scheduler));
     }
 
