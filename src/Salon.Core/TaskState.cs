@@ -105,6 +105,9 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>The calls to <c>look</c> that were carried out, in the order made, whatever came of them.</summary>
+    public ImmutableList<LookMade> Looks { get; init; } = [];
+
     /// <summary>Per step, the rights its latest attempt was granted. A step never granted any is not in it.</summary>
     public ImmutableDictionary<string, IReadOnlyList<StepRight>> Granted { get; init; } = ImmutableDictionary<string, IReadOnlyList<StepRight>>.Empty;
 
@@ -196,6 +199,9 @@ public sealed record TaskState
             },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
+            ToolCallStarted { Tool: ToolCommands.Look } x => this with { Looks = Looks.Add(LookMade.Of(x)) },
+            // A call answered that it still waits looked at nothing, and the call that takes up its place is recorded anew.
+            ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
             StepFinished x => this with
@@ -276,6 +282,18 @@ public sealed record TaskState
 
     private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
         note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, new StepNote(note, at));
+}
+
+/// <summary>One carried-out call to <c>look</c>.</summary>
+/// <param name="Call">The sequence number of its <see cref="ToolCallStarted"/>.</param>
+/// <param name="View">Empty where the project's page takes none.</param>
+public sealed record LookMade(long Call, string StepId, string View, IReadOnlyList<string> Paths)
+{
+    public static LookMade Of(ToolCallStarted call)
+    {
+        var (view, paths) = ToolCommands.ViewAndPaths(call.Select);
+        return new LookMade(call.Seq, call.StepId, view, paths);
+    }
 }
 
 /// <summary>What was said to a step that was to run again, and when.</summary>

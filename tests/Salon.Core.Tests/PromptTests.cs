@@ -77,6 +77,54 @@ public class PromptTests
             """ + Scope), prompt);
     }
 
+    private static ToolCallStarted Looked(string step, int attempt, params string[] select) =>
+        new() { StepId = step, Attempt = attempt, Tool = ToolCommands.Look, Select = select };
+
+    [Fact]
+    public void A_reviewer_offered_look_is_told_each_look_of_the_steps_it_reviews_in_order()
+    {
+        var state = State(
+            "Do it.",
+            Looked("implement", 1, "plans", "true", "800", "600", "/plane?at=demo", "/list"),
+            Looked("other", 1, "elsewhere", "", "", "", "/other"),
+            // The fourth event, so call 4, which is answered below that it still waits.
+            Looked("implement", 1, "waited", "", "", "", "/"),
+            new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 4, ExitCode = -1, End = ToolCallFinished.Waiting },
+            Looked("implement", 2, "", "", "", "", "/"));
+
+        var prompt = PromptBuilder.Build(Review, 1, state, [], "change.diff", [ToolCommands.Look]);
+
+        Assert.Contains(Lf("""
+            ## What was looked at
+
+            The calls to `look` that `implement` made in this task, in order. You can look at the same pages:
+
+            ~~~
+            view plans, paths /plane?at=demo /list
+            paths /
+            ~~~
+
+            """), prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("elsewhere", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("waited", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nothing_is_said_of_looks_where_none_were_made_or_the_step_is_not_a_reviewer_offered_look()
+    {
+        var none = State("Do it.", Looked("other", 1, "plans", "", "", "", "/"));
+        var made = State("Do it.", Looked("implement", 1, "plans", "", "", "", "/"));
+
+        string[] prompts =
+        [
+            PromptBuilder.Build(Review, 1, none, [], "change.diff", [ToolCommands.Look]),
+            PromptBuilder.Build(Review, 1, made, [], "change.diff", [ToolCommands.Build]),
+            PromptBuilder.Build(Implement, 2, made, [], tools: [ToolCommands.Look]),
+        ];
+
+        Assert.All(prompts, prompt => Assert.DoesNotContain("What was looked at", prompt, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_retry_after_a_failed_check_names_the_check_and_shows_the_end_of_its_output()
     {

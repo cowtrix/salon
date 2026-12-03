@@ -129,9 +129,8 @@ public static class ToolCommands
             return No("This project serves no page to look at.");
         }
 
-        var view = (given.ElementAtOrDefault(0) ?? "").Trim();
+        var (view, paths) = ViewAndPaths(given);
         var dark = string.Equals((given.ElementAtOrDefault(1) ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
-        var paths = given.Skip(4).Select(p => (p ?? "").Trim()).ToList();
         var hasView = look.Serve.Contains(ViewPlaceholder, StringComparison.Ordinal);
         if (hasView && !IsViewName(view))
         {
@@ -169,6 +168,10 @@ public static class ToolCommands
             new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser),
             null);
     }
+
+    /// <summary>The view and the paths of a call to <c>look</c>, as <see cref="Looking"/> is handed it.</summary>
+    public static (string View, IReadOnlyList<string> Paths) ViewAndPaths(IReadOnlyList<string> given) =>
+        ((given.ElementAtOrDefault(0) ?? "").Trim(), given.Skip(4).Select(p => (p ?? "").Trim()).ToList());
 
     private static int? Size(string? text, int otherwise, int least, int most) =>
         string.IsNullOrWhiteSpace(text) ? otherwise
