@@ -68,4 +68,4 @@ Budget: 2,100,000
   a finding of a step whose size its text does not bear out. Tests in `PlanWorkflowTests`.
 - [x] [[e]] {after b; by SAL-TK-126} A plan's summary gives each step's size beside what its task used.
   Tests.
-- [ ] [[f]] {after c, d, e; gate} What the plan built lands.
+- [x] [[f]] {after c, d, e; gate} What the plan built lands.
