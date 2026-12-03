@@ -61,6 +61,6 @@ Budget: 1,600,000
 - [x] [[c]] {by SAL-TK-110} The Desk is told. Its standing text says that a task which stopped for want of
   another's work may be retried after it, and to say so to the person in place of
   proposing the work again. Tests find the words.
-- [ ] [[d]] {after a, b, c; gate} What the plan built lands.
+- [x] [[d]] {after a, b, c; gate} What the plan built lands.
 - [ ] [[e]] {after d; human} A task escalated for want of another's work is set to wait
   for it on the page, and is retried by the server when that task is merged.
