@@ -427,8 +427,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return task;
     }
 
-    /// <summary>An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.</summary>
-    internal void AddPlan(string repository, string title, bool finished, params PlanStepView[] steps)
+    /// <summary>
+    /// An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.
+    /// <paramref name="spent"/> is what a plan that runs has used, and is null for a finished one.
+    /// </summary>
+    internal void AddPlan(string repository, string title, bool finished, PlanSpent? spent, params PlanStepView[] steps)
     {
         var number = 1 + _plans.Count(p => p.Repository == repository);
         _plans.Add(new RepositoryPlan(repository, new PlanView
@@ -437,6 +440,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             Title = title,
             Runs = !finished,
             Finished = finished,
+            Spent = spent,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
             TasksUnderWay = !finished,

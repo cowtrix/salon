@@ -104,7 +104,7 @@ Territory: src/**, tests/**
   each with its tip from the words above, and Discard… asks to be confirmed as End plan…
   does; the "About" is gone. End plan… is on the plan's node only, apart from the landing.
   Tests in `Salon.UI.Tests`.
-- [ ] [[e]] {after d} **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
+- [x] [[e]] {after d; by SAL-TK-136} **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
   what it has used and its budget, from `SpendingLimit.Plan`. The plan's node shows a bar
   of used against budget, the figures as a tip, amber at three quarters and red when used
   up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a

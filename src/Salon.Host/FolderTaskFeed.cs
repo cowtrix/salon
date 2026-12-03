@@ -302,9 +302,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>
     /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
     /// or its branch's tip has changed; otherwise the view last made stands, so a quiet repository costs a look at each
-    /// log file's size and time and a resolve of each branch. What stands escalated also moves with the logs of the
-    /// plan's tasks and of its owner, which is what its spending is counted from: when one of those changes in size or
-    /// time, the escalations alone are read again.
+    /// log file's size and time and a resolve of each branch. What a running plan has used, and what stands escalated,
+    /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
+    /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder)
     {
@@ -370,7 +370,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         }
 
                         var again = ReadEscalations(logger, name, plan, state, before.Document, before.Escalations);
-                        var updated = before.Plan.Plan with { Escalations = again.Views };
+                        var updated = With(before.Plan.Plan, again);
                         var moved = !Same(before.Plan.Plan, updated);
                         _read[name] = before with { Escalations = again, Plan = moved ? new RepositoryPlan(key, updated) : before.Plan };
                         changed |= moved;
@@ -398,7 +398,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip) with { Escalations = escalations.Views };
+                    var view = With(PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip), escalations);
                     _warned.Remove(name);
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
@@ -487,9 +487,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
         }
 
+        private static PlanView With(PlanView plan, EscalationRead read) =>
+            plan with { Escalations = read.Views, Spent = plan.Runs ? read.Spent : null };
+
         /// <summary>
-        /// What stands escalated, read as <c>salon plan show</c> reads it. Where it cannot be read the last reading
-        /// stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
+        /// What the plan has used and what stands escalated, read as <c>salon plan show</c> reads them. Where they cannot
+        /// be read the last reading stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
         /// </summary>
         private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
         {
@@ -503,14 +506,15 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                 // Looked at before the logs are read, so that what is written meanwhile is seen next time.
                 var logs = SpendingLimit.Stamps(paths);
-                var standing = PlanEscalations.Current(_tasks, state, _spending.Plan(plan, state));
+                var spent = _spending.Plan(plan, state);
+                var standing = PlanEscalations.Current(_tasks, state, spent);
                 _warned.Remove(warning);
-                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, logs);
+                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, logs) { Spent = spent };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "What waits of plan {Plan} of {Path} could not be read: {Reason}", name, path, e.Message));
-                return new EscalationRead(last?.Views ?? [], [], "") { Failed = true, At = Environment.TickCount64 };
+                return new EscalationRead(last?.Views ?? [], [], "") { Spent = last?.Spent, Failed = true, At = Environment.TickCount64 };
             }
         }
 
@@ -535,6 +539,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && a.FailedChecks.SequenceEqual(b.FailedChecks)
+            && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))
             && a.Escalations.Count == b.Escalations.Count
@@ -553,6 +558,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <param name="Paths">The logs the reading depends on, and <paramref name="Logs"/> how they stood before it.</param>
         private sealed record EscalationRead(IReadOnlyList<PlanEscalationView> Views, IReadOnlyList<string> Paths, string Logs)
         {
+            /// <summary>What the plan had used and its budget; null where never read.</summary>
+            public PlanSpent? Spent { get; init; }
+
             /// <summary>It could not be read; <see cref="At"/> is when that was found.</summary>
             public bool Failed { get; init; }
 

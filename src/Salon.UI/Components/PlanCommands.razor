@@ -166,9 +166,28 @@
 
     @if (whole && runs)
     {
-        <div class="commands plan-budget">
-            <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" placeholder="Tokens" @bind="_tokens" />
-            <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, _tokens ?? 0))">Add budget</button>
+        <div class="commands plan-budget" role="group" aria-label="Budget">
+            <b>Budget</b>
+            @if (plan.Spent is { } spent)
+            {
+                <UsageMeter Used="spent.Used" Limit="spent.Budget" Tip="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" />
+                @if (spent.Budget > 0)
+                {
+                    @foreach (var percent in Raises)
+                    {
+                        var more = ShareOf(spent.Budget, percent);
+                        var tip = $"Adds {Number(more)} tokens";
+                        <button type="button" disabled="@busy" data-tip="@tip" aria-describedby="tip-add-@percent" @onclick="() => AddAsync(repository, address, more)">+@(percent)%</button>
+                        <span id="tip-add-@percent" hidden>@tip</span>
+                    }
+                }
+            }
+            <button type="button" disabled="@busy" aria-expanded="@(_other ? "true" : "false")" @onclick="() => _other = !_other">Other…</button>
+            @if (_other)
+            {
+                <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" @bind="_tokens" />
+                <button type="button" disabled="@busy" @onclick="() => AddAsync(repository, address, _tokens ?? 0)">Add</button>
+            }
         </div>
     }
 
@@ -199,6 +218,8 @@
     private const string SendBackTip = "Keeps the work and gives the owner your note.";
     private const string DiscardTip = "Throws away this stretch's work and holds the plan.";
 
+    private static readonly int[] Raises = [10, 25, 50];
+
     private PlanMoveState? _watching;
     private string _note = "";
     private (string, Address, string, string)? _landing;
@@ -207,6 +228,7 @@
     private bool _focusKeepLanding;
     private string _changeReason = "";
     private int? _change;
+    private bool _other;
     private long? _tokens;
     private long? _budget;
     private (string, Address)? _of;
@@ -249,6 +271,8 @@
         {
             _of = (Plan.Repository, Plan.Plan.Address);
             _budget = null;
+            _tokens = null;
+            _other = false;
         }
 
         // Nor a note typed for one landing, and a question asked of it is not answered for another.
@@ -285,6 +309,12 @@
     };
 
     private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Rounded up, so that a share of a small budget is never nought, which is refused.</summary>
+    private static long ShareOf(long budget, int percent) => (long)Math.Ceiling((decimal)budget * percent / 100);
+
+    private Task AddAsync(string repository, Address address, long tokens) =>
+        State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, tokens));
 
     private Task ApproveLandingAsync(string repository, Address address, string gate) =>
         State.SendAsync(() => Moves.ApproveLandingAsync(repository, address), landingGate: gate);

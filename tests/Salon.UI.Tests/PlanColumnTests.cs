@@ -203,7 +203,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting });
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve", "Send back", "Discard…", "Add budget", "End plan…"], Buttons(cut));
+        Assert.Equal(["Approve", "Send back", "Discard…", "Other…", "End plan…"], Buttons(cut));
         Decides(cut);
     }
 
@@ -406,7 +406,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve again", "Add budget", "End plan…"], Buttons(cut));
+        Assert.Equal(["Approve again", "Other…", "End plan…"], Buttons(cut));
         Press(cut, ".plan-landing", "Approve again");
         Answers(cut, "Answered: approve demo TST-PL-1");
     }
@@ -438,15 +438,138 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
     }
 
-    [Fact]
-    public void The_budget_is_added_to_by_the_tokens_given()
-    {
-        var cut = Column(true, Running());
+    private static PlanView Counted(long used, long budget) => Running() with { Spent = new PlanSpent(used, 0, budget) };
 
-        Assert.Equal(["Add budget", "End plan…"], Buttons(cut));
-        cut.Find(".plan-budget input").Change("5000");
-        Press(cut, ".plan-budget", "Add budget");
+    /// <summary>Opens the number box and adds what is typed in it; with nothing typed, nought.</summary>
+    private static void AddOther(IRenderedComponent<WorldColumn> cut, string? typed = null)
+    {
+        Press(cut, ".plan-budget", "Other…");
+        if (typed is not null)
+        {
+            cut.Find(".plan-budget input").Change(typed);
+        }
+
+        Press(cut, ".plan-budget", "Add");
+    }
+
+    [Fact]
+    public void What_a_running_plan_has_used_is_shown_as_a_bar_with_its_figures_as_a_tip()
+    {
+        var cut = Column(true, Running() with { Spent = new PlanSpent(1_000, 200, 5_000) });
+
+        var bar = cut.Find(".plan-budget .meter");
+        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("data-tip"));
+        Assert.Equal(bar.GetAttribute("data-tip"), bar.GetAttribute("aria-label"));
+        Assert.Equal("img", bar.GetAttribute("role"));
+        Assert.Equal("0", bar.GetAttribute("tabindex"));
+        Assert.Equal("width: 24%", bar.QuerySelector("span")!.GetAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData(749, "meter", "74.9%")]
+    [InlineData(750, "meter near", "75%")]
+    [InlineData(999, "meter near", "99.9%")]
+    [InlineData(1_000, "meter over", "100%")]
+    [InlineData(1_500, "meter over", "100%")]
+    public void The_bar_is_amber_from_three_quarters_red_when_used_up_and_never_past_full(long used, string classes, string width)
+    {
+        var cut = Column(true, Counted(used, 1_000));
+
+        var bar = cut.Find(".plan-budget .meter");
+        Assert.Equal(classes, bar.GetAttribute("class")!.Trim());
+        Assert.Equal($"width: {width}", bar.QuerySelector("span")!.GetAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData("+10%", 5_000, "Adds 500 tokens", 500)]
+    [InlineData("+25%", 5_000, "Adds 1,250 tokens", 1_250)]
+    [InlineData("+50%", 5_000, "Adds 2,500 tokens", 2_500)]
+    [InlineData("+10%", 1_005, "Adds 101 tokens", 101)]
+    [InlineData("+10%", 3, "Adds 1 tokens", 1)]
+    public void Each_share_of_the_budget_says_what_it_adds_and_adds_it(string label, long budget, string tip, long tokens)
+    {
+        var cut = Column(true, Counted(100, budget));
+
+        var button = cut.FindAll(".plan-budget button").Single(b => b.TextContent == label);
+        Assert.Equal(tip, button.GetAttribute("data-tip"));
+        Assert.Equal(tip, cut.Find($"#{button.GetAttribute("aria-describedby")}").TextContent);
+        button.Click();
+
+        Answers(cut, $"Answered: budget TST-PL-1 {tokens}");
+    }
+
+    [Fact]
+    public void Other_gives_a_box_for_a_number_to_add()
+    {
+        var cut = Column(true, Counted(100, 5_000));
+
+        Assert.Equal(["+10%", "+25%", "+50%", "Other…", "End plan…"], Buttons(cut));
+        Assert.Empty(cut.FindAll(".plan-budget input"));
+        AddOther(cut, "1234");
+
+        Answers(cut, "Answered: budget TST-PL-1 1234");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void With_no_figures_or_no_budget_no_share_is_offered_and_a_number_may_still_be_added(bool noBudget)
+    {
+        var cut = Column(true, noBudget ? Counted(0, 0) : Running());
+
+        Assert.Equal(["Other…", "End plan…"], Buttons(cut));
+        Assert.Equal(noBudget ? 1 : 0, cut.FindAll(".plan-budget .meter").Count);
+        AddOther(cut, "5000");
+
         Answers(cut, "Answered: budget TST-PL-1 5000");
+    }
+
+    [Fact]
+    public async Task A_number_typed_for_one_plan_is_not_sent_for_another()
+    {
+        var cut = Column(true, Running(), Running(Second));
+        Press(cut, ".plan-budget", "Other…");
+        cut.Find(".plan-budget input").Change("5000");
+
+        await Select(cut, Second);
+
+        Assert.Empty(cut.FindAll(".plan-budget input"));
+        AddOther(cut);
+        Answers(cut, "Answered: budget TST-PL-2 0");
+    }
+
+    [Fact]
+    public void While_a_move_is_under_way_nothing_may_be_added()
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Counted(100, 5_000));
+        Press(cut, ".plan-budget", "Other…");
+
+        Press(cut, ".plan-budget", "+10%");
+
+        Assert.All(cut.FindAll(".plan-budget button, .plan-budget input"), b => Assert.True(b.HasAttribute("disabled")));
+        Assert.Single(_moves.Asked);
+    }
+
+    [Fact]
+    public async Task A_gate_step_shows_nothing_of_the_budget()
+    {
+        var cut = Column(true, Gated(Waiting) with { Spent = new PlanSpent(100, 0, 5_000) });
+
+        await SelectStep(cut, "d");
+
+        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
+        Assert.DoesNotContain("+10%", Buttons(cut));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_that_does_not_run_shows_nothing_of_a_budget_used(bool unapproved)
+    {
+        var cut = Column(true, unapproved ? Unapproved(5_000) : new PlanView { Address = First, Finished = true, TasksUnderWay = true });
+
+        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
     }
 
     [Fact]
@@ -476,7 +599,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Refuses = true;
         var cut = Column(true, Running());
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         Answers(cut, "Answered: budget TST-PL-1 0");
         Assert.Equal("alert", cut.Find(".plan-answer").GetAttribute("role"));
         Assert.Contains("failed", cut.Find(".plan-answer").ClassList);
@@ -488,7 +611,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Held = new TaskCompletionSource<CommandOutcome>();
         var cut = Column(true, Running(), Running(Second));
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
 
         await Select(cut, Second);
@@ -517,7 +640,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Held = new TaskCompletionSource<CommandOutcome>();
         var cut = Column(true, Running(), Running(Second));
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         await Select(cut, Second);
         await Select(cut, First);
         await cut.InvokeAsync(() => _moves.Held.SetResult(new CommandOutcome(true, "Added.")));

@@ -144,6 +144,12 @@ public sealed record PlanView
 
     public IReadOnlyList<PlanStepView> Steps { get; init; } = [];
 
+    /// <summary>
+    /// For a plan that runs: what it has used and its budget. Counted from logs, so <see cref="Of"/> leaves it to
+    /// whoever reads them; null where not known.
+    /// </summary>
+    public PlanSpent? Spent { get; init; }
+
     /// <summary>The landing that waits, or is approved and not merged; null when there is neither.</summary>
     public PlanLandingView? Landing { get; init; }
 

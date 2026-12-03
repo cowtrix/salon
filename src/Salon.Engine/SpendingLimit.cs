@@ -74,7 +74,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     /// <summary>
     /// What a plan has used of its budget: every token its tasks reported, whenever and however each ended, and
-    /// every token of its owner's turns. A log that cannot be read counts as nothing.
+    /// every token of its owner's turns. A log that cannot be read counts as nothing, unless <see cref="Remembers"/>.
     /// </summary>
     public PlanSpent Plan(Address plan, PlanState state) => new(
         TaskLogs(state).Sum(Used),
@@ -140,10 +140,10 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
             return kept.Tokens;
         }
 
-        // A log that could not be read is not remembered as nothing: it is tried again.
+        // A log that cannot be read now counts as it last did, or nothing where it never has, and is tried again.
         if (TrySpent(log) is not { } spent)
         {
-            return 0;
+            return kept.Tokens;
         }
 
         var tokens = spent.Sum(s => s.Tokens);

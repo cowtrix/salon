@@ -538,6 +538,7 @@ button.link:hover { text-decoration: underline; }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 .meter { background: var(--soft); border-radius: 999px; height: 0.5rem; min-width: 5rem; overflow: hidden; }
 .meter span { background: var(--accent); display: block; height: 100%; }
+.meter.near span { background: var(--awaiting); }
 .meter.over span { background: var(--failed); }
 
 .split { margin-bottom: 0.4rem; }
@@ -621,6 +622,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
 .column .plan-moves .plan-budget, .column .plan-moves .plan-decline { margin-top: 1.4rem; }
+.column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
+.column .plan-moves .plan-budget input { width: 9rem; }
 .column .plan-moves .plan-decline { border-top: 1px solid var(--line); padding-top: 1rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
