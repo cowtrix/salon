@@ -174,7 +174,7 @@
             <ul>
                 @foreach (var passed in plan.PassedUnchanged)
                 {
-                    <li title="@passed.Tests"><code>@passed.Check</code> failed, then passed unchanged, at @passed.Commit[..Math.Min(12, passed.Commit.Length)]</li>
+                    <li data-tip="@(passed.Tests.Length > 0 ? passed.Tests : null)"><code>@passed.Check</code> failed, then passed unchanged, at @passed.Commit[..Math.Min(12, passed.Commit.Length)]</li>
                 }
             </ul>
         </section>
