@@ -55,6 +55,45 @@ public class StepRulesTests
     }
 
     [Fact]
+    public void A_verifier_of_a_task_with_a_territory_is_told_where_its_author_could_write()
+    {
+        var flow = new Workflow { Id = "w", Steps = [Implement, Review] };
+
+        var prompt = PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3" }, [], "S/change.diff", config: Config, workflow: flow);
+
+        Assert.Contains("""
+            ## Where the author could write
+
+            Step `implement` could create or change files only where these patterns match: `src/**`, `tests/**`.
+            Of those, only paths within the plan's territory could be changed: `src/Salon.Core/**`.
+            It could change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`, only through `plan_step`.
+            These could never be changed: `docs/salon/salon.json`, `docs/salon/catalogue.json`, `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**`, `docs/salon/plan-runs/**`, `.claude/**`, `secrets/**`.
+            Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, say so in your findings.
+            """, prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_verifier_of_a_plans_task_that_builds_no_step_is_told_the_plans_document_was_not_the_authors()
+    {
+        var flow = new Workflow { Id = "w", Steps = [Implement, Review] };
+
+        var prompt = PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3", PlanSteps = [] }, [], "S/change.diff", workflow: flow);
+
+        Assert.Contains("It could not change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`.\n", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_task_of_no_plan_is_told_of_no_territory()
+    {
+        var flow = new Workflow { Id = "w", Steps = [Implement, Review] };
+
+        var prompt = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config, workflow: flow);
+
+        Assert.DoesNotContain("territory", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("could write", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_verifier_is_told_it_changes_no_file()
     {
         var prompt = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config);

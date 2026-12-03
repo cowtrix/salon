@@ -120,6 +120,9 @@ public sealed record TaskState
     /// <summary>Per step, what was said by whoever had it run again. Dropped once the step finishes an attempt.</summary>
     public ImmutableDictionary<string, StepNote> Notes { get; init; } = ImmutableDictionary<string, StepNote>.Empty;
 
+    /// <summary>Every note the task was retried with, in the order given. None is ever dropped: it may amend what the task asks.</summary>
+    public ImmutableList<RetryNote> RetryNotes { get; init; } = [];
+
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
 
@@ -250,6 +253,7 @@ public sealed record TaskState
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
                 Notes = Noted(x.StepId, x.Note, x.At),
+                RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
                 NotUpToDate = null,
                 WaitsOn = null,
@@ -280,3 +284,6 @@ public sealed record TaskState
 
 /// <summary>What was said to a step that was to run again, and when.</summary>
 public sealed record StepNote(string Text, DateTimeOffset At);
+
+/// <summary>A note a task was retried with, and the step the retry had run again.</summary>
+public sealed record RetryNote(string StepId, StepNote Note);

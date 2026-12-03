@@ -83,6 +83,8 @@ public static class PromptBuilder
             sb.Append($"It was given on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
         }
 
+        RetryNotes(sb, step, state, note);
+
         if (step.Kind == StepKind.Author)
         {
             sb.Append("\n## Where you may write\n\n");
@@ -134,6 +136,11 @@ public static class PromptBuilder
         {
             sb.Append("\n## Where you may write\n\n");
             sb.Append("You may create or change no file of the project. If any is created or changed, the whole attempt is discarded.\n");
+
+            if (state.Territory is { } territory)
+            {
+                CouldWrite(sb, step, state, territory, config, workflow);
+            }
 
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
@@ -241,7 +248,71 @@ public static class PromptBuilder
         return sb.ToString();
     }
 
-    private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config)
+    /// <summary>
+    /// The retry notes a Verify step is held to, or an author that one was first given to.
+    /// <paramref name="shown"/>, the note the prompt has printed already, is not printed again.
+    /// </summary>
+    private static void RetryNotes(StringBuilder sb, Step step, TaskState state, StepNote? shown)
+    {
+        var held = state.RetryNotes.Where(n => step.Kind == StepKind.Verify || (step.Kind == StepKind.Author && n.StepId == step.Id)).Select(n => n.Note).ToList();
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("\n## Notes the task was retried with\n\n");
+        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands.\n");
+        if (shown is not null && held.Contains(shown))
+        {
+            sb.Append("The note above, on why this step runs again, is one of them.\n");
+        }
+
+        // The same words given again are printed once, at the latest date, so the order still tells which came after which.
+        foreach (var note in held.Where(n => n.Text != shown?.Text).Reverse().DistinctBy(n => n.Text).Reverse())
+        {
+            sb.Append($"\nGiven on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
+        }
+    }
+
+    /// <summary>Tells a Verify step of a task with a territory where the authors it verifies could write, as they were told.</summary>
+    private static void CouldWrite(StringBuilder sb, Step step, TaskState state, IReadOnlyList<string> territory, SalonConfig? config, Workflow? workflow)
+    {
+        sb.Append("\n## Where the author could write\n\n");
+        var authors = workflow?.Steps.Where(s => s.Kind == StepKind.Author && (step.Verifies.Count == 0 || step.Verifies.Contains(s.Id))).ToList() ?? [];
+        if (authors.Count == 0)
+        {
+            sb.Append($"Only paths within the plan's territory could be changed: {Listed(territory)}.\n");
+        }
+
+        foreach (var author in authors)
+        {
+            if (author.WriteScope.Count == 0)
+            {
+                sb.Append($"Step `{author.Id}` could not create or change any file.\n");
+                continue;
+            }
+
+            sb.Append($"Step `{author.Id}` could create or change files only where these patterns match: {Listed(author.WriteScope)}.\n");
+            sb.Append($"Of those, only paths within the plan's territory could be changed: {Listed(territory)}.\n");
+            if (state.Plan is { } plan)
+            {
+                // As the driver offers the tool: to a task with an address that builds steps of the plan.
+                var ticks = state.Address is not null && state.PlanSteps.Any(s => Addresses.ParseStep(s)?.Plan.ToString() == plan) && PlanStepTool.OfferedTo(author);
+                sb.Append(ticks
+                    ? $"It could change the plan's own document, `{Plans.Folder}/{plan}-*.md`, only through `{PlanStepTool.Tool}`.\n"
+                    : $"It could not change the plan's own document, `{Plans.Folder}/{plan}-*.md`.\n");
+            }
+        }
+
+        if (config is not null)
+        {
+            sb.Append($"These could never be changed: {Listed(Policy.ProtectedPaths(config))}.\n");
+        }
+
+        sb.Append("Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, say so in your findings.\n");
+    }
+
+    private static void Tools(StringBuilder sb,IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config)
     {
         string Runs(string tool) => config is not null && ToolCommands.Command(config, tool) is { } command ? $" It runs `{command}`." : "";
         string RunsSelected() => config is not null && ToolCommands.SelectedCommand(config) is { } selected ? $": it then runs `{selected}`" : "";

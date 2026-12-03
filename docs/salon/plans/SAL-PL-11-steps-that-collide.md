@@ -177,7 +177,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] **The reviewer judges what is now asked.** `TaskState` keeps every note a task
+- [x] [[a]] {by SAL-TK-135} **The reviewer judges what is now asked.** `TaskState` keeps every note a task
   was retried with, with its date, for the life of the task. `PromptBuilder` shows them to
   each Verify step, and to each later attempt of the author they were first given to, saying
   that they may withdraw or correct what the task asked and that a plan's step line as
