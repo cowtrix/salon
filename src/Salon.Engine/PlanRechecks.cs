@@ -166,7 +166,7 @@ public sealed partial class PlanBranches
             // Asked for on the commit it failed at, so the branch moving on does not stop it.
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
-            var (failed, said, passed, errors) = await RunInWorktreeAsync(log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken);
+            var (failed, said, passed, errors, rerun) = await RunInWorktreeAsync(log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken);
             var made = log.Append(_time, plan =>
             {
                 if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)
@@ -183,6 +183,7 @@ public sealed partial class PlanBranches
                     Passed = passed,
                     Output = said,
                     Errors = errors,
+                    Rerun = rerun,
                     Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
                     By = repository.UserName(),
                 };

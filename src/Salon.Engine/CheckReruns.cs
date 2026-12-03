@@ -1,0 +1,79 @@
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>How a check ended, once run again where it may be.</summary>
+/// <param name="Output">What the run that settled it said: of a failure of named tests, the first run's.</param>
+/// <param name="Rerun">The two runs, where there were two.</param>
+internal sealed record CheckOutcome(int ExitCode, string Output, CommandUsage? Usage, CheckRerun? Rerun)
+{
+    public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
+}
+
+/// <summary>
+/// Runs a check, and once more on the same commit where it failed for a fault, or its few named tests failed. There is
+/// never a third run.
+/// </summary>
+internal static class CheckReruns
+{
+    /// <param name="run">Runs the whole check when given null, else the command line given, of selected tests.</param>
+    /// <param name="changed">The files changed up to the commit checked; null where they cannot be told, and no test is run again alone.</param>
+    public static async Task<CheckOutcome> RunAsync(
+        SalonConfig config,
+        string name,
+        Func<string?, Task<(int ExitCode, string Output, CommandUsage? Usage)>> run,
+        Func<IReadOnlyList<string>?> changed)
+    {
+        var first = await run(null);
+        var once = new CheckOutcome(first.ExitCode, first.Output, first.Usage, null);
+        if (first.ExitCode == 0 || name == Plans.CheckName)
+        {
+            return once;
+        }
+
+        var fault = CheckFaults.Of(config, name, first.Output);
+        IReadOnlyList<string> tests = [];
+        string? selected = null;
+        if (fault is null)
+        {
+            if (changed() is not { } files || CheckFaults.TestsToRunAgain(config, name, first.Output, files) is not { } named)
+            {
+                return once;
+            }
+
+            selected = ToolCommands.Plan(config, CheckFaults.Tool, named, OperatingSystem.IsWindows()).CommandLine;
+            if (selected is null)
+            {
+                return once;
+            }
+
+            tests = named;
+        }
+
+        var second = await run(selected);
+        var passed = selected is null ? second.ExitCode == 0 : CheckFaults.SelectedPassed(config, name, second.ExitCode, second.Output, tests.Count);
+        var rerun = new CheckRerun { Check = name, Fault = fault, Tests = tests, First = CheckOutput.Kept(first.Output), Second = CheckOutput.Kept(second.Output) };
+        return passed ? new CheckOutcome(0, second.Output, second.Usage, rerun)
+            : selected is null ? new CheckOutcome(second.ExitCode, second.Output, second.Usage, rerun)
+            // A run of named tests may have run nothing, and says less of the failure than the whole check did.
+            : new CheckOutcome(first.ExitCode, first.Output, second.Usage, rerun);
+    }
+
+    /// <summary>
+    /// The files the plan's branch changed since it last landed, or since it started, up to a commit, with what taking
+    /// the repository's branch in brought. Null where that cannot be told.
+    /// </summary>
+    public static IReadOnlyList<string>? Changed(IRepository repository, PlanState state, string commit)
+    {
+        try
+        {
+            var since = state.Landed.LastOrDefault(landed => landed.Commit != commit && repository.IsAncestor(landed.Commit, commit))?.Commit ?? state.Base;
+            return since is null ? null : repository.PathsChanged(since, commit);
+        }
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+}

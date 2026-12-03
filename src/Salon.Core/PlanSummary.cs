@@ -161,10 +161,11 @@ public static class PlanSummary
     private static string? Friction(PlanState state, PlanEvent e) => e switch
     {
         BranchChecked { Failed: { } check, Overtaken: false, TaskId.Length: > 0 } x =>
-            $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.",
-        BranchChecked { Failed: { } check, Overtaken: false } => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.",
-        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.",
-        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.",
+            $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.{Twice(x.Rerun)}",
+        BranchChecked { Failed: { } check, Overtaken: false } x => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.{Twice(x.Rerun)}",
+        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.{Twice(x.Rerun)}",
+        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.{Twice(x.Rerun)}",
+        CheckPassedUnchanged x => x.Said(),
         ChecksStopped x => $"{(x.Gate is { } gate ? $"The checks for the landing at gate {gate}" : $"The checks on the plan's branch after it took in {state.Into}")} {(x.Ended ? "ended and their result was dropped" : "were stopped")}: the branch moved from {Short(x.Commit)} to {Short(x.MovedTo)}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
@@ -179,7 +180,9 @@ public static class PlanSummary
         _ => null,
     };
 
-    private static void Section(StringBuilder sb, string title, IEnumerable<string> lines)
+    private static string Twice(CheckRerun? rerun) => rerun is null ? "" : $" It failed twice: the second run ran {rerun.Again()}.";
+
+    private static void Section(StringBuilder sb,string title, IEnumerable<string> lines)
     {
         var all = lines.ToList();
         if (all.Count == 0)

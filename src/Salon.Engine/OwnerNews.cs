@@ -158,9 +158,16 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
             : key.StartsWith("branch:took-in:", StringComparison.Ordinal) ? state.TookInEscalation
             : key.StartsWith("branch:landing:", StringComparison.Ordinal) ? state.LandingEscalation
             : null;
-        var output = (failed?.Output ?? "").Trim();
         var errors = failed?.Errors is { } found ? $"\n\nThe first errors it found:\n\n{found}" : "";
-        return errors + (output.Length == 0 ? "" : $"\n\nThe end of what the check printed:\n\n{(output.Length > PrintedKept ? output[^PrintedKept..] : output)}");
+        return errors + (failed?.Rerun is { } rerun
+            ? End("the first run", rerun.First) + End("the second run", rerun.Second)
+            : End("the check", failed?.Output ?? ""));
+    }
+
+    private static string End(string of, string printed)
+    {
+        var output = printed.Trim();
+        return output.Length == 0 ? "" : $"\n\nThe end of what {of} printed:\n\n{(output.Length > PrintedKept ? output[^PrintedKept..] : output)}";
     }
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>

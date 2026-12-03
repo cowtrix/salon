@@ -541,7 +541,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
-            && a.FailedChecks.SequenceEqual(b.FailedChecks)
+            && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
             && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))

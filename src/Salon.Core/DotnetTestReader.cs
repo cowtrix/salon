@@ -7,6 +7,9 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
 {
     public const string ReaderName = "dotnet-test";
 
+    /// <summary>The reason of a run that never began.</summary>
+    internal const string BuildFailed = "the build failed, so no tests ran";
+
     public string Name => ReaderName;
 
     [GeneratedRegex(@"^(?<end>Passed|Failed)!\s+-\s+Failed:\s*(?<failed>[\d,.]+),\s*Passed:\s*(?<passed>[\d,.]+),\s*Skipped:\s*(?<skipped>[\d,.]+),\s*Total:\s*[\d,.]+,\s*Duration:\s*(?<duration>.*?)\s+-\s+(?<name>\S+?)(?:\s+\((?<framework>[^)]*)\))?\s*$")]
@@ -211,7 +214,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             // Nothing of a test run: a build that failed first is a run that never began.
             if (buildFailed && anyDiagnostic)
             {
-                return new CommandReport { Reader = ReaderName, End = ReportEnd.BrokenOff, Reason = "the build failed, so no tests ran" };
+                return new CommandReport { Reader = ReaderName, End = ReportEnd.BrokenOff, Reason = BuildFailed };
             }
 
             return null;

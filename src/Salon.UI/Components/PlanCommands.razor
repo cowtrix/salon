@@ -159,12 +159,24 @@
             <ul>
                 @foreach (var failed in plan.FailedChecks)
                 {
-                    <li><code>@failed.Check</code> failed @After(failed.Of), at @failed.Commit[..Math.Min(12, failed.Commit.Length)]</li>
+                    <li><code>@failed.Check</code> failed @(failed.Twice ? "twice " : "")@After(failed.Of), at @failed.Commit[..Math.Min(12, failed.Commit.Length)]</li>
                 }
             </ul>
             <div class="commands">
                 <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RecheckAsync(repository, address))">Check again</button>
             </div>
+        </section>
+    }
+
+    @if (whole && plan.PassedUnchanged.Count > 0)
+    {
+        <section class="plan-passed-unchanged" aria-label="Failed, then passed unchanged">
+            <ul>
+                @foreach (var passed in plan.PassedUnchanged)
+                {
+                    <li title="@passed.Tests"><code>@passed.Check</code> failed, then passed unchanged, at @passed.Commit[..Math.Min(12, passed.Commit.Length)]</li>
+                }
+            </ul>
         </section>
     }
 

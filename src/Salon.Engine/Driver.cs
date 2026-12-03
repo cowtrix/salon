@@ -1289,6 +1289,7 @@ public sealed class Driver
                 string? failed = null;
                 var said = "";
                 string? errors = null;
+                CheckRerun? rerun = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
@@ -1296,12 +1297,21 @@ public sealed class Driver
                     foreach (var name in names)
                     {
                         RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
-                        var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
-                        if (exitCode != 0)
+                        var outcome = await CheckReruns.RunAsync(
+                            config,
+                            name,
+                            selected => RunCheckAsync(name, worktree.Folder, null, cancellationToken, selected),
+                            () => CheckReruns.Changed(Repo, log.State(), commit));
+                        if (outcome.ExitCode != 0)
                         {
-                            errors = ReportText.FirstErrors(config, name, output);
-                            (failed, said) = (name, CheckOutput.Kept(output));
+                            errors = ReportText.FirstErrors(config, name, outcome.Output);
+                            (failed, said, rerun) = (name, CheckOutput.Kept(outcome.Output), outcome.Rerun);
                             break;
+                        }
+
+                        if (outcome.PassedUnchanged)
+                        {
+                            log.Append(driver._time, _ => new CheckPassedUnchanged { Commit = commit, Rerun = outcome.Rerun! });
                         }
 
                         passed.Add(name);
@@ -1322,6 +1332,7 @@ public sealed class Driver
                     Passed = passed,
                     Output = said,
                     Errors = errors,
+                    Rerun = rerun,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
@@ -1486,7 +1497,7 @@ public sealed class Driver
         /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
         /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
