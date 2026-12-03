@@ -91,8 +91,8 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
     /// <summary>
     /// Runs the checks a plan's branch is owed, or those of the landing it is at, and records what they said.
-    /// Returns why they could not be run, and then they are left for a while; null when they were run or none
-    /// were owed.
+    /// Returns why they could not be run, and then they are left for a while; null when they were run, were
+    /// stopped as the branch moved past them, or none were owed.
     /// </summary>
     public async Task<string?> CheckAsync(Address plan, CancellationToken cancellationToken = default)
     {
