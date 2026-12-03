@@ -531,7 +531,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private static bool Same(PlanView a, PlanView b) =>
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
-            && a.Landing == b.Landing && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
+            && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && a.FailedChecks.SequenceEqual(b.FailedChecks)
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))

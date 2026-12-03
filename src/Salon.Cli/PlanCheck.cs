@@ -228,6 +228,8 @@ public static class PlanCheck
         if (state.Escalation is { } escalation)
         {
             output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");
+            var of = state.TookInEscalation is not null ? BranchFailure.AfterTakingIn : state.LandingEscalation is not null ? BranchFailure.ForLanding : BranchFailure.AfterTask;
+            WriteCarried(output, state.CarriedAt(of, escalation.Commit));
             if (state.Declined is null)
             {
                 output.WriteLine($"  salon plan recheck {plan}");
@@ -237,7 +239,9 @@ public static class PlanCheck
         if (state.Landing is { } landing && landing.Commit == tip)
         {
             output.WriteLine($"A landing waits at gate {landing.Gate}: {document?.Find(landing.Gate)?.Text}");
-            output.WriteLine($"  {branch} at {Short(tip)} passed the landing's checks. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
+            var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
+            output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
+            WriteCarried(output, carried);
             if (!repository.IsAncestor(repository.ResolveBranch(into), tip))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
@@ -257,9 +261,18 @@ public static class PlanCheck
         else if (state.Approving is { } approving)
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
+            WriteCarried(output, state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
         }
 
         return Program.Ok;
+    }
+
+    private static void WriteCarried(TextWriter output, CarriedRun? carried)
+    {
+        if (carried is not null)
+        {
+            output.WriteLine($"  {carried.Said()}");
+        }
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>

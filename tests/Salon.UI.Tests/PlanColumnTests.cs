@@ -170,6 +170,27 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(3, _moves.Asked.Count);
     }
 
+    [Theory]
+    [InlineData(false, "Carried checks:")]
+    [InlineData(true, "No check run. All carried:")]
+    public void A_landing_names_each_carried_check_with_the_commit_it_passed_at(bool noneRan, string said)
+    {
+        var carried = new CarriedRun("abc123", [new("build", "0123456789abcdef", 1), new("process", "fedcba9876543210", 2)], noneRan);
+        var cut = Column(true, Running() with { Landing = Waiting with { Carried = carried } });
+
+        Assert.Contains(said, cut.Find(".plan-landing").TextContent);
+        Assert.Equal(["build passed at 0123456789ab", "process passed at fedcba987654"], cut.FindAll(".plan-carried li").Select(li => li.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void A_landing_whose_checks_all_ran_says_nothing_of_carrying()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting });
+
+        Assert.DoesNotContain("arried", cut.Find(".plan-landing").TextContent);
+        Assert.Empty(cut.FindAll(".plan-carried"));
+    }
+
     [Fact]
     public void An_approved_landing_is_not_decided_anew()
     {

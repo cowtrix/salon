@@ -56,6 +56,17 @@
         <section class="plan-landing" aria-label="Landing">
             <h3>Landing at gate @landing.Gate</h3>
             <p>@landing.Text</p>
+            @if (landing.Carried is { } carried)
+            {
+                <p class="muted">@(carried.NoneRan ? "No check run. All carried:" : "Carried checks:")</p>
+                <ul class="plan-carried" aria-label="Carried checks">
+                    @foreach (var check in carried.Checks)
+                    {
+                        <li title="@check.Changed @(check.Changed == 1 ? "path" : "paths") changed since"><code>@check.Check</code> passed at @check.From[..Math.Min(12, check.From.Length)]</li>
+                    }
+                </ul>
+            }
+
             @if (landing.Approved)
             {
                 <p class="muted">Approved, not yet merged.</p>

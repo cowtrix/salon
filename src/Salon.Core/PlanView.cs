@@ -60,7 +60,18 @@ public sealed record PlanStepView
 /// <param name="Commit">The commit of the plan's branch it is of.</param>
 /// <param name="Waits">The gate is shown and the plan's branch stands at that commit, so the landing may be acted on.</param>
 /// <param name="Approved">The person approved it, and it is not merged.</param>
-public sealed record PlanLandingView(string Gate, string Text, string Commit, bool Waits, bool Approved);
+public sealed record PlanLandingView(string Gate, string Text, string Commit, bool Waits, bool Approved)
+{
+    /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
+    public CarriedRun? Carried { get; init; }
+
+    /// <summary>Whether two say the same, what was carried compared check by check.</summary>
+    public bool Same(PlanLandingView other) =>
+        this with { Carried = null } == other with { Carried = null }
+        && (Carried is null
+            ? other.Carried is null
+            : other.Carried is { } theirs && Carried.NoneRan == theirs.NoneRan && Carried.Checks.SequenceEqual(theirs.Checks));
+}
 
 /// <summary>A change to a plan that waits on the person.</summary>
 /// <param name="Why">The owner's line for the person.</param>
@@ -247,6 +258,9 @@ public sealed record PlanView
         var waits = state.Landing is { } shown && shown.Commit == tip;
         return (waits ? state.Landing : state.Approving) is { } landing
             ? new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
+            {
+                Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+            }
             : null;
     }
 

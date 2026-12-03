@@ -308,6 +308,23 @@ public class PlanCarryTests
     }
 
     [Fact]
+    public async Task Showing_a_plan_names_what_its_waiting_landing_carried()
+    {
+        using var repo = await Merged(AllNotes);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        var passed = Tip(repo)[..12];
+        var commit = TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", commit);
+        var shown = new StringWriter();
+
+        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+
+        Assert.Contains("has the landing's checks carried to it.", shown.ToString());
+        Assert.Contains($"No check was run there. Carried: 'build' passed at {passed} (1 path changed since); 'process' passed at {passed} (1 path changed since).", shown.ToString());
+    }
+
+    [Fact]
     public async Task An_approved_landing_whose_checks_are_all_carried_lands()
     {
         using var repo = await Merged(AllNotes);

@@ -45,6 +45,7 @@ public static class PlanSummary
         sb.Append('\n');
         Section(sb, "Mends", state.Tasks.Where(task => task.Steps.Count == 0).Select(task => $"- {Name(task)}: {Ended(task, events)}"));
         Section(sb, "Landings", events.Select(Landing).Where(line => line is not null).Select(line => line!));
+        Section(sb, "Carried after taking in", events.Select(TookIn).Where(line => line is not null).Select(line => line!));
         Section(sb, "Changes", events.Select(Change).Where(line => line is not null).Select(line => line!));
 
         sb.Append("## Escalations\n\n");
@@ -129,6 +130,8 @@ public static class PlanSummary
 
     private static string? Landing(PlanEvent e) => e switch
     {
+        LandingChecked { Carried.Count: > 0 } x =>
+            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}",
         LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
         LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
         LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: rejected{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",
@@ -136,6 +139,10 @@ public static class PlanSummary
         LandingMerged x => $"- {Stamp(x.At)} gate {x.Gate}: landed.",
         _ => null,
     };
+
+    private static string? TookIn(PlanEvent e) => e is BranchChecked { Carried.Count: > 0 } x
+        ? $"- {Stamp(x.At)} checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}"
+        : null;
 
     private static string? Change(PlanEvent e) => e switch
     {

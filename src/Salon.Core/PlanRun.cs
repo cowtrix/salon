@@ -169,7 +169,18 @@ public sealed record BranchConflicted : PlanEvent
 /// <summary>A check not run on a commit: it passed at an earlier one, and it ignores every path changed since.</summary>
 /// <param name="From">The commit it was run and passed at.</param>
 /// <param name="Changed">How many paths differ between the two commits.</param>
-public sealed record CarriedCheck(string Check, string From, int Changed);
+public sealed record CarriedCheck(string Check, string From, int Changed)
+{
+    /// <summary>The check, the commit it passed at and the paths changed since, as salon says them.</summary>
+    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]} ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
+}
+
+/// <summary>What a run of a landing's checks, or of the branch's after a taking in, carried to a commit.</summary>
+/// <param name="NoneRan">Every check was carried: nothing was run on the commit.</param>
+public sealed record CarriedRun(string Commit, IReadOnlyList<CarriedCheck> Checks, bool NoneRan)
+{
+    public string Said() => $"{(NoneRan ? "No check was run there. Carried" : "Carried, not run there")}: {string.Join("; ", Checks.Select(check => check.Said()))}.";
+}
 
 /// <summary>What the repository's checks said of the plan's branch after a merge, each run there or carried.</summary>
 public sealed record BranchChecked : PlanEvent
@@ -534,6 +545,25 @@ public sealed record PlanState
     /// <summary>The commits of the plan's branch the checks were run on.</summary>
     public IReadOnlyList<string> Checked { get; init; } = [];
 
+    /// <summary>What the last landing's checks of each commit carried; a commit they carried none to is not here.</summary>
+    public IReadOnlyList<CarriedRun> LandingCarried { get; init; } = [];
+
+    /// <summary>The same of the checks after a taking in.</summary>
+    public IReadOnlyList<CarriedRun> TookInCarried { get; init; } = [];
+
+    /// <summary>What the checks of that kind carried to a commit; null where they carried none. A task's merge carries none.</summary>
+    public CarriedRun? CarriedAt(BranchFailure of, string commit) => of switch
+    {
+        BranchFailure.ForLanding => LandingCarried.FirstOrDefault(run => run.Commit == commit),
+        BranchFailure.AfterTakingIn => TookInCarried.FirstOrDefault(run => run.Commit == commit),
+        _ => null,
+    };
+
+    // A recheck runs only what was left unrun, so what was carried to the commit stays carried.
+    private static IReadOnlyList<CarriedRun> WithRun(IReadOnlyList<CarriedRun> runs, string commit, IReadOnlyList<CarriedCheck> carried, bool noneRan) =>
+        carried.Count > 0 ? [.. runs.Where(run => run.Commit != commit), new CarriedRun(commit, carried, noneRan)]
+        : [.. runs.Where(run => run.Commit != commit)];
+
     /// <summary>What the checks of a task's merge left; null when they last passed or were never run.</summary>
     public BranchEscalation? TaskEscalation { get; init; }
 
@@ -719,6 +749,7 @@ public sealed record PlanState
             BranchChecked x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                TookInCarried = WithRun(TookInCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 Owed = Owed == x.Commit ? null : Owed,
                 TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
@@ -726,8 +757,19 @@ public sealed record PlanState
             },
             BranchRechecked x => Rechecked(x),
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
-            LandingChecked { Failed: null } x => this with { Landing = new PlanLanding(x.Gate, x.Commit), LandingEscalation = null },
-            LandingChecked x => this with { Landing = null, Approving = null, LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) },
+            LandingChecked { Failed: null } x => this with
+            {
+                Landing = new PlanLanding(x.Gate, x.Commit),
+                LandingEscalation = null,
+                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x.Passed.Count == 0),
+            },
+            LandingChecked x => this with
+            {
+                Landing = null,
+                Approving = null,
+                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
+            },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
