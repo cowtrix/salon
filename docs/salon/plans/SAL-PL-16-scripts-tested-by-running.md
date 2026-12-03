@@ -153,7 +153,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
 
 ## Steps
 
-- [ ] [[a]] {large} **Salon has one browser driver.** A test can run a script in it. A new
+- [x] [[a]] {by SAL-TK-161; large} **Salon has one browser driver.** A test can run a script in it. A new
   `Salon.Engine/HeadlessBrowser.cs` takes over what `PageLooker` now holds (finding,
   starting and ending the browser, and `Cdp`) and defines, on a tab: loading an address, emulating size,
   colour scheme and reduced motion, evaluating an expression, waiting until one is true, taking

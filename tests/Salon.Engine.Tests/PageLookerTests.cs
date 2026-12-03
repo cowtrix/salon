@@ -92,7 +92,7 @@ public sealed class PageLookerTests : IDisposable
     [Fact]
     public async Task Each_path_has_a_picture_of_the_size_asked_with_its_title_and_nothing_is_left_running_or_behind()
     {
-        Assert.NotNull(PageLooker.FindBrowser());
+        Assert.NotNull(HeadlessBrowser.FindBrowser());
         int? served = null;
         int? browser = null;
         var job = Job(StaysUp, "/one", "/two?at=x") with { Started = p => served = p.Id };

@@ -18,6 +18,7 @@ public partial class TestTierTests
     [
         "Process.Start(", "new ProcessStartInfo(", "new Driver(", "new TaskArchive(", "new ClaudeCodeProvider(",
         "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", "SpendingLimit.Of(", "new TaskLauncher(",
+        "HeadlessBrowser.StartAsync(",
     ];
 
     /// <summary>Text that starts salon itself, which reads a data folder.</summary>
