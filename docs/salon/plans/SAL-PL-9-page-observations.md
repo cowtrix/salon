@@ -89,7 +89,7 @@ Budget: 2,800,000
   the right form. The page shows the letter and title wherever it showed the letter alone,
   the plan's list of steps included, and a selected step shows its title as a heading and
   the rest of its text beneath. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[c]] {after b} **The planner writes titles.** `plan.md` tells the planner to title
+- [ ] [[c]] {after b, SAL-PL-7} **The planner writes titles.** `plan.md` tells the planner to title
   each step, in the words above, and its example steps have titles. `TextsTests` holds the
   words.
 - [ ] [[d]] **The gate decides its landing.** Selecting the step a landing waits at shows
