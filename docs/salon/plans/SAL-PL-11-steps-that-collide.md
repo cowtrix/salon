@@ -220,7 +220,7 @@ Nothing.
   recorded as now. The escalation of a task whose work conflicts says that it may be merged by
   hand on the task's branch and recorded with `salon update`, then retried. Changes
   `src/Salon.Engine/Driver.cs`. Tests in `Salon.Engine.Tests`.
-- [ ] [[e]] {after SAL-PL-8d, SAL-PL-9c} **The planner orders and words steps.**
+- [x] [[e]] {after SAL-PL-8d, SAL-PL-9c; by SAL-TK-155} **The planner orders and words steps.**
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.

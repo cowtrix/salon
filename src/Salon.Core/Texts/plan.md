@@ -21,6 +21,8 @@ A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.*
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
 - Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked. A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both. Salon works the plan's budget out from the sizes: write no budget.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
+- Steps with nothing between them start at once, each on a branch of its own, and neither sees the other's work until it is merged. Where two steps change the same files, put one after the other. Name in each step the files or folders it changes.
+- Write each step in whole sentences, each of which stands alone. Name what a sentence is about: never "it", "this", "that" or "the above" for something another sentence said. Name another step only by its full address, such as `SAL-PL-2c`, and a part of the plan by its heading.
 - The last step that is not the person's is a gate.
 
 ## What is the person's to decide
