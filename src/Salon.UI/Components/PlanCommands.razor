@@ -197,18 +197,18 @@
             _watching.Changed += OnMoved;
         }
 
-        // Nor a budget typed for one plan.
-        if (_of != (Plan.Repository, Plan.Plan.Address))
-        {
-            _of = (Plan.Repository, Plan.Plan.Address);
-            _budget = null;
-        }
-
         // A reason typed for one change is not sent for the one that took its place.
         if (_change != Plan.Plan.Change?.Number)
         {
             _change = Plan.Plan.Change?.Number;
             _changeReason = "";
+        }
+
+        // Nor a budget typed for one plan.
+        if (_of != (Plan.Repository, Plan.Plan.Address))
+        {
+            _of = (Plan.Repository, Plan.Plan.Address);
+            _budget = null;
         }
     }
 
@@ -223,16 +223,14 @@
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
 
-<<<<<<< 5aa5c67aa1a35f3130c82e9ba0644ffdc2962606
     private static string After(BranchFailure of) => of switch
     {
         BranchFailure.AfterTask => "after a task's merge",
         BranchFailure.AfterTakingIn => "after taking in",
         _ => "for the landing",
     };
-=======
+
     private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
->>>>>>> 5a415e6f064c2ee10d7521a4afec762dad8341bd
 
     private void AskToDecline()
     {
