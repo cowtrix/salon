@@ -48,6 +48,33 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal("keep\n", File.ReadAllText(Path.Combine(outside, "precious.txt")));
     }
 
+    [Fact]
+    public void CommitStaged_reports_what_a_hook_that_refuses_said()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        fixture.ConfigurePerson(folder, new Signature("Pat Person", "pat@example.test"));
+        var hooks = fixture.NewFolder("hooks");
+        Directory.CreateDirectory(hooks);
+        var hook = Path.Combine(hooks, "pre-commit");
+        File.WriteAllText(hook, "#!/bin/sh\necho the hook says no\nexit 1\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        fixture.Configure(folder, "core.hooksPath", hooks.Replace('\\', '/'));
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var head = repository.Head();
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "changed\n");
+        fixture.Stage(folder, "a.txt");
+
+        var refused = Assert.Throws<SourceControlException>(() => repository.CommitStaged(new CommitMessage(CommitKind.Docs, "Say how")));
+
+        Assert.Contains("the hook says no", refused.Message);
+        Assert.Equal(head, repository.Head());
+    }
+
     private static bool TryLinkDirectory(string link, string target)
     {
         try

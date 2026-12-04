@@ -140,11 +140,23 @@ public interface IRepository
     /// commit is already in what is checked out. Otherwise returns the reason it was not done, in words, and leaves the
     /// checkout and the branch exactly as they were: a merge begun here and not finished is undone, and one that was
     /// under way before is refused and left alone (<see cref="UnderWay"/>). Never throws for a merge that cannot be made.
-    /// Every member that commits with a <see cref="CommitMessage"/> checks it as salon's before anything is staged,
-    /// written or merged, throws <see cref="CommitMessageException"/> where it does not hold together, and marks the
-    /// first line as salon's.
+    /// Every member that commits with a <see cref="CommitMessage"/>, but <see cref="CommitStaged"/>, checks it as
+    /// salon's before anything is staged, written or merged, throws <see cref="CommitMessageException"/> where it does
+    /// not hold together, and marks the first line as salon's.
     /// </summary>
     string? Merge(string commit, CommitMessage message);
+
+    /// <summary>
+    /// Commits what is staged in the checkout the opened folder is in (<see cref="RootFolder"/>) as a person's own
+    /// commit: by the author they have configured, not the one given to <see cref="ISourceControl.Open"/>, with no
+    /// mark of salon's, and with their hooks and signing as their settings say. Nothing is added to what is staged.
+    /// A merge under way in that checkout is concluded, with both parents, also where nothing is staged beyond what
+    /// is committed already. Returns the new commit's id; null, with nothing made, where nothing is staged and no merge
+    /// is being concluded. The message is checked as one made by hand before anything is made
+    /// (<see cref="CommitMessageException"/>). Throws <see cref="SourceControlException"/>, with what was said, where
+    /// the commit is refused.
+    /// </summary>
+    string? CommitStaged(CommitMessage message);
 
     /// <summary>
     /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/>, its parents those two in

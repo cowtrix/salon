@@ -490,6 +490,151 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.UnderWay());
     }
 
+    // ---- CommitStaged
+
+    private static readonly Signature Person = new("Pat Person", "pat@example.test");
+
+    private static CommitMessage ByHand(string line) => new(CommitKind.Docs, line);
+
+    private Repo MakeForPerson()
+    {
+        var repo = Make();
+        Fixture.ConfigurePerson(repo.Folder, Person);
+        return repo;
+    }
+
+    [Fact]
+    public void CommitStaged_commits_what_is_staged_as_the_person_with_no_mark_of_salons()
+    {
+        var repo = MakeForPerson();
+        Write(repo.Folder, "a.txt", "staged\n");
+        Write(repo.Folder, "b.txt", "not staged\n");
+        Write(repo.Folder, "new.txt", "untracked\n");
+        Fixture.Stage(repo.Folder, "a.txt");
+
+        var made = repo.R.CommitStaged(ByHand("Say how"))!;
+
+        var info = repo.R.Describe(made);
+        Assert.Equal(made, repo.R.Head());
+        Assert.Equal([repo.Base], info.Parents);
+        Assert.Equal(Person, info.Author);
+        Assert.False(info.BySalon);
+        Assert.EndsWith("Say how", info.Subject);
+        Assert.DoesNotContain("salon:", info.Subject);
+        Assert.Equal(["a.txt"], repo.R.PathsChanged(repo.Base, made));
+        Assert.Equal("staged\n", repo.R.ReadFileAt(made, "a.txt"));
+        Assert.Equal(["b.txt", "new.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void CommitStaged_commits_a_staged_deletion()
+    {
+        var repo = MakeForPerson();
+        File.Delete(Path.Combine(repo.Folder, "a.txt"));
+        Fixture.Stage(repo.Folder, "a.txt");
+
+        var made = repo.R.CommitStaged(ByHand("Drop a file"))!;
+
+        Assert.False(repo.R.FileExistsAt(made, "a.txt"));
+        Assert.False(repo.R.HasUncommittedChanges());
+    }
+
+    [Fact]
+    public void CommitStaged_makes_nothing_where_nothing_is_staged()
+    {
+        var repo = MakeForPerson();
+        Write(repo.Folder, "a.txt", "not staged\n");
+
+        Assert.Null(repo.R.CommitStaged(ByHand("Say how")));
+
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void CommitStaged_concludes_a_merge_with_both_parents()
+    {
+        var repo = MakeForPerson();
+        var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        var ours = CommitInMain(repo, ("a.txt", "ours\n"));
+        Fixture.BeginMerge(repo.Folder, side);
+
+        var made = repo.R.CommitStaged(new CommitMessage(CommitKind.Merge, "Take in the side"))!;
+
+        Assert.Equal([ours, side], repo.R.Describe(made).Parents);
+        Assert.Equal("side\n", repo.R.ReadFileAt(made, "side.txt"));
+        Assert.Null(repo.R.UnderWay());
+        Assert.False(repo.R.HasUncommittedChanges());
+    }
+
+    [Fact]
+    public void CommitStaged_concludes_a_merge_that_stages_nothing_beyond_what_is_committed()
+    {
+        var repo = MakeForPerson();
+        var side = Fixture.CommitByHand(repo.Folder, repo.Base, "Side", Person);
+        var ours = CommitInMain(repo, ("a.txt", "ours\n"));
+        Fixture.BeginMerge(repo.Folder, side);
+
+        var made = repo.R.CommitStaged(new CommitMessage(CommitKind.Merge, "Take in the side"))!;
+
+        Assert.Equal([ours, side], repo.R.Describe(made).Parents);
+        Assert.Empty(repo.R.PathsChanged(ours, made));
+        Assert.Null(repo.R.UnderWay());
+    }
+
+    [Fact]
+    public void CommitStaged_refuses_paths_left_unmerged_until_they_are_staged()
+    {
+        var repo = MakeForPerson();
+        var side = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
+        var ours = CommitInMain(repo, ("a.txt", "ours\n"));
+        Fixture.BeginMerge(repo.Folder, side);
+        var message = new CommitMessage(CommitKind.Merge, "Take in the side");
+
+        Fails(() => repo.R.CommitStaged(message));
+        Assert.Equal(ours, repo.R.Head());
+        Write(repo.Folder, "a.txt", "both\n");
+        Fixture.Stage(repo.Folder, "a.txt");
+        var made = repo.R.CommitStaged(message)!;
+
+        Assert.Equal([ours, side], repo.R.Describe(made).Parents);
+        Assert.Equal("both\n", repo.R.ReadFileAt(made, "a.txt"));
+    }
+
+    [Fact]
+    public void CommitStaged_commits_in_the_checkout_that_was_opened()
+    {
+        var repo = MakeForPerson();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        var opened = Fixture.SourceControl.Open(copy.Folder, Author);
+        var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        Write(copy.Folder, "a.txt", "in the copy\n");
+        Fixture.Stage(copy.Folder, "a.txt");
+        var first = opened.CommitStaged(ByHand("Say how"))!;
+        Fixture.BeginMerge(copy.Folder, side);
+
+        var merged = opened.CommitStaged(new CommitMessage(CommitKind.Merge, "Take in the side"))!;
+
+        Assert.Equal([repo.Base], repo.R.Describe(first).Parents);
+        Assert.Equal([first, side], repo.R.Describe(merged).Parents);
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Empty(opened.ChangedPaths(copy));
+    }
+
+    [Theory]
+    [InlineData(CommitKind.Implement, "Say how")]
+    [InlineData(CommitKind.Docs, "two\nlines")]
+    public void CommitStaged_makes_nothing_of_a_message_not_to_be_made_by_hand(CommitKind kind, string line)
+    {
+        var repo = MakeForPerson();
+        Write(repo.Folder, "a.txt", "staged\n");
+        Fixture.Stage(repo.Folder, "a.txt");
+
+        Assert.Throws<CommitMessageException>(() => repo.R.CommitStaged(new CommitMessage(kind, line)));
+
+        Assert.Equal(repo.Base, repo.R.Head());
+    }
+
     [Theory]
     [InlineData("salon: [merge] work", true)]
     [InlineData("salon: tick SAL-PL-1a", true)]

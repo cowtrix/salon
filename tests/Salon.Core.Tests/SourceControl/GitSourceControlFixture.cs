@@ -31,6 +31,12 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
         Environment.SetEnvironmentVariable("GIT_TERMINAL_PROMPT", "0");
         Environment.SetEnvironmentVariable("GIT_OPTIONAL_LOCKS", "0");
+
+        // A person's own commit is by whom the repository has configured, which these would stand in front of.
+        foreach (var name in new[] { "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL" })
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
     }
 
     public ISourceControl SourceControl => _git;
@@ -63,6 +69,29 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     }
 
     public void ConfigureUserName(string repositoryFolder, string name) => Git(repositoryFolder, null, "config", "user.name", name);
+
+    public void ConfigurePerson(string repositoryFolder, Signature person)
+    {
+        Git(repositoryFolder, null, "config", "user.name", person.Name);
+        Git(repositoryFolder, null, "config", "user.email", person.Email);
+    }
+
+    public void Stage(string checkoutFolder, params string[] paths) => Git(checkoutFolder, null, ["add", "--all", "--", .. paths]);
+
+    public void BeginMerge(string checkoutFolder, string commit)
+    {
+        try
+        {
+            Git(checkoutFolder, null, "merge", "--no-commit", "--no-ff", commit);
+        }
+        catch (InvalidOperationException) when (Git(checkoutFolder, null, "ls-files", "--unmerged").Length > 0)
+        {
+            // Stopped at its conflicts, which is a merge begun.
+        }
+    }
+
+    /// <summary>Sets a configuration value of a repository the fixture made.</summary>
+    public void Configure(string repositoryFolder, string name, string value) => Git(repositoryFolder, null, "config", name, value);
 
     /// <summary>
     /// A merge of a commit that adds a file, stopped before it is committed: the checkout's files other than the new one
