@@ -76,10 +76,31 @@ public class StoppedAtItsTimeTests
         var result = await repo.Driver(provider).StartAsync(Writing, new TaskOptions { TaskId = "t" });
 
         var first = Finished(repo)[0];
-        Assert.Null(first.Commit);
-        Assert.False(first.TimedOut);
-        Assert.StartsWith("scope violation: src/a.txt", first.Result, StringComparison.Ordinal);
+        Assert.Equal((false, false, true, null), (first.Succeeded, first.TimedOut, first.StoppedAtTime, first.Commit));
+        Assert.Equal(["src/a.txt"], Assert.Single(repo.Events("t").OfType<FilesPutBack>()).Paths);
+        Assert.StartsWith("Everything it wrote was outside where it may write, and salon put it back: src/a.txt. ", first.Result, StringComparison.Ordinal);
+        Assert.False(repo.BranchHas(repo.Branch("t"), "src/a.txt"));
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Single(provider.Requests, r => r.StepId == "implement");
+    }
+
+    [Fact]
+    public async Task A_stopped_author_keeps_what_it_wrote_inside_its_scope_and_the_rest_is_put_back()
+    {
+        using var repo = new SimulatedTestRepo();
+        var slip = new FakeAttempt { Files = { ["docs/notes/a.txt"] = "half", ["src/a.txt"] = "half" }, TimedOut = true };
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [slip, Finishes("docs/notes/b.txt")] } });
+
+        var result = await repo.Driver(provider).StartAsync(Writing, new TaskOptions { TaskId = "t" });
+
+        var first = Finished(repo)[0];
+        Assert.True(first.TimedOut);
+        Assert.Equal(["docs/notes/a.txt"], first.Files);
+        Assert.Equal("half", repo.Show(repo.Branch("t"), "docs/notes/a.txt"));
+        Assert.False(repo.BranchHas(repo.Branch("t"), "src/a.txt"));
+        Assert.Equal(["src/a.txt"], Assert.Single(repo.Events("t").OfType<FilesPutBack>()).Paths);
+        Assert.Contains("step implement, attempt 1: src/a.txt", provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2).Prompt, StringComparison.Ordinal);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
     [Fact]

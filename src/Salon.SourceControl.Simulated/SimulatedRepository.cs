@@ -407,6 +407,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     {
         var state = Known(copy);
         var tree = store.Find(state.Commit).Tree;
+        WorkingCopyFolders.RequireNoLink(state.Folder, paths);
         foreach (var path in paths.OrderBy(tree.ContainsKey))
         {
             var file = Store.Full(Path.Combine(state.Folder, path));

@@ -237,7 +237,8 @@ public interface IRepository
 
     /// <summary>
     /// Puts paths, as <see cref="ChangedPaths"/> gives them, back as the copy's commit has them: a changed or deleted
-    /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done.
+    /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done,
+    /// and, with nothing put back, where a path runs through a folder that is a link.
     /// </summary>
     void PutBack(WorkingCopy copy, IReadOnlyList<string> paths);
 

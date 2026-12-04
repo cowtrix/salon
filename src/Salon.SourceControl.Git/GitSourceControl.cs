@@ -436,6 +436,8 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths)
     {
+        // git follows a junction as it would a folder.
+        WorkingCopyFolders.RequireNoLink(copy.Folder, paths);
         var environment = InCopy(copy);
         var committed = Must(copy.Folder, environment, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)

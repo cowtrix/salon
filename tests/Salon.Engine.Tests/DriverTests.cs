@@ -74,7 +74,8 @@ public class DriverTests
         Assert.Contains("## Files salon put back", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains("step implement, attempt 1: README.md", authors[1].Prompt, StringComparison.Ordinal);
         var reviewer = provider.Requests.First(r => r.StepId == "review").Prompt;
-        Assert.Contains("step implement, attempt 1: README.md", reviewer, StringComparison.Ordinal);    }
+        Assert.Contains("step implement, attempt 1: README.md", reviewer, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("docs/salon/salon.json", null)]

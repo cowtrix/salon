@@ -48,4 +48,22 @@ public static class WorkingCopyFolders
             }
         }
     }
+
+    /// <summary>
+    /// Throws where one of the paths, from <paramref name="folder"/> and with forward slashes, runs through a folder
+    /// that is a link: writing or removing there would reach what the link points at.
+    /// </summary>
+    public static void RequireNoLink(string folder, IReadOnlyList<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1))
+            {
+                if (new DirectoryInfo(Path.Combine(folder, path[..end])).LinkTarget is not null)
+                {
+                    throw new SourceControlException($"'{path}' is reached through a link.");
+                }
+            }
+        }
+    }
 }

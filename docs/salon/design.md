@@ -897,7 +897,8 @@ be built from things salon controls:
     would also drop the task's ticks;
   - the step may write nothing, as a verifier may not: its verdict would be on files it had
     changed;
-  - a file cannot be put back.
+  - a file cannot be put back, as one reached through a link cannot: removing it would remove
+    what the link points at.
 
   What a tool call leaves behind is a rule of its own and still fails the attempt.
 - **Read scope.** The driver builds the directory a step can see. A spec-derived tester gets a
