@@ -170,6 +170,12 @@ public sealed record TaskState
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
 
+    /// <summary>The task waits after an escalation of its finish, not of a step.</summary>
+    public bool FinishEscalated { get; init; }
+
+    /// <summary>The task was brought up to date since it last escalated.</summary>
+    public bool BroughtUpSinceEscalated { get; init; }
+
     /// <summary>The step last finished was one its agent said cannot be done.</summary>
     public bool Blocked { get; init; }
 
@@ -291,7 +297,7 @@ public sealed record TaskState
                 SentBackBy = x.From,
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
-            Escalated => this with { Outcome = TaskOutcome.Escalated },
+            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
             GateOpened x => this with
             {
@@ -317,8 +323,10 @@ public sealed record TaskState
             Retried x => this with
             {
                 CurrentStep = x.StepId,
-                Phase = StepPhase.Ready,
+                // Left as passed, the last step has the planner finish the task and run nothing.
+                Phase = x.FinishOnly ? StepPhase.Succeeded : StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
+                FinishEscalated = false,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
@@ -331,7 +339,7 @@ public sealed record TaskState
             },
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
-            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
+            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
             // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
             ConflictBegun x => this with
             {

@@ -146,7 +146,7 @@ public class PlanConflictTests
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains("has no loop to an author", Reason(repo));
-        AssertMayBeMergedByHand(repo);
+        AssertMayBeMergedByHand(repo, "runs review again");
         Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
     }
 
@@ -169,11 +169,124 @@ public class PlanConflictTests
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         Assert.True(result.Merge!.Done);
         Assert.Equal("pass, both ways", repo.Show("tst/pl-1", "src/ok.txt"));
+        Assert.Equal((1, 2, 2), Attempts(repo));
     }
 
-    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo) => Assert.EndsWith(
-        $"It may be merged by hand: merge tst/pl-1 into {repo.Branch("t")} in one merge commit, record that with 'salon update {State(repo).Address}', then retry the task.",
+    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo, string noted = "goes back to the author") => Assert.EndsWith(
+        $"It may be merged by hand: merge tst/pl-1 into {repo.Branch("t")} in one merge commit, record that with 'salon update {State(repo).Address}', then retry the task. "
+            + $"A retry with no note then runs check and any step after it, and no author; a retry with a note {noted}.",
         Reason(repo));
+
+    private static (int Implement, int Check, int Review) Attempts(SimulatedTestRepo repo)
+    {
+        var started = repo.Events("t").OfType<StepStarted>().Select(s => s.StepId).ToList();
+        return (started.Count(s => s == "implement"), started.Count(s => s == "check"), started.Count(s => s == "review"));
+    }
+
+    private static Workflow Unlooped => Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "review")] };
+
+    /// <summary>The conflict of task "t" with the plan's branch merged by hand into the task's.</summary>
+    private static void MergeByHand(SimulatedTestRepo repo, string path = "src/ok.txt") => repo.MoveBranch(
+        repo.Branch("t"),
+        repo.MakeMerge(State(repo).Head!, repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [path] = "pass, both ways\n" }, "Resolved"));
+
+    [Fact]
+    public async Task A_finish_that_escalated_is_retried_without_running_a_step()
+    {
+        using var repo = Approved();
+        var before = repo.Rev("tst/pl-1");
+        await Start(Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "theirs\n"), Unlooped, "TST-PL-1b");
+
+        var again = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.Escalated, again.Outcome);
+        Assert.Equal(2, repo.Events("t").OfType<Escalated>().Count(e => e.OfFinish));
+        Assert.Equal((1, 1, 1), Attempts(repo));
+
+        repo.MoveBranch("tst/pl-1", before);
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.All(repo.Events("t").OfType<Retried>(), r => Assert.True(r.FinishOnly));
+        Assert.Equal((1, 1, 1), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task A_finish_retried_with_a_note_goes_back_to_the_author()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again"), Writes("src/ok.txt", "pass once more")));
+        var driver = repo.DriverWithChecks(provider);
+        driver.Probe = (point, id, attempt) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == "implement")
+            {
+                Meanwhile(repo, "src/ok.txt", $"pass, their way {attempt}\n");
+            }
+
+            return false;
+        };
+        await Start(driver, Reviewed, "TST-PL-1b");
+        Assert.Equal((3, 3, 3), Attempts(repo));
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, as noted")))).RetryAsync("t", "Look again.");
+
+        var retried = Assert.Single(repo.Events("t").OfType<Retried>());
+        Assert.Equal(("implement", false), (retried.StepId, retried.FinishOnly));
+        Assert.Equal((4, 4, 4), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task Marks_of_a_merge_left_in_files_are_retried_by_the_author()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(Passing, Writes("src/other.txt", "other")));
+        await Start(Moving(repo, provider, "src/ok.txt", "pass, their way\n"), Reviewed, "TST-PL-1b");
+        Assert.False(repo.Events("t").OfType<Escalated>().Last().OfFinish);
+        Assert.Equal((2, 2, 2), Attempts(repo));
+
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, both ways")))).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal((3, 3, 3), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task A_workflow_with_no_check_after_its_author_runs_its_reviewer_over_what_was_brought_in()
+    {
+        using var repo = Approved();
+        var author = Reviewed.Steps.First(s => s.Id == "implement") with { WriteScope = ["docs/notes/**"] };
+        var uncheckedDocs = Reviewed with { Steps = [author, .. Reviewed.Steps.Where(s => s.Id == "review")], Loops = [] };
+        var notes = Writes("docs/notes/a.md", "ours");
+        var driver = Moving(repo, new FakeProvider(Script(notes)), "docs/notes/a.md", "theirs\n");
+        await Start(driver, uncheckedDocs, "TST-PL-1b");
+        Assert.EndsWith("A retry with no note then runs review and any step after it, and no author; a retry with a note runs review again.", Reason(repo));
+        MergeByHand(repo, "docs/notes/a.md");
+        await driver.BringUpToDateAsync("t");
+
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(notes))).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal((1, 0, 2), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task A_finish_is_not_retried_over_a_branch_moved_with_nothing_recording_it()
+    {
+        using var repo = Approved();
+        await Start(Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "pass, their way\n"), Unlooped, "TST-PL-1b");
+        var theirs = repo.Rev("tst/pl-1");
+        MergeByHand(repo);
+
+        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
+
+        Assert.Empty(repo.Events("t").OfType<Retried>());
+        Assert.Equal(TaskOutcome.Escalated, State(repo).Outcome);
+        Assert.Equal(theirs, repo.Rev("tst/pl-1"));
+        Assert.Equal((1, 1, 1), Attempts(repo));
+    }
 
     [Fact]
     public async Task A_conflicted_file_the_author_may_not_write_escalates()

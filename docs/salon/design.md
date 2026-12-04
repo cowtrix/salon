@@ -339,6 +339,18 @@ no actual way to retry, iterate or intervene that I can see".
   every loop its limit once more (`Retried`), or give up (`GivenUp`); after a budget stop,
   raise the budget (`BudgetRaised`) or give up. A note goes into the prompt of the step
   that runs again, fenced as text from outside.
+  (Changed 2026-12-05, SAL-TK-208: only what failed at the end is retried. A task of a
+  plan whose every step passed may still escalate at its finish, because git could not say
+  whether its work conflicts with the plan's branch or the conflict could not be resolved
+  there. That is recorded as an escalation of the finish (`Escalated.OfFinish`). A retry of
+  it with no note tries the finish again and runs no step (`Retried.FinishOnly`). Where the
+  task was brought up to date since, it runs the steps after the last author instead, from
+  the first check among them, or from the first of them in a workflow with no check there,
+  so that the reviewers still see what was taken in; a check or review that then fails loops
+  as the workflow says. Where nothing follows the last author, or a note is given, the retry
+  is as for any other escalation. So is that of marks of a merge left in files, which is the
+  author's to mend. No retry of an escalated finish is made while the task's branch has
+  moved with nothing recording it, since no step has seen what is on it.)
 - A log written before this, where a task was finished the moment it escalated, reads as
   it did, and such a task no longer shows as waiting.
 

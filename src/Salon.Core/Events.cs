@@ -461,6 +461,13 @@ public sealed record Escalated : TaskEvent
 {
     public required string StepId { get; init; }
     public required string Reason { get; init; }
+
+    /// <summary>
+    /// Every step had passed, and it was the task's finish that could not be made: nothing was found wrong with the
+    /// work. <see cref="StepId"/> is then the workflow's last step.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OfFinish { get; init; }
 }
 
 public sealed record GateOpened : TaskEvent
@@ -487,7 +494,9 @@ public sealed record GateSentBack : TaskEvent
 
 /// <summary>
 /// The human had an escalated task go on: <see cref="StepId"/> runs again after <see cref="From"/>, the step
-/// that failed, and every loop of the task has its limit once more.
+/// that failed, and every loop of the task has its limit once more. Where only the finish had failed
+/// (<see cref="Escalated.OfFinish"/>), nothing failed: either no step runs (<see cref="FinishOnly"/>) or, the task
+/// having been brought up to date since, <see cref="StepId"/> is the first of the steps that run again.
 /// </summary>
 public sealed record Retried : TaskEvent
 {
@@ -495,6 +504,10 @@ public sealed record Retried : TaskEvent
     public required string From { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>The finish is tried again and no step runs. <see cref="StepId"/> and <see cref="From"/> are the last step.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FinishOnly { get; init; }
 }
 
 /// <summary>

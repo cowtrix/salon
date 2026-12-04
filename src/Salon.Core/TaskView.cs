@@ -490,7 +490,15 @@ public sealed record TaskView
                     break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
-                    Again(x.StepId, x.From);
+                    if (!x.FinishOnly)
+                    {
+                        Again(x.StepId, x.From);
+                    }
+                    else if (Find(x.StepId) is { } passed)
+                    {
+                        passed.Status = StepStatus.Passed;
+                    }
+
                     break;
                 case QuestionRecorded x:
                     workHead = x.Commit;

@@ -161,7 +161,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   taking in is made after the run ends, and `PlanCarry` carries what passed. Incoming paths
   that any landing check reads are taken in at once, as now. `design.md` says so. Tests in
   `Salon.Engine.Tests` cover both cases.
-- [ ] [[e]] {after d, SAL-PL-14c, SAL-PL-15e} **Retry only what failed at the end.**
+- [x] [[e]] {after d, SAL-PL-14c, SAL-PL-15e; by SAL-TK-208} **Retry only what failed at the end.**
   An escalation raised by `Driver.TakeInConflict` is recorded as one of the finish. A retry
   with no note of such a task tries the finish again and runs no step, where the task
   branch has not moved since the last step passed. Where the task was brought up to date

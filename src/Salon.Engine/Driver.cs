@@ -526,7 +526,8 @@ public sealed class Driver
 
     /// <summary>
     /// Has an escalated task go on: the step the failed one's loop goes back to runs again, or the failed step
-    /// itself where it has no loop, and every loop has its limit once more.
+    /// itself where it has no loop, and every loop has its limit once more. Where only the task's finish had failed
+    /// and no note is given, no author runs (<see cref="Work.Retry"/>).
     /// </summary>
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -536,16 +537,8 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return Retry(task.Workflow, task.State, failed, (note ?? "").Trim(), _repo.UserName());
+            return task.Retry(failed, (note ?? "").Trim(), _repo.UserName());
         });
-
-    // A check that faulted said nothing of the work, so it is the check that runs again.
-    private static Retried Retry(Workflow workflow, TaskState state, string failed, string note, string by)
-    {
-        var faulted = state is { Faulted: true, Phase: StepPhase.Failed };
-        var back = faulted ? null : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo;
-        return new() { StepId = back ?? failed, From = failed, Note = note, By = by };
-    }
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
@@ -654,7 +647,7 @@ public sealed class Driver
         }
 
         var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(Retry(task.Workflow, task.State, failed, note, _repo.UserName()));
+        task.Append(task.Retry(failed, note, _repo.UserName()));
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
 
@@ -1330,7 +1323,7 @@ public sealed class Driver
             var step = workflow.Steps[^1].Id;
             bool Escalates(string reason)
             {
-                Append(new Escalated { StepId = step, Reason = reason });
+                Append(new Escalated { StepId = step, Reason = reason, OfFinish = true });
                 return true;
             }
 
@@ -1362,7 +1355,7 @@ public sealed class Driver
                 }
 
                 bool Unresolved(string why) => Escalates(
-                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task.");
+                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task. {AfterHandMerge()}");
 
                 if (State.ConflictsBegun >= ConflictsResolved)
                 {
@@ -1415,6 +1408,61 @@ public sealed class Driver
             {
                 return Escalates($"git could not say whether its work conflicts with {branch}, or merge it: {e.Message}");
             }
+        }
+
+        /// <summary>
+        /// The retry of an escalated task. A finish that escalated found nothing wrong with the work, so with no note
+        /// the finish alone is tried again; or, the task brought up to date since, the steps that have not seen what
+        /// it was brought up to, short of any author.
+        /// </summary>
+        public Retried Retry(string failed, string note, string by)
+        {
+            // A branch moved with nothing recording it holds work no step has seen, which a step run again from
+            // the log's head would pass over on the way to an approved end.
+            if (State.FinishEscalated)
+            {
+                RequireBranchAtHead();
+            }
+
+            if (note.Length == 0 && State.FinishEscalated)
+            {
+                if (!State.BroughtUpSinceEscalated)
+                {
+                    return new() { StepId = failed, From = failed, By = by, FinishOnly = true };
+                }
+
+                if (FirstAfterAuthors() is { } first)
+                {
+                    return new() { StepId = first, From = failed, By = by };
+                }
+            }
+
+            return new() { StepId = SentBackTo(failed), From = failed, Note = note, By = by };
+        }
+
+        // A check that faulted said nothing of the work, so it is the check that runs again.
+        private string SentBackTo(string failed) =>
+            State is { Faulted: true, Phase: StepPhase.Failed } ? failed : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+
+        /// <summary>
+        /// Where the steps run again from after the last author: its first check, or where it has none the step next
+        /// after that author. Null where the workflow ends with an author.
+        /// </summary>
+        private string? FirstAfterAuthors()
+        {
+            var after = workflow.Steps.Reverse().TakeWhile(s => s.Kind != StepKind.Author).Reverse().ToList();
+            return (after.FirstOrDefault(s => s.Kind == StepKind.Check) ?? after.FirstOrDefault())?.Id;
+        }
+
+        /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
+        private string AfterHandMerge()
+        {
+            var last = workflow.Steps[^1].Id;
+            var back = SentBackTo(last);
+            var noted = AuthorToResolve() is not null ? "goes back to the author" : $"runs {back} again";
+            return FirstAfterAuthors() is { } first
+                ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."
+                : $"A retry then {noted}.";
         }
 
         /// <summary>The author the last step's loop goes back to; null where there is none.</summary>
