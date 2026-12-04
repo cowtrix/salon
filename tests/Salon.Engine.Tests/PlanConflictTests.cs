@@ -16,13 +16,13 @@ public class PlanConflictTests
 
     private static readonly FakeToolCall TickC = new() { Tool = PlanStepTool.Tool, Select = [PlanStepTool.Tick, "c", ""] };
 
-    private static SimulatedTestRepo Approved()
+    private static SimulatedTestRepo Approved(params string[] territory)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**", "docs/notes/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, territory is [] ? ["src/**", "tests/**", "docs/notes/**"] : territory, TimeProvider.System);
         return repo;
     }
 
@@ -255,7 +255,7 @@ public class PlanConflictTests
     [Fact]
     public async Task A_workflow_with_no_check_after_its_author_runs_its_reviewer_over_what_was_brought_in()
     {
-        using var repo = Approved();
+        using var repo = Approved("docs/notes/**");
         var author = Reviewed.Steps.First(s => s.Id == "implement") with { WriteScope = ["docs/notes/**"] };
         var uncheckedDocs = Reviewed with { Steps = [author, .. Reviewed.Steps.Where(s => s.Id == "review")], Loops = [] };
         var notes = Writes("docs/notes/a.md", "ours");

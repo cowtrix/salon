@@ -187,13 +187,13 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
     - Whether a step is offered `build`, `test` and `report` is judged by the territory.
       They are not offered to an author that may write only under `docs/`, nor to a
       verifier of nothing but such authors.
-    - Open: the validator asks for a check by the workflow's own scopes. A workflow with no
-      check, such as `docs`, started by hand on a step of a plan whose territory reaches
-      code, may therefore change code with only a review before its merge into the plan's
-      branch. No check runs straight after that merge either, since the ones run then are
-      those the task's workflow names. The change is checked only by a later run on the
-      branch: after the merge of a task whose workflow has checks, when the branch takes in
-      the repository's branch, or before a landing, at a gate.
+    - A plan's task, a mend too, is refused at its start where its territory reaches past
+      documentation, an author of its workflow may write files, and no check runs between
+      that author and its review (`Validator.ValidateWithinTerritory`). It holds for a
+      built-in, a repository's and an assembled workflow alike. Any check step counts, so
+      `plan`, with its `plans` check, passes on any territory. A plan whose territory is
+      documentation only still takes `docs`. A task already started is not refused when it
+      goes on.
 11. **An approved plan is read from its branch.** Changed 2026-12-05, SAL-TK-205. Its tasks
     are merged there, so the checkout's copy falls behind. Until it ends, by being declined
     or by its last gate landing, an approved plan's document is its branch's. Every other

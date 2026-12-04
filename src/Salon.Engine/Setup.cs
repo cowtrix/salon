@@ -83,9 +83,11 @@ public static class ConfigLoader
     /// <summary>
     /// <see cref="Require"/>, and for a workflow the Desk assembled, the rules that only such a workflow is held to, against the
     /// configuration as it is now. For starting a task only: a task that has started is pinned to what it started with.
-    /// A task of a plan is given the workflow as it was written, and held to it as it will run: see <see cref="Workflow.WithoutLastUsersGate"/>.
+    /// A task of a plan is given the workflow as it was written, and held to it as it will run: see
+    /// <see cref="Workflow.WithoutLastUsersGate"/> and <see cref="Validator.ValidateWithinTerritory"/>.
     /// </summary>
-    public static void RequireAtStart(Workflow workflow, SalonConfig config, bool inPlan = false)
+    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    public static void RequireAtStart(Workflow workflow, SalonConfig config, IReadOnlyList<string>? territory = null)
     {
         if (workflow.Assembled)
         {
@@ -98,20 +100,18 @@ public static class ConfigLoader
             }
         }
 
-        Require(inPlan ? workflow.WithoutLastUsersGate() : workflow, config, inPlan);
+        var run = territory is null ? workflow : workflow.WithoutLastUsersGate();
+        Require(run, config, inPlan: territory is not null);
+        if (territory is not null)
+        {
+            Refuse(run, Validator.ValidateWithinTerritory(run, territory));
+        }
     }
 
     /// <summary>Throws unless the workflow passes the validator and fits the configuration.</summary>
     public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false)
     {
-        var violations = Validator.Validate(workflow, Policy.ProtectedPaths(config), inPlan);
-        if (violations.Count > 0)
-        {
-            throw new SalonSetupException(
-                SetupError.WorkflowInvalid,
-                $"Workflow '{workflow.Id}' breaks {violations.Count} rule(s): {string.Join("; ", violations.Select(v => $"{v.Code} {v.Message}"))}",
-                violations);
-        }
+        Refuse(workflow, Validator.Validate(workflow, Policy.ProtectedPaths(config), inPlan));
 
         var errors = Preflight.Check(workflow, config);
         if (errors.Count > 0)
@@ -124,6 +124,17 @@ public static class ConfigLoader
                 _ => SetupError.VerifierSharesModel,
             };
             throw new SalonSetupException(kind, string.Join(" ", errors.Select(e => e.Message)));
+        }
+    }
+
+    private static void Refuse(Workflow workflow, IReadOnlyList<Violation> violations)
+    {
+        if (violations.Count > 0)
+        {
+            throw new SalonSetupException(
+                SetupError.WorkflowInvalid,
+                $"Workflow '{workflow.Id}' breaks {violations.Count} rule(s): {string.Join("; ", violations.Select(v => $"{v.Code} {v.Message}"))}",
+                violations);
         }
     }
 }

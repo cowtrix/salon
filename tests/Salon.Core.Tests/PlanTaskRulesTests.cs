@@ -37,6 +37,28 @@ public class PlanTaskRulesTests
         Assert.Equal([Validator.UnverifiedAuthor, Validator.NoReviewInPlan], Validator.Validate(unreviewed, inPlan: true).Select(v => v.Code));
     }
 
+    [Theory]
+    [InlineData(new[] { "src/**" }, true)]
+    [InlineData(new[] { "docs/**", "README.md" }, true)]
+    [InlineData(new[] { "docs/**" }, false)]
+    [InlineData(new string[0], false)]
+    public void A_plans_author_with_no_check_before_its_review_is_refused_where_the_territory_reaches_past_documentation(string[] territory, bool refused)
+    {
+        var unchecked_ = new Workflow { Id = "t", Steps = [Check(), Author() with { WriteScope = ["docs/a.md"] }, Verify()] };
+
+        Assert.Equal(refused ? [Validator.UncheckedInTerritory] : [], Validator.ValidateWithinTerritory(unchecked_, territory).Select(v => v.Code));
+    }
+
+    [Fact]
+    public void A_territory_refuses_no_author_that_is_checked_or_may_write_nothing()
+    {
+        var checkedOne = new Workflow { Id = "t", Steps = [Author(), Check(), Verify()] };
+        var readOnly = new Workflow { Id = "t", Steps = [Author() with { WriteScope = [] }, Verify()] };
+
+        Assert.Empty(Validator.ValidateWithinTerritory(checkedOne, ["src/**"]));
+        Assert.Empty(Validator.ValidateWithinTerritory(readOnly, ["src/**"]));
+    }
+
     [Fact]
     public void Inside_a_plan_the_other_rules_hold_as_ever()
     {
