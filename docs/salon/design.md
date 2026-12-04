@@ -96,7 +96,8 @@ This is level B: the steps are salon's, the assembly is the Desk's.
 Built 2026-11-28: an assembled workflow is held to its own rules twice, once when it is
 built and again when a task starts from it, against the repository's configuration as it is
 then. The rules are `Assembly.Hold(Workflow, SalonConfig)`, one definition that `Assembly.Build`
-also uses: at most 12 steps; loop limits at most 5; an author names at least one territory and
+also uses: at most 12 steps; loop limits at most 5; an author names at least one territory (here
+the name of one of the repository's `scopes` in salon.json, not a plan's territory) and
 a non-author names none; every territory named exists in the repository's `scopes`; a check
 step only where the repository has checks; each step's write scope is exactly the paths of its
 territories, and its checks exactly the repository's (only a check step has any). A workflow is
@@ -187,8 +188,10 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
     - Open: the validator asks for a check by the workflow's own scopes. A workflow with no
       check, such as `docs`, started by hand on a step of a plan whose territory reaches
       code, may therefore change code with only a review before its merge into the plan's
-      branch. No check runs on that branch after the merge either, since those run there are
-      the ones the task's workflow names.
+      branch. No check runs straight after that merge either, since the ones run then are
+      those the task's workflow names. The change is checked only by a later run on the
+      branch: after the merge of a task whose workflow has checks, when the branch takes in
+      the repository's branch, or before a landing, at a gate.
 
 Where plans and task state live is proposed in section 8.
 
