@@ -397,11 +397,11 @@ public sealed partial class SimulatedSourceControl
     }
 
     /// <summary>
-    /// Outside the contract, for tests. The contract's <see cref="IRepository.Merge"/> by name: merges a commit into what
-    /// the main checkout has checked out, as a person's own merge does. Returns null when done, else the reason.
+    /// Outside the contract, for tests. Merges a commit into what the main checkout has checked out as
+    /// <see cref="IRepository.Merge"/> does, with a person's own message as given. Returns null when done, else the reason.
     /// </summary>
     public string? MergeByHand(string folder, string commit, string message, Signature author) =>
-        Open(folder, author).Merge(commit, message);
+        ((SimulatedRepository)Open(folder, author)).MergeAs(commit, message);
 
     private static string Hash(string text) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 

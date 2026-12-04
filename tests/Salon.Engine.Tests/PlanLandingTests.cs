@@ -479,9 +479,9 @@ public class PlanLandingTests
         var folder = Path.Combine(Path.GetTempPath(), $"salon-cut-{Guid.NewGuid():N}");
         var copy = source.AddWorkingCopy(folder, shown.Commit);
         File.WriteAllText(Path.Combine(copy.Folder, Document), Plans.Tick(One, repo.Show("tst/pl-1", Document), ["b"]));
-        var ticked = source.CommitFile(copy, Document, "tick");
+        var ticked = source.CommitFile(copy, Document, TestMessages.Said("tick"));
         source.RemoveWorkingCopy(copy.Folder);
-        Assert.Null(source.Merge(ticked, "land"));
+        Assert.Null(source.Merge(ticked, TestMessages.Said("land")));
 
         Assert.Empty(Next(scheduler));
         Assert.Equal(ticked, Tip(repo));

@@ -1092,7 +1092,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
                 }
@@ -1149,7 +1149,7 @@ public sealed class Driver
                 if (tip != head)
                 {
                     // Cut off between moving the branch and saying so. A branch moved by anyone else is the merge's to refuse.
-                    if (ConflictMergeAt(tip, head) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
+                    if (ConflictMergeAt(tip, head, branch) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
                     {
                         return false;
                     }
@@ -1200,14 +1200,14 @@ public sealed class Driver
                     rewritten = text;
                 }
 
-                if (Repo.MergeMarked(head, at, ConflictMessage) is not { } merged)
+                if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
                 {
                     return Unresolved("git could not say how to merge them with the marks left.");
                 }
 
                 if (rewritten is not null)
                 {
-                    merged = Written(merged, document!, rewritten, ConflictDocumentMessage);
+                    merged = Written(merged, document!, rewritten, ConflictMessage(branch));
                 }
 
                 Advance(Repo, State.TaskBranch!, merged, head);
@@ -1234,26 +1234,28 @@ public sealed class Driver
         private static ConflictBegun Begun(string author, string branch, string at, string head, IReadOnlyList<string> files, string? document) =>
             new() { StepId = author, With = branch, Base = at, Head = head, Files = files, Marked = [.. files.Where(path => path != document)] };
 
-        private string ConflictMessage => $"{Engine.Git.CommitPrefix}begin the resolving of {State.Address ?? taskId}'s conflict";
-
-        private string ConflictDocumentMessage => $"{Engine.Git.CommitPrefix}write the plan's document for {State.Address ?? taskId}'s conflict";
+        /// <summary>
+        /// The message of the merge of <paramref name="branch"/> for a conflict of this task's, and of the commit that
+        /// writes the plan's document on it: their parents tell the two apart.
+        /// </summary>
+        private CommitMessage ConflictMessage(string branch) =>
+            TaskMessage(CommitKind.BeginMerge, $"of {branch}") with { Plan = TaskAddress is null ? Addresses.Parse(State.Plan) : null };
 
         /// <summary>
         /// The commit that was merged into <paramref name="head"/> where <paramref name="tip"/> is salon's merge for
         /// a conflict of this task's, with or without the plan's document written on it; null where it is not.
         /// </summary>
-        private string? ConflictMergeAt(string tip, string head)
+        private string? ConflictMergeAt(string tip, string head, string branch)
         {
-            bool Salons(CommitInfo commit,string subject) =>
-                commit.Subject == subject && commit.Author.Name == Engine.Git.AuthorName && commit.Author.Email == Engine.Git.AuthorEmail;
-
-            var merge = Repo.Describe(tip);
-            if (merge.Parents.Count == 1 && Salons(merge, ConflictDocumentMessage))
+            var message = ConflictMessage(branch);
+            var (top, merge) = (tip, Repo.Describe(tip));
+            if (merge.Parents.Count == 1 && Repo.Carries(tip, message))
             {
-                merge = Repo.Describe(merge.Parents[0]);
+                top = merge.Parents[0];
+                merge = Repo.Describe(top);
             }
 
-            return merge.Parents.Count == 2 && merge.Parents[0] == head && Salons(merge, ConflictMessage) ? merge.Parents[1] : null;
+            return merge.Parents.Count == 2 && merge.Parents[0] == head && Repo.Carries(top, message) ? merge.Parents[1] : null;
         }
 
         /// <summary>The plan's document as the plan's branch has it, with the task's ticks and splits made again; or why there is none.</summary>
@@ -1368,7 +1370,7 @@ public sealed class Driver
                     {
                         held = $"Conflicts with {branch} in {string.Join(", ", conflicts)}.";
                     }
-                    else if ((within ? at : Repo.MergeCommits(at, tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}")) is not { } merged)
+                    else if ((within ? at : Repo.MergeCommits(at, tip, TaskMessage(CommitKind.Merge, $"into {branch}"))) is not { } merged)
                     {
                         held = $"The task's work could not be merged into {branch}.";
                     }
@@ -1422,10 +1424,11 @@ public sealed class Driver
 
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as ticked; the commit itself when nothing was ticked.</summary>
         private string Ticked(string commit, string document, string text, string ticked) =>
-            ticked == text ? commit : Written(commit, document, ticked, $"{Engine.Git.CommitPrefix}tick {string.Join(", ", State.PlanSteps)}");
+            ticked == text ? commit : Written(commit, document, ticked,
+                CommitLines.Message(CommitKind.Tick, $"{string.Join(", ", State.PlanSteps)} by {State.Address ?? taskId}") with { Plan = Addresses.Parse(State.Plan) });
 
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as given.</summary>
-        private string Written(string commit, string document, string text, string message)
+        private string Written(string commit, string document, string text, CommitMessage message)
         {
             var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"tick-{Guid.NewGuid():N}"[..13]), commit);
             try
@@ -1587,7 +1590,7 @@ public sealed class Driver
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.MergeCommits(head, target, UpToDateMessage) is not { } merged)
+                else if (Repo.MergeCommits(head, target, TaskMessage(CommitKind.UpToDate, $"with {with}")) is not { } merged)
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
                 }
@@ -1628,7 +1631,51 @@ public sealed class Driver
 
         private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
 
-        private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";
+        /// <summary>The task's address as a commit's field; null where it has none.</summary>
+        private Address? TaskAddress => Addresses.Parse(State.Address) is { Kind: Addresses.Task } task ? task : null;
+
+        private CommitMessage TaskMessage(CommitKind kind, string line, string suffix = "") =>
+            CommitLines.Message(kind, line, suffix) with { Task = TaskAddress };
+
+        private CommitMessage AuthorMessage(Step step, int attempt, string suffix = "")
+        {
+            var kind = step.Id switch
+            {
+                "implement" => CommitKind.Implement,
+                "write" => CommitKind.Write,
+                "plan" => CommitKind.Plan,
+                _ => CommitKind.Work,
+            };
+            List<StepAddress> steps = [.. State.PlanSteps.Select(Addresses.ParseStep).OfType<StepAddress>().Distinct()];
+            return TaskMessage(kind, TitleText(), suffix) with { Steps = [.. steps.Where(s => s.Plan == steps[0].Plan)], Attempt = attempt };
+        }
+
+        /// <summary>
+        /// What the line of a commit of the task's own work is made of: the written title of its one plan step, where
+        /// there is one, ahead of its description.
+        /// </summary>
+        private string TitleText() => $"{StepTitle()}\n{State.Description}\ntask {taskId}";
+
+        private string? StepTitle()
+        {
+            if (State.PlanSteps is not [var only] || Addresses.ParseStep(only) is not { } step || State.BaseCommit is not { } at)
+            {
+                return null;
+            }
+
+            try
+            {
+                var document = (Addresses.Parse(State.Plan) == step.Plan ? Plan?.State().Document : null)
+                    ?? (PlanFiles.PathsOf(Repo.RootFolder, step.Plan) is [var path] ? path : null);
+                return document is not null && Repo.ReadFileAt(at, document) is { } text && Plans.Read(step.Plan, text).Find(step.Letter) is { } found
+                    ? StepTitles.Written(found.Text)
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
+        }
 
         private async Task RunStepAsync(RunStep action, CancellationToken cancellationToken)
         {
@@ -1921,7 +1968,7 @@ public sealed class Driver
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
             if (stopped)
             {
-                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt}, stopped at its time)\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, " (stopped at its time)"));
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
@@ -1930,7 +1977,7 @@ public sealed class Driver
             }
             else if (succeeded)
             {
-                commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
                 if (commit is not null)
                 {
                     Advance(Repo,State.TaskBranch!, commit, head);
@@ -2045,7 +2092,8 @@ public sealed class Driver
                 var full = Path.Combine(worktree.Folder, relative);
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllText(full, text);
-                var commit = Repo.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
+                var kind = fileName == "outcome.md" ? CommitKind.Outcome : CommitKind.Summary;
+                var commit = Repo.CommitFile(worktree, relative, TaskMessage(kind, TitleText()));
                 Advance(Repo,branch, commit, head);
                 return commit;
             }

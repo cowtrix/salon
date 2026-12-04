@@ -154,7 +154,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                     ? null
                     : new BranchConflicted { Tip = at, From = from, Paths = conflicts };
             }
-            else if (repository.MergeCommits(at, from, $"{Git.CommitPrefix}take in {into}") is not { } merged)
+            else if (repository.MergeCommits(at, from, CommitLines.Message(CommitKind.TakeIn, $"{into} at {from[..Math.Min(7, from.Length)]}") with { Plan = log.Plan }) is not { } merged)
             {
                 taken = new TakenIn(null, $"{into} could not be merged into {branch}.", []);
             }

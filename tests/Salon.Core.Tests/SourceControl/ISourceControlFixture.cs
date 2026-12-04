@@ -29,6 +29,12 @@ public interface ISourceControlFixture : IDisposable
     void ConfigureUserName(string repositoryFolder, string name);
 
     /// <summary>
+    /// Makes a commit on top of <paramref name="parent"/> with the files it has, the message as given and that author,
+    /// as no member of the contract can. No branch moves. Returns its id.
+    /// </summary>
+    string CommitByHand(string repositoryFolder, string parent, string message, Signature author);
+
+    /// <summary>
     /// Leaves the main checkout of the repository made in <paramref name="repositoryFolder"/> in the middle of something
     /// (a merge that stopped, say), so that the suite can see <see cref="IRepository.UnderWay"/> and what is refused then.
     /// The contract has no way to do it.

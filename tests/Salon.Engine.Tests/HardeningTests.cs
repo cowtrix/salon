@@ -304,7 +304,7 @@ public class HardeningGitTests
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(
-            [$"salon <salon@localhost> salon: summary of task {result.TaskId}", "salon <salon@localhost> salon: implement (attempt 1)"],
+            [$"salon <salon@localhost> salon: [TST-TK-1 summary] task {result.TaskId}", $"salon <salon@localhost> salon: [TST-TK-1 implement·1] task {result.TaskId}"],
             repo.Git("log", "--format=%an <%ae> %s", $"main..{result.TaskBranch}").Split('\n'));
     }
 }

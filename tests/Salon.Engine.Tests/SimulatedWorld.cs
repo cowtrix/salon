@@ -43,7 +43,7 @@ public sealed class SimulatedWorld : IDisposable
         var full = Path.Combine(copy.Folder, path.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, content);
-        return repository.CommitAll(copy, $"change {path}")!;
+        return repository.CommitAll(copy, TestMessages.Said("change a file"))!;
     }
 
     public void Dispose()

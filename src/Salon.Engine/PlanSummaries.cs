@@ -64,7 +64,7 @@ public static class PlanSummaries
             }
             else
             {
-                commit = PlanLandings.Written(repository, plan, at, path, text, $"{Git.CommitPrefix}summary of plan {plan}");
+                commit = PlanLandings.Written(repository, plan, at, path, text, Message(plan, written));
                 repository.AdvanceBranch(branch, commit, at);
             }
 
@@ -72,4 +72,8 @@ public static class PlanSummaries
         });
         return (commit, inFolder);
     }
+
+    /// <summary>The message of the commit of a plan's summary: its line is the first heading of the plan's document, where there is one.</summary>
+    internal static CommitMessage Message(Address plan, string? document) =>
+        CommitLines.Message(CommitKind.Summary, $"{PlanView.TitleOf(document ?? "")}\n{plan}") with { Plan = plan };
 }

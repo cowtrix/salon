@@ -4,7 +4,11 @@ using System.Text;
 namespace Salon.SourceControl.Simulated;
 
 /// <summary>A commit held in memory: its tree is every file's text, by path from the top with forward slashes.</summary>
-internal sealed record Commit(string Id, int Sequence, IReadOnlyList<string> Parents, Signature Author, string Subject, IReadOnlyDictionary<string, string> Tree);
+internal sealed record Commit(string Id, int Sequence, IReadOnlyList<string> Parents, Signature Author, string Message, IReadOnlyDictionary<string, string> Tree)
+{
+    /// <summary>The first line of the message.</summary>
+    public string Subject => Message.Split('\n')[0].TrimEnd('\r');
+}
 
 /// <summary>A working copy the repository knows: its folder, the token given back to the caller, and the commit it is at.</summary>
 internal sealed class CopyState(string folder, string token, string commit)
@@ -64,7 +68,7 @@ internal sealed class Store(string mainRoot, string sharedFolder)
         }
 
         var id = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
-        var commit = new Commit(id, sequence, parents, author, message.Split('\n')[0].TrimEnd('\r'), new Dictionary<string, string>(tree));
+        var commit = new Commit(id, sequence, parents, author, message, new Dictionary<string, string>(tree));
         Commits[id] = commit;
         return commit;
     }

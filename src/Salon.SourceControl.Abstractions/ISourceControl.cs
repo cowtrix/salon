@@ -84,6 +84,13 @@ public interface IRepository
     CommitInfo Describe(string commit);
 
     /// <summary>
+    /// Whether salon made the commit with this message: its author is the one the repository was opened with, and its
+    /// whole message is what the implementation writes for <paramref name="message"/>. Throws when the commit is not
+    /// there, and <see cref="CommitMessageException"/> where the message is not one salon may commit with.
+    /// </summary>
+    bool Carries(string commit, CommitMessage message);
+
+    /// <summary>
     /// Turns what a person might type into a commit id: an id or the start of one, a branch name or a tag name.
     /// Null when it names no commit. Never throws for that.
     /// </summary>
@@ -133,8 +140,11 @@ public interface IRepository
     /// commit is already in what is checked out. Otherwise returns the reason it was not done, in words, and leaves the
     /// checkout and the branch exactly as they were: a merge begun here and not finished is undone, and one that was
     /// under way before is refused and left alone (<see cref="UnderWay"/>). Never throws for a merge that cannot be made.
+    /// Every member that commits with a <see cref="CommitMessage"/> checks it as salon's before anything is staged,
+    /// written or merged, throws <see cref="CommitMessageException"/> where it does not hold together, and marks the
+    /// first line as salon's.
     /// </summary>
-    string? Merge(string commit, string message);
+    string? Merge(string commit, CommitMessage message);
 
     /// <summary>
     /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/>, its parents those two in
@@ -142,7 +152,7 @@ public interface IRepository
     /// behind, the other, nothing is made and the one ahead is returned. Null, with nothing made, when the two
     /// would conflict or this repository cannot say. Throws when a commit is not there.
     /// </summary>
-    string? MergeCommits(string ours, string theirs, string message);
+    string? MergeCommits(string ours, string theirs, CommitMessage message);
 
     /// <summary>
     /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/> where the two conflict,
@@ -152,7 +162,7 @@ public interface IRepository
     /// kept as changed, with no mark. No branch moves and no checkout is touched. Null, with nothing made, when
     /// the two would not conflict or this repository cannot say. Throws when a commit is not there.
     /// </summary>
-    string? MergeMarked(string ours, string theirs, string message);
+    string? MergeMarked(string ours, string theirs, CommitMessage message);
 
     /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
     bool FileExistsAt(string commit, string path);
@@ -221,11 +231,11 @@ public interface IRepository
     /// with the author given to <see cref="ISourceControl.Open"/>, and returns the new commit's id. Null, with nothing
     /// made, when nothing changed. Throws when the commit cannot be made.
     /// </summary>
-    string? CommitAll(WorkingCopy copy, string message);
+    string? CommitAll(WorkingCopy copy, CommitMessage message);
 
     /// <summary>
     /// Commits one file of the working copy (a path from its root, forward slashes), even where an ignore rule covers it,
     /// and returns the new commit's id. Other changes are not committed. Throws when the file is not there.
     /// </summary>
-    string CommitFile(WorkingCopy copy, string relativePath, string message);
+    string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message);
 }

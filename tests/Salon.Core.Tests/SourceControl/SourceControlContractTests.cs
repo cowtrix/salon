@@ -50,6 +50,9 @@ public abstract class SourceControlContractTests : IDisposable
 
     private static void Fails(Action action) => Assert.Throws<SourceControlException>(action);
 
+    /// <summary>A message of salon's with that line, which is written as <c>salon: [merge] line</c>.</summary>
+    private static CommitMessage Said(string line, string? body = null) => new(CommitKind.Merge, line) { Body = body };
+
     private static void Write(string folder, string path, string content)
     {
         var file = Path.Combine(folder, path);
@@ -87,7 +90,7 @@ public abstract class SourceControlContractTests : IDisposable
     {
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("made"), parent);
         Apply(copy.Folder, edits);
-        var id = repo.R.CommitAll(copy, "Edit " + string.Join(", ", edits.Select(e => e.Path)));
+        var id = repo.R.CommitAll(copy, Said("Edit files"));
         repo.R.RemoveWorkingCopy(copy.Folder);
         return Assert.IsType<string>(id);
     }
@@ -422,13 +425,83 @@ public abstract class SourceControlContractTests : IDisposable
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "changed\n");
-        var next = repo.R.CommitAll(copy, "The subject\n\nThe body of the message.\n")!;
+        var next = repo.R.CommitAll(copy, Said("The subject", "The body of the message."))!;
 
         var info = repo.R.Describe(next);
 
         Assert.Equal([repo.Base], info.Parents);
         Assert.Equal(Author, info.Author);
-        Assert.Equal("The subject", info.Subject);
+        Assert.Equal("salon: [merge] The subject", info.Subject);
+    }
+
+    [Fact]
+    public void Every_member_that_commits_writes_the_whole_message_with_salons_mark()
+    {
+        var repo = Make();
+        var message = new CommitMessage(CommitKind.Implement, "Add budget")
+        {
+            Task = Addresses.Parse("SAL-TK-136"),
+            Steps = [Addresses.ParseStep("SAL-PL-9e")!.Value],
+            Attempt = 1,
+            Body = "# Not a comment.\n\n  Indented.",
+        };
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(copy.Folder, "a.txt", "one\n");
+        var all = repo.R.CommitAll(copy, message)!;
+        Write(copy.Folder, "b.txt", "two\n");
+        var file = repo.R.CommitFile(copy, "b.txt", message);
+        var ours = NewCommit(repo, repo.Base, ("dir/c.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("dir/c.txt", "theirs\n"));
+        var merged = repo.R.MergeCommits(all, ours, message)!;
+        var marked = repo.R.MergeMarked(ours, theirs, message)!;
+        var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        CommitInMain(repo, ("main.txt", "main\n"));
+        Assert.Null(repo.R.Merge(side, message));
+
+        foreach (var commit in new[] { all, file, merged, marked, repo.R.Head() })
+        {
+            Assert.True(repo.R.Carries(commit, message));
+            Assert.False(repo.R.Carries(commit, message with { Body = null }));
+            Assert.False(repo.R.Carries(commit, message with { Line = "Add another" }));
+            Assert.Equal("salon: [SAL-TK-136 SAL-PL-9e implement·1] Add budget", repo.R.Describe(commit).Subject);
+            Assert.True(repo.R.Describe(commit).BySalon);
+        }
+    }
+
+    [Fact]
+    public void A_message_that_does_not_hold_together_makes_nothing()
+    {
+        var repo = Make();
+        var refused = Said("two\nlines");
+        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
+        var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(copy.Folder, "a.txt", "changed\n");
+
+        Assert.Throws<CommitMessageException>(() => repo.R.CommitAll(copy, refused));
+        Assert.Throws<CommitMessageException>(() => repo.R.CommitFile(copy, "a.txt", refused));
+        Assert.Throws<CommitMessageException>(() => repo.R.Merge(side, refused));
+        Assert.Throws<CommitMessageException>(() => repo.R.MergeCommits(side, ours, refused));
+        Assert.Throws<CommitMessageException>(() => repo.R.MergeMarked(ours, theirs, refused));
+
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(["a.txt"], repo.R.ChangedPaths(copy));
+        Assert.Null(repo.R.UnderWay());
+    }
+
+    [Theory]
+    [InlineData("salon: [merge] work", true)]
+    [InlineData("salon: tick SAL-PL-1a", true)]
+    [InlineData("tick SAL-PL-1a", false)]
+    public void A_commit_of_salons_is_known_by_its_author_and_how_its_subject_begins(string subject, bool begins)
+    {
+        var repo = Make();
+        var made = Fixture.CommitByHand(repo.Folder, repo.Base, subject, Author);
+        var other = Fixture.CommitByHand(repo.Folder, repo.Base, subject, new Signature("Bo Other", "bo@example.test"));
+
+        Assert.Equal(begins, repo.R.Describe(made).BySalon);
+        Assert.False(repo.R.Describe(other).BySalon);
     }
 
     [Fact]
@@ -902,7 +975,7 @@ public abstract class SourceControlContractTests : IDisposable
         var repo = Make();
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"), ("new.txt", "new\n"), ("b.txt", null));
 
-        var result = repo.R.Merge(theirs, "Merge it");
+        var result = repo.R.Merge(theirs, Said("Merge it"));
 
         Assert.Null(result);
         Assert.Equal(theirs, repo.R.Head());
@@ -921,7 +994,7 @@ public abstract class SourceControlContractTests : IDisposable
     {
         var repo = Make();
 
-        Assert.Null(repo.R.Merge(repo.Base, "Merge it"));
+        Assert.Null(repo.R.Merge(repo.Base, Said("Merge it")));
 
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.False(repo.R.HasUncommittedChanges());
@@ -934,7 +1007,7 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = CommitInMain(repo, ("a.txt", "ours\n"));
         var behind = repo.R.Describe(ours).Parents[0];
 
-        Assert.Null(repo.R.Merge(behind, "Merge it"));
+        Assert.Null(repo.R.Merge(behind, Said("Merge it")));
 
         Assert.Equal(ours, repo.R.Head());
         Assert.Equal(ours, repo.R.ResolveBranch(Fixture.FirstBranch));
@@ -949,7 +1022,7 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = CommitInMain(repo, ("a.txt", "ours\n"));
         var theirs = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"), ("dir/new.txt", "new\n"));
 
-        var result = repo.R.Merge(theirs, "Merge the feature\n\nWith a body.");
+        var result = repo.R.Merge(theirs, Said("Merge the feature", "With a body."));
 
         Assert.Null(result);
         var head = repo.R.Head();
@@ -958,7 +1031,7 @@ public abstract class SourceControlContractTests : IDisposable
         var info = repo.R.Describe(head);
         Assert.Equal([ours, theirs], info.Parents);
         Assert.Equal(Author, info.Author);
-        Assert.Equal("Merge the feature", info.Subject);
+        Assert.Equal("salon: [merge] Merge the feature", info.Subject);
         Assert.Equal(head, repo.R.ResolveBranch(Fixture.FirstBranch));
         Assert.Equal("ours\n", Read(repo.Folder, "a.txt"));
         Assert.Equal("theirs\n", Read(repo.Folder, "b.txt"));
@@ -977,7 +1050,7 @@ public abstract class SourceControlContractTests : IDisposable
         CommitInMain(repo, ("a.txt", "same\n"));
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "same\n"), ("b.txt", "other\n"));
 
-        Assert.Null(repo.R.Merge(theirs, "Merge it"));
+        Assert.Null(repo.R.Merge(theirs, Said("Merge it")));
 
         Assert.Equal("same\n", Read(repo.Folder, "a.txt"));
         Assert.Equal("other\n", Read(repo.Folder, "b.txt"));
@@ -990,7 +1063,7 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = CommitInMain(repo, ("a.txt", "ours\n"), ("dir/c.txt", "ours too\n"));
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"), ("b.txt", "theirs too\n"), ("dir/c.txt", "theirs too\n"));
 
-        var result = repo.R.Merge(theirs, "Merge it");
+        var result = repo.R.Merge(theirs, Said("Merge it"));
 
         Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.Equal(ours, repo.R.Head());
@@ -1010,7 +1083,7 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = CommitInMain(repo, ("b.txt", null));
         var theirs = NewCommit(repo, repo.Base, ("b.txt", "changed\n"));
 
-        var result = repo.R.Merge(theirs, "Merge it");
+        var result = repo.R.Merge(theirs, Said("Merge it"));
 
         Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.Equal(ours, repo.R.Head());
@@ -1022,7 +1095,7 @@ public abstract class SourceControlContractTests : IDisposable
     {
         var repo = Make();
 
-        var result = repo.R.Merge("no-such-commit", "Merge it");
+        var result = repo.R.Merge("no-such-commit", Said("Merge it"));
 
         Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.Equal(repo.Base, repo.R.Head());
@@ -1036,7 +1109,7 @@ public abstract class SourceControlContractTests : IDisposable
         Fixture.LeaveUnderWay(repo.Folder);
         var under = repo.R.UnderWay();
 
-        var result = repo.R.Merge(theirs, "Merge it");
+        var result = repo.R.Merge(theirs, Said("Merge it"));
 
         Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.Equal(repo.Base, repo.R.Head());
@@ -1052,7 +1125,7 @@ public abstract class SourceControlContractTests : IDisposable
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
         Write(repo.Folder, "a.txt", "local\n");
 
-        var result = repo.R.Merge(theirs, "Merge it");
+        var result = repo.R.Merge(theirs, Said("Merge it"));
 
         Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.Equal(repo.Base, repo.R.Head());
@@ -1068,7 +1141,7 @@ public abstract class SourceControlContractTests : IDisposable
         Write(repo.Folder, "b.txt", "local\n");
         Write(repo.Folder, "untracked.txt", "local\n");
 
-        Assert.Null(repo.R.Merge(theirs, "Merge it"));
+        Assert.Null(repo.R.Merge(theirs, Said("Merge it")));
 
         Assert.Equal(theirs, repo.R.Head());
         Assert.Equal("theirs\n", Read(repo.Folder, "a.txt"));
@@ -1085,12 +1158,12 @@ public abstract class SourceControlContractTests : IDisposable
         var theirs = NewCommit(repo, repo.Base, ("only.txt", "theirs\n"));
         var branch = repo.R.CheckedOutBranch()!;
 
-        var merged = repo.R.MergeCommits(ours, theirs, "Merge the two");
+        var merged = repo.R.MergeCommits(ours, theirs, Said("Merge the two"));
 
         Assert.NotNull(merged);
         var made = repo.R.Describe(merged);
         Assert.Equal([ours, theirs], made.Parents);
-        Assert.Equal("Merge the two", made.Subject);
+        Assert.Equal("salon: [merge] Merge the two", made.Subject);
         Assert.Equal(Author, made.Author);
         Assert.Equal("ours\n", repo.R.ReadFileAt(merged, "a.txt"));
         Assert.Equal("theirs\n", repo.R.ReadFileAt(merged, "only.txt"));
@@ -1107,7 +1180,7 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
 
-        Assert.Null(repo.R.MergeCommits(ours, theirs, "Merge the two"));
+        Assert.Null(repo.R.MergeCommits(ours, theirs, Said("Merge the two")));
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.False(repo.R.HasUncommittedChanges());
     }
@@ -1119,9 +1192,9 @@ public abstract class SourceControlContractTests : IDisposable
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
         var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
 
-        Assert.Equal(ahead, repo.R.MergeCommits(ours, ahead, "Merge"));
-        Assert.Equal(ahead, repo.R.MergeCommits(ahead, ours, "Merge"));
-        Assert.Equal(ours, repo.R.MergeCommits(ours, ours, "Merge"));
+        Assert.Equal(ahead, repo.R.MergeCommits(ours, ahead, Said("Merge")));
+        Assert.Equal(ahead, repo.R.MergeCommits(ahead, ours, Said("Merge")));
+        Assert.Equal(ours, repo.R.MergeCommits(ours, ours, Said("Merge")));
     }
 
     [Fact]
@@ -1129,7 +1202,7 @@ public abstract class SourceControlContractTests : IDisposable
     {
         var repo = Make();
 
-        Fails(() => repo.R.MergeCommits(repo.Base, "0000000000000000000000000000000000000000", "Merge"));
+        Fails(() => repo.R.MergeCommits(repo.Base, "0000000000000000000000000000000000000000", Said("Merge")));
     }
 
     [Fact]
@@ -1140,12 +1213,12 @@ public abstract class SourceControlContractTests : IDisposable
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"), ("only.txt", "theirs\n"));
         var branch = repo.R.CheckedOutBranch()!;
 
-        var marked = repo.R.MergeMarked(ours, theirs, "Begin the merge");
+        var marked = repo.R.MergeMarked(ours, theirs, Said("Begin the merge"));
 
         Assert.NotNull(marked);
         var made = repo.R.Describe(marked);
         Assert.Equal([ours, theirs], made.Parents);
-        Assert.Equal("Begin the merge", made.Subject);
+        Assert.Equal("salon: [merge] Begin the merge", made.Subject);
         var lines = repo.R.ReadFileAt(marked, "a.txt")!.Split('\n');
         Assert.Equal(5, lines.Length - 1);
         Assert.StartsWith("<<<<<<< ", lines[0]);
@@ -1169,10 +1242,10 @@ public abstract class SourceControlContractTests : IDisposable
         var theirs = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"));
         var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
 
-        Assert.Null(repo.R.MergeMarked(ours, theirs, "Merge"));
-        Assert.Null(repo.R.MergeMarked(ours, ahead, "Merge"));
-        Assert.Null(repo.R.MergeMarked(ahead, ours, "Merge"));
-        Assert.Null(repo.R.MergeMarked(ours, ours, "Merge"));
+        Assert.Null(repo.R.MergeMarked(ours, theirs, Said("Merge")));
+        Assert.Null(repo.R.MergeMarked(ours, ahead, Said("Merge")));
+        Assert.Null(repo.R.MergeMarked(ahead, ours, Said("Merge")));
+        Assert.Null(repo.R.MergeMarked(ours, ours, Said("Merge")));
     }
 
     [Fact]
@@ -1180,7 +1253,7 @@ public abstract class SourceControlContractTests : IDisposable
     {
         var repo = Make();
 
-        Fails(() => repo.R.MergeMarked(repo.Base, "0000000000000000000000000000000000000000", "Merge"));
+        Fails(() => repo.R.MergeMarked(repo.Base, "0000000000000000000000000000000000000000", Said("Merge")));
     }
 
     [Fact]
@@ -1276,7 +1349,7 @@ public abstract class SourceControlContractTests : IDisposable
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
 
-        Assert.Null(repo.R.Merge(theirs, "Merge it"));
+        Assert.Null(repo.R.Merge(theirs, Said("Merge it")));
         repo.R.RemoveWorkingCopy(copy.Folder);
 
         Assert.Equal("kept\n", Read(repo.R.SharedFolder, "marker.txt"));
@@ -1446,13 +1519,13 @@ public abstract class SourceControlContractTests : IDisposable
         File.Delete(Path.Combine(copy.Folder, "b.txt"));
         Write(copy.Folder, "dir/new.txt", "new\n");
 
-        var id = repo.R.CommitAll(copy, "Do it\n\nAt length.");
+        var id = repo.R.CommitAll(copy, Said("Do it", "At length."));
 
         Assert.NotNull(id);
         var info = repo.R.Describe(id);
         Assert.Equal([repo.Base], info.Parents);
         Assert.Equal(Author, info.Author);
-        Assert.Equal("Do it", info.Subject);
+        Assert.Equal("salon: [merge] Do it", info.Subject);
         Assert.Equal("different\n", repo.R.ReadFileAt(id, "a.txt"));
         Assert.False(repo.R.FileExistsAt(id, "b.txt"));
         Assert.Equal("new\n", repo.R.ReadFileAt(id, "dir/new.txt"));
@@ -1469,7 +1542,7 @@ public abstract class SourceControlContractTests : IDisposable
         Write(copy.Folder, "debug.log", "noise\n");
         Write(copy.Folder, "build/out.bin", "noise\n");
 
-        var id = repo.R.CommitAll(copy, "Do it")!;
+        var id = repo.R.CommitAll(copy, Said("Do it"))!;
 
         Assert.True(repo.R.FileExistsAt(id, "new.txt"));
         Assert.False(repo.R.FileExistsAt(id, "debug.log"));
@@ -1483,10 +1556,10 @@ public abstract class SourceControlContractTests : IDisposable
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
 
-        Assert.Null(repo.R.CommitAll(copy, "Nothing"));
+        Assert.Null(repo.R.CommitAll(copy, Said("Nothing")));
 
         Write(copy.Folder, "debug.log", "only ignored\n");
-        Assert.Null(repo.R.CommitAll(copy, "Nothing"));
+        Assert.Null(repo.R.CommitAll(copy, Said("Nothing")));
         Assert.Empty(repo.R.ChangedPaths(copy));
     }
 
@@ -1496,15 +1569,15 @@ public abstract class SourceControlContractTests : IDisposable
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "one\n");
-        var one = repo.R.CommitAll(copy, "One")!;
+        var one = repo.R.CommitAll(copy, Said("One"))!;
         Write(copy.Folder, "a.txt", "two\n");
 
-        var two = repo.R.CommitAll(copy, "Two")!;
+        var two = repo.R.CommitAll(copy, Said("Two"))!;
 
         Assert.Equal([one], repo.R.Describe(two).Parents);
         Assert.Equal("two\n", repo.R.ReadFileAt(two, "a.txt"));
         Assert.Equal("one\n", repo.R.ReadFileAt(one, "a.txt"));
-        Assert.Null(repo.R.CommitAll(copy, "Nothing more"));
+        Assert.Null(repo.R.CommitAll(copy, Said("Nothing more")));
     }
 
     [Fact]
@@ -1516,7 +1589,7 @@ public abstract class SourceControlContractTests : IDisposable
         Write(copy.Folder, "a.txt", "in the copy\n");
         Write(repo.Folder, "b.txt", "local in main\n");
 
-        var id = repo.R.CommitAll(copy, "In the copy")!;
+        var id = repo.R.CommitAll(copy, Said("In the copy"))!;
 
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
@@ -1538,12 +1611,12 @@ public abstract class SourceControlContractTests : IDisposable
         Write(copy.Folder, "dir/new.txt", "new\n");
         Write(copy.Folder, "b.txt", "not this\n");
 
-        var id = repo.R.CommitFile(copy, "dir/new.txt", "Just the new file\n\nWith a body.");
+        var id = repo.R.CommitFile(copy, "dir/new.txt", Said("Just the new file", "With a body."));
 
         var info = repo.R.Describe(id);
         Assert.Equal([repo.Base], info.Parents);
         Assert.Equal(Author, info.Author);
-        Assert.Equal("Just the new file", info.Subject);
+        Assert.Equal("salon: [merge] Just the new file", info.Subject);
         Assert.Equal("new\n", repo.R.ReadFileAt(id, "dir/new.txt"));
         Assert.Equal("alpha\n", repo.R.ReadFileAt(id, "a.txt"));
         Assert.Equal("beta\n", repo.R.ReadFileAt(id, "b.txt"));
@@ -1558,10 +1631,10 @@ public abstract class SourceControlContractTests : IDisposable
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "one\n");
-        var one = repo.R.CommitFile(copy, "a.txt", "One");
+        var one = repo.R.CommitFile(copy, "a.txt", Said("One"));
         Write(copy.Folder, "b.txt", "two\n");
 
-        var two = repo.R.CommitFile(copy, "b.txt", "Two");
+        var two = repo.R.CommitFile(copy, "b.txt", Said("Two"));
 
         Assert.Equal([one], repo.R.Describe(two).Parents);
         Assert.Equal("one\n", repo.R.ReadFileAt(two, "a.txt"));
@@ -1577,7 +1650,7 @@ public abstract class SourceControlContractTests : IDisposable
         Write(copy.Folder, "kept.log", "wanted\n");
         Write(copy.Folder, "build/out.bin", "other\n");
 
-        var id = repo.R.CommitFile(copy, "kept.log", "Keep the log");
+        var id = repo.R.CommitFile(copy, "kept.log", Said("Keep the log"));
 
         Assert.Equal("wanted\n", repo.R.ReadFileAt(id, "kept.log"));
         Assert.False(repo.R.FileExistsAt(id, "build"));
@@ -1591,10 +1664,10 @@ public abstract class SourceControlContractTests : IDisposable
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "one\n");
 
-        Fails(() => repo.R.CommitFile(copy, "missing.txt", "Nothing"));
+        Fails(() => repo.R.CommitFile(copy, "missing.txt", Said("Nothing")));
 
         Assert.Equal(["a.txt"], repo.R.ChangedPaths(copy));
-        Assert.NotNull(repo.R.CommitAll(copy, "Now all"));
+        Assert.NotNull(repo.R.CommitAll(copy, Said("Now all")));
     }
 
     [Fact]

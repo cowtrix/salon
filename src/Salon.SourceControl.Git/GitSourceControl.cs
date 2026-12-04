@@ -42,6 +42,8 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 {
     private const string NoCommit = "0000000000000000000000000000000000000000";
 
+    private const string SalonStart = "salon: ";
+
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -139,16 +141,27 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public CommitInfo Describe(string commit)
     {
         var id = Resolve(commit);
-        var parts = Must(_main, null, "log", "--max-count=1", "--format=%P%x00%an%x00%ae%x00%s", id, "--").Split('\0');
+        var parts = Must(_main, null, "log", "--max-count=1", "--format=%P%x00%an%x00%ae%x00%B", id, "--").Split('\0');
         if (parts.Length < 4)
         {
             throw new SourceControlException($"Git gave no description of commit '{commit}'.");
         }
 
+        // Git's own subject joins the lines of the first paragraph; the contract's is the first line alone.
+        var signature = new Signature(parts[1], parts[2]);
+        var subject = parts[3].TrimStart('\n', '\r').Split('\n')[0].TrimEnd('\r');
         return new CommitInfo(
             parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries),
-            new Signature(parts[1], parts[2]),
-            parts[3].TrimEnd('\n', '\r'));
+            signature,
+            subject,
+            signature == author && subject.StartsWith(SalonStart, StringComparison.Ordinal));
+    }
+
+    public bool Carries(string commit, CommitMessage message)
+    {
+        var text = Text(message);
+        var parts = Must(_main, null, "log", "--max-count=1", "--format=%an%x00%ae%x00%B", Resolve(commit), "--").Split('\0');
+        return parts.Length == 3 && new Signature(parts[0], parts[1]) == author && parts[2].TrimEnd('\n', '\r') == text;
     }
 
     public string? ResolveCommit(string name) => TryResolve(name);
@@ -205,8 +218,9 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
 
-    public string? Merge(string commit, string message)
+    public string? Merge(string commit, CommitMessage message)
     {
+        var text = Text(message);
         if (UnderWay() is { } already)
         {
             return $"The repository has {already} under way.";
@@ -219,7 +233,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
         // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
         var result = git.Run(
-            ["-c", "commit.gpgsign=false", "merge", "--strategy=ort", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "-m", message, id],
+            ["-c", "commit.gpgsign=false", "merge", "--strategy=ort", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "--no-log", "--cleanup=verbatim", "-m", text, id],
             _main,
             Identity());
         if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
@@ -236,8 +250,9 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return result.ExitCode == 0 ? "git said it merged, and the commit is not in what is checked out." : result.Output.Trim();
     }
 
-    public string? MergeCommits(string ours, string theirs, string message)
+    public string? MergeCommits(string ours, string theirs, CommitMessage message)
     {
+        var text = Text(message);
         var (a, b) = (Resolve(ours), Resolve(theirs));
         if (IsAncestor(b, a))
         {
@@ -251,16 +266,17 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
         var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
         return tree.ExitCode == 0
-            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", tree.Stdout.Trim(), "-p", a, "-p", b, "-m", message).Trim()
+            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", tree.Stdout.Trim(), "-p", a, "-p", b, "-m", text).Trim()
             : null;
     }
 
-    public string? MergeMarked(string ours, string theirs, string message)
+    public string? MergeMarked(string ours, string theirs, CommitMessage message)
     {
+        var text = Text(message);
         var (a, b) = (Resolve(ours), Resolve(theirs));
         var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
         return tree.ExitCode == 1 && tree.Stdout.Split('\n', 2)[0].Trim() is { Length: > 0 } marked
-            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", marked, "-p", a, "-p", b, "-m", message).Trim()
+            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", marked, "-p", a, "-p", b, "-m", text).Trim()
             : null;
     }
 
@@ -404,8 +420,9 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         Must(copy.Folder, InCopy(copy), "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
-    public string? CommitAll(WorkingCopy copy, string message)
+    public string? CommitAll(WorkingCopy copy, CommitMessage message)
     {
+        var text = Text(message);
         var environment = InCopy(copy);
         Must(copy.Folder, environment, "add", "--all");
         if (git.Run(["diff", "--cached", "--quiet"], copy.Folder, environment).ExitCode == 0)
@@ -413,17 +430,21 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return null;
         }
 
-        Must(copy.Folder, environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--message", message);
+        Must(copy.Folder, environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--cleanup=verbatim", "--message", text);
         return Must(copy.Folder, environment, "rev-parse", "HEAD").Trim();
     }
 
-    public string CommitFile(WorkingCopy copy, string relativePath, string message)
+    public string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message)
     {
+        var text = Text(message);
         var environment = InCopy(copy);
         Must(copy.Folder, environment, "--literal-pathspecs", "add", "--force", "--", relativePath);
-        Must(copy.Folder, environment, "--literal-pathspecs", "-c", "commit.gpgsign=false", "commit", "--no-verify", "--only", "--message", message, "--", relativePath);
+        Must(copy.Folder, environment, "--literal-pathspecs", "-c", "commit.gpgsign=false", "commit", "--no-verify", "--cleanup=verbatim", "--only", "--message", text, "--", relativePath);
         return Must(copy.Folder, environment, "rev-parse", "HEAD").Trim();
     }
+
+    /// <summary>The whole text of a commit of salon's. Throws <see cref="CommitMessageException"/> where the message does not hold together.</summary>
+    private static string Text(CommitMessage message) => SalonStart + CommitRenderer.Render(message, CommitBy.Salon);
 
     private Dictionary<string, string> Identity() => new()
     {

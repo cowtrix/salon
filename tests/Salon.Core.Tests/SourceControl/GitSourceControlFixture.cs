@@ -85,6 +85,9 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     }
 
     /// <summary>Moving a branch leaves git's index as it was; the files were written by hand, so the index is made to match the commit.</summary>
+    public string CommitByHand(string repositoryFolder, string parent, string message, Signature author) =>
+        Git(repositoryFolder, Identity(author), "commit-tree", $"{parent}^{{tree}}", "-p", parent, "-m", message).Trim();
+
     public void SettleCheckout(string repositoryFolder) => Git(repositoryFolder, null, "reset", "--quiet");
 
     /// <summary>Commits a link (a git symbolic link entry) at <paramref name="path"/> on top of <paramref name="parent"/>, without making one on disk. Returns the commit.</summary>

@@ -51,7 +51,7 @@ public sealed class CatalogueSimulatedTests : IDisposable
 
         // The merge touches only the other file, and the catalogue in the checkout was changed by minting,
         // which a merge that overwrote it would refuse; the mark holds either way.
-        var refusal = _world.Open().Merge(commit, "merge");
+        var refusal = _world.Open().Merge(commit, TestMessages.Said("merge"));
         Assert.Null(refusal);
 
         Assert.Equal(2, Fresh().Mint(Addresses.Task).Number);

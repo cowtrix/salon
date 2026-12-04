@@ -311,7 +311,7 @@ public static class PlanTasks
         {
             var at = repository.ResolveBranch(branch);
             if (repository.Conflicts(at, conflict.From) is not { Count: > 0 } paths
-                || repository.MergeMarked(at, conflict.From, $"{Git.CommitPrefix}begin the merge of {state.Into}") is not { } marked)
+                || repository.MergeMarked(at, conflict.From, CommitLines.Message(CommitKind.BeginMerge, $"of {state.Into}") with { Plan = address }) is not { } marked)
             {
                 throw Refused($"{branch} as it now stands does not conflict with {state.Into} as it was, so there is nothing to mend.");
             }

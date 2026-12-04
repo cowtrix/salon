@@ -111,7 +111,7 @@ public class DriverSourceControlSourceTests
     private static readonly string[] Forbidden =
         ["new Git(", "Git.FindRoot", "Git.CommitAll", "Git.ChangedPaths", "Git.IgnoredFiles", "Git.CommitFile", "AddWorktree", "RemoveWorktree"];
 
-    private static string EngineSource(string file)
+    private static string Sources()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
@@ -119,7 +119,24 @@ public class DriverSourceControlSourceTests
             directory = directory.Parent;
         }
 
-        return File.ReadAllText(Path.Combine(directory.FullName, "src", "Salon.Engine", file));
+        return Path.Combine(directory.FullName, "src");
+    }
+
+    private static string EngineSource(string file) => File.ReadAllText(Path.Combine(Sources(), "Salon.Engine", file));
+
+    [Fact]
+    public void Only_the_source_control_implementations_write_salons_mark_on_a_commit()
+    {
+        var sources = Sources();
+        var written = Directory.EnumerateFiles(sources, "*", SearchOption.AllDirectories)
+            .Where(file => Path.GetExtension(file) is ".cs" or ".razor")
+            .Select(file => (File: file, Parts: Path.GetRelativePath(sources, file).Split(Path.DirectorySeparatorChar)))
+            .Where(one => !one.Parts[0].StartsWith("Salon.SourceControl.", StringComparison.Ordinal) && !one.Parts.Any(part => part is "bin" or "obj"))
+            .Where(one => File.ReadAllText(one.File) is var text
+                && (text.Contains("\"salon: ", StringComparison.Ordinal) || text.Contains("CommitPrefix", StringComparison.Ordinal)))
+            .Select(one => string.Join('/', one.Parts));
+
+        Assert.Empty(written);
     }
 
     [Theory]
