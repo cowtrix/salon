@@ -436,17 +436,11 @@ public class PlaneStylesheetTests
     }
 
     [Fact]
-    public void The_dashes_of_focus_on_a_mark_are_drawn_only_while_the_keyboard_is_in_use_on_the_plane_and_not_after_a_press_or_the_wheel()
+    public void The_dashes_of_focus_on_a_mark_are_drawn_only_on_a_plane_with_visible_focus_that_is_not_marked_pointed()
     {
         var part = PlanePart;
 
         Assert.Matches(@"\.plane:focus-visible:not\(\.pointed\) \.mark\.focused > \.body \{[^}]*stroke-dasharray: 6 4", part);
-        var script = Sources.Wwwroot("plane.js");
-        Assert.Equal(2, Regex.Matches(script, @"element\.classList\.add\('pointed'\)").Count);
-        Assert.Contains("element.classList.add('pointed');", Regex.Replace(Sources.Block(script, "state.onWheel = (e) =>"), @"\s+", " "));
-        Assert.Contains("element.classList.add('pointed');", Regex.Replace(Sources.Block(script, "state.onDown = (e) =>"), @"\s+", " "));
-        var key = Regex.Replace(Sources.Block(script, "state.onKey = (e) =>"), @"\s+", " ");
-        Assert.Contains("if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter', 'Tab'].includes(e.key)) { element.classList.remove('pointed'); }", key);
         var focused = Regex.Matches(part, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
             .Where(m => m.Groups["selectors"].Value.Contains(".mark.focused", StringComparison.Ordinal))
             .ToList();

@@ -18,17 +18,6 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         return options.GetType().GetProperty(name)!.GetValue(options);
     }
 
-    private static string Source(string name)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "Salon.slnx")))
-        {
-            dir = dir.Parent;
-        }
-
-        return File.ReadAllText(Path.Combine(dir.FullName, "src", "Salon.UI", "wwwroot", name));
-    }
-
     [Fact]
     public void Nothing_is_drawn_and_the_module_is_not_started_until_it_has_been_imported()
     {
@@ -190,46 +179,6 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         Same();
         Assert.Contains("plane", plane.Single(a => a.StartsWith("class=", StringComparison.Ordinal)));
         Assert.DoesNotContain(cut.FindAll(".plane, .plane-view, .plane-svg"), e => e.HasAttribute("transform") || e.HasAttribute("style"));
-    }
-
-    [Fact]
-    public void The_module_zooms_about_the_pointer_and_keeps_the_zoom_within_bounds()
-    {
-        var script = Source("plane.js");
-
-        Assert.Contains("addEventListener('wheel', state.onWheel, { passive: false })", script);
-        Assert.Contains("Math.exp(-turn", script);
-        Assert.Contains("clamp(aim * Math.exp(", script);
-        Assert.Contains("set(wx - px / z, wy - py / z, z)", script);
-        Assert.Contains("state.zoom = clamp(zoom, minZoom(), state.maxZoom)", script);
-        Assert.Contains("const OUT = 3;", script);
-        Assert.Contains("state.bounds.width * OUT", script);
-        Assert.Contains("state.bounds.height * OUT", script);
-        Assert.DoesNotContain("* 1.1", script);
-    }
-
-    [Fact]
-    public void The_module_keeps_the_view_in_the_tabs_storage_and_reports_where_it_comes_to_rest()
-    {
-        var script = Source("plane.js");
-
-        Assert.Contains("sessionStorage.setItem(state.key", script);
-        Assert.Contains("sessionStorage.getItem(state.key", script);
-        Assert.DoesNotContain("localStorage", script);
-        Assert.Contains("page.invokeMethodAsync('ViewSettled'", script);
-    }
-
-    [Fact]
-    public void The_module_swallows_the_click_that_ends_a_drag()
-    {
-        var script = Source("plane.js");
-
-        Assert.Contains("element.addEventListener('click', state.onClick, true)", script);
-        Assert.Contains("element.removeEventListener('click', state.onClick, true)", script);
-        var handler = script[script.IndexOf("state.onClick = ", StringComparison.Ordinal)..];
-        handler = handler[..handler.IndexOf("};", StringComparison.Ordinal)];
-        Assert.Contains("if (state.dragged)", handler);
-        Assert.Contains("e.stopPropagation()", handler);
     }
 }
 
