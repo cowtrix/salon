@@ -69,7 +69,7 @@ internal static class CheckRuns
             cancellationToken.ThrowIfCancellationRequested();
             MeasuredClaims.Record(resources, repositoryRoot, kind, result);
             return result.End == ToolProcessEnd.TimedOut
-                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]", result.Usage)
+                ? (-1, $"{result.Output}\n{CheckStop.Note(timeout)}", result.Usage)
                 : (result.ExitCode, result.Output, result.Usage);
         }
         finally

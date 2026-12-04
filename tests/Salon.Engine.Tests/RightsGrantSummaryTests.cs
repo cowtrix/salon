@@ -18,7 +18,7 @@ public class RightsGrantSummaryTests
         var summary = SummaryWriter.Write(Log(
             new StepStarted { StepId = "write", Attempt = 1, BaseCommit = "c" },
             new RightsGranted { StepId = "write", Attempt = 1, Rights = [new StepRight { Name = "web-read", Hosts = ["a.example", "b.example"] }, new StepRight { Name = "search" }, new StepRight { Name = "web-read", Any = true }] },
-            new StepFinished { StepId = "write", Attempt = 1, Succeeded = true, Result = "r" }), new SalonConfig());
+            new StepFinished { StepId = "write", Attempt = 1, Succeeded = true, Result = "r" }), Templates.Load("direct"), new SalonConfig());
 
         Assert.Contains("## Rights granted\n\n- write attempt 1: `web-read` (a.example, b.example), `search`, `web-read` (any host)\n", summary);
     }
@@ -26,7 +26,7 @@ public class RightsGrantSummaryTests
     [Fact]
     public void A_task_with_no_grant_has_no_such_section()
     {
-        var summary = SummaryWriter.Write(Log(new StepFinished { StepId = "write", Attempt = 1, Succeeded = true, Result = "r" }), new SalonConfig());
+        var summary = SummaryWriter.Write(Log(new StepFinished { StepId = "write", Attempt = 1, Succeeded = true, Result = "r" }), Templates.Load("direct"), new SalonConfig());
 
         Assert.DoesNotContain("Rights granted", summary);
     }

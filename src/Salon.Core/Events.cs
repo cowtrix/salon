@@ -394,6 +394,10 @@ public sealed record StepFinished : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TimedOut { get; init; }
 
+    /// <summary>The step's agent was stopped at the step's time, whatever it was and whatever it kept. A log from before this was recorded shows it only by <see cref="TimedOut"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StoppedAtTime { get; init; }
+
     /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
     /// Null in a log written before this was recorded.

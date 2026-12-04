@@ -38,6 +38,12 @@ budget: 1000
 
 - implement: No loop to retry
 
+## Friction
+
+- stopped: implement attempt 2: wrote outside the write scope: `notes.txt`
+- stopped: implement attempt 2: escalated: "No loop to retry"
+- waited: implement attempt 2: the escalation has not been acted on
+
 ## Files reported changed
 
 - `notes.txt`

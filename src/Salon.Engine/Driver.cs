@@ -1874,10 +1874,11 @@ public sealed class Driver
             }
 
             Check(DriverPoint.AfterProvider, action);
+            var ranOut = timedOut && !succeeded;
 
             if (tools.Cannot is { } why)
             {
-                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, Result = why });
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, StoppedAtTime = ranOut, Result = why });
                 return;
             }
 
@@ -1895,7 +1896,8 @@ public sealed class Driver
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Succeeded = false,
-                    Result = "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                    StoppedAtTime = ranOut,
+                    Result = "files left behind by tool calls: "+ string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
                         + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.",
                 });
                 return;
@@ -1911,7 +1913,8 @@ public sealed class Driver
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Succeeded = false,
-                    Result = $"scope violation: {PlanDocumentChange.Explain(outside, document)}",
+                    StoppedAtTime = ranOut,
+                    Result = $"scope violation:{PlanDocumentChange.Explain(outside, document)}",
                 });
                 return;
             }
@@ -1946,7 +1949,7 @@ public sealed class Driver
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, Commit = commit, Result = result, Files = files });
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()
@@ -1964,7 +1967,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll(), ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
+                var text = SummaryWriter.Write(_store.ReadAll(), workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -1992,7 +1995,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 

@@ -1,0 +1,470 @@
+using System.Globalization;
+
+namespace Salon.Core;
+
+/// <summary>What got in a task's way, of one sort.</summary>
+public enum FrictionKind
+{
+    Refused,
+    BrokeOff,
+    Repeated,
+    WentRound,
+    NothingNew,
+    PassedUnchanged,
+    Waited,
+    Stopped,
+    ReviewFinding,
+}
+
+/// <summary>One thing that got in a task's way, as its log shows it.</summary>
+public sealed record FrictionItem
+{
+    public required FrictionKind Kind { get; init; }
+    public required string TaskId { get; init; }
+
+    /// <summary>Null where the item is of the task as a whole: a budget stop, or the waits summed.</summary>
+    public string? StepId { get; init; }
+
+    /// <summary>Null with no step, and where the step had started no attempt.</summary>
+    public int? Attempt { get; init; }
+
+    public required DateTimeOffset At { get; init; }
+
+    /// <summary>What happened, in salon's words. It holds names from the log, in backticks, and none of its free text.</summary>
+    public required string What { get; init; }
+
+    /// <summary>Free text from the log, whole and as written, to be shown only as a quotation. Null where there is none.</summary>
+    public string? Quote { get; init; }
+
+    /// <summary>Where the item is about attempts, the unweighted tokens they used, by model. Null for any other item.</summary>
+    public IReadOnlyDictionary<string, long>? TokensByModel { get; init; }
+
+    /// <summary>The tool, salon's or the harness's, of a call refused, broken off or repeated.</summary>
+    public string? Tool { get; init; }
+
+    /// <summary>How many times: calls refused or repeated, or the attempts a step reached by being run again.</summary>
+    public int? Count { get; init; }
+
+    /// <summary>The check that passed unchanged, or that was stopped at its time.</summary>
+    public string? Check { get; init; }
+
+    /// <summary>For a check that passed unchanged, what its failed run printed, which the check's reader can name the failed tests from.</summary>
+    public string? Output { get; init; }
+
+    /// <summary>How long was waited. Null for any other item, and for a stop nobody has acted on in the log given.</summary>
+    public TimeSpan? Waited { get; init; }
+}
+
+/// <summary>Works out from a task's log what got in its way. A pure function of the log and the workflow: it reads no clock.</summary>
+public static class Friction
+{
+    /// <summary>How many times the same call is made before it is repeated.</summary>
+    public const int Repeats = 3;
+
+    /// <summary>The attempt by which a step that is run again has gone round.</summary>
+    public const int RoundsAttempt = 4;
+
+    /// <summary>The least a task's waits to start and for resources come to before they are listed.</summary>
+    public static readonly TimeSpan LongWait = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// What the name of one of salon's tools holds where a harness lists it among its own calls. Salon records those
+    /// calls itself, so they are counted from its records alone.
+    /// </summary>
+    private const string SalonsOwn = "__salon__";
+
+    private const string ToolCall = "toolCall";
+
+    public static string Name(FrictionKind kind) => kind switch
+    {
+        FrictionKind.Refused => "refused",
+        FrictionKind.BrokeOff => "broke off",
+        FrictionKind.Repeated => "repeated",
+        FrictionKind.WentRound => "went round",
+        FrictionKind.NothingNew => "nothing new",
+        FrictionKind.PassedUnchanged => "passed unchanged",
+        FrictionKind.Waited => "waited",
+        FrictionKind.Stopped => "stopped",
+        FrictionKind.ReviewFinding => "review finding",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>The items of a log, in the order of the events that made each one so.</summary>
+    public static IReadOnlyList<FrictionItem> Of(IReadOnlyList<TaskEvent> log, Workflow workflow)
+    {
+        var reading = new Reading(log, workflow);
+        return Refused(reading)
+            .Concat(BrokeOff(reading))
+            .Concat(RepeatedByHarness(reading))
+            .Concat(RepeatedOfSalon(reading))
+            .Concat(WentRound(reading))
+            .Concat(NothingNew(reading))
+            .Concat(PassedUnchanged(reading))
+            .Concat(WaitedInAll(reading))
+            .Concat(Stops(reading))
+            .Concat(StoppedAtTime(reading))
+            .Concat(OutsideScope(reading))
+            .Concat(ReviewFindings(reading))
+            .OrderBy(found => found.Seq)
+            .Select(found => found.Item)
+            .ToList();
+    }
+
+    private readonly record struct Found(long Seq, FrictionItem Item);
+
+    private sealed class Reading(IReadOnlyList<TaskEvent> log, Workflow workflow)
+    {
+        public IReadOnlyList<TaskEvent> Log { get; } = log;
+        public Workflow Workflow { get; } = workflow;
+        private string TaskId { get; } = log.OfType<TaskStarted>().FirstOrDefault()?.TaskId ?? "";
+
+        private readonly Dictionary<long, ToolCallStarted> _calls = log.OfType<ToolCallStarted>().GroupBy(c => c.Seq).ToDictionary(g => g.Key, g => g.First());
+
+        public ToolCallStarted? Call(long seq) => _calls.GetValueOrDefault(seq);
+
+        public Found Item(FrictionKind kind, TaskEvent at, string? step, int? attempt, string what, Func<FrictionItem, FrictionItem>? with = null)
+        {
+            var item = new FrictionItem { Kind = kind, TaskId = TaskId, StepId = step, Attempt = attempt, At = at.At, What = what };
+            return new Found(at.Seq, with is null ? item : with(item));
+        }
+
+        public IReadOnlyDictionary<string, long> Tokens(string step, Func<int, bool> attempts)
+        {
+            var models = Log.OfType<StepStarted>().Where(s => s.StepId == step)
+                .GroupBy(s => s.Attempt)
+                .ToDictionary(g => g.Key, g => g.Last().Model ?? "");
+            return Log.OfType<UsageReported>()
+                .Where(u => u.StepId == step && attempts(u.Attempt))
+                .GroupBy(u => models.GetValueOrDefault(u.Attempt, ""))
+                .ToDictionary(g => g.Key, g => g.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens), StringComparer.Ordinal);
+        }
+    }
+
+    private static IEnumerable<Found> Refused(Reading reading) =>
+        reading.Log.OfType<ToolCallRefused>()
+            .GroupBy(c => (c.StepId, c.Attempt, c.Tool))
+            .Select(g => reading.Item(FrictionKind.Refused, g.First(), g.Key.StepId, g.Key.Attempt, $"`{g.Key.Tool}` refused {Times(g.Count())}",
+                item => item with { Tool = g.Key.Tool, Count = g.Count(), Quote = g.First().Reason }));
+
+    private static bool BrokenOff(ToolCallFinished call) => call.End is ToolCallFinished.TimedOut or ToolCallFinished.Failed;
+
+    private static IEnumerable<Found> BrokeOff(Reading reading)
+    {
+        foreach (var finished in reading.Log.OfType<ToolCallFinished>().Where(BrokenOff))
+        {
+            var tool = reading.Call(finished.Call)?.Tool ?? "";
+            var failed = finished.End == ToolCallFinished.Failed;
+            yield return reading.Item(FrictionKind.BrokeOff, finished, finished.StepId, finished.Attempt,
+                $"`{tool}` {(failed ? "could not be carried out" : "was stopped at a call's time")}",
+                // The output of a call stopped at its time is its log, which says nothing of why.
+                item => item with { Tool = tool, Quote = failed && finished.Output.Length > 0 ? finished.Output : null });
+        }
+    }
+
+    private static IEnumerable<Found> RepeatedByHarness(Reading reading)
+    {
+        // Per attempt, the calls made since a file last changed, each with the events that made it.
+        var runs = new Dictionary<(string Step, int Attempt), Dictionary<string, List<AgentOutput>>>();
+        var found = new List<Found>();
+        foreach (var e in reading.Log)
+        {
+            switch (e)
+            {
+                case AgentOutput { Kind: ToolCall } call when !ToolOf(call.Text).Contains(SalonsOwn, StringComparison.Ordinal):
+                    if (!runs.TryGetValue((call.StepId, call.Attempt), out var calls))
+                    {
+                        runs[(call.StepId, call.Attempt)] = calls = new(StringComparer.Ordinal);
+                    }
+
+                    if (!calls.TryGetValue(call.Text, out var made))
+                    {
+                        calls[call.Text] = made = [];
+                    }
+
+                    made.Add(call);
+                    break;
+                case FileChanged file:
+                    End((file.StepId, file.Attempt));
+                    break;
+                case ToolCallFinished { ChangedPaths.Count: > 0 } changed:
+                    End((changed.StepId, changed.Attempt));
+                    break;
+                // A resumed attempt starts again from where it began.
+                case StepStarted started:
+                    End((started.StepId, started.Attempt));
+                    break;
+            }
+        }
+
+        foreach (var attempt in runs.Keys.ToList())
+        {
+            End(attempt);
+        }
+
+        return found;
+
+        void End((string Step, int Attempt) attempt)
+        {
+            if (!runs.Remove(attempt, out var calls))
+            {
+                return;
+            }
+
+            foreach (var made in calls.Values.Where(made => made.Count >= Repeats))
+            {
+                var third = made[Repeats - 1];
+                var tool = ToolOf(third.Text);
+                found.Add(reading.Item(FrictionKind.Repeated, third, attempt.Step, attempt.Attempt, $"`{tool}` called {Times(made.Count)} alike with no file changed between",
+                    item => item with { Tool = tool, Count = made.Count, Quote = third.Text }));
+            }
+        }
+    }
+
+    /// <summary>The name in the text of a harness's call, which is the name, a space and the input.</summary>
+    private static string ToolOf(string call) => call.IndexOf(' ') is >= 0 and var space ? call[..space] : call;
+
+    private static IEnumerable<Found> RepeatedOfSalon(Reading reading)
+    {
+        var failures = reading.Log.Select(e => e switch
+        {
+            ToolCallRefused r => (Event: e, r.StepId, r.Attempt, r.Tool, r.Select),
+            ToolCallFinished f when BrokenOff(f) && reading.Call(f.Call) is { } c => (Event: e, f.StepId, f.Attempt, c.Tool, c.Select),
+            _ => default,
+        }).Where(f => f.Event is not null);
+
+        return failures
+            .GroupBy(f => (f.StepId, f.Attempt, f.Tool, Select: string.Join('\n', f.Select)))
+            .Where(g => g.Count() >= Repeats)
+            .Select(g =>
+            {
+                var selection = string.Join(' ', g.First().Select);
+                return reading.Item(FrictionKind.Repeated, g.ElementAt(Repeats - 1).Event, g.Key.StepId, g.Key.Attempt,
+                    $"`{g.Key.Tool}` refused or broken off {Times(g.Count())} for the same selection",
+                    item => item with { Tool = g.Key.Tool, Count = g.Count(), Quote = selection.Length > 0 ? selection : null });
+            });
+    }
+
+    /// <summary>
+    /// Counts for each step its first attempt and each later one that was the first it started after a loop, a gate's
+    /// send-back or a retry. An attempt run for answers, for a conflict alone or again after its time is not counted.
+    /// </summary>
+    private static IEnumerable<Found> WentRound(Reading reading)
+    {
+        var sentBack = 0;
+        var steps = new Dictionary<string, (int Last, int SentBack, List<StepStarted> Counted)>(StringComparer.Ordinal);
+        foreach (var e in reading.Log)
+        {
+            if (e is LoopIteration or GateSentBack or Retried)
+            {
+                sentBack++;
+            }
+            else if (e is StepStarted started)
+            {
+                if (!steps.TryGetValue(started.StepId, out var step))
+                {
+                    steps[started.StepId] = (started.Attempt, sentBack, [started]);
+                }
+                else if (started.Attempt > step.Last)
+                {
+                    if (sentBack > step.SentBack)
+                    {
+                        step.Counted.Add(started);
+                    }
+
+                    steps[started.StepId] = (started.Attempt, sentBack, step.Counted);
+                }
+            }
+        }
+
+        foreach (var (id, step) in steps)
+        {
+            if (step.Counted.Count < RoundsAttempt)
+            {
+                continue;
+            }
+
+            var reached = step.Counted[RoundsAttempt - 1];
+            yield return reading.Item(FrictionKind.WentRound, reached, id, reached.Attempt,
+                $"reached {step.Counted.Count} attempts by loops, send-backs and retries, the {RoundsAttempt}th being attempt {reached.Attempt}",
+                item => item with { Count = step.Counted.Count, TokensByModel = reading.Tokens(id, attempt => attempt >= reached.Attempt) });
+        }
+    }
+
+    private static IEnumerable<Found> NothingNew(Reading reading)
+    {
+        var seen = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        // Steps with a commit whose files the log does not name, of which nothing can be said from there on.
+        var unknown = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var finished in reading.Log.OfType<StepFinished>())
+        {
+            if (reading.Workflow.FindStep(finished.StepId) is not { Kind: StepKind.Author })
+            {
+                continue;
+            }
+
+            if (!seen.TryGetValue(finished.StepId, out var files))
+            {
+                seen[finished.StepId] = files = new(StringComparer.Ordinal);
+            }
+
+            // A failed attempt that committed nothing was kept from changing anything, and says nothing of what it would.
+            var counts = finished.Commit is not null || finished.Succeeded;
+            if (counts && finished.Attempt > 1 && finished.Files is { } own && !unknown.Contains(finished.StepId) && own.All(files.Contains))
+            {
+                yield return reading.Item(FrictionKind.NothingNew, finished, finished.StepId, finished.Attempt,
+                    own.Count == 0 ? "changed no file" : "changed no file that its earlier attempts had not",
+                    item => item with { TokensByModel = reading.Tokens(finished.StepId, attempt => attempt == finished.Attempt) });
+            }
+
+            if (finished.Commit is not null)
+            {
+                if (finished.Files is null)
+                {
+                    unknown.Add(finished.StepId);
+                }
+                else
+                {
+                    files.UnionWith(finished.Files);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Found> PassedUnchanged(Reading reading)
+    {
+        // Per check, its last result where that failed and the task's work has stood since.
+        var failed = new Dictionary<string, CheckResult>(StringComparer.Ordinal);
+        foreach (var e in reading.Log)
+        {
+            switch (e)
+            {
+                case StepFinished { Commit: not null } or BroughtUpToDate or ConflictBegun:
+                    failed.Clear();
+                    break;
+                case CheckResult { ExitCode: not 0 } check:
+                    failed[check.Name] = check;
+                    break;
+                case CheckResult check when failed.Remove(check.Name, out var before):
+                    yield return reading.Item(FrictionKind.PassedUnchanged, check, before.StepId, before.Attempt,
+                        $"`{check.Name}` failed, and passed in {check.StepId} attempt {check.Attempt} with the work unchanged",
+                        item => item with { Check = check.Name, Output = before.Output });
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<Found> WaitedInAll(Reading reading)
+    {
+        var total = TimeSpan.Zero;
+        TaskEvent? reached = null;
+        foreach (var e in reading.Log)
+        {
+            var waited = e switch
+            {
+                StartAdmitted s => s.WaitedMs,
+                ResourceGranted r => r.WaitedMs,
+                _ => 0,
+            };
+            total += TimeSpan.FromMilliseconds(waited);
+            if (reached is null && total >= LongWait)
+            {
+                reached = e;
+            }
+        }
+
+        if (reached is not null)
+        {
+            yield return reading.Item(FrictionKind.Waited, reached, null, null, $"{Spoken(total)} in all to start or for the machine's resources",
+                item => item with { Waited = total });
+        }
+    }
+
+    /// <summary>Each escalation and budget stop, once as a stop and once with how long it stood.</summary>
+    private static IEnumerable<Found> Stops(Reading reading)
+    {
+        var attempts = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < reading.Log.Count; i++)
+        {
+            var e = reading.Log[i];
+            if (e is StepStarted started)
+            {
+                attempts[started.StepId] = started.Attempt;
+                continue;
+            }
+
+            if (e is not (Escalated or BudgetExceeded))
+            {
+                continue;
+            }
+
+            var step = (e as Escalated)?.StepId;
+            int? attempt = step is not null && attempts.TryGetValue(step, out var last) ? last : null;
+            var (name, what, quote) = e switch
+            {
+                Escalated x => ("escalation", "escalated", x.Reason),
+                BudgetExceeded { Until: not null } => ("budget stop", "stopped at the repository's limit for the period", null),
+                BudgetExceeded { Plan: { } plan } => ("budget stop", $"stopped at the budget of plan {plan}", null),
+                _ => ("budget stop", "stopped at the task's budget", (string?)null),
+            };
+            yield return reading.Item(FrictionKind.Stopped, e, step, attempt, what, item => item with { Quote = quote });
+
+            var acted = reading.Log.Skip(i + 1).FirstOrDefault(later => later is Retried or BudgetRaised or GivenUp);
+            TimeSpan? stood = acted is null ? null : acted.At - e.At;
+            yield return reading.Item(FrictionKind.Waited, e, step, attempt,
+                stood is { } time ? $"the {name} stood {Spoken(time)} until it was acted on" : $"the {name} has not been acted on",
+                item => item with { Waited = stood });
+        }
+    }
+
+    private static IEnumerable<Found> StoppedAtTime(Reading reading)
+    {
+        foreach (var e in reading.Log)
+        {
+            if (e is StepFinished finished && (finished.TimedOut || finished.StoppedAtTime))
+            {
+                yield return reading.Item(FrictionKind.Stopped, e, finished.StepId, finished.Attempt, "stopped at the step's time");
+            }
+            else if (e is CheckResult check && CheckStop.Stopped(check))
+            {
+                yield return reading.Item(FrictionKind.Stopped, e, check.StepId, check.Attempt, $"`{check.Name}` stopped at a check's time",
+                    item => item with { Check = check.Name });
+            }
+        }
+    }
+
+    private static IEnumerable<Found> OutsideScope(Reading reading) =>
+        reading.Log.OfType<ScopeViolation>()
+            .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
+                $"wrote outside the write scope: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}"));
+
+    private static IEnumerable<Found> ReviewFindings(Reading reading) =>
+        reading.Log.OfType<StepFinished>()
+            // A review that passed with nothing to say ends with no more than its verdict.
+            .Where(f => f.Succeeded && f.Result.Trim() is not ("" or "pass") && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Verify })
+            .Select(f => reading.Item(FrictionKind.ReviewFinding, f, f.StepId, f.Attempt, "passed with findings",
+                item => item with { Quote = f.Result }));
+
+    private static string Times(int count) => count == 1 ? "once" : $"{count.ToString(CultureInfo.InvariantCulture)} times";
+
+    private static string Spoken(TimeSpan span) =>
+        span.TotalMinutes < 1 ? "under a minute"
+        : span.TotalHours < 1 ? string.Create(CultureInfo.InvariantCulture, $"{(int)span.TotalMinutes} min")
+        : string.Create(CultureInfo.InvariantCulture, $"{(int)span.TotalHours} h {span.Minutes} min");
+}
+
+/// <summary>The line that ends the output of a check stopped at its time, which is all its <see cref="CheckResult"/> says of it.</summary>
+public static class CheckStop
+{
+    private const string Opening = "[The check was stopped after ";
+    private const string Closing = " minutes.]";
+
+    public static string Note(TimeSpan timeout) => string.Create(CultureInfo.InvariantCulture, $"{Opening}{timeout.TotalMinutes:0.##}{Closing}");
+
+    public static bool Stopped(CheckResult check)
+    {
+        var output = check.Output.TrimEnd();
+        var last = output[(output.LastIndexOf('\n') + 1)..];
+        // The number may have been written with a decimal comma, so it is not read.
+        return check.ExitCode == -1 && last.StartsWith(Opening, StringComparison.Ordinal) && last.EndsWith(Closing, StringComparison.Ordinal);
+    }
+}

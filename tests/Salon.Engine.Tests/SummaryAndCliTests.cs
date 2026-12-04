@@ -8,6 +8,8 @@ namespace Salon.Engine.Tests;
 
 public class SummaryTests
 {
+    private static Workflow Reviewed => Templates.Load("reviewed");
+
     private static IReadOnlyList<TaskEvent> RecordedLog()
     {
         var at = new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);
@@ -38,7 +40,7 @@ public class SummaryTests
     {
         var approved = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Approved", "summary.md")).ReplaceLineEndings("\n");
 
-        var actual = SummaryWriter.Write(RecordedLog(), new SalonConfig());
+        var actual = SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig());
         if (actual != approved)
         {
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "Approved", "summary.received.md"), actual);
@@ -58,7 +60,7 @@ public class SummaryTests
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "2222222222", Result = "done" },
         ];
 
-        Assert.Contains("| 30 | 22222222", SummaryWriter.Write(events, new SalonConfig()));
+        Assert.Contains("| 30 | 22222222", SummaryWriter.Write(events, Reviewed, new SalonConfig()));
     }
 
     /// <summary>Two finished attempts on two models, and one that never finished on a model no role level names.</summary>
@@ -85,19 +87,19 @@ public class SummaryTests
     [Fact]
     public void A_summary_gives_its_tokens_weighted_and_each_models_unweighted()
     {
-        var summary = SummaryWriter.Write(OnSeveralModels(), Weighing);
+        var summary = SummaryWriter.Write(OnSeveralModels(), Reviewed, Weighing);
 
         // 101 doubled, 210 at a twentieth, and 7 and 3 as they are: 222.5, rounded up once.
         Assert.Contains("\ntokens: 223\nby-model: =3, model-a=210, model-b=101, model-z=7\n", summary);
         Assert.Contains("| implement | 1 | model-b | passed: done | 202 |", summary);
         Assert.Contains("| review | 1 | model-a | failed: no | 11 |", summary);
-        Assert.Equal(summary, SummaryWriter.Write(OnSeveralModels(), Weighing));
+        Assert.Equal(summary, SummaryWriter.Write(OnSeveralModels(), Reviewed, Weighing));
     }
 
     [Fact]
     public void A_summary_written_without_weights_leaves_its_tokens_unsaid_and_still_gives_each_models()
     {
-        var summary = SummaryWriter.Write(OnSeveralModels(), null);
+        var summary = SummaryWriter.Write(OnSeveralModels(), Reviewed, null);
 
         Assert.Contains("\ntokens: \nby-model: =3, model-a=210, model-b=101, model-z=7\n", summary);
         Assert.Contains("| implement | 1 | model-b | passed: done |  | 22222222 |", summary);
@@ -111,7 +113,7 @@ public class SummaryTests
     {
         IReadOnlyList<TaskEvent> log = used ? OnSeveralModels() : [OnSeveralModels()[0]];
 
-        var summary = SummaryWriter.Write(log, Weighing);
+        var summary = SummaryWriter.Write(log, Reviewed, Weighing);
 
         Assert.Contains($"\nby-model: {line}\n", summary);
         Assert.Equal(TaskState.Fold(log).TokensByModel.OrderBy(m => m.Key, StringComparer.Ordinal), SummaryWriter.ReadByModel(line)!.OrderBy(m => m.Key, StringComparer.Ordinal));
@@ -170,7 +172,7 @@ public class SummaryTests
             new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
         ];
 
-        var lines = SummaryWriter.Write(events, new SalonConfig()).Split('\n');
+        var lines = SummaryWriter.Write(events, Reviewed, new SalonConfig()).Split('\n');
 
         Assert.Equal(["---", "task: r", "address: SAL-TK-7", "workflow: direct"], lines.Take(4));
     }
@@ -184,7 +186,7 @@ public class SummaryTests
             new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
         ];
 
-        var summary = SummaryWriter.Write(events, new SalonConfig());
+        var summary = SummaryWriter.Write(events, Reviewed, new SalonConfig());
 
         Assert.DoesNotContain("address:", summary);
         Assert.Equal(["---", "task: r", "workflow: direct"], summary.Split('\n').Take(3));
@@ -204,7 +206,7 @@ public class SummaryTests
     [Fact]
     public void The_same_log_always_gives_the_same_summary()
     {
-        Assert.Equal(SummaryWriter.Write(RecordedLog(), new SalonConfig()), SummaryWriter.Write(RecordedLog(), new SalonConfig()));
+        Assert.Equal(SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()), SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()));
     }
 
     [Fact]
@@ -215,7 +217,7 @@ public class SummaryTests
         var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
-        Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId), SimulatedTestRepo.DefaultConfig).Trim(), written);
+        Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId), Templates.Load("direct"), SimulatedTestRepo.DefaultConfig, SimulatedTestRepo.DefaultConfig).Trim(), written);
         Assert.Contains("stopped: gate", written);
     }
 }
