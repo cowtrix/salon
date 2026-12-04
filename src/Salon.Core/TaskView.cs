@@ -242,6 +242,9 @@ public sealed record TaskView
     /// <summary>What the task's agents put to the person, each with its thread, in the order put.</summary>
     public IReadOnlyList<QuestionThread> Questions { get; init; } = [];
 
+    /// <summary>The numbers of the questions with a reply or withdrawal that is not in the plan the task writes. Its gate is not approved while there is one.</summary>
+    public IReadOnlyList<long> QuestionsNotInPlan { get; init; } = [];
+
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
 
@@ -544,6 +547,7 @@ public sealed record TaskView
             EndedAsking = state.WaitsOnAnswers,
             RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
+            QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],
             BudgetStop = budgetStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",

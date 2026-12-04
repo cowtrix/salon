@@ -327,7 +327,7 @@
                 @if (step.Status == StepStatus.AwaitingDecision)
                 {
                     <div class="banner awaiting">
-                        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" />
+                        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" NotInPlan="task.QuestionsNotInPlan" />
                     </div>
                 }
 
