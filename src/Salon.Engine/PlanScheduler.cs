@@ -41,6 +41,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     private IReadOnlyList<Address> _owed = [];
     private IReadOnlyDictionary<Address, (string Gate, string Commit)> _landings = new Dictionary<Address, (string, string)>();
     private IRepository? _repository;
+    private PlanBranches? _branches;
     private RunningTasks? _running;
 
     // What a step comes after in another plan is met by that plan's log, which moves with no branch or log of
@@ -216,6 +217,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     /// would start and the repository's branch has moved, the plan's branch takes it in first and nothing starts.
     /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved.
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
+    /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
@@ -259,7 +261,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
         {
-            var settled = new PlanBranches(_repository, time).TakeIn(log) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
+            var settled = Branches().TakeIn(log, true) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
             return (Mend(log.State()), settled, null);
         }
 
@@ -282,7 +284,10 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 return behind ? TakeIn() : ([], !Land(log, state), null);
             }
 
-            return behind ? TakeIn() : ([], true, state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
+            // A runner that dies moves no log and no branch, so a taking in that waits on one is never settled.
+            return behind && !Branches().WaitsOnLanding(state, tip, from)
+                ? TakeIn()
+                : ([], !behind, state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
         }
 
         var ready = PlanSchedule.Ready(asked, document, Met);
@@ -308,6 +313,9 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.") { Text = step.Text };
         })], true, null);
     }
+
+    // Kept from look to look for what it has read of the repository.
+    private PlanBranches Branches() => _branches ??= new PlanBranches(_repository!, time);
 
     /// <summary>
     /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,

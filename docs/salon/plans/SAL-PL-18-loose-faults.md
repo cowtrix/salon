@@ -155,7 +155,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   `PlanRun.cs`, `Plans.cs`, `PlanCheck.cs`, `PlanChanges.cs` and `design.md`. Tests show a
   plan approved with a now-refused title, a later plan approved after the older one, and a
   change that adds such a title refused.
-- [ ] [[d]] {after c} **Let a landing's checks finish.**
+- [x] [[d]] {after c; by SAL-TK-207} **Let a landing's checks finish.**
   `PlanScheduler` does not take the repository's branch into a plan's branch while a
   landing's checks run and every incoming path is ignored by every one of those checks. The
   taking in is made after the run ends, and `PlanCarry` carries what passed. Incoming paths

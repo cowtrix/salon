@@ -127,7 +127,10 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// Where the two conflict nothing is merged and the conflict is recorded, once; a branch found to hold what
     /// conflicted is recorded as having taken it in.
     /// </summary>
-    public TakenIn? TakeIn(PlanLog log)
+    public TakenIn? TakeIn(PlanLog log) => TakeIn(log, false);
+
+    /// <param name="sparingLanding">Nothing is merged, and null given, where <see cref="WaitsOnLanding"/> as no other write to the plan can come between.</param>
+    internal TakenIn? TakeIn(PlanLog log, bool sparingLanding)
     {
         TakenIn? taken = null;
         log.Append(_time, plan =>
@@ -156,6 +159,11 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 // A mend's merge, or one made by hand, left the branch holding what conflicted.
                 taken = new TakenIn(at, null, []);
                 return new BranchTookIn { From = from, Commit = at };
+            }
+
+            if (sparingLanding && WaitsOnLanding(plan, at, from))
+            {
+                return null;
             }
 
             if (repository.CheckedOutBranch() == branch)
@@ -377,7 +385,10 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
     private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null);
 
-    /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
+    /// <summary>
+    /// Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it
+    /// begins, the first before the worktree is made: the log is to say a run is under way for as long as it can.
+    /// </summary>
     /// <param name="failedBefore">The tests a check named as failed on the commit before, which a pass of it shows to have passed unchanged.</param>
     /// <param name="taskId">The task whose checks these are, run again; null for the plan's own.</param>
     private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore = null, string? taskId = null)
@@ -386,13 +397,19 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         var commit = begun.Commit;
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
+        List<string> passed = [];
+        void Begin() => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed] });
+        Begin();
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
-            List<string> passed = [];
             foreach (var name in checks)
             {
-                RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed] });
+                if (passed.Count > 0)
+                {
+                    Begin();
+                }
+
                 var outcome = await CheckReruns.RunAsync(
                     config,
                     name,

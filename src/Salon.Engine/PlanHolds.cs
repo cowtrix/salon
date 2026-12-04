@@ -1,0 +1,46 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+public sealed partial class PlanBranches
+{
+    private readonly Dictionary<(string Tip, string From), IReadOnlyList<string>?> _incoming = [];
+
+    /// <summary>
+    /// Whether taking <paramref name="from"/> into the plan's branch at <paramref name="tip"/> waits: a landing's
+    /// checks run there, and each of them ignores every path the taking in would change, so what passes is carried
+    /// to what it leaves. Not where that cannot be told.
+    /// </summary>
+    internal bool WaitsOnLanding(PlanState plan, string tip, string from)
+    {
+        if (RunningChecks.Standing(plan).Checking is not { Why: BranchFailure.ForLanding } begun || begun.Commit != tip)
+        {
+            return false;
+        }
+
+        try
+        {
+            var config = ConfigLoader.Load(repository.MainRootFolder);
+            return Incoming(tip, from) is { } paths
+                && config.LandingChecks.All(check => config.CheckIgnores.TryGetValue(check, out var ignores) && paths.All(path => Globs.MatchesAny(ignores, path)));
+        }
+        catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.
+    private IReadOnlyList<string>? Incoming(string tip, string from)
+    {
+        if (!_incoming.TryGetValue((tip, from), out var paths))
+        {
+            var merged = repository.MergeCommits(tip, from, CommitLines.Message(CommitKind.TakeIn, from[..Math.Min(7, from.Length)]));
+            _incoming[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
+        }
+
+        return paths;
+    }
+}

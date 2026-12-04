@@ -222,6 +222,18 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       apart by the kind of problem and the step's letter, against the plan's document as it
       stood on its branch. A document that holds the change already adds nothing.
     - A plan not approved is held to every rule, as is one whose log cannot be read.
+13. **A landing's checks are let finish.** Changed 2026-12-05, SAL-TK-207. At a gate, the
+    plan's branch takes the repository's branch in before the landing's checks.
+    - While those checks run, a run of a failed one again included, nothing is taken in
+      where each of the landing's checks ignores every path the taking in would change
+      (`ignores` in `salon.json`; a check with none reads everything). The run ends, and a
+      later taking in carries what passed. Where the landing passed, its gate is shown and
+      the taking in waits for the approval.
+    - A path that any one of them reads is taken in at once, which stops the run. A run of
+      a failed one again is not stopped, but passing then shows no gate. Nothing is held
+      back where the paths or the configuration cannot be read, or the two branches
+      conflict.
+    - A run whose process is gone holds nothing back.
 
 Where plans and task state live is proposed in section 8.
 
