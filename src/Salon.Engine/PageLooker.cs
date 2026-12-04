@@ -12,8 +12,13 @@ namespace Salon.Engine;
 /// <param name="Started">Called with the process that serves the page, for the resource queue's attach.</param>
 internal sealed record LookJob(LookRequest Request, string WorkingDirectory, string Folder, long Call, TimeSpan Timeout, Action<Process>? Started = null);
 
-/// <summary>One page looked at: the file of its picture, or why there is none.</summary>
-internal sealed record LookedPage(string Path, string? File, string Title, IReadOnlyList<string> Errors, string? Failure);
+/// <summary>One page looked at: the files of its pictures, in the order taken, or why there is none.</summary>
+/// <param name="Title">The page's title when the last picture was taken.</param>
+internal sealed record LookedPage(string Path, IReadOnlyList<string> Files, string Title, IReadOnlyList<string> Errors, string? Failure)
+{
+    /// <summary>The step that could not be done, and why; null where every step was.</summary>
+    public string? Undone { get; init; }
+}
 
 /// <param name="Failure">Why no page was looked at; null when each page has its own outcome.</param>
 /// <param name="Served">What the command that serves the page printed.</param>
@@ -28,7 +33,7 @@ internal interface IPageLooker
 
 /// <summary>
 /// Serves the page with the project's command, has a headless browser of the machine's take a picture of each path,
-/// and stops both with everything they started.
+/// or do the call's steps on it, and stops both with everything they started.
 /// </summary>
 /// <param name="port">Gives the port the page is to be served on. Null takes one that is free.</param>
 /// <param name="browserStarted">Called with the browser's process once it has started.</param>
@@ -36,6 +41,12 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
     internal static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long is waited before the picture taken after a last step that is not one.</summary>
+    internal static readonly TimeSpan LastWait = TimeSpan.FromSeconds(1);
+
+    private const int MostListed = 20;
+    private const int LongestListed = 80;
 
     public async Task<LookResult> LookAsync(LookJob job, CancellationToken cancellationToken)
     {
@@ -92,14 +103,15 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
             var pages = new List<LookedPage>();
             for (var i = 0; i < job.Request.Paths.Count; i++)
             {
-                var file = Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png");
+                var stem = Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}");
+                var files = new List<string>();
                 try
                 {
-                    pages.Add(await ShootAsync(browser, job.Request, origin, job.Request.Paths[i], file, deadline.Token));
+                    pages.Add(await ShootAsync(browser, job.Request, origin, job.Request.Paths[i], stem, files, deadline.Token));
                 }
                 catch (Exception e) when (e is InvalidOperationException or WebSocketException or IOException or UnauthorizedAccessException)
                 {
-                    pages.Add(new LookedPage(job.Request.Paths[i], null, "", [], $"No picture was taken: {e.Message}"));
+                    pages.Add(new LookedPage(job.Request.Paths[i], files, "", [], $"{(files.Count == 0 ? "No picture was taken" : "No further picture was taken")}: {e.Message}"));
                 }
             }
 
@@ -128,19 +140,142 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
         LookResult Failed(string why) => new([], why, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed);
     }
 
-    private static async Task<LookedPage> ShootAsync(HeadlessBrowser browser, LookRequest request, string origin, string path, string file, CancellationToken token)
+    /// <param name="stem">What the files of this path's pictures begin with.</param>
+    /// <param name="files">Is given each picture's file once it is written, so that they are known should the rest fail.</param>
+    private static async Task<LookedPage> ShootAsync(HeadlessBrowser browser, LookRequest request, string origin, string path, string stem, List<string> files, CancellationToken token)
     {
         await using var tab = await browser.OpenTabAsync(token);
         await tab.EmulateAsync(request.Width, request.Height, request.Dark);
         if (await tab.LoadAsync(origin + path, LoadWait) is { } refused)
         {
-            return new LookedPage(path, null, "", [], $"The page did not load: {refused}");
+            return new LookedPage(path, files, "", [], $"The page did not load: {refused}");
         }
 
         await Task.Delay(TimeSpan.FromSeconds(request.Settle), token);
-        var title = (await tab.EvaluateAsync("document.title"))?.ToString() ?? "";
-        await File.WriteAllBytesAsync(file, await tab.PictureAsync(), token);
-        return new LookedPage(path, file, title, tab.Errors, tab.Loaded ? null : "The page had not finished loading when its picture was taken.");
+        var title = "";
+        string? undone = null;
+        if (request.Steps.Count == 0)
+        {
+            await PictureAsync($"{stem}.png");
+        }
+        else
+        {
+            for (var i = 0; i < request.Steps.Count && undone is null; i++)
+            {
+                undone = await TryAsync(i + 1, request.Steps[i]);
+            }
+
+            if (undone is null && request.Steps[^1].Do != LookStep.Picture)
+            {
+                await Task.Delay(LastWait, token);
+                undone = await TryAsync(request.Steps.Count + 1, new LookStep(LookStep.Picture));
+            }
+        }
+
+        var unfinished = files.Count > 0 && !tab.Loaded ? "The page had not finished loading when its picture was taken." : null;
+        return new LookedPage(path, files, title, tab.Errors, unfinished) { Undone = undone };
+
+        async Task PictureAsync(string file)
+        {
+            var now = (await tab.EvaluateAsync("document.title"))?.ToString() ?? "";
+            await File.WriteAllBytesAsync(file, await tab.PictureAsync(), token);
+            files.Add(file);
+            title = now;
+        }
+
+        // Null once the step is done; else what is said of it.
+        async Task<string?> TryAsync(int number, LookStep step)
+        {
+            try
+            {
+                if (step.Do == LookStep.Wait)
+                {
+                    await Task.Delay(step.Ms, token);
+                    return null;
+                }
+
+                // A step may have led the tab elsewhere on this machine, which is not to be acted on or pictured.
+                var at = (await tab.EvaluateAsync("location.origin"))?.ToString();
+                if (at != origin && at != origin.Replace("127.0.0.1", "localhost", StringComparison.Ordinal))
+                {
+                    return Said(number, step, "the page is no longer one that the repository's command serves.");
+                }
+
+                if (step.Do == LookStep.Picture)
+                {
+                    await PictureAsync($"{stem}-{files.Count + 1}.png");
+                }
+                else
+                {
+                    await ActAsync(tab, step);
+                }
+
+                return null;
+            }
+            catch (TargetRefusedException e)
+            {
+                return Said(number, step, e);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+            {
+                return Said(number, step, e.Message);
+            }
+        }
+    }
+
+    private static Task ActAsync(BrowserTab tab, LookStep step)
+    {
+        var target = step.Target switch
+        {
+            null => null,
+            { Css: { } css } => PageTarget.Selected(css),
+            var named => PageTarget.Named(named.Name!, named.Role),
+        };
+        return step.Do switch
+        {
+            LookStep.Click => tab.ClickAsync(target!),
+            LookStep.Hover => tab.HoverAsync(target!),
+            LookStep.Type => tab.TypeAsync(step.Text, target),
+            LookStep.Press => tab.PressAsync(step.Key),
+            LookStep.Wheel => tab.WheelAsync(target!, step.By.X, step.By.Y),
+            LookStep.Drag => tab.DragAsync(target!, step.By.X, step.By.Y),
+            _ => throw new InvalidOperationException($"\"{step.Do}\" is not something a step does."),
+        };
+    }
+
+    private static string Said(int number, LookStep step, string why) => $"Step {number} ({step.Do}): {why.ReplaceLineEndings(" ")}";
+
+    /// <summary>What is said of a step whose target cannot be acted on.</summary>
+    internal static string Said(int number, LookStep step, TargetRefusedException refused)
+    {
+        var (name, css) = (refused.Target.Name, refused.Target.Css);
+        var found = css is null ? $"\"{name}\"" : $"what matches the selector \"{css}\"";
+        var why = refused.Refusal switch
+        {
+            TargetRefusal.NoMatch when css is not null => $"nothing matches the selector \"{css}\".",
+            TargetRefusal.NoMatch => $"nothing is named \"{name}\". {OnThePage(step, refused)}",
+            TargetRefusal.SeveralMatches when css is not null => $"{refused.Count} things match the selector \"{css}\".",
+            TargetRefusal.SeveralMatches => $"{refused.Count} things are named \"{name}\".",
+            TargetRefusal.NotInView => $"{found} is not in view.",
+            _ => $"{found} is covered by {refused.CoveredBy}.",
+        };
+        return Said(number, step, why);
+    }
+
+    /// <summary>The names there are of the role asked for; where none was, of what the step would most likely act on.</summary>
+    private static string OnThePage(LookStep step, TargetRefusedException refused)
+    {
+        var role = refused.Target.Role ?? (step.Do == LookStep.Type ? "textbox" : "button");
+        var names = refused.Others.Where(o => o.Role == role).Select(o => o.Name).Distinct(StringComparer.Ordinal).ToList();
+        if (names.Count == 0)
+        {
+            return $"No {role} on the page has a name.";
+        }
+
+        var plural = role + (role.EndsWith('x') || role.EndsWith('s') || role.EndsWith("ch", StringComparison.Ordinal) ? "es" : "s");
+        var listed = string.Join(", ", names.Take(MostListed).Select(n => $"\"{(n.Length <= LongestListed ? n : n[..LongestListed] + "…")}\""));
+        var more = names.Count > MostListed ? $" and {names.Count - MostListed} more" : "";
+        return $"{char.ToUpperInvariant(plural[0])}{plural[1..]} on the page: {listed}{more}.";
     }
 
     /// <summary>Null once the port answers; else why it never did.</summary>

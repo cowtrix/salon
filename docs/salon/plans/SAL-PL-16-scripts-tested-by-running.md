@@ -209,7 +209,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   empty one with its input event; `/` alone ignored while writing elsewhere, and Ctrl+K taken
   everywhere; neither taken with a modal open or when already taken; `open`; `start` twice doing
   once; and no key from the page is heard after `stop`.
-- [ ] [[e]] {after a; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as
+- [x] [[e]] {after a; by SAL-TK-166; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as
   "The words" give them into the `LookRequest`, and refuses, before anything starts, an unknown `do`,
   a missing or extra field, a target with both `name` and `css`, `ms` out of range, more than 20
   steps and more than 12 pictures over the paths. `McpToolServer.Look` has the parameter with its
