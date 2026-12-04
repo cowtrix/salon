@@ -266,7 +266,7 @@ public class PlanViewTests
     public void A_gate_whose_landing_is_shown_is_at_the_gate_and_once_landed_done()
     {
         var all = Text.Replace("- [ ] [[b]]", "- [x] [[b]]").Replace("- [ ] [[c]]", "- [x] [[c]]").Replace("- [ ] [[d]]", "- [x] [[d]]")
-            .Replace("- [ ] [[f]]", "- [x] [[f]]");
+            .Replace("- [ ] [[f]]", "- [x] [[f]]").Replace("- [ ] [[e]]", "- [x] [[e]]");
         var shown = Approved(all, new LandingChecked { Seq = 2, Gate = "h", Commit = "c1" });
         var view = PlanView.Of(Read(all), shown, "");
 
@@ -280,6 +280,25 @@ public class PlanViewTests
         Assert.True(done.Finished);
         Assert.False(done.Runs);
         Assert.False(done.Declined);
+    }
+
+    [Fact]
+    public void A_landed_plan_waits_on_an_unticked_human_step_and_is_finished_once_it_is_marked()
+    {
+        const string text = "- [x] [[a]] {gate} Land.\n- [ ] [[b]] {after a; human} Look.";
+        var landed = Approved(text, new LandingMerged { Seq = 2, Gate = "a", Commit = "c2", From = "m1" });
+        var waits = PlanView.Of(Read(text), landed, "");
+
+        Assert.True(waits is { Landed: true, Finished: false, Runs: false });
+        Assert.Equal(["b"], waits.LeftToYou);
+        Assert.True(Step(waits, "b").YourTurn);
+        var node = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", waits)])
+            .Find(WorldView.PlanStepNodeId("demo", One, "b"))!;
+        Assert.True(node is { WaitsOnHuman: true, Live: true });
+
+        var marked = landed.Apply(new StepMarkedDone { Seq = 3, Step = "b", Branch = "main", From = "m2", Commit = "m3", By = "test", How = "page", Note = "" });
+
+        Assert.True(PlanView.Of(Read(text), marked, "").Finished);
     }
 
     [Fact]

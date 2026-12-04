@@ -99,6 +99,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>A plan whose last gate has landed and that is not finished.</summary>
+    public bool Landed { get; init; }
+
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
 
@@ -246,6 +249,8 @@ public sealed class WorldView
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
+                Landed = plan.LeftToYou.Count > 0,
+                WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
             });
@@ -264,9 +269,9 @@ public sealed class WorldView
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
                     Parts = step.Parts,
-                    State = StateOf(step.State),
-                    WaitsOnHuman = step.State == PlanStepState.AtGate,
-                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate,
+                    State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
+                    WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
+                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
                     Parent = planId,
                     Repository = repository,
                 });
@@ -337,6 +342,8 @@ public sealed class WorldView
     public static string PlanNodeId(string repository, Address plan) => $"{repository}/@plan/{plan}";
 
     public static string PlanStepNodeId(string repository, Address plan, string letter) => $"{PlanNodeId(repository, plan)}/{letter}";
+
+    private static bool YourTurn(PlanStepView step) => step.YourTurn || step.Parts.Any(part => part.YourTurn);
 
     /// <summary>A plan step's state as a node's.</summary>
     public static NodeState StateOf(PlanStepState state) => state switch

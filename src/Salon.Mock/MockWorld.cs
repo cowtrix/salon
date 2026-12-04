@@ -480,6 +480,24 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }));
     }
 
+    /// <summary>The last plan added has landed, and the human steps of those letters wait on the person, their turn come.</summary>
+    internal void LeftToYou(params string[] letters)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with
+        {
+            Plan = plan.Plan with
+            {
+                Runs = false,
+                Landed = true,
+                Finished = false,
+                LeftToYou = letters,
+                TasksUnderWay = false,
+                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = true } : s)],
+            },
+        };
+    }
+
     /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
     internal void CheckingLanding(string gate, bool awaitsTurn)
     {

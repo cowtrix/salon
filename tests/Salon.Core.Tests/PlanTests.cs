@@ -316,6 +316,10 @@ public class PlanCheckTests
     public void A_plan_that_ends_at_a_gate_with_steps_in_order_is_not_refused() =>
         Assert.Empty(Codes("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n- [ ] [[d]] {human} Try it."));
 
+    [Fact]
+    public void A_human_step_may_come_after_the_last_gate() =>
+        Assert.Empty(Codes("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Look."));
+
     [Theory]
     [InlineData("- [ ] [[a]] One.\n- [ ] [[a]] {gate} Land.", PlanProblemCode.LetterTwice)]
     [InlineData("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.UnknownStep)]

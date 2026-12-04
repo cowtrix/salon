@@ -21,10 +21,14 @@ public static class PlanSummary
         var steps = document?.Steps ?? Plans.AsApproved(plan, state.Steps).Steps;
         var last = steps.LastOrDefault(step => step.Gate && !step.Dropped)?.Letter;
         var finished = state.Declined is null && last is not null && state.Landed.Any(landed => landed.Gate == last);
+        // Said of the landing, since a mark made afterwards changes the plan's document and not this.
+        IReadOnlyList<string> left = finished && document is not null
+            ? [.. HumanSteps.Unticked(HumanSteps.Ticked(document, state), state).Select(step => $"{plan}{step.Letter}")]
+            : [];
         var sb = new StringBuilder();
         sb.Append("---\n");
         sb.Append($"plan: {plan}\n");
-        sb.Append($"outcome: {(state.Declined is not null ? "declined" : finished ? "finished" : "running")}\n");
+        sb.Append($"outcome: {(state.Declined is not null ? "declined" : left.Count > 0 ? "landed" : finished ? "finished" : "running")}\n");
         sb.Append($"approved: {Stamp(state.ApprovedAt)}\n");
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.Branch}\n");
@@ -36,6 +40,7 @@ public static class PlanSummary
         sb.Append($"# Plan {plan}\n\n");
         sb.Append(state.Declined is { } declined
             ? $"Declined{By(declined.By)}{Why(declined.Reason)} Its branch as it stood is tagged {declined.Tag}.\n\n"
+            : left.Count > 0 ? $"Landed: its last gate, {last}, landed in {state.Into}. At that landing these waited on the person to be marked done: {string.Join(", ", left)}.\n\n"
             : finished ? $"Finished: its last gate, {last}, landed in {state.Into}.\n\n"
             : "Still running.\n\n");
 

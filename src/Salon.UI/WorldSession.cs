@@ -415,7 +415,9 @@ public sealed class WorldSession
 
     public static string StateName(WorldNode node) => node.GivenUp ? "declined"
         : Idle(node) ? "idle"
+        : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"
         : node is { Kind: NodeKind.PlanStep, PlanStepState: { } step } ? StepStateName(step)
+        : node is { Kind: NodeKind.Plan, Landed: true } ? "landed"
         : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
         : StateName(node.State);
 

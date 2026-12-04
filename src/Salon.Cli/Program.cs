@@ -51,6 +51,7 @@ public static class Program
         salon plan budget <address> <weighted tokens>
         salon plan show <address>
         salon plan recheck <address>
+        salon plan done <step> [--note <text>]
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
@@ -90,6 +91,7 @@ public static class Program
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
+        plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
@@ -189,6 +191,8 @@ public static class Program
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
+                ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out),
+                ["plan", "done", var step, "--note", var note] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, note, Console.Out),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),

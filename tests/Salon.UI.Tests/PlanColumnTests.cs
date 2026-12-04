@@ -37,6 +37,32 @@ public class PlanColumnTests : PlaneContext
         public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Take($"recheck {plan}");
         public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Take($"budget {plan} {tokens}");
         public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Take($"decline {plan} '{reason}'");
+        public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => Take($"done {plan}{letter} '{note}'");
+    }
+
+    [Fact]
+    public async Task A_human_step_whose_turn_has_come_waits_on_the_person_and_has_a_button_that_marks_it_done()
+    {
+        var cut = Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Landed = true,
+            LeftToYou = ["b"],
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, State = PlanStepState.Waiting }],
+        });
+        var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
+
+        Assert.Contains("Landed, waiting on you", cut.Find(".plan-left").TextContent);
+        Assert.True(Session.World.Find(step)!.WaitsOnHuman);
+        Assert.False(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.WaitsOnHuman);
+        Assert.True(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.Live);
+
+        await cut.InvokeAsync(() => Session.Select(step));
+        cut.Render();
+        Press(cut, ".plan-done", "Mark done");
+
+        Answers(cut, $"Answered: done {First}b ''");
     }
 
     private sealed class Feed : ITaskFeed

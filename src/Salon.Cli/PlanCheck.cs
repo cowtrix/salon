@@ -166,9 +166,32 @@ public static class PlanCheck
         return Program.Ok;
     }
 
+    /// <summary><c>salon plan done</c>: the person marks a human step or part done.</summary>
+    public static int Done(string folder, string address, string note, TextWriter output, ISourceControl? sourceControl = null)
+    {
+        if (Addresses.ParseStep(address) is not { } step)
+        {
+            output.WriteLine("A step is marked done by its address: salon plan done SAL-PL-1c");
+            return Program.Invalid;
+        }
+
+        try
+        {
+            var repository = PlanLandings.Open(folder, sourceControl);
+            var marked = PlanMarksDone.Mark(repository, sourceControl, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, TimeProvider.System);
+            output.WriteLine($"{step.Plan}{step.Letter} is marked done, and ticked on {marked.Branch} at {Short(marked.Commit)}.");
+            return Program.Ok;
+        }
+        catch (SalonSetupException e)
+        {
+            output.WriteLine(e.Message);
+            return Program.Invalid;
+        }
+    }
+
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-    public static int Show(string folder, string address, TextWriter output, ISourceControl? sourceControl = null, SpendingLimit? spending = null)
+    public static int Show(string folder,string address, TextWriter output, ISourceControl? sourceControl = null, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -186,7 +209,9 @@ public static class PlanCheck
         }
 
         var tip = repository.ResolveBranch(branch);
-        var document = repository.ReadFileAt(tip, state.Document!) is { } text ? Plans.Read(plan, text) : null;
+        var document = repository.ReadFileAt(tip, state.Document!) is { } text
+            ? HumanSteps.Ticked(Plans.Read(plan, text), state, PlanMarksDone.OnInto(repository, plan, state))
+            : null;
         var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
         output.WriteLine(document is null
             ? $"{plan} on {branch}, landing in {into}: {state.Document} is not on {branch}."
@@ -205,6 +230,17 @@ public static class PlanCheck
         foreach (var landed in state.Landed)
         {
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
+        }
+
+        if (document is not null && state.Declined is null && HumanSteps.HasLanded(document, state)
+            && HumanSteps.Unticked(document, state) is { Count: > 0 } left)
+        {
+            output.WriteLine("The plan has landed, and is not finished: these wait on you.");
+            foreach (var step in left)
+            {
+                output.WriteLine($"  {plan}{step.Letter} {step.Title}");
+                output.WriteLine($"  salon plan done {plan}{step.Letter}");
+            }
         }
 
         foreach (var task in state.Tasks.Where(task => state.Declined is null && task is { Dropped: false, Discarded: false, Merged: null }))

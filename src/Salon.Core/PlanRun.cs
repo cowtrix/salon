@@ -30,11 +30,134 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(StepsStranded), "stepsStranded")]
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
 [JsonDerivedType(typeof(EscalationPassed), "escalationPassed")]
+[JsonDerivedType(typeof(StepMarkedDone), "stepMarkedDone")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
     public DateTimeOffset At { get; init; }
 }
+
+/// <summary>The person marked a human step or part done, and salon ticked it in a commit of its own.</summary>
+public sealed record StepMarkedDone : PlanEvent
+{
+    public required string Step { get; init; }
+
+    /// <summary>The branch the tick was committed on: the plan's while its last gate had not landed, else the repository's.</summary>
+    public required string Branch { get; init; }
+
+    /// <summary>The commit the branch was at before.</summary>
+    public required string From { get; init; }
+
+    /// <summary>The commit that holds the tick.</summary>
+    public required string Commit { get; init; }
+    public string By { get; init; } = "";
+
+    /// <summary><c>command</c> or <c>page</c>.</summary>
+    public string How { get; init; } = "";
+    public string Note { get; init; } = "";
+}
+
+/// <summary>What the person marks done of a plan: its human steps and parts.</summary>
+public static class HumanSteps
+{
+    /// <summary>The step or part is the person's: marked so itself, or a part of a step that is.</summary>
+    public static bool IsHuman(PlanDocument document, PlanStep step) =>
+        step.Human || (step.Of is { } of && document.Find(of) is { Human: true });
+
+    private static bool IsDropped(PlanDocument document, PlanStep step) =>
+        step.Dropped || (step.Of is { } of && document.Find(of) is { Dropped: true });
+
+    /// <summary>
+    /// The plan's document with the boxes the person has ticked read as ticked: those marked, and, once the last
+    /// gate has landed, each human one ticked in <paramref name="onInto"/>, the document as the repository's branch
+    /// has it. A step whose parts are then all ticked is ticked.
+    /// </summary>
+    public static PlanDocument Ticked(PlanDocument document, PlanState state, PlanDocument? onInto = null)
+    {
+        var landed = HasLanded(document, state);
+        bool Done(PlanStep step) =>
+            step.Ticked || state.Marked.Any(mark => mark.Letter == step.Letter)
+            || (landed && IsHuman(document, step) && onInto?.Find(step.Letter) is { Ticked: true });
+
+        var steps = document.Steps.Select(step => step with { Ticked = Done(step) }).ToList();
+        steps = [.. steps.Select(step => steps.Where(part => part.Of == step.Letter).ToList() is { Count: > 0 } parts
+            ? step with { Ticked = step.Ticked || parts.All(part => part.Ticked) }
+            : step)];
+        return document with { Steps = steps };
+    }
+
+    /// <summary>The plan is approved and its last gate has landed, whatever still waits on the person.</summary>
+    public static bool HasLanded(PlanDocument document, PlanState state) =>
+        state.Approved && document.LastGate is { } last && state.Landed.Any(landed => landed.Gate == last.Letter);
+
+    /// <summary>
+    /// The approved human steps and parts that are neither ticked nor dropped, as written. A step with parts is
+    /// named by its parts. <paramref name="document"/> is one <see cref="Ticked"/> gave.
+    /// </summary>
+    public static IReadOnlyList<PlanStep> Unticked(PlanDocument document, PlanState state) =>
+    [
+        .. document.Steps.Where(step =>
+            document.PartsOf(step.Letter).Count == 0
+            && IsHuman(document, step) && !step.Ticked && !IsDropped(document, step)
+            && state.Steps.Any(approved => approved.Letter == (step.Of ?? step.Letter) && !approved.Dropped)),
+    ];
+
+    /// <summary>
+    /// Why the step or part of that letter cannot be marked done, or null where its turn has come.
+    /// <paramref name="document"/> is one <see cref="Ticked"/> gave, and <paramref name="met"/> says of anything
+    /// outside the plan whether it is held.
+    /// </summary>
+    public static string? Refusal(PlanDocument document, PlanState state, string letter, Func<After, bool> met)
+    {
+        var address = $"{document.Address}{letter}";
+        if (!state.Approved)
+        {
+            return $"{document.Address} is not approved.";
+        }
+
+        if (state.Declined is not null)
+        {
+            return $"{document.Address} is declined.";
+        }
+
+        if (document.Find(letter) is not { } step
+            || !state.Steps.Any(approved => approved.Letter == (step.Of ?? step.Letter)))
+        {
+            return $"{address} is no step of the approved plan.";
+        }
+
+        if (!IsHuman(document, step))
+        {
+            return $"{address} is not the person's to do.";
+        }
+
+        if (IsDropped(document, step) || state.Steps.Any(approved => approved.Letter == (step.Of ?? step.Letter) && approved.Dropped))
+        {
+            return $"{address} is dropped.";
+        }
+
+        if (step.Ticked)
+        {
+            return $"{address} is done already.";
+        }
+
+        if (document.PartsOf(letter) is { Count: > 0 } parts)
+        {
+            return $"{address} has parts, and is marked done by them: {string.Join(", ", parts.Where(p => !p.Ticked && !p.Dropped).Select(p => $"{document.Address}{p.Letter}"))}.";
+        }
+
+        PlanStep[] held = step.Of is { } of && document.Find(of) is { } whole ? [step, whole] : [step];
+        var undone = held.SelectMany(one =>
+                document.WaitsOn(one).Where(before => document.Find(before) is not { Ticked: true }).Select(before => $"{document.Address}{before}")
+                    .Concat(one.After.Where(after => after.Thing != document.Address && !met(after)).Select(after => $"{after.Thing}{after.Letter}")))
+            .Distinct()
+            .ToList();
+        return undone.Count == 0 ? null : $"{address} comes after what is not done: {string.Join(", ", undone)}.";
+    }
+}
+
+/// <summary>A step or part the person marked done, with the commit that holds its tick.</summary>
+public sealed record MarkedStep(string Letter, string Commit);
 
 /// <summary>A step as the person approved it.</summary>
 public sealed record ApprovedStep
@@ -725,6 +848,12 @@ public sealed record PlanState
     /// <summary>How many of <see cref="Tasks"/> had been started when the last landing was merged.</summary>
     public int LandedTasks { get; init; }
 
+    /// <summary>The steps and parts the person marked done, in the order marked.</summary>
+    public IReadOnlyList<MarkedStep> Marked { get; init; } = [];
+
+    /// <summary>How many of <see cref="Marked"/> had been made when the last landing was merged.</summary>
+    public int LandedMarks { get; init; }
+
     /// <summary>How the plan was declined; null while it is not.</summary>
     public PlanDecline? Declined { get; init; }
 
@@ -887,7 +1016,16 @@ public sealed record PlanState
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn => this with { Landing = null, Approving = null },
-            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count },
+            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count },
+            // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
+            StepMarkedDone x when x.Branch == Branch => this with
+            {
+                Marked = [.. Marked, new MarkedStep(x.Step, x.Commit)],
+                Landing = null,
+                Approving = null,
+                Owed = Owed == x.From ? x.Commit : Owed,
+            },
+            StepMarkedDone x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit)] },
             BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
@@ -897,6 +1035,8 @@ public sealed record PlanState
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
+                // The branch was set back past the ticks made since the last landing.
+                Marked = [.. Marked.Take(LandedMarks)],
                 Owed = null,
                 Mended = null,
                 Conflict = null,

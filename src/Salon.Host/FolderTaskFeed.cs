@@ -402,7 +402,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip), escalations);
+                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
+                    // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
+                    unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
@@ -577,7 +579,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
 
         private static bool Same(PlanView a, PlanView b) =>
-            a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
+            a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Landed == b.Landed && a.Finished == b.Finished && a.Declined == b.Declined
+            && a.LeftToYou.SequenceEqual(b.LeftToYou)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)

@@ -240,6 +240,25 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
     plan's own address and then a colon or a dash, the page leaves both out of the title.
     Another plan's address stays, as does one written anywhere else or with neither after
     it. No plan is refused for its heading, and the document is not changed.
+15. **The person marks a human step done.** 2026-12-05, SAL-TK-220. `salon plan done <step>
+    [--note <text>]`, or the button on the step on the page, marks a human step or part. No
+    agent has a tool for it. It is refused, with nothing recorded, for a step that is not
+    human, is dropped or ticked, or comes after something not done. The plan's log records
+    the step, who, when, command or page, and the note.
+    - Salon ticks the box in a commit of its own: on the plan's branch while the last gate
+      has not landed, after that on the repository's branch. It is refused where the branch
+      cannot take it without touching other work: the plan's branch is checked out, the
+      document is not where it was, or a change to it is not committed.
+    - A tick on the plan's branch moves it. A landing shown or approved is withdrawn, and
+      checks under way are dropped as for any moved branch; the checks run again. A rejected
+      landing sets the branch back, so the marks made since the last landing no longer count.
+    - A plan has **landed** once its last gate has. That ends its owner and every change and
+      meets what other plans wait on. It is **finished**, and folded away, once no human step
+      is left neither ticked nor dropped. A human step may follow the last gate. A tick made
+      by hand on the repository's branch counts too. A landed plan that still waits is not
+      offered "End plan".
+    - The summary written at the landing has the outcome `landed` and names the steps that
+      waited then. It is not rewritten when they are marked.
 
 Where plans and task state live is proposed in section 8.
 

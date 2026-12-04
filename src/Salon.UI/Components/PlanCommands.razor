@@ -12,18 +12,49 @@
     var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step ? State.Answer : null;
 
-    // A declined plan, or a finished one, may be declined again while that still ends something.
-    var mayDecline = whole && (runs || ((plan.Declined || plan.Finished) && (plan.TasksUnderWay || State.DeclineUnfinished)));
+    var yours = whole ? [] : plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).ToList();
+    if (!whole && _marked == Step)
+    {
+        answered = State.Answer;
+    }
+
+    // A declined plan, or a landed one, may be declined again while that still ends something. A landed plan that
+    // only waits on the person's steps is not offered it.
+    var mayDecline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay || State.DeclineUnfinished)));
     var endTip = runs ? "Ends the plan and every task of it still running." : "Ends every task of it still running.";
     var busy = State.Busy;
 }
 
-@if (whole || shownLanding is not null || checks is not null || answered is not null)
+@if (whole || shownLanding is not null || checks is not null || answered is not null || yours.Count > 0)
 {
 <div class="plan-moves">
     @if (answered is { } answer)
     {
         <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
+    }
+
+    @if (whole && plan.LeftToYou.Count > 0)
+    {
+        <section class="plan-left" aria-label="Waiting on you">
+            <h3>Landed, waiting on you</h3>
+            <ul>
+                @foreach (var left in plan.Steps.SelectMany(one => one.Parts.Prepend(one)).Where(one => plan.LeftToYou.Contains(one.Letter)))
+                {
+                    <li><b>@left.Letter</b> @left.Title</li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (yours.Count > 0)
+    {
+        <div class="commands plan-done" role="group" aria-label="Your step">
+            <input type="text" aria-label="Note on the step" placeholder="Note, if any" @bind="_doneNote" />
+            @foreach (var mine in yours)
+            {
+                <button type="button" disabled="@busy" @onclick="() => MarkDoneAsync(repository, address, mine.Letter)">@(mine.Letter == Step ? "Mark done" : $"Mark {mine.Letter} done")</button>
+            }
+        </div>
     }
 
     @if (whole && plan.Unapproved)
@@ -315,6 +346,8 @@
         {
             _of = (Plan.Repository, Plan.Plan.Address);
             _budget = null;
+            _marked = null;
+            _doneNote = "";
             _tokens = null;
             _other = false;
         }
@@ -358,6 +391,17 @@
 
     /// <summary>Rounded up, so that a share of a small budget is never nought, which is refused.</summary>
     private static long ShareOf(long budget, int percent) => (long)Math.Ceiling((decimal)budget * percent / 100);
+
+    private string _doneNote = "";
+
+    /// <summary>The step whose button was last pressed here, so that its answer stays once the button is gone.</summary>
+    private string? _marked;
+
+    private Task MarkDoneAsync(string repository, Address address, string letter)
+    {
+        _marked = Step;
+        return State.SendAsync(() => Moves.MarkStepDoneAsync(repository, address, letter, _doneNote));
+    }
 
     private Task AddAsync(string repository, Address address, long tokens) =>
         State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, tokens));
