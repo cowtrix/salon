@@ -73,6 +73,19 @@ internal static class MockWorkflows
         ],
     };
 
+    /// <summary>A planning task: the plan is written, reviewed and put at a gate.</summary>
+    public static readonly Workflow Planning = new()
+    {
+        Id = "plan",
+        Steps =
+        [
+            new Step { Id = "write", Kind = StepKind.Author, Role = "Write the plan.", Model = "strong", WriteScope = ["docs/salon/plans/**"] },
+            new Step { Id = "review", Kind = StepKind.Verify, Role = "Review the plan.", Model = "verifier", Verifies = ["write"], Inputs = ["write"] },
+            new Step { Id = "approve", Kind = StepKind.HumanGate },
+        ],
+        Loops = [new Loop("review", "write", 2)],
+    };
+
     /// <summary>What a page may start a task with.</summary>
     public static readonly Workflow[] Offered = [Direct, Light, Reviewed];
 
@@ -121,6 +134,8 @@ public static class Scenes
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), Plans),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
+        (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
     ];
 
     private static readonly string[] Wanted =
@@ -505,6 +520,78 @@ public static class Scenes
         world.AddUnchangedPass("demo", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
     }
 
+    /// <summary>
+    /// Two tasks with friction of several kinds, in long and awkward text, one with none, and one whose log is not read.
+    /// </summary>
+    private static void WithFriction(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+
+        List<Beat> rough =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                for (var i = 0; i < 3; i++)
+                {
+                    task.Record(new ToolCallRefused
+                    {
+                        StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "test", Select = ["QueueTests"],
+                        Reason = "The selection <b>QueueTests</b> names no test.\nName a test class or a method, made of letters, digits, '.' and '_'.",
+                    });
+                }
+
+                var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "build" });
+                task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = task.Attempt(implement), Call = call, ExitCode = -1, End = ToolCallFinished.TimedOut });
+                task.Record(new FrictionReported
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement),
+                    Text = "The instructions name a file that is not there.\n\n# Not a heading\n[not a link](https://example.invalid)\n" + new string('x', 180) + "\n" + string.Join('\n', Enumerable.Range(1, 14).Select(i => $"line {i} of a long report")),
+                });
+                task.Use(implement, 42_000, 6_000);
+                task.Touch(implement, "src/Queue.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass\n\nOne thing to mend later: `Queue.Claim` holds the lock while it writes to <script>alert(1)</script> the log.");
+                task.Record(new ResourceGranted { StepId = review.Id, Attempt = task.Attempt(review), Check = "build", Claim = new Dictionary<string, int> { ["cpus"] = 4 }, WaitedMs = 725_000 });
+                task.Escalate(review, "The reviewer could not read the diff.");
+                task.Record(new Retried { StepId = implement.Id, From = review.Id, By = "you" });
+                task.Start(implement);
+            },
+        ];
+        List<Beat> flaky =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "build", false, MockOutput.BuildFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.GoOverBudget();
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), rough, 100, Minutes(90));
+        world.AddTask("demo", workflow, Want(1), flaky, 100, Minutes(30), budget: 1_000);
+        world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2)));
+        world.AddUnread("demo", "20261124-0800-reviewed", "Line 14 of events.jsonl is not an event.");
+    }
+
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>
     private static void HeldMerge(MockWorld world)
     {
@@ -514,6 +601,66 @@ public static class Scenes
             .Decide(true, "you", "Looks right.", MockWorld.Start - Minutes(40) + Minutes(20), holdMerge: true);
 
         // A third task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>
+    /// A planning task wrote its plan on two choices and is at its gate. The person has taken the other option of
+    /// one, which only the planner can write into the plan, and has not answered the other.
+    /// </summary>
+    private static void AnswerNotInPlan(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        var review = MockWorkflows.Planning.FindStep("review")!;
+        var gate = MockWorkflows.Planning.FindStep("approve")!;
+        long taken = 0;
+        List<Beat> script =
+        [
+            task => task.Begin("DEM-PL-1"),
+            task =>
+            {
+                task.Start(write);
+                task.Say(write, "Reading the code around the export.");
+            },
+            task =>
+            {
+                task.Touch(write, "docs/salon/plans/DEM-PL-1-export.md");
+                taken = task.Offer(
+                    write,
+                    "Where should an export record how far it got?",
+                    [
+                        new("a", "Beside the export", "A progress file is written next to each export", "A move"),
+                        new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
+                    ],
+                    "a");
+                task.Offer(
+                    write,
+                    "How long should a broken export stay resumable?",
+                    [
+                        new("a", "A day", "Older ones start over", "A setting"),
+                        new("b", "For ever", "Nothing is cleared away", "A clean-up to write"),
+                    ],
+                    "a");
+                task.Use(write, 2400, 600);
+                task.Finish(write, true, "The plan is written on option a of both choices.");
+            },
+            task =>
+            {
+                task.Start(review);
+                task.Say(review, "Reading the plan against what was asked.");
+            },
+            task =>
+            {
+                task.Use(review, 1500, 200);
+                task.Finish(review, true, "Correct and complete.");
+            },
+            task => task.Open(gate),
+            task => task.Take(taken, "b", "you"),
+        ];
+        world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 100, Minutes(30));
+
+        // A second task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 

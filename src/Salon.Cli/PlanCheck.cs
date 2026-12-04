@@ -17,6 +17,15 @@ public static class PlanCheck
             output.WriteLine($"{problem.Plan}: {problem.Message}");
         }
 
+        var tasks = new Lazy<TaskArchive>(() => new TaskArchive(PlanLandings.Open(repository, sourceControl).MainRootFolder, sourceControl));
+        var behind = PlanFiles.Texts(repository)
+            .SelectMany(document => AnsweredOpen.Refusals(Plans.AddressOf(document.Name)!.Value, document.Text, () => tasks.Value))
+            .ToList();
+        foreach (var refusal in behind)
+        {
+            output.WriteLine(refusal);
+        }
+
         var unapproved = plans.Where(plan => !Approved(repository, plan.Address)).ToList();
         foreach (var plan in unapproved.Where(plan => plan.Territory is null))
         {
@@ -47,10 +56,11 @@ public static class PlanCheck
             output.WriteLine($"{edges.One} and {edges.Other}: {edges.Count} of their steps come after one another's.");
         }
 
-        output.WriteLine(problems.Count == 0
+        var refused = problems.Count + behind.Count;
+        output.WriteLine(refused == 0
             ? $"{plans.Count} {(plans.Count == 1 ? "plan" : "plans")} read, nothing refused."
-            : $"{plans.Count} {(plans.Count == 1 ? "plan" : "plans")} read, {problems.Count} refused.");
-        return problems.Count == 0 ? Program.Ok : Program.Invalid;
+            : $"{plans.Count} {(plans.Count == 1 ? "plan" : "plans")} read, {refused} refused.");
+        return refused == 0 ? Program.Ok : Program.Invalid;
     }
 
     private static bool Approved(string repository, Address plan)

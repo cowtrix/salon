@@ -69,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
+            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held", "answer-not-in-plan", "friction"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }

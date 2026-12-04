@@ -140,6 +140,11 @@ public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnly
 /// <param name="Before">The document's text there; null where it is not there.</param>
 public sealed record RewrittenPlan(string Document, string? Before);
 
+/// <summary>What a task that writes a plan has put to the person, with that plan's document as it stands.</summary>
+/// <param name="Document">The document's text.</param>
+/// <param name="Task">The task's own address.</param>
+public sealed record AskedOfPlan(string Document, Address Task, IReadOnlyList<QuestionThread> Threads);
+
 /// <summary>Reading and checking plans. A plan is checked as a workflow is: by code, before anyone is asked to approve it.</summary>
 public static partial class Plans
 {
@@ -601,9 +606,10 @@ public static partial class Plans
     /// <summary>
     /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
     /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
-    /// Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept.
+    /// Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
+    /// and given what the task asked, where its document does not list the questions as they stand.
     /// </summary>
-    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null)
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null, AskedOfPlan? asked = null)
     {
         var refused = plans.SelectMany(Check).Concat(CheckTogether(plans).Problems)
             .Where(p => writes is null || p.Plan == writes)
@@ -625,6 +631,11 @@ public static partial class Plans
                 if (rewritten is { Before: { } before })
                 {
                     refused.AddRange(TaskPlanChanges.Unkept(Read(own, before), written).Select(why => $"{own}: {why}"));
+                }
+
+                if (asked is not null)
+                {
+                    refused.AddRange(PlanQuestions.Refusals(asked.Document, asked.Task, asked.Threads).Select(why => $"{own}: {why}"));
                 }
             }
 

@@ -66,6 +66,8 @@
     </details>
 }
 
+<TaskFriction Task="task" />
+
 @if (task.Problem is not null)
 {
     <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
@@ -75,7 +77,7 @@
 {
     <div class="banner awaiting">
         <b>At <code>@task.CurrentStep</code></b>
-        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" />
+        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" NotInPlan="task.QuestionsNotInPlan" />
     </div>
 }
 else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)

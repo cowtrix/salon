@@ -179,6 +179,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
 
+    [McpServerTool(Name = ReportFriction.Tool)]
+    [Description("Says what got in your way that is not part of your task: what it was, what it cost and what would have spared it. At most 600 characters, and at most 2 reports an attempt. Only a step whose instructions name this tool may call it.")]
+    public static Task<string> Friction(
+        IHttpContextAccessor accessor,
+        [Description("What it was, what it cost and what would have spared it.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, ReportFriction.Tool, [text], cancellationToken);
+
     [McpServerTool(Name = PlanNotes.Tool)]
     [Description("Leaves the note for the agent that will own a plan once it is approved: what it needs and the plan does not hold. Each call replaces the note whole. Only a step that may write a plan may call it, and only for a plan whose document it has written.")]
     public static Task<string> PlanNote(
@@ -300,7 +308,7 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.ListTasks, [], cancellationToken);
 
     [McpServerTool(Name = Desk.TaskStatus)]
-    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, and why it stopped if it did. Given a step as well, what every attempt of that step said. Refused from anything else.")]
+    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, why it stopped if it did, and what got in its way. Given a step as well, what every attempt of that step said. Refused from anything else.")]
     public static Task<string> TaskStatus(
         IHttpContextAccessor accessor,
         [Description("The task's id, as list_tasks gives it.")] string task,
@@ -316,6 +324,11 @@ internal sealed class StepToolCalls
         [Description("A file, by its path from the repository's root. Leave out for the diff.")] string? file = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.TaskChanges, string.IsNullOrWhiteSpace(file) ? [task] : [task, file], cancellationToken);
+
+    [McpServerTool(Name = Desk.ListFriction)]
+    [Description("For a repository's Desk: lists what got in the way of the repository's tasks on this machine, newest first. Refused from anything else.")]
+    public static Task<string> ListFriction(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.ListFriction, [], cancellationToken);
 
     [McpServerTool(Name = Desk.ProposeTask)]
     [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. Refused from anything else.")]

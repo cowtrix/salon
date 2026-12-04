@@ -60,7 +60,8 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         return true;
     }
 
-    public void Begin()
+    /// <param name="writesPlan">The address of the plan the task writes; null for a task that writes none.</param>
+    public void Begin(string? writesPlan = null)
     {
         Add(new TaskStarted
         {
@@ -71,6 +72,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
             Description = description,
             Models = Models,
             Budget = budget,
+            WritesPlan = writesPlan,
         });
         if (Scenes.Named.TryGetValue(description, out var named))
         {
@@ -144,6 +146,16 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         Add(new GateOpened { StepId = gate.Id });
         Add(new SummaryRecorded { Commit = Commit(_events.Count) });
     }
+
+    /// <summary>The step puts a choice it goes on with, on the option it elevates. Returns the choice's number.</summary>
+    public long Offer(Step step, string fork, IReadOnlyList<ForkOption> options, string elevated)
+    {
+        Add(new ChoicesOffered { StepId = step.Id, Attempt = _attempts[step.Id], Fork = fork, Options = options, Elevated = elevated, ProceedsMeanwhile = true });
+        return _events.Count;
+    }
+
+    /// <summary>The person takes an option of a choice.</summary>
+    public void Take(long question, string option, string by) => Add(new QuestionReplied { Question = question, Option = option, By = by });
 
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
@@ -268,6 +280,20 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
         return true;
     }
+
+    /// <summary>Puts any event in the log. Returns its sequence number.</summary>
+    public long Record(TaskEvent e)
+    {
+        Add(e);
+        return _events.Count;
+    }
+
+    /// <summary>The latest attempt of a step.</summary>
+    public int Attempt(Step step) => _attempts[step.Id];
+
+    /// <summary>The task's friction, newest first, worked out as a real task's is.</summary>
+    public IReadOnlyList<ShownFriction> FrictionItems() =>
+        [.. Salon.Core.Friction.Of(_events, workflow).Reverse().Select(item => new ShownFriction(item with { TaskId = taskId }, View.Address ?? taskId))];
 
     private void End(TaskOutcome outcome)
     {

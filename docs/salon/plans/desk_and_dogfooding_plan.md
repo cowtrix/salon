@@ -538,6 +538,7 @@ bears on every review loop.
 - [ ] R3. What a passing review found is kept as something that can be listed: an event,
   with the task and the step. The Desk's `task_status` gives it. To settle first, with the
   user: whether such findings also show at the gate.
+  Taken up whole by SAL-PL-15, which reads them from `StepFinished` and adds no event.
 - [ ] R4. To settle with the user, as a juncture: what the gate is for now that most
   approvals are given unread, and which work may be merged on its review alone. No code
   until then. Juncture 1's "a size under which a task may start unasked" is the same
@@ -549,6 +550,7 @@ bears on every review loop.
   that load is not counted.
 - [ ] R6. The same store keeps each test that failed a check and passed the next one with
   no change to the files between. `/usage` or a page of its own lists them with how often.
+  Taken up by SAL-PL-15, worked out from the logs and not kept in a store.
 - [ ] R7. Usage of a step that was stopped, timed out or begun again is recorded, or the
   log says that it is not known. A test stops a step of the made-up provider part way and
   finds one or the other.

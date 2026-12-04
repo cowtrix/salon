@@ -16,6 +16,9 @@ public enum CommitKind
     Outcome,
     Change,
     BeginMerge,
+
+    /// <summary>Salon wrote a person's reply into the plan a task writes.</summary>
+    Record,
     WriteUp,
     Docs,
     Fix,
@@ -35,7 +38,7 @@ public static class CommitKinds
     [
         CommitKind.Implement, CommitKind.Write, CommitKind.Plan, CommitKind.Work, CommitKind.Merge, CommitKind.TakeIn,
         CommitKind.UpToDate, CommitKind.Tick, CommitKind.Land, CommitKind.Summary, CommitKind.Outcome, CommitKind.Change,
-        CommitKind.BeginMerge,
+        CommitKind.BeginMerge, CommitKind.Record,
     ];
 
     private static readonly CommitKind[] ByHand =
@@ -58,6 +61,7 @@ public static class CommitKinds
         CommitKind.Outcome => "outcome",
         CommitKind.Change => "change",
         CommitKind.BeginMerge => "begin-merge",
+        CommitKind.Record => "record",
         CommitKind.WriteUp => "write-up",
         CommitKind.Docs => "docs",
         CommitKind.Fix => "fix",

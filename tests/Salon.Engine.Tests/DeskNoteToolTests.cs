@@ -153,9 +153,11 @@ public class DeskNoteToolTests
         using var repo = new SimulatedTestRepo();
         var step = new Step { Id = "review", Kind = StepKind.Verify };
         var signature = new Salon.SourceControl.Signature("test", "test@localhost");
+        var source = repo.Source.Open(repo.Root, signature);
+        var folder = Directory.CreateTempSubdirectory("salon-desk-note-").FullName;
         await using var tools = new StepTools(
-            SimulatedTestRepo.DefaultConfig, step, 1, new Salon.SourceControl.WorkingCopy(repo.Root, repo.Root),
-            repo.Source.Open(repo.Root, signature), TimeSpan.FromMinutes(1), _ => [], e => e, commands: false);
+            SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
+            source, TimeSpan.FromMinutes(1), _ => [], e => e, commands: false);
 
         var result = await tools.CallAsync(Desk.Note, ["add", DeskNotes.Rules, "A rule."], CancellationToken.None);
 

@@ -57,6 +57,33 @@ public class QuestionToolTests
         Assert.Empty(events.OfType<ToolCallRefused>());
     }
 
+    [Theory]
+    [InlineData(Questions.Ask, new[] { "What is it for?", "", "Step c" }, "question", "Question", "")]
+    [InlineData(Questions.Choose, new[] { "Which", Options, "b", "why", "", "" }, "choice", "Choice", "")]
+    [InlineData(Questions.Choose, new[] { "Which", Options, "b", "why", "", "true" }, "choice", "Choice", " Written on option b.")]
+    public async Task The_answer_to_a_question_put_names_it_and_the_task_and_gives_the_heading_of_its_entry(string tool, string[] select, string what, string headed, string writtenOn)
+    {
+        using var repo = new SimulatedTestRepo();
+        var provider = new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ToolCalls = [new FakeToolCall { Tool = tool, Select = [.. select] }] }));
+
+        var result = await repo.DriverWithChecks(provider).StartAsync(Planning, new TaskOptions { TaskId = "asking" });
+
+        var events = repo.Events(result.TaskId);
+        var state = TaskState.Fold(events);
+        var number = Assert.Single(state.Questions).Seq;
+        var address = Addresses.Parse(state.Address)!.Value;
+        var heading = $"**{headed} {number} of {address}: <title>.**{writtenOn}";
+        var answer = Assert.Single(events.OfType<AgentOutput>(), o => o.Text.StartsWith($"fake: {tool} said: ", StringComparison.Ordinal)).Text;
+        Assert.Equal(
+            $"fake: {tool} said: Put to the person as {what} {number} of {address}. Its entry in the plan is headed `{heading}`, with a title of your own. Go on with the plan as far as it does not depend on the answer.",
+            answer);
+
+        var entry = Assert.Single(PlanQuestions.Read($"## Open\n\n- {heading.Replace("<title>", "How many")} Holds up step c.\n"));
+        Assert.True(entry.Of(address, number));
+        Assert.Equal("How many", entry.Title);
+        Assert.Equal(writtenOn.Length > 0, entry.WrittenOn("b"));
+    }
+
     [Fact]
     public async Task The_planning_author_is_told_how_to_ask_and_the_tools_are_not_listed_among_the_running_ones()
     {

@@ -96,8 +96,8 @@ public class DocsWorkflowTests
 
         var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
-        Assert.Equal(["name_task", "cannot_do", "describe_change", "plan_note"], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
-        Assert.Null(provider.Requests.Single(r => r.StepId == "review").Tools);
+        Assert.Equal(["name_task", "cannot_do", "describe_change", "plan_note", "report_friction"], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
+        Assert.Equal(["report_friction"], provider.Requests.Single(r => r.StepId == "review").Tools!.Names);
         Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
         Assert.Contains("is given no build or test", Assert.Single(repo.Events("t").OfType<ToolCallRefused>()).Reason);
         Assert.Empty(repo.Events("t").OfType<ToolCallStarted>());

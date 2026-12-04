@@ -1,0 +1,1 @@
+If something that is not part of your task cost you real work, such as a tool you could not work out, a refusal that did not say what to do, or a fact about the project you had to dig for, call `report_friction` once, saying what it was, what it cost and what would have spared it. Most steps have nothing of the kind: then do not call it, and do not say that there was nothing.

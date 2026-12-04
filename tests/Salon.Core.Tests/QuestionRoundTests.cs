@@ -70,7 +70,7 @@ public class QuestionRoundTests
         var prompt = Prompt(state, 2);
 
         Assert.Contains("## What you asked, and what the person said", prompt, StringComparison.Ordinal);
-        Assert.Contains("into the plan's \"Decided\" section, quoting the person's words and giving the date", prompt, StringComparison.Ordinal);
+        Assert.Contains("Write each other answer there under its heading, quoting the person's words and giving the date", prompt, StringComparison.Ordinal);
         Assert.Contains("### Question 2\n\n~~~\nQuestion at 2?\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains("sean, 2026-12-02, said:\n~~~\nThe team,\nand me.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains("Also the auditors.", prompt, StringComparison.Ordinal);

@@ -267,7 +267,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             arguments.Add(text);
         }
 
-        return (await LaunchAsync(arguments, ends: [Program.Ok])).Outcome;
+        // A reply to a task that stands escalated or stopped for budget is recorded, and the command ends saying so.
+        return (await LaunchAsync(arguments, ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded])).Outcome;
     }
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>

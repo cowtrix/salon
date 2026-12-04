@@ -444,7 +444,7 @@ public class UpToDateTests
         var since = Since(repo);
         await driver.BringUpToDateAsync("r");
 
-        var summary = SummaryWriter.Write(repo.Events("r"), DefaultConfig, DefaultConfig);
+        var summary = SummaryWriter.Write(repo.Events("r"), Templates.Load("reviewed"), DefaultConfig, DefaultConfig);
 
         Assert.Contains($"base: {since}\n", summary);
         Assert.Contains("## Brought up to date", summary);

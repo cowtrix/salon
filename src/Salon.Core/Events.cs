@@ -16,6 +16,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
+[JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -74,6 +75,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ChoicesOffered), "choicesOffered")]
 [JsonDerivedType(typeof(QuestionReplied), "questionReplied")]
 [JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
+[JsonDerivedType(typeof(QuestionRecorded), "questionRecorded")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -184,6 +186,15 @@ public sealed record QuestionReplied : QuestionMove
 /// <summary>The person withdrew the question: it is not to be answered, and the work no longer waits on it.</summary>
 public sealed record QuestionWithdrawn : QuestionMove;
 
+/// <summary>Salon wrote the first reply to a question, or its withdrawal, into the plan's document on the task's branch.</summary>
+public sealed record QuestionRecorded : TaskEvent
+{
+    public required long Question { get; init; }
+
+    /// <summary>The commit that wrote it, which is the task branch's head.</summary>
+    public required string Commit { get; init; }
+}
+
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>
 public sealed record TaskNamed : TaskEvent
 {
@@ -196,6 +207,16 @@ public sealed record ChangeDescribed : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
+    public required string Text { get; init; }
+}
+
+/// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>
+public sealed record FrictionReported : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>The agent's own words, to be shown only as a quotation.</summary>
     public required string Text { get; init; }
 }
 
@@ -417,6 +438,10 @@ public sealed record StepFinished : TaskEvent
     /// <summary>An author stopped at its time that had written something: it failed, and what it wrote within its scope is committed for the next attempt to go on from.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TimedOut { get; init; }
+
+    /// <summary>The step's agent was stopped at the step's time, whatever it was and whatever it kept. A log from before this was recorded shows it only by <see cref="TimedOut"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StoppedAtTime { get; init; }
 
     /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.

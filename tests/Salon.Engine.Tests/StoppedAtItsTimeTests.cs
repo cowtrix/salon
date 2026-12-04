@@ -78,7 +78,7 @@ public class StoppedAtItsTimeTests
         var first = Finished(repo)[0];
         Assert.Null(first.Commit);
         Assert.False(first.TimedOut);
-        Assert.StartsWith("scope violation", first.Result, StringComparison.Ordinal);
+        Assert.StartsWith("scope violation: src/a.txt", first.Result, StringComparison.Ordinal);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
     }
 
@@ -95,6 +95,7 @@ public class StoppedAtItsTimeTests
 
         var review = Finished(repo).Single(f => f.StepId == "review");
         Assert.Equal((false, false, null), (review.Succeeded, review.TimedOut, review.Commit));
+        Assert.True(review.StoppedAtTime);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Single(provider.Requests, r => r.StepId == "review");
     }

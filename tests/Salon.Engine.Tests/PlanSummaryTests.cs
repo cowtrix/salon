@@ -17,6 +17,137 @@ public class PlanSummaryTests
     private static readonly Address One = new("TST", "PL", 1);
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
+    private static readonly Dictionary<string, IReadOnlyList<FrictionItem>> NoFriction = [];
+
+    private static FrictionItem Item(FrictionKind kind) => new() { Kind = kind, TaskId = "t", At = Noon, What = "something" };
+
+    private static string FrictionOf(string summary) => summary[summary.IndexOf("## Friction", StringComparison.Ordinal)..];
+
+    private static PlanEvent[] Dispatched(params PlanEvent[] events) => [.. events.Select((e, index) => e with { Seq = index + 1, At = Noon })];
+
+    [Fact]
+    public void A_summary_counts_each_tasks_friction_by_kind_and_says_which_is_unknown()
+    {
+        var events = Dispatched(
+            new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] },
+            new TaskDispatched { TaskId = "two", Address = "TST-TK-2", Steps = ["b"] },
+            new TaskDispatched { TaskId = "three", Address = "TST-TK-3", Steps = ["c"] },
+            new TaskDispatched { TaskId = "four", Address = "TST-TK-4", Steps = ["d"] },
+            new TaskDropped { TaskId = "four", NeverBegan = true });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>
+        {
+            ["one"] = [Item(FrictionKind.Waited), Item(FrictionKind.Refused), Item(FrictionKind.Waited)],
+            ["two"] = [],
+        };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.Equal(
+            "## Friction\n\n- Task four never began.\n\n"
+            + "By task, as each task's log shows it:\n\n"
+            + "- TST-TK-1: refused 1, waited 2.\n"
+            + "- TST-TK-2: none.\n"
+            + "- TST-TK-3: unknown: its log is not on this machine or could not be read.\n",
+            FrictionOf(summary));
+    }
+
+    private static FrictionItem Said(string step, int attempt, string text) => Item(FrictionKind.Said) with { StepId = step, Attempt = attempt, Quote = text };
+
+    [Fact]
+    public void A_summary_quotes_what_each_tasks_agents_said_after_the_counts_in_the_order_of_the_tasks()
+    {
+        var events = Dispatched(
+            new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] },
+            new TaskDispatched { TaskId = "two", Address = "TST-TK-2", Steps = ["b"] },
+            new TaskDispatched { TaskId = "three", Address = "TST-TK-3", Steps = ["c"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>
+        {
+            ["three"] = [Said("implement", 2, "Third.")],
+            ["one"] = [Said("implement", 1, "First."), Item(FrictionKind.Refused), Said("review", 1, "Second.")],
+            ["two"] = [Item(FrictionKind.Waited)],
+        };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.Equal(
+            "## Friction\n\nBy task, as each task's log shows it:\n\n"
+            + "- TST-TK-1: refused 1, said 2.\n"
+            + "- TST-TK-2: waited 1.\n"
+            + "- TST-TK-3: said 1.\n"
+            + "\nSaid by agents, in their own words:\n\n"
+            + "- TST-TK-1 implement attempt 1:\n  > First.\n"
+            + "- TST-TK-1 review attempt 1:\n  > Second.\n"
+            + "- TST-TK-3 implement attempt 2:\n  > Third.\n",
+            FrictionOf(summary));
+    }
+
+    [Fact]
+    public void No_line_of_what_an_agent_said_leaves_its_quotation()
+    {
+        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>
+        {
+            ["one"] = [Said("implement", 1, "It said \"no\".\r\n\r\n## Budget\n- TST-TK-9: none.\r```\x2028> deeper")],
+        };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.EndsWith(
+            "- TST-TK-1 implement attempt 1:\n  > It said \"no\".\n  >\n  > ## Budget\n  > - TST-TK-9: none.\n  > ```\n  > > deeper\n",
+            summary);
+    }
+
+    [Fact]
+    public void A_plan_whose_tasks_agents_said_nothing_quotes_nothing()
+    {
+        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>> { ["one"] = [Item(FrictionKind.Stopped)] };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.DoesNotContain("Said by agents", summary);
+    }
+
+    [Theory]
+    [InlineData(true, false, "## Friction\n\nNone the plan's log has.\n")]
+    [InlineData(true, true, "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: stopped 1.\n")]
+    [InlineData(false, false, "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: unknown: its log is not on this machine or could not be read.\n")]
+    public void A_summary_says_there_is_none_only_where_neither_the_plan_nor_its_tasks_have_any(bool read, bool stopped, string said)
+    {
+        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>();
+        if (read)
+        {
+            friction["one"] = stopped ? [Item(FrictionKind.Stopped)] : [];
+        }
+
+        Assert.Equal(said, FrictionOf(PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction)));
+    }
+
+    [Theory]
+    [InlineData(null, "- TST-TK-1: refused 1, review finding 1.")]
+    [InlineData("not a line of a log\n", "- TST-TK-1: unknown: its log is not on this machine or could not be read.")]
+    [InlineData("", "- TST-TK-1: unknown: its log is not on this machine or could not be read.")]
+    public async Task A_declined_plans_summary_reads_its_tasks_logs_and_one_it_cannot_read_does_not_stop_it(string? log, string said)
+    {
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[d]] {gate} Land.\n");
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
+        var events = Path.Combine(repo.TasksDirectory, "t", "events.jsonl");
+        if (log is null)
+        {
+            new EventStore(events).Append(new ToolCallRefused { StepId = "implement", Attempt = 1, Tool = "test", Reason = "no", Seq = 10_000, At = Noon });
+        }
+        else
+        {
+            File.WriteAllText(events, log);
+        }
+
+        var code = await PlanCheck.DeclineAsync(repo.Root, "TST-PL-1", null, new StringWriter(), (_, _) => Task.FromResult(true), repo.Source);
+
+        Assert.Equal(Program.Ok, code);
+        Assert.EndsWith(said, FrictionOf(repo.Show("tst/pl-1", Summary)).TrimEnd());
+    }
+
     private static SimulatedTestRepo Approved(string text)
     {
         var repo = new SimulatedTestRepo();
@@ -75,7 +206,9 @@ public class PlanSummaryTests
         Assert.Contains("Nothing went above the plan's owner.", summary);
         Assert.Contains("of 100,000 weighted tokens used", summary);
         Assert.Contains("- Approved with 100,000 weighted tokens by test.", summary);
-        Assert.Contains("## Friction\n\nNone the plan's log has.", summary);
+        Assert.Equal(
+            "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: review finding 1.\n- TST-TK-2: review finding 1.",
+            FrictionOf(summary).TrimEnd());
         Assert.Contains("- [x] [[d]] {gate} Land.", repo.Show(Main, Document));
         Assert.True(File.Exists(Path.Combine(repo.Root, Summary)));
 
@@ -159,7 +292,7 @@ public class PlanSummaryTests
         events = [.. events.Select((e, index) => e with { Seq = index + 1, At = Noon })];
         var used = new Dictionary<string, long> { ["one"] = 1200, ["three"] = 30_000, ["four"] = 500, ["five"] = 0, ["six"] = 9 };
 
-        var summary = PlanSummary.Write(One, events, document, new PlanSpent(31_709, 0, 100_000), used);
+        var summary = PlanSummary.Write(One, events, document, new PlanSpent(31_709, 0, 100_000), used, NoFriction);
 
         Assert.Contains(
             "## Steps\n\n"
@@ -184,7 +317,7 @@ public class PlanSummaryTests
             new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [new() { Letter = "a", Text = "A.", Small = true }], Budget = 1000, Territory = ["src/**"], Seq = 1, At = Noon },
         ];
 
-        var summary = PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>());
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>(), NoFriction);
 
         Assert.Contains("- **a** A.\n  Size: small. Not done.\n", summary);
     }
@@ -223,9 +356,9 @@ public class PlanSummaryTests
 
         var used = new Dictionary<string, long> { ["one"] = 200, ["two"] = 400, ["fix"] = 100 };
 
-        var summary = PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used);
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used, NoFriction);
 
-        Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used));
+        Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used, NoFriction));
         Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:21:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
         Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before the plan was approved.", summary);
         Assert.Contains("- **a** Step a.\n  Size: unmarked. TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded with a rejected landing.", summary);

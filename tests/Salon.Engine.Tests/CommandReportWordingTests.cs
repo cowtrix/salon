@@ -94,7 +94,7 @@ public class CommandReportWordingTests
         Assert.Contains(
             "Reason: the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.",
             FailedCheckText.OfStep(config, "build", check.Output));
-        Assert.Contains("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException", SummaryWriter.Write(events, config, config));
+        Assert.Contains("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException", SummaryWriter.Write(events, Templates.Load("reviewed"), config, config));
     }
 
     [Fact]
@@ -104,8 +104,8 @@ public class CommandReportWordingTests
         var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
         var events = repo.Events(task.TaskId);
 
-        var with = SummaryWriter.Write(events, Reading, Reading);
-        var without = SummaryWriter.Write(events, Reading);
+        var with = SummaryWriter.Write(events, Templates.Load("reviewed"), Reading, Reading);
+        var without = SummaryWriter.Write(events, Templates.Load("reviewed"), Reading);
 
         Assert.Contains("`test` exited 1: 1 test failed", with);
         Assert.Contains("`test` exited 1\n", without);

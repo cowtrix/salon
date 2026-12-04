@@ -9,9 +9,33 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed
 {
     private readonly List<UnchangedPass> _passes = [];
+    private readonly List<(string Repository, UnreadTask Task)> _unread = [];
+
+    TimeZoneInfo IFrictionFeed.Zone => TimeZoneInfo.Utc;
+
+    SalonConfig? IFrictionFeed.Config(string repository) => MockOutput.Config;
+
+    FrictionShown? IFrictionFeed.OfRepository(string repository) => FrictionOf(repository, null);
+
+    FrictionShown? IFrictionFeed.OfTask(string repository, string taskId) => FrictionOf(repository, taskId);
+
+    private FrictionShown FrictionOf(string repository, string? taskId)
+    {
+        lock (_gate)
+        {
+            return new FrictionShown(
+                [.. _tasks.Where(t => t.Repository == repository && (taskId is null || t.TaskId == taskId))
+                    .SelectMany(t => t.FrictionItems())
+                    .OrderByDescending(shown => shown.Item.At)],
+                [.. _unread.Where(u => u.Repository == repository && (taskId is null || u.Task.TaskId == taskId)).Select(u => u.Task)]);
+        }
+    }
+
+    /// <summary>A task whose log is not read, so that its friction is not known.</summary>
+    internal void AddUnread(string repository, string taskId, string why) => _unread.Add((repository, new UnreadTask(taskId, why)));
 
     public IReadOnlyList<UnchangedPass>? Passes() => _passes;
 

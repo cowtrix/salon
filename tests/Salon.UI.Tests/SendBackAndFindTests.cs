@@ -44,6 +44,45 @@ public class SendBackTests : BunitContext
     }
 
     [Theory]
+    [InlineData("Question 4", 4L)]
+    [InlineData("Questions 4, 9", 4L, 9L)]
+    public void A_gate_with_an_answer_not_in_the_plan_says_so_in_place_of_approve_and_names_the_questions(string tip, params long[] questions)
+    {
+        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, questions));
+
+        Assert.Equal(["Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
+        var waits = gate.Find(".commands span[data-tip]");
+        Assert.Equal("Answers not in the plan", waits.TextContent);
+        Assert.Equal(tip, waits.GetAttribute("data-tip"));
+    }
+
+    [Fact]
+    public void A_gate_with_an_answer_not_in_the_plan_still_sends_back_and_rejects()
+    {
+        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, [4L]));
+
+        Button(gate, "Reject…").Click();
+        Button(gate, "Cancel").Click();
+        gate.Find("input").Change("fold it in");
+        Button(gate, "Send back").Click();
+
+        Assert.Equal([("other", "r1", Intervention.SendBack, "fold it in", 0L)], _commands.Intervened);
+    }
+
+    [Fact]
+    public void With_no_commands_a_gate_with_an_answer_not_in_the_plan_gives_no_way_to_approve()
+    {
+        var context = new BunitContext();
+        context.Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var gate = context.Render<DecideCommands>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, [4L]));
+
+        Assert.Equal(["salon decide r1 reject --reason \"<why>\"", "salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal("Answers not in the plan", gate.Find("span[data-tip]").TextContent);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     public void Send_back_with_no_reason_asks_for_one_without_calling(string reason)

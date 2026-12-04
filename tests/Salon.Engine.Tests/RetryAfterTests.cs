@@ -146,7 +146,7 @@ public class RetryAfterTests
         using var repo = await TwoEscalated();
         await DriverOf(repo).RetryAfterAsync("r", "TST-TK-2", "after\nthe other");
 
-        var summary = SummaryWriter.Write(repo.Events("r"), new SalonConfig());
+        var summary = SummaryWriter.Write(repo.Events("r"), Templates.Load("reviewed"), new SalonConfig());
 
         Assert.Contains("- had the task wait for TST-TK-2 to be merged before it is retried: after the other", summary);
     }

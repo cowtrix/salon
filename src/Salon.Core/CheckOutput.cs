@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Salon.Core;
@@ -42,7 +41,7 @@ public static partial class CheckOutput
     {
         var took = recent.Count == 0 ? "" : $"\n[Recent completed runs of the check took {string.Join(", ", recent.Select(ReportText.Duration))}.]";
         var gave = projects.Count == 0 ? "" : $"\n[Test projects that gave a result: {string.Join(", ", projects)}.]";
-        return $"{output}{took}{gave}\n[The check was stopped after {limit.TotalMinutes.ToString("0.##", CultureInfo.InvariantCulture)} minutes.]";
+        return $"{output}{took}{gave}\n{CheckStop.Note(limit)}";
     }
 
     /// <summary>

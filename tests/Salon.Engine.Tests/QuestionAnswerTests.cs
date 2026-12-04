@@ -167,7 +167,7 @@ public class QuestionAnswerTests
     }
 
     [Fact]
-    public async Task A_further_reply_follows_up_an_answered_question_and_runs_nothing()
+    public async Task A_further_reply_at_the_gate_follows_up_an_answered_question_and_sends_the_work_back()
     {
         var (repo, result, provider, questions) = await Asked(Ask);
         using var _ = repo;
@@ -177,13 +177,14 @@ public class QuestionAnswerTests
         var followed = await driver.AnswerAsync(result.TaskId, questions[0], "And the auditors.");
 
         Assert.Equal(TaskOutcome.AwaitingGate, followed.Outcome);
-        Assert.Equal(2, AuthorRuns(provider));
-        var thread = Assert.Single(TaskState.Fold(repo.Events(result.TaskId)).Threads);
-        Assert.Equal(["The team.", "And the auditors."], thread.Replies.Select(r => r.Text));
+        Assert.Equal(3, AuthorRuns(provider));
+        var state = TaskState.Fold(repo.Events(result.TaskId));
+        Assert.Equal(["The team.", "And the auditors."], Assert.Single(state.Threads).Replies.Select(r => r.Text));
+        Assert.Empty(state.NotInPlan);
     }
 
     [Fact]
-    public async Task Answering_a_fork_the_plan_went_on_past_records_it_and_runs_nothing()
+    public async Task Taking_another_option_of_a_fork_the_plan_went_on_past_sends_the_work_back_from_the_gate()
     {
         var (repo, result, provider, questions) = await Asked(Meanwhile);
         using var _ = repo;
@@ -192,8 +193,10 @@ public class QuestionAnswerTests
         var answered = await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", option: "b");
 
         Assert.Equal(TaskOutcome.AwaitingGate, answered.Outcome);
-        Assert.Equal(before, AuthorRuns(provider));
-        Assert.Single(repo.Events(result.TaskId).OfType<QuestionReplied>());
+        Assert.Equal(before + 1, AuthorRuns(provider));
+        var back = Assert.Single(repo.Events(result.TaskId).OfType<GateSentBack>());
+        Assert.Equal(("implement", repo.UserName()), (back.BackTo, back.By));
+        Assert.Contains($"- Choice {questions[0]}: Which\n  Took option b, \"Two\".", back.Note, StringComparison.Ordinal);
     }
 
     [Theory]

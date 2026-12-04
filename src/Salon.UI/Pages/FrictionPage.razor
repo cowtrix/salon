@@ -1,0 +1,136 @@
+@page "/friction"
+@inherits FeedComponent
+@inject IServiceProvider Services
+
+<PageTitle>Friction · salon</PageTitle>
+
+@{
+    var friction = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
+    var at = _chosen ?? (Services.GetService(typeof(WorldSession)) as WorldSession)?.Repository;
+    var repository = (Feed.Repositories.FirstOrDefault(r => r.Key == at) ?? Feed.Repositories.FirstOrDefault())?.Key;
+    var found = repository is null ? null : friction?.OfRepository(repository);
+    var config = repository is null ? null : friction?.Config(repository);
+    var passed = Passed(found?.Items ?? [], config);
+}
+
+<div class="page-head">
+    <h1>Friction</h1>
+    @if (Feed.Repositories.Count == 1)
+    {
+        <span class="muted">@repository</span>
+    }
+</div>
+
+@if (Feed.Repositories.Count > 1)
+{
+    <div class="tabs" role="tablist" aria-label="Repository">
+        @foreach (var each in Feed.Repositories)
+        {
+            <button @key="each.Key" type="button" role="tab" aria-selected="@(each.Key == repository ? "true" : "false")" @onclick="() => _chosen = each.Key">@each.Key</button>
+        }
+    </div>
+}
+
+@if (repository is not null && friction is not null && found is null)
+{
+    <div class="empty"><p>Cannot be read.</p></div>
+}
+else
+{
+    @if (found is { Unread.Count: > 0 })
+    {
+        <section class="panel friction-unread" aria-labelledby="friction-unread">
+            <header class="panel-head">
+                <h2 id="friction-unread">Cannot be read</h2>
+                <span class="muted">@found.Unread.Count</span>
+            </header>
+            <ul class="friction">
+                @foreach (var unread in found.Unread.Take(Unlisted))
+                {
+                    <li class="friction-item">
+                        <a href="@Format.Address(repository!, unread.TaskId)">@unread.TaskId</a>
+                        <blockquote class="friction-quote">@unread.Why</blockquote>
+                    </li>
+                }
+                @if (found.Unread.Count > Unlisted)
+                {
+                    <li class="friction-item muted">@(found.Unread.Count - Unlisted) more</li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (passed.Count > 0)
+    {
+        <section class="panel friction-passed" aria-labelledby="friction-passed">
+            <header class="panel-head">
+                <h2 id="friction-passed">Passed unchanged</h2>
+            </header>
+            <table class="usage">
+                <thead>
+                    <tr><th>Check</th><th>Test</th><th class="num">Times</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var check in passed)
+                    {
+                        <tr class="friction-check">
+                            <td><code>@check.Name</code></td>
+                            <td></td>
+                            <td class="num">@check.Times</td>
+                        </tr>
+                        @foreach (var test in check.Tests.Take(TestsListed))
+                        {
+                            <tr class="friction-test">
+                                <td></td>
+                                <td><code class="test-name">@test.Name</code></td>
+                                <td class="num">@test.Times</td>
+                            </tr>
+                        }
+                        @if (check.Tests.Count > TestsListed)
+                        {
+                            <tr>
+                                <td></td>
+                                <td class="muted" colspan="2">@(check.Tests.Count - TestsListed) more</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    @if (found is { Items.Count: > 0 })
+    {
+        <section class="panel friction-all" aria-label="Items">
+            <FrictionItems @key="repository" Items="found.Items" Repository="@repository" Config="config" Zone="friction!.Zone" />
+        </section>
+    }
+    else if (found is not { Unread.Count: > 0 })
+    {
+        <div class="empty"><p>No friction.</p></div>
+    }
+}
+
+@code {
+    private const int TestsListed = 20;
+    private const int Unlisted = 20;
+    private string? _chosen;
+
+    private sealed record Counted(string Name, int Times);
+
+    private sealed record Check(string Name, int Times, IReadOnlyList<Counted> Tests);
+
+    /// <summary>How often each check, and each test of it, is under passed unchanged: the most often first.</summary>
+    private static List<Check> Passed(IReadOnlyList<ShownFriction> items, SalonConfig? config) =>
+        [.. items.Select(shown => shown.Item)
+            .Where(item => item is { Kind: FrictionKind.PassedUnchanged, Check: not null })
+            .GroupBy(item => item.Check!, StringComparer.Ordinal)
+            .Select(check => new Check(check.Key, check.Count(),
+                [.. check.SelectMany(item => Friction.FailedTests(item, config).Distinct(StringComparer.Ordinal))
+                    .GroupBy(test => test, StringComparer.Ordinal)
+                    .Select(test => new Counted(test.Key, test.Count()))
+                    .OrderByDescending(test => test.Times)
+                    .ThenBy(test => test.Name, StringComparer.Ordinal)]))
+            .OrderByDescending(check => check.Times)
+            .ThenBy(check => check.Name, StringComparer.Ordinal)];
+}

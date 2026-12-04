@@ -12,6 +12,7 @@ public sealed class TaskArchive
     private static readonly string[] Records = ["summary.md", "outcome.md"];
 
     private readonly Salon.SourceControl.IRepository _source;
+    private readonly string? _root;
 
     /// <param name="repositoryPath">A folder in the repository.</param>
     /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
@@ -20,7 +21,16 @@ public sealed class TaskArchive
         _source = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), repositoryPath);
     }
 
-    public string Root => _source.RootFolder;
+    private TaskArchive(Salon.SourceControl.IRepository source, string root)
+    {
+        _source = source;
+        _root = root;
+    }
+
+    /// <summary>The tasks of a repository's main checkout, where its plans' tasks are kept, from the repository already open.</summary>
+    internal static TaskArchive OfMain(Salon.SourceControl.IRepository repository) => new(repository, repository.MainRootFolder);
+
+    public string Root => _root ?? _source.RootFolder;
 
     /// <summary>The folders under the tasks directory that hold a workflow and an event log.</summary>
     public IReadOnlyList<string> TaskIds()

@@ -12,9 +12,10 @@ public static class SummaryWriter
 
     private const string NoModels = "none";
 
+    /// <param name="workflow">The task's workflow, which says what each of its steps is.</param>
     /// <param name="weights">The main checkout's configuration as it is now, whose weights the tokens are counted with. Null where it cannot be read, which leaves them unsaid.</param>
     /// <param name="config">Names the reader of each check's output, so that a failed check says what failed. Null leaves each check as its exit code alone.</param>
-    public static string Write(IReadOnlyList<TaskEvent> log, SalonConfig? weights, SalonConfig? config = null)
+    public static string Write(IReadOnlyList<TaskEvent> log, Workflow workflow, SalonConfig? weights, SalonConfig? config = null)
     {
         var events = Process(log);
         var state = TaskState.Fold(events);
@@ -105,6 +106,8 @@ public static class SummaryWriter
             _ => "",
         });
 
+        Section(sb, "Friction", FrictionLines(Friction.Of(events, workflow), weights, config), line => line);
+
         var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
         Section(sb, "Files reported changed", files, f => $"- `{f}`");
 
@@ -162,6 +165,26 @@ public static class SummaryWriter
         }
 
         return byModel;
+    }
+
+    /// <summary>What salon counted, a line an item, then apart from it what agents said, each quoted whole.</summary>
+    private static List<string> FrictionLines(IReadOnlyList<FrictionItem> items, SalonConfig? weights, SalonConfig? config)
+    {
+        var lines = items.Where(item => item.Kind != FrictionKind.Said).Select(item => $"- {FrictionText.Line(item, weights, config)}").ToList();
+        var said = items.Where(item => item.Kind == FrictionKind.Said).ToList();
+        if (said.Count > 0)
+        {
+            if (lines.Count > 0)
+            {
+                lines.Add("");
+            }
+
+            lines.Add(Friction.SaidOpening);
+            lines.Add("");
+            lines.AddRange(said.SelectMany(item => Friction.SaidEntry(item)));
+        }
+
+        return lines.Count > 0 ? lines : ["None the log has."];
     }
 
     private static string ByModelText(IReadOnlyDictionary<string, long> byModel) =>
