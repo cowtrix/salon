@@ -52,6 +52,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlySet<string> LandingOnly { get; init; } = new HashSet<string>();
 
+    /// <summary>The checks given with <c>"alone": true</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlySet<string> Alone { get; init; } = new HashSet<string>();
+
+    /// <summary>Whether a run of the check waits while another run of it in the repository is under way: of each marked alone or for landings only.</summary>
+    public bool TakesTurns(string check) => Alone.Contains(check) || LandingOnly.Contains(check);
+
     /// <summary>The names of the checks a task runs, and a plan's branch after a merge: every check not for landings only.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> OrdinaryChecks => [.. Checks.Keys.Where(name => !LandingOnly.Contains(name))];

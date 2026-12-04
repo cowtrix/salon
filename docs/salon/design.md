@@ -1554,6 +1554,19 @@ begins, and lets them go when it ends. Every salon process on the machine shares
 file in the data folder, strictly first in, first out. A command starts when it is first and
 its claim fits.
 
+Some checks never run beside another run of themselves: each marked `"landing": true`, and
+each marked `"alone": true` in `salon.json`. A run of such a check, a task's or a plan's, a
+recheck included, takes its turn first: one run at a time for each repository and check name,
+across every salon process on the machine, in the order asked. The turns are a second file in
+the data folder, changed under the queue's lock. A run that waits its turn holds no claim, has
+no place in the queue, and its wait is not counted against the check's time limit. A check run
+again for a fault or a few failed tests keeps its turn, as both are one run with one result. A
+turn is let go when its run ends or is stopped, and an entry whose process has gone is dropped,
+a held one staying while its command lives. The plan's page and `salon plan check` say that a
+plan's check waits its turn, and since when; a task's check step that waits shows as running.
+Other checks run side by side as far as their claims fit. The user, 2026-12-04, of which checks
+take turns: "3 sounds reasonable."
+
 A claim is measured, not guessed. The user, 2026-12-01: "Static claims seem like the wrong tool
 for this - a command's resource footprint is both demonstrated, and changing over time." On
 Windows each command runs in a job object of its own, which gives its peak memory and its

@@ -132,7 +132,7 @@ public sealed class Driver
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
-    /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go.</summary>
+    /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go, and no check takes turns.</summary>
     public string? DataFolder { get; set; }
 
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
@@ -1740,12 +1740,18 @@ public sealed class Driver
                 {
                     foreach (var name in names)
                     {
-                        RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
-                        var outcome = await CheckReruns.RunAsync(
-                            config,
-                            name,
-                            selected => RunCheckAsync(name, worktree.Folder, null, cancellationToken, selected),
-                            () => CheckReruns.Changed(Repo, log.State(), commit));
+                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
+                        Begin();
+                        CheckOutcome outcome;
+                        using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
+                        {
+                            outcome = await CheckReruns.RunAsync(
+                                config,
+                                name,
+                                selected => RunCheckAsync(name, worktree.Folder, null, turn, cancellationToken, selected),
+                                () => CheckReruns.Changed(Repo, log.State(), commit));
+                        }
+
                         if (outcome.ExitCode != 0)
                         {
                             report = FailureReport.Of(config, name, outcome.Output);
@@ -2011,10 +2017,11 @@ public sealed class Driver
         }
 
         /// <summary>
-        /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
-        /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
+        /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
+        /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
+        /// with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken, string? selected = null)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
@@ -2045,7 +2052,8 @@ public sealed class Driver
                 Addresses.Parse(State.WritesPlan),
                 State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
                 selected,
-                Addresses.Parse(State.Address) is { } own ? (own, State.Threads) : null);
+                Addresses.Parse(State.Address) is { } own ? (own, State.Threads) : null,
+                turn);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
@@ -2056,11 +2064,16 @@ public sealed class Driver
             var faulted = false;
             foreach (var name in step.Checks)
             {
-                var outcome = await CheckReruns.RunAsync(
-                    config,
-                    name,
-                    selected => RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken, selected),
-                    () => ChangedUpTo(head));
+                CheckOutcome outcome;
+                using (var turn = new CheckTurn(driver.DataFolder))
+                {
+                    outcome = await CheckReruns.RunAsync(
+                        config,
+                        name,
+                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, cancellationToken, selected),
+                        () => ChangedUpTo(head));
+                }
+
                 // What a run of named tests used is not what the check uses.
                 var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
                 Append(new CheckResult

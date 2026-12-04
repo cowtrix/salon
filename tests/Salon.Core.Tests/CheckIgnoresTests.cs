@@ -53,6 +53,17 @@ public class CheckIgnoresTests
     }
 
     [Fact]
+    public void The_marks_that_make_a_check_take_turns_are_kept_through_writing_back()
+    {
+        var config = SalonJson.ParseConfig("""{ "checks": { "build": "cb", "test": { "run": "ct", "alone": true }, "slow": { "run": "cs", "landing": true } }, "landing": ["build", "test", "slow"] }""");
+
+        var again = SalonJson.ParseConfig(SalonJson.Serialize(config));
+
+        Assert.Equal(["test"], again.Alone);
+        Assert.Equal((false, true, true), (again.TakesTurns("build"), again.TakesTurns("test"), again.TakesTurns("slow")));
+    }
+
+    [Fact]
     public void Paths_ignored_are_written_where_nothing_else_makes_the_check_an_object()
     {
         var config = new SalonConfig

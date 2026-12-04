@@ -144,12 +144,13 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
-        (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), Plans),
+        (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
+        (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
     ];
 
     private static readonly string[] Wanted =
@@ -709,7 +710,7 @@ public static class Scenes
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>
-    private static void Plans(MockWorld world)
+    private static void Plans(MockWorld world, bool awaitsTurn)
     {
         world.AddRepository("demo");
 
@@ -748,7 +749,7 @@ public static class Scenes
             Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
-        world.CheckingLanding("e");
+        world.CheckingLanding("e", awaitsTurn);
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

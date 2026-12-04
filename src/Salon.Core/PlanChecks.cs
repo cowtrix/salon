@@ -16,7 +16,7 @@ public sealed record ChecksBegun : PlanEvent
     /// <summary>The checks the run is to make, in order.</summary>
     public required IReadOnlyList<string> Checks { get; init; }
 
-    /// <summary>Those of <see cref="Checks"/> the run has passed; the first of the others is running.</summary>
+    /// <summary>Those of <see cref="Checks"/> the run has passed; the first of the others is running, or waits its turn.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
     /// <summary>What the checks are for; of a recheck, the failure it runs again.</summary>
@@ -36,13 +36,18 @@ public sealed record ChecksBegun : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChecksRunner? Runner { get; init; }
 
+    /// <summary>Whether <see cref="Running"/> has not begun, as another run of the check is under way.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitsTurn { get; init; }
+
+    /// <summary>The check the run is at.</summary>
     public string? Running => Checks.FirstOrDefault(check => !Passed.Contains(check));
 
-    /// <param name="since">When it began, as the reader is shown a time.</param>
+    /// <param name="since">When it began to run, or to wait its turn, as the reader is shown a time.</param>
     public string Said(string since)
     {
         var passed = Passed.Select(check => $"{check} passed");
-        var running = Running is { } check ? new[] { $"{check} running since {since}" } : [];
+        var running = Running is { } check ? new[] { $"{check} {(AwaitsTurn ? "waiting its turn" : "running")} since {since}" } : [];
         return $"Checking on {PlanChecksText.Short(Commit)}: {string.Join(", ", passed.Concat(running))}";
     }
 }
