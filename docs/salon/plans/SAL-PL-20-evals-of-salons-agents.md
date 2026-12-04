@@ -6,7 +6,7 @@ and a small fixed set of tasks on a fixture repository. The person, 2026-12-05, 
 github.com/anthropics/cwc-workshops: "Can we write this up into our research notes, pass that to
 a planner".
 
-Territory: src/**, tests/**
+Territory: src/**, tests/**, Salon.slnx
 
 ## What is there already
 
@@ -101,10 +101,12 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
 - Left out (request, 2026-12-05): the page built to be verified, which belongs with the page's
   own plans; the note's smaller points, except where a step needs one; any second provider. A
   check cut off by a shutdown or a starved machine being recorded as failed is a fault for the
-  owner of SAL-PL-18. No step here needs a smaller point, effort included.
+  owner of SAL-PL-18.
 
 ## The author's choices
 
+- **No step takes up a smaller point of the research note,** effort included. This rests on no
+  step needing one.
 - **The eval lives in a new project, `src/Salon.Eval`,** which reaches a model only through
   `Salon.Providers.Abstractions`. `Salon.Cli` hands it the provider. This rests on the layering
   the code keeps now.
@@ -137,21 +139,25 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
   salon reaching one provider, so a judge would be of the same family.
 - **Real reviews are set against the person's decisions at no cost,** from the logs. This rests
   on the note's advice to calibrate a judge against a person's labels.
+- **A command that spends counts as the `live` tier.** No test and no check runs the command
+  against a real provider, and the command refuses to run inside a task's step. This rests on
+  the request's "it spends money, so it is `live` tier and never a task's check", and on choice
+  71 of SAL-TK-202, which is open.
+- **The order among other plans follows shared files.** Steps here wait on steps of SAL-PL-15
+  and SAL-PL-18 that change the same files. No step waits on SAL-PL-19, whose document names
+  none of the files that the steps here change in existing code.
 
 ## Open
 
-**Choice 71 of SAL-TK-202: How the eval is run.** Written on option a.
-
-A new command, `salon eval`, in its own project, writing results to `evals/results` in the
-repository (a); or tests in the `live` tier run with `SALON_LIVE` (b). Holds up SAL-PL-20c,
-SAL-PL-20f, SAL-PL-20h and SAL-PL-20j.
-
-**Choice 72 of SAL-TK-202: The reviewer's one verdict.** Written on option a.
-
-Keep one verdict and measure it first (a); one call with named yes-or-no answers beside the
-verdict (b), a new schema and event fields for a few hundred more output tokens a review; or a
-call for each property (c), each at about the price of a whole review. No step changes the
-verdict under option a. SAL-PL-20f gives the counts to decide from.
+- **Choice 71 of SAL-TK-202: How the eval is run.** Written on option a. The options are a new
+  command, `salon eval`, in its own project, writing results to `evals/results` in the repository
+  (a), or tests in the `live` tier run with `SALON_LIVE` (b). The choice holds up SAL-PL-20a,
+  SAL-PL-20c, SAL-PL-20f, SAL-PL-20h and SAL-PL-20j.
+- **Choice 72 of SAL-TK-202: The reviewer's one verdict.** Written on option a. The options are to
+  keep one verdict and measure it first (a), one call with named yes-or-no answers beside the
+  verdict (b), at the cost of a new schema, new event fields and a few hundred more output tokens
+  a review, or a call for each property (c), each at about the price of a whole review. No step
+  changes the verdict under option a. SAL-PL-20f gives the counts to decide from.
 
 ## Steps
 
