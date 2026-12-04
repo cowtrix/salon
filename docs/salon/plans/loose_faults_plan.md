@@ -9,7 +9,7 @@ Territory: src/**, tests/**, docs/salon/design.md
 ## What is there already
 
 Read in the code on 2026-12-04. Nothing was built or run. No landed or approved plan was
-found to mend any of the twelve faults. A fault that is partly mended says so.
+found to mend any of the thirteen faults. A fault that is partly mended says so.
 
 1. **Wrapped titles.** `Plans.Read` (`src/Salon.Core/Plans.cs`) sets `TitleBroken` where no
    single line of the document holds the whole title, and `Plans.Check` refuses the step as
@@ -61,6 +61,13 @@ found to mend any of the twelve faults. A fault that is partly mended says so.
 12. **Build nodes.** `docs/salon/salon.json` now passes `-m:6`, and `-m:1` for `process`.
     The resource queue claims what earlier runs used and limits nothing inside a command.
     No advice to cap a command's own parallel work was found in `design.md`.
+13. **Address shown twice.** `PlanView.TitleOf` (`src/Salon.Core/PlanView.cs`) gives a plan's
+    first `#` heading whole, and `WorldView.cs` labels the plan's node with the address and
+    then that title. `Plans.Check` has no rule on the heading, and neither
+    `src/Salon.Core/Texts/plan.md` nor `review-plan.md` says that the heading leaves the
+    address out. SAL-PL-15's began `# SAL-PL-15: friction recorded as it happens`. The
+    request says that commit 475ed1a changed the heading by hand. The copy of SAL-PL-15 that
+    this plan was written beside still opens with the address.
 
 ## Decided
 
@@ -122,6 +129,12 @@ leave salon as it is.
   each command to the processors of its claim. (3) Nothing more. The author would choose 1:
   the command belongs to the project, and whether a processor limit would reduce the number
   of build nodes has not been tried.
+- **Address in a heading (holds up r).** (1) The page drops a plan's own address from the
+  start of its heading, and `plan.md` tells the planner to leave the address out. (2) The
+  plan's check refuses such a heading in a new plan or a change, and `plan.md` says so.
+  (3) `plan.md` tells the planner, and nothing else changes. (4) As now. The author would
+  choose 1: the page is right for every document, approved and hand-written ones included,
+  and no planner is sent back for a fault that salon can mend itself.
 
 ## Steps
 
@@ -214,6 +227,16 @@ leave salon as it is.
   `design.md`, where "Sharing the machine" describes claims, says what the person chose for
   the build nodes point under "Open". A choice to limit processors also changes the code
   that runs commands, with tests.
-- [ ] [[r]] {after f, q; gate} **Land and look.**
+- [ ] [[r]] {after q, h; small} **Show a plan's address once.**
+  A heading that carries its plan's own address is dealt with as the person chose for the
+  heading point under "Open". A choice to drop the address changes `PlanView.cs` in
+  `src/Salon.Core`, and its callers in `FolderTaskFeed.cs` as needed: the plan's own
+  address, with a colon or dash after it, is left out of the title, and another plan's
+  address stays. A choice to refuse changes `Plans.cs` and `PlanRun.cs`, and refuses no
+  plan that is already approved. `plan.md`, `review-plan.md` and `design.md` say what a
+  plan's heading holds, where the choice changes that. Tests in `Salon.Core.Tests` cover a
+  heading with the plan's address, with another plan's and with none.
+- [ ] [[s]] {after f, r; gate} **Land and look.**
   The work so far lands. The person looks at the "Rights" line, a plan with a wrapped
-  title, and a task stopped at the provider's limit where one can be shown.
+  title, a plan whose heading carries its address, and a task stopped at the provider's
+  limit where one can be shown.
