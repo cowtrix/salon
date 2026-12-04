@@ -84,6 +84,10 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     {
         var attempt = _attempts[step.Id] = _attempts.GetValueOrDefault(step.Id) + 1;
         Add(new StepStarted { StepId = step.Id, Attempt = attempt, BaseCommit = Commit(_events.Count), Model = step.RunsOnProvider ? Models.GetValueOrDefault(step.Model, "model-strong") : null });
+        if (Rights.HeldBy(step) is { Count: > 0 } rights)
+        {
+            Add(new RightsGranted { StepId = step.Id, Attempt = attempt, Rights = rights });
+        }
     }
 
     public void Say(Step step, string text) => Add(new AgentOutput { StepId = step.Id, Attempt = _attempts[step.Id], Kind = "text", Text = text });

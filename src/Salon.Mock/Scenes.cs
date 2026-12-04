@@ -39,6 +39,18 @@ internal static class MockWorkflows
         Loops = [new Loop("check", "implement", 2), new Loop("review", "implement", 3)],
     };
 
+    /// <summary>As <see cref="Reviewed"/>, with an author that may search and read pages of the web.</summary>
+    public static readonly Workflow Research = Reviewed with
+    {
+        Id = "research",
+        Steps =
+        [
+            .. Reviewed.Steps.Select(s => s.Id == "implement"
+                ? s with { Rights = [new StepRight { Name = Rights.WebRead, Hosts = ["docs.example.com"] }, new StepRight { Name = Rights.Search }] }
+                : s),
+        ],
+    };
+
     /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
     public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
 
@@ -136,6 +148,7 @@ public static class Scenes
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
+        (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
     ];
 
     private static readonly string[] Wanted =
@@ -186,6 +199,12 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void HeldRights(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.Play(world.AddTask("demo", MockWorkflows.Research, Want(10), Scripts.Of(MockWorkflows.Research), 2, Minutes(2)));
     }
 
     /// <summary>What each check of the scene claims, and what the machine's budget is.</summary>
