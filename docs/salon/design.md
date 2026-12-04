@@ -1565,6 +1565,10 @@ budget less the claims held, as no reading says how many are free. Nothing admit
 budget: three quarters of the machine, or what `budget.json` says. With nothing held, the first
 in line starts whatever is free, as salon cannot wait for the machine to give memory back.
 
+A claim decides when a command may start, not what it then takes: salon runs the line as written,
+and sets no limit on the job it measures it by. Whoever writes `salon.json` should cap a
+command's parallel work in the command itself, as `-m` does for `dotnet`: `dotnet build -m:6`.
+
 A call that waits five minutes is answered that it still waits, with its place in line and,
 where every command held and ahead of it has been measured, about when its turn comes. Its place
 is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while

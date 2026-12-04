@@ -219,7 +219,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   catalogue point under "Decided". No address is ever given twice. `design.md` says where the
   file is kept and who commits it. Tests show the checkout's status after an address is
   given, with a branch checked out, with none, and during a merge.
-- [ ] [[q]] {after p, h; small} **Say how to cap a command.**
+- [x] [[q]] {after p, h; by SAL-TK-215; small} **Say how to cap a command.**
   `design.md`, where "Sharing the machine" describes claims, says what the person chose for
   the build nodes point under "Decided". A choice to limit processors also changes the code
   that runs commands, with tests.
