@@ -140,7 +140,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   joined title. `StepTitles.Form` and `design.md` no longer ask for one line. Tests in
   `Salon.Core.Tests` show a wrapped title accepted, ticked and split, and a wrapped title
   over the limit refused.
-- [ ] [[b]] {after a} **Read plans from their branches.**
+- [x] [[b]] {after a; by SAL-TK-205} **Read plans from their branches.**
   One reader in `src/Salon.Engine` gives the document of an approved, unended plan from the
   plan's branch, and every other plan from the checkout. `salon plan check`, `PlanApprovals`,
   `PlanChanges.Read` and the callers of `PlanView.OfUnapproved` use that reader. An approval

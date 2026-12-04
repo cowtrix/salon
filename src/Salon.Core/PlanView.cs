@@ -265,8 +265,9 @@ public sealed record PlanView
 
     /// <summary>
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
-    /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
-    /// given at the approval or worked out. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// refused for. <paramref name="plans"/> is every plan of the repository, an approved one that has not ended as its
+    /// branch has it. A budget is not asked of the document, since one may be given at the approval or worked out.
+    /// <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
     public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null)

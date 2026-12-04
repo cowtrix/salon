@@ -443,7 +443,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private bool _unpriced;
 
         /// <summary>
-        /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
+        /// The plans with an address in the checkout that have no log, so were never approved, judged among the plans as
+        /// <see cref="CurrentPlans"/> reads them. Read again only when a plan's
         /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
         /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
         /// document, git is not asked.
@@ -465,8 +466,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     return false;
                 }
 
-                var read = PlanFiles.Texts(path).Select(f => (File: f.Name, f.Text, Document: ReadPlan(Salon.Core.Plans.AddressOf(f.Name)!.Value, f.Text))).ToList();
-                var plans = read.Select(r => r.Document).ToList();
+                var current = CurrentPlans.Read(path, () => _repository);
+                var plans = current.Documents;
                 IReadOnlyList<string> guarded;
                 try
                 {
@@ -477,7 +478,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     guarded = Policy.BuiltInProtectedPaths;
                 }
 
-                var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
+                var unapproved = current.Plans.Where(r => !logged.Contains(r.Document.Address)).ToList();
                 const string figures = "worked-out budgets";
                 PlanPricing? pricing = null;
                 _unpriced = false;
@@ -495,12 +496,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
                 }
 
-                IReadOnlyList<PlanOnBranch> approved = [.. _read.Values.Select(r => new PlanOnBranch(r.Document, r.State))];
+                var approved = current.OnBranches;
                 _unapproved = [.. unapproved.Select(r =>
                 {
-                    var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
+                    var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved));
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved);
+                    return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);

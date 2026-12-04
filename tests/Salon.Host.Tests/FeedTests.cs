@@ -526,6 +526,36 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_plan_not_approved_is_judged_by_a_needed_plan_as_its_branch_has_it()
+    {
+        using var repo = new TestRepo();
+        const string Running = "docs/salon/plans/TST-PL-1-first.md";
+        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[c]] {after a; gate} Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] {after TST-PL-1d} One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("Plans");
+        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        var feed = Feed(repo);
+        IReadOnlyList<string> Refusals() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.Refusals;
+
+        feed.Refresh();
+
+        Assert.NotEmpty(Refusals());
+
+        repo.Git("checkout", "tst/pl-1");
+        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[d]] Four.\n- [ ] [[c]] {after a, d; gate} Land.\n");
+        repo.Git("commit", "--quiet", "--message", "A step added", Running);
+        repo.Git("checkout", "-");
+
+        Assert.True(feed.Refresh());
+        Assert.Empty(Refusals());
+
+        repo.Git("branch", "-D", "tst/pl-1");
+
+        Assert.True(feed.Refresh());
+        Assert.Contains(Refusals(), refusal => refusal.StartsWith("TST-PL-1, which this plan needs, cannot be read", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
     {
         using var repo = new TestRepo();
