@@ -220,7 +220,7 @@ public class RetryWaitTests
         Assert.Equal(TaskOutcome.Escalated, State(repo, "r").Outcome);
         Assert.Equal(ended.Reason, View(repo, "r").WaitEndReason);
         Assert.Contains(ended.Reason, Desk.Status(View(repo, "r"), Reviewed));
-        Assert.Contains(ended.Reason, SummaryWriter.Write(repo.Events("r")));
+        Assert.Contains(ended.Reason, SummaryWriter.Write(repo.Events("r"), new SalonConfig()));
     }
 
     [Fact]

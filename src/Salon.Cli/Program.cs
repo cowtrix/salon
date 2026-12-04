@@ -23,17 +23,17 @@ public static class Program
 
     private const string Usage = """
         salon validate <workflow>
-        salon task <workflow> --provider fake --script <script.json> [--budget <tokens>]
+        salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+                  [--budget <weighted tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
         salon retry <task-id> --after <task address> [--note <text>]
-        salon budget <task-id> <tokens>
+        salon budget <task-id> <weighted tokens>
         salon update <task-id>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
@@ -41,11 +41,12 @@ public static class Program
         salon answer <task-id> <question> <text>
         salon answer <task-id> <question> --option <letter> [<text>]
         salon answer <task-id> <question> --withdraw
-        salon allow <tokens>
+        salon allow <weighted tokens>
+        salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon plan check
         salon plan address <file>
-        salon plan approve <address> [--budget <tokens>]
-        salon plan budget <address> <tokens>
+        salon plan approve <address> [--budget <weighted tokens>]
+        salon plan budget <address> <weighted tokens>
         salon plan show <address>
         salon plan recheck <address>
         salon plan decide <address> approve
@@ -57,7 +58,7 @@ public static class Program
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
-        salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
+        salon start <workflow> --description <text> | --description-file <path> [--budget <weighted tokens>]
         salon serve [--port <number>]
         salon serve --mock <scene> [--port <number>]
         salon repos
@@ -78,6 +79,9 @@ public static class Program
         the plan keeps its address, and what is ticked in it stays as it is.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
+        commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
+        merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
+        line of what changed, a second is the body.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
@@ -158,6 +162,7 @@ public static class Program
                 ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
+                ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
@@ -199,7 +204,7 @@ public static class Program
     private static async Task<int> RecheckAsync(string plan)
     {
         ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root));
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
@@ -326,7 +331,7 @@ public static class Program
         {
             if (!long.TryParse(budgetText, out var parsed) || parsed < 0)
             {
-                return Fail(Invalid, $"--budget takes a whole number of tokens, not '{budgetText}'.");
+                return Fail(Invalid, $"--budget takes a whole number of weighted tokens, not '{budgetText}'.");
             }
 
             budget = parsed;
@@ -513,7 +518,7 @@ public static class Program
         {
             if (!long.TryParse(budgetText, out var parsed) || parsed < 0)
             {
-                return Fail(Invalid, $"--budget takes a whole number of tokens, not '{budgetText}'.");
+                return Fail(Invalid, $"--budget takes a whole number of weighted tokens, not '{budgetText}'.");
             }
 
             budget = parsed;
@@ -857,6 +862,11 @@ public static class Program
     {
         Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
+        if (result.Fault is { } fault)
+        {
+            Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {

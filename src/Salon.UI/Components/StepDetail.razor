@@ -126,6 +126,17 @@
                 @foreach (var check in attempt.Checks)
                 {
                     var report = attempt.CheckReports.FirstOrDefault(c => c.Result == check)?.Report;
+                    if (check.Rerun is { } rerun)
+                    {
+                        <details class="check-runs">
+                            <summary data-tip="@FailedCheckText.Twice(check)"><b>@check.Name</b> @(check.PassedUnchanged ? "failed, then passed unchanged" : rerun.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@Format.Commit(check.Commit)</code></summary>
+                            <h4>First run</h4>
+                            <pre class="output">@(rerun.First.Length == 0 ? "No output" : rerun.First)</pre>
+                            <h4 data-tip="@($"Ran {rerun.Again()}")">Second run</h4>
+                            <pre class="output">@(rerun.Second.Length == 0 ? "No output" : rerun.Second)</pre>
+                        </details>
+                    }
+
                     if (report is not null)
                     {
                         <details class="check @ReportWords.Css(report.End)" open="@(report.End != ReportEnd.Passed)">

@@ -9,9 +9,7 @@ internal static class TaskBranches
     public static bool IsSalonChildOf(this IRepository repository, string commit, string parent)
     {
         var info = repository.Describe(commit);
-        return info.Parents.Count == 1 && info.Parents[0] == parent
-            && info.Author.Name == Git.AuthorName && info.Author.Email == Git.AuthorEmail
-            && info.Subject.StartsWith(Git.CommitPrefix, StringComparison.Ordinal);
+        return info.Parents.Count == 1 && info.Parents[0] == parent && info.BySalon;
     }
 
     /// <summary>

@@ -28,7 +28,8 @@ public sealed record Done : DriverAction;
 /// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
 public static class Planner
 {
-    public static DriverAction Next(TaskState state, Workflow workflow)
+    /// <param name="weights">What the task's use is weighed with to hold it to its budget. When null, as where they cannot be read, no task is stopped for its budget.</param>
+    public static DriverAction Next(TaskState state, Workflow workflow, SalonConfig? weights = null)
     {
         if (state.Finished)
         {
@@ -48,25 +49,25 @@ public static class Planner
         switch (state.Phase)
         {
             case StepPhase.NotStarted:
-                return workflow.Steps.Count == 0 ? new Finish(TaskOutcome.Approved) : Start(workflow.Steps[0], state);
+                return workflow.Steps.Count == 0 ? new Finish(TaskOutcome.Approved) : Start(workflow.Steps[0], state, weights);
 
             case StepPhase.Ready:
-                return Start(workflow.FindStep(state.CurrentStep!)!, state);
+                return Start(workflow.FindStep(state.CurrentStep!)!, state, weights);
 
             case StepPhase.InProgress:
                 var interrupted = workflow.FindStep(state.CurrentStep!)!;
-                return OverBudget(interrupted, state)
-                    ? new StopForBudget(state.TokensUsed, state.Budget)
+                return OverBudget(interrupted, state, weights) is { } over
+                    ? over
                     : new RunStep(interrupted, state.CurrentAttempt, state.CurrentBaseCommit);
 
             case StepPhase.Succeeded:
                 var index = workflow.IndexOf(state.CurrentStep!) + 1;
-                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state) : new Finish(TaskOutcome.Approved);
+                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state, weights) : new Finish(TaskOutcome.Approved);
 
             case StepPhase.Asking:
                 return state.Unanswered.Count > 0
                     ? new WaitForAnswers(state.CurrentStep!)
-                    : Start(workflow.FindStep(state.CurrentStep!)!, state);
+                    : Start(workflow.FindStep(state.CurrentStep!)!, state, weights);
 
             default:
                 if (state.Blocked)
@@ -74,10 +75,16 @@ public static class Planner
                     return new Escalate(state.CurrentStep!, $"Cannot be done as asked: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
                 }
 
+                // The result says of the fault; no loop count is used.
+                if (state.Faulted)
+                {
+                    return new Escalate(state.CurrentStep!, state.Results.GetValueOrDefault(state.CurrentStep!, ""));
+                }
+
                 if (state.TimeOuts.GetValueOrDefault(state.CurrentStep!) is var stopped and > 0)
                 {
                     return stopped == 1
-                        ? Start(workflow.FindStep(state.CurrentStep!)!, state)
+                        ? Start(workflow.FindStep(state.CurrentStep!)!, state, weights)
                         : new Escalate(state.CurrentStep!, $"Stopped at its time {stopped} times in a row");
                 }
 
@@ -94,19 +101,22 @@ public static class Planner
         }
     }
 
-    private static bool OverBudget(Step step, TaskState state) =>
-        step.RunsOnProvider && state.Budget > 0 && state.TokensUsed >= state.Budget;
+    /// <summary>The stop a step is held by because the task has used its budget; null when it may run.</summary>
+    private static StopForBudget? OverBudget(Step step, TaskState state, SalonConfig? weights) =>
+        weights is not null && step.RunsOnProvider && state.Budget > 0 && state.WeightedTokens(weights) is var used && used >= state.Budget
+            ? new StopForBudget(used, state.Budget)
+            : null;
 
-    private static DriverAction Start(Step step, TaskState state)
+    private static DriverAction Start(Step step, TaskState state, SalonConfig? weights)
     {
         if (step.Kind == StepKind.HumanGate)
         {
             return new OpenGate(step);
         }
 
-        if (OverBudget(step, state))
+        if (OverBudget(step, state, weights) is { } over)
         {
-            return new StopForBudget(state.TokensUsed, state.Budget);
+            return over;
         }
 
         return new RunStep(step, state.FinishedAttempts.GetValueOrDefault(step.Id) + 1, RewindTo: null);

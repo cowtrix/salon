@@ -390,7 +390,7 @@ public class UpToDateTests
         using var _ = repo;
         var before = State(repo);
         var since = Since(repo, "src/ok.txt", "theirs\n");
-        var marked = repo.Source.Open(repo.Root, new Signature("A Person", "person@localhost")).MergeMarked(before.Head!, since, "Half done")!;
+        var marked = repo.Source.Open(repo.Root, new Signature("A Person", "person@localhost")).MergeMarked(before.Head!, since, TestMessages.Said("Half done"))!;
         repo.MoveBranch(task.TaskBranch, marked);
 
         await driver.BringUpToDateAsync("r");
@@ -444,7 +444,7 @@ public class UpToDateTests
         var since = Since(repo);
         await driver.BringUpToDateAsync("r");
 
-        var summary = SummaryWriter.Write(repo.Events("r"), DefaultConfig);
+        var summary = SummaryWriter.Write(repo.Events("r"), DefaultConfig, DefaultConfig);
 
         Assert.Contains($"base: {since}\n", summary);
         Assert.Contains("## Brought up to date", summary);

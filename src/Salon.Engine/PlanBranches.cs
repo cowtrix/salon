@@ -12,6 +12,7 @@ internal static class CheckRuns
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
     /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
     /// <param name="rewritten">That plan as it stood before, where the task rewrites it.</param>
+    /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
@@ -26,7 +27,8 @@ internal static class CheckRuns
         Action<IReadOnlyDictionary<string, int>>? granted,
         CancellationToken cancellationToken,
         Address? writes = null,
-        RewrittenPlan? rewritten = null)
+        RewrittenPlan? rewritten = null,
+        string? selected = null)
     {
         if (name == Plans.CheckName)
         {
@@ -64,13 +66,21 @@ internal static class CheckRuns
             }
 
             var result = await commands.RunAsync(
-                new CommandRequest(config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            MeasuredClaims.Record(resources, repositoryRoot, kind, result);
-            return result.End == ToolProcessEnd.TimedOut
-                ? (-1, $"{result.Output}\n[The check was stopped after {timeout.TotalMinutes:0.##} minutes.]", result.Usage)
-                : (result.ExitCode, result.Output, result.Usage);
+            if (selected is null)
+            {
+                MeasuredClaims.Record(resources, repositoryRoot, kind, result);
+            }
+
+            if (result.End != ToolProcessEnd.TimedOut)
+            {
+                return (result.ExitCode, result.Output, result.Usage);
+            }
+
+            List<string> gave = [.. ReportText.Of(config, name, result.Output)?.Projects.Select(p => p.Name).Distinct() ?? []];
+            return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], gave), result.Usage);
         }
         finally
         {
@@ -98,6 +108,9 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
 
     internal TimeSpan? CheckTimeout { get; set; }
+
+    /// <summary>Salon's data folder, where the tests that passed unchanged are kept. Without it none is.</summary>
+    public string? DataFolder { get; set; }
 
     /// <summary>How often a run of checks looks whether the plan's branch is still at the commit it checks.</summary>
     internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
@@ -154,7 +167,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                     ? null
                     : new BranchConflicted { Tip = at, From = from, Paths = conflicts };
             }
-            else if (repository.MergeCommits(at, from, $"{Git.CommitPrefix}take in {into}") is not { } merged)
+            else if (repository.MergeCommits(at, from, CommitLines.Message(CommitKind.TakeIn, $"{into} at {from[..Math.Min(7, from.Length)]}") with { Plan = log.Plan }) is not { } merged)
             {
                 taken = new TakenIn(null, $"{into} could not be merged into {branch}.", []);
             }
@@ -215,7 +228,9 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 Passed = ran.Passed,
                 Carried = carried,
                 Output = ran.Said,
-                Errors = ran.Errors,
+                Report = ran.Report,
+                Rerun = ran.Rerun,
+                FailedTests = ran.FailedTests,
                 Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
             });
             if (made is null)
@@ -259,7 +274,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 return;
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Errors = ran.Errors });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -353,11 +368,13 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         }
     }
 
-    /// <summary>What a run of checks said: the one that failed, if any, the end of what it said, and those that passed.</summary>
-    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, string? Errors = null);
+    /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null);
 
     /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
-    private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken)
+    /// <param name="failedBefore">The tests a check named as failed on the commit before, which a pass of it shows to have passed unchanged.</param>
+    /// <param name="taskId">The task whose checks these are, run again; null for the plan's own.</param>
+    private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore = null, string? taskId = null)
     {
         var plan = log.Plan;
         var commit = begun.Commit;
@@ -370,12 +387,22 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
             foreach (var name in checks)
             {
                 RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed] });
-                var (exitCode, output, _) = await CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken);
-                if (exitCode != 0)
+                var outcome = await CheckReruns.RunAsync(
+                    config,
+                    name,
+                    selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken, selected: selected),
+                    () => CheckReruns.Changed(repository, log.State(), commit));
+                if (outcome.ExitCode != 0)
                 {
-                    return new Ran(name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output, passed, ReportText.FirstErrors(config, name, output));
+                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null);
                 }
 
+                if (outcome.PassedUnchanged)
+                {
+                    log.Append(_time, _ => new CheckPassedUnchanged { Commit = commit, Rerun = outcome.Rerun! });
+                }
+
+                UnchangedPassStore.Keep(DataFolder, repository.MainRootFolder, name, [.. outcome.Tests.Union(failedBefore?.Invoke(name) ?? [], StringComparer.Ordinal)], commit, taskId, _time);
                 passed.Add(name);
             }
 

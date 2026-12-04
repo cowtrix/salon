@@ -9,7 +9,7 @@ namespace Salon.Host;
 /// Makes a page's moves on the plans of the listed repositories, with the engine code the <c>salon plan</c>
 /// commands use. A task of a declined plan is ended by <paramref name="ending"/>.
 /// </summary>
-/// <param name="dataFolder">Salon's data folder, where what a plan's owner used is counted. Without it the plan's tasks alone are counted.</param>
+/// <param name="dataFolder">Salon's data folder, where what a plan's owner used is counted and tests that passed unchanged are kept. Without it the plan's tasks alone are counted, and no test is kept.</param>
 /// <param name="changed">Told after each move, whatever became of it, so that the page that asked finds what changed.</param>
 public sealed class PlanMoves(
     IRepositorySource repositories,
@@ -29,7 +29,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke() };
+        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder };
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.
@@ -68,7 +68,7 @@ public sealed class PlanMoves(
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
         return new CommandOutcome(true, string.Join("\n", [
-            $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
+            $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
             .. written.BudgetAccount()]));
     });
 
@@ -129,7 +129,7 @@ public sealed class PlanMoves(
         try
         {
             var spent = Spending(folder).Plan(plan, state);
-            var said = $"{plan}: {tokens} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.";
+            var said = $"{plan}: {tokens} weighted tokens added. Budget: {spent.Used} of {spent.Budget} weighted tokens used.";
             if (spent.Out)
             {
                 return new CommandOutcome(true, $"{said} The budget is still used up.");
@@ -140,7 +140,7 @@ public sealed class PlanMoves(
         }
         catch (Exception e)
         {
-            return new CommandOutcome(true, $"{plan}: {tokens} tokens added. What the plan has used could not be read: {e.Message}");
+            return new CommandOutcome(true, $"{plan}: {tokens} weighted tokens added. What the plan has used could not be read: {e.Message}");
         }
     });
 

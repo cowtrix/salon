@@ -24,7 +24,7 @@
             {
                 <div><dt>Rewrites</dt><dd>@rewrites</dd></div>
             }
-            <div><dt>Budget</dt><dd>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
+            <div><dt>Budget</dt><dd data-tip="Weighted tokens">@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
             <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
         @if (proposal.Assembled is { } workflow)

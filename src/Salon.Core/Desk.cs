@@ -151,8 +151,11 @@ public static class Desk
     /// <summary>The longest path `task_changes` looks for.</summary>
     public const int LongestPath = 1000;
 
-    /// <summary>The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps.</summary>
-    public const int DescriptionLimit = 8000;
+    /// <summary>
+    /// The most characters of what a task was asked that a status gives, so that it cannot crowd out the steps. Room for
+    /// the longest mend: a failed check's report and output, the owner's note after them, and salon's words around both.
+    /// </summary>
+    public const int DescriptionLimit = ReportText.FullLimit + FailedCheckText.HeadShown + FailedCheckText.TailShown + Owner.BriefLimit + 1_000;
 
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
@@ -227,8 +230,8 @@ public static class Desk
         - `{PassUp}` passes to the user something of a plan that salon has told you its owner did not settle. Give `about` what
           salon named it by and `line` one line for the user, at most {Escalations.LineLimit} characters.
         - `{AddPlanBudget}` adds to the budget of a plan that salon has told you used its budget up. Give `plan` the plan and
-          `tokens` how many, a whole number. You may do it once for a plan, by no more than salon then said. Salon does
-          it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
+          `tokens` how many weighted tokens, a whole number. You may do it once for a plan, by no more than salon then
+          said. Salon does it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is
@@ -262,7 +265,8 @@ public static class Desk
         wanted, where, and how to tell that it is done. Say how long something takes, or any other figure, in a
         description or to the user, only where you have read it in the repository. Salon's prompt tells each step where it may
         write and how long it and one call of a tool may take: do not say these again in a description. Give the proposal a name of a few plain words; the task's own
-        agent names the task once it starts, and may choose another. Give a budget of 0 unless the user names one.
+        agent names the task once it starts, and may choose another.
+        Give a budget of 0 weighted tokens unless the user names one.
 
         When a [Salon] line says a task stopped because a step cannot be done as asked, or changed nothing, the task
         was wrongly shaped, not badly done. Find out why with `{TaskStatus}`. If the workflow or the description you
@@ -487,10 +491,11 @@ public static class Desk
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
             // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
-            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", 300).Replace('"', '\'')}\"");
+            // A fault's reason says what both runs said, and is the longer for it.
+            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", Faulted(task) ? 450 : 300).Replace('"', '\'')}\"");
         }
 
-        if (task.Outcome == TaskOutcome.Escalated && FailedCheck(task) is { } failed)
+        if (task.Outcome == TaskOutcome.Escalated && !Faulted(task) && FailedCheck(task) is { } failed)
         {
             sb.Append($" Its check `{failed.Result.Name}` failed: {ReportText.Line(failed.Report!).Replace('"', '\'')}.");
         }
@@ -510,7 +515,11 @@ public static class Desk
             <= 6 => $" It changed {Paths(files)}.",
             _ => $" It changed {files.Count} files, among them {Paths(files.Take(6))}.",
         });
-        sb.Append($" It used {task.TokensUsed} tokens.");
+        if (task.WeightedTokens is { } used)
+        {
+            sb.Append($" It used {used} weighted tokens.");
+        }
+
         return sb.ToString();
     }
 
@@ -527,12 +536,18 @@ public static class Desk
                 .LastOrDefault()
             : null;
 
+    private static bool Faulted(TaskView task) =>
+        task.EscalatedStep is { } escalated
+            && task.Steps.FirstOrDefault(s => s.Step.Id == escalated)?.Attempts.LastOrDefault() is { } attempt
+            && attempt.Checks.Any(c => c.ExitCode != 0 && c.Rerun?.FaultAgain is not null);
+
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` {(Faulted(task) ? "faulted twice" : "failed")}: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
-    public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked)
+    /// <param name="unchanged">The tests of this task's checks that failed and passed unchanged.</param>
+    public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked, IReadOnlyList<UnchangedPass>? unchanged = null)
     {
         var sb = new StringBuilder();
         sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task, check)}.\n");
@@ -541,7 +556,7 @@ public static class Desk
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
         }
 
-        sb.Append($"Workflow `{task.WorkflowId}`. Used {task.TokensUsed} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}.\n");
+        sb.Append($"Workflow `{task.WorkflowId}`.{(task.WeightedTokens is { } used ? $" Used {used} weighted tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}." : "")}\n");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } stopped })
         {
             sb.Append($"It stopped at step `{stopped}`, which gave as its reason:\n{SetIn(task.EscalationReason ?? "", ReasonLimit)}\n");
@@ -567,10 +582,26 @@ public static class Desk
             sb.Append($"It was to be retried after another task, and was not:\n{SetIn(unmet, AccountLimit)}\n");
         }
 
+        if (unchanged is { Count: > 0 })
+        {
+            const int most = 10;
+            var tests = UnchangedPasses.ByTest(unchanged);
+            sb.Append("Tests that failed a check of its and passed unchanged:\n");
+            foreach (var test in tests.Take(most))
+            {
+                sb.Append($"- {Format(test.Test, 200)} (check `{Format(test.Check, 40)}`, {test.Count} {(test.Count == 1 ? "time" : "times")}, last at {Format(test.Commit, 12)})\n");
+            }
+
+            if (tests.Count > most)
+            {
+                sb.Append($"- and {tests.Count - most} more\n");
+            }
+        }
+
         sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");
         foreach (var step in task.Steps)
         {
-            var scope = workflow?.FindStep(step.Step.Id)?.WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
+            var scope = workflow?.FindStep(step.Step.Id)?.WithinTerritory(task.Territory).WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
             sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {step.Status}, {step.Attempts.Count} attempt(s){scope}\n");
             if (step.Attempts.LastOrDefault() is not { } last)
             {

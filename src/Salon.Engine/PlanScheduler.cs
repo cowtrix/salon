@@ -52,6 +52,9 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
     internal ICommandRunner? Commands { get; set; }
 
+    /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
+    public string? DataFolder { get; set; }
+
     /// <summary>What counts what a plan has used of its budget. Where none is given, a plan's tasks are counted and its owner's turns are not.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -99,7 +102,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         try
         {
             var repository = _repository ?? SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
-            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke() };
+            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
             if (Commands is not null)
             {
                 branches.Commands = Commands;
@@ -169,11 +172,12 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
 
                 // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
-                var spent = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).Plan(plan, state);
+                // Where the weights it is counted with cannot be read, a budget stops nothing.
+                var spentOut = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).TryPlan(plan, state) is { Out: true };
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
                     _unmetPlan = false;
-                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spent.Out);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut);
                     read = (state.LastSeq, tip, from, ready, gate);
                     if (settled && !_unmetPlan)
                     {
@@ -195,7 +199,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                     owed.Add(plan);
                 }
 
-                plans.Add((state.ApprovedAt!.Value, plan, spent.Out ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
+                plans.Add((state.ApprovedAt!.Value, plan, spentOut ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -350,16 +354,11 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         Your worktree holds the merge begun. Each of those files has both sides where they differ: the plan's side after a line that begins <<<<<<<, then a line =======, then the side of {state.Into}, ended by a line that begins >>>>>>>. Change each file so that it keeps what both sides meant and holds none of those lines. A file one side deleted has no such lines and is there as the other left it. Do not run git: the merge is finished when your changes are reviewed.
         """;
 
-    /// <summary>The most of a failed check's output that its mend is told, in characters.</summary>
-    public const int OutputLimit = 3_000;
-
     /// <summary>What the task that mends a check failing on a plan's branch is told.</summary>
     public static string FixText(PlanState state, Address plan, BranchEscalation failing) => $"""
         Mend the branch of plan {plan}, {state.Branch}: its check `{failing.Check}` fails at {(failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit)}. Your worktree is that branch as it stands. Change what makes the check fail, and nothing more.
 
-        {(failing.Errors is { } errors ? $"The first errors it found:\n\n{errors}\n\n" : "")}What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
-
-        {(failing.Output.Length > OutputLimit ? failing.Output[^OutputLimit..] : failing.Output)}
+        {FailedCheckText.ForMend(failing)}
         """;
 
     /// <summary>What the task that mends a landing the person sent back is told.</summary>

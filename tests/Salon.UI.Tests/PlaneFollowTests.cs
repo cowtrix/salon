@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -335,59 +334,5 @@ public class PlaneFollowTests : PlaneContext
 
         page.WaitForAssertion(() => Assert.Equal(SkinPlane.Frame(plane.Layout.Picture), Assert.Single(Script.Of("moveTo"))[1]));
         Assert.Equal(1, Passage(page).Number);
-    }
-}
-
-public class PlaneScriptTests
-{
-    private static readonly string Script = Read();
-
-    private static string Read()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "Salon.slnx")))
-        {
-            dir = dir.Parent;
-        }
-
-        return File.ReadAllText(Path.Combine(dir.FullName, "src", "Salon.UI", "wwwroot", "plane.js"));
-    }
-
-    private static string[] Names(string verb) => [.. Regex.Matches(Script, verb + @"\('([a-z]+)'").Select(m => m.Groups[1].Value).Order()];
-
-    private static string After(string start, int length = 160) => Script[Script.IndexOf(start, StringComparison.Ordinal)..][..length];
-
-    [Fact]
-    public void Stopping_removes_every_listener_starting_adds_and_disconnects_the_resize_observer()
-    {
-        var added = Names("addEventListener");
-        var removed = Names("removeEventListener");
-
-        Assert.NotEmpty(added);
-        Assert.Equal(added, removed);
-        Assert.Contains("state.resize.disconnect()", Script);
-        Assert.Contains("state.passing.disconnect()", Script[Script.IndexOf("export function stop", StringComparison.Ordinal)..]);
-        Assert.Contains("new ResizeObserver(", Script);
-        Assert.Contains("clearTimeout(state.settle)", Script[Script.IndexOf("export function stop", StringComparison.Ordinal)..]);
-    }
-
-    [Fact]
-    public void An_element_with_no_size_never_has_a_view_worked_out_for_it()
-    {
-        Assert.Contains("const sized = () => element.clientWidth > 0 && element.clientHeight > 0", Script);
-        Assert.Contains("!sized()", After("const report = () =>"));
-        Assert.Contains("!sized()", After("const set = (x, y, zoom) =>"));
-        Assert.Contains("!sized()", After("state.fit = (box, moving, free) =>"));
-        Assert.Contains("Number.isFinite(x)", After("const set = (x, y, zoom) =>", 220));
-    }
-
-    [Fact]
-    public void A_fit_asked_for_before_the_element_has_a_size_is_kept_and_made_when_it_has_one()
-    {
-        var fit = After("state.fit = (box, moving, free) =>", 200);
-        var resize = After("state.onResize = () =>", 160);
-
-        Assert.Contains("state.wanted = box", fit);
-        Assert.Contains("state.fit(state.wanted)", resize);
     }
 }

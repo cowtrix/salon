@@ -8,9 +8,11 @@ namespace Salon.Mock;
 /// </summary>
 internal static class MockOutput
 {
-    /// <summary>The configuration a made-up world is shown with: the two checks and the reader of each.</summary>
+    /// <summary>The configuration a made-up world is shown with: the two checks and the reader of each, and what each model weighs.</summary>
     public static readonly SalonConfig Config = new()
     {
+        Models = new Dictionary<string, string> { ["strong"] = "model-strong", ["verifier"] = "model-verifier", ["cheap"] = "model-cheap" },
+        Weights = new Dictionary<string, double> { ["verifier"] = 0.5, ["cheap"] = 0.2 },
         Checks = new Dictionary<string, string> { ["build"] = "dotnet build", ["test"] = "dotnet test" },
         CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build", ["test"] = "dotnet-test" },
     };

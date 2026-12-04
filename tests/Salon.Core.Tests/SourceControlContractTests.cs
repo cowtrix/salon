@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Salon.Core.Tests;
 
@@ -9,6 +10,30 @@ public partial class SourceControlContractTests
     // Whole words, so that "digit" and the like pass.
     [GeneratedRegex(@"(\bgit\b|\.git\b|\bGIT_|rev-parse|\brefs/|\bworktrees?\b|\bporcelain\b|HEAD\^)", RegexOptions.IgnoreCase)]
     private static partial Regex Forbidden();
+
+    // The project file has to name the implementation that may see the contract's internals. Only this declaration passes.
+    private const string Visibility = "<InternalsVisibleTo Include=\"Salon.SourceControl.Git\" />";
+
+    private static List<string> Hits(string file, IReadOnlyList<string> lines)
+    {
+        var hits = new List<string>();
+        var allowed = file == ProjectName + ".csproj";
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (allowed && lines[i].Trim() == Visibility)
+            {
+                allowed = false;
+                continue;
+            }
+
+            foreach (Match match in Forbidden().Matches(lines[i]))
+            {
+                hits.Add($"{file}:{i + 1}: {match.Value}");
+            }
+        }
+
+        return hits;
+    }
 
     private static string Solution()
     {
@@ -32,20 +57,20 @@ public partial class SourceControlContractTests
         var files = Own(folder, "*.cs").Concat(Own(folder, "*.csproj")).ToList();
         Assert.NotEmpty(files);
 
-        var hits = new List<string>();
-        foreach (var file in files)
-        {
-            var lines = File.ReadAllLines(file);
-            for (var i = 0; i < lines.Length; i++)
-            {
-                foreach (Match match in Forbidden().Matches(lines[i]))
-                {
-                    hits.Add($"{Path.GetRelativePath(folder, file)}:{i + 1}: {match.Value}");
-                }
-            }
-        }
+        Assert.Empty(files.SelectMany(file => Hits(Path.GetRelativePath(folder, file), File.ReadAllLines(file))));
+    }
 
-        Assert.Empty(hits);
+    [Fact]
+    public void The_word_scan_passes_one_declaration_in_the_project_file_and_nothing_else()
+    {
+        const string project = ProjectName + ".csproj";
+        var declaration = "    " + Visibility;
+
+        Assert.Empty(Hits(project, [declaration]));
+        Assert.NotEmpty(Hits(project, [declaration, declaration]));
+        Assert.NotEmpty(Hits(project, [declaration + " <!-- git -->"]));
+        Assert.NotEmpty(Hits(project, ["<InternalsVisibleTo Include=\"Salon.SourceControl.Git.Tests\" />"]));
+        Assert.NotEmpty(Hits("Types.cs", [declaration]));
     }
 
     [Fact]
@@ -63,11 +88,13 @@ public partial class SourceControlContractTests
     }
 
     [Fact]
-    public void The_contract_references_no_other_project_of_salon()
+    public void The_contract_references_the_core_and_no_other_project_of_salon()
     {
         var project = Path.Combine(Solution(), "src", ProjectName, ProjectName + ".csproj");
 
-        Assert.DoesNotContain("ProjectReference", File.ReadAllText(project));
+        var references = XDocument.Load(project).Descendants("ProjectReference").Select(reference => (string?)reference.Attribute("Include"));
+
+        Assert.Equal([@"..\Salon.Core\Salon.Core.csproj"], references);
     }
 
     [Fact]

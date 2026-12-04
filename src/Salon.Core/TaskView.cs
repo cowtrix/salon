@@ -121,6 +121,9 @@ public sealed record StepView
     public long OutputTokens => Attempts.Aggregate(0L, (total, a) => total + a.OutputTokens);
 
     public long Tokens => InputTokens + OutputTokens;
+
+    /// <summary>What the step's attempts used of the task's budget, in weighted tokens. Null where the view was given no weights.</summary>
+    public long? WeightedTokens { get; init; }
 }
 
 public sealed record LoopView(string From, string BackTo, int Limit, int Count);
@@ -154,6 +157,9 @@ public sealed record TaskView
     /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
     public string? Plan { get; init; }
 
+    /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
+    public IReadOnlyList<string>? Territory { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
     public string? Address { get; init; }
 
@@ -177,7 +183,10 @@ public sealed record TaskView
     public TaskOutcome Outcome { get; init; }
     public bool Finished { get; init; }
     public long Budget { get; init; }
-    public long TokensUsed { get; init; }
+
+    /// <summary>What the task has used of its budget, in weighted tokens. Null where the view was given no weights.</summary>
+    public long? WeightedTokens { get; init; }
+
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? LastEventAt { get; init; }
     public int EventCount { get; init; }
@@ -239,8 +248,11 @@ public sealed record TaskView
     /// <summary>The tag that marks the task's branch as not to be merged; null when it has none.</summary>
     public string? Tag { get; init; }
 
-    /// <summary>Tokens per concrete model name.</summary>
+    /// <summary>Unweighted tokens per concrete model name.</summary>
     public IReadOnlyDictionary<string, long> TokensByModel { get; init; } = new Dictionary<string, long>();
+
+    /// <summary>The same in weighted tokens, each model's rounded up by itself. Null where the view was given no weights.</summary>
+    public IReadOnlyDictionary<string, long>? WeightedByModel { get; init; }
 
     /// <summary>Every report of tokens, in the order of the log.</summary>
     public IReadOnlyList<Spent> Spending { get; init; } = [];
@@ -265,9 +277,14 @@ public sealed record TaskView
     /// <param name="config">
     /// Names the reader of each check's output. When null, no report is made and the view is as it was before reports.
     /// </param>
-    public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events, SalonConfig? config = null)
+    /// <param name="weights">
+    /// The main checkout's configuration as it is now, whose weights the use of the task is counted with. When null,
+    /// as where it cannot be read, the view gives no weighted use.
+    /// </param>
+    public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events, SalonConfig? config = null, SalonConfig? weights = null)
     {
         var state = TaskState.Fold(events);
+        workflow = workflow.WithinTerritory(state.Territory);
         var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
         var byId = new Dictionary<string, StepBuilder>();
         foreach (var each in steps)
@@ -499,6 +516,7 @@ public sealed record TaskView
             DispatchedBy = state.DispatchedBy,
             PlanSteps = state.PlanSteps,
             Plan = state.Plan,
+            Territory = state.Territory,
             Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,
@@ -509,12 +527,12 @@ public sealed record TaskView
             Outcome = state.Outcome,
             Finished = state.Finished,
             Budget = state.Budget,
-            TokensUsed = state.TokensUsed,
+            WeightedTokens = weights is null ? null : state.WeightedTokens(weights),
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,
             CurrentStep = state.CurrentStep,
-            Steps = [.. steps.Select(s => s.Build(state))],
+            Steps = [.. steps.Select(s => s.Build(state, weights))],
             Loops = [.. workflow.Loops.Select(l => new LoopView(l.From, l.BackTo, l.Limit, state.LoopCounts.GetValueOrDefault(l.From)))],
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
@@ -536,6 +554,7 @@ public sealed record TaskView
             QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,
+            WeightedByModel = weights is null ? null : tokensByModel.ToDictionary(m => m.Key, m => global::Salon.Core.Spending.Weighted([m], weights)),
             Spending = spending,
         };
     }
@@ -658,12 +677,13 @@ public sealed record TaskView
             Attempts.Add(attempt);
         }
 
-        public StepView Build(TaskState state) => new()
+        public StepView Build(TaskState state, SalonConfig? weights) => new()
         {
             Step = Step,
             Status = Status,
             Model = Step.RunsOnProvider ? state.Models.GetValueOrDefault(Step.Model) : null,
             Attempts = [.. Attempts.Select(a => a.Build())],
+            WeightedTokens = weights is null ? null : global::Salon.Core.Spending.Weighted(Attempts.Select(a => KeyValuePair.Create(a.Model ?? "", a.InputTokens + a.OutputTokens)), weights),
         };
     }
 }

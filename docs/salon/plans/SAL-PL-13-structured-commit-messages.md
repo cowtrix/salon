@@ -160,7 +160,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] **A commit message has a type.** `Salon.SourceControl.Abstractions` defines
+- [x] [[a]] {by SAL-TK-142} **A commit message has a type.** `Salon.SourceControl.Abstractions` defines
   `CommitMessage` and `CommitKind` in new files, and references `Salon.Core`. Salon's kinds are
   `implement`, `write`, `plan`, `work`, `merge`, `take-in`, `up-to-date`, `tick`, `land`,
   `summary`, `outcome`, `change` and `begin-merge`. The kinds by hand are `plan`, `write-up`,
@@ -178,7 +178,7 @@ Nothing.
   `Salon.Core.Tests`. Tests cover each of the person's example lines as rendered, an author's
   whole message as under "Decided", a task with no address, a task with no step, and each
   refusal.
-- [ ] [[b]] {after a, SAL-PL-9b, SAL-PL-9i, SAL-PL-11c, SAL-PL-11d, SAL-PL-12d; large}
+- [x] [[b]] {after a, SAL-PL-9b, SAL-PL-9i, SAL-PL-11c, SAL-PL-11d, SAL-PL-12d; by SAL-TK-179; large}
   **Salon commits with typed messages.** `Merge`, `MergeCommits`, `MergeMarked`, `CommitAll`
   and `CommitFile` of `IRepository` take `CommitMessage`, defined by SAL-PL-13a. Both adapters
   check the message before anything is made, and write `salon: ` and the rendered message.
@@ -205,7 +205,7 @@ Nothing.
   `HardeningTests`, `MergeBackTests`, `RecordsTests` and `ResumeTests` expect the new
   subjects; a source scan fails where any file under `src` outside `src/Salon.SourceControl.*`
   holds the literal `salon: ` at the start of a string, or names a commit prefix.
-- [ ] [[c]] {after b, SAL-PL-11e} **Authors say what they changed.** Every step whose kind is
+- [x] [[c]] {after b, SAL-PL-11e; by SAL-TK-186} **Authors say what they changed.** Every step whose kind is
   an author's is given the tool `describe_change`, worded as under "The words", and told in the
   step's instructions to call the tool before ending. A call is refused where the text is empty
   or over 100 words, or holds a line beginning `Salon-`, and from any step that is not an
@@ -216,7 +216,7 @@ Nothing.
   the text it reads, `StepTools.cs`, `Driver.cs`, `McpToolServer.cs`. Tests cover the tool's
   refusals, the body in the commit of a run with the fake provider, a retried attempt that
   does not take the earlier attempt's text, and a resumed task that keeps the text.
-- [ ] [[d]] {after b} **A person commits the same way.**
+- [x] [[d]] {after b; by SAL-TK-187} **A person commits the same way.**
   `salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]` commits what is
   staged, with the person's own author, no `salon: `, and the prefix and trailers rendered by
   SAL-PL-13a's renderer. SAL-PL-13d adds to `IRepository`, and to both adapters, a method that
@@ -232,7 +232,7 @@ Nothing.
   Tests cover the contract suite for the new method on both adapters, including that unstaged
   changes stay uncommitted and a merge is concluded with both parents; the command's message
   for no address, for a task, and for a step; and each refusal.
-- [ ] [[e]] {after a, b, c, d; gate} **Landing.** What the plan built lands.
+- [x] [[e]] {after a, b, c, d; gate} **Landing.** What the plan built lands.
 - [ ] [[f]] {after e; human} In `AGENTS.md`, "Commits", say to commit by hand with
   `salon commit`, give the command's form and the kinds by hand, and drop what the command now
   writes for the person.

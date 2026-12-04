@@ -12,8 +12,9 @@ public static class PlanSummary
     public static string PathOf(Address plan) => $"{PlanRuns.FolderOf(plan)}/{FileName}";
 
     /// <param name="document">The plan as it stands where it ended; null where it could not be read.</param>
-    /// <param name="used">The tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
-    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent spent, IReadOnlyDictionary<string, long> used)
+    /// <param name="spent">What the plan used; null where the weights it is counted with could not be read.</param>
+    /// <param name="used">The weighted tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
+    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent? spent, IReadOnlyDictionary<string, long> used)
     {
         var state = PlanState.Fold(events);
         var steps = document?.Steps ?? Plans.AsApproved(plan, state.Steps).Steps;
@@ -28,8 +29,8 @@ public static class PlanSummary
         sb.Append($"branch: {state.Branch}\n");
         sb.Append($"into: {state.Into}\n");
         sb.Append($"base: {state.Base}\n");
-        sb.Append($"tokens: {spent.Used}\n");
-        sb.Append($"budget: {spent.Budget}\n");
+        sb.Append($"tokens: {spent?.Used}\n");
+        sb.Append($"budget: {spent?.Budget ?? state.Budget}\n");
         sb.Append("---\n\n");
         sb.Append($"# Plan {plan}\n\n");
         sb.Append(state.Declined is { } declined
@@ -67,17 +68,19 @@ public static class PlanSummary
         }
 
         sb.Append("\n## Budget\n\n");
-        sb.Append($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used: {Number(spent.Tasks)} by its tasks, {Number(spent.Owner)} by its owner's turns.\n");
-        sb.Append($"- Approved with {Number(events.OfType<PlanApproved>().FirstOrDefault()?.Budget ?? 0)}{By(state.ApprovedBy)}.\n");
+        sb.Append(spent is null
+            ? $"What the plan and each task used is unknown: {SalonConfig.RelativePath} could not be read when this was written. The budget was {Number(state.Budget)} weighted tokens.\n"
+            : $"{Number(spent.Used)} of {Number(spent.Budget)} weighted tokens used: {Number(spent.Tasks)} by its tasks, {Number(spent.Owner)} by its owner's turns.\n");
+        sb.Append($"- Approved with {Number(events.OfType<PlanApproved>().FirstOrDefault()?.Budget ?? 0)} weighted tokens{By(state.ApprovedBy)}.\n");
         foreach (var e in events)
         {
             switch (e)
             {
                 case PlanBudgetRaised raised:
-                    sb.Append($"- {Number(raised.Tokens)} added by {(raised.Desk ? "the Desk" : raised.By.Length > 0 ? raised.By : "the user")}.\n");
+                    sb.Append($"- {Number(raised.Tokens)} weighted tokens added by {(raised.Desk ? "the Desk" : raised.By.Length > 0 ? raised.By : "the user")}.\n");
                     break;
                 case ChangeApproved { Budget: > 0 } change:
-                    sb.Append($"- {Number(change.Budget)} added with change {change.Change}.\n");
+                    sb.Append($"- {Number(change.Budget)} weighted tokens added with change {change.Change}.\n");
                     break;
             }
         }
@@ -123,7 +126,7 @@ public static class PlanSummary
     }
 
     private static string Tokens(PlanTask task, IReadOnlyDictionary<string, long> used) =>
-        used.TryGetValue(task.TaskId, out var tokens) ? $"{Number(tokens)} tokens" : "tokens unknown";
+        used.TryGetValue(task.TaskId, out var tokens) ? $"{Number(tokens)} weighted tokens" : "weighted tokens unknown";
 
     private static string Name(PlanTask task) => task.Address.Length > 0 ? task.Address : task.TaskId;
 
@@ -161,10 +164,11 @@ public static class PlanSummary
     private static string? Friction(PlanState state, PlanEvent e) => e switch
     {
         BranchChecked { Failed: { } check, Overtaken: false, TaskId.Length: > 0 } x =>
-            $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.",
-        BranchChecked { Failed: { } check, Overtaken: false } => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.",
-        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.",
-        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.",
+            $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.{Twice(x.Rerun)}",
+        BranchChecked { Failed: { } check, Overtaken: false } x => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.{Twice(x.Rerun)}",
+        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.{Twice(x.Rerun)}",
+        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.{Twice(x.Rerun)}",
+        CheckPassedUnchanged x => x.Said(),
         ChecksStopped x => $"{(x.Gate is { } gate ? $"The checks for the landing at gate {gate}" : $"The checks on the plan's branch after it took in {state.Into}")} {(x.Ended ? "ended and their result was dropped" : "were stopped")}: the branch moved from {Short(x.Commit)} to {Short(x.MovedTo)}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
@@ -178,6 +182,8 @@ public static class PlanSummary
         PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
         _ => null,
     };
+
+    private static string Twice(CheckRerun? rerun) => rerun is null ? "" : $" It failed twice: the second run ran {rerun.Again()}.";
 
     private static void Section(StringBuilder sb, string title, IEnumerable<string> lines)
     {

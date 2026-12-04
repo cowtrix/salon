@@ -5,13 +5,17 @@ namespace Salon.SourceControl;
 /// that is not there, a branch that is not where it was expected, or a repository that cannot be read.
 /// Each member of the contract says which of these it throws this for, and which it reports otherwise.
 /// </summary>
-public sealed class SourceControlException(string message) : Exception(message);
+public class SourceControlException(string message) : Exception(message);
 
 /// <summary>A name and an email: who a commit is made by.</summary>
 public sealed record Signature(string Name, string Email);
 
-/// <summary>What a commit says of itself. <see cref="Parents"/> are commit ids, none for a first commit.</summary>
-public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author, string Subject);
+/// <summary>
+/// What a commit says of itself. <see cref="Parents"/> are commit ids, none for a first commit.
+/// <see cref="BySalon"/> is whether salon made it: its author is the one the repository was opened with, and its
+/// subject begins as the implementation begins salon's.
+/// </summary>
+public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author, string Subject, bool BySalon);
 
 /// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.

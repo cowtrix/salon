@@ -58,7 +58,7 @@ public class ResumeTests
 
         await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task");
 
-        Assert.Equal(["salon: summary of task task", "salon: implement (attempt 1)"], repo.SubjectsAhead(repo.Branch("task"), "main"));
+        Assert.Equal(["salon: [TST-TK-1 summary] task task", "salon: [TST-TK-1 implement·1] task task"], repo.SubjectsAhead(repo.Branch("task"), "main"));
         Assert.NotEqual(repo.Rev("main"), orphan);
     }
 

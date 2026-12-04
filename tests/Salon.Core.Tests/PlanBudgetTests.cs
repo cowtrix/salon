@@ -168,12 +168,12 @@ public class PlanBudgetTests
 
         Assert.Equal(
             [
-                "Small step: 100 tokens, which a quarter of 4 past `reviewed` tasks used or less.",
-                "Unmarked step: 200 tokens, which half of 4 past `reviewed` tasks used or less.",
-                "Large step: 1,000 tokens, a quarter more than what three quarters of the last 10 tasks of the size used or less.",
-                "Steps summed: 1 small, 1 unmarked, 1 large, which is 1,300 tokens.",
-                "The owner's share, a sixth of that: 217 tokens.",
-                "Budget: 1,517 tokens.",
+                "Small step: 100 weighted tokens, which a quarter of 4 past `reviewed` tasks used or less.",
+                "Unmarked step: 200 weighted tokens, which half of 4 past `reviewed` tasks used or less.",
+                "Large step: 1,000 weighted tokens, a quarter more than what three quarters of the last 10 tasks of the size used or less.",
+                "Steps summed: 1 small, 1 unmarked, 1 large, which is 1,300 weighted tokens.",
+                "The owner's share, a sixth of that: 217 weighted tokens.",
+                "Budget: 1,517 weighted tokens.",
             ],
             budget.Account());
     }

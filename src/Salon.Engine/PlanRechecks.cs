@@ -166,7 +166,11 @@ public sealed partial class PlanBranches
             // Asked for on the commit it failed at, so the branch moving on does not stop it.
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
-            var (failed, said, passed, errors) = await RunInWorktreeAsync(log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken);
+            var taskId = log.State().FailureOf(of)?.TaskId;
+            var (failed, said, passed, report, rerun, failedTests) = await RunInWorktreeAsync(
+                log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken,
+                name => FailedBefore(log, of, commit, name),
+                string.IsNullOrEmpty(taskId) ? null : taskId);
             var made = log.Append(_time, plan =>
             {
                 if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)
@@ -182,7 +186,9 @@ public sealed partial class PlanBranches
                     Failed = failed,
                     Passed = passed,
                     Output = said,
-                    Errors = errors,
+                    Report = report,
+                    Rerun = rerun,
+                    FailedTests = failedTests,
                     Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
                     By = repository.UserName(),
                 };
@@ -205,6 +211,16 @@ public sealed partial class PlanBranches
 
         return recorded;
     }
+
+    /// <summary>The tests a check named as failed in the runs of one kind recorded for a commit.</summary>
+    private static IEnumerable<string> FailedBefore(PlanLog log, BranchFailure of, string commit, string check) =>
+        log.Read().SelectMany(e => e switch
+        {
+            BranchChecked x when of == (x.TaskId.Length == 0 ? BranchFailure.AfterTakingIn : BranchFailure.AfterTask) && x.Commit == commit && x.Failed == check => x.FailedTests,
+            LandingChecked x when of == BranchFailure.ForLanding && x.Commit == commit && x.Failed == check => x.FailedTests,
+            BranchRechecked x when x.Of == of && x.Commit == commit && x.Failed == check => x.FailedTests,
+            _ => null,
+        } ?? []);
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
 

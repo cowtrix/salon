@@ -18,9 +18,6 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
 public static class PlanTasks
 {
-    /// <summary>How much of a failed check's output a plan's log keeps, from its end.</summary>
-    public const int OutputKept = 4000;
-
     /// <summary>
     /// Reads the steps a task is started for against their plan as approved and as its document stands on the
     /// plan's branch. Throws <see cref="SalonSetupException"/> when the task may not be started for them.
@@ -311,7 +308,7 @@ public static class PlanTasks
         {
             var at = repository.ResolveBranch(branch);
             if (repository.Conflicts(at, conflict.From) is not { Count: > 0 } paths
-                || repository.MergeMarked(at, conflict.From, $"{Git.CommitPrefix}begin the merge of {state.Into}") is not { } marked)
+                || repository.MergeMarked(at, conflict.From, CommitLines.Message(CommitKind.BeginMerge, $"of {state.Into}") with { Plan = address }) is not { } marked)
             {
                 throw Refused($"{branch} as it now stands does not conflict with {state.Into} as it was, so there is nothing to mend.");
             }

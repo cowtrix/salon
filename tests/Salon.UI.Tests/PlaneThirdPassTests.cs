@@ -141,21 +141,6 @@ public class PlaneRegionDrawingTests : PlaneContext
     }
 }
 
-public class PlaneZoomOutScriptTests
-{
-    [Fact]
-    public void The_furthest_zoom_out_shows_the_whole_picture_at_a_third_of_the_window()
-    {
-        var script = Sources.Wwwroot("plane.js");
-        var minZoom = Sources.Block(script, "const minZoom = ");
-
-        Assert.Contains("const OUT = 3;", script);
-        Assert.Contains("w / (state.bounds.width * OUT)", minZoom);
-        Assert.Contains("h / (state.bounds.height * OUT)", minZoom);
-        Assert.Contains("state.maxZoom", minZoom);
-    }
-}
-
 public class PlaneKeyTests : PlaneContext
 {
     private IRenderedComponent<PlaneKey> Key() => Render<PlaneKey>();

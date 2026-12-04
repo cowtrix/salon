@@ -126,7 +126,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut(6_000) });
 
         Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("Budget: 7,000 tokens.", cut.Find(".plan-account").TextContent);
+        Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
 
         Press(cut, ".plan-approval", "Approve");
@@ -480,6 +480,18 @@ public class PlanColumnTests : PlaneContext
         }
 
         Press(cut, ".plan-budget", "Add");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_plans_budget_says_its_unit_as_a_tip_and_to_a_screen_reader(bool unapproved)
+    {
+        var cut = Column(true, unapproved ? Unapproved(5_000) : Counted(100, 5_000));
+
+        var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
+        Assert.Equal("Weighted tokens", shown.GetAttribute("data-tip"));
+        Assert.Equal("Weighted tokens", cut.Find($"#{shown.GetAttribute("aria-describedby")}").TextContent);
     }
 
     [Fact]

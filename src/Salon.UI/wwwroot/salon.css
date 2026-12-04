@@ -570,6 +570,7 @@ button.link:hover { text-decoration: underline; }
 
 .usage th, .usage td { padding: 0.3rem 0.6rem 0.3rem 0; text-align: left; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
+.usage .test-name { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 .meter { background: var(--soft); border-radius: 999px; height: 0.5rem; min-width: 5rem; overflow: hidden; }
 .meter span { background: var(--accent); display: block; height: 100%; }

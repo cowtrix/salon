@@ -25,6 +25,9 @@ public static class Rights
     /// <summary>Say the work cannot be done as asked, with <see cref="CannotDo.Tool"/>.</summary>
     public const string GiveUp = "give-up";
 
+    /// <summary>Say what the step's change does, for its commit message, with <see cref="DescribeChange.Tool"/>.</summary>
+    public const string Describe = "describe";
+
     /// <summary>Leave the note for the owner of a plan, with <see cref="PlanNotes.Tool"/>.</summary>
     public const string PlanNote = "plan-note";
 
@@ -50,6 +53,7 @@ public static class Rights
         new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
+        new(Describe, "Say what the step's change does, for its commit message."),
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
         new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
@@ -204,6 +208,7 @@ public static class Rights
         if (step.Kind == StepKind.Author)
         {
             held.Add(GiveUp);
+            held.Add(Describe);
         }
 
         if (PlanNotes.OfferedTo(step))
@@ -248,6 +253,9 @@ public static class Rights
                     break;
                 case GiveUp:
                     tools.Add(CannotDo.Tool);
+                    break;
+                case Describe:
+                    tools.Add(DescribeChange.Tool);
                     break;
                 case PlanNote:
                     tools.Add(PlanNotes.Tool);

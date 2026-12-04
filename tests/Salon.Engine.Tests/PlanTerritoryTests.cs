@@ -44,9 +44,9 @@ public class PlanTerritoryTests
     [InlineData("Territory: src/**\nTerritory: tests/**\n", "Line 2 gives the plan's territory a second time.")]
     [InlineData("Territory: , \n", "Line 1 gives a territory with no path in it.")]
     [InlineData("Budget: 5\nBudget: 6\n", "Line 2 gives the plan's budget a second time.")]
-    [InlineData("Budget: plenty\n", "Line 1 gives a budget that is not a number of tokens.")]
-    [InlineData("Budget: 0\n", "Line 1 gives a budget that is not a number of tokens.")]
-    [InlineData("Budget: -5\n", "Line 1 gives a budget that is not a number of tokens.")]
+    [InlineData("Budget: plenty\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
+    [InlineData("Budget: 0\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
+    [InlineData("Budget: -5\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
     public void A_territory_or_budget_written_twice_or_wrongly_is_a_problem_of_the_plan(string lines, string message)
     {
         var plan = Plans.Read(One, lines + Steps);
@@ -73,7 +73,7 @@ public class PlanTerritoryTests
 
         Assert.Equal(Program.Ok, PlanCheck.Approve(repo.Root, "TST-PL-1", [], output, repo.Source));
 
-        Assert.Contains("TST-PL-1 approved: 2 steps, 300000 tokens, on branch tst/pl-1 from main.", output.ToString());
+        Assert.Contains("TST-PL-1 approved: 2 steps, 300000 weighted tokens, on branch tst/pl-1 from main.", output.ToString());
         Assert.Contains("Its tasks may write: src/**, tests/**", output.ToString());
         repo.Write(Document, "# A plan\n\n" + Steps);
         var said = new StringWriter();

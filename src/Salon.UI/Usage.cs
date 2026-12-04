@@ -20,6 +20,13 @@ public interface IUsageFeed
     long Allowed(string repository) => 0;
 }
 
+/// <summary>The tests that failed a check and passed unchanged, as the page of spending lists them.</summary>
+public interface IUnchangedPassFeed
+{
+    /// <summary>Those of the listed repositories, each named by its key; null where they cannot be read.</summary>
+    IReadOnlyList<UnchangedPass>? Passes();
+}
+
 public interface ISpendingCommands
 {
     /// <summary>Allows a repository more than its limit for the period now. Null when done, else why not.</summary>
