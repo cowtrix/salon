@@ -510,7 +510,11 @@ public static class Desk
             <= 6 => $" It changed {Paths(files)}.",
             _ => $" It changed {files.Count} files, among them {Paths(files.Take(6))}.",
         });
-        sb.Append($" It used {task.TokensUsed} tokens.");
+        if (task.WeightedTokens is { } used)
+        {
+            sb.Append($" It used {used} tokens.");
+        }
+
         return sb.ToString();
     }
 
@@ -541,7 +545,7 @@ public static class Desk
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
         }
 
-        sb.Append($"Workflow `{task.WorkflowId}`. Used {task.TokensUsed} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}.\n");
+        sb.Append($"Workflow `{task.WorkflowId}`.{(task.WeightedTokens is { } used ? $" Used {used} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}." : "")}\n");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } stopped })
         {
             sb.Append($"It stopped at step `{stopped}`, which gave as its reason:\n{SetIn(task.EscalationReason ?? "", ReasonLimit)}\n");

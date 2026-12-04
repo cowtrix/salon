@@ -295,6 +295,20 @@ public class DeskReportTests
     }
 
     [Fact]
+    public void A_report_and_a_status_of_a_task_with_no_weighted_use_give_no_used_figure()
+    {
+        var view = Named("approved") with { WeightedTokens = null };
+
+        var report = Desk.Report(view);
+        var status = Desk.Status(view, null);
+
+        Assert.DoesNotContain("It used", report);
+        Assert.EndsWith("It changed src/a.cs.", report);
+        Assert.Contains("Workflow `test`.\n", status);
+        Assert.DoesNotContain("Used ", status);
+    }
+
+    [Fact]
     public void A_report_of_a_task_that_escalated_says_where_it_stopped_and_why()
     {
         var report = Desk.Report(Named("escalated, waiting"));

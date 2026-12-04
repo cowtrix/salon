@@ -36,7 +36,53 @@ public class FolderTaskFeedTests
 
     private static string Json(TaskView view) => JsonSerializer.Serialize(view);
 
-    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
+    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
+
+    private static void Weigh(TestRepo repo, SalonConfig config, double weight) =>
+        repo.WriteConfig(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => weight) });
+
+    [Fact]
+    public async Task A_changed_weight_changes_a_tasks_view_with_nothing_else_changed()
+    {
+        using var repo = new TestRepo();
+        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        feed.Refresh();
+        Assert.Equal(100, feed.Find("r")!.WeightedTokens);
+        Assert.False(feed.Refresh());
+
+        Weigh(repo, config, 2.5);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(250, feed.Find("r")!.WeightedTokens);
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public async Task While_salon_json_cannot_be_read_a_view_gives_no_weighted_use_and_gives_it_again_once_it_reads()
+    {
+        using var repo = new TestRepo();
+        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        feed.Refresh();
+
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+
+        Assert.True(feed.Refresh());
+        var broken = feed.Find("r")!;
+        Assert.Null(broken.WeightedTokens);
+        Assert.Null(broken.WeightedByModel);
+        Assert.All(broken.Steps, step => Assert.Null(step.WeightedTokens));
+        Assert.Equal(100, broken.TokensByModel.Values.Sum());
+        Assert.False(feed.Refresh());
+
+        Weigh(repo, config, 3);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(300, feed.Find("r")!.WeightedTokens);
+    }
 
     [Fact]
     public async Task It_lists_the_tasks_of_the_repository_newest_first()

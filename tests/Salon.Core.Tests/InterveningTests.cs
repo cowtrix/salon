@@ -112,7 +112,7 @@ public class InterveningPlannerTests
 
         var raised = state.Apply(new BudgetRaised { Tokens = 50 });
 
-        var run = Assert.IsType<RunStep>(Planner.Next(raised, Flow));
+        var run = Assert.IsType<RunStep>(Planner.Next(raised, Flow, new SalonConfig()));
         Assert.Equal(("implement", 1, "c0"), (run.Step.Id, run.Attempt, run.RewindTo));
     }
 
@@ -126,7 +126,7 @@ public class InterveningPlannerTests
             new BudgetExceeded { Used = 150, Budget = 100 },
             new BudgetRaised { Tokens = 10 });
 
-        Assert.IsType<StopForBudget>(Planner.Next(state, Flow));
+        Assert.IsType<StopForBudget>(Planner.Next(state, Flow, new SalonConfig()));
     }
 }
 
@@ -240,7 +240,7 @@ public class InterveningStateTests
 
         Assert.Equal(350, state.Budget);
         Assert.Equal((TaskOutcome.Running, StepPhase.InProgress, "implement", 1), (state.Outcome, state.Phase, state.CurrentStep, state.CurrentAttempt));
-        Assert.Equal(100, state.TokensUsed);
+        Assert.Equal(100, state.TokensByModel.Values.Sum());
     }
 
     [Fact]

@@ -128,7 +128,7 @@ else
     public string Folder { get; set; } = "";
 
     /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used.</summary>
-    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, Task.TokensUsed - Task.Budget + 1);
+    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, (Task.WeightedTokens ?? 0) - Task.Budget + 1);
 
     private async System.Threading.Tasks.Task DoAsync(ITaskCommands commands, Intervention what)
     {

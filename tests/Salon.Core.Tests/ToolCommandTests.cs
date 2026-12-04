@@ -150,7 +150,7 @@ public class ToolCommandTests
         ];
 
         var without = TaskState.Fold(plain);
-        var with = TaskState.Fold([.. plain, .. calls]);
+        var with = calls.Aggregate(without, (state, e) => state.Apply(e));
 
         Assert.Equal(without with { LastSeq = 6 }, with);
     }

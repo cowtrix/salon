@@ -377,6 +377,21 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owners_addition_must_cover_what_the_task_has_used_when_asked_whatever_the_stop_recorded()
+    {
+        var (repo, _) = await OneOverItsOwnBudget();
+        using var __ = repo;
+        Weigh(repo, 3);
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "250"), Add("u", "0"), Add("u", "251")] })));
+
+        var said = string.Join(" ", Answers);
+        const string Refusal = "Refused: Task `TST-TK-2` has used 300 tokens of a budget of 50. Give the tokens to add as a whole number, more than 250.";
+        Assert.Equal(2, said.Split(Refusal).Length - 1);
+        Assert.Equal(251, Assert.Single(Conversation.Asks).Tokens);
+    }
+
+    [Fact]
     public async Task An_adding_to_a_tasks_budget_that_cannot_be_made_is_told_to_the_owner()
     {
         var (repo, _) = await OneOverItsOwnBudget();

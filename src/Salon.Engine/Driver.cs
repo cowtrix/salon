@@ -659,10 +659,13 @@ public sealed class Driver
                     $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <tokens>', then resume the task.");
             }
 
-            if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
+            // What the task has used now, under the weights now, whatever the log's stop recorded.
+            var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            // A sum past the largest number wraps below what is used, and is refused with the rest.
+            if (tokens <= 0 || task.State.Budget + tokens <= used)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {task.State.TokensUsed} tokens of a budget of {task.State.Budget}. Raise it by more than {task.State.TokensUsed - task.State.Budget}.");
+                    $"Task '{taskId}' has used {used} tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)}.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -936,7 +939,7 @@ public sealed class Driver
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                switch (Planner.Next(State, workflow))
+                switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });

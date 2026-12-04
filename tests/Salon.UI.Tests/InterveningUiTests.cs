@@ -157,7 +157,7 @@ public class InterveneCommandsTests : BunitContext
     [Fact]
     public void The_default_is_what_clears_the_overrun_when_that_is_more_than_the_budget()
     {
-        var cut = Open(Task(Samples.OverBudget() with { Budget = 100, TokensUsed = 1000 }));
+        var cut = Open(Task(Samples.OverBudget() with { Budget = 100, WeightedTokens = 1000 }));
 
         Assert.Equal("901", cut.Find("input[type=number]").GetAttribute("value"));
     }

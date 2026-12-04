@@ -103,6 +103,8 @@ public sealed class DeskRoom
     /// </summary>
     public IReadOnlyList<TaskView> Tasks()
     {
+        // Read as the tasks are counted, not when the room was made: a weight may have changed since.
+        var weights = ConfigLoader.TryWeights(_archive.Root);
         var views = new List<TaskView>();
         foreach (var id in _archive.TaskIds())
         {
@@ -111,7 +113,7 @@ public sealed class DeskRoom
                 var read = _archive.Events(id).ReadFrom(0);
                 if (read.Problem is null)
                 {
-                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) });
+                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config, weights) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) });
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

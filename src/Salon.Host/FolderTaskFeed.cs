@@ -610,6 +610,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     {
         private readonly Dictionary<string, Followed> _followed = [];
 
+        /// <summary>
+        /// The repository's salon.json, whose weights the views are counted with; null while it cannot be read. A listed
+        /// repository is its own main checkout.
+        /// </summary>
+        private SalonConfig? _weights;
+
+        /// <summary>The same as it last could be read, which names the readers of check output.</summary>
+        private SalonConfig? _readers;
+
+        private string? _configStamp;
+
         public TaskArchive Archive => archive;
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
@@ -619,6 +630,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             var ids = archive.TaskIds();
             var changed = false;
+            var reconfigured = ReadConfig();
             foreach (var gone in _followed.Keys.Except(ids).ToList())
             {
                 _followed.Remove(gone);
@@ -633,7 +645,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     changed = true;
                 }
 
-                changed |= Read(id, task);
+                changed |= Read(id, task, reconfigured);
             }
 
             if (changed)
@@ -644,20 +656,28 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
-        private SalonConfig? LoadConfig()
+        /// <summary>
+        /// Reads salon.json again when it has been written to, and while it cannot be read. Returns whether the views
+        /// are to be built again.
+        /// </summary>
+        private bool ReadConfig()
         {
-            try
+            // Looked at before it is read, so that what is written meanwhile is seen next time.
+            var stamp = SpendingLimit.Stamps([Path.Combine(archive.Root, SalonConfig.RelativePath)]);
+            if (stamp == _configStamp && _weights is not null)
             {
-                return ConfigLoader.Load(archive.Root);
+                return false;
             }
-            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
+
+            var weights = ConfigLoader.TryWeights(archive.Root);
+            var changed = stamp != _configStamp || weights is not null;
+            (_weights, _configStamp) = (weights, stamp);
+            _readers = weights ?? _readers;
+            return changed;
         }
 
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
-        private bool Read(string id, Followed task)
+        private bool Read(string id, Followed task, bool reconfigured)
         {
             var events = task.Events.Count;
             var problem = task.ReadProblem;
@@ -671,14 +691,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     replaced = true;
                     task.Workflow = null;
-                    task.Config = null;
                     task.Events.Clear();
                     task.Offset = 0;
                 }
 
                 task.Identity = identity;
                 task.Workflow ??= archive.Workflow(id);
-                task.Config ??= LoadConfig();
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
                 {
@@ -696,14 +714,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.ReadProblem = e.Message;
             }
 
-            if (task.View is not null && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
+            if (task.View is not null && !reconfigured && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
             {
                 return false;
             }
 
             try
             {
-                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, task.Config) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
+                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
             }
             catch (Exception e)
             {
@@ -717,9 +735,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private sealed class Followed
     {
         public Workflow? Workflow;
-
-        /// <summary>The repository's salon.json, which names the readers of check output. Null when it cannot be read.</summary>
-        public SalonConfig? Config;
         public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";

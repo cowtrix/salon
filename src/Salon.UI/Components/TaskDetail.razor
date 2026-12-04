@@ -48,7 +48,7 @@
     <div>
         <dt>Tokens</dt>
         <dd>
-            @Format.Tokens(task.TokensUsed)
+            @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
             @if (task.Budget > 0)
             {
                 <span class="muted"> of @Format.Tokens(task.Budget)</span>

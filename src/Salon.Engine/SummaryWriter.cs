@@ -32,7 +32,7 @@ public static class SummaryWriter
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.TaskBranch}\n");
         sb.Append($"base: {state.BaseCommit}\n");
-        sb.Append($"tokens: {state.TokensUsed}\n");
+        sb.Append($"tokens: {state.TokensByModel.Values.Sum()}\n");
         sb.Append($"budget: {state.Budget}\n");
         sb.Append("---\n\n");
         sb.Append($"# Task {state.TaskId}\n\n");

@@ -153,7 +153,7 @@ Nothing.
   verifier's tokens count double and a cheap model's a twentieth, that a changed weight changes
   a remembered plan's count, that a plan stops at its budget in weighted tokens, and each
   behaviour above while `salon.json` cannot be read.
-- [ ] [[b]] {after a; large}
+- [x] [[b]] {after a; by SAL-TK-167; large}
   **A task's budget is weighted.** `TaskState` keeps a task's unweighted tokens by model and
   gives the task's weighted use in place of `TokensUsed`, using the weighted count that
   SAL-PL-12a defines. `Planner` and `Driver` hold a task's budget against the weighted use under

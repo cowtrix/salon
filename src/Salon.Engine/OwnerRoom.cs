@@ -209,24 +209,29 @@ public sealed class OwnerRoom
             long more = 0;
             if (kind == Owner.AddBudget)
             {
-                if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } stop })
+                if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } })
                 {
                     return Refused($"Task `{name}` does not wait after stopping at a budget of its own.");
                 }
 
-                if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= stop.Used - stop.Budget)
-                {
-                    return Refused($"Task `{name}` has used {stop.Used} tokens of a budget of {stop.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, stop.Used - stop.Budget)}.");
-                }
-
+                // The addition is held against what the task has used now, not what the log's stop recorded.
+                SalonConfig weights;
                 PlanSpent spent;
                 try
                 {
+                    weights = ConfigLoader.Weights(room._spending.MainRoot);
                     spent = room._spending.Plan(room.Plan, state);
                 }
                 catch (SalonSetupException e)
                 {
                     return Refused(e.Message);
+                }
+
+                var used = Spending.Weighted(view.Spending, weights);
+
+                if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= 0 || more <= used - view.Budget)
+                {
+                    return Refused($"Task `{name}` has used {used} tokens of a budget of {view.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, used - view.Budget)}.");
                 }
 
                 if (more > spent.Left)

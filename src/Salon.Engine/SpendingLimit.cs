@@ -97,7 +97,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     /// </summary>
     public PlanSpent Plan(Address plan, PlanState state)
     {
-        var config = Weights();
+        var config = ConfigLoader.Weights(MainRoot);
         var tasks = TaskLogs(state).SelectMany(Used).ToList();
         IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log) : [];
 
@@ -126,7 +126,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     /// </summary>
     public IReadOnlyDictionary<string, long> EachTask(PlanState state)
     {
-        var config = Weights();
+        var config = ConfigLoader.Weights(MainRoot);
         var each = new Dictionary<string, long>();
         foreach (var id in TaskIds(state))
         {
@@ -138,18 +138,6 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         }
 
         return each;
-    }
-
-    private SalonConfig Weights()
-    {
-        try
-        {
-            return ConfigLoader.Load(MainRoot);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw new SalonSetupException(SetupError.ConfigInvalid, $"{SalonConfig.RelativePath} could not be read: {e.Message}");
-        }
     }
 
     /// <summary>The logs <see cref="Plan"/> counts, whether or not each is there.</summary>

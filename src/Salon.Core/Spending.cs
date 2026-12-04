@@ -44,7 +44,7 @@ public static class Spending
     /// <summary>As the other, from tokens already summed by the model that used them.</summary>
     public static long Weighted(IEnumerable<KeyValuePair<string, long>> byModel, SalonConfig config) =>
         // In decimal, so that a weight such as 0.05 does not push a whole sum just past itself and round it up.
-        (long)decimal.Ceiling(byModel.Sum(model => model.Value * (decimal)config.WeightOf(model.Key)));
+        (long)Math.Clamp(decimal.Ceiling(byModel.Sum(model => model.Value * (decimal)config.WeightOf(model.Key))), long.MinValue, long.MaxValue);
 
     /// <summary>Unweighted tokens by the model that used them. Reports that name none are under the empty name.</summary>
     public static IReadOnlyDictionary<string, long> ByModel(IEnumerable<Spent> spent) =>

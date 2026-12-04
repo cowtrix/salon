@@ -147,7 +147,15 @@ public sealed record TaskState
     /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
-    public long TokensUsed { get; init; }
+    /// <summary>The tokens the task's steps used, unweighted, by the model that used them: under the empty name where the log names none.</summary>
+    public ImmutableDictionary<string, long> TokensByModel { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+    /// <summary>Per attempt of a step, the model it ran on, where the log names one.</summary>
+    private ImmutableDictionary<(string Step, int Attempt), string> AttemptModels { get; init; } = ImmutableDictionary<(string Step, int Attempt), string>.Empty;
+
+    /// <summary>What the task has used of its budget, in weighted tokens, under the weights given.</summary>
+    public long WeightedTokens(SalonConfig weights) => Spending.Weighted(TokensByModel, weights);
+
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
     public bool Finished { get; init; }
     public bool SummaryRecorded { get; init; }
@@ -211,6 +219,7 @@ public sealed record TaskState
                 CurrentBaseCommit = x.BaseCommit,
                 Head = x.BaseCommit,
                 QueuedSince = null,
+                AttemptModels = AttemptModels.SetItem((x.StepId, x.Attempt), x.Model ?? ""),
             },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
@@ -219,7 +228,7 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
-            UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
+            UsageReported x => Counting(x),
             StepFinished x => this with
             {
                 CurrentStep = x.StepId,
@@ -310,6 +319,13 @@ public sealed record TaskState
         };
 
         return next with { LastSeq = e.Seq };
+    }
+
+    private TaskState Counting(UsageReported x)
+    {
+        var model = AttemptModels.GetValueOrDefault((x.StepId, x.Attempt), "");
+        var used = Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens;
+        return this with { TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used) };
     }
 
     private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
