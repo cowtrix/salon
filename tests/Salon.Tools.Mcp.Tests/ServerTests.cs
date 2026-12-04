@@ -117,8 +117,26 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("ran look ,,,,/a,/b?c=d", Text(plain));
         Assert.Equal("ran look plans,true,800,600,/a", Text(full));
         var tool = Assert.Single(tools, t => t.Name == "look");
-        Assert.Equal(["dark", "height", "paths", "view", "width"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["dark", "height", "paths", "steps", "view", "width"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["paths"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+    }
+
+    [Fact]
+    public async Task The_look_tool_passes_steps_after_the_paths_whether_given_as_a_list_or_as_its_text()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var steps = JsonDocument.Parse("""[{"do":"picture"}]""").RootElement;
+        var listed = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = steps });
+        var written = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = """[{"do":"picture"}]""" });
+
+        Assert.Equal("""ran look ,,,,/a,steps:[{"do":"picture"}]""", Text(listed));
+        Assert.Equal(Text(listed), Text(written));
+        var schema = Assert.Single(tools, t => t.Name == "look").JsonSchema.GetProperty("properties").GetProperty("steps");
+        Assert.Equal(
+            "What to do on each path before and between pictures, in order. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position.",
+            schema.GetProperty("description").GetString());
     }
 
     [Fact]

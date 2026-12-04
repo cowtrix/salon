@@ -94,11 +94,9 @@ public static class PromptBuilder
             }
             else
             {
-                sb.Append($"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
-                if (state.Territory is { } territory)
-                {
-                    sb.Append($"Of those, only paths within the plan's territory may be changed: {Listed(territory)}.\n");
-                }
+                sb.Append(state.Territory is { } territory
+                    ? $"You may create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n"
+                    : $"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
 
                 if (state.Plan is { } ofPlan)
                 {
@@ -319,8 +317,7 @@ public static class PromptBuilder
                 continue;
             }
 
-            sb.Append($"Step `{author.Id}` could create or change files only where these patterns match: {Listed(author.WriteScope)}.\n");
-            sb.Append($"Of those, only paths within the plan's territory could be changed: {Listed(territory)}.\n");
+            sb.Append($"Step `{author.Id}` could create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n");
             if (state.Plan is { } plan)
             {
                 // As the driver offers the tool: to a task with an address that builds steps of the plan.
@@ -360,7 +357,7 @@ public static class PromptBuilder
                 ToolCommands.Test when selectTests => $"- `test` runs the project's tests.{Runs(tool)} Give `select` a list of test class or method names to run only those{RunsSelected()}. It returns a report of what failed, where one can be made from its output, and the whole output where not. Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Test => $"- `test` runs all of the project's tests.{Runs(tool)} It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not. Call it only where you need to know before you finish: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Report => "- `report` gives one failed test's whole message, trace and output from a `build` or `test` call you have made. Give `test` the name of a failed test as the report lists it, and optionally `call`, the number of the call in this attempt (the latest by default). Give `log` as true for the tail of that call's log instead, which is how to see the log of a run that has no report or broke off. It runs nothing.\n",
-                ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served.\n",
+                ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served. Give `steps` to act on each path once it has loaded, in order, each an object with `do` and what that needs: `click` and `hover` a target; `type` `text`, into a target or, with none, what has the focus; `press` a `key`, such as `Enter` or `Shift+Tab`; `wheel` and `drag` a target and `by` as `[x, y]`; `wait` `ms`, 1 to {ToolCommands.LongestWait}; `picture` nothing, and takes a picture. A target is `name`, the spoken name whole, with `role` where wanted, or `css`, a selector. A call has at most {ToolCommands.MostSteps} steps and gives at most {ToolCommands.MostPictures} pictures; where the last step is not `picture`, salon waits one second and takes one. A step that cannot be done ends that path's steps, and the pictures taken before it are kept.\n",
                 _ => $"- `{tool}`\n",
             });
         }
