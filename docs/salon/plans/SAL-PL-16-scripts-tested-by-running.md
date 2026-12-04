@@ -199,7 +199,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   shows is restated as behaviour, or dropped and listed in the last message. No test then claims
   anything of the text of `plane.js`, save `PublishedBuildTests`, which asks that the published
   file is served.
-- [ ] [[d]] {after a} **The bar is tested by running it.** Using the fixture of SAL-PL-16a, with
+- [x] [[d]] {after a; by SAL-TK-165} **The bar is tested by running it.** Using the fixture of SAL-PL-16a, with
   markup like `CommandBar.razor`'s and `salon.css`, tests of `bar.js` hold: the panel opening on
   focus from outside and on a press of the stand-in, with the box focused; closing when Shift+Tab
   returns to the stand-in, and on a press or focus elsewhere; staying open when the focus is lost
