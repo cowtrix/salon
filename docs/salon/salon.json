@@ -30,5 +30,6 @@
   "contextFiles": ["AGENTS.md"],
   "budget": 0,
   "compressAt": 200000,
+  "checkTimeoutMinutes": 120,
   "prefix": "SAL"
 }
