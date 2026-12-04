@@ -277,22 +277,22 @@ the other.
   every `Templates.Names` workflow (`direct`, `light`, `reviewed`, `docs`) and an assembled one,
   every step, attempts 1 and 2, named and not, and asserts equal lists. The copy is written in
   the test, not taken from the old code, so it shows sameness with the rules as the plan quotes them.
-- [ ] **R2. `rights` in `salon.json`.** `SalonConfig` reads, validates (unknown right, a limit
+- [x] **R2. `rights` in `salon.json`.** `SalonConfig` reads, validates (unknown right, a limit
   below 1, a host that is not a host) and `Serialize` writes it back as given. Files:
   `SalonConfig.cs`, `SalonJson.cs`, tests.
-- [ ] **R3. A step carries rights.** `Step.Rights`; `AssembledStepGives`; `Assembly.Hold` and
+- [x] **R3. A step carries rights.** `Step.Rights`; `AssembledStepGives`; `Assembly.Hold` and
   `Preflight` refuse a right the repository does not offer, and a step's parameters (its
   `hosts`) that are not a subset of what is offered; SAL010. Files: `Workflow.cs`,
   `SalonJson.cs`, `SalonConfig.cs` (where `Preflight` is), `Assembly.cs`, `Validator.cs`,
   tests. Done when a test shows an unoffered right, and a host off the offered list, named by the
   Desk are refused with the reason, and a narrower list is accepted.
-- [ ] **R4. The grant is an event.** `Events.cs`, `TaskState.cs`, `TaskView.cs`, and the
+- [x] **R4. The grant is an event.** `Events.cs`, `TaskState.cs`, `TaskView.cs`, and the
   driver appending it when a step with rights starts; `SummaryWriter` names it. Files as
   listed, `Driver.cs`, `SummaryWriter.cs`.
-- [ ] **R5. The preview shows rights and approval is the grant.** `ProposalView.razor`,
+- [x] **R5. The preview shows rights and approval is the grant.** `ProposalView.razor`,
   `Desk.cs` (told what it may name), and for a named workflow the same preview. Files:
   `ProposalView.razor`, `Desk.cs`, `DeskRoom.cs` if the launcher must carry anything, tests.
-- [ ] **R6. `fetch`.** `StepToolCalls` gains `fetch`; `StepTools` offers and carries it out
+- [x] **R6. `fetch`.** `StepToolCalls` gains `fetch`; `StepTools` offers and carries it out
   with the host list, size, time and count limits, wraps the text as untrusted, and records the
   call. `any` is in the type and refused. Files: `McpToolServer.cs`, `StepTools.cs`, a fetching
   class in `Salon.Engine`, tests with a fake handler. Done when a test shows that
@@ -319,4 +319,4 @@ the other.
   user reads the proposal's preview, then the log of fetches and what the task wrote.
 - [x] **R11. Documents.** `design.md` section 5 says what a right is and where it is offered,
   granted and recorded; sections 5 and 10 point at one another. Files: `design.md`.
-- [ ] **R12. (human) `CLAUDE.md`** lists `rights`, `fetch` and `search`. No workflow writes it.
+- [x] **R12. (human) `CLAUDE.md`** lists `rights`, `fetch` and `search`. No workflow writes it.
