@@ -9,14 +9,16 @@ namespace Salon.Engine;
 
 /// <summary>
 /// A headless Edge or Chrome of the machine's, driven over its debugging socket. It reaches nothing but this machine.
-/// Disposing it ends it with everything it started and discards its profile folder.
+/// Disposing it ends it with everything it started and discards its profile folder. Where this process ends first, the
+/// browser ends with it, as <see cref="BrowserProcess"/> says, and a later start removes the folder.
 /// </summary>
 internal sealed class HeadlessBrowser : IAsyncDisposable
 {
     internal static readonly TimeSpan BrowserWait = TimeSpan.FromSeconds(30);
 
     private readonly Cdp _cdp = new();
-    private Process? _process;
+    private BrowserProcess? _process;
+    private BrowserProfile? _record;
 
     private HeadlessBrowser(string profile) => Profile = profile;
 
@@ -54,7 +56,10 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    /// <summary>Starts the browser and connects to it. Where that fails or is stopped, nothing is left of it.</summary>
+    /// <summary>
+    /// Starts the browser and connects to it. Where that fails or is stopped, nothing is left of it. First removes the
+    /// profile folders that processes now gone have left.
+    /// </summary>
     /// <param name="profile">A folder for this browser alone.</param>
     /// <param name="started">Called with the browser's process once it has started.</param>
     internal static async Task<HeadlessBrowser> StartAsync(string executable, string profile, Action<Process>? started, CancellationToken token)
@@ -62,14 +67,14 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         var browser = new HeadlessBrowser(profile);
         try
         {
+            await BrowserProfile.RemoveLeftAsync();
+            browser._record = BrowserProfile.Make(profile);
             Directory.CreateDirectory(profile);
-            var process = Process.Start(StartInfo(executable, profile)) ?? throw new InvalidOperationException($"Could not start '{executable}'.");
-            browser._process = process;
+            browser._process = BrowserProcess.Start(executable, Arguments(profile));
+            var process = browser._process.Process;
             browser.ProcessId = process.Id;
+            browser._record?.Started(process);
             started?.Invoke(process);
-            process.StandardInput.Close();
-            _ = DrainAsync(process.StandardOutput);
-            _ = DrainAsync(process.StandardError);
             await browser._cdp.ConnectAsync(await SocketAsync(process, profile, token), token);
             return browser;
         }
@@ -88,8 +93,14 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         await _cdp.DisposeAsync();
         var process = _process;
         _process = null;
-        await EndAsync(process);
-        await DiscardAsync(Profile);
+        if (process is not null)
+        {
+            await process.DisposeAsync();
+        }
+
+        var record = _record;
+        _record = null;
+        await (record?.DiscardAsync() ?? DiscardAsync(Profile));
     }
 
     /// <summary>Ends a process with everything it started.</summary>
@@ -141,30 +152,14 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         }
     }
 
-    private static ProcessStartInfo StartInfo(string executable, string profile)
-    {
-        var info = new ProcessStartInfo(executable)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in new[]
-        {
-            "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-            "--disable-gpu", "--hide-scrollbars", "--disable-extensions", "--disable-background-networking",
-            // Every host but this machine is not found, whether named or given as an address.
-            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
-            "about:blank",
-        })
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        return info;
-    }
+    private static string[] Arguments(string profile) =>
+    [
+        "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+        "--disable-gpu", "--hide-scrollbars", "--disable-extensions", "--disable-background-networking",
+        // Every host but this machine is not found, whether named or given as an address.
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
+        "about:blank",
+    ];
 
     /// <summary>The browser writes the port it listens on, and the path of its socket, into its profile once it is up.</summary>
     private static async Task<Uri> SocketAsync(Process browser, string profile, CancellationToken token)
@@ -194,18 +189,6 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         }
 
         throw new InvalidOperationException($"The browser could not be reached within {BrowserWait.TotalSeconds:0} seconds.");
-    }
-
-    /// <summary>What the browser prints is not read for anything; unread, it would fill the pipe and hold the browser.</summary>
-    private static async Task DrainAsync(StreamReader reader)
-    {
-        try
-        {
-            await reader.BaseStream.CopyToAsync(Stream.Null);
-        }
-        catch (Exception e) when (e is IOException or ObjectDisposedException)
-        {
-        }
     }
 }
 

@@ -7,5 +7,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Templates\*.json" />
     <InternalsVisibleTo Include="Salon.Engine.Tests" />
+    <InternalsVisibleTo Include="queue-probe" />
   </ItemGroup>
 </Project>

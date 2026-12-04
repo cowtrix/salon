@@ -107,7 +107,8 @@ internal sealed class QueueProbes : IDisposable
     public void WaitForFile(string signal, string what) =>
         WaitFor(() => File.Exists(Signal(signal) + "." + what), $"{signal}.{what}");
 
-    private Process Track(Process process)
+    /// <summary>Has a process a test started itself ended with the rest.</summary>
+    public Process Track(Process process)
     {
         _started.Add(process);
         return process;
