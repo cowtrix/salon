@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Salon.Core.Tests;
 
 public class TextsTests
@@ -114,5 +116,25 @@ public class TextsTests
     public void Each_of_salons_templates_is_read_and_its_placeholders_are_well_formed()
     {
         Assert.All(Texts.Names, name => TextLibrary.Placeholders(name, Texts.Template(name)));
+    }
+
+    [Fact]
+    public void The_planner_is_told_to_title_each_step_in_the_words_the_person_approved()
+    {
+        Assert.Contains(
+            "Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.",
+            Texts.Template("plan"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_planners_example_step_has_a_title_salon_reads()
+    {
+        var example = Regex.Match(Texts.Template("plan"), @"`- \[ \] \[\[a\]\] \{[^}]*\} ([^`]+)`");
+
+        var title = StepTitles.Written(example.Groups[1].Value);
+
+        Assert.NotNull(title);
+        Assert.True(title.Length <= StepTitles.Longest);
     }
 }

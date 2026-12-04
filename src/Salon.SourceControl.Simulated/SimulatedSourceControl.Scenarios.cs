@@ -316,22 +316,45 @@ public sealed partial class SimulatedSourceControl
         var store = Locate(folder).Store;
         lock (store.Gate)
         {
-            var tree = new Dictionary<string, string>(store.Find(parent).Tree);
-            foreach (var (path, text) in files)
-            {
-                var clean = path.Replace('\\', '/').Trim('/');
-                if (text is null)
-                {
-                    tree.Remove(clean);
-                }
-                else
-                {
-                    tree[clean] = text;
-                }
-            }
-
+            var tree = Laid(store.Find(parent).Tree, files);
             return store.Make([store.Find(parent).Id], author, message, tree).Id;
         }
+    }
+
+    /// <summary>
+    /// Outside the contract, for tests. Makes a merge of <paramref name="second"/> into <paramref name="first"/> as a
+    /// person who resolved it would: its files are the two merged with <paramref name="files"/> laid over them (a null
+    /// text deletes the file). A file the two conflict in is there only where given. Returns the commit's id; no branch
+    /// moves. Throws when the two share no history.
+    /// </summary>
+    public string MakeMerge(string folder, string first, string second, IReadOnlyDictionary<string, string?> files, string message, Signature author)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            var (a, b) = (store.Find(first), store.Find(second));
+            var merged = store.MergeTrees(a, b).Tree ??throw new SourceControlException("The two have no history in common.");
+            return store.Make([a.Id, b.Id], author, message, Laid(merged, files)).Id;
+        }
+    }
+
+    private static Dictionary<string, string> Laid(IReadOnlyDictionary<string, string> under, IReadOnlyDictionary<string, string?> files)
+    {
+        var tree = new Dictionary<string, string>(under);
+        foreach (var (path, text) in files)
+        {
+            var clean = path.Replace('\\', '/').Trim('/');
+            if (text is null)
+            {
+                tree.Remove(clean);
+            }
+            else
+            {
+                tree[clean] = text;
+            }
+        }
+
+        return tree;
     }
 
     /// <summary>

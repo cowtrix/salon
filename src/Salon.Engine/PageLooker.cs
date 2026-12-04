@@ -20,7 +20,8 @@ internal sealed record LookedPage(string Path, string? File, string Title, IRead
 
 /// <param name="Failure">Why no page was looked at; null when each page has its own outcome.</param>
 /// <param name="Served">What the command that serves the page printed.</param>
-internal sealed record LookResult(IReadOnlyList<LookedPage> Pages, string? Failure, string Served, TimeSpan Duration, ToolProcessEnd End);
+/// <param name="ServingEnded">Whether the command that serves the page ended before the page answered.</param>
+internal sealed record LookResult(IReadOnlyList<LookedPage> Pages, string? Failure, string Served, TimeSpan Duration, ToolProcessEnd End, bool ServingEnded = false);
 
 /// <summary>Carries out a call to <c>look</c>.</summary>
 internal interface IPageLooker
@@ -91,7 +92,7 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
             if (await AnswersAsync(server, origin, deadline.Token) is { } notServed)
             {
                 await Task.WhenAny(reading, Task.Delay(ToolProcess.Drain, CancellationToken.None));
-                return Failed(notServed);
+                return Failed(notServed) with { ServingEnded = server.HasExited };
             }
 
             browser = Process.Start(BrowserStartInfo(executable, profile)) ?? throw new InvalidOperationException($"Could not start '{executable}'.");

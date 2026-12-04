@@ -32,6 +32,26 @@ public class SpendingTests
     private static TaskView View(params TaskEvent[] events) => TaskView.Build("r", Workflows.WithLoops(), events);
 
     [Fact]
+    public void A_weighted_count_takes_each_report_at_its_models_weight_cached_tokens_for_nothing_and_rounds_up_once()
+    {
+        var config = new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b", ["verifier"] = "model-c" },
+            Weights = new Dictionary<string, double> { ["cheap"] = 0.05, ["verifier"] = 2 },
+        };
+        Spent Of(string model, long input, long cached = 0) => new(Start, "fake", model, input, 0, cached);
+
+        Assert.Equal(200, Spending.Weighted([Of("model-c", 100)], config));
+        Assert.Equal(5, Spending.Weighted([Of("model-a", 100)], config));
+        Assert.Equal(100, Spending.Weighted([Of("model-b", 100)], config));
+        Assert.Equal(100, Spending.Weighted([Of("", 100)], config));
+        Assert.Equal(200, Spending.Weighted([Of("model-c", 1_100, cached: 1_000)], config));
+        Assert.Equal(1, Spending.Weighted([Of("model-a", 10), Of("model-a", 10)], config));
+        Assert.Equal(2, Spending.Weighted([Of("model-a", 21)], config));
+        Assert.Equal(0, Spending.Weighted(Array.Empty<Spent>(), config));
+    }
+
+    [Fact]
     public void Each_report_of_tokens_in_a_task_log_is_a_spend_with_the_tasks_provider_and_the_steps_model()
     {
         var spent = Spending.Of(TaskLog());

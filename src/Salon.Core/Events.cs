@@ -48,6 +48,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(Merged), "merged")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
+[JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
 [JsonDerivedType(typeof(UpToDateHeld), "upToDateHeld")]
 [JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
@@ -547,6 +548,32 @@ public sealed record BroughtUpToDate : TaskEvent
     /// <summary>Where the task's branch is now: <see cref="Base"/>, or a commit that merges it into the task's own work.</summary>
     public required string Head { get; init; }
     public string By { get; init; } = "";
+}
+
+/// <summary>
+/// The task's work, which would have ended approved, conflicted with its plan's branch. Salon merged that branch
+/// into the task's with the marks left, and an author runs again to resolve them. From here <see cref="Base"/> is
+/// the task's base.
+/// </summary>
+public sealed record ConflictBegun : TaskEvent
+{
+    /// <summary>The author that runs again.</summary>
+    public required string StepId { get; init; }
+
+    /// <summary>The plan's branch.</summary>
+    public required string With { get; init; }
+
+    /// <summary>The commit the plan's branch was at, which was merged.</summary>
+    public required string Base { get; init; }
+
+    /// <summary>Where the task's branch is now.</summary>
+    public required string Head { get; init; }
+
+    /// <summary>The files that were in conflict.</summary>
+    public required IReadOnlyList<string> Files { get; init; }
+
+    /// <summary>Those the author resolves, which may hold marks: all but the plan's document, which salon wrote.</summary>
+    public required IReadOnlyList<string> Marked { get; init; }
 }
 
 /// <summary>The task was not brought up to date, and its branch was left where it was.</summary>

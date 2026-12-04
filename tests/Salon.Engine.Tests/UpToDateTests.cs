@@ -1,6 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -340,6 +341,102 @@ public class UpToDateTests
     }
 
     [Fact]
+    public async Task A_merge_by_hand_with_any_message_and_author_is_recorded_though_the_repository_has_moved_since()
+    {
+        var (repo, driver, task) = await Escalated(Script(Failing));
+        using var _ = repo;
+        var before = State(repo);
+        var since = Since(repo);
+        var merge = repo.MakeMerge(before.Head!, since, new Dictionary<string, string?>(), "Merged it myself");
+        repo.MoveBranch(task.TaskBranch, merge);
+        Since(repo, "src/later.txt");
+
+        await driver.BringUpToDateAsync("r");
+
+        var brought = Assert.Single(repo.Events("r").OfType<BroughtUpToDate>());
+        Assert.Equal((since, merge, "test"), (brought.Base, brought.Head, brought.By));
+        Assert.Equal((since, merge), (State(repo).BaseCommit, State(repo).Head));
+        Assert.Equal(merge, repo.Rev(task.TaskBranch));
+        Assert.Empty(repo.Events("r").OfType<UpToDateHeld>());
+        Assert.Equal(TaskOutcome.Escalated, State(repo).Outcome);
+    }
+
+    [Theory]
+    [InlineData("pass, both ways\n")]
+    [InlineData(null)]
+    public async Task A_conflict_resolved_by_hand_is_recorded_and_a_retry_goes_on_from_it(string? resolved)
+    {
+        var (repo, _, task) = await Escalated(Script(Failing));
+        using var __ = repo;
+        var before = State(repo);
+        var since = Since(repo, "src/ok.txt", "theirs\n");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        var merge = repo.MakeMerge(before.Head!, since, new Dictionary<string, string?> { ["src/ok.txt"] = resolved }, "Resolved");
+        repo.MoveBranch(task.TaskBranch, merge);
+
+        await driver.BringUpToDateAsync("r");
+        Assert.Equal((since, merge), (State(repo).BaseCommit, State(repo).Head));
+        var again = await driver.RetryAsync("r");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, again.Outcome);
+        Assert.True(repo.IsAncestor(merge, task.TaskBranch));
+        Assert.Equal(since, TaskView.Build("r", Reviewed, repo.Events("r"), DefaultConfig).BaseCommit);
+    }
+
+    [Fact]
+    public async Task A_merge_by_hand_with_a_mark_left_is_held_and_names_the_file()
+    {
+        var (repo, driver, task) = await Escalated(Script(Failing));
+        using var _ = repo;
+        var before = State(repo);
+        var since = Since(repo, "src/ok.txt", "theirs\n");
+        var marked = repo.Source.Open(repo.Root, new Signature("A Person", "person@localhost")).MergeMarked(before.Head!, since, "Half done")!;
+        repo.MoveBranch(task.TaskBranch, marked);
+
+        await driver.BringUpToDateAsync("r");
+
+        var held = Assert.Single(repo.Events("r").OfType<UpToDateHeld>());
+        Assert.Contains("marks of the merge are still in src/ok.txt", held.Reason);
+        Assert.Empty(repo.Events("r").OfType<BroughtUpToDate>());
+        Assert.Equal((before.BaseCommit, before.Head), (State(repo).BaseCommit, State(repo).Head));
+        Assert.Equal(marked, repo.Rev(task.TaskBranch));
+    }
+
+    [Theory]
+    [InlineData("a plain commit")]
+    [InlineData("a commit on top of a merge")]
+    [InlineData("a first parent that is not the head")]
+    [InlineData("a second parent the repository does not hold")]
+    [InlineData("a second parent the task had already")]
+    public async Task Anything_but_a_merge_of_the_repositorys_commit_into_the_head_is_held_and_says_the_form(string moved)
+    {
+        var (repo, driver, task) = await Escalated(Script(Failing));
+        using var _ = repo;
+        var before = State(repo);
+        var head = before.Head!;
+        var since = Since(repo);
+        var none = new Dictionary<string, string?>();
+        var tip = moved switch
+        {
+            "a plain commit" => repo.MakeCommit(head, new Dictionary<string, string?> { ["src/hand.txt"] = "hand\n" }, "By hand"),
+            "a commit on top of a merge" => repo.MakeCommit(repo.MakeMerge(head, since, none, "Merge"), none, "On top"),
+            "a first parent that is not the head" => repo.MakeMerge(since, head, none, "Merge"),
+            "a second parent the repository does not hold" => repo.MakeMerge(head, repo.MakeCommit(before.BaseCommit!, none, "Aside"), none, "Merge"),
+            _ => repo.MakeMerge(head, before.BaseCommit!, none, "Merge"),
+        };
+        repo.MoveBranch(task.TaskBranch, tip);
+
+        await driver.BringUpToDateAsync("r");
+
+        var held = Assert.Single(repo.Events("r").OfType<UpToDateHeld>());
+        Assert.Contains($"Branch {task.TaskBranch} was moved outside salon: it is at {tip[..12]}, and the task expects {head[..12]}.", held.Reason);
+        Assert.Contains($"one merge commit whose first parent is {head[..12]} and whose second is a commit that {repo.CheckedOutBranch()} holds and the task did not", held.Reason);
+        Assert.Empty(repo.Events("r").OfType<BroughtUpToDate>());
+        Assert.Equal((before.BaseCommit, before.Head), (State(repo).BaseCommit, State(repo).Head));
+        Assert.Equal(tip, repo.Rev(task.TaskBranch));
+    }
+
+    [Fact]
     public async Task The_summary_names_the_base_it_was_brought_up_to()
     {
         var (repo, driver, _) = await Escalated(ChangesNothing);
@@ -347,7 +444,7 @@ public class UpToDateTests
         var since = Since(repo);
         await driver.BringUpToDateAsync("r");
 
-        var summary = SummaryWriter.Write(repo.Events("r"), DefaultConfig);
+        var summary = SummaryWriter.Write(repo.Events("r"), DefaultConfig, DefaultConfig);
 
         Assert.Contains($"base: {since}\n", summary);
         Assert.Contains("## Brought up to date", summary);

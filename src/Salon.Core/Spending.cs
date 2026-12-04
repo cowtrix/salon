@@ -19,7 +19,7 @@ public sealed record LimitState(Period Period, double Spent, long Limit, long Al
     public bool Reached => Spent >= Limit + Allowed;
 }
 
-/// <summary>How a plan stands against its budget: what its tasks and its owner's turns have used, in tokens, and what it may.</summary>
+/// <summary>How a plan stands against its budget: what its tasks and its owner's turns have used, in weighted tokens, and what it may.</summary>
 public sealed record PlanSpent(long Tasks, long Owner, long Budget)
 {
     public long Used => Tasks + Owner;
@@ -33,6 +33,22 @@ public static class Spending
 {
     /// <summary>Tokens in less those read from the cache, which are not counted against any budget or limit.</summary>
     public static long Uncached(long input, long cached) => Math.Max(0, input - cached);
+
+    /// <summary>
+    /// What reports of tokens count against a budget in weighted tokens: each one's tokens times the weight the
+    /// configuration gives its model, summed, and rounded up once to a whole token.
+    /// </summary>
+    public static long Weighted(IEnumerable<Spent> spent, SalonConfig config) =>
+        Weighted(spent.Select(s => KeyValuePair.Create(s.Model, s.Tokens)), config);
+
+    /// <summary>As the other, from tokens already summed by the model that used them.</summary>
+    public static long Weighted(IEnumerable<KeyValuePair<string, long>> byModel, SalonConfig config) =>
+        // In decimal, so that a weight such as 0.05 does not push a whole sum just past itself and round it up.
+        (long)Math.Clamp(decimal.Ceiling(byModel.Sum(model => model.Value * (decimal)config.WeightOf(model.Key))), long.MinValue, long.MaxValue);
+
+    /// <summary>Unweighted tokens by the model that used them. Reports that name none are under the empty name.</summary>
+    public static IReadOnlyDictionary<string, long> ByModel(IEnumerable<Spent> spent) =>
+        spent.GroupBy(s => s.Model).ToDictionary(model => model.Key, model => model.Sum(s => s.Tokens));
 
     /// <summary>Every report of tokens in the log of a task or of a conversation, in its order.</summary>
     public static IReadOnlyList<Spent> Of(IEnumerable<TaskEvent> log)

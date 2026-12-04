@@ -6,7 +6,7 @@ public enum PlanStepState
     /// <summary>Ticked in the plan's document, or a gate whose landing was merged.</summary>
     Done,
 
-    /// <summary>A task of the plan has it and is not merged.</summary>
+    /// <summary>A task of the plan has it and is not merged, or it is a gate whose landing is approved and not yet merged.</summary>
     Running,
 
     /// <summary>Salon would start it now.</summary>
@@ -15,7 +15,7 @@ public enum PlanStepState
     /// <summary>Not done and not startable: it waits on something, or is the person's, or is held.</summary>
     Waiting,
 
-    /// <summary>A gate whose landing is shown, or approved and not yet merged.</summary>
+    /// <summary>A gate whose landing is shown and not approved.</summary>
     AtGate,
 
     Dropped,
@@ -26,6 +26,10 @@ public sealed record PlanStepView
 {
     public required string Letter { get; init; }
     public string Text { get; init; } = "";
+
+    /// <summary>The title written first in <see cref="Text"/>, or its first words: see <see cref="StepTitles"/>.</summary>
+    public string Title => StepTitles.Of(Text);
+
     public bool Human { get; init; }
     public bool Spends { get; init; }
     public bool Gate { get; init; }
@@ -138,10 +142,22 @@ public sealed record PlanView
     /// <summary>For a plan not approved: the paths its document asks its tasks may write; empty where it names none.</summary>
     public IReadOnlyList<string> Territory { get; init; } = [];
 
+    /// <summary>For a plan not approved: what may run side by side, as <see cref="PlanSideBySide.Lines"/> says it.</summary>
+    public IReadOnlyList<string> SideBySide { get; init; } = [];
+
     public IReadOnlyList<PlanStepView> Steps { get; init; } = [];
+
+    /// <summary>
+    /// For a plan that runs: what it has used and its budget. Counted from logs, so <see cref="Of"/> leaves it to
+    /// whoever reads them; null where not known.
+    /// </summary>
+    public PlanSpent? Spent { get; init; }
 
     /// <summary>The landing that waits, or is approved and not merged; null when there is neither.</summary>
     public PlanLandingView? Landing { get; init; }
+
+    /// <summary>The checks under way, and why a landing went round again; null where there is neither, and for a plan that has ended.</summary>
+    public PlanChecksView? Checks { get; init; }
 
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }
@@ -227,6 +243,7 @@ public sealed record PlanView
             Declined = declined,
             Steps = steps,
             Landing = declined || finished ? null : LandingOf(document, state, tip),
+            Checks = declined || finished ? null : PlanChecksView.Of(state),
             Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             FailedChecks = declined || finished
                 ? []
@@ -242,8 +259,9 @@ public sealed record PlanView
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
     /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
     /// given at the approval or worked out. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null)
     {
         var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
         if (uncommitted)
@@ -258,6 +276,7 @@ public sealed record PlanView
             Budget = document.Budget,
             WorkedOut = workedOut,
             Territory = document.Territory ?? [],
+            SideBySide = PlanSideBySide.Lines(document, plans, approved ?? []),
         };
     }
 
@@ -284,12 +303,13 @@ public sealed record PlanView
             return PlanStepState.Done;
         }
 
-        if (step.Gate && (state.Landing?.Gate == step.Letter || state.Approving?.Gate == step.Letter))
+        // A landing shown that is not the one approved is still the person's to decide.
+        if (step.Gate && state.Landing is { } shown && shown.Gate == step.Letter && shown != state.Approving)
         {
             return PlanStepState.AtGate;
         }
 
-        if (state.TaskOf(step.Letter) is { Merged: null })
+        if ((step.Gate && state.Approving?.Gate == step.Letter) || state.TaskOf(step.Letter) is { Merged: null })
         {
             return PlanStepState.Running;
         }

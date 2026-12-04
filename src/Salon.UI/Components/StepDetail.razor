@@ -67,6 +67,10 @@
                 {
                     <div><dt>Commit</dt><dd><code>@Format.Commit(attempt.Commit)</code></dd></div>
                 }
+                @if (attempt.Granted.Count > 0)
+                {
+                    <div><dt>Rights</dt><dd>@string.Join(", ", attempt.Granted.Select(r => r.Name))</dd></div>
+                }
             </dl>
 
             @if (Step.Step.Kind == StepKind.HumanGate)

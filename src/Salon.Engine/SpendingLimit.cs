@@ -27,16 +27,32 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     public string Root => _root;
 
+    private readonly string? _mainRoot;
+
+    /// <summary>
+    /// The repository's main checkout, whose salon.json gives the weights a plan is counted with. The root the
+    /// limit was given where none is said.
+    /// </summary>
+    public string MainRoot
+    {
+        get => _mainRoot ?? _root;
+        init => _mainRoot = Path.GetFullPath(value);
+    }
+
+    /// <summary>The file that gives the weights a plan is counted with.</summary>
+    public string WeightsFile => Path.Combine(MainRoot, SalonConfig.RelativePath);
+
     private sealed record Allowance(string Repository, DateTimeOffset From, long Tokens);
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
     public static SpendingLimit Of(string folder, string? dataFolder, TimeProvider? time = null, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
         sourceControl ??= SourceRepositories.Default();
-        var repositoryRoot = SourceRepositories.OpenOrThrow(sourceControl, folder).RootFolder;
+        var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
+        var (repositoryRoot, mainRoot) = (repository.RootFolder, repository.MainRootFolder);
         if (dataFolder is null)
         {
-            return new SpendingLimit(repositoryRoot, time, sourceControl: sourceControl);
+            return new SpendingLimit(repositoryRoot, time, sourceControl: sourceControl) { MainRoot = mainRoot };
         }
 
         string? key = null;
@@ -49,8 +65,9 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
         {
         }
 
+        // A listed repository is its own main checkout: the list takes no worktree.
         return key is null
-            ? new SpendingLimit(repositoryRoot, time, allowedFile: Path.Combine(dataFolder, AllowedFileName), sourceControl: sourceControl)
+            ? new SpendingLimit(repositoryRoot, time, allowedFile: Path.Combine(dataFolder, AllowedFileName), sourceControl: sourceControl) { MainRoot = mainRoot }
             : Listed(dataFolder, key, repositoryRoot, time, sourceControl);
     }
 
@@ -73,27 +90,50 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     }));
 
     /// <summary>
-    /// What a plan has used of its budget: every token its tasks reported, whenever and however each ended, and
-    /// every token of its owner's turns. A log that cannot be read counts as nothing.
+    /// What a plan has used of its budget, in weighted tokens: every token its tasks reported, whenever and
+    /// however each ended, and every token of its owner's turns, weighted as <see cref="WeightsFile"/> says now. A
+    /// log that cannot be read counts as nothing, unless <see cref="Remembers"/>. Throws
+    /// <see cref="SalonSetupException"/> when that file cannot be read.
     /// </summary>
-    public PlanSpent Plan(Address plan, PlanState state) => new(
-        TaskLogs(state).Sum(Used),
-        OwnerLog(plan) is { } owner ? Used(owner) : 0,
-        state.Budget);
+    public PlanSpent Plan(Address plan, PlanState state)
+    {
+        var config = ConfigLoader.Weights(MainRoot);
+        var tasks = TaskLogs(state).SelectMany(Used).ToList();
+        IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log) : [];
+
+        // What is used is rounded up once, from the whole; the owner's part is what that adds to the tasks'.
+        var byTasks = Spending.Weighted(tasks, config);
+        return new PlanSpent(byTasks, Spending.Weighted(tasks.Concat(owner), config) - byTasks, state.Budget);
+    }
+
+    /// <summary><see cref="Plan"/>, or null when the weights cannot be read, and nothing may be held to the budget.</summary>
+    public PlanSpent? TryPlan(Address plan, PlanState state)
+    {
+        try
+        {
+            return Plan(plan, state);
+        }
+        catch (SalonSetupException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
-    /// What each task of a plan has used, by its id, in the tokens <see cref="Plan"/> counts. A task whose log is
-    /// not there or cannot be read to its end is left out, though <see cref="Plan"/> counts what can be read of it.
+    /// What each task of a plan has used, by its id, in the weighted tokens <see cref="Plan"/> counts. A task whose
+    /// log is not there or cannot be read to its end is left out, though <see cref="Plan"/> counts what can be read
+    /// of it. Throws as <see cref="Plan"/> does.
     /// </summary>
     public IReadOnlyDictionary<string, long> EachTask(PlanState state)
     {
+        var config = ConfigLoader.Weights(MainRoot);
         var each = new Dictionary<string, long>();
         foreach (var id in TaskIds(state))
         {
             var log = TaskLog(id);
             if (File.Exists(log) && TrySpent(log, whole: true) is { } spent)
             {
-                each[id] = spent.Sum(s => s.Tokens);
+                each[id] = Spending.Weighted(spent, config);
             }
         }
 
@@ -110,7 +150,10 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     /// </summary>
     public bool Remembers { get; init; }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, long Tokens)> _remembered = new();
+    /// <summary>Unweighted, so that weights are those of the time of counting.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, IReadOnlyDictionary<string, long> ByModel)> _remembered = new();
+
+    private static readonly IReadOnlyDictionary<string, long> Nothing = new Dictionary<string, long>();
 
     private static IEnumerable<string> TaskIds(PlanState state) => state.Tasks.Select(task => task.TaskId).Distinct();
 
@@ -121,34 +164,35 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     private string? OwnerLog(Address plan) =>
         plansFolder is null ? null : Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile);
 
-    private long Used(string log)
+    /// <summary>The unweighted tokens a log reports, by model.</summary>
+    private IReadOnlyDictionary<string, long> Used(string log)
     {
         var info = new FileInfo(log);
         if (!info.Exists)
         {
-            return 0;
+            return Nothing;
         }
 
         if (!Remembers)
         {
-            return Spent(log).Sum(s => s.Tokens);
+            return Spending.ByModel(Spent(log));
         }
 
         var (length, written) = (info.Length, info.LastWriteTimeUtc);
         if (_remembered.TryGetValue(log, out var kept) && kept.Length == length && kept.Written == written)
         {
-            return kept.Tokens;
+            return kept.ByModel;
         }
 
-        // A log that could not be read is not remembered as nothing: it is tried again.
+        // A log that cannot be read now counts as it last did, or nothing where it never has, and is tried again.
         if (TrySpent(log) is not { } spent)
         {
-            return 0;
+            return kept.ByModel ?? Nothing;
         }
 
-        var tokens = spent.Sum(s => s.Tokens);
-        _remembered[log] = (length, written, tokens);
-        return tokens;
+        var byModel = Spending.ByModel(spent);
+        _remembered[log] = (length, written, byModel);
+        return byModel;
     }
 
     /// <summary>How the repository stands against its limit now. Null when its configuration sets none.</summary>
@@ -166,7 +210,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     /// <summary>Why nothing may be spent now, or null when it may.</summary>
     public string? Refusal(SalonConfig config) => Read(config) is { Reached: true } state
-        ? Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <tokens>'."
+        ? Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <weighted tokens>'."
         : null;
 
     public string Describe(LimitState state) =>
@@ -188,7 +232,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
         if (tokens <= 0)
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, "Allow a number of tokens greater than zero.");
+            throw new SalonSetupException(SetupError.NothingToActOn, "Allow a number of weighted tokens greater than zero.");
         }
 
         var period = Period.Of(_time.GetUtcNow(), limit.Hours, _time.LocalTimeZone);

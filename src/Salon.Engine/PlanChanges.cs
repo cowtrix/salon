@@ -83,7 +83,7 @@ public static class PlanChanges
 
         if (budget > 0)
         {
-            difference.Add($"Budget: {budget} tokens more, {state.Budget + budget} in all.");
+            difference.Add($"Budget: {budget} weighted tokens more, {state.Budget + budget} in all.");
         }
 
         if (difference.Count == 0)

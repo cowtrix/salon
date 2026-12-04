@@ -169,11 +169,12 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                 var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
 
                 // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
-                var spent = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).Plan(plan, state);
+                // Where the weights it is counted with cannot be read, a budget stops nothing.
+                var spentOut = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).TryPlan(plan, state) is { Out: true };
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
                     _unmetPlan = false;
-                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spent.Out);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut);
                     read = (state.LastSeq, tip, from, ready, gate);
                     if (settled && !_unmetPlan)
                     {
@@ -195,7 +196,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
                     owed.Add(plan);
                 }
 
-                plans.Add((state.ApprovedAt!.Value, plan, spent.Out ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
+                plans.Add((state.ApprovedAt!.Value, plan, spentOut ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -357,7 +358,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     public static string FixText(PlanState state, Address plan, BranchEscalation failing) => $"""
         Mend the branch of plan {plan}, {state.Branch}: its check `{failing.Check}` fails at {(failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit)}. Your worktree is that branch as it stands. Change what makes the check fail, and nothing more.
 
-        What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
+        {(failing.Errors is { } errors ? $"The first errors it found:\n\n{errors}\n\n" : "")}What the check said{(failing.Output.Length > OutputLimit ? ", its end" : "")}:
 
         {(failing.Output.Length > OutputLimit ? failing.Output[^OutputLimit..] : failing.Output)}
         """;

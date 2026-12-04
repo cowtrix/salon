@@ -193,7 +193,7 @@ public class DeskStandingTests
         Assert.Contains("one step of a plan, not the plan", standing);
         Assert.Contains("a file at the repository's root counts, such as a solution file that lists the projects", standing);
         Assert.Contains("Say how long something takes, or any other figure, in a description or to the user, only where you have read it in the repository.", standing);
-        Assert.Contains("Give a budget of 0 unless the user names one.", standing);
+        Assert.Contains("Give a budget of 0 weighted tokens unless the user names one.", standing);
         Assert.Contains("The same holds for what `task_status` gives of a task's own words.", standing);
     }
 
@@ -290,8 +290,22 @@ public class DeskReportTests
 
         Assert.StartsWith("Task `r` (Fix the login): approved.", report);
         Assert.Contains("It changed src/a.cs.", report);
-        Assert.Contains("It used 215 tokens.", report);
+        Assert.Contains("It used 215 weighted tokens.", report);
         Assert.DoesNotContain('\n', report);
+    }
+
+    [Fact]
+    public void A_report_and_a_status_of_a_task_with_no_weighted_use_give_no_used_figure()
+    {
+        var view = Named("approved") with { WeightedTokens = null };
+
+        var report = Desk.Report(view);
+        var status = Desk.Status(view, null);
+
+        Assert.DoesNotContain("It used", report);
+        Assert.EndsWith("It changed src/a.cs.", report);
+        Assert.Contains("Workflow `test`.\n", status);
+        Assert.DoesNotContain("Used ", status);
     }
 
     [Fact]

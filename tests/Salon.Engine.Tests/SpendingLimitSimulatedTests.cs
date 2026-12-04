@@ -1,3 +1,4 @@
+using Salon.Core;
 using Limit = Salon.Engine.SpendingLimit;
 
 namespace Salon.Engine.Tests;
@@ -37,6 +38,26 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
         new RepositoryList(_world.Data, _world.Source).Add(_world.Root);
 
         Assert.Equal(_world.Root, Limit.Of(Inside(), _world.Data, sourceControl: _world.Source).Root);
+    }
+
+    [Fact]
+    public void From_a_worktree_a_plan_is_weighted_as_the_main_checkouts_configuration_says()
+    {
+        using var repo = new SimulatedTestRepo();
+        var main = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var worktree = main.AddWorkingCopy(Path.Combine(_world.Data, "worktree"), repo.Head()).Folder;
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["cheap"] = 2 } });
+        File.WriteAllText(Path.Combine(worktree, SalonConfig.RelativePath),
+            SalonJson.Serialize(SimulatedTestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["cheap"] = 7 } }));
+        var log = Path.Combine(Driver.TasksDirectory(worktree), "t", "events.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        var store = new EventStore(log);
+        store.Append(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", Model = "model-a", Seq = 1 });
+        store.Append(new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100, Seq = 2 });
+
+        var spent = Limit.Of(worktree, null, sourceControl: repo.Source).Plan(new Address("TST", "PL", 1), PlanState.Initial with { Tasks = [new PlanTask("t", "", ["a"])] });
+
+        Assert.Equal(200, spent.Tasks);
     }
 
     [Fact]

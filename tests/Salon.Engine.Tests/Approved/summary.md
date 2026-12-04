@@ -7,6 +7,7 @@ ended: 2026-11-24T09:02:30Z
 branch: salon/20261124-0900-reviewed
 base: 1111111111
 tokens: 120
+by-model: model-b=120
 budget: 1000
 ---
 
@@ -14,7 +15,7 @@ budget: 1000
 
 ## Steps
 
-| Step | Attempt | Model | Result | Tokens | Commit |
+| Step | Attempt | Model | Result | Weighted tokens | Commit |
 |---|---|---|---|---|---|
 | implement | 1 | model-b | passed: wrote \| the file | 120 | 22222222 |
 | check | 1 | driver | failed: check failed: test | 0 |  |

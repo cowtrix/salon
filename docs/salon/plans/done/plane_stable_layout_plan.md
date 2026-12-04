@@ -1,5 +1,10 @@
 # The plane, stable: every node keeps a continuous position
 
+Ended 2026-12-04 with stage 1 in part and stage 2 unbuilt. `done/plane_scenes_plan.md` replaced
+the layout these steps change, and keeps the promise within a scene. The human, 2026-12-04:
+"Continous position is less relevant now that we have reworked our plane view to show
+independent scenes." The unticked steps are not owed; `open_steps_triage.md` has each.
+
 ## Why
 
 The user, 2026-11-30, of the plane view:

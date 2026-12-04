@@ -66,15 +66,15 @@ public class PlanSummaryTests
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
         Assert.Contains($"Finished: its last gate, d, landed in {Main}.", summary);
         var each = new SpendingLimit(repo.Root).EachTask(Log(repo).State());
-        Assert.Contains($"- **a** One.\n  Size: unmarked. TST-TK-1 ({each["t"]:N0} tokens): merged.", summary);
-        Assert.Contains($"- **c** Three.\n  Size: unmarked. TST-TK-2 ({each["u"]:N0} tokens): merged.", summary);
+        Assert.Contains($"- **a** One.\n  Size: unmarked. TST-TK-1 ({each["t"]:N0} weighted tokens): merged.", summary);
+        Assert.Contains($"- **c** Three.\n  Size: unmarked. TST-TK-2 ({each["u"]:N0} weighted tokens): merged.", summary);
         Assert.Contains($"{each["t"] + each["u"]:N0} by its tasks", summary);
         Assert.Equal(2, summary.Split("\n  Landed 2").Length - 1);
         Assert.Contains("gate b: approved by test.", summary);
         Assert.Contains("gate d: landed.", summary);
         Assert.Contains("Nothing went above the plan's owner.", summary);
-        Assert.Contains("of 100,000 tokens used", summary);
-        Assert.Contains("- Approved with 100,000 by test.", summary);
+        Assert.Contains("of 100,000 weighted tokens used", summary);
+        Assert.Contains("- Approved with 100,000 weighted tokens by test.", summary);
         Assert.Contains("## Friction\n\nNone the plan's log has.", summary);
         Assert.Contains("- [x] [[d]] {gate} Land.", repo.Show(Main, Document));
         Assert.True(File.Exists(Path.Combine(repo.Root, Summary)));
@@ -108,8 +108,8 @@ public class PlanSummaryTests
         Assert.False(File.Exists(Path.Combine(repo.Root, Summary)));
         Assert.Contains("outcome: declined\n", summary);
         Assert.Contains("Declined by test: not wanted. Its branch as it stood is tagged salon/declined/tst/pl-1.", summary);
-        Assert.Matches(@"- \*\*a\*\* One\.\n  Size: unmarked\. TST-TK-1 \([\d,]+ tokens\): merged\.", summary);
-        Assert.Matches(@"- \*\*c\*\* Three\.\n  Size: unmarked\. TST-TK-2 \([\d,]+ tokens\): ended unmerged\.", summary);
+        Assert.Matches(@"- \*\*a\*\* One\.\n  Size: unmarked\. TST-TK-1 \([\d,]+ weighted tokens\): merged\.", summary);
+        Assert.Matches(@"- \*\*c\*\* Three\.\n  Size: unmarked\. TST-TK-2 \([\d,]+ weighted tokens\): ended unmerged\.", summary);
         Assert.Contains("- **d** Land.\n  Not landed.", summary);
         Assert.Contains("- Task TST-TK-2 ended unmerged.", summary);
 
@@ -163,10 +163,10 @@ public class PlanSummaryTests
 
         Assert.Contains(
             "## Steps\n\n"
-            + "- **a** A.\n  Size: small. TST-TK-1 (1,200 tokens): not ended.\n"
-            + "- **b** B.\n  Size: large. TST-TK-2 (tokens unknown): ended unmerged. TST-TK-3 (30,000 tokens): merged.\n"
+            + "- **a** A.\n  Size: small. TST-TK-1 (1,200 weighted tokens): not ended.\n"
+            + "- **b** B.\n  Size: large. TST-TK-2 (weighted tokens unknown): ended unmerged. TST-TK-3 (30,000 weighted tokens): merged.\n"
             + "- **c** C.\n  Size: unmarked. Not done.\n"
-            + "- **d** D.\n  Size: large. TST-TK-4 (500 tokens): merged. TST-TK-5 (0 tokens): not ended.\n"
+            + "- **d** D.\n  Size: large. TST-TK-4 (500 weighted tokens): merged. TST-TK-5 (0 weighted tokens): not ended.\n"
             + "- **d.1** Half.\n  Done, and by no task of the plan.\n"
             + "- **d.2** Rest.\n  TST-TK-5: not ended.\n"
             + "- **e** E.\n  Not done.\n"
@@ -211,7 +211,7 @@ public class PlanSummaryTests
             new LandingChecked { Gate = "b", Commit = "m3" },
             new LandingRevised { Gate = "b", Commit = "m3", Note = "Name it\nbetter", By = "ann" },
             new LandingRejected { Gate = "b", Commit = "m3", Tag = "salon/rejected/tst/pl-1", To = "base", Reason = "No", By = "ann" },
-            new ChangeProposed { Change = 1, Lines = "", Why = "Try again.", Budget = 500, Difference = ["The same steps again.", "Budget: 500 tokens more, 1500 in all."] },
+            new ChangeProposed { Change = 1, Lines = "", Why = "Try again.", Budget = 500, Difference = ["The same steps again.", "Budget: 500 weighted tokens more, 1500 in all."] },
             new ChangeRejected { Change = 1, Reason = "Not yet", By = "ann" },
             new ChangeProposed { Change = 2, Lines = "", Why = "Again.", Budget = 500 },
             new ChangeApproved { Change = 2, Steps = [Step("z", ticked: true), Step("a"), Step("b", gate: true)], Budget = 500, Commit = "c2", By = "ann" },
@@ -228,15 +228,15 @@ public class PlanSummaryTests
         Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used));
         Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:21:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
         Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before the plan was approved.", summary);
-        Assert.Contains("- **a** Step a.\n  Size: unmarked. TST-TK-1 (200 tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 tokens): merged, and discarded with a rejected landing.", summary);
+        Assert.Contains("- **a** Step a.\n  Size: unmarked. TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded with a rejected landing.", summary);
         Assert.Contains("## Mends\n\n- TST-TK-3: merged, and discarded with a rejected landing.", summary);
         Assert.Contains("- 2026-11-30T12:13:00Z gate b: sent back by ann: Name it better", summary);
         Assert.Contains("gate b: rejected by ann: No. The plan's branch as it stood is tagged salon/rejected/tst/pl-1.", summary);
-        Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 tokens more, 1500 in all.", summary);
+        Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 weighted tokens more, 1500 in all.", summary);
         Assert.Contains("change 1: rejected by ann: Not yet.", summary);
         Assert.Contains("change 2: approved by ann.", summary);
         Assert.Contains("- Task TST-TK-1 waits escalated.\n  It went as far as the user.\n  The plan's owner passed it up, saying: \"It needs a 'key'.\"\n  The Desk ended its turn", summary);
-        Assert.Contains("750 of 1,750 tokens used: 700 by its tasks, 50 by its owner's turns.\n- Approved with 1,000 by ann.\n- 500 added with change 2.\n- 250 added by the Desk.", summary);
+        Assert.Contains("750 of 1,750 weighted tokens used: 700 by its tasks, 50 by its owner's turns.\n- Approved with 1,000 weighted tokens by ann.\n- 500 weighted tokens added with change 2.\n- 250 weighted tokens added by the Desk.", summary);
         Assert.Contains("- Task TST-TK-1 ended unmerged.", summary);
         Assert.Contains("- The check 'test' failed on the plan's branch after the merge of TST-TK-2.", summary);
         Assert.Contains("- main conflicted with the plan's branch in src/a.cs.", summary);

@@ -14,13 +14,15 @@ A plan is a document that salon reads and carries out, one task for each step, a
 
 ## Steps
 
-A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its letter in double square brackets, its marks in braces, then its text.
+A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`: its letter in double square brackets, its marks in braces, then its text, which begins with its title. Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.
 
 - Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
 - In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither.
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
 - Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked. A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both. Salon works the plan's budget out from the sizes: write no budget.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
+- Steps with nothing between them start at once, each on a branch of its own, and neither sees the other's work until it is merged. Where two steps change the same files, put one after the other. Name in each step the files or folders it changes.
+- Write each step in whole sentences, each of which stands alone. Name what a sentence is about: never "it", "this", "that" or "the above" for something another sentence said. Name another step only by its full address, such as `SAL-PL-2c`, and a part of the plan by its heading.
 - The last step that is not the person's is a gate.
 
 ## What is the person's to decide

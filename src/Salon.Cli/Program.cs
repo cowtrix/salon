@@ -23,17 +23,17 @@ public static class Program
 
     private const string Usage = """
         salon validate <workflow>
-        salon task <workflow> --provider fake --script <script.json> [--budget <tokens>]
+        salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
         salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+                  [--budget <weighted tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|reject [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
         salon retry <task-id> --after <task address> [--note <text>]
-        salon budget <task-id> <tokens>
+        salon budget <task-id> <weighted tokens>
         salon update <task-id>
         salon abandon <task-id> [--reason <text>]
         salon resume <task-id>
@@ -41,11 +41,11 @@ public static class Program
         salon answer <task-id> <question> <text>
         salon answer <task-id> <question> --option <letter> [<text>]
         salon answer <task-id> <question> --withdraw
-        salon allow <tokens>
+        salon allow <weighted tokens>
         salon plan check
         salon plan address <file>
-        salon plan approve <address> [--budget <tokens>]
-        salon plan budget <address> <tokens>
+        salon plan approve <address> [--budget <weighted tokens>]
+        salon plan budget <address> <weighted tokens>
         salon plan show <address>
         salon plan recheck <address>
         salon plan decide <address> approve
@@ -57,7 +57,7 @@ public static class Program
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
-        salon start <workflow> --description <text> | --description-file <path> [--budget <tokens>]
+        salon start <workflow> --description <text> | --description-file <path> [--budget <weighted tokens>]
         salon serve [--port <number>]
         salon serve --mock <scene> [--port <number>]
         salon repos
@@ -326,7 +326,7 @@ public static class Program
         {
             if (!long.TryParse(budgetText, out var parsed) || parsed < 0)
             {
-                return Fail(Invalid, $"--budget takes a whole number of tokens, not '{budgetText}'.");
+                return Fail(Invalid, $"--budget takes a whole number of weighted tokens, not '{budgetText}'.");
             }
 
             budget = parsed;
@@ -513,7 +513,7 @@ public static class Program
         {
             if (!long.TryParse(budgetText, out var parsed) || parsed < 0)
             {
-                return Fail(Invalid, $"--budget takes a whole number of tokens, not '{budgetText}'.");
+                return Fail(Invalid, $"--budget takes a whole number of weighted tokens, not '{budgetText}'.");
             }
 
             budget = parsed;

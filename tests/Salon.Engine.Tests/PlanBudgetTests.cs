@@ -122,15 +122,15 @@ public sealed class PlanBudgetTests : IDisposable
 
         var held = await Assert.ThrowsAsync<SalonSetupException>(() => driver.ResumeAsync("u"));
         Assert.Equal(SetupError.LimitReached, held.Error);
-        Assert.Contains("Plan TST-PL-1 has used 1100 tokens of its budget of 1000.", held.Message);
-        Assert.Contains("salon plan budget TST-PL-1 <tokens>", held.Message);
+        Assert.Contains("Plan TST-PL-1 has used 1100 weighted tokens of its budget of 1000.", held.Message);
+        Assert.Contains("salon plan budget TST-PL-1 <weighted tokens>", held.Message);
         var own = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("u", 5000));
         Assert.Contains("not at a budget of its own", own.Message);
 
-        Assert.Equal("TST-PL-1: 50 tokens added. Budget: 1100 of 1050 tokens used.\nThe budget is still used up.\n", Budget(repo, "50"));
+        Assert.Equal("TST-PL-1: 50 weighted tokens added. Budget: 1100 of 1050 weighted tokens used.\nThe budget is still used up.\n", Budget(repo, "50"));
         await Assert.ThrowsAsync<SalonSetupException>(() => driver.ResumeAsync("u"));
 
-        Assert.Equal("TST-PL-1: 450 tokens added. Budget: 1100 of 1500 tokens used.\n  salon resume u\n", Budget(repo, "450"));
+        Assert.Equal("TST-PL-1: 450 weighted tokens added. Budget: 1100 of 1500 weighted tokens used.\n  salon resume u\n", Budget(repo, "450"));
         Assert.Equal(1500, new PlanLog(repo.Root, One).State().Budget);
 
         Assert.Equal(TaskOutcome.Approved, (await driver.ResumeAsync("u")).Outcome);
@@ -231,16 +231,16 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(scheduler.Next(Noon));
         var shown = new StringWriter();
         Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source));
-        Assert.Contains("Budget: 1100 of 1000 tokens used.", shown.ToString());
+        Assert.Contains("Budget: 1100 of 1000 weighted tokens used.", shown.ToString());
         Assert.Contains("The budget is used up: no step starts, and each task stops before its next agent step.", shown.ToString());
-        Assert.Contains("salon plan budget TST-PL-1 <tokens to add>", shown.ToString());
+        Assert.Contains("salon plan budget TST-PL-1 <weighted tokens to add>", shown.ToString());
 
         Budget(repo, "500");
 
         Assert.Equal(["TST-PL-1d"], scheduler.Next(Noon).Select(step => step.Step));
         var after = new StringWriter();
         PlanCheck.Show(repo.Root, "TST-PL-1", after, repo.Source);
-        Assert.Contains("Budget: 1100 of 1500 tokens used.", after.ToString());
+        Assert.Contains("Budget: 1100 of 1500 weighted tokens used.", after.ToString());
         Assert.DoesNotContain("used up", after.ToString());
     }
 
@@ -274,7 +274,7 @@ public sealed class PlanBudgetTests : IDisposable
         news.Due();
 
         var told = Assert.Single(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
-        Assert.StartsWith("The plan has used 1100 tokens of its budget of 1000: 1100 by its tasks and 0 by your turns.", told);
+        Assert.StartsWith("The plan has used 1100 weighted tokens of its budget of 1000: 1100 by its tasks and 0 by your turns.", told);
         Assert.Contains("`salon plan budget`", told);
 
         Budget(repo, "200");
@@ -285,7 +285,7 @@ public sealed class PlanBudgetTests : IDisposable
         news.Due();
 
         Assert.Equal(2, SaidBySalon.Count(line => line.StartsWith("The plan has used", StringComparison.Ordinal)));
-        Assert.StartsWith("The plan has used 1650 tokens of its budget of 1200:", SaidBySalon.Last(line => line.StartsWith("The plan has used", StringComparison.Ordinal)));
+        Assert.StartsWith("The plan has used 1650 weighted tokens of its budget of 1200:", SaidBySalon.Last(line => line.StartsWith("The plan has used", StringComparison.Ordinal)));
     }
 
     private sealed class Commands : IPlanCommands
@@ -355,12 +355,12 @@ public sealed class PlanBudgetTests : IDisposable
         })));
 
         var said = string.Join(" ", Answers);
-        Assert.Contains("Refused: Task `TST-TK-2` has used 100 tokens of a budget of 50. Give the tokens to add as a whole number, more than 50.", said);
-        Assert.Contains("Refused: Plan TST-PL-1 has 850 tokens left of its budget of 1000, and 851 is more than that.", said);
+        Assert.Contains("Refused: Task `TST-TK-2` has used 100 weighted tokens of a budget of 50. Give the weighted tokens to add as a whole number, more than 50.", said);
+        Assert.Contains("Refused: Plan TST-PL-1 has 850 weighted tokens left of its budget of 1000, and 851 is more than that.", said);
         Assert.Contains("Refused: Task `TST-TK-1` does not wait after stopping at a budget of its own.", said);
         Assert.Contains("Refused: 'zz' is not a task of TST-PL-1.", said);
         Assert.Contains("Refused: That is not how this tool is called.", said);
-        Assert.Contains("add_budget said: Recorded. Salon adds 300 tokens to the budget of task `TST-TK-2` and has it go on, and tells you only if it could not.", said);
+        Assert.Contains("add_budget said: Recorded. Salon adds 300 weighted tokens to the budget of task `TST-TK-2` and has it go on, and tells you only if it could not.", said);
         Assert.Contains("Refused: Salon has still to do what you last asked for task `TST-TK-2`.", said);
         var ask = Assert.Single(Conversation.Asks);
         Assert.Equal((Owner.AddBudget, "u", 300L), (ask.Kind, ask.Task, ask.Tokens));
@@ -377,6 +377,21 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owners_addition_must_cover_what_the_task_has_used_when_asked_whatever_the_stop_recorded()
+    {
+        var (repo, _) = await OneOverItsOwnBudget();
+        using var __ = repo;
+        Weigh(repo, 3);
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "250"), Add("u", "0"), Add("u", "251")] })));
+
+        var said = string.Join(" ", Answers);
+        const string Refusal = "Refused: Task `TST-TK-2` has used 300 weighted tokens of a budget of 50. Give the weighted tokens to add as a whole number, more than 250.";
+        Assert.Equal(2, said.Split(Refusal).Length - 1);
+        Assert.Equal(251, Assert.Single(Conversation.Asks).Tokens);
+    }
+
+    [Fact]
     public async Task An_adding_to_a_tasks_budget_that_cannot_be_made_is_told_to_the_owner()
     {
         var (repo, _) = await OneOverItsOwnBudget();
@@ -388,7 +403,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Equal(["budget u 300"], commands.Did);
         Assert.Empty(Conversation.Asks);
-        Assert.Equal("Task `TST-TK-2` was not given 300 more tokens, as you asked: salon could not be started.", SaidBySalon[^1]);
+        Assert.Equal("Task `TST-TK-2` was not given 300 more weighted tokens, as you asked: salon could not be started.", SaidBySalon[^1]);
         Assert.Equal(1, commands.Turns);
     }
 
@@ -460,8 +475,8 @@ public sealed class PlanBudgetTests : IDisposable
         var (repo, news) = await OutAndWithTheDesk();
         using var _ = repo;
         var told = Assert.Single(SaidToDesk);
-        Assert.Contains("The plan has used 1100 tokens of its budget of 1000", told);
-        Assert.Contains("You may add to this plan's budget once, by at most 250 tokens and no more than the repository may still spend: call `add_plan_budget` with `plan` `TST-PL-1` and `tokens`.", told);
+        Assert.Contains("The plan has used 1100 weighted tokens of its budget of 1000", told);
+        Assert.Contains("You may add to this plan's budget once, by at most 250 weighted tokens and no more than the repository may still spend: call `add_plan_budget` with `plan` `TST-PL-1` and `tokens`.", told);
         Assert.Contains("`about` `TST-PL-1/budget`", told);
 
         Assert.True(await DeskTurn(repo, null,
@@ -476,13 +491,13 @@ public sealed class PlanBudgetTests : IDisposable
 
         var answers = DeskAnswers;
         Assert.Equal(8, answers.Length);
-        Assert.Contains("Refused: You may add at most 250 tokens to plan TST-PL-1: 25", answers[0]);
-        Assert.Contains("Refused: Plan TST-PL-1 has used 1100 tokens of its budget of 1000. Give more than 100, at most 250.", answers[1]);
-        Assert.Contains("Refused: Give the tokens to add as a whole number, more than 100 and at most 250.", answers[2]);
+        Assert.Contains("Refused: You may add at most 250 weighted tokens to plan TST-PL-1: 25", answers[0]);
+        Assert.Contains("Refused: Plan TST-PL-1 has used 1100 weighted tokens of its budget of 1000. Give more than 100 weighted tokens, at most 250.", answers[1]);
+        Assert.Contains("Refused: Give the weighted tokens to add as a whole number, more than 100 and at most 250.", answers[2]);
         Assert.Contains("Refused: Salon has not told you that plan TST-PL-2 used its budget up", answers[3]);
         Assert.Contains("Refused: Give `plan` the plan's address", answers[4]);
         Assert.Contains("not how this tool is called", answers[5]);
-        Assert.Contains("Recorded. Salon adds 200 tokens to the budget of plan TST-PL-1 and has its stopped tasks go on", answers[6]);
+        Assert.Contains("Recorded. Salon adds 200 weighted tokens to the budget of plan TST-PL-1 and has its stopped tasks go on", answers[6]);
         Assert.Contains("Refused: Salon has still to do what you last asked for plan TST-PL-1.", answers[7]);
         Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
         Assert.Null(news.Pass());
@@ -501,7 +516,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(Passes(repo));
         var shown = new StringWriter();
         PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
-        Assert.Contains("Budget: 1100 of 1200 tokens used. The Desk added 200 of that budget.", shown.ToString());
+        Assert.Contains("Budget: 1100 of 1200 weighted tokens used. The Desk added 200 weighted tokens of that budget.", shown.ToString());
         Assert.DoesNotContain("Waits on you", shown.ToString());
 
         await Start(repo, "w", "TST-PL-1d", Third);
@@ -530,13 +545,13 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.True(await DeskTurn(repo, tight, AddToPlan("TST-PL-1", "200")));
 
-        Assert.Contains("200 more tokens would take it past that.", Assert.Single(DeskAnswers));
+        Assert.Contains("200 more weighted tokens would take it past that.", Assert.Single(DeskAnswers));
         Assert.Empty(DeskConversation.Asks);
 
         new ConversationHost().Say(Desk(repo).Settings, ConversationState.Human, "It did not settle; add what you can.");
         Assert.True(await DeskTurn(repo, half, AddToPlan("TST-PL-1", "501"), AddToPlan("TST-PL-1", "400")));
 
-        Assert.Contains("Refused: You may add at most 500 tokens to plan TST-PL-1: 50", DeskAnswers[1]);
+        Assert.Contains("Refused: You may add at most 500 weighted tokens to plan TST-PL-1: 50", DeskAnswers[1]);
         Assert.Contains("Recorded.", DeskAnswers[2]);
         var ask = Assert.Single(news.DeskAsks());
 
@@ -544,7 +559,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Equal((1000, 0), (new PlanLog(repo.Root, One).State().Budget, new PlanLog(repo.Root, One).State().DeskAdded));
         Assert.Empty(news.DeskAsks());
-        Assert.Equal("Plan TST-PL-1 was not given 400 more tokens, as you asked: it is more than the Desk may add, which is 250 tokens.", SaidToDesk[^1]);
+        Assert.Equal("Plan TST-PL-1 was not given 400 more weighted tokens, as you asked: it is more than the Desk may add, which is 250 weighted tokens.", SaidToDesk[^1]);
         Assert.Null(news.Pass());
         Assert.Equal([Escalations.Owner, Escalations.Desk], Passes(repo).Select(pass => pass.From));
     }
@@ -569,6 +584,141 @@ public sealed class PlanBudgetTests : IDisposable
         new PlanLog(other.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "1111", Tag = "salon/declined/tst/pl-1" });
         Assert.Empty(ended.DeskRaise(new OwnerAsk(1, Core.Desk.AddPlanBudget, "TST-PL-1", "", "", 200)));
         Assert.Equal(1000, new PlanLog(other.Root, One).State().Budget);
+    }
+
+    private const string NotValid = "docs/salon/salon.json is not valid";
+
+    private static void Break(SimulatedTestRepo repo) => repo.Write(SalonConfig.RelativePath, "{ not json");
+
+    private static void Mend(SimulatedTestRepo repo) => repo.WriteConfig(DefaultConfig);
+
+    private static void Weigh(SimulatedTestRepo repo, double weight) =>
+        repo.WriteConfig(DefaultConfig with { Weights = DefaultConfig.Models.Keys.ToDictionary(level => level, _ => weight) });
+
+    [Fact]
+    public async Task A_plan_stops_at_its_budget_in_weighted_tokens_and_goes_on_where_the_weights_leave_it_under()
+    {
+        using var repo = Approved();
+        Weigh(repo, 2);
+
+        var stopped = await Start(repo, "t", "TST-PL-1a", Costly);
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, stopped.Outcome);
+        var stop = Assert.Single(repo.Events("t").OfType<BudgetExceeded>());
+        Assert.Equal((1100, 1000, "TST-PL-1"), (stop.Used, stop.Budget, stop.Plan));
+        Weigh(repo, 1);
+        Assert.Equal(new PlanSpent(550, 0, 1000), Spent(repo));
+        Assert.Equal(TaskOutcome.Approved, (await repo.DriverWithChecks(new FakeProvider(Script(Costly))).ResumeAsync("t")).Outcome);
+    }
+
+    [Fact]
+    public async Task While_the_weights_cannot_be_read_a_task_goes_on_past_its_plans_budget()
+    {
+        using var repo = Approved();
+        await UsedUp(repo);
+        using var broken = new TempFolder();
+        Directory.CreateDirectory(Path.Combine(broken.Path, "docs", "salon"));
+        File.WriteAllText(Path.Combine(broken.Path, SalonConfig.RelativePath), "{ not json");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Other)));
+        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = broken.Path };
+
+        Assert.Equal(TaskOutcome.Approved, (await driver.ResumeAsync("u")).Outcome);
+
+        Assert.Single(repo.Events("u").OfType<BudgetExceeded>());
+    }
+
+    [Fact]
+    public async Task While_the_weights_cannot_be_read_the_scheduler_holds_no_step_back_for_the_budget()
+    {
+        using var repo = Approved();
+        await UsedUp(repo);
+        Assert.Empty(Scheduler(repo).Next(Noon));
+        using var unconfigured = new TempFolder();
+        var scheduler = Scheduler(repo);
+        scheduler.Spending = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = unconfigured.Path };
+
+        Assert.NotEmpty(scheduler.Next(Noon));
+    }
+
+    [Fact]
+    public async Task While_salon_json_cannot_be_read_the_owner_is_not_told_of_the_budget_and_show_and_budget_give_the_error()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await UsedUp(repo);
+        Break(repo);
+
+        Assert.Empty(Scheduler(repo).Next(Noon));
+        news.Due();
+        news.Pass();
+
+        Assert.DoesNotContain(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
+        Assert.Contains(SaidBySalon, line => line.Contains("stopped at its plan's budget", StringComparison.Ordinal));
+        var shown = Assert.Throws<SalonSetupException>(() => PlanCheck.Show(repo.Root, "TST-PL-1", new StringWriter(), repo.Source));
+        Assert.Contains(NotValid, shown.Message);
+        Assert.StartsWith($"TST-PL-1: 50 weighted tokens added. What the plan has used could not be counted: {NotValid}", Budget(repo, "50"));
+        Assert.Equal(1050, new PlanLog(repo.Root, One).State().Budget);
+
+        Mend(repo);
+        news.Due();
+        Assert.Single(SaidBySalon, line => line.StartsWith("The plan has used 1100 weighted tokens of its budget of 1050", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_owner_cannot_add_to_a_tasks_budget_while_salon_json_cannot_be_read()
+    {
+        var (repo, _) = await OneOverItsOwnBudget();
+        using var __ = repo;
+        Break(repo);
+
+        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
+
+        Assert.Contains($"Refused: {NotValid}", string.Join(" ", Answers));
+        Assert.Empty(Conversation.Asks);
+    }
+
+    [Fact]
+    public async Task The_desk_cannot_add_to_a_plans_budget_while_salon_json_cannot_be_read()
+    {
+        var (repo, _) = await OutAndWithTheDesk();
+        using var __ = repo;
+        Break(repo);
+
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "200")));
+
+        Assert.Contains($"Refused: {NotValid}", Assert.Single(DeskAnswers));
+        Assert.Empty(DeskConversation.Asks);
+    }
+
+    [Fact]
+    public async Task A_plan_declined_while_salon_json_cannot_be_read_has_a_summary_that_says_what_was_used_is_unknown()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a", Costly);
+        Break(repo);
+
+        var done = await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+
+        Assert.NotNull(done.SummaryCommit);
+        var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
+        Assert.Contains("\ntokens: \nbudget: 1000\n", summary);
+        Assert.Contains("What the plan and each task used is unknown", summary);
+        Assert.Contains("(weighted tokens unknown)", summary);
+    }
+
+    [Fact]
+    public async Task A_plans_summary_gives_each_task_in_weighted_tokens()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a", Costly);
+        Weigh(repo, 2);
+
+        await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+
+        var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
+        Assert.Contains("\ntokens: 1100\n", summary);
+        Assert.Contains("(1,100 weighted tokens)", summary);
     }
 
     [Fact]

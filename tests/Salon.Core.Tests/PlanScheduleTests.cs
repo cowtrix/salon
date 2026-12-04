@@ -344,13 +344,34 @@ public class PlanScheduleTests
     [Fact]
     public void The_owner_is_told_a_part_is_ready_with_its_steps_line_and_its_brief_names_the_parts_line()
     {
-        var ready = Owner.ReadyText("TST-PL-1b.2", "The rest.", "Two.");
+        var ready = Owner.ReadyText("TST-PL-1b.2", "The rest.", ["src/**"], "Two.");
         var briefed = Owner.Briefed("Do it so.", "The rest.", "The rest.\n\nThis is part TST-PL-1b.2.", part: true);
 
         Assert.StartsWith("Part TST-PL-1b.2 is ready to start. Its line, as the task that split its step wrote it: \"The rest.\". Its step's line, as the user approved it: \"Two.\".", ready);
         Assert.EndsWith("salon starts the part with that line as its brief.", ready);
         Assert.Equal("Do it so.\n\nThe part's line: The rest.\n\nThis is part TST-PL-1b.2.", briefed);
-        Assert.StartsWith("Step TST-PL-1b is ready to start. Its line, as the user approved it: \"Two.\".", Owner.ReadyText("TST-PL-1b", "Two."));
+        Assert.StartsWith("Step TST-PL-1b is ready to start. Its line, as the user approved it: \"Two.\".", Owner.ReadyText("TST-PL-1b", "Two.", ["src/**"]));
+    }
+
+    [Fact]
+    public void The_owner_is_told_the_plans_territory_with_a_ready_step_and_a_ready_part()
+    {
+        string[] territory = ["src/**", "tests/**"];
+        const string told = "The plan's territory, outside which its brief asks for no change: `src/**`, `tests/**`. Call `brief`";
+
+        Assert.Contains(told, Owner.ReadyText("TST-PL-1b", "Two.", territory));
+        Assert.Contains(told, Owner.ReadyText("TST-PL-1b.2", "The rest.", territory, "Two."));
+    }
+
+    [Fact]
+    public void The_owner_is_told_that_a_brief_asks_for_no_change_outside_the_territory_and_that_such_a_change_is_passed_up()
+    {
+        var standing = Owner.Standing(One, "atlas", "folder", One.Branch, "docs/salon/plans/TST-PL-1.md", Owner.Tools);
+        var brief = Assert.Single(standing.Split('\n'), line => line.StartsWith("- `brief` ", StringComparison.Ordinal));
+
+        Assert.Contains("A brief asks for no change outside the plan's territory", brief);
+        Assert.Contains("It may name a file outside it to be read.", brief);
+        Assert.Contains("Such a change is to be passed up with `pass_up`.", brief);
     }
 
     [Fact]

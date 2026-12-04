@@ -107,6 +107,8 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
+        (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
+        (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
         (new("review-loop", "a review loop", false), ReviewLoop),
         (new("loops", "one task at its gate whose five loops have each sent work back", false), ManyLoops),
         (new("swarm", "a swarm of five with a board", true), Swarm),
@@ -177,6 +179,13 @@ public static class Scenes
     internal const int BudgetMemoryMb = 8192;
     internal const int BudgetCpus = 8;
 
+    /// <summary>The whole machine of a scene, what the rest of it uses, and what a check holding a claim holds of memory.</summary>
+    internal const int MachineMemoryMb = 16384;
+    internal const int MachineCpus = 16;
+    internal const int OtherMemoryMb = 5120;
+    internal const double OtherCpus = 3.5;
+    internal const int ClaimHoldsMb = 2816;
+
     /// <summary>
     /// Three tasks of one repository that build and test. Two hold the machine; the third has a check queued at
     /// the third place, and is granted when the first of them ends.
@@ -203,6 +212,27 @@ public static class Scenes
         world.Play(first, TimeSpan.FromSeconds(12));
         world.Play(second, TimeSpan.FromSeconds(20));
         world.Play(third, TimeSpan.FromSeconds(14));
+    }
+
+    private static void HalfHeld(MockWorld world) => Holding(world, 1);
+
+    private static void FullyHeld(MockWorld world) => Holding(world, 2);
+
+    /// <summary>Tasks whose checks hold their claims for a long while, so that the machine stays as it is while it is looked at.</summary>
+    private static void Holding(MockWorld world, int tasks)
+    {
+        world.AddRepository("demo");
+        world.ShowsMachine = true;
+        for (var n = 0; n < tasks; n++)
+        {
+            var task = world.AddTask("demo", MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), 5, Minutes(2));
+            world.Play(task, Minutes(10));
+            if (n == 0)
+            {
+                // A last word, so that the scene moves as the others do.
+                world.At(TimeSpan.FromSeconds(4), () => world.Say(world.StepNode(task, "implement"), "implement", "It is written; the checks are running."));
+            }
+        }
     }
 
     private static void ReviewLoop(MockWorld world)
@@ -498,31 +528,32 @@ public static class Scenes
         static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
             new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
 
-        world.AddPlan("demo", "The importer reads dates", finished: true,
-            Step("a", "The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
-            Step("b", "A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
-            Step("c", "The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
+        world.AddPlan("demo", "The importer reads dates", finished: true, budget: null,
+            Step("a", "**Dates in three forms.** The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
+            Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
+            Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
         var stopped = Done(6, 120);
-        world.AddPlan("demo", "The export may be resumed", finished: false,
-            Step("a", "An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
-            Step("b", "The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
-            Step("c", "A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
+            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
+            Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
             {
                 After = ["a"],
                 Parts =
                 [
-                    Step("c.1", "A broken export is found where it stopped.", PlanStepState.Done, false, stopped) with { By = Addresses.Parse(stopped.Shortcode) },
+                    Step("c.1", "**Find the break.** A broken export is found where it stopped.", PlanStepState.Done, false, stopped) with { By = Addresses.Parse(stopped.Shortcode) },
                     Step("c.2", "It is taken up from there.", PlanStepState.Running, false, export),
                 ],
             },
-            Step("d", "The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
-            Step("e", "The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
-            Step("f", "A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
+            Step("d", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
+            Step("e", "**First landing.** The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
+            Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
-            Step("h", "The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
+            Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
+        world.CheckingLanding("e");
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

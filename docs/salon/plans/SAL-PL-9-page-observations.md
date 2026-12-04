@@ -82,38 +82,38 @@ Territory: src/**, tests/**
 
 ## Steps
 
-- [ ] [[a]] {after e} **The machine, always shown.** The sidebar shows the machine whenever the
+- [x] [[a]] {after e; by SAL-TK-137} **The machine, always shown.** The sidebar shows the machine whenever the
   server has a data folder, idle or not: a bar each for memory and processors, filled to
   what is held of the budget, the figures as a tip, amber at three quarters or more and red
   while anything waits; beneath them what holds and what waits, as now. With the sidebar
   collapsed the two bars stay, thin, at its foot. The feed reads the budget on its first
   look and whenever the budget file changes. A scene of `serve --mock` shows each colour.
   Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[b]] **Steps have titles.** A step or part whose text begins with a bold run ending
+- [x] [[b]] {by SAL-TK-132} **Steps have titles.** A step or part whose text begins with a bold run ending
   in a full stop has that as its title, without the full stop; `PlanStep` and
   `PlanStepView` carry it. One without has its first words, cut at 40 characters. The plan
   check refuses a title longer than 40 characters, or not on one line, with the reason and
   the right form. The page shows the letter and title wherever it showed the letter alone,
   the plan's list of steps included, and a selected step shows its title as a heading and
   the rest of its text beneath. Tests in `Salon.Core.Tests` and `Salon.UI.Tests`.
-- [ ] [[c]] {after b, SAL-PL-7} **The planner writes titles.** `plan.md` tells the planner to title
+- [x] [[c]] {after b, SAL-PL-7; by SAL-TK-133} **The planner writes titles.** `plan.md` tells the planner to title
   each step, in the words above, and its example steps have titles. `TextsTests` holds the
   words.
-- [ ] [[d]] {after b} **The gate decides its landing.** Selecting the step a landing waits at shows
+- [x] [[d]] {after b; by SAL-TK-134} **The gate decides its landing.** Selecting the step a landing waits at shows
   the landing's moves, as the plan's node does. They are Approve, Send back and Discard…,
   each with its tip from the words above, and Discard… asks to be confirmed as End plan…
   does; the "About" is gone. End plan… is on the plan's node only, apart from the landing.
   Tests in `Salon.UI.Tests`.
-- [ ] [[e]] {after d} **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
+- [x] [[e]] {after d; by SAL-TK-136} **Add budget beside what is used.** `PlanView` carries, for a plan that runs,
   what it has used and its budget, from `SpendingLimit.Plan`. The plan's node shows a bar
   of used against budget, the figures as a tip, amber at three quarters and red when used
   up, and beside it +10%, +25% and +50% of the budget, each with its tip, and Other… for a
   number. Tests in `Salon.UI.Tests` and `Salon.Host.Tests`.
-- [ ] [[h]] {after a} **An approved landing waits on no one.** A gate whose landing is approved and
+- [x] [[h]] {after a; by SAL-TK-140} **An approved landing waits on no one.** A gate whose landing is approved and
   not yet merged, while the server takes in the repository's branch and runs the checks
   again, is drawn as running, not as waiting on the person, and is not counted under
   "Waiting on you"; a landing withdrawn shows as it did before. Tests in `Salon.Core.Tests`.
-- [ ] [[i]] {after e} **What a landing is doing.** The plan's log records when checks on the plan's
+- [x] [[i]] {after e; by SAL-TK-138} **What a landing is doing.** The plan's log records when checks on the plan's
   branch begin, which, on which commit, and why: a gate reached, a taking in of a commit it
   names, a task's merge. `salon plan show` and the landing on the page then say what is
   under way, as "Checking on 867d777: build passed, process running since 00:46", and each
@@ -123,6 +123,6 @@ Territory: src/**, tests/**
   its reader finds (`DotnetBuildReader`, `DotnetTestReader`, where `reads` names one), so a
   crash's cause is not cut off; the owner is told those first. Tests in
   `Salon.Core.Tests`, `Salon.Engine.Tests` and `Salon.UI.Tests`.
-- [ ] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
+- [x] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
 - [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
   page with a plan at a gate.
