@@ -165,6 +165,19 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void The_planner_is_told_the_form_of_a_questions_entry_and_the_reviewer_that_salon_may_have_written_one()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("A question or choice you put to the person has an entry headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`: under \"Open\" while unanswered, saying `Written on option a.` where you wrote the plan on it, and under \"Decided\" once answered. Salon moves an entry itself where the person takes that option and adds nothing.", planner, StringComparison.Ordinal);
+        Assert.Contains("Leave what salon has already put under \"Decided\". Write each other answer there under its heading, quoting the person's words and giving the date, and take its entry out of \"Open\". Where the person took an option, record the option and any words they added.", Texts.Template("answers"), StringComparison.Ordinal);
+        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log.", Texts.Template("asked"), StringComparison.Ordinal);
+        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log", reviewer, StringComparison.Ordinal);
+        Assert.Contains("Hold such an entry to the log, whose record of the question and of what the person said is given further on, and do not fail it for quoting no words of the person's.", reviewer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_planner_is_told_to_size_its_steps_and_write_no_budget_and_the_reviewer_to_hold_each_size_to_its_text()
     {
         var planner = StepLibrary.Find("plan")!.Role;

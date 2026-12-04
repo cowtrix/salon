@@ -146,7 +146,8 @@ public static partial class PlanQuestions
         return refusals;
     }
 
-    private static string Heading(QuestionPut put, Address task, string title) =>
+    /// <summary>The bold heading of a question's entry, as <see cref="Read"/> takes it.</summary>
+    public static string Heading(QuestionPut put, Address task, string title) =>
         $"**{(put is ChoicesOffered ? "Choice" : "Question")} {put.Seq} of {task}: {title}{(title.EndsWith('?') || title.EndsWith('!') ? "" : ".")}**";
 
     private static string Taken(ForkOption option, QuestionReplied reply) =>

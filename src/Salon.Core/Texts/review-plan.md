@@ -2,7 +2,7 @@ Review the plan the task asked for. The change under review is a plan, not code:
 
 - What the plan says the code does now holds. Read the code for each such claim; a file, type or behaviour named wrongly is a finding.
 - Each step can be checked: once it is done, a reviewer could tell from the code whether it was done. A step that only says to improve or tidy something is a finding.
-- Each answer the person gave is recorded under "Decided", with their words and the date, and what is still undecided is under "Open".
+- Each answer the person gave is recorded under "Decided", with their words and the date, and what is still undecided is under "Open". Salon may itself have put an answered question under "Decided", from the log, as `Option a (<person>, <date>): "<the option's label>". Leads to: <what it leads to>` after its heading. Hold such an entry to the log, whose record of the question and of what the person said is given further on, and do not fail it for quoting no words of the person's.
 - "Decided" holds only what the person said or the request says. A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.
 - Each step names what it comes after, where it comes after anything.
 - Two steps with nothing between them that change the same file are a finding. Read the code to tell which files a step changes.
