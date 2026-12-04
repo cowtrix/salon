@@ -63,7 +63,7 @@ public class CommandReportWordingTests
     }
 
     [Fact]
-    public async Task The_retry_after_a_crashed_build_is_given_the_reason()
+    public async Task A_crashed_build_is_run_once_more_then_escalates_as_a_fault_with_its_reason_told()
     {
         string[] lines =
         [
@@ -74,17 +74,27 @@ public class CommandReportWordingTests
         var crashing = OperatingSystem.IsWindows()
             ? $"{string.Join("& ", lines.Select(l => $"echo {l}"))}& exit /b 1"
             : $"{string.Join("; ", lines.Select(l => $"echo '{l}'"))}; exit 1";
-        using var repo = new TestRepo(DefaultConfig with
+        var config = DefaultConfig with
         {
             Checks = new Dictionary<string, string> { ["build"] = crashing, ["test"] = "git --version" },
             CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" },
-        });
+        };
+        using var repo = new TestRepo(config);
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
-        var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
-        Assert.Contains("Reason: the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.", retry.Prompt);
+        Assert.Equal(TaskOutcome.Escalated, task.Outcome);
+        Assert.Single(provider.Requests, r => r.StepId == "implement");
+        var events = repo.Events(task.TaskId);
+        var check = Assert.Single(events.OfType<CheckResult>());
+        Assert.StartsWith("the build crashed: ", check.Rerun?.Fault);
+        Assert.StartsWith("the build crashed: ", check.Rerun?.FaultAgain);
+        Assert.Contains("Process terminated.", Assert.Single(events.OfType<Escalated>()).Reason);
+        Assert.Contains(
+            "Reason: the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.",
+            FailedCheckText.OfStep(config, "build", check.Output));
+        Assert.Contains("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException", SummaryWriter.Write(events, config));
     }
 
     [Fact]
