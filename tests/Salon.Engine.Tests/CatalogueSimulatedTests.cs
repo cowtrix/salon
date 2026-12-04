@@ -49,12 +49,103 @@ public sealed class CatalogueSimulatedTests : IDisposable
         Fresh().Mint(Addresses.Task);
         var commit = _world.CommitInCopy("other", "src/other.txt", "x");
 
-        // The merge touches only the other file, and the catalogue in the checkout was changed by minting,
-        // which a merge that overwrote it would refuse; the mark holds either way.
+        // The merge touches only the other file, on top of the commit that minting made.
         var refusal = _world.Open().Merge(commit, TestMessages.Said("merge"));
         Assert.Null(refusal);
 
         Assert.Equal(2, Fresh().Mint(Addresses.Task).Number);
+    }
+
+    private IReadOnlyList<string> Changed => _world.Source.ChangedInMainCheckout(_world.Root);
+
+    private void Put(string path, string text) => File.WriteAllText(Path.Combine(_world.Root, path), text);
+
+    [Fact]
+    public void With_a_branch_checked_out_the_catalogue_is_committed_alone_and_the_checkout_is_clean()
+    {
+        var before = _world.Open().Head();
+        var catalogue = Fresh();
+
+        catalogue.Mint(Addresses.Task);
+
+        var head = _world.Open().Head();
+        Assert.Null(catalogue.LeftUncommitted);
+        Assert.Empty(Changed);
+        Assert.Equal([Catalogue.RelativePath], _world.Source.ChangedInCommit(_world.Root, head));
+        Assert.Equal(1, _world.Source.CountCommits(_world.Root, head, before));
+        Assert.StartsWith("salon: [SAL-TK-1 address]", _world.Source.MessageOf(_world.Root, head));
+    }
+
+    [Fact]
+    public void What_the_person_has_staged_or_changed_is_left_out_of_the_commit()
+    {
+        Put("README.md", "staged");
+        _world.Source.Stage(_world.Root, ["README.md"]);
+        Put("other.txt", "new");
+
+        Fresh().Mint(Addresses.Task);
+
+        Assert.Equal(["README.md", "other.txt"], Changed.Order(StringComparer.Ordinal));
+        Assert.Equal([Catalogue.RelativePath], _world.Source.ChangedInCommit(_world.Root, _world.Open().Head()));
+        Assert.Equal("hello", _world.Open().ReadFileAt(_world.Open().Head(), "README.md"));
+    }
+
+    [Fact]
+    public void With_no_branch_checked_out_the_address_is_given_and_nothing_is_committed()
+    {
+        var head = _world.Open().Head();
+        _world.Source.DetachHead(_world.Root, head);
+        var catalogue = Fresh();
+
+        Assert.Equal(1, catalogue.Mint(Addresses.Task).Number);
+
+        Assert.Null(catalogue.LeftUncommitted);
+        Assert.Equal(head, _world.Open().Head());
+        Assert.Equal([Catalogue.RelativePath], Changed);
+    }
+
+    [Theory]
+    [InlineData("a merge")]
+    [InlineData("a rebase")]
+    [InlineData("a cherry-pick")]
+    public void With_something_under_way_the_address_is_given_and_nothing_is_committed(string what)
+    {
+        var head = _world.Open().Head();
+        _world.Source.MarkUnderWay(_world.Root, what);
+
+        Assert.Equal(1, Fresh().Mint(Addresses.Task).Number);
+
+        Assert.Equal(head, _world.Open().Head());
+        Assert.Equal([Catalogue.RelativePath], Changed);
+    }
+
+    [Fact]
+    public void A_commit_that_cannot_be_made_is_reported_and_the_number_is_not_given_again()
+    {
+        using var world = new SimulatedWorld(new Dictionary<string, string> { [".gitignore"] = "catalogue.json\n" });
+        var catalogue = new Catalogue(world.Root, "SAL", world.Source);
+        var head = world.Open().Head();
+
+        Assert.Equal(1, catalogue.Mint(Addresses.Task).Number);
+
+        Assert.Contains("was not committed with SAL-TK-1", catalogue.LeftUncommitted);
+        Assert.Equal(head, world.Open().Head());
+        Assert.Equal(2, catalogue.Mint(Addresses.Task).Number);
+    }
+
+    [Fact]
+    public void A_plans_branch_holds_all_of_a_repository_branch_that_is_ahead_by_the_catalogue_alone()
+    {
+        var tip = _world.CommitInCopy("plan", "src/plan.txt", "x");
+        Fresh().Mint(Addresses.Task);
+        var branches = new PlanBranches(_world.Open());
+
+        Assert.True(branches.HoldsAllOf(tip, _world.Open().Head()));
+
+        Put("README.md", "changed");
+        _world.Source.CommitMainCheckout(_world.Root, "by hand", new Salon.SourceControl.Signature("Person", "person@example.invalid"));
+
+        Assert.False(branches.HoldsAllOf(tip, _world.Open().Head()));
     }
 
     [Fact]

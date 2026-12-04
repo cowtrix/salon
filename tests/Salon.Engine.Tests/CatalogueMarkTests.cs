@@ -85,20 +85,12 @@ public class CatalogueMarkTests : IDisposable
     [InlineData("delete")]
     [InlineData("older")]
     [InlineData("checkout")]
-    [InlineData("stash-u")]
-    [InlineData("stash-a")]
-    [InlineData("clean")]
+    [InlineData("reset")]
     public void A_catalogue_that_has_gone_back_does_not_give_a_number_again(string how)
     {
         using var repo = new TestRepo();
         var catalogue = Over(repo.Root);
         catalogue.Mint("TK");
-        if (how != "clean")
-        {
-            repo.Git("add", "docs/salon/catalogue.json");
-            repo.Git("commit", "--quiet", "--message", "catalogue");
-        }
-
         catalogue.Mint("TK");
         catalogue.Mint("TK");
         Assert.Equal(4, CatalogueFixtures.NextIn(FileOf(repo))["TK"]);
@@ -112,17 +104,10 @@ public class CatalogueMarkTests : IDisposable
                 File.WriteAllText(FileOf(repo), """{ "prefix": "SAL", "next": { "TK": 2 } }""");
                 break;
             case "checkout":
-                repo.Git("clean", "-fdx");
-                repo.Git("checkout", "--", ".");
-                break;
-            case "stash-u":
-                repo.Git("stash", "push", "-u");
-                break;
-            case "stash-a":
-                repo.Git("stash", "push", "-a");
+                repo.Git("checkout", "HEAD~2", "--", "docs/salon/catalogue.json");
                 break;
             default:
-                repo.Git("clean", "-fdx");
+                repo.Git("reset", "--quiet", "--hard", "HEAD~2");
                 break;
         }
 
@@ -137,7 +122,7 @@ public class CatalogueMarkTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_task_started_after_the_counters_and_task_folders_are_gone_does_not_take_an_address_again(bool stash)
+    public async Task A_task_started_after_the_counters_and_task_folders_are_gone_does_not_take_an_address_again(bool reset)
     {
         using var repo = new TestRepo();
         var direct = Templates.Load("direct");
@@ -148,20 +133,20 @@ public class CatalogueMarkTests : IDisposable
         }
 
         Assert.Equal("TST-TK-1", await Start("a"));
-        repo.Git("add", "docs/salon/catalogue.json");
-        repo.Git("commit", "--quiet", "--message", "catalogue");
+        var afterFirst = repo.Git("rev-parse", "HEAD").Trim();
         Assert.Equal("TST-TK-2", await Start("b"));
         Assert.Equal("TST-TK-3", await Start("c"));
 
-        if (stash)
+        if (reset)
         {
-            repo.Git("stash", "push", "-u");
+            repo.Git("reset", "--quiet", "--hard", afterFirst);
         }
         else
         {
-            repo.Git("clean", "-fdx");
-            repo.Git("checkout", "--", ".");
+            repo.Git("checkout", afterFirst, "--", "docs/salon/catalogue.json");
         }
+
+        repo.Git("clean", "-fdx");
 
         Assert.Equal(2L, CatalogueFixtures.NextIn(FileOf(repo))["TK"]);
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "c")));
@@ -169,7 +154,7 @@ public class CatalogueMarkTests : IDisposable
     }
 
     [Fact]
-    public void The_mark_and_the_lock_are_in_the_git_directory_and_only_the_catalogue_shows_as_changed()
+    public void The_mark_and_the_lock_are_in_the_git_directory_and_nothing_shows_as_changed()
     {
         using var repo = new TestRepo();
         for (var i = 0; i < 3; i++)
@@ -177,7 +162,7 @@ public class CatalogueMarkTests : IDisposable
             Over(repo.Root, "SAL").Mint("TK");
         }
 
-        Assert.Equal(["?? docs/salon/catalogue.json"], repo.Status());
+        Assert.Empty(repo.Status());
         Assert.True(File.Exists(MarkOf(repo)));
         Assert.True(File.Exists(CatalogueFixtures.LockOf(repo.Root)));
         Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(Path.GetDirectoryName(MarkOf(repo))!).Select(Path.GetFileName).Order());
@@ -191,6 +176,8 @@ public class CatalogueMarkTests : IDisposable
     public void A_clean_removes_the_catalogue_but_not_the_mark()
     {
         using var repo = new TestRepo();
+        // With no branch checked out the file is not committed, so a clean takes it.
+        repo.Git("checkout", "--quiet", "--detach");
         Over(repo.Root).Mint("TK");
         var mark = File.ReadAllBytes(MarkOf(repo));
 
@@ -198,6 +185,57 @@ public class CatalogueMarkTests : IDisposable
 
         Assert.False(File.Exists(FileOf(repo)));
         Assert.Equal(mark, File.ReadAllBytes(MarkOf(repo)));
+    }
+
+    [Fact]
+    public void Git_commits_the_catalogue_alone_over_staged_and_changed_files_new_or_left_from_before()
+    {
+        using var repo = new TestRepo();
+        var branch = repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
+        File.WriteAllText(Path.Combine(repo.Root, "README.md"), "staged");
+        repo.Git("add", "README.md");
+        File.WriteAllText(Path.Combine(repo.Root, "other.txt"), "new");
+
+        // New and untracked.
+        Over(repo.Root).Mint("TK");
+        Assert.Equal("docs/salon/catalogue.json", repo.Git("show", "--name-only", "--format=", "HEAD").Trim());
+        Assert.Equal(["?? other.txt", "M  README.md"], repo.Status().OrderBy(l => l[0] == 'M'));
+
+        // Already changed by an address that was not committed.
+        repo.Git("checkout", "--quiet", "--detach");
+        var detached = repo.Git("rev-parse", "HEAD");
+        Over(repo.Root).Mint("TK");
+        Assert.Equal(detached, repo.Git("rev-parse", "HEAD"));
+        Assert.Contains(repo.Status(), l => l.EndsWith("docs/salon/catalogue.json", StringComparison.Ordinal));
+
+        repo.Git("checkout", "--quiet", branch);
+        Over(repo.Root).Mint("TK");
+        Assert.Equal("docs/salon/catalogue.json", repo.Git("show", "--name-only", "--format=", "HEAD").Trim());
+        Assert.Equal(2, repo.Status().Count());
+        Assert.Contains("\"TK\": 4", repo.Show("HEAD", "docs/salon/catalogue.json"));
+    }
+
+    [Fact]
+    public void Git_commits_nothing_during_a_merge_and_reports_an_ignore_rule_over_the_new_file()
+    {
+        using var repo = new TestRepo();
+        var head = repo.Git("rev-parse", "HEAD").Trim();
+        File.WriteAllText(Path.Combine(repo.Root, ".git", "MERGE_HEAD"), head + "\n");
+
+        var during = Over(repo.Root);
+        during.Mint("TK");
+
+        Assert.Null(during.LeftUncommitted);
+        Assert.Equal(head, repo.Git("rev-parse", "HEAD").Trim());
+        Assert.Equal(["?? docs/salon/catalogue.json"], repo.Status());
+
+        File.Delete(Path.Combine(repo.Root, ".git", "MERGE_HEAD"));
+        File.WriteAllText(Path.Combine(repo.Root, ".git", "info", "exclude"), "catalogue.json\n");
+        var ignored = Over(repo.Root);
+
+        Assert.Equal(2, ignored.Mint("TK").Number);
+        Assert.Contains("was not committed", ignored.LeftUncommitted);
+        Assert.Equal(head, repo.Git("rev-parse", "HEAD").Trim());
     }
 
     [Fact]
@@ -261,7 +299,7 @@ public class CatalogueMarkTests : IDisposable
     }
 
     [Fact]
-    public void Each_mint_costs_one_git_call_and_this_is_measured()
+    public void A_mint_and_its_commit_are_quick_and_this_is_measured()
     {
         using var repo = new TestRepo();
         var catalogue = Over(repo.Root);
@@ -417,8 +455,6 @@ public class CatalogueMarkTests : IDisposable
             Over(repo.Root, "TST").Mint("TK");
         }
 
-        repo.Git("add", "docs/salon/catalogue.json");
-        repo.Git("commit", "--quiet", "--message", "catalogue");
         var clone = Folder("clone");
         repo.Git("clone", "--quiet", repo.Root, clone);
 
@@ -431,8 +467,6 @@ public class CatalogueMarkTests : IDisposable
     {
         using var repo = new TestRepo();
         Over(repo.Root, "TST").Mint("TK");
-        repo.Git("add", "docs/salon/catalogue.json");
-        repo.Git("commit", "--quiet", "--message", "catalogue");
         var one = Folder("clone-one");
         var two = Folder("clone-two");
         repo.Git("clone", "--quiet", repo.Root, one);

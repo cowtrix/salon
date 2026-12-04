@@ -9,8 +9,8 @@ public sealed class CatalogueException(string message) : Exception(message);
 
 /// <summary>
 /// Hands out a repository's addresses, of whatever kind, and never the same one twice in one clone. All it
-/// keeps is the next number of each kind: in one file in the repository's main checkout, which is committed
-/// and travels with the project, and again as a mark inside the repository's own git directory, which no
+/// keeps is the next number of each kind: in one file in the repository's main checkout, which it commits by
+/// itself as it gives an address and which travels with the project, and again as a mark inside the repository's own git directory, which no
 /// checkout, stash or clean can put back. It gives a number above both. It knows nothing of what any kind is
 /// or where its things live.
 /// </summary>
@@ -22,7 +22,8 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
 
     public const string RelativePath = "docs/salon/catalogue.json";
 
-    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(10);
+    // The lock is held over a commit, and several may wait their turn.
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(60);
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -34,9 +35,17 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     public string FilePath { get; } = Path.Combine(mainCheckout, RelativePath.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>
+    /// Why the file could not be committed as the last address was given, where it should have been; null where it
+    /// was committed or was not to be. The address is given either way, and the next commit holds the file as it
+    /// then stands.
+    /// </summary>
+    public string? LeftUncommitted { get; private set; }
+
+    /// <summary>
     /// The next address of a kind: above every number of that kind this has given, and above
     /// <paramref name="inUse"/>, the highest the caller knows to be in use, so that counters which were lost
-    /// or put back cannot give an address a second time. The file is written before the address is given.
+    /// or put back cannot give an address a second time. The file is written before the address is given, and
+    /// committed alone where the main checkout has a branch checked out and nothing under way.
     /// </summary>
     public Address Mint(string kind, long inUse = 0)
     {
@@ -66,7 +75,10 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
             next[kind] = checked(number + 1);
             Replace(Path.Combine(kept, MarkFile), next);
             Replace(FilePath, next);
-            return new Address(prefix, kind, number);
+            var given = new Address(prefix, kind, number);
+            // Under the lock still, so that no other mint writes the file while it is committed.
+            LeftUncommitted = Commit(given);
+            return given;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OverflowException)
         {
@@ -95,6 +107,53 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
             throw new CatalogueException($"The catalogue at {FilePath} could not be read: {e.Message}");
         }
     }
+
+    /// <summary>Commits the file where it is to be, and says why where that could not be done.</summary>
+    private string? Commit(Address given)
+    {
+        // A folder that is no repository has nothing to commit to.
+        if (!Path.Exists(Path.Combine(mainCheckout, ".git")) && !CanOpen())
+        {
+            return null;
+        }
+
+        try
+        {
+            var repository = SourceRepositories.Open(_sourceControl, mainCheckout);
+            if (!SamePath(repository.RootFolder, repository.MainRootFolder) || repository.CheckedOutBranch() is null || repository.UnderWay() is not null)
+            {
+                return null;
+            }
+
+            repository.CommitMainFile(RelativePath, new Salon.SourceControl.CommitMessage(Salon.SourceControl.CommitKind.Address, "Record the address in the catalogue")
+            {
+                Task = given.Kind == Addresses.Task ? given : null,
+                Plan = given.Kind == Addresses.Plan ? given : null,
+            });
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or Salon.SourceControl.SourceControlException)
+        {
+            var why = e.Message.ReplaceLineEndings(" ");
+            return $"{RelativePath} was not committed with {given}: {(why.Length > 300 ? $"{why[..300]}…" : why)}";
+        }
+    }
+
+    private bool CanOpen()
+    {
+        try
+        {
+            SourceRepositories.Open(_sourceControl, mainCheckout);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or Salon.SourceControl.SourceControlException)
+        {
+            return false;
+        }
+    }
+
+    private static bool SamePath(string left, string right) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>The next number of each kind as the file gives it. Empty when there is no file yet.</summary>
     private SortedDictionary<string, long> Read()

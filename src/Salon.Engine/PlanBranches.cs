@@ -161,6 +161,13 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 return new BranchTookIn { From = from, Commit = at };
             }
 
+            // The same where the mend's own address has since moved the repository's branch by the catalogue.
+            if (plan.Conflict is { } mended && repository.IsAncestor(mended.From, at) && HoldsAllOf(at, from))
+            {
+                taken = new TakenIn(at, null, []);
+                return new BranchTookIn { From = mended.From, Commit = at };
+            }
+
             if (sparingLanding && WaitsOnLanding(plan, at, from))
             {
                 return null;

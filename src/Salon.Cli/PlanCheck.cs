@@ -113,6 +113,10 @@ public static class PlanCheck
         }
 
         output.WriteLine($"{plan} given to {document}.");
+        if (given.CatalogueUncommitted is { } uncommitted)
+        {
+            output.WriteLine(uncommitted);
+        }
         return Program.Ok;
     }
 
@@ -328,7 +332,7 @@ public static class PlanCheck
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(output, carried);
-            if (!repository.IsAncestor(repository.ResolveBranch(into), tip))
+            if (!new PlanBranches(repository).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }

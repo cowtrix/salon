@@ -268,6 +268,34 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return made.Id;
     });
 
+    public string? CommitMainFile(string relativePath, CommitMessage message) => Locked<string?>(() =>
+    {
+        var text = Text(message);
+        var file = Path.Combine(store.MainRoot, relativePath);
+        if (!File.Exists(file))
+        {
+            throw new SourceControlException($"There is no file '{relativePath}' in the main checkout.");
+        }
+
+        var parent = store.Find(store.HeadId);
+        var content = File.ReadAllText(file);
+        if (parent.Tree.GetValueOrDefault(relativePath) == content)
+        {
+            return null;
+        }
+
+        var ignoring = Path.Combine(store.MainRoot, ".gitignore");
+        if (!parent.Tree.ContainsKey(relativePath) && new IgnoreRules(File.Exists(ignoring) ? File.ReadAllText(ignoring) : null).Covers(relativePath))
+        {
+            throw new SourceControlException($"The commit was not made: an ignore rule covers '{relativePath}'.");
+        }
+
+        var made = store.Make([parent.Id], author, text, new Dictionary<string, string>(parent.Tree) { [relativePath] = content });
+        store.MoveHead(made.Id);
+        store.MainIndex.Staged.Remove(relativePath);
+        return made.Id;
+    });
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message) => Locked<string?>(() =>
     {
         var text = Text(message);

@@ -5,7 +5,11 @@ namespace Salon.Engine;
 
 /// <summary>A plan's document given an address, or why it was not.</summary>
 /// <param name="Document">Its path from the top of the checkout once renamed, with forward slashes.</param>
-public sealed record PlanAddressed(Address? Plan, string? Document, IReadOnlyList<string> Refusals);
+public sealed record PlanAddressed(Address? Plan, string? Document, IReadOnlyList<string> Refusals)
+{
+    /// <inheritdoc cref="Catalogue.LeftUncommitted"/>
+    public string? CatalogueUncommitted { get; init; }
+}
 
 /// <summary>Gives a plan written before it had an address the next one, when a task is first to build a step of it.</summary>
 public static class PlanAddressing
@@ -61,7 +65,7 @@ public static class PlanAddressing
         {
             return Refused($"{plan} is used, and {name} could not be renamed {renamed}: {e.Message}");
         }
-        return new PlanAddressed(plan, $"{Plans.Folder}/{renamed}", []);
+        return new PlanAddressed(plan, $"{Plans.Folder}/{renamed}", []) { CatalogueUncommitted = catalogue.LeftUncommitted };
     }
 
     /// <summary>What a plan's check would refuse the document for as the plan at an address, among the others.</summary>

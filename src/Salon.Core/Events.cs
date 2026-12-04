@@ -118,6 +118,10 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>Why the catalogue's file could not be committed as the task was given its addresses. Null where there was nothing to report.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Steps { get; init; }

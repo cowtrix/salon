@@ -91,7 +91,7 @@ public class CommitMessageTests
     public void Salons_kinds_and_the_kinds_by_hand_are_read_from_their_names()
     {
         Assert.Equal(
-            "implement write plan work merge take-in up-to-date tick land summary outcome change begin-merge record",
+            "implement write plan work merge take-in up-to-date tick land summary outcome change begin-merge record address",
             string.Join(' ', CommitKinds.Of(CommitBy.Salon).Select(kind => kind.Name())));
         Assert.Equal("plan write-up docs fix change merge", string.Join(' ', CommitKinds.Of(CommitBy.Hand).Select(kind => kind.Name())));
         foreach (var by in new[] { CommitBy.Salon, CommitBy.Hand })

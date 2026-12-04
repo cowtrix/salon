@@ -214,7 +214,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   detached commands point under "Decided". The usage text and `design.md` say which commands
   return at once, how to wait, and what each exit code means. Tests in `Salon.Cli.Tests`
   cover both ways of calling.
-- [ ] [[p]] {after n, h} **Leave no changed catalogue.**
+- [x] [[p]] {after n, h; by SAL-TK-214} **Leave no changed catalogue.**
   `Catalogue` and its callers in `src/Salon.Engine` do what the person chose for the
   catalogue point under "Decided". No address is ever given twice. `design.md` says where the
   file is kept and who commits it. Tests show the checkout's status after an address is

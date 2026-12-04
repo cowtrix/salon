@@ -52,6 +52,9 @@ public sealed record TaskState
     /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses. Null where there was nothing to report.</summary>
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -252,6 +255,7 @@ public sealed record TaskState
                 Address = x.Address,
                 WritesPlan = x.WritesPlan,
                 RewrittenDocument = x.RewrittenDocument,
+                CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,

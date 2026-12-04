@@ -235,7 +235,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         }
 
         // What the repository's branch holds, the plan's branch holds once it has taken that in.
-        var behind = !_repository.IsAncestor(from, tip);
+        var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
             new PlanBranches(_repository, time).TakeIn(log);

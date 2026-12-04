@@ -268,6 +268,41 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return Must(root, null, "rev-parse", "HEAD").Trim();
     }
 
+    public string? CommitMainFile(string relativePath, CommitMessage message)
+    {
+        var text = Text(message);
+        if (!File.Exists(Path.Combine(_main, relativePath)))
+        {
+            throw new SourceControlException($"There is no file '{relativePath}' in the main checkout.");
+        }
+
+        var added = Must(_main, null, "--literal-pathspecs", "ls-files", "--", relativePath).Trim().Length == 0;
+        if (added)
+        {
+            Must(_main, null, "--literal-pathspecs", "add", "--", relativePath);
+        }
+        else if (git.Run(["--literal-pathspecs", "diff", "--quiet", "HEAD", "--", relativePath], _main).ExitCode == 0)
+        {
+            return null;
+        }
+
+        var result = git.Run(
+            ["--literal-pathspecs", "-c", "commit.gpgsign=false", "commit", "--no-verify", "--cleanup=verbatim", "--only", "--message", text, "--", relativePath],
+            _main,
+            Identity());
+        if (result.ExitCode != 0)
+        {
+            if (added)
+            {
+                git.Run(["--literal-pathspecs", "rm", "--cached", "--quiet", "--force", "--", relativePath], _main);
+            }
+
+            throw new SourceControlException($"The commit was not made: {result.Output.Trim()}");
+        }
+
+        return Head();
+    }
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message)
     {
         var text = Text(message);

@@ -915,6 +915,11 @@ public static class Program
     {
         Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
+        if (result.CatalogueUncommitted is { } uncommitted)
+        {
+            Console.Out.WriteLine(uncommitted);
+        }
+
         if (result.Fault is { } fault)
         {
             Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");

@@ -85,6 +85,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses, where that is to be told.</summary>
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>Why the task escalated, where it did for a check that was a fault both times; null otherwise.</summary>
     public string? Fault { get; init; }
 
@@ -251,6 +254,7 @@ public sealed class Driver
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
         var writes = rewrite?.Plan;
+        string? uncommitted;
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
@@ -261,12 +265,20 @@ public sealed class Driver
             {
                 writes = catalogue.Mint(Addresses.Plan, Math.Max(archive.HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(_repo.RootFolder, prefix)));
             }
+
+            uncommitted = catalogue.LeftUncommitted;
         }
         catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
             throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
+        }
+
+        // The task starts with the catalogue's commit in it, so that its merge need not make one of its own for that.
+        if (plan is null)
+        {
+            head = _repo.Head();
         }
 
         var info = new TaskInfo
@@ -337,6 +349,7 @@ public sealed class Driver
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
                 RewrittenDocument = rewrite?.Document,
+                CatalogueUncommitted = uncommitted,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
@@ -1247,7 +1260,8 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
-            Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
+            CatalogueUncommitted = State.CatalogueUncommitted,
+            Fault =State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
         /// <summary>

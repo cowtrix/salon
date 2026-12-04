@@ -201,7 +201,7 @@ public static class PlanLandings
                 return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
             }
 
-            if (state.Landing != approving || !repository.IsAncestor(from, at))
+            if (state.Landing != approving || !new PlanBranches(repository, time).HoldsAllOf(at, from))
             {
                 return null;
             }
@@ -223,6 +223,17 @@ public static class PlanLandings
 
             if (checkedOut != into)
             {
+                // Where the repository's branch is ahead by the catalogue alone, that is kept by a merge.
+                if (!repository.IsAncestor(from, tick))
+                {
+                    if (repository.MergeCommits(tick, from, CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = log.Plan }) is not { } kept)
+                    {
+                        return null;
+                    }
+
+                    tick = kept;
+                }
+
                 repository.AdvanceBranch(into, tick, from);
             }
             else if (repository.Head() != from)

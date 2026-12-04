@@ -32,6 +32,13 @@ public sealed partial class PlanBranches
         }
     }
 
+    /// <summary>
+    /// Whether the plan's branch at <paramref name="tip"/> has all of <paramref name="from"/> that bears on it: the
+    /// commit itself, or everything but the catalogue, which moves the repository's branch with each address given.
+    /// </summary>
+    public bool HoldsAllOf(string tip, string from) =>
+        repository.IsAncestor(from, tip) || Incoming(tip, from) is { Count: > 0 } paths && paths.All(path => path == Catalogue.RelativePath);
+
     // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.
     private IReadOnlyList<string>? Incoming(string tip, string from)
     {

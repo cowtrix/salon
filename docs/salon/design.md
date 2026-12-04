@@ -2095,6 +2095,25 @@ put back. An address has no leading zeroes: `SAL-TK-7`. A task is given one when
 keeps its dated id as the name of its folder and branch, and is named by either. A task
 from before this has no address, and its id serves.
 
+**Committed as the address is given.** The human chose it "at the price of one more commit
+for each address". Under the same lock that gives the number, salon commits
+`catalogue.json` alone, new or changed, as an `address` commit of its own on the branch the
+main checkout has. What a person has staged stays staged, and their other changes are not
+touched. A task that is not of a plan starts from that commit.
+
+The file is left uncommitted, and the address given all the same, where no branch is checked
+out; where anything is under way (a merge, a rebase, a cherry-pick, a revert, a run of
+picks, or paths left unmerged); where the address is asked for from a linked worktree and
+not the main checkout; and where the commit cannot be made (an index lock, a refusal by git,
+an ignore rule over a file not yet committed). Only the last is reported: with the task's
+start, in the answer to a Desk's proposal, and by `plan address`. The next address that can
+be committed takes the file as it then stands. The mark, not the commit, is what keeps a
+number from being given twice.
+
+The repository's branch therefore moves with each address. A plan's branch that is behind it
+by this file alone counts as holding it: nothing is taken in, no check runs again, and an
+approved landing still lands, by a merge where the branch is not checked out.
+
 | Kind | Code | What it is |
 |---|---|---|
 | Step | `ST` | A plan step |

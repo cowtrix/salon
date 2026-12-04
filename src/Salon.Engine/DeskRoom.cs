@@ -6,7 +6,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// One repository's Desk as the engine sees it: where its conversation is kept, how its tasks are read, and what
-/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address.
+/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address
+/// and commits its file.
 /// </summary>
 public sealed class DeskRoom
 {
@@ -695,9 +696,11 @@ public sealed class DeskRoom
 
             // Last, once nothing else can refuse the call: a number given is not given again.
             string id;
+            string? uncommitted;
             try
             {
-                id = MintTaskAddress().ToString();
+                (var minted, uncommitted) = MintTaskAddress();
+                id = minted.ToString();
             }
             catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -705,11 +708,11 @@ public sealed class DeskRoom
             }
 
             host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting });
-            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>The next task address of the repository's catalogue, above those of its tasks and of the Desk's proposals.</summary>
-        private Address MintTaskAddress()
+        private (Address Address, string? Uncommitted) MintTaskAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
             var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
@@ -720,7 +723,9 @@ public sealed class DeskRoom
                 .Select(a => a.Number)
                 .DefaultIfEmpty(0)
                 .Max();
-            return new Catalogue(main, prefix, room._sourceControl).Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
+            var catalogue = new Catalogue(main, prefix, room._sourceControl);
+            var address = catalogue.Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
+            return (address, catalogue.LeftUncommitted);
         }
 
         private ToolCallResult HandOver(string note)

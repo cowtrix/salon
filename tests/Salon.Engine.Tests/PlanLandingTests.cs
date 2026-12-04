@@ -304,13 +304,18 @@ public class PlanLandingTests
         var main = repo.CheckedOutBranch()!;
         Assert.Contains("src/ok.txt", File.ReadAllText(PlanLandings.DiffOf(Log(repo), "b")));
         var status = repo.Status();
+        var before = repo.Head();
 
         var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
 
         var state = Log(repo).State();
         Assert.Equal((repo.Head(), null, false), (landed.Commit, landed.Held, landed.Waits));
         Assert.Equal(repo.Head(), Tip(repo));
-        Assert.Equal([shown.Commit], Source(repo).Describe(repo.Head()).Parents);
+        // The repository's branch is ahead by the task's address, so the landing is a merge, with nothing taken in first.
+        var parents = Source(repo).Describe(repo.Head()).Parents;
+        Assert.Equal(before, parents[0]);
+        Assert.Equal([shown.Commit], Source(repo).Describe(parents[1]).Parents);
+        Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal(main, repo.CheckedOutBranch());
         Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", repo.Show(main, Document));
         Assert.Contains("- [x] [[b]] {after a; gate} Land.", repo.Show(main, Document));
@@ -507,13 +512,15 @@ public class PlanLandingTests
         var ticked = source.CommitFile(copy, Document, TestMessages.Said("tick"));
         source.RemoveWorkingCopy(copy.Folder);
         Assert.Null(source.Merge(ticked, TestMessages.Said("land")));
+        // A merge commit, the repository's branch being ahead by the task's address.
+        var stands = repo.Head();
 
         Assert.Empty(Next(scheduler));
-        Assert.Equal(ticked, Tip(repo));
+        Assert.Equal(stands, Tip(repo));
         Assert.Empty(Next(scheduler));
 
         var state = Log(repo).State();
-        Assert.Equal([new PlanLanding("b", ticked)], state.Landed);
+        Assert.Equal([new PlanLanding("b", stands)], state.Landed);
         Assert.Null(state.Approving);
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Equal(["TST-PL-1c"], Next(scheduler));

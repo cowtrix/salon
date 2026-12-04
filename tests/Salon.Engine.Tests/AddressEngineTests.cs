@@ -64,15 +64,15 @@ public class TaskAddressStartTests
     }
 
     [Fact]
-    public async Task A_started_task_leaves_the_catalogue_uncommitted_and_nothing_else_new_in_the_repository()
+    public async Task A_started_task_leaves_the_catalogue_committed_and_nothing_else_new_in_the_repository()
     {
         using var repo = new SimulatedTestRepo();
 
         await Start(repo);
 
-        Assert.Contains("?? docs/salon/catalogue.json", repo.Status());
-        Assert.All(repo.StatusBesidesCatalogue(), l => Assert.StartsWith("?? docs/salon/tasks/", l));
-        Assert.False(repo.HeadHas("docs/salon/catalogue.json"));
+        Assert.Equal(repo.Status(), repo.StatusBesidesCatalogue());
+        Assert.All(repo.Status(), l => Assert.StartsWith("?? docs/salon/tasks/", l));
+        Assert.True(repo.HeadHas("docs/salon/catalogue.json"));
     }
 
     [Fact]
