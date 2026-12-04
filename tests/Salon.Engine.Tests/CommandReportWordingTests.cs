@@ -94,7 +94,7 @@ public class CommandReportWordingTests
         Assert.Contains(
             "Reason: the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException: Index was outside the bounds of the array.",
             FailedCheckText.OfStep(config, "build", check.Output));
-        Assert.Contains("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException", SummaryWriter.Write(events, config));
+        Assert.Contains("the build broke off: Microsoft.CSharp.Core.targets crashed: System.IndexOutOfRangeException", SummaryWriter.Write(events, config, config));
     }
 
     [Fact]
