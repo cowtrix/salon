@@ -85,6 +85,7 @@ public static class HostApp
             }
 
             services.AddSingleton<IUsageFeed>(provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, desks));
+            services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>()));
             if (desks is not null)
             {
                 services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks));
@@ -138,6 +139,11 @@ public static class HostApp
             if (clock is not null)
             {
                 services.AddSingleton(clock);
+            }
+
+            if (feed is IFrictionFeed friction)
+            {
+                services.AddSingleton(friction);
             }
 
             if (feed is IUnchangedPassFeed passes)

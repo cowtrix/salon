@@ -572,6 +572,23 @@ button.link:hover { text-decoration: underline; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
 .usage .test-name { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
+.friction { list-style: none; margin: 0; padding: 0; }
+.friction-item { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; padding: 0.55rem 0; }
+.friction-item:first-child { border-top: 0; }
+.friction-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+.friction-kind { font-weight: 600; }
+.friction-head time { font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-left: auto; }
+.friction-step { font-family: var(--mono, monospace); font-size: 0.85rem; unicode-bidi: isolate; }
+.friction-what { margin-top: 0.15rem; }
+.friction-tests { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0 0.9rem; }
+.friction-quote { border-left: 3px solid var(--line); color: var(--muted); font-style: italic; margin: 0.35rem 0 0; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; padding: 0.1rem 0 0.1rem 0.75rem; unicode-bidi: plaintext; white-space: pre-wrap; }
+.friction-more { margin-top: 0.4rem; }
+.friction-passed .test-name { overflow-wrap: anywhere; }
+.friction-passed table { width: 100%; }
+.friction-passed .friction-check td { border-top: 1px solid var(--line); font-weight: 600; }
+.task-friction > .friction-quote { margin-bottom: 0.4rem; }
+.task-friction > .friction { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-top: 0.4rem; max-height: 24rem; overflow: auto; padding: 0 0.8rem; }
+
 .meter { background: var(--soft); border-radius: 999px; height: 0.5rem; min-width: 5rem; overflow: hidden; }
 .meter span { background: var(--accent); display: block; height: 100%; }
 .meter.near span { background: var(--awaiting); }

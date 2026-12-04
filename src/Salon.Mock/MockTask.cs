@@ -281,6 +281,20 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         return true;
     }
 
+    /// <summary>Puts any event in the log. Returns its sequence number.</summary>
+    public long Record(TaskEvent e)
+    {
+        Add(e);
+        return _events.Count;
+    }
+
+    /// <summary>The latest attempt of a step.</summary>
+    public int Attempt(Step step) => _attempts[step.Id];
+
+    /// <summary>The task's friction, newest first, worked out as a real task's is.</summary>
+    public IReadOnlyList<ShownFriction> FrictionItems() =>
+        [.. Salon.Core.Friction.Of(_events, workflow).Reverse().Select(item => new ShownFriction(item with { TaskId = taskId }, View.Address ?? taskId))];
+
     private void End(TaskOutcome outcome)
     {
         Add(new TaskFinished { Outcome = outcome });

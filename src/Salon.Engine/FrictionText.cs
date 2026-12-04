@@ -9,11 +9,8 @@ public static class FrictionText
     /// <summary>The most of a repeated call, or of why a call broke off, that a line of friction quotes.</summary>
     private const int CallQuoted = 300;
 
-    /// <summary>The failed tests of a check that passed unchanged, where the configuration names a reader that can tell them; none for any other item.</summary>
-    public static IReadOnlyList<string> FailedTests(FrictionItem item, SalonConfig? config) =>
-        item.Check is { } check && ReportText.Of(config, check, item.Output) is { } report
-            ? [.. report.FailedTests.Select(test => OneLine(test.Name))]
-            : [];
+    /// <inheritdoc cref="Friction.FailedTests"/>
+    public static IReadOnlyList<string> FailedTests(FrictionItem item, SalonConfig? config) => Friction.FailedTests(item, config);
 
     /// <summary>An item as one line: its kind, its step and attempt where it has them, what happened, and its free text as a quotation.</summary>
     /// <param name="weights">Whose weights the tokens are counted with. Null leaves them unsaid.</param>

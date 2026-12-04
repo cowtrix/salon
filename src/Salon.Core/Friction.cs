@@ -106,6 +106,12 @@ public static class Friction
             .Select(line => line.Length == 0 ? "  >" : $"  > {line}")
             .Prepend($"- {(task is null ? "" : $"{task} ")}{item.StepId} attempt {item.Attempt}:");
 
+    /// <summary>The failed tests of a check that passed unchanged, where the configuration names a reader that can tell them; none for any other item.</summary>
+    public static IReadOnlyList<string> FailedTests(FrictionItem item, SalonConfig? config) =>
+        item.Check is { } check && ReportText.Of(config, check, item.Output) is { } report
+            ? [.. report.FailedTests.Select(test => test.Name.ReplaceLineEndings(" ").Trim())]
+            : [];
+
     /// <summary>The items of a log, in the order of the events that made each one so.</summary>
     public static IReadOnlyList<FrictionItem> Of(IReadOnlyList<TaskEvent> log, Workflow workflow)
     {

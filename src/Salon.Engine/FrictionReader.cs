@@ -23,13 +23,15 @@ public static class FrictionReader
     /// the later in its log first. Each item is whole, so a check that passed unchanged can be given to its report
     /// reader.
     /// </summary>
-    public static FrictionList All(TaskArchive archive)
+    public static FrictionList All(TaskArchive archive) => Gathered(archive.TaskIds(), id => Of(archive, id));
+
+    internal static FrictionList Gathered(IReadOnlyList<string> taskIds, Func<string, (IReadOnlyList<ListedFriction>? Items, string? Why)> of)
     {
         var items = new List<ListedFriction>();
         var skipped = new List<SkippedLog>();
-        foreach (var id in archive.TaskIds())
+        foreach (var id in taskIds)
         {
-            var (found, why) = Of(archive, id);
+            var (found, why) = of(id);
             if (found is null)
             {
                 skipped.Add(new SkippedLog(id, why!));

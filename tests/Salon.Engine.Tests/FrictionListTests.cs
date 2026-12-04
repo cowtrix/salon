@@ -33,6 +33,22 @@ public sealed class FrictionListTests : IDisposable
     private static ToolCallRefused Refused(string tool, string reason = "no") => new() { StepId = "implement", Attempt = 1, Tool = tool, Reason = reason };
 
     [Fact]
+    public void Asked_again_only_a_log_that_has_changed_is_read_again()
+    {
+        Task("a", "TST-TK-1", (1, Refused("build")));
+        Task("b", null, (2, Refused("look")));
+        var memory = new FrictionMemory();
+        var first = memory.All(Archive());
+
+        new EventStore(Path.Combine(Folder("b"), "events.jsonl")).Append(Refused("test") with { Seq = 3, At = Noon.AddMinutes(3) });
+        var second = memory.All(Archive());
+
+        Assert.Equal(["test", "look", "build"], second.Items.Select(listed => listed.Item.Tool));
+        Assert.Same(first.Items.Single(listed => listed.Item.TaskId == "a"), second.Items.Single(listed => listed.Item.TaskId == "a"));
+        Assert.NotSame(first.Items[0], second.Items.Single(listed => listed.Item.Tool == "look"));
+    }
+
+    [Fact]
     public void The_items_of_every_task_come_newest_first_with_their_tasks_address()
     {
         Task("a", "TST-TK-1", (1, Refused("build")), (5, Refused("test")));

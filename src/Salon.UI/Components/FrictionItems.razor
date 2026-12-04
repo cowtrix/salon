@@ -1,0 +1,82 @@
+@* Friction items as a list. What salon counted is plain text; free text from a log is a quotation. Both are text, never markup. *@
+@using System.Globalization
+
+<ul class="friction">
+    @foreach (var shown in Items.Take(_cap))
+    {
+        var item = shown.Item;
+        var tests = Friction.FailedTests(item, Config);
+        <li class="friction-item">
+            <div class="friction-head">
+                <span class="friction-kind">@Friction.Name(item.Kind)</span>
+                @if (Repository is { } repository)
+                {
+                    <a href="@Link(repository, item)">@shown.Task</a>
+                }
+                @if (item.StepId is { } step)
+                {
+                    <span class="friction-step">@step@(item.Attempt is { } attempt ? $" attempt {attempt}" : "")</span>
+                }
+                <time class="muted">@TimeZoneInfo.ConvertTime(item.At, Zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</time>
+            </div>
+            <div class="friction-what">
+                @foreach (var (part, name) in Parts(item.What))
+                {
+                    if (name)
+                    {
+                        <code>@part</code>
+                    }
+                    else
+                    {
+                        @part
+                    }
+                }
+                @if (item.TokensByModel is { } byModel && Config is { } weights)
+                {
+                    <span class="muted">· @Format.Tokens(Spending.Weighted(byModel, weights)) weighted tokens</span>
+                }
+            </div>
+            @if (tests.Count > 0)
+            {
+                <ul class="friction-tests">
+                    @foreach (var test in tests.Take(ReportText.FailedTestsShown))
+                    {
+                        <li><code class="test-name">@test</code></li>
+                    }
+                    @if (tests.Count > ReportText.FailedTestsShown)
+                    {
+                        <li class="muted">@(tests.Count - ReportText.FailedTestsShown) more</li>
+                    }
+                </ul>
+            }
+            @if (item.Quote is { } quote)
+            {
+                <blockquote class="friction-quote" tabindex="0">@quote</blockquote>
+            }
+        </li>
+    }
+</ul>
+@if (Items.Count > _cap)
+{
+    <button type="button" class="friction-more" @onclick="() => _cap += Step">@(Items.Count - _cap) more</button>
+}
+
+@code {
+    private const int Step = 50;
+    private int _cap = Step;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ShownFriction> Items { get; set; } = [];
+
+    /// <summary>The repository the items' tasks are in, where each is to lead to its task; null where they are of the task being shown.</summary>
+    [Parameter] public string? Repository { get; set; }
+
+    [Parameter] public SalonConfig? Config { get; set; }
+
+    [Parameter] public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+
+    private static string Link(string repository, FrictionItem item) =>
+        Format.Address(repository, item.TaskId) + (item.StepId is { } step ? $"?step={Uri.EscapeDataString(step)}" : "");
+
+    // Salon's words hold names from the log in backticks.
+    private static IEnumerable<(string Part, bool Name)> Parts(string what) => what.Split('`').Select((part, i) => (part, i % 2 == 1));
+}

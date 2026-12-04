@@ -135,6 +135,7 @@ public static class Scenes
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), Plans),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
     ];
 
     private static readonly string[] Wanted =
@@ -517,6 +518,78 @@ public static class Scenes
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(45));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
+    }
+
+    /// <summary>
+    /// Two tasks with friction of several kinds, in long and awkward text, one with none, and one whose log is not read.
+    /// </summary>
+    private static void WithFriction(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+
+        List<Beat> rough =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                for (var i = 0; i < 3; i++)
+                {
+                    task.Record(new ToolCallRefused
+                    {
+                        StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "test", Select = ["QueueTests"],
+                        Reason = "The selection <b>QueueTests</b> names no test.\nName a test class or a method, made of letters, digits, '.' and '_'.",
+                    });
+                }
+
+                var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "build" });
+                task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = task.Attempt(implement), Call = call, ExitCode = -1, End = ToolCallFinished.TimedOut });
+                task.Record(new FrictionReported
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement),
+                    Text = "The instructions name a file that is not there.\n\n# Not a heading\n[not a link](https://example.invalid)\n" + new string('x', 180) + "\n" + string.Join('\n', Enumerable.Range(1, 14).Select(i => $"line {i} of a long report")),
+                });
+                task.Use(implement, 42_000, 6_000);
+                task.Touch(implement, "src/Queue.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass\n\nOne thing to mend later: `Queue.Claim` holds the lock while it writes to <script>alert(1)</script> the log.");
+                task.Record(new ResourceGranted { StepId = review.Id, Attempt = task.Attempt(review), Check = "build", Claim = new Dictionary<string, int> { ["cpus"] = 4 }, WaitedMs = 725_000 });
+                task.Escalate(review, "The reviewer could not read the diff.");
+                task.Record(new Retried { StepId = implement.Id, From = review.Id, By = "you" });
+                task.Start(implement);
+            },
+        ];
+        List<Beat> flaky =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "build", false, MockOutput.BuildFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.GoOverBudget();
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), rough, 100, Minutes(90));
+        world.AddTask("demo", workflow, Want(1), flaky, 100, Minutes(30), budget: 1_000);
+        world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2)));
+        world.AddUnread("demo", "20261124-0800-reviewed", "Line 14 of events.jsonl is not an event.");
     }
 
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>
