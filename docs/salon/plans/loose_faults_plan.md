@@ -27,7 +27,8 @@ found to mend any of the twelve faults. A fault that is partly mended says so.
    (`src/Salon.Engine/PlanScheduler.cs`) takes the repository's branch into the plan's
    branch while a landing's checks run, and `PlanBranches` stops a run whose branch moved.
    `PlanCarry` carries only a check that has passed, so ignored paths do not save a run
-   that was stopped.
+   that was stopped. SAL-PL-10f and SAL-PL-10h, landed, stop an overtaken run and carry
+   passed checks, and mend only part of the fault.
 5. **Rights.** A verifier holds no right (`Rights.HeldBy`, and the Core test
    `A_verifier_holds_no_right_whatever_its_step_says`). `RightsGrantDriverTests` has no
    test with a verifier. `StepDetail.razor` shows a "Rights" line, but no scene of
@@ -39,8 +40,7 @@ found to mend any of the twelve faults. A fault that is partly mended says so.
 7. **`design.md` outside a territory.** `src/Salon.Core/Texts/plan.md` tells a planner not
    to change `design.md`, as "the documentation is brought in line once the plan is carried
    out". Nothing found makes that happen. SAL-PL-14 and SAL-PL-16 leave `design.md` out of
-   their territory, and SAL-PL-15 and SAL-PL-17 put it in. `AGENTS.md` asks the other thing
-   of a change: to update `design.md` "in the same piece of work".
+   their territory, and SAL-PL-15 and SAL-PL-17 put it in.
 8. **Retry after a failed merge.** `Driver.TakeInConflict` escalates at the last step after
    the review has passed, and `Driver.Retry` goes back along that step's loop, to the
    author. SAL-PL-11c and SAL-PL-11d, landed, have a task resolve its own conflict, at most
@@ -81,6 +81,12 @@ found to mend any of the twelve faults. A fault that is partly mended says so.
   as now, because a note is addressed to an agent.
 - Each step writes its own part of `design.md`, so the steps that change `design.md` run
   one after another.
+- Steps wait on the steps of other approved plans that change the same files. Step a, the
+  first to change `design.md`, waits on SAL-PL-15a and SAL-PL-17j, and every later step
+  that changes `design.md` comes after a. SAL-PL-17j also comes after the other code
+  steps of SAL-PL-17. The price is that only f and h can start without step a, and a small
+  mend waits for most of SAL-PL-17. Where that is too long, a change to this plan can
+  give up some of the order.
 
 ## Open
 
@@ -95,7 +101,8 @@ leave salon as it is.
   names the describing documents in its territory, and each such step updates them. (2)
   Documents stay out, and every such plan ends with a step, inside its territory, that
   brings them in line. (3) As now, and the approval says that `design.md` is outside the
-  territory. The author would choose 1, which agrees with `AGENTS.md`.
+  territory. The author would choose 1: the text changes with the behaviour, is reviewed
+  with it, and no later step has to find out what changed.
 - **Usage limit (holds up m).** (1) A task stopped at the provider's limit waits for
   `salon resume`. (2) The server resumes the task once the reset time has passed. The
   author would choose 2: the work was already approved, and waiting costs nothing.
@@ -118,7 +125,7 @@ leave salon as it is.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-14b; small} **A title may wrap.**
+- [ ] [[a]] {after SAL-PL-14b, SAL-PL-15a, SAL-PL-17j; small} **A title may wrap.**
   `Plans.Read` and `Plans.Check` in `src/Salon.Core/Plans.cs` accept a title whose bold run
   continues on a following line of the same step. The 40-character limit applies to the
   joined title. `StepTitles.Form` and `design.md` no longer ask for one line. Tests in
@@ -139,13 +146,13 @@ leave salon as it is.
   `PlanRun.cs`, `Plans.cs`, `PlanCheck.cs`, `PlanChanges.cs` and `design.md`. Tests show a
   plan approved with a now-refused title, a later plan approved after the older one, and a
   change that adds such a title refused.
-- [ ] [[d]] {after c, SAL-PL-17d} **Let a landing's checks finish.**
+- [ ] [[d]] {after c} **Let a landing's checks finish.**
   `PlanScheduler` does not take the repository's branch into a plan's branch while a
   landing's checks run and every incoming path is ignored by every one of those checks. The
   taking in is made after the run ends, and `PlanCarry` carries what passed. Incoming paths
   that any landing check reads are taken in at once, as now. `design.md` says so. Tests in
   `Salon.Engine.Tests` cover both cases.
-- [ ] [[e]] {after d, SAL-PL-14c} **Retry only what failed at the end.**
+- [ ] [[e]] {after d, SAL-PL-14c, SAL-PL-15e} **Retry only what failed at the end.**
   An escalation raised by `Driver.TakeInConflict` is recorded as one of the finish. A retry
   with no note of such a task tries the finish again and runs no step, where the task
   branch has not moved since the last step passed. Where the task was brought up to date
@@ -153,12 +160,12 @@ leave salon as it is.
   note, and an escalation for merge marks left in files, go back to the author as now. The
   files are `Events.cs`, `TaskState.cs`, `Driver.cs`, the unresolved-conflict message and
   `design.md`. Driver tests count the attempts in each case.
-- [ ] [[f]] {after SAL-PL-14e, SAL-PL-15f; small} **Show that a verifier has no right.**
+- [ ] [[f]] {after SAL-PL-14e, SAL-PL-15f, SAL-PL-17j; small} **Show that a verifier has no right.**
   `RightsGrantDriverTests` gains a test in which a verifier step names a right and the
   driver records no `RightsGranted` for the step. A scene of `Salon.Mock` has a step that
   holds a right. The agent looks at the "Rights" line of that step with `look`, and mends
   what looks wrong in `src/Salon.UI`.
-- [ ] [[g]] {after e; large} **Stop at the provider's limit.**
+- [ ] [[g]] {after e, SAL-PL-14e, SAL-PL-15f; large} **Stop at the provider's limit.**
   The Claude Code adapter in `src/Salon.Providers.ClaudeCode` recognises the provider's
   usage-limit ending, such as "You've hit your 5-hour limit · resets 5:50am", and reports a
   limit with the reset time where the time can be read. Core holds no text of any provider.
@@ -170,12 +177,12 @@ leave salon as it is.
   which.
 - [ ] [[h]] {human} **Settle the open points.**
   The person answers each point under "Open".
-- [ ] [[j]] {after g, h, SAL-PL-15c, SAL-PL-16e} **Handle writes out of scope.**
+- [ ] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e} **Handle writes out of scope.**
   `Driver` does with a write outside a step's scope what the person chose for the scope
   violation point under "Open". Where files are put back, the log names each file, the
   author and the reviewer are told, and the checks run on what is kept. `design.md` says
   what happens. Driver tests cover a file outside the territory and a protected path.
-- [ ] [[k]] {after j, h, SAL-PL-14d; small} **Keep the design in a territory.**
+- [ ] [[k]] {after j, h; small} **Keep the design in a territory.**
   The texts `plan.md` and `review-plan.md` in `src/Salon.Core/Texts`, and any check at
   approval, do what the person chose for the `design.md` point under "Open". `design.md`
   says the same. Tests cover any line or refusal that salon adds.
