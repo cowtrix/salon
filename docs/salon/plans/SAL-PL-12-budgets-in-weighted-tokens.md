@@ -228,6 +228,6 @@ Nothing.
   `PlanCommands.razor`, `StartTask.razor`, `src/Salon.UI/World/Widgets/ProposalView.razor` and
   `src/Salon.Mock/`. Tests in `Salon.UI.Tests` cover the panel of a task that ran on two models,
   the panel where there is no weighted use, and the tip.
-- [ ] [[f]] {after a, b, c, d, e; gate}
+- [x] [[f]] {after a, b, c, d, e; gate}
   **Landing.** The work of SAL-PL-12a, SAL-PL-12b, SAL-PL-12c, SAL-PL-12d and SAL-PL-12e lands,
   and the person looks at it.
