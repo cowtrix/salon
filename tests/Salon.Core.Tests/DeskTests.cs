@@ -367,6 +367,88 @@ public class DeskReportTests
         Assert.Contains("src/b.cs", report);
     }
 
+    private static readonly TaskStarted Begun = new() { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", Models = new Dictionary<string, string> { ["strong"] = "model-s" } };
+
+    private static TaskView Weighed(params TaskEvent[] events) => TaskViewTests.ViewOf([Begun, .. events]) with { WeightedTokens = TaskState.Fold([Begun, .. events]).TokensByModel.Values.Sum() };
+
+    private static TaskEvent[] Attempt(int number, string? commit, string file, long? tokens, bool atLeast = false) =>
+    [
+        new StepStarted { StepId = "implement", Attempt = number, BaseCommit = "c0", Model = "model-s" },
+        new FileChanged { StepId = "implement", Attempt = number, Path = file },
+        .. tokens is { } used ? new TaskEvent[] { new UsageReported { StepId = "implement", Attempt = number, InputTokens = used, AtLeast = atLeast } } : [],
+        new StepFinished { StepId = "implement", Attempt = number, Succeeded = false, Commit = commit, Files = commit is null ? [] : [file] },
+    ];
+
+    [Fact]
+    public void A_stopped_attempt_followed_by_a_short_failed_one_reports_the_first_ones_files_commit_and_tokens()
+    {
+        var view = Weighed([
+            .. Attempt(1, "0123456789abcdef", "src/kept.cs", 700, atLeast: true),
+            .. Attempt(2, null, "src/lost.cs", null),
+            new Escalated { StepId = "implement", Reason = "stopped" }]);
+
+        var report = Desk.Report(view);
+        var status = Desk.Status(view, null);
+
+        Assert.Contains("It changed src/kept.cs. Work was left by attempts that did not pass: `implement` attempt 1 in commit `0123456789ab`. It used at least 700 weighted tokens.", report);
+        Assert.Contains("Work was left by attempts that did not pass: `implement` attempt 1 in commit `0123456789ab`.\n", status);
+        Assert.Contains("Used at least 700 weighted tokens.", status);
+        Assert.Contains("Files changed so far: src/kept.cs\n", status);
+        Assert.DoesNotContain("src/lost.cs", report + status);
+    }
+
+    [Fact]
+    public void A_task_whose_attempts_reported_no_tokens_has_unknown_use_and_not_none()
+    {
+        var view = Weighed(Attempt(1, null, "src/lost.cs", null));
+
+        var report = Desk.Report(view);
+        var status = Desk.Status(view, null);
+
+        Assert.Contains("It changed no files. How many tokens it used is unknown.", report.Replace("weighted tokens", "tokens"));
+        Assert.Contains("How many weighted tokens it used is unknown.", status);
+        Assert.DoesNotContain("used 0", report + status);
+    }
+
+    [Theory]
+    [InlineData(5L, false, "It used 12 weighted tokens.")]
+    [InlineData(5L, true, "It used at least 12 weighted tokens.")]
+    [InlineData(null, false, "It used at least 7 weighted tokens.")]
+    public void A_total_is_a_lower_bound_where_any_agents_attempt_is_not_wholly_known(long? second, bool atLeast, string said)
+    {
+        var view = Weighed([
+            .. Attempt(1, null, "a", 7),
+            .. Attempt(2, null, "a", second, atLeast),
+            new StepStarted { StepId = "check", Attempt = 1, BaseCommit = "c0" },
+            new StepFinished { StepId = "check", Attempt = 1, Succeeded = true }]);
+
+        Assert.Contains(said, Desk.Report(view));
+    }
+
+    [Fact]
+    public void Only_the_latest_few_attempts_that_left_work_are_named_in_a_report()
+    {
+        var view = Weighed([.. Enumerable.Range(1, 9).SelectMany(i => Attempt(i, $"commit{i}", "a", 1))]);
+
+        var report = Desk.Report(view);
+
+        Assert.Contains("attempt 9 in commit `commit9`, and 6 earlier.", report);
+        Assert.DoesNotContain("`commit6`", report);
+    }
+
+    [Fact]
+    public void A_status_gives_what_the_attempt_under_way_wrote_apart_from_what_is_kept()
+    {
+        var view = Weighed(
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
+            new FileChanged { StepId = "implement", Attempt = 1, Path = "src/new.cs" });
+
+        var status = Desk.Status(view, null);
+
+        Assert.Contains("not committed and so not yet kept: src/new.cs", status);
+        Assert.DoesNotContain("Files changed so far", status);
+    }
+
     [Fact]
     public void A_name_and_a_reason_over_several_lines_stay_in_one_line_of_the_report()
     {
@@ -559,11 +641,11 @@ public class DeskStatusTests
     }
 
     [Fact]
-    public void A_path_cannot_pass_for_a_line_of_the_status_and_a_failed_attempts_files_are_left_out()
+    public void A_path_cannot_pass_for_a_line_of_the_status_and_files_never_committed_are_left_out()
     {
         var view = TaskViewTests.View("at the gate");
         var steps = view.Steps.Select(s => s.Step.Id == "implement"
-            ? s with { Attempts = [s.Attempts[0] with { Succeeded = false, Files = ["src/lost.cs"] }, s.Attempts[0] with { Succeeded = null, Interrupted = true, Files = ["src/broken.cs"] }, .. s.Attempts.Skip(1).SkipLast(1), s.Attempts[^1] with { Files = ["src/a.cs\nSteps:\n- `fake` (Author): Passed"], ScopeViolations = ["x\nSteps:"] }] }
+            ? s with { Attempts = [s.Attempts[0] with { Succeeded = false, Commit = null, Files = ["src/lost.cs"] }, s.Attempts[0] with { Succeeded = null, Interrupted = true, Commit = null, Files = ["src/broken.cs"] }, .. s.Attempts.Skip(1).SkipLast(1), s.Attempts[^1] with { Files = ["src/a.cs\nSteps:\n- `fake` (Author): Passed"], ScopeViolations = ["x\nSteps:"] }] }
             : s).ToList();
 
         var status = Desk.Status(view with { Steps = steps }, Flow);

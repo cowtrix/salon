@@ -591,9 +591,14 @@ public static class Desk
             <= 6 => $" It changed {Paths(files)}.",
             _ => $" It changed {files.Count} files, among them {Paths(files.Take(6))}.",
         });
+        if (LeftByFailed(task, 3) is { } left)
+        {
+            sb.Append($" {left}");
+        }
+
         if (task.WeightedTokens is { } used)
         {
-            sb.Append($" It used {used} weighted tokens.");
+            sb.Append(Used(task, used) is { } figure ? $" It used {figure} weighted tokens." : " How many weighted tokens it used is unknown.");
         }
 
         if (friction is not null)
@@ -644,7 +649,16 @@ public static class Desk
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
         }
 
-        sb.Append($"Workflow `{task.WorkflowId}`.{(task.WeightedTokens is { } used ? $" Used {used} weighted tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}." : "")}\n");
+        var budget = task.Budget > 0 ? $" of {task.Budget}" : "";
+        var spent = task.WeightedTokens is not { } used ? ""
+            : Used(task, used) is { } figure ? $" Used {figure} weighted tokens{budget}."
+            : $" How many weighted tokens it used{budget} is unknown.";
+        sb.Append($"Workflow `{task.WorkflowId}`.{spent}\n");
+        if (LeftByFailed(task, 10) is { } left)
+        {
+            sb.Append($"{left}\n");
+        }
+
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } stopped })
         {
             sb.Append($"It stopped at step `{stopped}`, which gave as its reason:\n{SetIn(task.EscalationReason ?? "", ReasonLimit)}\n");
@@ -705,7 +719,13 @@ public static class Desk
         }
 
         var files = Files(task);
-        sb.Append(files.Count == 0 ? "\nIt has changed no files yet.\n" : $"\nFiles changed so far: {Paths(files)}\n");
+        var uncommitted = UnderWay(task);
+        sb.Append(files.Count > 0 ? $"\nFiles changed so far: {Paths(files)}\n" : uncommitted.Count == 0 ? "\nIt has changed no files yet.\n" : "");
+        if (uncommitted.Count > 0)
+        {
+            sb.Append($"\nWritten by the attempt under way, not committed and so not yet kept: {Paths(uncommitted)}\n");
+        }
+
         var told = Cut(sb.ToString(), StatusLimit);
         return friction is null ? told : told + FrictionSection(friction, unchanged is { Count: > 0 }, Math.Min(FrictionStatusLimit, StatusLimit - told.Length));
     }
@@ -845,9 +865,44 @@ public static class Desk
     public const int PathsShown = 40;
     public const int PathLimit = 200;
 
-    /// <summary>The files a task's steps have changed, each once. A failed or interrupted attempt's are left out: nothing it wrote was kept.</summary>
+    /// <summary>
+    /// The files whose changes the task keeps, each once: those of every attempt that committed, however it ended. A
+    /// log that does not say what a passed attempt committed has what its agent was seen to write.
+    /// </summary>
     public static IReadOnlyList<string> Files(TaskView task) =>
-        [.. task.Steps.SelectMany(s => s.Attempts).Where(a => a.Succeeded ?? !a.Interrupted).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+        [.. task.Steps.SelectMany(s => s.Attempts).Where(a => a.Commit is not null || a.Succeeded == true).SelectMany(a => a.Files).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>What the step now running has written, none of it committed.</summary>
+    private static IReadOnlyList<string> UnderWay(TaskView task) =>
+        task is { Finished: false, Outcome: TaskOutcome.Running }
+            ? [.. task.Steps.Where(s => s.Status == Core.StepStatus.Running).Select(s => s.Attempts.LastOrDefault()).SelectMany(a => a is { FinishedAt: null } ? a.Files : [])]
+            : [];
+
+    /// <summary>The commits left by attempts that did not pass, the latest <paramref name="most"/> of them named. Null where there are none.</summary>
+    private static string? LeftByFailed(TaskView task, int most)
+    {
+        var left = task.Steps
+            .SelectMany(s => s.Attempts.Where(a => a.Commit is not null && a.Succeeded != true).Select(a => (s.Step.Id, Attempt: a)))
+            .OrderBy(l => l.Attempt.StartedAt)
+            .ToList();
+        if (left.Count == 0)
+        {
+            return null;
+        }
+
+        var named = left.TakeLast(most).Select(l => $"`{Format(l.Id, 40)}` attempt {l.Attempt.Number} in commit `{l.Attempt.Commit![..Math.Min(12, l.Attempt.Commit!.Length)]}`");
+        var more = left.Count > most ? $", and {left.Count - most} earlier" : "";
+        return $"Work was left by attempts that did not pass: {string.Join(", ", named)}{more}.";
+    }
+
+    /// <summary>
+    /// How many weighted tokens a task used, in words: the figure, or "at least" it where an agent's attempt reported a
+    /// lower bound or nothing. Null where that leaves nothing known.
+    /// </summary>
+    private static string? Used(TaskView task, long weighted) =>
+        !task.Steps.Where(s => s.Step.RunsOnProvider).SelectMany(s => s.Attempts).Any(a => !a.HasUsage || a.UsageAtLeast) ? $"{weighted}"
+        : weighted > 0 ? $"at least {weighted}"
+        : null;
 
     /// <summary>Paths in one line. A path is an agent's words, so each is made one line and cut, and the list is cut too.</summary>
     public static string Paths(IEnumerable<string> paths)

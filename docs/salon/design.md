@@ -359,6 +359,16 @@ no actual way to retry, iterate or intervene that I can see".
   moved with nothing recording it, since no step has seen what is on it.)
 - A log written before this, where a task was finished the moment it escalated, reads as
   it did, and such a task no longer shows as waiting.
+- What an escalation says of files changed and tokens used covers the whole task, and
+  `task_status` says the same. (Changed 2026-12-05, SAL-TK-218.) The files are those of
+  every attempt that committed, however it ended; the step, attempt and commit are named
+  where an attempt that did not pass left work, the latest few of them. What was never
+  committed is not counted. The tokens are those of every attempt. A Claude Code session
+  that ends without a result reports what its model calls gave, subagents' among them, each
+  call once, as a lower bound (`UsageReported.AtLeast`). Where a figure is a lower bound,
+  or an agent's attempt reported nothing, the total is "at least" what is known, and where
+  nothing is known it is said to be unknown. A process that is killed or cancelled reports
+  nothing for its attempt.
 
 Changed 2026-11-27, in `plans/done/cannot_do_plan.md`: **a step can fail without an error, an
 agent can refuse, and a running task can be stopped.** A task was given a workflow that

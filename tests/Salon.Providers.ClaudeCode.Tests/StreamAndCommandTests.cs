@@ -191,6 +191,32 @@ public class StreamTests
     }
 
     [Fact]
+    public void A_recorded_session_cut_off_before_its_result_gives_what_its_model_calls_used_each_counted_once()
+    {
+        var stream = new ClaudeStream(Requests.Verify());
+        foreach (var line in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "verdict.jsonl")).Where(l => !l.Contains("\"type\":\"result\"", StringComparison.Ordinal)))
+        {
+            stream.Read(line);
+        }
+
+        var events = stream.Finish(new ProcessEnd(1, TimedOutAfter: TimeSpan.FromMinutes(1)));
+
+        // Two calls, each on two lines. The result would have said 480 out: a line's output count is not the final one.
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 16 + 5, CachedInputTokens: 7770, SessionTokens: 8156, AtLeast: true), events[0]);
+        Assert.Single(events.OfType<AgentUsage>());
+    }
+
+    [Fact]
+    public void A_subagents_call_counts_among_the_tokens_of_a_session_with_no_result()
+    {
+        var stream = new ClaudeStream(Requests.Author());
+        stream.Read("""{"type":"assistant","message":{"id":"msg_1","content":[],"usage":{"input_tokens":1,"output_tokens":2}}}""");
+        stream.Read("""{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"id":"msg_2","content":[],"usage":{"input_tokens":10,"output_tokens":20}}}""");
+
+        Assert.Equal(new AgentUsage(11, 22, SessionTokens: 1, AtLeast: true), stream.Finish(new ProcessEnd(1)).OfType<AgentUsage>().Single());
+    }
+
+    [Fact]
     public void A_non_zero_exit_is_a_failure_even_after_a_successful_result()
     {
         var finished = End(Requests.Author(), new ProcessEnd(1), Success);

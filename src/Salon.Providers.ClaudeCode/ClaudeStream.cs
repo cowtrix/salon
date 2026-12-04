@@ -39,6 +39,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
     private JsonElement? _result;
     private long _sessionTokens;
 
+    // A model call comes on one line for each of its content blocks, each with the call's id and its usage.
+    private readonly Dictionary<string, (long Input, long Written, long Read, long Output)> _calls = new(StringComparer.Ordinal);
+
     /// <summary>Events for one line. A line that is not a JSON object, or is of a kind not known here, gives none.</summary>
     public IReadOnlyList<AgentEvent> Read(string line)
     {
@@ -75,7 +78,10 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
         }
     }
 
-    /// <summary>The closing events: usage when the session reported it, then the step's outcome.</summary>
+    /// <summary>
+    /// The closing events: usage, then the step's outcome. The usage is the result's; where the session gave none, it
+    /// is what its model calls gave, which is a lower bound.
+    /// </summary>
     public IReadOnlyList<AgentEvent> Finish(ProcessEnd end)
     {
         var events = new List<AgentEvent>();
@@ -87,6 +93,16 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
                 Number(usage, "output_tokens"),
                 cached,
                 _sessionTokens));
+        }
+        else if (_calls.Count > 0)
+        {
+            var read = _calls.Values.Sum(c => c.Read);
+            events.Add(new AgentUsage(
+                _calls.Values.Sum(c => c.Input + c.Written) + read,
+                _calls.Values.Sum(c => c.Output),
+                read,
+                _sessionTokens,
+                AtLeast: true));
         }
 
         if (_result is { } ended && ended.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array
@@ -224,11 +240,22 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
             return [];
         }
 
-        // A model call made for a subagent holds the subagent's session, not this one.
-        if (message.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object
-            && (!root.TryGetProperty("parent_tool_use_id", out var parent) || parent.ValueKind == JsonValueKind.Null))
+        if (message.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
         {
-            _sessionTokens = Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + Number(usage, "cache_read_input_tokens");
+            var (input, written, read) = (Number(usage, "input_tokens"), Number(usage, "cache_creation_input_tokens"), Number(usage, "cache_read_input_tokens"));
+
+            // A subagent's calls are used tokens as any other. A call with no id cannot be told from a repeat, so it is left out.
+            if (Text(message, "id") is { Length: > 0 } id)
+            {
+                var kept = _calls.GetValueOrDefault(id);
+                _calls[id] = (Math.Max(kept.Input, input), Math.Max(kept.Written, written), Math.Max(kept.Read, read), Math.Max(kept.Output, Number(usage, "output_tokens")));
+            }
+
+            // A model call made for a subagent holds the subagent's session, not this one.
+            if (!root.TryGetProperty("parent_tool_use_id", out var parent) || parent.ValueKind == JsonValueKind.Null)
+            {
+                _sessionTokens = input + written + read;
+            }
         }
 
         var events = new List<AgentEvent>();

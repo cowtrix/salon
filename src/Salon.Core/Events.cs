@@ -276,6 +276,10 @@ public sealed record UsageReported : TaskEvent
 
     /// <summary>The part of <see cref="InputTokens"/> read from the provider's cache.</summary>
     public long CachedInputTokens { get; init; }
+
+    /// <summary>The figures are a lower bound: the session used these tokens and may have used more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtLeast { get; init; }
 }
 
 /// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>

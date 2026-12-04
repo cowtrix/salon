@@ -650,7 +650,7 @@ public class DeskReportingTests
         var told = Assert.Single(state.Lines);
         Assert.Equal(ConversationState.Salon, told.From);
         Assert.StartsWith(Desk.Report(desk.Room.Tasks().Single()) + " It has ", told.Text);
-        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 weighted tokens. It has 1 friction item, which `task_status` gives.", told.Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. How many weighted tokens it used is unknown. It has 1 friction item, which `task_status` gives.", told.Text);
         Assert.Equal([("t", "approved, and merged into `main`")], state.Reported.Select(r => (r.TaskId, r.Standing)));
         Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
     }

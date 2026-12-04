@@ -121,11 +121,12 @@ public sealed class TaskBudgetTests
         var tools = room.Tools(new ConversationHost());
         async Task<string> Status() => (await tools.CallAsync(Desk.TaskStatus, ["r"], CancellationToken.None)).Text;
 
-        Assert.Contains("Used 100 weighted tokens of 1000.", await Status());
+        // The review's agent reports no tokens, so the figure is a lower bound.
+        Assert.Contains("Used at least 100 weighted tokens of 1000.", await Status());
 
         Weigh(repo, 2);
 
-        Assert.Contains("Used 200 weighted tokens of 1000.", await Status());
+        Assert.Contains("Used at least 200 weighted tokens of 1000.", await Status());
 
         Break(repo);
 

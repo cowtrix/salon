@@ -89,6 +89,12 @@ public sealed record AttemptView
     public string? Model { get; init; }
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
+
+    /// <summary>The log reports tokens for the attempt. Where it does not, what an agent's attempt used is unknown, not zero.</summary>
+    public bool HasUsage { get; init; }
+
+    /// <summary>A report of the attempt's tokens is a lower bound.</summary>
+    public bool UsageAtLeast { get; init; }
     public IReadOnlyList<TranscriptItem> Transcript { get; init; } = [];
     public IReadOnlyList<string> Files { get; init; } = [];
     public IReadOnlyList<CheckResult> Checks { get; init; } = [];
@@ -412,6 +418,8 @@ public sealed record TaskView
                     var uncached = global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens);
                     attempt.InputTokens += uncached;
                     attempt.OutputTokens += x.OutputTokens;
+                    attempt.HasUsage = true;
+                    attempt.UsageAtLeast |= x.AtLeast;
                     var model = attempt.Model ?? "";
                     tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + uncached + x.OutputTokens;
                     spending.Add(new Spent(x.At, provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
@@ -651,6 +659,8 @@ public sealed record TaskView
         public string? Model;
         public long InputTokens;
         public long OutputTokens;
+        public bool HasUsage;
+        public bool UsageAtLeast;
         public GateDecision? Decision;
         public readonly List<TranscriptItem> Transcript = [];
         public readonly List<string> Files = [];
@@ -691,6 +701,8 @@ public sealed record TaskView
             Model = Model,
             InputTokens = InputTokens,
             OutputTokens = OutputTokens,
+            HasUsage = HasUsage,
+            UsageAtLeast = UsageAtLeast,
             Decision = Decision,
             Transcript = Transcript,
             Files = Files,
