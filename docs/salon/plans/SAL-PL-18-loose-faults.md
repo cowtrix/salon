@@ -74,6 +74,43 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
 - 2026-12-04, the request: "A rule added later should bind new approvals and changes, not
   hold approved plans." The words describe fault 3.
 - 2026-12-04, the request: "Steps that change the same files come after one another."
+- 2026-12-04, of the seven points this plan put to the person: "I think the planners choices
+  here are reasonable". Each point below is settled as it says.
+- **Scope violation (holds up j).** (1) As now. (2) Salon puts back the files outside the
+  step's scope, tells the author and the reviewer, and keeps the rest. A protected path
+  still fails the whole attempt. (3) As 2, protected paths included. The person chose
+  option 2: a slip costs one file, and a write to salon's own configuration stays serious.
+- **`design.md` and territories (holds up k).** (1) A plan that changes described behaviour
+  names the describing documents in its territory, and each such step updates them. (2)
+  Documents stay out, and every such plan ends with a step, inside its territory, that
+  brings them in line. (3) As now, and the approval says that `design.md` is outside the
+  territory. The person chose option 1: the text changes with the behaviour, is reviewed
+  with it, and no later step has to find out what changed.
+- **Usage limit (holds up m).** (1) A task stopped at the provider's limit waits for
+  `salon resume`. (2) The server resumes the task once the reset time has passed. The
+  person chose option 2: the work was already approved, and waiting costs nothing.
+- **Detached commands (holds up n).** (1) `task`, `resume`, `retry`, `decide`, `budget` and
+  `answer` hand over to a process of their own, and `--wait` keeps the command in the
+  shell with today's exit codes. (2) As now, with `--detached` described for people too.
+  The person chose option 1, because a closed shell should not end a task. Choice 1 breaks
+  any script that reads those exit codes without `--wait`.
+- **Catalogue (holds up p).** (1) Salon commits `catalogue.json` alone as it gives an
+  address, where a branch is checked out and no merge or rebase is under way. (2) Salon
+  commits the file along with its next merge into the repository's branch, and the tree
+  stays changed until then. (3) The file is no longer tracked, and numbers no longer travel
+  with the project to another clone. The person chose option 1, at the price of one more
+  commit for each address.
+- **Build nodes (holds up q).** (1) `design.md` tells whoever writes `salon.json` to cap a
+  command's parallel work, with `dotnet`'s `-m` as the example. (2) The queue also limits
+  each command to the processors of its claim. (3) Nothing more. The person chose option 1:
+  the command belongs to the project, and whether a processor limit would reduce the number
+  of build nodes has not been tried.
+- **Address in a heading (holds up r).** (1) The page drops a plan's own address from the
+  start of its heading, and `plan.md` tells the planner to leave the address out. (2) The
+  plan's check refuses such a heading in a new plan or a change, and `plan.md` says so.
+  (3) `plan.md` tells the planner, and nothing else changes. (4) As now. The person chose
+  option 1: the page is right for every document, approved and hand-written ones included,
+  and no planner is sent back for a fault that salon can mend itself.
 
 ## The author's choices
 
@@ -94,47 +131,6 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   steps of SAL-PL-17. The price is that only f and h can start without step a, and a small
   mend waits for most of SAL-PL-17. Where that is too long, a change to this plan can
   give up some of the order.
-
-## Open
-
-Each point is the person's. A step that waits on a point is dropped where the answer is to
-leave salon as it is.
-
-- **Scope violation (holds up j).** (1) As now. (2) Salon puts back the files outside the
-  step's scope, tells the author and the reviewer, and keeps the rest. A protected path
-  still fails the whole attempt. (3) As 2, protected paths included. The author would
-  choose 2: a slip costs one file, and a write to salon's own configuration stays serious.
-- **`design.md` and territories (holds up k).** (1) A plan that changes described behaviour
-  names the describing documents in its territory, and each such step updates them. (2)
-  Documents stay out, and every such plan ends with a step, inside its territory, that
-  brings them in line. (3) As now, and the approval says that `design.md` is outside the
-  territory. The author would choose 1: the text changes with the behaviour, is reviewed
-  with it, and no later step has to find out what changed.
-- **Usage limit (holds up m).** (1) A task stopped at the provider's limit waits for
-  `salon resume`. (2) The server resumes the task once the reset time has passed. The
-  author would choose 2: the work was already approved, and waiting costs nothing.
-- **Detached commands (holds up n).** (1) `task`, `resume`, `retry`, `decide`, `budget` and
-  `answer` hand over to a process of their own, and `--wait` keeps the command in the
-  shell with today's exit codes. (2) As now, with `--detached` described for people too.
-  The author would choose 1, because a closed shell should not end a task. Choice 1 breaks
-  any script that reads those exit codes without `--wait`.
-- **Catalogue (holds up p).** (1) Salon commits `catalogue.json` alone as it gives an
-  address, where a branch is checked out and no merge or rebase is under way. (2) Salon
-  commits the file along with its next merge into the repository's branch, and the tree
-  stays changed until then. (3) The file is no longer tracked, and numbers no longer travel
-  with the project to another clone. The author would choose 1, at the price of one more
-  commit for each address.
-- **Build nodes (holds up q).** (1) `design.md` tells whoever writes `salon.json` to cap a
-  command's parallel work, with `dotnet`'s `-m` as the example. (2) The queue also limits
-  each command to the processors of its claim. (3) Nothing more. The author would choose 1:
-  the command belongs to the project, and whether a processor limit would reduce the number
-  of build nodes has not been tried.
-- **Address in a heading (holds up r).** (1) The page drops a plan's own address from the
-  start of its heading, and `plan.md` tells the planner to leave the address out. (2) The
-  plan's check refuses such a heading in a new plan or a change, and `plan.md` says so.
-  (3) `plan.md` tells the planner, and nothing else changes. (4) As now. The author would
-  choose 1: the page is right for every document, approved and hand-written ones included,
-  and no planner is sent back for a fault that salon can mend itself.
 
 ## Steps
 
@@ -193,20 +189,20 @@ leave salon as it is.
   scene in `src/Salon.Mock` to `look` at). `design.md` says so. Tests use recorded output
   of the provider, or output shaped on the message above where no recording can be found,
   and the task says which.
-- [ ] [[h]] {human} **Settle the open points.**
-  The person answers each point under "Open".
+- [x] [[h]] {human} **Settle the open points.**
+  The person answers each point under "Decided".
 - [ ] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e} **Handle writes out of scope.**
   `Driver` does with a write outside a step's scope what the person chose for the scope
-  violation point under "Open". Where files are put back, the log names each file, the
+  violation point under "Decided". Where files are put back, the log names each file, the
   author and the reviewer are told, and the checks run on what is kept. `design.md` says
   what happens. Driver tests cover a file outside the territory and a protected path.
 - [ ] [[k]] {after j, h; small} **Keep the design in a territory.**
   The texts `plan.md` and `review-plan.md` in `src/Salon.Core/Texts`, and any check at
-  approval, do what the person chose for the `design.md` point under "Open". `design.md`
+  approval, do what the person chose for the `design.md` point under "Decided". `design.md`
   says the same. Tests cover any line or refusal that salon adds.
 - [ ] [[m]] {after k, h} **Resume after the limit resets.**
   The server resumes a task stopped at the provider's limit once the known reset time has
-  passed, as chosen for the usage limit point under "Open". A reader in `src/Salon.Engine`,
+  passed, as chosen for the usage limit point under "Decided". A reader in `src/Salon.Engine`,
   beside `RetryWaits.cs`, says from the tasks' logs which are due. `PlanRunner.cs` in
   `src/Salon.Host` asks for each through `IPlanCommands.ResumeTaskAsync`, which already
   starts `salon resume` in a process of its own. The host starts nothing itself. A task
@@ -215,21 +211,21 @@ leave salon as it is.
   made clock.
 - [ ] [[n]] {after m, h} **Commands outlive the shell.**
   `Program.cs` and `TaskLauncher.cs` in `src/Salon.Cli` do what the person chose for the
-  detached commands point under "Open". The usage text and `design.md` say which commands
+  detached commands point under "Decided". The usage text and `design.md` say which commands
   return at once, how to wait, and what each exit code means. Tests in `Salon.Cli.Tests`
   cover both ways of calling.
 - [ ] [[p]] {after n, h} **Leave no changed catalogue.**
   `Catalogue` and its callers in `src/Salon.Engine` do what the person chose for the
-  catalogue point under "Open". No address is ever given twice. `design.md` says where the
+  catalogue point under "Decided". No address is ever given twice. `design.md` says where the
   file is kept and who commits it. Tests show the checkout's status after an address is
   given, with a branch checked out, with none, and during a merge.
 - [ ] [[q]] {after p, h; small} **Say how to cap a command.**
   `design.md`, where "Sharing the machine" describes claims, says what the person chose for
-  the build nodes point under "Open". A choice to limit processors also changes the code
+  the build nodes point under "Decided". A choice to limit processors also changes the code
   that runs commands, with tests.
 - [ ] [[r]] {after q, h; small} **Show a plan's address once.**
   A heading that carries its plan's own address is dealt with as the person chose for the
-  heading point under "Open". A choice to drop the address changes `PlanView.cs` in
+  heading point under "Decided". A choice to drop the address changes `PlanView.cs` in
   `src/Salon.Core`, and its callers in `FolderTaskFeed.cs` as needed: the plan's own
   address, with a colon or dash after it, is left out of the title, and another plan's
   address stays. A choice to refuse changes `Plans.cs` and `PlanRun.cs`, and refuses no
