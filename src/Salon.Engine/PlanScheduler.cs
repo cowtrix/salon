@@ -52,6 +52,9 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
     internal ICommandRunner? Commands { get; set; }
 
+    /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
+    public string? DataFolder { get; set; }
+
     /// <summary>What counts what a plan has used of its budget. Where none is given, a plan's tasks are counted and its owner's turns are not.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -99,7 +102,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         try
         {
             var repository = _repository ?? SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
-            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke() };
+            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
             if (Commands is not null)
             {
                 branches.Commands = Commands;

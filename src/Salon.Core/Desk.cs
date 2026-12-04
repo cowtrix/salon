@@ -541,7 +541,8 @@ public static class Desk
         $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` {(Faulted(task) ? "faulted twice" : "failed")}: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
-    public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked)
+    /// <param name="unchanged">The tests of this task's checks that failed and passed unchanged.</param>
+    public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked, IReadOnlyList<UnchangedPass>? unchanged = null)
     {
         var sb = new StringBuilder();
         sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task, check)}.\n");
@@ -574,6 +575,22 @@ public static class Desk
         if (task.WaitEndReason is { Length: > 0 } unmet)
         {
             sb.Append($"It was to be retried after another task, and was not:\n{SetIn(unmet, AccountLimit)}\n");
+        }
+
+        if (unchanged is { Count: > 0 })
+        {
+            const int most = 10;
+            var tests = UnchangedPasses.ByTest(unchanged);
+            sb.Append("Tests that failed a check of its and passed unchanged:\n");
+            foreach (var test in tests.Take(most))
+            {
+                sb.Append($"- {Format(test.Test, 200)} (check `{Format(test.Check, 40)}`, {test.Count} {(test.Count == 1 ? "time" : "times")}, last at {Format(test.Commit, 12)})\n");
+            }
+
+            if (tests.Count > most)
+            {
+                sb.Append($"- and {tests.Count - most} more\n");
+            }
         }
 
         sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");

@@ -9,6 +9,12 @@ namespace Salon.Engine;
 internal sealed record CheckOutcome(int ExitCode, string Output, CommandUsage? Usage, CheckRerun? Rerun)
 {
     public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
+
+    /// <summary>
+    /// The tests named as failed, read from all the runs printed: of a failure, those of either run; of a pass
+    /// unchanged, those that then passed.
+    /// </summary>
+    public IReadOnlyList<string> Tests { get; init; } = [];
 }
 
 /// <summary>
@@ -31,6 +37,9 @@ internal static class CheckReruns
         {
             return once;
         }
+
+        var failed = CheckFaults.NamedFailures(config, name, first.Output);
+        once = once with { Tests = failed };
 
         var fault = CheckFaults.Of(config, name, first.Output);
         IReadOnlyList<string> tests = [];
@@ -62,10 +71,15 @@ internal static class CheckReruns
             First = CheckOutput.Kept(first.Output),
             Second = CheckOutput.Kept(second.Output),
         };
-        return passed ? new CheckOutcome(0, second.Output, second.Usage, rerun)
-            : selected is null ? new CheckOutcome(second.ExitCode, second.Output, second.Usage, rerun)
+        if (passed)
+        {
+            return new CheckOutcome(0, second.Output, second.Usage, rerun) { Tests = selected is null ? failed : tests };
+        }
+
+        IReadOnlyList<string> either = [.. failed.Union(CheckFaults.NamedFailures(config, name, second.Output), StringComparer.Ordinal)];
+        return selected is null ? new CheckOutcome(second.ExitCode, second.Output, second.Usage, rerun) { Tests = either }
             // A run of named tests may have run nothing, and says less of the failure than the whole check did.
-            : new CheckOutcome(first.ExitCode, first.Output, second.Usage, rerun);
+            : new CheckOutcome(first.ExitCode, first.Output, second.Usage, rerun) { Tests = either };
     }
 
     /// <summary>

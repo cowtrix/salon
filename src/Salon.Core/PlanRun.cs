@@ -261,6 +261,10 @@ public sealed record BranchChecked : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CheckRerun? Rerun { get; init; }
 
+    /// <summary>The tests the failed check named as failed, in either run, read from all it printed; null where it named none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
+
     /// <summary>
     /// The checks of a commit that came after this one had already been recorded, so this neither raises an
     /// escalation about the branch nor ends one: the newest commit checked says how the branch stands.
@@ -315,6 +319,10 @@ public sealed record BranchRechecked : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CheckRerun? Rerun { get; init; }
 
+    /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
+
     /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Gate { get; init; }
@@ -360,6 +368,10 @@ public sealed record LandingChecked : PlanEvent
     /// <summary><see cref="BranchChecked.Rerun"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CheckRerun? Rerun { get; init; }
+
+    /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
 }
 
 /// <summary>

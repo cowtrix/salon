@@ -199,7 +199,7 @@ public static class Program
     private static async Task<int> RecheckAsync(string plan)
     {
         ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root));
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>

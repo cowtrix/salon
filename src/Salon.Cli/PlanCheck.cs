@@ -381,7 +381,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -390,7 +390,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, time) { Resources = resources }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        using var recheck = new PlanBranches(repository, time) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");

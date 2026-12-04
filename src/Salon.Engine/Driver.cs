@@ -1452,6 +1452,7 @@ public sealed class Driver
                 var said = "";
                 FailureReport? report = null;
                 CheckRerun? rerun = null;
+                IReadOnlyList<string>? failedTests = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
@@ -1468,12 +1469,14 @@ public sealed class Driver
                         {
                             report = FailureReport.Of(config, name, outcome.Output);
                             (failed, said, rerun) = (name, CheckOutput.Kept(outcome.Output), outcome.Rerun);
+                            failedTests = outcome.Tests.Count > 0 ? outcome.Tests : null;
                             break;
                         }
 
                         if (outcome.PassedUnchanged)
                         {
                             log.Append(driver._time, _ => new CheckPassedUnchanged { Commit = commit, Rerun = outcome.Rerun! });
+                            KeepPasses(name, outcome, commit);
                         }
 
                         passed.Add(name);
@@ -1495,6 +1498,7 @@ public sealed class Driver
                     Output = said,
                     Report = report,
                     Rerun = rerun,
+                    FailedTests = failedTests,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
@@ -1745,6 +1749,11 @@ public sealed class Driver
                     Rerun = outcome.Rerun,
                     Commit = outcome.Rerun is null ? null : head,
                 });
+                if (outcome.PassedUnchanged)
+                {
+                    KeepPasses(name, outcome, head);
+                }
+
                 if (outcome.ExitCode != 0)
                 {
                     succeeded = false;
@@ -1765,6 +1774,9 @@ public sealed class Driver
                 Faulted = faulted,
             });
         }
+
+        private void KeepPasses(string check, CheckOutcome outcome, string commit) =>
+            UnchangedPassStore.Keep(driver.DataFolder, Repo.MainRootFolder, check, outcome.Tests, commit, taskId, driver._time);
 
         // The files the task changed up to a commit, with anything it was brought up to date with; null where that
         // cannot be told.

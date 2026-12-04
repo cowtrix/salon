@@ -60,7 +60,8 @@ public sealed class PlanRunner(
     TimeSpan? interval = null,
     TimeProvider? time = null,
     Func<IResourceQueue?>? resources = null,
-    Func<ListedRepository, OwnerNews?>? owners = null) : BackgroundService
+    Func<ListedRepository, OwnerNews?>? owners = null,
+    string? dataFolder = null) : BackgroundService
 {
     private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn)> _asked = [];
@@ -88,7 +89,7 @@ public sealed class PlanRunner(
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
-                _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources };
+                _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources, DataFolder = dataFolder };
             }
 
             if (!_news.TryGetValue(repository.Path, out var news))

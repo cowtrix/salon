@@ -102,8 +102,7 @@ public static partial class CheckFaults
         List<string> names = [];
         foreach (var failed in report.FailedTests)
         {
-            var arguments = failed.Name.IndexOf('(');
-            var name = (arguments < 0 ? failed.Name : failed.Name[..arguments]).Trim();
+            var name = Unargued(failed.Name);
             var parts = name.Split('.');
             if (parts.Length < 2)
             {
@@ -125,6 +124,19 @@ public static partial class CheckFaults
         }
 
         return names;
+    }
+
+    /// <summary>The tests a run names as failed, each once, a theory named without its arguments. Empty where it names none.</summary>
+    public static IReadOnlyList<string> NamedFailures(SalonConfig config, string check, string output) =>
+        [.. (ReportText.Of(config, check, output)?.FailedTests ?? [])
+            .Select(failed => Unargued(failed.Name))
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.Ordinal)];
+
+    private static string Unargued(string name)
+    {
+        var arguments = name.IndexOf('(');
+        return (arguments < 0 ? name : name[..arguments]).Trim();
     }
 
     // `Foo.Part.cs` and `Foo.razor.cs` are files of Foo.
