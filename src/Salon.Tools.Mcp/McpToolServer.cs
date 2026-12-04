@@ -171,6 +171,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, CannotDo.Tool, [reason], cancellationToken);
 
+    [McpServerTool(Name = DescribeChange.Tool)]
+    [Description("Says what your change does, for its commit message. At most 100 words of plain text. Call it before you end; a later call replaces an earlier one.")]
+    public static Task<string> Describe(
+        IHttpContextAccessor accessor,
+        [Description("What your change does.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, DescribeChange.Tool, [text], cancellationToken);
+
     [McpServerTool(Name = PlanNotes.Tool)]
     [Description("Leaves the note for the agent that will own a plan once it is approved: what it needs and the plan does not hold. Each call replaces the note whole. Only a step that may write a plan may call it, and only for a plan whose document it has written.")]
     public static Task<string> PlanNote(

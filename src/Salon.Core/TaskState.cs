@@ -56,6 +56,13 @@ public sealed record TaskState
     public string? Name { get; init; }
     public string? Icon { get; init; }
 
+    /// <summary>Per step, what an author last said its change does, and in which attempt.</summary>
+    public ImmutableDictionary<string, ChangeDescribed> ChangesDescribed { get; init; } = ImmutableDictionary<string, ChangeDescribed>.Empty;
+
+    /// <summary>What that attempt of the step said its change does; null where it said nothing.</summary>
+    public string? ChangeOf(string step, int attempt) =>
+        ChangesDescribed.TryGetValue(step, out var said) && said.Attempt == attempt ? said.Text : null;
+
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
 
@@ -209,6 +216,7 @@ public sealed record TaskState
                 Head = x.BaseCommit,
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
+            ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
             StepStarted x => this with

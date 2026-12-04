@@ -15,7 +15,7 @@ public class RightsTests
         [
             .. commands ? ToolCommands.Available(Config) : [],
             .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
-            .. step.Kind == StepKind.Author ? [CannotDo.Tool] : Array.Empty<string>(),
+            .. step.Kind == StepKind.Author ? [CannotDo.Tool, DescribeChange.Tool] : Array.Empty<string>(),
             .. step.Kind == StepKind.Author && step.WriteScope.Contains("docs/salon/plans/**") ? [PlanNotes.Tool] : Array.Empty<string>(),
         ];
     }
@@ -63,10 +63,10 @@ public class RightsTests
     {
         var workflow = Assembled();
         var docs = After(workflow.Steps[0], workflow, 2, true);
-        Assert.Equal([CannotDo.Tool], docs);
+        Assert.Equal([CannotDo.Tool, DescribeChange.Tool], docs);
         Assert.Empty(After(workflow.Steps[1], workflow, 2, true));
 
-        Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool], After(workflow.Steps[2], workflow, 2, true));
+        Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool], After(workflow.Steps[2], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report], After(workflow.Steps[3], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report], After(workflow.Steps[4], workflow, 2, true));
     }
@@ -96,9 +96,9 @@ public class RightsTests
     }
 
     [Fact]
-    public void The_registry_holds_the_seven_rights_each_with_a_name_and_what_it_lets()
+    public void The_registry_holds_the_eight_rights_each_with_a_name_and_what_it_lets()
     {
-        Assert.Equal(["write", "checks", "name", "give-up", "plan-note", "plan-step", "question"], Rights.All.Select(r => r.Name));
+        Assert.Equal(["write", "checks", "name", "give-up", "describe", "plan-note", "plan-step", "question"], Rights.All.Select(r => r.Name));
         Assert.All(Rights.All, r => Assert.False(string.IsNullOrWhiteSpace(r.Lets)));
     }
 }

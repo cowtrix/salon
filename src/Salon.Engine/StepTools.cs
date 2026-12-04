@@ -206,6 +206,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refused(select);
             }
 
+            if (tool == DescribeChange.Tool)
+            {
+                return Described(select);
+            }
+
             if (tool == Rights.FetchTool)
             {
                 return await FetchAsync(select, stop.Token);
@@ -694,6 +699,28 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         Cannot = reason;
         return new ToolCallResult("Taken. This attempt ends as one that could not be done, and nothing it wrote is kept. Stop now.", 0);
+    }
+
+    private ToolCallResult Described(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(DescribeChange.Tool))
+        {
+            return Refuse(DescribeChange.Tool, given, "Only an author says what its change does.");
+        }
+
+        if (given is not [{ } said])
+        {
+            return Refuse(DescribeChange.Tool, given, "Give the text.");
+        }
+
+        var text = DescribeChange.Text(said);
+        if (DescribeChange.Refusal(text) is { } why)
+        {
+            return Refuse(DescribeChange.Tool, given, why);
+        }
+
+        _append(new ChangeDescribed { StepId = _step.Id, Attempt = _attempt, Text = text });
+        return new ToolCallResult("Kept for the message of this attempt's commit. Calling again replaces it.", 0);
     }
 
     private ToolCallResult PlanNote(IReadOnlyList<string> given)

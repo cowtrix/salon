@@ -230,6 +230,13 @@ public static class PromptBuilder
                 sb.Append("Do not finish as though the work were done: a step that changes nothing has failed.\n");
             }
 
+            if (tools.Contains(DescribeChange.Tool))
+            {
+                sb.Append("\n## Saying what you changed\n\n");
+                sb.Append($"Before you end, call `{DescribeChange.Tool}`. Give `text` what your change does, for its commit message: ");
+                sb.Append($"at most {DescribeChange.MostWords} words of plain text, with no line beginning `Salon-`. A later call replaces an earlier one.\n");
+            }
+
             if (tools.Contains(PlanNotes.Tool))
             {
                 sb.Append("\n## A note for the plan's owner\n\n");
@@ -262,7 +269,7 @@ public static class PromptBuilder
                     : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

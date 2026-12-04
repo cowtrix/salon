@@ -1648,7 +1648,7 @@ public sealed class Driver
                 _ => CommitKind.Work,
             };
             List<StepAddress> steps = [.. State.PlanSteps.Select(Addresses.ParseStep).OfType<StepAddress>().Distinct()];
-            return TaskMessage(kind, TitleText(), suffix) with { Steps = [.. steps.Where(s => s.Plan == steps[0].Plan)], Attempt = attempt };
+            return TaskMessage(kind, TitleText(), suffix) with { Steps = [.. steps.Where(s => s.Plan == steps[0].Plan)], Attempt = attempt, Body = State.ChangeOf(step.Id, attempt) };
         }
 
         /// <summary>

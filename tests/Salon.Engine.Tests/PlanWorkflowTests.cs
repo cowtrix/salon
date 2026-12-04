@@ -38,7 +38,7 @@ public class PlanWorkflowTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         var check = Assert.Single(repo.Events("t").OfType<CheckResult>());
         Assert.Equal((Plans.CheckName, 0, "1 plan read, nothing refused."), (check.Name, check.ExitCode, check.Output));
-        Assert.Equal(["name_task", "cannot_do", "plan_note", Questions.Ask, Questions.Choose], provider.Requests.Single(r => r.StepId == "plan").Tools!.Names);
+        Assert.Equal(["name_task", "cannot_do", "describe_change", "plan_note", Questions.Ask, Questions.Choose], provider.Requests.Single(r => r.StepId == "plan").Tools!.Names);
         var review = provider.Requests.Single(r => r.StepId == "review").Prompt;
         Assert.StartsWith("You are the agent of one step of a task in salon", review, StringComparison.Ordinal);
         Assert.Contains("- `check`: salon runs the check `plans`, salon's own check of the plans\n", review, StringComparison.Ordinal);

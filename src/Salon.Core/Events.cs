@@ -15,6 +15,7 @@ public enum TaskOutcome
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
+[JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -188,6 +189,14 @@ public sealed record TaskNamed : TaskEvent
 {
     public required string Name { get; init; }
     public required string Icon { get; init; }
+}
+
+/// <summary>An author said what its change does. A later one of the same attempt replaces an earlier.</summary>
+public sealed record ChangeDescribed : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Text { get; init; }
 }
 
 public sealed record StepStarted : TaskEvent

@@ -205,7 +205,7 @@ Nothing.
   `HardeningTests`, `MergeBackTests`, `RecordsTests` and `ResumeTests` expect the new
   subjects; a source scan fails where any file under `src` outside `src/Salon.SourceControl.*`
   holds the literal `salon: ` at the start of a string, or names a commit prefix.
-- [ ] [[c]] {after b, SAL-PL-11e} **Authors say what they changed.** Every step whose kind is
+- [x] [[c]] {after b, SAL-PL-11e; by SAL-TK-186} **Authors say what they changed.** Every step whose kind is
   an author's is given the tool `describe_change`, worded as under "The words", and told in the
   step's instructions to call the tool before ending. A call is refused where the text is empty
   or over 100 words, or holds a line beginning `Salon-`, and from any step that is not an
