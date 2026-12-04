@@ -232,7 +232,7 @@ Nothing.
   Tests cover the contract suite for the new method on both adapters, including that unstaged
   changes stay uncommitted and a merge is concluded with both parents; the command's message
   for no address, for a task, and for a step; and each refusal.
-- [ ] [[e]] {after a, b, c, d; gate} **Landing.** What the plan built lands.
+- [x] [[e]] {after a, b, c, d; gate} **Landing.** What the plan built lands.
 - [ ] [[f]] {after e; human} In `AGENTS.md`, "Commits", say to commit by hand with
   `salon commit`, give the command's form and the kinds by hand, and drop what the command now
   writes for the person.
