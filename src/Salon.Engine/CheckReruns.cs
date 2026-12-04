@@ -53,7 +53,15 @@ internal static class CheckReruns
 
         var second = await run(selected);
         var passed = selected is null ? second.ExitCode == 0 : CheckFaults.SelectedPassed(config, name, second.ExitCode, second.Output, tests.Count);
-        var rerun = new CheckRerun { Check = name, Fault = fault, Tests = tests, First = CheckOutput.Kept(first.Output), Second = CheckOutput.Kept(second.Output) };
+        var rerun = new CheckRerun
+        {
+            Check = name,
+            Fault = fault,
+            FaultAgain = fault is null || passed ? null : CheckFaults.Of(config, name, second.Output),
+            Tests = tests,
+            First = CheckOutput.Kept(first.Output),
+            Second = CheckOutput.Kept(second.Output),
+        };
         return passed ? new CheckOutcome(0, second.Output, second.Usage, rerun)
             : selected is null ? new CheckOutcome(second.ExitCode, second.Output, second.Usage, rerun)
             // A run of named tests may have run nothing, and says less of the failure than the whole check did.

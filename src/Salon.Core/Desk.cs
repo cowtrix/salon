@@ -490,10 +490,11 @@ public static class Desk
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
             // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
-            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", 300).Replace('"', '\'')}\"");
+            // A fault's reason says what both runs said, and is the longer for it.
+            sb.Append($" It stopped at step `{step}`, which gave as its reason: \"{Format(task.EscalationReason ?? "", Faulted(task) ? 450 : 300).Replace('"', '\'')}\"");
         }
 
-        if (task.Outcome == TaskOutcome.Escalated && FailedCheck(task) is { } failed)
+        if (task.Outcome == TaskOutcome.Escalated && !Faulted(task) && FailedCheck(task) is { } failed)
         {
             sb.Append($" Its check `{failed.Result.Name}` failed: {ReportText.Line(failed.Report!).Replace('"', '\'')}.");
         }
@@ -530,9 +531,14 @@ public static class Desk
                 .LastOrDefault()
             : null;
 
+    private static bool Faulted(TaskView task) =>
+        task.EscalatedStep is { } escalated
+            && task.Steps.FirstOrDefault(s => s.Step.Id == escalated)?.Attempts.LastOrDefault() is { } attempt
+            && attempt.Checks.Any(c => c.ExitCode != 0 && c.Rerun?.FaultAgain is not null);
+
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` failed: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` {(Faulted(task) ? "faulted twice" : "failed")}: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
     public static string Status(TaskView task, Workflow? workflow, bool archived = false, LastCommitCheck check = LastCommitCheck.NotAsked)

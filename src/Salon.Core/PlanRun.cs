@@ -207,6 +207,10 @@ public sealed record CheckRerun
     /// <summary>The same of the second.</summary>
     public required string Second { get; init; }
 
+    /// <summary>Why the second run was a fault too, the first having been one; null otherwise. Recorded of a task's check.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FaultAgain { get; init; }
+
     /// <summary>What the second run ran.</summary>
     public string Again() => Tests.Count == 0 ? "the whole check" : $"{string.Join(", ", Tests)} alone";
 }

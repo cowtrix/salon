@@ -38,18 +38,14 @@ public static partial class CheckFaults
         }
 
         var report = ReportText.Of(config, check, output);
-        if (report is null)
-        {
-            return null;
-        }
-
-        var neverBegan = report.Reader == DotnetTestReader.ReaderName && report.Reason == DotnetTestReader.BuildFailed;
-        if ((report.Reader == DotnetBuildReader.ReaderName || neverBegan) && CrashLine(output) is { } crash)
+        var neverBegan = report is { Reader: DotnetTestReader.ReaderName, Reason: DotnetTestReader.BuildFailed };
+        // A build that crashed may have printed nothing its reader can make a report of.
+        if ((config.ReaderOf(check) is DotnetBuildReader || neverBegan) && CrashLine(output) is { } crash)
         {
             return $"the build crashed: {crash}";
         }
 
-        return report.End == ReportEnd.BrokenOff && !neverBegan ? report.Reason ?? "the run broke off" : null;
+        return report?.End == ReportEnd.BrokenOff && !neverBegan ? report.Reason ?? "the run broke off" : null;
     }
 
     /// <summary>The first line of a build's output that says something crashed; null where none does.</summary>
@@ -74,7 +70,7 @@ public static partial class CheckFaults
         return null;
     }
 
-    private static string Cut(string line) => line.Length > CrashLineLimit ? line[..CrashLineLimit] : line;
+    private static string Cut(string line) => line.Length > CrashLineLimit ? line[..CrashLineLimit] + "…" : line;
 
     /// <summary>
     /// The failed tests of a run that may be run again alone, a theory named without its arguments. Null where they may

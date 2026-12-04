@@ -161,16 +161,8 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
             return "";
         }
 
-        var said = FailedCheckText.ForOwner(failed.Rerun is null ? failed : failed with { Output = "" });
-        return (said.Length == 0 ? "" : $"\n\n{said}") + (failed.Rerun is { } rerun
-            ? End("the first run", rerun.First) + End("the second run", rerun.Second)
-            : "");
-    }
-
-    private static string End(string of, string printed)
-    {
-        var output = printed.Trim();
-        return output.Length == 0 ? "" : $"\n\nThe end of what {of} printed:\n\n{(output.Length > FailedCheckText.OwnerTailShown ? output[^FailedCheckText.OwnerTailShown..] : output)}";
+        var said = FailedCheckText.ForOwner(failed);
+        return said.Length == 0 ? "" : $"\n\n{said}";
     }
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>

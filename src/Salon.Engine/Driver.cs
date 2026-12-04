@@ -85,6 +85,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>Why the task escalated, where it did for a check that was a fault both times; null otherwise.</summary>
+    public string? Fault { get; init; }
+
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
@@ -512,11 +515,16 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return Retry(task.Workflow, failed, (note ?? "").Trim(), _repo.UserName());
+            return Retry(task.Workflow, task.State, failed, (note ?? "").Trim(), _repo.UserName());
         });
 
-    private static Retried Retry(Workflow workflow, string failed, string note, string by) =>
-        new() { StepId = workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed, From = failed, Note = note, By = by };
+    // A check that faulted said nothing of the work, so it is the check that runs again.
+    private static Retried Retry(Workflow workflow, TaskState state, string failed, string note, string by)
+    {
+        var faulted = state is { Faulted: true, Phase: StepPhase.Failed };
+        var back = faulted ? null : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo;
+        return new() { StepId = back ?? failed, From = failed, Note = note, By = by };
+    }
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
@@ -625,7 +633,7 @@ public sealed class Driver
         }
 
         var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(Retry(task.Workflow, failed, note, _repo.UserName()));
+        task.Append(Retry(task.Workflow, task.State, failed, note, _repo.UserName()));
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
 
@@ -1030,6 +1038,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
         /// <summary>
@@ -1711,25 +1720,38 @@ public sealed class Driver
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
         {
-            var failed = new List<string>();
-            var what = "";
+            var head = State.Head!;
+            var result = "checks passed";
+            var succeeded = true;
+            var faulted = false;
             foreach (var name in step.Checks)
             {
-                var (exitCode, output, usage) = await RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken);
+                var outcome = await CheckReruns.RunAsync(
+                    config,
+                    name,
+                    selected => RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken, selected),
+                    () => ChangedUpTo(head));
+                // What a run of named tests used is not what the check uses.
+                var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
                 Append(new CheckResult
                 {
                     StepId = step.Id,
                     Attempt = attempt,
                     Name = name,
-                    ExitCode = exitCode,
-                    Output = output,
+                    ExitCode = outcome.ExitCode,
+                    Output = outcome.Output,
                     PeakMemoryMb = usage?.PeakMemoryMb,
                     ProcessorMs = usage?.ProcessorMs,
+                    Rerun = outcome.Rerun,
+                    Commit = outcome.Rerun is null ? null : head,
                 });
-                if (exitCode != 0)
+                if (outcome.ExitCode != 0)
                 {
-                    failed.Add(name);
-                    what = ReportText.Of(config, name, output) is { } report ? $": {ReportText.Line(report)}" : "";
+                    succeeded = false;
+                    faulted = outcome.Rerun is { FaultAgain: not null };
+                    result = faulted
+                        ? FailedCheckText.Faulted(outcome.Rerun!)
+                        : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
                     break;
                 }
             }
@@ -1738,9 +1760,24 @@ public sealed class Driver
             {
                 StepId = step.Id,
                 Attempt = attempt,
-                Succeeded = failed.Count == 0,
-                Result = failed.Count == 0 ? "checks passed" : $"check failed: {failed[0]}{what}",
+                Succeeded = succeeded,
+                Result = result,
+                Faulted = faulted,
             });
+        }
+
+        // The files the task changed up to a commit, with anything it was brought up to date with; null where that
+        // cannot be told.
+        private IReadOnlyList<string>? ChangedUpTo(string commit)
+        {
+            try
+            {
+                return State.StartCommit is { } start && Repo.IsAncestor(start, commit) ? Repo.PathsChanged(start, commit) : null;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)

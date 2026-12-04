@@ -25,6 +25,7 @@ public class CheckFaultsTests
     [InlineData("build", Coded + "\n  Out of memory.\nBuild FAILED.")]
     [InlineData("build", Coded + "\nMSBUILD : error MSB4166: Child node \"2\" exited prematurely.\nBuild FAILED.")]
     [InlineData("build", "MSBUILD : error MSB1009: Project file does not exist.")]
+    [InlineData("build", "Unhandled exception. System.InvalidOperationException: x")]
     [InlineData("test", Coded + "\nUnhandled exception. System.InvalidOperationException: x\nBuild FAILED.")]
     [InlineData("test", Summary0 + "\nThe active test run was aborted. Reason: Test host process crashed\nTest Run Aborted.")]
     public void A_run_that_broke_off_or_a_build_that_crashed_is_a_fault(string check, string output) =>

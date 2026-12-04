@@ -74,6 +74,12 @@ public static class Planner
                     return new Escalate(state.CurrentStep!, $"Cannot be done as asked: {state.Results.GetValueOrDefault(state.CurrentStep!, "")}");
                 }
 
+                // The result says of the fault; no loop count is used.
+                if (state.Faulted)
+                {
+                    return new Escalate(state.CurrentStep!, state.Results.GetValueOrDefault(state.CurrentStep!, ""));
+                }
+
                 if (state.TimeOuts.GetValueOrDefault(state.CurrentStep!) is var stopped and > 0)
                 {
                     return stopped == 1

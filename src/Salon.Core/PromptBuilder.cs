@@ -180,9 +180,14 @@ public static class PromptBuilder
                 foreach (var check in state.Checks.Values.OrderBy(c => c.Seq))
                 {
                     sb.Append($"- `{check.Name}` exited with {check.ExitCode}\n");
+                    if (check.PassedUnchanged)
+                    {
+                        sb.Append($"  - {FailedCheckText.Twice(check)}\n");
+                    }
+
                     if (check.ExitCode == 0 && ReportText.Of(config, check.Name, check.Output) is { } report)
                     {
-                        sb.Append($"  - what its output said: {ReportText.Line(report)}\n");
+                        sb.Append($"  - what {(check.PassedUnchanged ? "the second run's" : "its")} output said: {ReportText.Line(report)}\n");
                     }
                 }
 
@@ -395,7 +400,7 @@ public static class PromptBuilder
     }
 
     private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>
-        sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. {FailedCheckText.OfStep(config, check.Name, check.Output)}".TrimEnd()).Append('\n');
+        sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. {(check.Rerun is null ? "" : FailedCheckText.Twice(check) + " ")}{FailedCheckText.OfStep(config, check.Name, check.Output)}".TrimEnd()).Append('\n');
 
     /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
     /// <param name="asker">Who put them, as the reader is to be told: "You" to the step that asked.</param>
