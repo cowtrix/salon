@@ -74,6 +74,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ChoicesOffered), "choicesOffered")]
 [JsonDerivedType(typeof(QuestionReplied), "questionReplied")]
 [JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
+[JsonDerivedType(typeof(QuestionRecorded), "questionRecorded")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -183,6 +184,15 @@ public sealed record QuestionReplied : QuestionMove
 
 /// <summary>The person withdrew the question: it is not to be answered, and the work no longer waits on it.</summary>
 public sealed record QuestionWithdrawn : QuestionMove;
+
+/// <summary>Salon wrote the first reply to a question, or its withdrawal, into the plan's document on the task's branch.</summary>
+public sealed record QuestionRecorded : TaskEvent
+{
+    public required long Question { get; init; }
+
+    /// <summary>The commit that wrote it, which is the task branch's head.</summary>
+    public required string Commit { get; init; }
+}
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>
 public sealed record TaskNamed : TaskEvent

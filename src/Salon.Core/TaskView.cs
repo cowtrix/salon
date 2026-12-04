@@ -489,8 +489,12 @@ public sealed record TaskView
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
                     Again(x.StepId, x.From);
                     break;
+                case QuestionRecorded x:
+                    workHead = x.Commit;
+                    break;
                 case GateSentBack x:
-                    if (Find(x.StepId) is { Latest: { } sent })
+                    // Work sent back for replies may leave before its gate opens, and an earlier opening is closed.
+                    if (Find(x.StepId) is { Latest: { FinishedAt: null } sent })
                     {
                         sent.FinishedAt = x.At;
                         sent.Succeeded = false;

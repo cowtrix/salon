@@ -75,6 +75,25 @@ public sealed record TaskState
         [.. Answers.OfType<QuestionReplied>().Where(a => a.Question == q.Seq)],
         Answers.OfType<QuestionWithdrawn>().FirstOrDefault(a => a.Question == q.Seq)))];
 
+    /// <summary>The numbers of the questions whose first reply or withdrawal salon wrote into the plan's document.</summary>
+    public ImmutableHashSet<long> Recorded { get; init; } = [];
+
+    /// <summary>Per step, where in the log its latest attempt began.</summary>
+    private ImmutableDictionary<string, long> Began { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+    /// <summary>Per step, where in the log the latest of its attempts that succeeded began.</summary>
+    private ImmutableDictionary<string, long> PassedFrom { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+    /// <summary>
+    /// The replies and withdrawals that are not in the plan the task writes, in the order made: salon did not write
+    /// them there, and no attempt of the step that asked began after them and succeeded. Empty for a task that writes no plan.
+    /// </summary>
+    public IReadOnlyList<QuestionMove> NotInPlan => WritesPlan is null ? [] : [.. Answers.Where(move => !InPlan(move))];
+
+    private bool InPlan(QuestionMove move) =>
+        (Recorded.Contains(move.Question) && Answers.First(a => a.Question == move.Question).Seq == move.Seq)
+        || (Questions.FirstOrDefault(q => q.Seq == move.Question) is { } put && PassedFrom.TryGetValue(put.StepId, out var from) && from > move.Seq);
+
     /// <summary>The questions put that the work waits on: those that block, neither answered nor withdrawn.</summary>
     public IReadOnlyList<QuestionPut> Unanswered => [.. Questions.Where(q => Salon.Core.Questions.Blocks(q) && Answers.All(a => a.Question != q.Seq))];
 
@@ -226,8 +245,10 @@ public sealed record TaskState
             ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
+            QuestionRecorded x => this with { Recorded = Recorded.Add(x.Question), Head = x.Commit },
             StepStarted x => this with
             {
+                Began = Began.SetItem(x.StepId, x.Seq),
                 CurrentStep = x.StepId,
                 Phase = StepPhase.InProgress,
                 CurrentAttempt = x.Attempt,
@@ -256,6 +277,7 @@ public sealed record TaskState
                 TimeOuts = x.TimedOut ? TimeOuts.SetItem(x.StepId, TimeOuts.GetValueOrDefault(x.StepId) + 1) : TimeOuts.Remove(x.StepId),
                 Results = Results.SetItem(x.StepId, x.Result),
                 Notes = Notes.Remove(x.StepId),
+                PassedFrom = x.Succeeded && !x.Asking && Began.TryGetValue(x.StepId, out var began) ? PassedFrom.SetItem(x.StepId, began) : PassedFrom,
             },
             LoopIteration x => this with
             {
