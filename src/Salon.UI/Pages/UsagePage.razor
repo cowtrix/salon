@@ -26,11 +26,17 @@
     <h1>Usage</h1>
 </div>
 
+@{
+    var unchanged = Services.GetService(typeof(IUnchangedPassFeed)) as IUnchangedPassFeed;
+    var passes = unchanged?.Passes();
+}
+
 @if (all.Count == 0)
 {
     <div class="empty">
         <p>No tokens reported yet.</p>
     </div>
+    @Passed(unchanged, passes, zone)
 }
 else
 {
@@ -71,6 +77,8 @@ else
             </tbody>
         </table>
     </section>
+
+    @Passed(unchanged, passes, zone)
 
     <div class="tabs" role="tablist" aria-label="Range">
         @foreach (var (id, label) in Ranges)
@@ -173,6 +181,53 @@ else
 @code {
     /// <summary>The most days listed.</summary>
     public const int Days = 30;
+
+    /// <summary>The most tests listed that passed unchanged.</summary>
+    public const int Tests = 20;
+
+    // Of all time, whatever range is shown.
+    private static RenderFragment Passed(IUnchangedPassFeed? feed, IReadOnlyList<UnchangedPass>? passes, TimeZoneInfo zone) => __builder =>
+    {
+        if (feed is null || passes is { Count: 0 })
+        {
+            return;
+        }
+
+        <section class="panel usage-passed" aria-labelledby="usage-passed">
+            <header class="panel-head">
+                <h2 id="usage-passed" data-tip="Failed a check, then passed unchanged">Passed on rerun</h2>
+            </header>
+            @if (passes is null)
+            {
+                <p class="muted">Cannot be read.</p>
+            }
+            else
+            {
+                var tests = UnchangedPasses.ByTest(passes);
+                <table class="usage">
+                    <thead>
+                        <tr><th>Test</th><th>Check</th><th>Repository</th><th class="num">Times</th><th>Last</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var test in tests.Take(Tests))
+                        {
+                            <tr>
+                                <td class="test-name">@test.Test</td>
+                                <td>@test.Check</td>
+                                <td>@test.Repository</td>
+                                <td class="num">@test.Count</td>
+                                <td data-tip="@($"At {Format.Commit(test.Commit)}")">@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                if (tests.Count > Tests)
+                {
+                    <p class="muted">@(tests.Count - Tests) more</p>
+                }
+            }
+        </section>
+    };
 
     private static readonly (string Id, string Label)[] Ranges = [("today", "Today"), ("week", "7 days"), ("all", "All")];
 

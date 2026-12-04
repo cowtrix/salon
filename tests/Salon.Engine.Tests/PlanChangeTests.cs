@@ -222,7 +222,7 @@ public sealed class PlanChangeTests : IDisposable
         Propose(repo, "- [ ] [[c]] Three, and more.");
         var was = Tip(repo);
         var text = PlanChanges.Read(Source(repo), One, State(repo), "- [ ] [[c]] Three, and more.", null, 0).Text!;
-        var held = PlanLandings.Written(Source(repo), One, was, Document, text, "change by hand");
+        var held = PlanLandings.Written(Source(repo), One, was, Document, text, TestMessages.Said("change by hand"));
         Source(repo).AdvanceBranch("tst/pl-1", held, was);
 
         var approved = PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System);

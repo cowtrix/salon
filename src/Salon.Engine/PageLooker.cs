@@ -1,11 +1,8 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Text;
-using System.Text.Json.Nodes;
 using Salon.Core;
 
 namespace Salon.Engine;
@@ -15,8 +12,13 @@ namespace Salon.Engine;
 /// <param name="Started">Called with the process that serves the page, for the resource queue's attach.</param>
 internal sealed record LookJob(LookRequest Request, string WorkingDirectory, string Folder, long Call, TimeSpan Timeout, Action<Process>? Started = null);
 
-/// <summary>One page looked at: the file of its picture, or why there is none.</summary>
-internal sealed record LookedPage(string Path, string? File, string Title, IReadOnlyList<string> Errors, string? Failure);
+/// <summary>One page looked at: the files of its pictures, in the order taken, or why there is none.</summary>
+/// <param name="Title">The page's title when the last picture was taken.</param>
+internal sealed record LookedPage(string Path, IReadOnlyList<string> Files, string Title, IReadOnlyList<string> Errors, string? Failure)
+{
+    /// <summary>The step that could not be done, and why; null where every step was.</summary>
+    public string? Undone { get; init; }
+}
 
 /// <param name="Failure">Why no page was looked at; null when each page has its own outcome.</param>
 /// <param name="Served">What the command that serves the page printed.</param>
@@ -31,17 +33,20 @@ internal interface IPageLooker
 
 /// <summary>
 /// Serves the page with the project's command, has a headless browser of the machine's take a picture of each path,
-/// and stops both with everything they started.
+/// or do the call's steps on it, and stops both with everything they started.
 /// </summary>
 /// <param name="port">Gives the port the page is to be served on. Null takes one that is free.</param>
 /// <param name="browserStarted">Called with the browser's process once it has started.</param>
 internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browserStarted = null) : IPageLooker
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
-    internal static readonly TimeSpan BrowserWait = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
-    private const int MostErrors = 5;
-    private const int LongestError = 300;
+
+    /// <summary>How long is waited before the picture taken after a last step that is not one.</summary>
+    internal static readonly TimeSpan LastWait = TimeSpan.FromSeconds(1);
+
+    private const int MostListed = 20;
+    private const int LongestListed = 80;
 
     public async Task<LookResult> LookAsync(LookJob job, CancellationToken cancellationToken)
     {
@@ -52,14 +57,13 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
         var profile = Path.Combine(job.Folder, $"look-{job.Call}-browser");
         var served = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
         Process? server = null;
-        Process? browser = null;
+        HeadlessBrowser? browser = null;
         var reading = Task.CompletedTask;
         try
         {
             Directory.CreateDirectory(home);
-            Directory.CreateDirectory(profile);
             Directory.CreateDirectory(Path.Combine(job.Folder, "looks"));
-            var executable = job.Request.Browser ?? FindBrowser();
+            var executable = job.Request.Browser ?? HeadlessBrowser.FindBrowser();
             if (executable is null || !File.Exists(executable))
             {
                 return Failed(executable is null
@@ -95,25 +99,19 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
                 return Failed(notServed) with { ServingEnded = server.HasExited };
             }
 
-            browser = Process.Start(BrowserStartInfo(executable, profile)) ?? throw new InvalidOperationException($"Could not start '{executable}'.");
-            browserStarted?.Invoke(browser);
-            browser.StandardInput.Close();
-            var unread = new CutText(0, 0);
-            _ = ReadAsync(browser.StandardOutput, unread);
-            _ = ReadAsync(browser.StandardError, unread);
-            await using var cdp = new Cdp();
-            await cdp.ConnectAsync(await BrowserSocketAsync(browser, profile, deadline.Token), deadline.Token);
+            browser = await HeadlessBrowser.StartAsync(executable, profile, browserStarted, deadline.Token);
             var pages = new List<LookedPage>();
             for (var i = 0; i < job.Request.Paths.Count; i++)
             {
-                var file = Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png");
+                var stem = Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}");
+                var files = new List<string>();
                 try
                 {
-                    pages.Add(await ShootAsync(cdp, job.Request, origin, job.Request.Paths[i], file, deadline.Token));
+                    pages.Add(await ShootAsync(browser, job.Request, origin, job.Request.Paths[i], stem, files, deadline.Token));
                 }
                 catch (Exception e) when (e is InvalidOperationException or WebSocketException or IOException or UnauthorizedAccessException)
                 {
-                    pages.Add(new LookedPage(job.Request.Paths[i], null, "", [], $"No picture was taken: {e.Message}"));
+                    pages.Add(new LookedPage(job.Request.Paths[i], files, "", [], $"{(files.Count == 0 ? "No picture was taken" : "No further picture was taken")}: {e.Message}"));
                 }
             }
 
@@ -130,99 +128,154 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
         }
         finally
         {
-            await EndAsync(browser);
-            await EndAsync(server);
-            await DiscardAsync(home);
-            await DiscardAsync(profile);
+            if (browser is not null)
+            {
+                await browser.DisposeAsync();
+            }
+
+            await HeadlessBrowser.EndAsync(server);
+            await HeadlessBrowser.DiscardAsync(home);
         }
 
         LookResult Failed(string why) => new([], why, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed);
     }
 
-    private static async Task<LookedPage> ShootAsync(Cdp cdp, LookRequest request, string origin, string path, string file, CancellationToken token)
+    /// <param name="stem">What the files of this path's pictures begin with.</param>
+    /// <param name="files">Is given each picture's file once it is written, so that they are known should the rest fail.</param>
+    private static async Task<LookedPage> ShootAsync(HeadlessBrowser browser, LookRequest request, string origin, string path, string stem, List<string> files, CancellationToken token)
     {
-        var errors = new List<string>();
-        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        string? session = null;
-        var going = false;
-        void Heard(string method, string? from, JsonNode? given)
+        await using var tab = await browser.OpenTabAsync(token);
+        await tab.EmulateAsync(request.Width, request.Height, request.Dark);
+        if (await tab.LoadAsync(origin + path, LoadWait) is { } refused)
         {
-            if (from != session)
+            return new LookedPage(path, files, "", [], $"The page did not load: {refused}");
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(request.Settle), token);
+        var title = "";
+        string? undone = null;
+        if (request.Steps.Count == 0)
+        {
+            await PictureAsync($"{stem}.png");
+        }
+        else
+        {
+            for (var i = 0; i < request.Steps.Count && undone is null; i++)
             {
-                return;
+                undone = await TryAsync(i + 1, request.Steps[i]);
             }
 
-            var said = method switch
+            if (undone is null && request.Steps[^1].Do != LookStep.Picture)
             {
-                "Page.loadEventFired" => null,
-                "Runtime.exceptionThrown" => given?["exceptionDetails"]?["exception"]?["description"]?.GetValue<string>() ?? given?["exceptionDetails"]?["text"]?.GetValue<string>(),
-                "Runtime.consoleAPICalled" when given?["type"]?.GetValue<string>() == "error" =>
-                    string.Join(' ', (given["args"] as JsonArray ?? []).Select(a => a?["value"]?.ToString() ?? a?["description"]?.ToString() ?? "")),
-                _ => null,
-            };
-            if (method == "Page.loadEventFired" && Volatile.Read(ref going))
-            {
-                loaded.TrySetResult();
-            }
-
-            lock (errors)
-            {
-                if (!string.IsNullOrWhiteSpace(said) && errors.Count < MostErrors)
-                {
-                    errors.Add(said.Length <= LongestError ? said : said[..LongestError]);
-                }
+                await Task.Delay(LastWait, token);
+                undone = await TryAsync(request.Steps.Count + 1, new LookStep(LookStep.Picture));
             }
         }
 
-        var target = (await cdp.SendAsync("Target.createTarget", new JsonObject { ["url"] = "about:blank" }, null, token))?["targetId"]?.GetValue<string>()
-            ?? throw new InvalidOperationException("The browser opened no tab.");
-        cdp.Event += Heard;
-        try
-        {
-            session = (await cdp.SendAsync("Target.attachToTarget", new JsonObject { ["targetId"] = target, ["flatten"] = true }, null, token))?["sessionId"]?.GetValue<string>()
-                ?? throw new InvalidOperationException("The browser's tab could not be reached.");
-            await cdp.SendAsync("Page.enable", null, session, token);
-            await cdp.SendAsync("Runtime.enable", null, session, token);
-            await cdp.SendAsync("Emulation.setDeviceMetricsOverride", new JsonObject
-            {
-                ["width"] = request.Width, ["height"] = request.Height, ["deviceScaleFactor"] = 1, ["mobile"] = false,
-            }, session, token);
-            await cdp.SendAsync("Emulation.setEmulatedMedia", new JsonObject
-            {
-                ["features"] = new JsonArray(new JsonObject { ["name"] = "prefers-color-scheme", ["value"] = request.Dark ? "dark" : "light" }),
-            }, session, token);
-            Volatile.Write(ref going, true);
-            var went = await cdp.SendAsync("Page.navigate", new JsonObject { ["url"] = origin + path }, session, token);
-            if (went?["errorText"]?.GetValue<string>() is { Length: > 0 } refused)
-            {
-                return new LookedPage(path, null, "", [], $"The page did not load: {refused}");
-            }
+        var unfinished = files.Count > 0 && !tab.Loaded ? "The page had not finished loading when its picture was taken." : null;
+        return new LookedPage(path, files, title, tab.Errors, unfinished) { Undone = undone };
 
-            await Task.WhenAny(loaded.Task, Task.Delay(LoadWait, token));
-            token.ThrowIfCancellationRequested();
-            await Task.Delay(TimeSpan.FromSeconds(request.Settle), token);
-            var title = (await cdp.SendAsync("Runtime.evaluate", new JsonObject { ["expression"] = "document.title", ["returnByValue"] = true }, session, token))
-                ?["result"]?["value"]?.ToString() ?? "";
-            var shot = (await cdp.SendAsync("Page.captureScreenshot", new JsonObject { ["format"] = "png" }, session, token))?["data"]?.GetValue<string>()
-                ?? throw new InvalidOperationException("The browser gave no picture.");
-            await File.WriteAllBytesAsync(file, Convert.FromBase64String(shot), token);
-            lock (errors)
-            {
-                return new LookedPage(path, file, title, [.. errors], loaded.Task.IsCompleted ? null : "The page had not finished loading when its picture was taken.");
-            }
-        }
-        finally
+        async Task PictureAsync(string file)
         {
-            cdp.Event -= Heard;
+            var now = (await tab.EvaluateAsync("document.title"))?.ToString() ?? "";
+            await File.WriteAllBytesAsync(file, await tab.PictureAsync(), token);
+            files.Add(file);
+            title = now;
+        }
+
+        // Null once the step is done; else what is said of it.
+        async Task<string?> TryAsync(int number, LookStep step)
+        {
             try
             {
-                await cdp.SendAsync("Target.closeTarget", new JsonObject { ["targetId"] = target }, null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+                if (step.Do == LookStep.Wait)
+                {
+                    await Task.Delay(step.Ms, token);
+                    return null;
+                }
+
+                // A step may have led the tab elsewhere on this machine, which is not to be acted on or pictured.
+                var at = (await tab.EvaluateAsync("location.origin"))?.ToString();
+                if (at != origin && at != origin.Replace("127.0.0.1", "localhost", StringComparison.Ordinal))
+                {
+                    return Said(number, step, "the page is no longer one that the repository's command serves.");
+                }
+
+                if (step.Do == LookStep.Picture)
+                {
+                    await PictureAsync($"{stem}-{files.Count + 1}.png");
+                }
+                else
+                {
+                    await ActAsync(tab, step);
+                }
+
+                return null;
             }
-            catch (Exception e) when (e is InvalidOperationException or WebSocketException or TimeoutException or OperationCanceledException)
+            catch (TargetRefusedException e)
             {
-                // The browser is stopped whole when the call ends.
+                return Said(number, step, e);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+            {
+                return Said(number, step, e.Message);
             }
         }
+    }
+
+    private static Task ActAsync(BrowserTab tab, LookStep step)
+    {
+        var target = step.Target switch
+        {
+            null => null,
+            { Css: { } css } => PageTarget.Selected(css),
+            var named => PageTarget.Named(named.Name!, named.Role),
+        };
+        return step.Do switch
+        {
+            LookStep.Click => tab.ClickAsync(target!),
+            LookStep.Hover => tab.HoverAsync(target!),
+            LookStep.Type => tab.TypeAsync(step.Text, target),
+            LookStep.Press => tab.PressAsync(step.Key),
+            LookStep.Wheel => tab.WheelAsync(target!, step.By.X, step.By.Y),
+            LookStep.Drag => tab.DragAsync(target!, step.By.X, step.By.Y),
+            _ => throw new InvalidOperationException($"\"{step.Do}\" is not something a step does."),
+        };
+    }
+
+    private static string Said(int number, LookStep step, string why) => $"Step {number} ({step.Do}): {why.ReplaceLineEndings(" ")}";
+
+    /// <summary>What is said of a step whose target cannot be acted on.</summary>
+    internal static string Said(int number, LookStep step, TargetRefusedException refused)
+    {
+        var (name, css) = (refused.Target.Name, refused.Target.Css);
+        var found = css is null ? $"\"{name}\"" : $"what matches the selector \"{css}\"";
+        var why = refused.Refusal switch
+        {
+            TargetRefusal.NoMatch when css is not null => $"nothing matches the selector \"{css}\".",
+            TargetRefusal.NoMatch => $"nothing is named \"{name}\". {OnThePage(step, refused)}",
+            TargetRefusal.SeveralMatches when css is not null => $"{refused.Count} things match the selector \"{css}\".",
+            TargetRefusal.SeveralMatches => $"{refused.Count} things are named \"{name}\".",
+            TargetRefusal.NotInView => $"{found} is not in view.",
+            _ => $"{found} is covered by {refused.CoveredBy}.",
+        };
+        return Said(number, step, why);
+    }
+
+    /// <summary>The names there are of the role asked for; where none was, of what the step would most likely act on.</summary>
+    private static string OnThePage(LookStep step, TargetRefusedException refused)
+    {
+        var role = refused.Target.Role ?? (step.Do == LookStep.Type ? "textbox" : "button");
+        var names = refused.Others.Where(o => o.Role == role).Select(o => o.Name).Distinct(StringComparer.Ordinal).ToList();
+        if (names.Count == 0)
+        {
+            return $"No {role} on the page has a name.";
+        }
+
+        var plural = role + (role.EndsWith('x') || role.EndsWith('s') || role.EndsWith("ch", StringComparison.Ordinal) ? "es" : "s");
+        var listed = string.Join(", ", names.Take(MostListed).Select(n => $"\"{(n.Length <= LongestListed ? n : n[..LongestListed] + "…")}\""));
+        var more = names.Count > MostListed ? $" and {names.Count - MostListed} more" : "";
+        return $"{char.ToUpperInvariant(plural[0])}{plural[1..]} on the page: {listed}{more}.";
     }
 
     /// <summary>Null once the port answers; else why it never did.</summary>
@@ -251,144 +304,11 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
         return $"The page did not answer within {ServeWait.TotalSeconds:0} seconds.";
     }
 
-    private static ProcessStartInfo BrowserStartInfo(string executable, string profile)
-    {
-        var info = new ProcessStartInfo(executable)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in new[]
-        {
-            "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-            "--disable-gpu", "--hide-scrollbars", "--disable-extensions", "--disable-background-networking",
-            // Every host but this machine is not found, whether named or given as an address.
-            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
-            "about:blank",
-        })
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        return info;
-    }
-
-    /// <summary>The browser writes the port it listens on, and the path of its socket, into its profile once it is up.</summary>
-    private static async Task<Uri> BrowserSocketAsync(Process browser, string profile, CancellationToken token)
-    {
-        var file = Path.Combine(profile, "DevToolsActivePort");
-        var until = Stopwatch.StartNew();
-        while (until.Elapsed < BrowserWait)
-        {
-            if (browser.HasExited)
-            {
-                throw new InvalidOperationException($"The browser ended with code {browser.ExitCode} before it could be reached.");
-            }
-
-            try
-            {
-                if (File.Exists(file) && await File.ReadAllLinesAsync(file, token) is [var port, var path, ..] && int.TryParse(port, out _))
-                {
-                    return new Uri($"ws://127.0.0.1:{port}{path}");
-                }
-            }
-            catch (IOException)
-            {
-                // Still being written.
-            }
-
-            await Task.Delay(100, token);
-        }
-
-        throw new InvalidOperationException($"The browser could not be reached within {BrowserWait.TotalSeconds:0} seconds.");
-    }
-
-    /// <summary>Edge or Chrome where each is usually installed, or null.</summary>
-    internal static string? FindBrowser()
-    {
-        IEnumerable<string> candidates;
-        if (OperatingSystem.IsWindows())
-        {
-            var roots = new[] { "ProgramFiles(x86)", "ProgramFiles", "LocalAppData" }
-                .Select(Environment.GetEnvironmentVariable).Where(root => !string.IsNullOrEmpty(root)).Select(root => root!).ToList();
-            candidates = roots.Select(root => Path.Combine(root, "Microsoft", "Edge", "Application", "msedge.exe"))
-                .Concat(roots.Select(root => Path.Combine(root, "Google", "Chrome", "Application", "chrome.exe")));
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            candidates =
-            [
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-                "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            ];
-        }
-        else
-        {
-            var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            candidates = new[] { "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge" }
-                .SelectMany(name => folders.Select(folder => Path.Combine(folder, name)));
-        }
-
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
     private static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private static async Task EndAsync(Process? process)
-    {
-        if (process is null)
-        {
-            return;
-        }
-
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException)
-        {
-            // It had ended, or part of what it started could not be stopped.
-        }
-
-        try
-        {
-            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-        }
-        catch (Exception e) when (e is TimeoutException or InvalidOperationException)
-        {
-        }
-
-        process.Dispose();
-    }
-
-    private static async Task DiscardAsync(string folder)
-    {
-        // A browser that has just ended may hold a file of its profile a moment longer.
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try
-            {
-                if (Directory.Exists(folder))
-                {
-                    Directory.Delete(folder, recursive: true);
-                }
-
-                return;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                await Task.Delay(200, CancellationToken.None);
-            }
-        }
     }
 
     private static async Task ReadAsync(StreamReader reader, CutText output)
@@ -404,132 +324,6 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
-        }
-    }
-
-    /// <summary>The browser's debugging socket: commands answered by number, and what the browser says unasked.</summary>
-    private sealed class Cdp : IAsyncDisposable
-    {
-        private readonly ClientWebSocket _socket = new();
-        private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _waiting = new();
-        private readonly CancellationTokenSource _closed = new();
-        private Task _reading = Task.CompletedTask;
-        private volatile bool _ended;
-        private int _last;
-
-        /// <summary>The method, the session it came from, and what it carried.</summary>
-        public event Action<string, string?, JsonNode?>? Event;
-
-        public async Task ConnectAsync(Uri uri, CancellationToken token)
-        {
-            await _socket.ConnectAsync(uri, token);
-            _reading = ReadAsync();
-        }
-
-        public async Task<JsonNode?> SendAsync(string method, JsonObject? parameters, string? session, CancellationToken token)
-        {
-            var id = Interlocked.Increment(ref _last);
-            var answer = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _waiting[id] = answer;
-            if (_ended)
-            {
-                _waiting.TryRemove(id, out _);
-                throw new InvalidOperationException("The browser went away.");
-            }
-
-            var message = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters ?? new JsonObject() };
-            if (session is not null)
-            {
-                message["sessionId"] = session;
-            }
-
-            await _socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, token);
-            await using var stop = token.Register(() => answer.TrySetCanceled(token));
-            try
-            {
-                return await answer.Task;
-            }
-            finally
-            {
-                _waiting.TryRemove(id, out _);
-            }
-        }
-
-        private async Task ReadAsync()
-        {
-            var buffer = new byte[64 * 1024];
-            try
-            {
-                while (_socket.State == WebSocketState.Open)
-                {
-                    using var whole = new MemoryStream();
-                    WebSocketReceiveResult part;
-                    do
-                    {
-                        part = await _socket.ReceiveAsync(buffer, _closed.Token);
-                        if (part.MessageType == WebSocketMessageType.Close)
-                        {
-                            return;
-                        }
-
-                        whole.Write(buffer, 0, part.Count);
-                    }
-                    while (!part.EndOfMessage);
-
-                    var message = JsonNode.Parse(whole.ToArray());
-                    if (message?["id"]?.GetValue<int>() is { } id)
-                    {
-                        if (_waiting.TryGetValue(id, out var answer))
-                        {
-                            if (message["error"]?["message"]?.GetValue<string>() is { } error)
-                            {
-                                answer.TrySetException(new InvalidOperationException($"The browser refused: {error}"));
-                            }
-                            else
-                            {
-                                answer.TrySetResult(message["result"]);
-                            }
-                        }
-                    }
-                    else if (message?["method"]?.GetValue<string>() is { } method)
-                    {
-                        try
-                        {
-                            Event?.Invoke(method, message["sessionId"]?.GetValue<string>(), message["params"]);
-                        }
-                        catch (InvalidOperationException)
-                        {
-                            // Something said in a shape that was not expected is not heard.
-                        }
-                    }
-                }
-            }
-            catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException or System.Text.Json.JsonException or InvalidOperationException)
-            {
-            }
-            finally
-            {
-                _ended = true;
-                foreach (var answer in _waiting.Values)
-                {
-                    answer.TrySetException(new InvalidOperationException("The browser went away."));
-                }
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _closed.CancelAsync();
-            try
-            {
-                await _reading.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            catch (TimeoutException)
-            {
-            }
-
-            _socket.Dispose();
-            _closed.Dispose();
         }
     }
 }

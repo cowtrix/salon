@@ -71,7 +71,7 @@ public class MergeBackTests
 
         var head = Head(repo);
         Assert.NotEqual(before, head);
-        Assert.StartsWith("salon: merge", repo.SubjectOf("HEAD"));
+        Assert.Equal("salon: [TST-TK-1 merge] into main", repo.SubjectOf("HEAD"));
         Assert.Equal(2, repo.Parents("HEAD").Length);
         Assert.Equal(head, Assert.Single(repo.Events(task.TaskId).OfType<Merged>()).Commit);
         Assert.True(result.Merge!.Done);

@@ -37,8 +37,7 @@ public class StepRulesTests
         var prompt = PromptBuilder.Build(Implement, 1, OfPlan, [], config: Config);
 
         Assert.Contains("""
-            You may create or change files only where these patterns match: `src/**`, `tests/**`.
-            Of those, only paths within the plan's territory may be changed: `src/Salon.Core/**`.
+            You may create or change files only within the plan's territory, where these patterns match: `src/Salon.Core/**`.
             You may not change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`.
             These may never be changed:
             """, prompt, StringComparison.Ordinal);
@@ -64,8 +63,7 @@ public class StepRulesTests
         Assert.Contains("""
             ## Where the author could write
 
-            Step `implement` could create or change files only where these patterns match: `src/**`, `tests/**`.
-            Of those, only paths within the plan's territory could be changed: `src/Salon.Core/**`.
+            Step `implement` could create or change files only within the plan's territory, where these patterns match: `src/Salon.Core/**`.
             It could change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`, only through `plan_step`.
             These could never be changed: `docs/salon/salon.json`, `docs/salon/catalogue.json`, `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**`, `docs/salon/plan-runs/**`, `.claude/**`, `secrets/**`.
             Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, say so in your findings.

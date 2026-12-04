@@ -62,15 +62,16 @@ public class PlanChecksBegunTests
     }
 
     [Fact]
-    public async Task A_failed_check_keeps_the_errors_from_the_start_of_a_long_output()
+    public async Task A_failed_check_keeps_the_errors_from_the_removed_middle_of_a_long_output()
     {
         using var repo = Approved();
 
         await Branches(repo, new Failing()).CheckAsync(Log(repo));
 
         var failure = Log(repo).State().TookInEscalation!;
-        Assert.Contains("CS1002: ; expected", failure.Errors);
         Assert.DoesNotContain("CS1002", failure.Output);
+        Assert.Contains("CS1002", PlanScheduler.FixText(Log(repo).State(), One, failure));
+        Assert.Contains("CS1002", FailedCheckText.ForOwner(failure));
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public class PlanChecksBegunTests
             await _checks.RunAsync(request, cancellationToken) with
             {
                 ExitCode = 1,
-                Output = "Program.cs(3,5): error CS1002: ; expected [/r/A.csproj]\n" + new string('\n', 9000) + "Build FAILED.\n\n    0 Warning(s)\n    1 Error(s)\n",
+                Output = new string('\n', CheckOutput.HeadKept) + "Program.cs(3,5): error CS1002: ; expected [/r/A.csproj]\n" + new string('\n', CheckOutput.TailKept) + "Build FAILED.\n\n    0 Warning(s)\n    1 Error(s)\n",
             };
     }
 }

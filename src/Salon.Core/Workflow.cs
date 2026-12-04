@@ -82,6 +82,14 @@ public sealed record Step
 
     [JsonIgnore]
     public bool RunsOnProvider => Kind is StepKind.Author or StepKind.Verify;
+
+    /// <summary>
+    /// The step as a task with this territory runs it: one that may write anything may write the whole territory,
+    /// in place of its own write scope. One that may write nothing still may not.
+    /// </summary>
+    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    public Step WithinTerritory(IReadOnlyList<string>? territory) =>
+        territory is not null && WriteScope.Count > 0 ? this with { WriteScope = territory } : this;
 }
 
 /// <summary>When <see cref="From"/> fails, return to <see cref="BackTo"/>, at most <see cref="Limit"/> times per task.</summary>
@@ -105,6 +113,13 @@ public sealed record Workflow
     /// <summary>The workflow as a task of a plan runs it: without the user's gate at its end, where it has one.</summary>
     public Workflow WithoutLastUsersGate() =>
         Steps is [.., { Kind: StepKind.HumanGate, GoesToDesk: false }] ? this with { Steps = [.. Steps.Take(Steps.Count - 1)] } : this;
+
+    /// <summary>
+    /// The workflow with each step as <see cref="Step.WithinTerritory"/> has it. It is how a task runs, not what is
+    /// kept or validated: the territory need not be what the workflow's own scopes were made from.
+    /// </summary>
+    public Workflow WithinTerritory(IReadOnlyList<string>? territory) =>
+        territory is null ? this : this with { Steps = [.. Steps.Select(s => s.WithinTerritory(territory))] };
 
     public int IndexOf(string id)
     {

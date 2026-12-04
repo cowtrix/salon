@@ -82,7 +82,7 @@ public class RecordsTests
         await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(
-            [$"salon: outcome of task {task.TaskId}", $"salon: summary of task {task.TaskId}", "salon: implement (attempt 1)"],
+            [$"salon: [TST-TK-1 outcome] task {task.TaskId}", $"salon: [TST-TK-1 summary] task {task.TaskId}", $"salon: [TST-TK-1 implement·1] task {task.TaskId}"],
             repo.SubjectsBetween(initial, task.TaskBranch));
     }
 

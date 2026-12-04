@@ -72,7 +72,8 @@ public static class SummaryWriter
             r => $"- {r.StepId} attempt {r.Attempt}: {string.Join(", ", r.Rights.Select(Right))}");
         Section(sb, "Checks", events.OfType<CheckResult>(),
             c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
-                + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : ""));
+                + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : "")
+                + (c.Rerun is null ? "" : $". {FailedCheckText.Twice(c)}"));
         Section(sb, "Tool calls", ToolCalls(events), line => line);
         Section(sb, "Session compressions", events.OfType<SessionCompressed>().GroupBy(c => (c.StepId, c.Attempt)),
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");

@@ -186,7 +186,7 @@ public class CheckQueueTests
     }
 
     [Fact]
-    public async Task A_check_past_its_timeout_is_recorded_as_minus_one_with_the_reason_and_releases()
+    public async Task A_check_past_its_timeout_is_run_once_more_recorded_as_minus_one_with_the_reason_and_releases_each_claim()
     {
         using var repo = new TestRepo(WithBuild(Slow, Small));
         var queue = new FakeQueue();
@@ -196,8 +196,13 @@ public class CheckQueueTests
         var check = Assert.Single(events.OfType<CheckResult>());
         Assert.Equal(-1, check.ExitCode);
         Assert.Contains("stopped after", check.Output);
-        Assert.False(events.OfType<StepFinished>().Single(f => f.StepId == "check").Succeeded);
-        Assert.Equal(1, Assert.Single(queue.Claims).Disposed);
+        Assert.NotNull(check.Rerun?.Fault);
+        Assert.NotNull(check.Rerun.FaultAgain);
+        var finished = events.OfType<StepFinished>().Single(f => f.StepId == "check");
+        Assert.False(finished.Succeeded);
+        Assert.True(finished.Faulted);
+        Assert.Equal(2, queue.Requests.Count);
+        Assert.Equal([1, 1], queue.Claims.Select(c => c.Disposed));
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
     }
 

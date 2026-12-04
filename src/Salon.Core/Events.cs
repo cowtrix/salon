@@ -15,6 +15,7 @@ public enum TaskOutcome
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
+[JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -188,6 +189,14 @@ public sealed record TaskNamed : TaskEvent
 {
     public required string Name { get; init; }
     public required string Icon { get; init; }
+}
+
+/// <summary>An author said what its change does. A later one of the same attempt replaces an earlier.</summary>
+public sealed record ChangeDescribed : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Text { get; init; }
 }
 
 public sealed record StepStarted : TaskEvent
@@ -367,6 +376,17 @@ public sealed record CheckResult : TaskEvent
 
     /// <inheritdoc cref="ToolCallFinished.ProcessorMs"/>
     public long? ProcessorMs { get; init; }
+
+    /// <summary>The two runs, where the check was run once more; <see cref="Output"/> is then what the run that settled it said.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary>The commit checked, where the check was run once more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Commit { get; init; }
+
+    [JsonIgnore]
+    public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
 
 public sealed record StepFinished : TaskEvent
@@ -382,6 +402,10 @@ public sealed record StepFinished : TaskEvent
 
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
+
+    /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Faulted { get; init; }
 
     /// <summary>
     /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is

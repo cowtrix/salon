@@ -325,9 +325,14 @@ public static class PlanCheck
             output.WriteLine($"{checking.Said(checking.At.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}");
         }
 
+        foreach (var passed in state.PassedUnchanged.TakeLast(3))
+        {
+            output.WriteLine(passed.Said());
+        }
+
         if (state.Escalation is { } escalation)
         {
-            output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");
+            output.WriteLine($"The check '{escalation.Check}' failed {(escalation.Rerun is null ? "" : "twice ")}on {branch} at {Short(escalation.Commit)}.");
             var of = state.TookInEscalation is not null ? BranchFailure.AfterTakingIn : state.LandingEscalation is not null ? BranchFailure.ForLanding : BranchFailure.AfterTask;
             WriteCarried(output, state.CarriedAt(of, escalation.Commit));
             if (state.Declined is null)
@@ -376,7 +381,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -385,17 +390,24 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, time) { Resources = resources }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        using var recheck = new PlanBranches(repository, time) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
         }
 
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        var before = log.State().LastSeq;
         var recorded = await recheck.RunAsync();
+        foreach (var passed in log.State().PassedUnchanged.Where(passed => passed.Seq > before))
+        {
+            output.WriteLine(passed.Said());
+        }
+
         foreach (var ran in recorded)
         {
             output.WriteLine(ran.Failed is { } check
-                ? $"The check '{check}' failed at {Short(ran.Commit)}.\n{ran.Output}"
+                ? $"The check '{check}' failed {(ran.Rerun is { } twice ? $"twice at {Short(ran.Commit)}; the second run ran {twice.Again()}.\nThe first run:\n{twice.First}\nThe second run:\n{twice.Second}" : $"at {Short(ran.Commit)}.\n{ran.Output}")}"
                 : $"The checks passed at {Short(ran.Commit)}.{(ran.Gate is { } gate ? $" A landing waits at gate {gate}." : "")}");
         }
 

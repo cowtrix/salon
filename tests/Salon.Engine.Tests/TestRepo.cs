@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -103,6 +104,8 @@ internal sealed class TestRepo : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var argument in arguments)
         {

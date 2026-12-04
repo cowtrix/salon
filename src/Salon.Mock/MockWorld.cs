@@ -9,8 +9,16 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed
 {
+    private readonly List<UnchangedPass> _passes = [];
+
+    public IReadOnlyList<UnchangedPass>? Passes() => _passes;
+
+    /// <summary>A test that failed a check and passed unchanged, that long before the scene begins.</summary>
+    internal void AddUnchangedPass(string repository, string check, string test, TimeSpan ago) =>
+        _passes.Add(new(repository, check, test, "4f2a9c1d7e3b5a8806c4", Start - ago));
+
     /// <summary>The moment every scene begins at.</summary>
     public static readonly DateTimeOffset Start = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
 

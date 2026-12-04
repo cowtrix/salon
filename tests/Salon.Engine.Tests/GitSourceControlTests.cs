@@ -254,9 +254,9 @@ public sealed class GitSourceControlTests : IDisposable
         var first = _source.Head();
         var ahead = CommitOnBranch("ahead", "src/ahead.txt", "ahead\n");
 
-        Assert.Null(_source.Merge(ahead, "unused"));
+        Assert.Null(_source.Merge(ahead, TestMessages.Said("unused")));
         Assert.Equal(ahead, _source.Head());
-        Assert.Null(_source.Merge(first, "already in"));
+        Assert.Null(_source.Merge(first, TestMessages.Said("already in")));
         Assert.Equal(ahead, _source.Head());
 
         var side = CommitOnBranch("side", "src/side.txt", "side\n");
@@ -264,10 +264,10 @@ public sealed class GitSourceControlTests : IDisposable
         _repo.Commit("main change");
         var before = _source.Head();
 
-        Assert.Null(_source.Merge(side, "merged side"));
+        Assert.Null(_source.Merge(side, TestMessages.Said("merged side")));
         var merged = _source.Describe(_source.Head());
         Assert.Equal([before, side], merged.Parents);
-        Assert.Equal("merged side", merged.Subject);
+        Assert.Equal("salon: [merge] merged side", merged.Subject);
         Assert.Equal("salon", merged.Author.Name);
         Assert.Equal("main", _source.CheckedOutBranch());
     }
@@ -280,7 +280,7 @@ public sealed class GitSourceControlTests : IDisposable
         _repo.Commit("ours");
         var before = _source.Head();
 
-        var reason = _source.Merge(theirs, "merge");
+        var reason = _source.Merge(theirs, TestMessages.Said("merge"));
 
         Assert.False(string.IsNullOrWhiteSpace(reason));
         Assert.Equal(before, _source.Head());
@@ -298,7 +298,7 @@ public sealed class GitSourceControlTests : IDisposable
         File.WriteAllText(mergeHead, other + "\n");
         var before = _source.Head();
 
-        var reason = _source.Merge(other, "merge");
+        var reason = _source.Merge(other, TestMessages.Said("merge"));
 
         Assert.Contains("under way", reason);
         Assert.True(File.Exists(mergeHead));
@@ -312,7 +312,7 @@ public sealed class GitSourceControlTests : IDisposable
         _repo.Write("src/other.txt", "mine\n");
         var before = _source.Head();
 
-        Assert.False(string.IsNullOrWhiteSpace(_source.Merge(other, "merge")));
+        Assert.False(string.IsNullOrWhiteSpace(_source.Merge(other, TestMessages.Said("merge"))));
         Assert.Equal(before, _source.Head());
         Assert.Equal("mine\n", File.ReadAllText(Path.Combine(_repo.Root, "src", "other.txt")));
         Assert.True(_source.HasUncommittedChanges());
@@ -321,7 +321,7 @@ public sealed class GitSourceControlTests : IDisposable
     [Fact]
     public void A_merge_of_a_commit_that_is_not_there_says_so_without_throwing()
     {
-        Assert.False(string.IsNullOrWhiteSpace(_source.Merge("0123456789abcdef0123456789abcdef01234567", "merge")));
+        Assert.False(string.IsNullOrWhiteSpace(_source.Merge("0123456789abcdef0123456789abcdef01234567", TestMessages.Said("merge"))));
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Empty(_source.ChangedPaths(copy));
         Assert.Throws<SourceControlException>(() => _source.AddWorkingCopy(folder, head));
         Assert.Throws<SourceControlException>(() => _source.AddWorkingCopy(Scratch("other"), "0123456789abcdef0123456789abcdef01234567"));
-        Assert.Null(_source.CommitAll(copy, "nothing"));
+        Assert.Null(_source.CommitAll(copy, TestMessages.Said("nothing")));
 
         File.WriteAllText(Path.Combine(folder, "new.txt"), "new\n");
         File.WriteAllText(Path.Combine(folder, "README.md"), "changed\n");
@@ -448,12 +448,12 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Equal(["README.md", "new.txt", "src/existing.txt"], _source.ChangedPaths(copy).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["ignored/x.txt"], _source.IgnoredFiles(copy));
 
-        var commit = _source.CommitAll(copy, "salon: work");
+        var commit = _source.CommitAll(copy, TestMessages.Said("work"));
         Assert.NotNull(commit);
         var info = _source.Describe(commit!);
         Assert.Equal([head], info.Parents);
         Assert.Equal(Author, info.Author);
-        Assert.Equal("salon: work", info.Subject);
+        Assert.Equal("salon: [merge] work", info.Subject);
         Assert.False(_source.FileExistsAt(commit!, "ignored/x.txt"));
         Assert.False(_source.FileExistsAt(commit!, "src/existing.txt"));
         Assert.Empty(_source.ChangedPaths(copy));
@@ -481,8 +481,8 @@ public sealed class GitSourceControlTests : IDisposable
         File.WriteAllText(Path.Combine(copy.Folder, "ignored", "x.txt"), "kept\n");
         File.WriteAllText(Path.Combine(copy.Folder, "other.txt"), "other\n");
 
-        Assert.Throws<SourceControlException>(() => _source.CommitFile(copy, "ignored/missing.txt", "no"));
-        var commit = _source.CommitFile(copy, "ignored/x.txt", "salon: the ignored one");
+        Assert.Throws<SourceControlException>(() => _source.CommitFile(copy, "ignored/missing.txt", TestMessages.Said("no")));
+        var commit = _source.CommitFile(copy, "ignored/x.txt", TestMessages.Said("the ignored one"));
 
         Assert.Equal("kept\n", _source.ReadFileAt(commit, "ignored/x.txt"));
         Assert.False(_source.FileExistsAt(commit, "other.txt"));

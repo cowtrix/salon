@@ -35,15 +35,22 @@ internal static class MeasuredClaims
     }
 
     /// <summary>How long a kind of command in a repository is expected to run, from its recent runs; null where none is kept.</summary>
-    public static TimeSpan? Takes(IResourceQueue? queue, string repositoryRoot, string kind)
+    public static TimeSpan? Takes(IResourceQueue? queue, string repositoryRoot, string kind) =>
+        QueueForecast.Takes(Kept(queue, repositoryRoot, kind));
+
+    /// <summary>How long each recent completed run of a kind of command in a repository took, oldest first.</summary>
+    public static IReadOnlyList<TimeSpan> Recent(IResourceQueue? queue, string repositoryRoot, string kind) =>
+        [.. Kept(queue, repositoryRoot, kind).Select(run => TimeSpan.FromMilliseconds(run.DurationMs))];
+
+    private static IReadOnlyList<MeasuredRun> Kept(IResourceQueue? queue, string repositoryRoot, string kind)
     {
         try
         {
-            return queue?.Runs is { } kept ? QueueForecast.Takes(kept.Of(repositoryRoot, kind)) : null;
+            return queue?.Runs?.Of(repositoryRoot, kind) ?? [];
         }
         catch (ResourceQueueException)
         {
-            return null;
+            return [];
         }
     }
 

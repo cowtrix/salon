@@ -85,6 +85,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>Why the task escalated, where it did for a check that was a fault both times; null otherwise.</summary>
+    public string? Fault { get; init; }
+
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
@@ -224,7 +227,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(plan?.State.Territory), config);
         if (HoldsMore(task.Directory))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
@@ -514,11 +517,16 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return Retry(task.Workflow, failed, (note ?? "").Trim(), _repo.UserName());
+            return Retry(task.Workflow, task.State, failed, (note ?? "").Trim(), _repo.UserName());
         });
 
-    private static Retried Retry(Workflow workflow, string failed, string note, string by) =>
-        new() { StepId = workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed, From = failed, Note = note, By = by };
+    // A check that faulted said nothing of the work, so it is the check that runs again.
+    private static Retried Retry(Workflow workflow, TaskState state, string failed, string note, string by)
+    {
+        var faulted = state is { Faulted: true, Phase: StepPhase.Failed };
+        var back = faulted ? null : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo;
+        return new() { StepId = back ?? failed, From = failed, Note = note, By = by };
+    }
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
@@ -627,7 +635,7 @@ public sealed class Driver
         }
 
         var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(Retry(task.Workflow, failed, note, _repo.UserName()));
+        task.Append(Retry(task.Workflow, task.State, failed, note, _repo.UserName()));
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
 
@@ -765,16 +773,17 @@ public sealed class Driver
         + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
     /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null) =>
-        changedPaths
+    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
+    {
+        var scope = step.WithinTerritory(territory).WriteScope;
+        return changedPaths
             .Where(path => document is not null && document.Holds(path)
-                ? step.WriteScope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(step.WriteScope, path)
-                    || Policy.IsProtected(protectedPaths, path)
-                    || (territory is not null && !Globs.MatchesAny(territory, path)))
+                ? scope.Count == 0 || document.Refusals(path).Count > 0
+                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
             .ToList();
+    }
 
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
     internal static void CutTo(string path, int limit)
@@ -844,7 +853,7 @@ public sealed class Driver
         var config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
         ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Replay();
         return task;
     }
@@ -1049,6 +1058,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
         /// <summary>
@@ -1092,7 +1102,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
                 }
@@ -1149,7 +1159,7 @@ public sealed class Driver
                 if (tip != head)
                 {
                     // Cut off between moving the branch and saying so. A branch moved by anyone else is the merge's to refuse.
-                    if (ConflictMergeAt(tip, head) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
+                    if (ConflictMergeAt(tip, head, branch) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
                     {
                         return false;
                     }
@@ -1200,14 +1210,14 @@ public sealed class Driver
                     rewritten = text;
                 }
 
-                if (Repo.MergeMarked(head, at, ConflictMessage) is not { } merged)
+                if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
                 {
                     return Unresolved("git could not say how to merge them with the marks left.");
                 }
 
                 if (rewritten is not null)
                 {
-                    merged = Written(merged, document!, rewritten, ConflictDocumentMessage);
+                    merged = Written(merged, document!, rewritten, ConflictMessage(branch));
                 }
 
                 Advance(Repo, State.TaskBranch!, merged, head);
@@ -1234,26 +1244,28 @@ public sealed class Driver
         private static ConflictBegun Begun(string author, string branch, string at, string head, IReadOnlyList<string> files, string? document) =>
             new() { StepId = author, With = branch, Base = at, Head = head, Files = files, Marked = [.. files.Where(path => path != document)] };
 
-        private string ConflictMessage => $"{Engine.Git.CommitPrefix}begin the resolving of {State.Address ?? taskId}'s conflict";
-
-        private string ConflictDocumentMessage => $"{Engine.Git.CommitPrefix}write the plan's document for {State.Address ?? taskId}'s conflict";
+        /// <summary>
+        /// The message of the merge of <paramref name="branch"/> for a conflict of this task's, and of the commit that
+        /// writes the plan's document on it: their parents tell the two apart.
+        /// </summary>
+        private CommitMessage ConflictMessage(string branch) =>
+            TaskMessage(CommitKind.BeginMerge, $"of {branch}") with { Plan = TaskAddress is null ? Addresses.Parse(State.Plan) : null };
 
         /// <summary>
         /// The commit that was merged into <paramref name="head"/> where <paramref name="tip"/> is salon's merge for
         /// a conflict of this task's, with or without the plan's document written on it; null where it is not.
         /// </summary>
-        private string? ConflictMergeAt(string tip, string head)
+        private string? ConflictMergeAt(string tip, string head, string branch)
         {
-            bool Salons(CommitInfo commit,string subject) =>
-                commit.Subject == subject && commit.Author.Name == Engine.Git.AuthorName && commit.Author.Email == Engine.Git.AuthorEmail;
-
-            var merge = Repo.Describe(tip);
-            if (merge.Parents.Count == 1 && Salons(merge, ConflictDocumentMessage))
+            var message = ConflictMessage(branch);
+            var (top, merge) = (tip, Repo.Describe(tip));
+            if (merge.Parents.Count == 1 && Repo.Carries(tip, message))
             {
-                merge = Repo.Describe(merge.Parents[0]);
+                top = merge.Parents[0];
+                merge = Repo.Describe(top);
             }
 
-            return merge.Parents.Count == 2 && merge.Parents[0] == head && Salons(merge, ConflictMessage) ? merge.Parents[1] : null;
+            return merge.Parents.Count == 2 && merge.Parents[0] == head && Repo.Carries(top, message) ? merge.Parents[1] : null;
         }
 
         /// <summary>The plan's document as the plan's branch has it, with the task's ticks and splits made again; or why there is none.</summary>
@@ -1368,7 +1380,7 @@ public sealed class Driver
                     {
                         held = $"Conflicts with {branch} in {string.Join(", ", conflicts)}.";
                     }
-                    else if ((within ? at : Repo.MergeCommits(at, tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}")) is not { } merged)
+                    else if ((within ? at : Repo.MergeCommits(at, tip, TaskMessage(CommitKind.Merge, $"into {branch}"))) is not { } merged)
                     {
                         held = $"The task's work could not be merged into {branch}.";
                     }
@@ -1422,10 +1434,11 @@ public sealed class Driver
 
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as ticked; the commit itself when nothing was ticked.</summary>
         private string Ticked(string commit, string document, string text, string ticked) =>
-            ticked == text ? commit : Written(commit, document, ticked, $"{Engine.Git.CommitPrefix}tick {string.Join(", ", State.PlanSteps)}");
+            ticked == text ? commit : Written(commit, document, ticked,
+                CommitLines.Message(CommitKind.Tick, $"{string.Join(", ", State.PlanSteps)} by {State.Address ?? taskId}") with { Plan = Addresses.Parse(State.Plan) });
 
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as given.</summary>
-        private string Written(string commit, string document, string text, string message)
+        private string Written(string commit, string document, string text, CommitMessage message)
         {
             var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"tick-{Guid.NewGuid():N}"[..13]), commit);
             try
@@ -1460,7 +1473,9 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
-                string? errors = null;
+                FailureReport? report = null;
+                CheckRerun? rerun = null;
+                IReadOnlyList<string>? failedTests = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
@@ -1468,12 +1483,23 @@ public sealed class Driver
                     foreach (var name in names)
                     {
                         RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
-                        var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
-                        if (exitCode != 0)
+                        var outcome = await CheckReruns.RunAsync(
+                            config,
+                            name,
+                            selected => RunCheckAsync(name, worktree.Folder, null, cancellationToken, selected),
+                            () => CheckReruns.Changed(Repo, log.State(), commit));
+                        if (outcome.ExitCode != 0)
                         {
-                            errors = ReportText.FirstErrors(config, name, output);
-                            (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                            report = FailureReport.Of(config, name, outcome.Output);
+                            (failed, said, rerun) = (name, CheckOutput.Kept(outcome.Output), outcome.Rerun);
+                            failedTests = outcome.Tests.Count > 0 ? outcome.Tests : null;
                             break;
+                        }
+
+                        if (outcome.PassedUnchanged)
+                        {
+                            log.Append(driver._time, _ => new CheckPassedUnchanged { Commit = commit, Rerun = outcome.Rerun! });
+                            KeepPasses(name, outcome, commit);
                         }
 
                         passed.Add(name);
@@ -1493,7 +1519,9 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Output = said,
-                    Errors = errors,
+                    Report = report,
+                    Rerun = rerun,
+                    FailedTests = failedTests,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
@@ -1587,7 +1615,7 @@ public sealed class Driver
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.MergeCommits(head, target, UpToDateMessage) is not { } merged)
+                else if (Repo.MergeCommits(head, target, TaskMessage(CommitKind.UpToDate, $"with {with}")) is not { } merged)
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
                 }
@@ -1628,7 +1656,51 @@ public sealed class Driver
 
         private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
 
-        private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";
+        /// <summary>The task's address as a commit's field; null where it has none.</summary>
+        private Address? TaskAddress => Addresses.Parse(State.Address) is { Kind: Addresses.Task } task ? task : null;
+
+        private CommitMessage TaskMessage(CommitKind kind, string line, string suffix = "") =>
+            CommitLines.Message(kind, line, suffix) with { Task = TaskAddress };
+
+        private CommitMessage AuthorMessage(Step step, int attempt, string suffix = "")
+        {
+            var kind = step.Id switch
+            {
+                "implement" => CommitKind.Implement,
+                "write" => CommitKind.Write,
+                "plan" => CommitKind.Plan,
+                _ => CommitKind.Work,
+            };
+            List<StepAddress> steps = [.. State.PlanSteps.Select(Addresses.ParseStep).OfType<StepAddress>().Distinct()];
+            return TaskMessage(kind, TitleText(), suffix) with { Steps = [.. steps.Where(s => s.Plan == steps[0].Plan)], Attempt = attempt, Body = State.ChangeOf(step.Id, attempt) };
+        }
+
+        /// <summary>
+        /// What the line of a commit of the task's own work is made of: the written title of its one plan step, where
+        /// there is one, ahead of its description.
+        /// </summary>
+        private string TitleText() => $"{StepTitle()}\n{State.Description}\ntask {taskId}";
+
+        private string? StepTitle()
+        {
+            if (State.PlanSteps is not [var only] || Addresses.ParseStep(only) is not { } step || State.BaseCommit is not { } at)
+            {
+                return null;
+            }
+
+            try
+            {
+                var document = (Addresses.Parse(State.Plan) == step.Plan ? Plan?.State().Document : null)
+                    ?? (PlanFiles.PathsOf(Repo.RootFolder, step.Plan) is [var path] ? path : null);
+                return document is not null && Repo.ReadFileAt(at, document) is { } text && Plans.Read(step.Plan, text).Find(step.Letter) is { } found
+                    ? StepTitles.Written(found.Text)
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
+        }
 
         private async Task RunStepAsync(RunStep action, CancellationToken cancellationToken)
         {
@@ -1684,7 +1756,7 @@ public sealed class Driver
         /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
         /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
@@ -1713,30 +1785,49 @@ public sealed class Driver
                 },
                 cancellationToken,
                 Addresses.Parse(State.WritesPlan),
-                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null);
+                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
+                selected);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
         {
-            var failed = new List<string>();
-            var what = "";
+            var head = State.Head!;
+            var result = "checks passed";
+            var succeeded = true;
+            var faulted = false;
             foreach (var name in step.Checks)
             {
-                var (exitCode, output, usage) = await RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken);
+                var outcome = await CheckReruns.RunAsync(
+                    config,
+                    name,
+                    selected => RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken, selected),
+                    () => ChangedUpTo(head));
+                // What a run of named tests used is not what the check uses.
+                var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
                 Append(new CheckResult
                 {
                     StepId = step.Id,
                     Attempt = attempt,
                     Name = name,
-                    ExitCode = exitCode,
-                    Output = output,
+                    ExitCode = outcome.ExitCode,
+                    Output = outcome.Output,
                     PeakMemoryMb = usage?.PeakMemoryMb,
                     ProcessorMs = usage?.ProcessorMs,
+                    Rerun = outcome.Rerun,
+                    Commit = outcome.Rerun is null ? null : head,
                 });
-                if (exitCode != 0)
+                if (outcome.PassedUnchanged)
                 {
-                    failed.Add(name);
-                    what = ReportText.Of(config, name, output) is { } report ? $": {ReportText.Line(report)}" : "";
+                    KeepPasses(name, outcome, head);
+                }
+
+                if (outcome.ExitCode != 0)
+                {
+                    succeeded = false;
+                    faulted = outcome.Rerun is { FaultAgain: not null };
+                    result = faulted
+                        ? FailedCheckText.Faulted(outcome.Rerun!)
+                        : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
                     break;
                 }
             }
@@ -1745,9 +1836,27 @@ public sealed class Driver
             {
                 StepId = step.Id,
                 Attempt = attempt,
-                Succeeded = failed.Count == 0,
-                Result = failed.Count == 0 ? "checks passed" : $"check failed: {failed[0]}{what}",
+                Succeeded = succeeded,
+                Result = result,
+                Faulted = faulted,
             });
+        }
+
+        private void KeepPasses(string check, CheckOutcome outcome, string commit) =>
+            UnchangedPassStore.Keep(driver.DataFolder, Repo.MainRootFolder, check, outcome.Tests, commit, taskId, driver._time);
+
+        // The files the task changed up to a commit, with anything it was brought up to date with; null where that
+        // cannot be told.
+        private IReadOnlyList<string>? ChangedUpTo(string commit)
+        {
+            try
+            {
+                return State.StartCommit is { } start && Repo.IsAncestor(start, commit) ? Repo.PathsChanged(start, commit) : null;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)
@@ -1924,7 +2033,7 @@ public sealed class Driver
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
             if (stopped)
             {
-                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt}, stopped at its time)\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, " (stopped at its time)"));
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
@@ -1933,7 +2042,11 @@ public sealed class Driver
             }
             else if (succeeded)
             {
+<<<<<<< 833349ac5105cfe86deeedceeff3b0ed704e94a0
                 commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
+=======
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
+>>>>>>> f71867715527a7fce7e4ec3e31ac4af4e227a93b
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
@@ -2048,7 +2161,8 @@ public sealed class Driver
                 var full = Path.Combine(worktree.Folder, relative);
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllText(full, text);
-                var commit = Repo.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
+                var kind = fileName == "outcome.md" ? CommitKind.Outcome : CommitKind.Summary;
+                var commit = Repo.CommitFile(worktree, relative, TaskMessage(kind, TitleText()));
                 Advance(Repo,branch, commit, head);
                 return commit;
             }

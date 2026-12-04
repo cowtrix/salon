@@ -539,7 +539,8 @@ public sealed class DeskRoom
 
                 if (step.Trim().Length == 0)
                 {
-                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task)), 0);
+                    var unchanged = new UnchangedPassStore(room._dataFolder).Of(room._archive.Root)?.Where(pass => pass.TaskId == task.TaskId).ToList();
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged), 0);
                 }
 
                 return Desk.StepStatus(task, step.Trim()) is { } told

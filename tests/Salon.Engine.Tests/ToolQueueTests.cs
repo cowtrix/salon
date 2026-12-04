@@ -12,6 +12,9 @@ public class ToolQueueTests
 
     private static readonly Dictionary<string, int> Small = new() { [ResourceNames.Memory] = 100, [ResourceNames.Processors] = 1 };
 
+    // Only ends a hung test: under the whole tier, work that takes seconds alone has taken minutes.
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
+
     private static SalonConfig WithTest(string command, Dictionary<string, int>? claims) =>
         DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = command, Claims = claims } } };
 
@@ -305,7 +308,7 @@ public class ToolQueueTests
         await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(30));
         await Task.Delay(300);
         queue.Free.Release();
-        await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+        await waiting.WaitAsync(Hung);
         await tools.DisposeAsync();
 
         var started = Assert.Single(log.OfType<ToolCallStarted>());
@@ -559,8 +562,9 @@ public class ToolQueueTests
     public async Task The_tool_timeout_does_not_run_while_the_call_waits()
     {
         using var repo = new TestRepo();
-        var queue = new FakeQueue { Delay = TimeSpan.FromMilliseconds(1500) };
-        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue, TimeSpan.FromMilliseconds(1000));
+        // The wait is longer than the timeout, and the timeout leaves a busy machine room to run the command.
+        var queue = new FakeQueue { Delay = TimeSpan.FromSeconds(6) };
+        var (tools, log) = Tools(repo, WithTest("git --version", Small), queue, TimeSpan.FromSeconds(5));
 
         var result = await tools.CallAsync("test", [], CancellationToken.None);
         await tools.DisposeAsync();

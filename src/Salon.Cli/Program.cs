@@ -42,6 +42,7 @@ public static class Program
         salon answer <task-id> <question> --option <letter> [<text>]
         salon answer <task-id> <question> --withdraw
         salon allow <weighted tokens>
+        salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon plan check
         salon plan address <file>
         salon plan approve <address> [--budget <weighted tokens>]
@@ -78,6 +79,9 @@ public static class Program
         the plan keeps its address, and what is ticked in it stays as it is.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
+        commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
+        merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
+        line of what changed, a second is the body.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
@@ -158,6 +162,7 @@ public static class Program
                 ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
+                ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
@@ -199,7 +204,7 @@ public static class Program
     private static async Task<int> RecheckAsync(string plan)
     {
         ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root));
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
@@ -857,6 +862,11 @@ public static class Program
     {
         Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
+        if (result.Fault is { } fault)
+        {
+            Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {

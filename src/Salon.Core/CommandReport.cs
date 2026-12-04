@@ -48,6 +48,9 @@ public sealed record CommandReport
 
     /// <summary>When the run broke off: the test running at the time, if the output names one.</summary>
     public string? RunningTest { get; init; }
+
+    /// <summary>The other tests running at the time, where the output lists more than <see cref="RunningTest"/>.</summary>
+    public IReadOnlyList<string> AlsoRunning { get; init; } = [];
 }
 
 /// <summary>Turns what a command left into a report. A pure function of the text.</summary>

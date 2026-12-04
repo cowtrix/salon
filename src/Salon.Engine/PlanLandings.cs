@@ -213,12 +213,12 @@ public static class PlanLandings
             }
 
             var marked = Plans.Tick(log.Plan, text, [gate]);
-            var tick = Written(repository, log.Plan, at, document, marked, $"{Git.CommitPrefix}tick {new StepAddress(log.Plan, gate)}");
+            var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
                 var summary = PlanSummaries.Text(log, state, marked, spending ?? new SpendingLimit(repository.MainRootFolder, time),
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
-                tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, $"{Git.CommitPrefix}summary of plan {log.Plan}");
+                tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }
 
             if (checkedOut != into)
@@ -229,7 +229,7 @@ public static class PlanLandings
             {
                 return null;
             }
-            else if (repository.Merge(tick, $"{Git.CommitPrefix}land {new StepAddress(log.Plan, gate)}") is { } said)
+            else if (repository.Merge(tick, CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = log.Plan }) is { } said)
             {
                 landed = new Landed(null, $"It was not merged into {into}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}", false);
                 return null;
@@ -268,7 +268,7 @@ public static class PlanLandings
     }
 
     /// <summary>A commit on top of <paramref name="commit"/> that holds one file as given. No branch moves.</summary>
-    internal static string Written(IRepository repository, Address plan, string commit, string document, string text, string message)
+    internal static string Written(IRepository repository, Address plan, string commit, string document, string text, CommitMessage message)
     {
         var folder = Path.Combine(Driver.WorktreeRootOf(repository.MainRootFolder, $"{plan}-landing"), $"tick-{Guid.NewGuid():N}"[..13]);
         var worktree = repository.AddWorkingCopy(folder, commit);

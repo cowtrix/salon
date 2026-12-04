@@ -1,8 +1,8 @@
 namespace Salon.Engine;
 
 /// <summary>
-/// The lock and the write shared by the files of the machine's queue: <see cref="ResourceQueue"/>'s and
-/// <see cref="CommandRuns"/>'s, which are changed under one lock.
+/// The lock and the write shared by the files of the machine's queue: <see cref="ResourceQueue"/>'s,
+/// <see cref="CommandRuns"/>'s and <see cref="UnchangedPassStore"/>'s, which are changed under one lock.
 /// </summary>
 internal static class QueueFiles
 {

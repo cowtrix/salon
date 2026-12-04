@@ -85,7 +85,11 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string> Difference);
 
 /// <summary>A check that failed on a plan's branch or for its landing, and still stands.</summary>
-public sealed record PlanFailedCheckView(BranchFailure Of, string Check, string Commit);
+public sealed record PlanFailedCheckView(BranchFailure Of, string Check, string Commit, bool Twice = false);
+
+/// <summary>A check of the plan's branch that failed, then passed unchanged.</summary>
+/// <param name="Tests">The tests run again alone, joined; empty where the whole check was.</param>
+public sealed record PlanPassedCheckView(string Check, string Commit, string Tests);
 
 /// <summary>Something of a plan that stands and waits on someone above its tasks, as the page shows it.</summary>
 /// <param name="Key">The engine's key of it.</param>
@@ -164,6 +168,9 @@ public sealed record PlanView
 
     /// <summary>The failed checks that may be run again; none for a plan that has ended.</summary>
     public IReadOnlyList<PlanFailedCheckView> FailedChecks { get; init; } = [];
+
+    /// <summary>The last checks of the plan's branch that failed, then passed unchanged, the newest last.</summary>
+    public IReadOnlyList<PlanPassedCheckView> PassedUnchanged { get; init; } = [];
 
     /// <summary>A task of the plan has neither merged nor been dropped: declining the plan ends it.</summary>
     public bool TasksUnderWay { get; init; }
@@ -249,7 +256,8 @@ public sealed record PlanView
                 ? []
                 : [.. Enum.GetValues<BranchFailure>()
                     .Where(of => state.FailureOf(of) is not null)
-                    .Select(of => new PlanFailedCheckView(of, state.FailureOf(of)!.Check, state.FailureOf(of)!.Commit))],
+                    .Select(of => new PlanFailedCheckView(of, state.FailureOf(of)!.Check, state.FailureOf(of)!.Commit, state.FailureOf(of)!.Rerun is not null))],
+            PassedUnchanged = [.. state.PassedUnchanged.TakeLast(3).Select(passed => new PlanPassedCheckView(passed.Rerun.Check, passed.Commit, string.Join(", ", passed.Rerun.Tests)))],
             TasksUnderWay = state.Tasks.Any(task => !task.Dropped && task.Merged is null),
             Escalations = EscalationsOf(document, state, escalations ?? []),
         };

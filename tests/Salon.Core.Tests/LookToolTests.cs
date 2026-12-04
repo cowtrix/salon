@@ -73,6 +73,101 @@ public class LookToolTests
         Assert.Contains("serves no page", ToolCommands.Looking(Config("{}"), ["", "", "", "", "/"]).Refusal);
     }
 
+    private static LookPlan Stepping(string steps, params string[] paths) =>
+        ToolCommands.Looking(Config(), ["v", "", "", "", .. paths.Length > 0 ? paths : ["/a"], ToolCommands.StepsPrefix + steps]);
+
+    private static string Times(int count, string step) => $"[{string.Join(',', Enumerable.Repeat(step, count))}]";
+
+    [Fact]
+    public void Steps_are_read_with_what_each_needs_and_are_no_path()
+    {
+        var request = Stepping("""
+            [{"do":"click","name":"Pin","role":"button"},{"do":"hover","css":"#a"},{"do":"type","text":"hi"},
+             {"do":"type","text":"","name":"Words"},{"do":"press","key":"Shift+Tab"},{"do":"wheel","css":"#a","by":[0,-120.5]},
+             {"do":"drag","name":"Pin","by":[30,4]},{"do":"wait","ms":10000},{"do":"picture"}]
+            """, "/a", "/b").Request!;
+
+        Assert.Equal(["/a", "/b"], request.Paths);
+        Assert.Equal(
+            [
+                new LookStep("click") { Target = new LookTarget("Pin", "button", null) },
+                new LookStep("hover") { Target = new LookTarget(null, null, "#a") },
+                new LookStep("type") { Text = "hi" },
+                new LookStep("type") { Target = new LookTarget("Words", null, null) },
+                new LookStep("press") { Key = "Shift+Tab" },
+                new LookStep("wheel") { Target = new LookTarget(null, null, "#a"), By = (0, -120.5) },
+                new LookStep("drag") { Target = new LookTarget("Pin", null, null), By = (30, 4) },
+                new LookStep("wait") { Ms = 10000 },
+                new LookStep("picture"),
+            ],
+            request.Steps);
+    }
+
+    [Fact]
+    public void A_call_with_no_steps_has_none_and_a_logged_call_gives_its_view_and_paths_with_steps_or_without()
+    {
+        Assert.Empty(ToolCommands.Looking(Config(), ["v", "", "", "", "/a"]).Request!.Steps);
+        Assert.Empty(Stepping("[]").Request!.Steps);
+        foreach (var given in new string[][] { ["v", "", "", "", "/a", "/b"], ["v", "", "", "", "/a", "/b", """steps:[{"do":"picture"}]"""] })
+        {
+            var made = LookMade.Of(new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = ToolCommands.Look, Select = given });
+
+            Assert.Equal("v", made.View);
+            Assert.Equal(["/a", "/b"], made.Paths);
+        }
+    }
+
+    [Theory]
+    [InlineData("not json", "list of objects")]
+    [InlineData("""{"do":"picture"}""", "list of objects")]
+    [InlineData("""["picture"]""", "Step 1: a step is an object")]
+    [InlineData("""[{"ms":1}]""", "`do` is missing")]
+    [InlineData("""[{"do":"picture"},{"do":"swipe"}]""", "Step 2: 'swipe' is not something a step does")]
+    [InlineData("""[{"do":1}]""", "`do` is text")]
+    [InlineData("""[{"do":"click"}]""", "`click` needs a target")]
+    [InlineData("""[{"do":"hover","role":"button"}]""", "`role` goes with `name`")]
+    [InlineData("""[{"do":"click","css":"a","role":"button"}]""", "`role` goes with `name`")]
+    [InlineData("""[{"do":"click","name":"a","css":"a"}]""", "not both")]
+    [InlineData("""[{"do":"click","name":""}]""", "`name` is text that is not empty")]
+    [InlineData("""[{"do":"click","name":"a","by":[1,1]}]""", "`click` takes no `by`")]
+    [InlineData("""[{"do":"click","name":"a","name":"b"}]""", "given twice")]
+    [InlineData("""[{"do":"type","name":"a"}]""", "`type` needs `text`")]
+    [InlineData("""[{"do":"press"}]""", "`press` needs `key`")]
+    [InlineData("""[{"do":"press","key":"a","css":"a"}]""", "`press` takes no `css`")]
+    [InlineData("""[{"do":"wheel","by":[1,1]}]""", "`wheel` needs a target")]
+    [InlineData("""[{"do":"drag","css":"a"}]""", "`drag` needs `by`")]
+    [InlineData("""[{"do":"drag","css":"a","by":[1]}]""", "`by` is two numbers")]
+    [InlineData("""[{"do":"wheel","css":"a","by":["1",2]}]""", "`by` is two numbers")]
+    [InlineData("""[{"do":"wait"}]""", "`wait` needs `ms`")]
+    [InlineData("""[{"do":"wait","ms":0}]""", "from 1 to 10000")]
+    [InlineData("""[{"do":"wait","ms":10001}]""", "from 1 to 10000")]
+    [InlineData("""[{"do":"wait","ms":1.5}]""", "from 1 to 10000")]
+    [InlineData("""[{"do":"picture","name":"a"}]""", "`picture` takes no `name`")]
+    public void Steps_that_are_not_well_made_are_refused_with_the_reason(string steps, string reason)
+    {
+        var plan = Stepping(steps);
+
+        Assert.Null(plan.Request);
+        Assert.Contains(reason, plan.Refusal);
+    }
+
+    [Fact]
+    public void A_call_has_at_most_twenty_steps_and_gives_at_most_twelve_pictures_over_its_paths()
+    {
+        const string Wait = """{"do":"wait","ms":1}""";
+        const string Picture = """{"do":"picture"}""";
+
+        Assert.NotNull(Stepping(Times(20, Wait)).Request);
+        Assert.Contains("at most 20 steps; 21", Stepping(Times(21, Wait)).Refusal);
+        Assert.NotNull(Stepping(Times(12, Picture)).Request);
+        Assert.Contains("at most 12 pictures", Stepping(Times(13, Picture)).Refusal);
+        Assert.NotNull(Stepping(Times(4, Picture), "/a", "/b", "/c").Request);
+        Assert.Contains("would give 15", Stepping(Times(5, Picture), "/a", "/b", "/c").Refusal);
+        // The picture salon takes after a last step that is not one counts.
+        Assert.NotNull(Stepping($"[{Picture},{Wait}]", "/1", "/2", "/3", "/4", "/5", "/6").Request);
+        Assert.Contains("would give 18", Stepping($"[{Picture},{Picture},{Wait}]", "/1", "/2", "/3", "/4", "/5", "/6").Refusal);
+    }
+
     [Theory]
     [InlineData("""{ "serve": "s" }""", "{port}")]
     [InlineData("""{ "serve": "  " }""", "{port}")]
@@ -118,6 +213,8 @@ public class LookToolTests
         Assert.Contains("- `look` takes pictures of pages", withView);
         Assert.Contains("`view`", withView);
         Assert.Contains("read a file to see it", withView);
+        Assert.Contains("Give `steps`", withView);
+        Assert.Contains("at most 20 steps and gives at most 12 pictures", withView);
         Assert.Contains("- `look` takes pictures of pages", without);
         Assert.DoesNotContain("`view`", without);
     }

@@ -69,7 +69,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "describe_change", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -117,8 +117,26 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("ran look ,,,,/a,/b?c=d", Text(plain));
         Assert.Equal("ran look plans,true,800,600,/a", Text(full));
         var tool = Assert.Single(tools, t => t.Name == "look");
-        Assert.Equal(["dark", "height", "paths", "view", "width"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["dark", "height", "paths", "steps", "view", "width"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["paths"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+    }
+
+    [Fact]
+    public async Task The_look_tool_passes_steps_after_the_paths_whether_given_as_a_list_or_as_its_text()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var steps = JsonDocument.Parse("""[{"do":"picture"}]""").RootElement;
+        var listed = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = steps });
+        var written = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = """[{"do":"picture"}]""" });
+
+        Assert.Equal("""ran look ,,,,/a,steps:[{"do":"picture"}]""", Text(listed));
+        Assert.Equal(Text(listed), Text(written));
+        var schema = Assert.Single(tools, t => t.Name == "look").JsonSchema.GetProperty("properties").GetProperty("steps");
+        Assert.Equal(
+            "What to do on each path before and between pictures, in order. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position.",
+            schema.GetProperty("description").GetString());
     }
 
     [Fact]
@@ -134,6 +152,20 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["reason"], tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
         Assert.Equal(["reason"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
         Assert.Contains("cannot be done as asked", tool.Description);
+    }
+
+    [Fact]
+    public async Task The_describe_change_tool_takes_one_required_text_and_passes_it_on()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var said = await client.CallToolAsync("describe_change", new Dictionary<string, object?> { ["text"] = "Adds a button." });
+
+        Assert.Equal("ran describe_change Adds a button.", Text(said));
+        var tool = Assert.Single(tools, t => t.Name == "describe_change");
+        Assert.Equal(["text"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal("Says what your change does, for its commit message. At most 100 words of plain text. Call it before you end; a later call replaces an earlier one.", tool.Description);
     }
 
     [Fact]

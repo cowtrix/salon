@@ -614,7 +614,7 @@ public class PlanSchedulerTests
         main = repo.Head();
         Assert.Empty(Next(scheduler));
         var git = Repository(repo);
-        var byHand = git.MergeMarked(was, main, "By hand")!;
+        var byHand = git.MergeMarked(was, main, TestMessages.Said("By hand"))!;
         git.AdvanceBranch("tst/pl-1", byHand, was);
 
         Assert.Empty(Next(scheduler));
