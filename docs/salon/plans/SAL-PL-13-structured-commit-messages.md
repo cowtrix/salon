@@ -178,7 +178,7 @@ Nothing.
   `Salon.Core.Tests`. Tests cover each of the person's example lines as rendered, an author's
   whole message as under "Decided", a task with no address, a task with no step, and each
   refusal.
-- [ ] [[b]] {after a, SAL-PL-9b, SAL-PL-9i, SAL-PL-11c, SAL-PL-11d, SAL-PL-12d; large}
+- [x] [[b]] {after a, SAL-PL-9b, SAL-PL-9i, SAL-PL-11c, SAL-PL-11d, SAL-PL-12d; by SAL-TK-179; large}
   **Salon commits with typed messages.** `Merge`, `MergeCommits`, `MergeMarked`, `CommitAll`
   and `CommitFile` of `IRepository` take `CommitMessage`, defined by SAL-PL-13a. Both adapters
   check the message before anything is made, and write `salon: ` and the rendered message.
