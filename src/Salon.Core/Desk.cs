@@ -822,6 +822,11 @@ public static class Desk
             sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
         }
 
+        if (attempt.PutBack.Count > 0)
+        {
+            sb.Append($"  Wrote outside where it may, and salon put back: {Paths(attempt.PutBack)}\n");
+        }
+
         if (attempt.Decision is { } decision)
         {
             Decided(sb, decision);

@@ -884,8 +884,22 @@ in some modes **[research]**. Other providers may have no equivalent. So the gua
 be built from things salon controls:
 
 - **Write scope.** Each writing step runs in its own git worktree. Afterwards the driver
-  compares every changed and untracked file to the step's allowed paths and rejects the step on
-  a violation.
+  compares every changed and untracked file to the step's allowed paths.
+  **Decided 2026-12-04.** The person chose, for an author with a write scope, that salon puts
+  the files outside it back as they were before the attempt, before anything is committed, and
+  keeps the rest: a slip costs one file. The log names each file put back (`filesPutBack`),
+  apart from a violation that failed an attempt (`scopeViolation`). The reviewer of that
+  author's work is told which files they were, as is the author when it runs again, and the
+  checks run on what was kept. Where everything written was put back, the result says so. The
+  whole attempt still fails, and nothing of it is kept, where:
+  - any file written is a protected path, as a write to salon's own configuration stays serious;
+  - the plan's document is changed in a way its task may not change it, as putting it back
+    would also drop the task's ticks;
+  - the step may write nothing, as a verifier may not: its verdict would be on files it had
+    changed;
+  - a file cannot be put back.
+
+  What a tool call leaves behind is a rule of its own and still fails the attempt.
 - **Read scope.** The driver builds the directory a step can see. A spec-derived tester gets a
   checkout from before the implementation plus the plan, so it cannot read the code under
   test. This fixes the unenforced tester isolation in the original spec without depending on
@@ -1104,7 +1118,7 @@ written by the driver when the human decides.
   - loop counts against their limits
   - checks the driver ran, with pass or fail, and what failed
   - verifier findings and which of them led to changes
-  - scope violations and promotions to a higher tier
+  - scope violations, files put back, and promotions to a higher tier
   - human decisions at gates before the final one
   - what got in the task's way, under `## Friction` (below)
   - files changed
@@ -1149,7 +1163,7 @@ characters.
 | `nothing new` | A second or later attempt of an authoring step that changed no file its earlier attempts had not, with its tokens. A failed attempt that committed nothing is not one, and nothing is said of a step once the log does not name the files of one of its commits. |
 | `passed unchanged` | A check that failed and later passed with no new commit of the task's work, bringing up to date or conflict begun between. The failed tests are named where the check's report reader can name them. |
 | `waited` | The task's waits to start and for the machine's resources, as one item, where they come to 5 minutes or more in all. Also each escalation and budget stop, with how long it stood until it was retried, set to wait for another task, given more budget or given up, or that it has not been acted on. |
-| `stopped` | An escalation, a budget stop, a step or a check stopped at its time, and a write outside the write scope. |
+| `stopped` | An escalation, a budget stop, a step or a check stopped at its time, and a write outside the write scope, whether it failed the attempt or was put back. |
 | `review finding` | What a review that passed said beyond its verdict, quoted. |
 | `said` | Not counted: what a step's agent reported with `report_friction`, quoted whole. |
 

@@ -79,6 +79,8 @@ public static class SummaryWriter
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
         Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
             v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
+        Section(sb, "Files put back", events.OfType<FilesPutBack>(),
+            v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
         Section(sb, "Loops", events.OfType<LoopIteration>(),
             l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");

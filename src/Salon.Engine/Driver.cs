@@ -802,6 +802,15 @@ public sealed class Driver
             .ToList();
     }
 
+    /// <summary>
+    /// Whether salon may put the paths a step may not keep back and keep the rest of its work. Not where one is
+    /// protected, nor for a step that may write nothing, whose verdict would be on files it had changed, nor for the
+    /// plan's document, where putting it back would take the task's ticks with it.
+    /// </summary>
+    private static bool MayBePutBack(Step step, IReadOnlyList<string> protectedPaths, IReadOnlyList<string> outside, PlanDocumentChange? document) =>
+        step is { Kind: StepKind.Author, WriteScope.Count: > 0 }
+        && !outside.Any(path => Policy.IsProtected(protectedPaths, path) || document?.Holds(path) == true);
+
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
     internal static void CutTo(string path, int limit)
     {
@@ -2238,43 +2247,72 @@ public sealed class Driver
                 return;
             }
 
-            var changedPaths = Repo.ChangedPaths(worktree);
-            var left = tools.StillLeftBehind()
-                .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
-                .Where(call => call.Paths.Count > 0)
-                .ToList();
-            if (left.Count > 0)
+            void Violated(IReadOnlyList<string> paths, string why)
             {
-                var paths = left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList();
                 Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = paths });
-                Append(new StepFinished
-                {
-                    StepId = step.Id,
-                    Attempt = action.Attempt,
-                    Succeeded = false,
-                    StoppedAtTime = ranOut,
-                    Result = "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
-                        + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.",
-                });
-                return;
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, StoppedAtTime = ranOut, Result = why });
             }
 
-            var document = PlanDocumentIn(worktree);
-            var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
-            if (outside.Count > 0)
+            // Before either commit below: what may not be kept is put back, or the attempt fails.
+            var changedPaths = Repo.ChangedPaths(worktree);
+            var putBack = new List<string>();
+            while (true)
             {
-                Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = outside });
-                Append(new StepFinished
+                var left = tools.StillLeftBehind()
+                    .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
+                    .Where(call => call.Paths.Count > 0)
+                    .ToList();
+                if (left.Count > 0)
                 {
-                    StepId = step.Id,
-                    Attempt = action.Attempt,
-                    Succeeded = false,
-                    StoppedAtTime = ranOut,
-                    Result = $"scope violation: {PlanDocumentChange.Explain(outside, document)}",
-                });
-                return;
+                    Violated(
+                        left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList(),
+                        "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                            + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.");
+                    return;
+                }
+
+                var document = PlanDocumentIn(worktree);
+                var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
+                if (outside.Count == 0)
+                {
+                    break;
+                }
+
+                if (!MayBePutBack(step, _protectedPaths, outside, document))
+                {
+                    Violated(outside, $"scope violation: {PlanDocumentChange.Explain(outside, document)}");
+                    return;
+                }
+
+                try
+                {
+                    Repo.PutBack(worktree, outside);
+                    // Looked at again: an ignore rule put back may uncover files that it hid.
+                    changedPaths = Repo.ChangedPaths(worktree);
+                }
+                catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+                {
+                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. They could not be put back: {e.Message}");
+                    return;
+                }
+
+                if (outside.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
+                {
+                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. These could not be put back: {string.Join(", ", stayed)}");
+                    return;
+                }
+
+                putBack.AddRange(outside);
             }
 
+            if (putBack.Count > 0)
+            {
+                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack });
+            }
+
+            var nothingLeft = putBack.Count > 0 && changedPaths.Count == 0
+                ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(putBack)}. "
+                : "";
             string? commit = null;
             var asking = succeeded && State.Unanswered.Any(q => q.StepId == step.Id);
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
@@ -2298,8 +2336,14 @@ public sealed class Driver
                 else if (!asking && step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
                 {
                     succeeded = false;
-                    result = $"The step changed nothing, so there is nothing to check or review. Its agent ended with: {result}";
+                    result = $"The step changed nothing, so there is nothing to check or review. {nothingLeft}Its agent ended with: {result}";
+                    nothingLeft = "";
                 }
+            }
+
+            if (nothingLeft.Length > 0)
+            {
+                result = $"{nothingLeft}Its agent ended with: {result}";
             }
 
             var files = commit is null

@@ -10,7 +10,7 @@ public class PromptTests
         ## Where you may write
 
         You may create or change files only where these patterns match: `src/**`, `tests/**`.
-        If anything else is created or changed, the whole attempt is discarded.
+        A file you create or change elsewhere is put back as it was, and the rest of your work is kept. A change to a protected path discards the whole attempt.
 
         """;
 

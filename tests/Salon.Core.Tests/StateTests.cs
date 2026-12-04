@@ -12,6 +12,7 @@ public class EventJsonTests
         new FileChanged { StepId = "s", Attempt = 1, Path = "src/a b.cs" },
         new UsageReported { StepId = "s", Attempt = 1, InputTokens = 3, OutputTokens = 4 },
         new ScopeViolation { StepId = "s", Attempt = 1, Paths = ["x", "y"] },
+        new FilesPutBack { StepId = "s", Attempt = 1, Paths = ["x", "y"] },
         new SessionCompressed { StepId = "s", Attempt = 1, Trigger = "auto", TokensBefore = 150000 },
         new CheckResult { StepId = "c", Attempt = 1, Name = "build", ExitCode = 1, Output = "boom" },
         new StepFinished { StepId = "s", Attempt = 1, Succeeded = true, Commit = "def", Result = "ok" },

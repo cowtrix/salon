@@ -113,6 +113,19 @@
                 </div>
             }
 
+            @if (attempt.PutBack.Count > 0)
+            {
+                <div class="result">
+                    <h3 data-tip="Written out of scope; the rest was kept">Put back</h3>
+                    <ul class="files">
+                        @foreach (var path in attempt.PutBack)
+                        {
+                            <li><code>@path</code></li>
+                        }
+                    </ul>
+                </div>
+            }
+
             @if (attempt.Checks.Count > 0 || attempt.QueuedCheck is not null)
             {
                 <h3>Checks</h3>

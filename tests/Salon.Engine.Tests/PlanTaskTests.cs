@@ -481,7 +481,10 @@ public class PlanTaskTests
         var result = await Start(repo, "t", Passing, "TST-PL-1b");
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.Equal(["src/ok.txt"], Assert.Single(repo.Events("t").OfType<ScopeViolation>()).Paths);
+        Assert.Equal(["src/ok.txt"], repo.Events("t").OfType<FilesPutBack>().First().Paths);
+        Assert.Contains(repo.Events("t").OfType<StepFinished>(), f => !f.Succeeded
+            && f.Result.StartsWith("The step changed nothing", StringComparison.Ordinal)
+            && f.Result.Contains("salon put it back: src/ok.txt.", StringComparison.Ordinal));
         Assert.Equal(repo.Rev("tst/pl-1"), Plan(repo).Base);
     }
 

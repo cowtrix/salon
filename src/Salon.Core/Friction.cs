@@ -459,7 +459,10 @@ public static class Friction
     private static IEnumerable<Found> OutsideScope(Reading reading) =>
         reading.Log.OfType<ScopeViolation>()
             .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
-                $"wrote outside the write scope: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}"));
+                $"wrote outside the write scope: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}"))
+            .Concat(reading.Log.OfType<FilesPutBack>()
+                .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
+                    $"wrote outside the write scope, and salon put back: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}")));
 
     private static IEnumerable<Found> ReviewFindings(Reading reading) =>
         reading.Log.OfType<StepFinished>()

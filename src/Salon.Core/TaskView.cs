@@ -99,6 +99,9 @@ public sealed record AttemptView
     /// <summary>The check now waiting for resources, when one is. Null once it has its result or the attempt has ended.</summary>
     public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
+
+    /// <summary>What the attempt wrote outside where it may and salon put back, keeping the rest.</summary>
+    public IReadOnlyList<string> PutBack { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
 
     /// <summary>The rights the attempt was granted when it started; empty for a step with none, and in a log from before rights.</summary>
@@ -419,6 +422,9 @@ public sealed record TaskView
                 case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.ScopeViolations.AddRange(x.Paths);
                     break;
+                case FilesPutBack x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.PutBack.AddRange(x.Paths);
+                    break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);
                     attempt.QueuedCheck = null;
@@ -651,6 +657,7 @@ public sealed record TaskView
         public readonly List<CheckResult> Checks = [];
         public readonly List<CheckView> CheckReports = [];
         public readonly List<string> ScopeViolations = [];
+        public readonly List<string> PutBack = [];
         public readonly List<SessionCompressed> Compressions = [];
         public QueuedCheck? QueuedCheck;
         public IReadOnlyList<StepRight> Granted = [];
@@ -691,6 +698,7 @@ public sealed record TaskView
             CheckReports = CheckReports,
             QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
+            PutBack = PutBack,
             Compressions = Compressions,
             Granted = Granted,
         };

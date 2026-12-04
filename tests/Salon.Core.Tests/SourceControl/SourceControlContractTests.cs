@@ -1632,6 +1632,28 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void PutBack_undoes_a_changed_a_new_a_deleted_and_a_renamed_file_and_leaves_the_rest()
+    {
+        var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(copy.Folder, "a.txt", "different\n");
+        File.Move(Path.Combine(copy.Folder, "b.txt"), Path.Combine(copy.Folder, "renamed.txt"));
+        Write(copy.Folder, "new [1].txt", "new\n");
+        Write(copy.Folder, "dir/deeper/new.txt", "new\n");
+        Write(copy.Folder, "kept.txt", "kept\n");
+
+        repo.R.PutBack(copy, ["a.txt", "b.txt", "renamed.txt", "new [1].txt", "dir/deeper/new.txt"]);
+
+        Assert.Equal(["kept.txt"], repo.R.ChangedPaths(copy));
+        Assert.Equal(Files["a.txt"], File.ReadAllText(Path.Combine(copy.Folder, "a.txt")));
+        Assert.True(File.Exists(Path.Combine(copy.Folder, "b.txt")));
+        Assert.False(File.Exists(Path.Combine(copy.Folder, "renamed.txt")));
+        Assert.NotNull(repo.R.CommitAll(copy, Said("kept")));
+        Assert.Empty(repo.R.ChangedPaths(copy));
+        Assert.False(File.Exists(Path.Combine(copy.Folder, "dir", "deeper", "new.txt")));
+    }
+
+    [Fact]
     public void ChangedPaths_leaves_out_ignored_files_and_IgnoredFiles_lists_them()
     {
         var repo = Make();

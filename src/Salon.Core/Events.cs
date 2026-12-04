@@ -27,6 +27,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
+[JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
 [JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
 [JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
@@ -382,7 +383,16 @@ public sealed record StartAdmitted : TaskEvent
     public long WaitedMs { get; init; }
 }
 
+/// <summary>Files an attempt wrote that it may not keep, for which the whole attempt failed.</summary>
 public sealed record ScopeViolation : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public IReadOnlyList<string> Paths { get; init; } = [];
+}
+
+/// <summary>Files an author wrote outside where it may, which salon put back as they were before the attempt. The rest of its work stands.</summary>
+public sealed record FilesPutBack : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }

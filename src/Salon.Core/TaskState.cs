@@ -131,6 +131,9 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Every time files were put back, over all attempts, in the order made.</summary>
+    public ImmutableList<FilesPutBack> PutBack { get; init; } = [];
+
     /// <summary>The calls to <c>look</c> that were carried out, in the order made, whatever came of them.</summary>
     public ImmutableList<LookMade> Looks { get; init; } = [];
 
@@ -297,6 +300,7 @@ public sealed record TaskState
                 SentBackBy = x.From,
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
+            FilesPutBack x => this with { PutBack = PutBack.Add(x) },
             Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
             ProviderLimitReached => this with { Outcome = TaskOutcome.ProviderLimit },

@@ -434,6 +434,28 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             .Select(entry => entry[3..])
             .ToList();
 
+    public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths)
+    {
+        var environment = InCopy(copy);
+        var committed = Must(copy.Folder, environment, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // In batches, as a command line holds only so much.
+        void On(IEnumerable<string> some, params string[] command)
+        {
+            foreach (var batch in some.Chunk(50))
+            {
+                Must(copy.Folder, environment, ["--literal-pathspecs", .. command, "--", .. batch]);
+            }
+        }
+
+        On(paths, "reset", "--quiet", "HEAD");
+        // New files go first, as one may stand where a committed file or folder was.
+        On(paths.Where(path => !committed.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
+        On(paths.Where(committed.Contains), "checkout", "--quiet", "HEAD");
+    }
+
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
         Must(copy.Folder, InCopy(copy), "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries);

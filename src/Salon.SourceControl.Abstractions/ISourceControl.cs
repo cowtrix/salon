@@ -235,6 +235,12 @@ public interface IRepository
     /// </summary>
     IReadOnlyList<string> ChangedPaths(WorkingCopy copy);
 
+    /// <summary>
+    /// Puts paths, as <see cref="ChangedPaths"/> gives them, back as the copy's commit has them: a changed or deleted
+    /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done.
+    /// </summary>
+    void PutBack(WorkingCopy copy, IReadOnlyList<string> paths);
+
     /// <summary>Every file in the working copy that an ignore rule covers, relative to its root, with forward slashes.</summary>
     IReadOnlyList<string> IgnoredFiles(WorkingCopy copy);
 

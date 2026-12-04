@@ -111,7 +111,19 @@ public static class PromptBuilder
                 }
             }
 
-            sb.Append("If anything else is created or changed, the whole attempt is discarded.\n");
+            if (step.WriteScope.Count == 0)
+            {
+                sb.Append("If anything else is created or changed, the whole attempt is discarded.\n");
+            }
+            else
+            {
+                var ofDocument = state.Plan is not null || tools?.Contains(PlanStepTool.Tool) == true ? ", or one to the plan's document that is not allowed," : "";
+                sb.Append("A file you create or change elsewhere is put back as it was, and the rest of your work is kept. ");
+                sb.Append($"A change to a protected path{ofDocument} discards the whole attempt.\n");
+            }
+
+            PutBack(sb, state.PutBack.Where(p => p.StepId == step.Id),
+                "Salon put these files back as they were before the attempt that wrote them, as they were outside where this step may write. Your working copy does not hold what that attempt wrote there.");
 
             if (state.Conflict is { } conflict && conflict.StepId == step.Id)
             {
@@ -154,6 +166,9 @@ public static class PromptBuilder
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
+
+            PutBack(sb, state.PutBack.Where(p => step.Verifies.Count == 0 || step.Verifies.Contains(p.StepId)),
+                "The author wrote these files outside where it may write, and salon put them back, so the change does not hold what was written there. Judge the change as it is. Where it rests on what was put back, say so in your findings.");
 
             if (state.Conflict is { } merged)
             {
@@ -293,6 +308,19 @@ public static class PromptBuilder
         }
 
         return sb.ToString();
+    }
+
+    private static void PutBack(StringBuilder sb, IEnumerable<FilesPutBack> put, string what)
+    {
+        var all = put.ToList();
+        if (all.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append($"\n## Files salon put back\n\n{what}\n\n");
+        // A path is an agent's words, so it is fenced like any other.
+        sb.Append(Fenced(string.Join('\n', all.Select(p => $"step {p.StepId}, attempt {p.Attempt}: {Desk.Paths(p.Paths)}")))).Append('\n');
     }
 
     /// <summary>

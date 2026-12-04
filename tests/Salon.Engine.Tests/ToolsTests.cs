@@ -104,7 +104,8 @@ public class ToolsTests
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
         Assert.Contains("outside where this step may write: README.md", refused.Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
-        Assert.Equal(["README.md"], Assert.Single(events.OfType<ScopeViolation>()).Paths);
+        Assert.Equal(["README.md"], Assert.Single(events.OfType<FilesPutBack>()).Paths);
+        Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
     }
 
     [Fact]

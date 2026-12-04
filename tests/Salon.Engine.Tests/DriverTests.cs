@@ -34,7 +34,7 @@ public class DriverTests
     [InlineData("other/deep/a.txt")]
     [InlineData("my docs/a b.txt")]
     [InlineData("src/../outside.txt")]
-    public async Task A_write_outside_the_scope_fails_the_step_and_keeps_nothing(string path)
+    public async Task A_write_outside_the_scope_is_put_back_and_the_rest_is_kept(string path)
     {
         using var repo = new SimulatedTestRepo();
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [path] = "intruder" } };
@@ -42,11 +42,59 @@ public class DriverTests
         var result = await repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
 
         var reported = Globs.Normalize(Path.GetRelativePath(repo.Root, Path.GetFullPath(Path.Combine(repo.Root, path))));
-        var violation = Assert.Single(repo.Events(result.TaskId).OfType<ScopeViolation>());
-        Assert.Equal([reported], violation.Paths);
-        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+        var events = repo.Events(result.TaskId);
+        Assert.Equal([reported], Assert.Single(events.OfType<FilesPutBack>()).Paths);
+        Assert.Empty(events.OfType<ScopeViolation>());
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
         Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
+        Assert.Equal(reported == "README.md", repo.BranchHas(result.TaskBranch, reported));
+        Assert.Equal(["src/ok.txt"], events.OfType<StepFinished>().Single(f => f.StepId == "implement").Files);
+    }
+
+    [Fact]
+    public async Task The_author_and_the_reviewer_are_told_what_was_put_back_and_the_checks_run_on_what_is_kept()
+    {
+        using var repo = new SimulatedTestRepo();
+        var slip = new FakeAttempt { Files = { ["src/ok.txt"] = "nope", ["README.md"] = "intruder" } };
+        var provider = new FakeProvider(Script(slip, Passing));
+
+        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions());
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        var events = repo.Events(result.TaskId);
+        Assert.Equal(1, Assert.Single(events.OfType<FilesPutBack>()).Attempt);
+        Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
+        Assert.Contains(events.OfType<LoopIteration>(), l => l.From == "check");
+
+        var authors = provider.Requests.Where(r => r.StepId == "implement").ToList();
+        Assert.DoesNotContain("## Files salon put back", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("is put back as it was, and the rest of your work is kept", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("## Files salon put back", authors[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("step implement, attempt 1: README.md", authors[1].Prompt, StringComparison.Ordinal);
+        var reviewer = provider.Requests.First(r => r.StepId == "review").Prompt;
+        Assert.Contains("step implement, attempt 1: README.md", reviewer, StringComparison.Ordinal);    }
+
+    [Theory]
+    [InlineData("docs/salon/salon.json", null)]
+    [InlineData(".claude/settings.json", "README.md")]
+    public async Task A_write_to_a_protected_path_fails_the_whole_attempt_and_keeps_nothing(string guarded, string? besides)
+    {
+        using var repo = new SimulatedTestRepo();
+        string[] paths = besides is null ? [guarded] : [guarded, besides];
+        var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } };
+        foreach (var path in paths)
+        {
+            attempt.Files[path] = "intruder";
+        }
+
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal(paths.Order(StringComparer.Ordinal), Assert.Single(events.OfType<ScopeViolation>()).Paths.Order(StringComparer.Ordinal));
+        Assert.Empty(events.OfType<FilesPutBack>());
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Equal(repo.Head(), repo.Rev(result.TaskBranch));
     }
 

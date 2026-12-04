@@ -403,6 +403,31 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return Store.Changed(state.Folder, store.Find(state.Commit).Tree);
     });
 
+    public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths) => Locked(() =>
+    {
+        var state = Known(copy);
+        var tree = store.Find(state.Commit).Tree;
+        foreach (var path in paths.OrderBy(tree.ContainsKey))
+        {
+            var file = Store.Full(Path.Combine(state.Folder, path));
+            if (!Store.Within(file, state.Folder))
+            {
+                throw new SourceControlException($"'{path}' is not in the working copy.");
+            }
+
+            if (tree.TryGetValue(path, out var content))
+            {
+                Store.Write(state.Folder, path, content);
+            }
+            else if (File.Exists(file))
+            {
+                Store.Delete(state.Folder, path);
+            }
+
+            state.Index.Staged.Remove(path);
+        }
+    });
+
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) => Locked(() =>
     {
         var state = Known(copy);

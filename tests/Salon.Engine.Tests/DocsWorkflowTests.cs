@@ -115,16 +115,17 @@ public class DocsWorkflowTests
 
     [Fact]
     [Trait("Tier", "process")]
-    public async Task A_docs_task_that_writes_under_src_has_its_attempt_discarded()
+    public async Task A_docs_task_that_writes_only_under_src_has_it_put_back_and_has_changed_nothing()
     {
         using var repo = new TestRepo();
         var provider = new FakeProvider(WriteScript("src/x.cs"));
 
         var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
-        var violation = Assert.Single(repo.Events("t").OfType<ScopeViolation>());
-        Assert.Equal(["src/x.cs"], violation.Paths);
-        Assert.Equal("write", violation.StepId);
+        var put = repo.Events("t").OfType<FilesPutBack>().First();
+        Assert.Equal(["src/x.cs"], put.Paths);
+        Assert.Equal("write", put.StepId);
+        Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.False(repo.BranchHas(result.TaskBranch, "src/x.cs"));
     }

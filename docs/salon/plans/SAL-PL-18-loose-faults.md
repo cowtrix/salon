@@ -191,7 +191,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   and the task says which.
 - [x] [[h]] {human} **Settle the open points.**
   The person answers each point under "Decided".
-- [ ] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e} **Handle writes out of scope.**
+- [x] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e; by SAL-TK-210} **Handle writes out of scope.**
   `Driver` does with a write outside a step's scope what the person chose for the scope
   violation point under "Decided". Where files are put back, the log names each file, the
   author and the reviewer are told, and the checks run on what is kept. `design.md` says
