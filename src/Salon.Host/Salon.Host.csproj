@@ -6,4 +6,7 @@
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
     <ProjectReference Include="..\Salon.UI\Salon.UI.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Salon.Host.Tests" />
+  </ItemGroup>
 </Project>
