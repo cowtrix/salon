@@ -17,7 +17,7 @@ public sealed record Finish(TaskOutcome Outcome) : DriverAction;
 
 public sealed record WaitForGate(string StepId) : DriverAction;
 
-/// <summary>The task escalated, or stopped for budget or at the provider's limit, and goes no further until the human acts.</summary>
+/// <summary>The task escalated, or stopped for budget or at the provider's limit, and goes no further until it is moved from outside.</summary>
 public sealed record WaitForHuman : DriverAction;
 
 /// <summary>A step ended asking, and goes no further until the person has answered what it waits on.</summary>

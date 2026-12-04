@@ -722,7 +722,12 @@ limit has not hit one. A reset given as a time of day is read as the next such l
 - **A step** so ended is not finished. The task stops, not escalated, and no loop count or
   time-out is counted. `salon resume` runs the same attempt again from its base: what the agent
   had written is dropped, and what it asked stays. An agent that had already said the work
-  cannot be done is taken at its word. Nothing resumes the task by itself.
+  cannot be done is taken at its word. The server resumes the task once the reset of its latest
+  stop has passed, whether or not the task is of a plan: the work was already approved, and
+  waiting costs nothing. It has `salon resume` run, as the person would, and starts nothing
+  itself. A resume it asked for is not asked for again for 5 minutes. A reset already past when
+  the stop is recorded is waited on for 5 minutes too. Where no reset is known, or no server
+  runs, the task waits for the person, who may also resume it before the reset.
 - **A turn** of an owner or a Desk so ended neither answers nor fails what it was told: that
   stays pending and still the agent's. No turn is given before the reset. Where no reset is
   known, none is given for 15 minutes unless the person says something. A turn asked for in

@@ -14,7 +14,8 @@ namespace Salon.Engine.Tests;
 /// </summary>
 internal static class SimulatedTestRepoDrivers
 {
-    public static Driver Driver(this SimulatedTestRepo repo, FakeProvider provider) => new(repo.Root, provider, sourceControl: repo.Source);
+    public static Driver Driver(this SimulatedTestRepo repo, FakeProvider provider, TimeProvider? time = null) =>
+        new(repo.Root, provider, time, sourceControl: repo.Source);
 }
 
 /// <summary>

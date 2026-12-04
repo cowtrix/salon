@@ -49,7 +49,8 @@ public interface IPlanCommands
 /// its checks run here, apart from the starting, one run for a plan at a time. Where the plans have owners, each
 /// owner is told what happens to its plan and given a turn on it, and a ready step is the owner's to brief until
 /// that turn has ended: then it is started here with its line. A task of no plan that waits to be retried after
-/// another is followed here too, in every listed repository; one that cannot be is left for a while.
+/// another is followed here too, in every listed repository; one that cannot be is left for a while. So is a task
+/// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -73,6 +74,8 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, Core.Address Plan), Task> _checking = [];
     private readonly Dictionary<string, RetryWaits> _waits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
+    private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CancellationToken _stopping;
 
@@ -86,6 +89,7 @@ public sealed class PlanRunner(
         foreach (var repository in repositories.Read())
         {
             await FollowAsync(repository);
+            await ResumeAsync(repository);
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
@@ -212,6 +216,53 @@ public sealed class PlanRunner(
             {
                 _unfollowed[(repository.Path, wait)] = _time.GetUtcNow();
                 logger?.LogWarning("Task {Task} of {Repository} was not retried after {After}: {Why}", wait.TaskId, repository.Key, wait.After, outcome.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resumes the tasks of a repository whose reset at the provider's limit has passed. A stop asked for is left for
+    /// a while whatever came of it, since the log may not show the resume yet.
+    /// </summary>
+    private async Task ResumeAsync(ListedRepository repository)
+    {
+        IReadOnlyList<ResumeDue> due;
+        try
+        {
+            if (!_resets.TryGetValue(repository.Path, out var resets))
+            {
+                _resets[repository.Path] = resets = new LimitResets(repository.Path, sourceControl);
+            }
+
+            due = resets.Due(_time.GetUtcNow());
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The tasks of {Repository} stopped at the provider's limit could not be read.", repository.Key);
+            return;
+        }
+
+        foreach (var stop in due)
+        {
+            if (_resumeAsked.TryGetValue((repository.Path, stop), out var at) && _time.GetUtcNow() - at < PlanScheduler.Patience)
+            {
+                continue;
+            }
+
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.ResumeTaskAsync(repository.Key, stop.TaskId);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            _resumeAsked[(repository.Path, stop)] = _time.GetUtcNow();
+            if (!outcome.Done)
+            {
+                logger?.LogWarning("Task {Task} of {Repository} was not resumed after the provider's limit reset: {Why}", stop.TaskId, repository.Key, outcome.Message);
             }
         }
     }

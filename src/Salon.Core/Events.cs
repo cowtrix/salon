@@ -593,9 +593,10 @@ public sealed record ProviderLimitReached : TaskEvent
     public string Said { get; init; } = "";
 }
 
-/// <summary>The human had a task stopped at the provider's limit go on.</summary>
+/// <summary>A task stopped at the provider's limit was resumed: by the human, or by the server once the reset had passed.</summary>
 public sealed record ProviderLimitResumed : TaskEvent
 {
+    /// <summary>The repository's user name, whichever of the two resumed it.</summary>
     public string By { get; init; } = "";
 }
 

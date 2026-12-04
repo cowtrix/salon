@@ -391,7 +391,8 @@ public sealed class WorldView
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
-        // A task that escalated or stopped for budget or at the provider's limit waits until the human acts; one that was ended there does not.
+        // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
+        // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
         var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers
             || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
 

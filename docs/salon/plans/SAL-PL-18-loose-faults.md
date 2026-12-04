@@ -200,7 +200,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   The texts `plan.md` and `review-plan.md` in `src/Salon.Core/Texts`, and any check at
   approval, do what the person chose for the `design.md` point under "Decided". `design.md`
   says the same. Tests cover any line or refusal that salon adds.
-- [ ] [[m]] {after k, h} **Resume after the limit resets.**
+- [x] [[m]] {after k, h; by SAL-TK-212} **Resume after the limit resets.**
   The server resumes a task stopped at the provider's limit once the known reset time has
   passed, as chosen for the usage limit point under "Decided". A reader in `src/Salon.Engine`,
   beside `RetryWaits.cs`, says from the tasks' logs which are due. `PlanRunner.cs` in

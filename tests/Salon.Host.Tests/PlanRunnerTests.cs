@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers.Fake;
 using Salon.UI;
 
 namespace Salon.Host.Tests;
@@ -34,6 +35,15 @@ public class PlanRunnerTests
         {
             var outcome = inner is null ? new CommandOutcome(false, "refused") : await inner.StartStepAsync(repository, step);
             Asked.Add((repository, step, outcome));
+            return outcome;
+        }
+
+        public List<(string TaskId, CommandOutcome Outcome)> Resumed { get; } = [];
+
+        public async Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId)
+        {
+            var outcome = inner is null ? new CommandOutcome(false, "refused") : await inner.ResumeTaskAsync(repository, taskId);
+            Resumed.Add((taskId, outcome));
             return outcome;
         }
     }
@@ -133,6 +143,34 @@ public class PlanRunnerTests
     }
 
     [Fact]
+    public async Task The_server_resumes_a_task_stopped_at_the_providers_limit_once_the_reset_has_passed()
+    {
+        using var launch = new LaunchRepo();
+        var clock = new Clock(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var limited = Salon.Engine.Tests.TestRepo.Passing with { Limit = new FakeLimit { ResetsAt = clock.Now.AddHours(1) } };
+        var driver = new Driver(launch.Repo.Root, new FakeProvider(Salon.Engine.Tests.TestRepo.Script(limited)), clock);
+        // What salon resume makes its provider from, which passes where the one that started the task stopped.
+        var provider = ConfigLoader.Load(launch.Repo.Root);
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });
+        var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
+        var runner = new PlanRunner(Listed(launch), commands, time: clock);
+
+        await runner.RunOnceAsync();
+        Assert.Empty(commands.Resumed);
+
+        clock.Now = clock.Now.AddHours(1);
+        await runner.RunOnceAsync();
+        var (taskId, outcome) = Assert.Single(commands.Resumed);
+        Assert.True(outcome.Done, outcome.Message);
+        launch.WaitUntilAtRest(taskId);
+        await runner.RunOnceAsync();
+
+        Assert.Single(commands.Resumed);
+        Assert.Single(launch.Repo.Events("r").OfType<ProviderLimitResumed>());
+        Assert.True(Assert.Single(launch.Repo.Events("r").OfType<StepFinished>(), s => s.StepId == "implement").Succeeded);
+    }
+
+    [Fact]
     public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
     {
         using var launch = new LaunchRepo();
@@ -190,7 +228,7 @@ public class PlanRunnerTests
     [Fact]
     public async Task The_server_starts_a_mend_for_a_branch_in_conflict_and_the_steps_once_its_merge_is_checked()
     {
-        var resolving = new Salon.Providers.Fake.FakeAttempt { Files = { ["src/existing.txt"] = "both\n", ["src/ok.txt"] = "pass" } };
+        var resolving = new FakeAttempt { Files = { ["src/existing.txt"] = "both\n", ["src/ok.txt"] = "pass" } };
         using var launch = new LaunchRepo(fake: Salon.Engine.Tests.TestRepo.Script(resolving));
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");

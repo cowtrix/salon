@@ -109,6 +109,9 @@ public sealed record TaskState
 
     /// <summary>Set while the task waits because its plan's budget was used up.</summary>
     public bool PlanStop { get; init; }
+
+    /// <summary>The latest stop at the provider's usage limit, until the task is resumed from it; null otherwise.</summary>
+    public ProviderLimitReached? ProviderStop { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
     public string? CurrentStep { get; init; }
@@ -303,8 +306,8 @@ public sealed record TaskState
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
             Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
-            ProviderLimitReached => this with { Outcome = TaskOutcome.ProviderLimit },
-            ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false },
+            ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
+            ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,
