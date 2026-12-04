@@ -6,8 +6,8 @@
     "verifier": { "id": "claude-opus-5-5", "weight": 2 }
   },
   "checks": {
-    "build": { "run": "dotnet build", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
-    "test": { "run": "dotnet test --filter \"Tier!=process&Tier!=slow&Tier!=live\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
+    "build": { "run": "dotnet build -m:6", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
+    "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
     "process": { "run": "dotnet test -m:1 --filter \"Tier=process\"", "reads": "dotnet-test", "landing": true, "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] }
   },
   "landing": ["build", "test", "process"],
@@ -17,7 +17,7 @@
   },
   "tools": {
     "test": {
-      "selected": "dotnet test --filter {selection}",
+      "selected": "dotnet test -m:6 --filter {selection}",
       "each": "FullyQualifiedName~{name}",
       "join": "|"
     },
