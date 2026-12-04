@@ -528,7 +528,7 @@ public static class Scenes
         static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
             new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
 
-        world.AddPlan("demo", "The importer reads dates", finished: true, spent: null,
+        world.AddPlan("demo", "The importer reads dates", finished: true, budget: null,
             Step("a", "**Dates in three forms.** The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
             Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
             Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
@@ -536,7 +536,7 @@ public static class Scenes
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
         var stopped = Done(6, 120);
-        world.AddPlan("demo", "The export may be resumed", finished: false, spent: new PlanSpent(1_520_000, 120_000, 2_000_000),
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
             Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
             Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with

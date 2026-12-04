@@ -6,15 +6,17 @@
     <p>
         @if (Task.WeightedTokens is { } spent)
         {
-            <b>@Format.Tokens(spent)</b> @:tokens used
-            @if (Task.Budget > 0)
-            {
-                <span> of <b>@Format.Tokens(Task.Budget)</b></span>
-            }
+            <span data-tip="Weighted tokens">
+                <b>@Format.Tokens(spent)</b> tokens used
+                @if (Task.Budget > 0)
+                {
+                    <span> of <b>@Format.Tokens(Task.Budget)</b></span>
+                }
+            </span>
         }
         else if (Task.Budget > 0)
         {
-            <span>Budget <b>@Format.Tokens(Task.Budget)</b></span>
+            <span data-tip="Weighted tokens">Budget <b>@Format.Tokens(Task.Budget)</b></span>
         }
         @if (Task.Budget <= 0)
         {
@@ -31,7 +33,7 @@
     <h3>By step</h3>
     <table class="split">
         <thead>
-            <tr><th>Step</th><th class="number">Attempts</th><th class="number">In</th><th class="number">Out</th><th class="number">Total</th><th class="share">Share</th></tr>
+            <tr><th>Step</th><th class="number">Attempts</th><th class="number">In</th><th class="number">Out</th><th class="number" data-tip="Weighted tokens">Total</th><th class="share">Share</th></tr>
         </thead>
         <tbody>
             @foreach (var step in Task.Steps.Where(s => s.Step.RunsOnProvider))
@@ -41,8 +43,13 @@
                     <td class="number">@step.Attempts.Count</td>
                     <td class="number">@Format.Tokens(step.InputTokens)</td>
                     <td class="number">@Format.Tokens(step.OutputTokens)</td>
-                    <td class="number">@Format.Tokens(step.Tokens)</td>
-                    <td class="share"><div class="meter"><span style="width: @Format.Percent(step.Tokens, Unweighted)"></span></div></td>
+                    <td class="number">@Figure(step.WeightedTokens)</td>
+                    <td class="share">
+                        @if (step.WeightedTokens is { } part && Task.WeightedTokens is { } whole)
+                        {
+                            <div class="meter"><span style="width: @Format.Percent(part, whole)"></span></div>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
@@ -57,15 +64,20 @@
     {
         <table class="split">
             <thead>
-                <tr><th>Model</th><th class="number">Total</th><th class="share">Share</th></tr>
+                <tr><th>Model</th><th class="number" data-tip="Weighted tokens">Total</th><th class="share">Share</th></tr>
             </thead>
             <tbody>
-                @foreach (var (model, tokens) in Task.TokensByModel.OrderByDescending(m => m.Value))
+                @foreach (var model in Task.TokensByModel.Keys.OrderByDescending(m => OfModel(m)).ThenBy(m => m, StringComparer.Ordinal))
                 {
                     <tr>
                         <td>@(model.Length == 0 ? "Unnamed" : model)</td>
-                        <td class="number">@Format.Tokens(tokens)</td>
-                        <td class="share"><div class="meter"><span style="width: @Format.Percent(tokens, Unweighted)"></span></div></td>
+                        <td class="number">@Figure(OfModel(model))</td>
+                        <td class="share">
+                            @if (OfModel(model) is { } part && Task.WeightedTokens is { } whole)
+                            {
+                                <div class="meter"><span style="width: @Format.Percent(part, whole)"></span></div>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -77,5 +89,7 @@
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
 
-    private long Unweighted => Task.TokensByModel.Values.Sum();
+    private long? OfModel(string model) => Task.WeightedByModel?.GetValueOrDefault(model);
+
+    private static string Figure(long? tokens) => tokens is { } known ? Format.Tokens(known) : Format.NoValue;
 }
