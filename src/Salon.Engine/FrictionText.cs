@@ -18,7 +18,8 @@ public static class FrictionText
     /// <summary>An item as one line: its kind, its step and attempt where it has them, what happened, and its free text as a quotation.</summary>
     /// <param name="weights">Whose weights the tokens are counted with. Null leaves them unsaid.</param>
     /// <param name="config">Names the reader of each check's output. Null names no failed test.</param>
-    public static string Line(FrictionItem item, SalonConfig? weights, SalonConfig? config)
+    /// <param name="testName">How a failed test's name is written. Null writes it as it is.</param>
+    public static string Line(FrictionItem item, SalonConfig? weights, SalonConfig? config, Func<string, string>? testName = null)
     {
         var line = new StringBuilder($"{Friction.Name(item.Kind)}: ");
         if (item.StepId is { } step)
@@ -29,7 +30,7 @@ public static class FrictionText
         line.Append(OneLine(item.What));
         if (FailedTests(item, config) is { Count: > 0 } tests)
         {
-            line.Append("; failed tests: ").AppendJoin(", ", tests.Take(ReportText.FailedTestsShown).Select(name => $"`{name}`"));
+            line.Append("; failed tests: ").AppendJoin(", ", tests.Take(ReportText.FailedTestsShown).Select(name => $"`{testName?.Invoke(name) ?? name}`"));
             if (tests.Count > ReportText.FailedTestsShown)
             {
                 line.Append($" and {tests.Count - ReportText.FailedTestsShown} more");

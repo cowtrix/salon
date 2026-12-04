@@ -169,7 +169,7 @@ public sealed class DeskRoom
             if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)))
             {
                 host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = attempts });
-                host.Say(Settings, ConversationState.Salon, Desk.Report(task));
+                host.Say(Settings, ConversationState.Salon, Desk.Report(task, FrictionOf(task.TaskId)));
             }
         }
 
@@ -184,6 +184,20 @@ public sealed class DeskRoom
             }
         }
     }
+
+    private TaskFriction FrictionOf(string taskId)
+    {
+        var (items, why) = FrictionReader.Of(_archive, taskId);
+        if (items is null)
+        {
+            return new TaskFriction(null, why!);
+        }
+
+        var weights = ConfigLoader.TryWeights(_archive.Root);
+        return new TaskFriction([.. items.Select(listed => FrictionLine(listed.Item, weights))]);
+    }
+
+    private string FrictionLine(FrictionItem item, SalonConfig? weights) => FrictionText.Line(Desk.Quotable(item), weights, _config, Desk.QuotableName);
 
     /// <summary>
     /// Whether a task the Desk dispatched has escalated, or waits at a gate that goes to the Desk, and the Desk has
@@ -238,7 +252,7 @@ public sealed class DeskRoom
                 Input = given.Length <= 500 ? given : given[..500],
             });
             var result = Carry(tool, select);
-            if (tool is Desk.TaskStatus or Desk.TaskChanges && !result.Refused)
+            if (tool is Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
             {
                 room.Remember(Squeezed(result.Text));
             }
@@ -434,6 +448,7 @@ public sealed class DeskRoom
                 Desk.TaskStatus when select is [{ } id, { } step] => Status(id, step),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
+                Desk.ListFriction when select.Count == 0 => ListFriction(),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
@@ -444,7 +459,7 @@ public sealed class DeskRoom
                 Desk.RepositoryState when select.Count == 0 => State(),
                 Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
-                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -526,6 +541,16 @@ public sealed class DeskRoom
             return new ToolCallResult(string.Join('\n', lines), 0);
         }
 
+        private ToolCallResult ListFriction()
+        {
+            var friction = FrictionReader.All(room._archive);
+            var weights = ConfigLoader.TryWeights(room._archive.Root);
+            var lines = friction.Items.Take(Desk.FrictionListed)
+                .Select(listed => string.Create(CultureInfo.InvariantCulture, $"- `{Desk.Brief(listed.Task)}` {listed.Item.At.ToUniversalTime():yyyy-MM-dd HH:mm}Z {room.FrictionLine(listed.Item, weights)}"))
+                .ToList();
+            return new ToolCallResult(Desk.FrictionListText(lines, friction.Items.Count - lines.Count, [.. friction.Skipped.Select(s => (s.TaskId, s.Why))]), 0);
+        }
+
         /// <param name="step">One of the task's steps, to be told of every attempt of it, or empty for the task as a whole.</param>
         private ToolCallResult Status(string id, string step)
         {
@@ -540,7 +565,7 @@ public sealed class DeskRoom
                 if (step.Trim().Length == 0)
                 {
                     var unchanged = new UnchangedPassStore(room._dataFolder).Of(room._archive.Root)?.Where(pass => pass.TaskId == task.TaskId).ToList();
-                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged), 0);
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged, room.FrictionOf(task.TaskId)), 0);
                 }
 
                 return Desk.StepStatus(task, step.Trim()) is { } told

@@ -132,7 +132,7 @@ public class DeskRoomReadingTests
         await desk.Start("t", Passing);
         var before = desk.Repo.Status();
 
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], desk.Tools.Names);
+        Assert.Equal(["list_tasks", "task_status", "task_changes", "list_friction", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], desk.Tools.Names);
         foreach (var tool in new[] { "build", "test", TaskNames.Tool, "start_task", "archive_task", "ask", "choose", "Write" })
         {
             var result = await desk.Result(tool, "x");
@@ -649,8 +649,8 @@ public class DeskReportingTests
         var state = desk.State;
         var told = Assert.Single(state.Lines);
         Assert.Equal(ConversationState.Salon, told.From);
-        Assert.Equal(Desk.Report(desk.Room.Tasks().Single()), told.Text);
-        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 weighted tokens.", told.Text);
+        Assert.StartsWith(Desk.Report(desk.Room.Tasks().Single()) + " It has ", told.Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 weighted tokens. It has 1 friction item, which `task_status` gives.", told.Text);
         Assert.Equal([("t", "approved, and merged into `main`")], state.Reported.Select(r => (r.TaskId, r.Standing)));
         Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
     }
@@ -700,7 +700,7 @@ public class DeskReportingTests
         Assert.Equal([("t", "stopped for budget")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var line = Assert.Single(desk.State.Lines).Text;
         Assert.StartsWith("Task `TST-TK-1`: stopped for budget.", line);
-        Assert.EndsWith("It used 100 weighted tokens.", line);
+        Assert.EndsWith("It used 100 weighted tokens. It has 2 friction items, which `task_status` gives.", line);
     }
 
     [Fact]
