@@ -106,7 +106,7 @@ public class PlanBehindLogTests
         using var asking = await AskedAsync(meanwhile: true);
         await asking.TakeAsync("b");
         CommitPlan(asking.Repo, asking.Open);
-        File.Delete(new TaskArchive(asking.Repo.Root, asking.Repo.Source).Events(asking.TaskId).Path);
+        File.Delete(Path.Combine(asking.Repo.TasksDirectory, asking.TaskId, "events.jsonl"));
 
         Assert.Equal(Program.Ok, PlanCheck.Run(asking.Repo.Root, new StringWriter(), asking.Repo.Source));
         Assert.Equal(Program.Ok, PlanCheck.Approve(asking.Repo.Root, "TST-PL-1", [], new StringWriter(), asking.Repo.Source));
