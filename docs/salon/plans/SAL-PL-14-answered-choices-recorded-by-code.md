@@ -192,5 +192,5 @@ person took":
   `src/Salon.UI/Components/DecideCommands.razor`, `TaskDetail.razor` and
   `src/Salon.UI/World/WorldColumn.razor` as far as passing the questions needs, and
   `src/Salon.Mock/`. Tests in `Salon.UI.Tests` cover the gate with and without such a reply.
-- [ ] [[f]] {after a, b, c, d, e; gate} **Landing.** Replies to a planner's questions reach the
+- [x] [[f]] {after a, b, c, d, e; gate} **Landing.** Replies to a planner's questions reach the
   plan's document by code, and the person looks at it.
