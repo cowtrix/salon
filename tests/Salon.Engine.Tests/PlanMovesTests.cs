@@ -101,7 +101,7 @@ public class PlanMovesTests
     public async Task A_plan_is_approved_with_its_documents_budget_and_one_the_check_refuses_is_not()
     {
         using var repo = Committed("Territory: src/**\nBudget: 7,000\n\n" + Text);
-        Done("7000 weighted tokens",await Moves(repo).ApprovePlanAsync(Key, One, null));
+        Done("7000 weighted tokens", await Moves(repo).ApprovePlanAsync(Key, One, null));
 
         using var bare = Committed("Budget: 7,000\n\n- [ ] [[a]] One.\n");
         Refused("names no territory", await Moves(bare).ApprovePlanAsync(Key, One, null));

@@ -228,8 +228,7 @@ public static class Desk
           salon named it by and `line` one line for the user, at most {Escalations.LineLimit} characters.
         - `{AddPlanBudget}` adds to the budget of a plan that salon has told you used its budget up. Give `plan` the plan and
           `tokens` how many weighted tokens, a whole number. You may do it once for a plan, by no more than salon then
-          said. Salon does
-          it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
+          said. Salon does it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
 
         How a task runs:
         - It starts as soon as it is approved, from the repository's last commit, in a worktree of its own, and is
