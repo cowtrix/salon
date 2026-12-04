@@ -1,0 +1,238 @@
+# Loose faults
+
+Faults in salon that were met in use of salon on this repository on 2026-12-03 and
+2026-12-04, and were in no plan. The human, 2026-12-04, asked for "a docs task for the
+faults in no plan".
+
+Territory: src/**, tests/**, docs/salon/design.md
+
+## What is there already
+
+Read in the code on 2026-12-04. Nothing was built or run. No landed or approved plan was
+found to mend any of the thirteen faults. A fault that is partly mended says so.
+
+1. **Wrapped titles.** `Plans.Read` (`src/Salon.Core/Plans.cs`) sets `TitleBroken` where no
+   single line of the document holds the whole title, and `Plans.Check` refuses the step as
+   `BadTitle`, although the lines are joined into one text. `StepTitles.Form` asks for one
+   line. The titles of SAL-PL-14 were put on one line by hand.
+2. **Which document is read.** `PlanCheck.Run` (`src/Salon.Cli/PlanCheck.cs`),
+   `PlanApprovals` (`src/Salon.Engine/PlanLog.cs`), `PlanChanges.Read` and
+   `PlanView.OfUnapproved` read other plans from the checkout with `PlanFiles.Read`.
+   `PlanCheck.OnBranches` reads approved plans from their branches, for side-by-side lines
+   only.
+3. **New rules on old plans.** `PlanRuns.Refusals` (`src/Salon.Core/PlanRun.cs`) runs
+   `Plans.Check` on every plan the named plan needs, approved ones included.
+   `TaskPlanChanges.Refusals` already refuses only the problems a task adds.
+4. **Landing checks started again.** `PlanScheduler.Read`
+   (`src/Salon.Engine/PlanScheduler.cs`) takes the repository's branch into the plan's
+   branch while a landing's checks run, and `PlanBranches` stops a run whose branch moved.
+   `PlanCarry` carries only a check that has passed, so ignored paths do not save a run
+   that was stopped. SAL-PL-10f and SAL-PL-10h, landed, stop an overtaken run and carry
+   passed checks, and mend only part of the fault.
+5. **Rights.** A verifier holds no right (`Rights.HeldBy`, and the Core test
+   `A_verifier_holds_no_right_whatever_its_step_says`). `RightsGrantDriverTests` has no
+   test with a verifier. `StepDetail.razor` shows a "Rights" line, but no scene of
+   `Salon.Mock` grants a right, so `look` cannot show the line.
+6. **Scope violation.** `Driver` (`src/Salon.Engine/Driver.cs`) records `ScopeViolation`,
+   fails the attempt and commits nothing, whichever file was out of bounds. SAL-PL-11a and
+   SAL-PL-11b, landed, tell the reviewer and the owner the territory, and mend only part of
+   the fault.
+7. **`design.md` outside a territory.** `src/Salon.Core/Texts/plan.md` tells a planner not
+   to change `design.md`, as "the documentation is brought in line once the plan is carried
+   out". Nothing found makes that happen. SAL-PL-14 and SAL-PL-16 leave `design.md` out of
+   their territory, and SAL-PL-15 and SAL-PL-17 put it in.
+8. **Retry after a failed merge.** `Driver.TakeInConflict` escalates at the last step after
+   the review has passed, and `Driver.Retry` goes back along that step's loop, to the
+   author. SAL-PL-11c and SAL-PL-11d, landed, have a task resolve its own conflict, at most
+   twice, and record a merge by hand. A retry after either of those escalations, or after
+   git failed, still runs the author. `salon merge` repeats only the merge of a task that
+   has finished. The logs of SAL-TK-157 and SAL-TK-160 are not in this checkout, so which
+   escalation each met is not confirmed.
+9. **Commands that drive in the shell.** `Program.cs` runs `task`, `resume`, `retry`,
+   `decide`, `budget` and `answer` in the calling process, and `NewDriver` ends child
+   processes with that process. `salon start` and the server (`TaskLauncher`) start a
+   `--detached` process.
+10. **Usage limit.** `ClaudeStream.Outcome` (`src/Salon.Providers.ClaudeCode`) turns the
+    provider's limit message into an ordinary failure, and `Planner.Next` escalates a step
+    with no loop as "No loop to retry". The owner and the Desk are then given turns on the
+    same provider. Salon's own spending limit (`BudgetExceeded.Until`) is a different stop.
+11. **Catalogue left uncommitted.** `Catalogue.Mint` (`src/Salon.Engine/Catalogue.cs`)
+    writes `docs/salon/catalogue.json` in the main checkout, and nothing commits the file.
+12. **Build nodes.** `docs/salon/salon.json` now passes `-m:6`, and `-m:1` for `process`.
+    The resource queue claims what earlier runs used and limits nothing inside a command.
+    No advice to cap a command's own parallel work was found in `design.md`.
+13. **Address shown twice.** `PlanView.TitleOf` (`src/Salon.Core/PlanView.cs`) gives a plan's
+    first `#` heading whole, and `WorldView.cs` labels the plan's node with the address and
+    then that title. `Plans.Check` has no rule on the heading, and neither
+    `src/Salon.Core/Texts/plan.md` nor `review-plan.md` says that the heading leaves the
+    address out. SAL-PL-15's began `# SAL-PL-15: friction recorded as it happens`. The
+    request says that commit 475ed1a changed the heading by hand. The copy of SAL-PL-15 that
+    this plan was written beside still opens with the address.
+
+## Decided
+
+- 2026-12-04, the request: "A rule added later should bind new approvals and changes, not
+  hold approved plans." The words describe fault 3.
+- 2026-12-04, the request: "Steps that change the same files come after one another."
+- 2026-12-04, of the seven points this plan put to the person: "I think the planners choices
+  here are reasonable". Each point below is settled as it says.
+- **Scope violation (holds up j).** (1) As now. (2) Salon puts back the files outside the
+  step's scope, tells the author and the reviewer, and keeps the rest. A protected path
+  still fails the whole attempt. (3) As 2, protected paths included. The person chose
+  option 2: a slip costs one file, and a write to salon's own configuration stays serious.
+- **`design.md` and territories (holds up k).** (1) A plan that changes described behaviour
+  names the describing documents in its territory, and each such step updates them. (2)
+  Documents stay out, and every such plan ends with a step, inside its territory, that
+  brings them in line. (3) As now, and the approval says that `design.md` is outside the
+  territory. The person chose option 1: the text changes with the behaviour, is reviewed
+  with it, and no later step has to find out what changed.
+- **Usage limit (holds up m).** (1) A task stopped at the provider's limit waits for
+  `salon resume`. (2) The server resumes the task once the reset time has passed. The
+  person chose option 2: the work was already approved, and waiting costs nothing.
+- **Detached commands (holds up n).** (1) `task`, `resume`, `retry`, `decide`, `budget` and
+  `answer` hand over to a process of their own, and `--wait` keeps the command in the
+  shell with today's exit codes. (2) As now, with `--detached` described for people too.
+  The person chose option 1, because a closed shell should not end a task. Choice 1 breaks
+  any script that reads those exit codes without `--wait`.
+- **Catalogue (holds up p).** (1) Salon commits `catalogue.json` alone as it gives an
+  address, where a branch is checked out and no merge or rebase is under way. (2) Salon
+  commits the file along with its next merge into the repository's branch, and the tree
+  stays changed until then. (3) The file is no longer tracked, and numbers no longer travel
+  with the project to another clone. The person chose option 1, at the price of one more
+  commit for each address.
+- **Build nodes (holds up q).** (1) `design.md` tells whoever writes `salon.json` to cap a
+  command's parallel work, with `dotnet`'s `-m` as the example. (2) The queue also limits
+  each command to the processors of its claim. (3) Nothing more. The person chose option 1:
+  the command belongs to the project, and whether a processor limit would reduce the number
+  of build nodes has not been tried.
+- **Address in a heading (holds up r).** (1) The page drops a plan's own address from the
+  start of its heading, and `plan.md` tells the planner to leave the address out. (2) The
+  plan's check refuses such a heading in a new plan or a change, and `plan.md` says so.
+  (3) `plan.md` tells the planner, and nothing else changes. (4) As now. The person chose
+  option 1: the page is right for every document, approved and hand-written ones included,
+  and no planner is sent back for a fault that salon can mend itself.
+
+## The author's choices
+
+- A title may wrap. The human's words in SAL-PL-9, 2026-12-03, ask for a title written
+  first, in bold and ending in a full stop, and do not name one line.
+- A change to an approved plan is refused for the problems the change adds under today's
+  rules, as `TaskPlanChanges` does for a task. An older problem does not block a change.
+- Salon holds back a taking in while a landing's checks run, instead of carrying checks
+  that have not finished. The taking in follows, and `PlanCarry` carries what passed.
+- A retry of a failed finish runs no author. Work that was merged by hand is still checked
+  and reviewed, because nobody has reviewed the merge. A retry with a note runs the author
+  as now, because a note is addressed to an agent.
+- Each step writes its own part of `design.md`, so the steps that change `design.md` run
+  one after another.
+- Steps wait on the steps of other approved plans that change the same files. Step a, the
+  first to change `design.md`, waits on SAL-PL-15a and SAL-PL-17j, and every later step
+  that changes `design.md` comes after a. SAL-PL-17j also comes after the other code
+  steps of SAL-PL-17. The price is that only f and h can start without step a, and a small
+  mend waits for most of SAL-PL-17. Where that is too long, a change to this plan can
+  give up some of the order.
+
+## Steps
+
+- [ ] [[a]] {after SAL-PL-14b, SAL-PL-15a, SAL-PL-17j; small} **A title may wrap.**
+  `Plans.Read` and `Plans.Check` in `src/Salon.Core/Plans.cs` accept a title whose bold run
+  continues on a following line of the same step. The 40-character limit applies to the
+  joined title. `StepTitles.Form` and `design.md` no longer ask for one line. Tests in
+  `Salon.Core.Tests` show a wrapped title accepted, ticked and split, and a wrapped title
+  over the limit refused.
+- [ ] [[b]] {after a} **Read plans from their branches.**
+  One reader in `src/Salon.Engine` gives the document of an approved, unended plan from the
+  plan's branch, and every other plan from the checkout. `salon plan check`, `PlanApprovals`,
+  `PlanChanges.Read` and the callers of `PlanView.OfUnapproved` use that reader. An approval
+  is not refused for uncommitted changes to the checkout's copy of a plan read from a
+  branch. `design.md` says which copy is read. Tests cover an approval that passes because
+  of a change that only the needed plan's branch holds.
+- [ ] [[c]] {after b} **New rules spare approved plans.**
+  `PlanRuns.Refusals`, `salon plan check` and the `plans` check do not refuse an approved
+  plan for a rule of `Plans.Check` about that plan alone. Problems between plans, such as a
+  cycle, are still refused. `PlanChanges.Read` refuses the problems that are new, by code
+  and step letter, against the plan as it stood before the change. The files are
+  `PlanRun.cs`, `Plans.cs`, `PlanCheck.cs`, `PlanChanges.cs` and `design.md`. Tests show a
+  plan approved with a now-refused title, a later plan approved after the older one, and a
+  change that adds such a title refused.
+- [ ] [[d]] {after c} **Let a landing's checks finish.**
+  `PlanScheduler` does not take the repository's branch into a plan's branch while a
+  landing's checks run and every incoming path is ignored by every one of those checks. The
+  taking in is made after the run ends, and `PlanCarry` carries what passed. Incoming paths
+  that any landing check reads are taken in at once, as now. `design.md` says so. Tests in
+  `Salon.Engine.Tests` cover both cases.
+- [ ] [[e]] {after d, SAL-PL-14c, SAL-PL-15e} **Retry only what failed at the end.**
+  An escalation raised by `Driver.TakeInConflict` is recorded as one of the finish. A retry
+  with no note of such a task tries the finish again and runs no step, where the task
+  branch has not moved since the last step passed. Where the task was brought up to date
+  since, the retry runs the checks and the steps after them, and no author. A retry with a
+  note, and an escalation for merge marks left in files, go back to the author as now. The
+  files are `Events.cs`, `TaskState.cs`, `Driver.cs`, the unresolved-conflict message and
+  `design.md`. Driver tests count the attempts in each case.
+- [ ] [[f]] {after SAL-PL-14e, SAL-PL-15f, SAL-PL-17j; small} **Show that a verifier has no right.**
+  `RightsGrantDriverTests` gains a test in which a verifier step names a right and the
+  driver records no `RightsGranted` for the step. A scene of `Salon.Mock` has a step that
+  holds a right. The agent looks at the "Rights" line of that step with `look`, and mends
+  what looks wrong in `src/Salon.UI`.
+- [ ] [[g]] {after e, f, SAL-PL-14e, SAL-PL-15f; large} **Stop at the provider's limit.**
+  `ClaudeStream.cs` in `src/Salon.Providers.ClaudeCode` recognises the provider's
+  usage-limit ending, such as "You've hit your 5-hour limit · resets 5:50am".
+  `AgentFinished` in `IAgentProvider.cs` of `src/Salon.Providers.Abstractions` carries the
+  limit, with the reset time where it can be read, and `FakeProvider.cs` can script it.
+  Core holds no text of any provider. A task so stopped is not escalated, uses no loop
+  count, and `salon resume` runs the step again (`Events.cs`, `TaskState.cs`, `Planner.cs`
+  and `TaskView.cs` in `src/Salon.Core`; `Driver.cs` in `src/Salon.Engine`). An owner's or
+  Desk's turn that ends so keeps what the turn was to be told, and no further turn starts
+  before the reset time, where one is known (`Conversation.cs`; `ConversationHost.cs`,
+  `OwnerNews.cs`, `OwnerRoom.cs` and `DeskRoom.cs`). The page shows the task as waiting for
+  the provider's limit (`Format.cs` and `InterveneCommands.razor` in `src/Salon.UI`, and a
+  scene in `src/Salon.Mock` to `look` at). `design.md` says so. Tests use recorded output
+  of the provider, or output shaped on the message above where no recording can be found,
+  and the task says which.
+- [x] [[h]] {human} **Settle the open points.**
+  The person answers each point under "Decided".
+- [ ] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e} **Handle writes out of scope.**
+  `Driver` does with a write outside a step's scope what the person chose for the scope
+  violation point under "Decided". Where files are put back, the log names each file, the
+  author and the reviewer are told, and the checks run on what is kept. `design.md` says
+  what happens. Driver tests cover a file outside the territory and a protected path.
+- [ ] [[k]] {after j, h; small} **Keep the design in a territory.**
+  The texts `plan.md` and `review-plan.md` in `src/Salon.Core/Texts`, and any check at
+  approval, do what the person chose for the `design.md` point under "Decided". `design.md`
+  says the same. Tests cover any line or refusal that salon adds.
+- [ ] [[m]] {after k, h} **Resume after the limit resets.**
+  The server resumes a task stopped at the provider's limit once the known reset time has
+  passed, as chosen for the usage limit point under "Decided". A reader in `src/Salon.Engine`,
+  beside `RetryWaits.cs`, says from the tasks' logs which are due. `PlanRunner.cs` in
+  `src/Salon.Host` asks for each through `IPlanCommands.ResumeTaskAsync`, which already
+  starts `salon resume` in a process of its own. The host starts nothing itself. A task
+  with no known reset time waits for the person. A task that stops again waits for the new
+  time. `design.md` says so. Tests in `Salon.Engine.Tests` and `Salon.Host.Tests` use a
+  made clock.
+- [ ] [[n]] {after m, h} **Commands outlive the shell.**
+  `Program.cs` and `TaskLauncher.cs` in `src/Salon.Cli` do what the person chose for the
+  detached commands point under "Decided". The usage text and `design.md` say which commands
+  return at once, how to wait, and what each exit code means. Tests in `Salon.Cli.Tests`
+  cover both ways of calling.
+- [ ] [[p]] {after n, h} **Leave no changed catalogue.**
+  `Catalogue` and its callers in `src/Salon.Engine` do what the person chose for the
+  catalogue point under "Decided". No address is ever given twice. `design.md` says where the
+  file is kept and who commits it. Tests show the checkout's status after an address is
+  given, with a branch checked out, with none, and during a merge.
+- [ ] [[q]] {after p, h; small} **Say how to cap a command.**
+  `design.md`, where "Sharing the machine" describes claims, says what the person chose for
+  the build nodes point under "Decided". A choice to limit processors also changes the code
+  that runs commands, with tests.
+- [ ] [[r]] {after q, h; small} **Show a plan's address once.**
+  A heading that carries its plan's own address is dealt with as the person chose for the
+  heading point under "Decided". A choice to drop the address changes `PlanView.cs` in
+  `src/Salon.Core`, and its callers in `FolderTaskFeed.cs` as needed: the plan's own
+  address, with a colon or dash after it, is left out of the title, and another plan's
+  address stays. A choice to refuse changes `Plans.cs` and `PlanRun.cs`, and refuses no
+  plan that is already approved. `plan.md`, `review-plan.md` and `design.md` say what a
+  plan's heading holds, where the choice changes that. Tests in `Salon.Core.Tests` cover a
+  heading with the plan's address, with another plan's and with none.
+- [ ] [[s]] {after f, r; gate} **Land and look.**
+  The work so far lands. The person looks at the "Rights" line, a plan with a wrapped
+  title, a plan whose heading carries its address, and a task stopped at the provider's
+  limit where one can be shown.

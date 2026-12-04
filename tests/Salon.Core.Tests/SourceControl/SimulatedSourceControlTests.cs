@@ -29,6 +29,15 @@ public sealed class SimulatedSourceControlTests : SourceControlContractTests
 
         public void ConfigureUserName(string repositoryFolder, string name) => _simulation.ConfigureUserName(repositoryFolder, name);
 
+        public void ConfigurePerson(string repositoryFolder, Signature person) => _simulation.ConfigurePerson(repositoryFolder, person);
+
+        public void Stage(string checkoutFolder, params string[] paths) => _simulation.Stage(checkoutFolder, paths);
+
+        public void BeginMerge(string checkoutFolder, string commit) => _simulation.BeginMerge(checkoutFolder, commit);
+
+        public string CommitByHand(string repositoryFolder, string parent, string message, Signature author) =>
+            _simulation.MakeCommit(repositoryFolder, parent, new Dictionary<string, string?>(), message, author);
+
         public void LeaveUnderWay(string repositoryFolder) => _simulation.MarkUnderWay(repositoryFolder, "a merge is under way");
 
         public void Dispose()

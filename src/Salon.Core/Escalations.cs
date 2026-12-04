@@ -61,7 +61,7 @@ public static class Escalations
             news.Add(($"news:{plan}:landed:{landed.Gate}", $"Plan {plan} landed at gate {landed.Gate}: the user approved it, and it is merged into the repository's branch."));
         }
 
-        if (state.Landing is { } shown)
+        if (state.Landing is { } shown && shown != state.Approving)
         {
             news.Add(($"news:{plan}:gate:{shown.Gate}:{shown.Commit}", $"Plan {plan} waits at gate {shown.Gate} for the user to approve its landing."));
         }
@@ -144,7 +144,7 @@ public static class Escalations
     public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null) =>
         $"Plan {plan} has something its owner did not settle. {escalation.Text} {Passing(passed)} "
         + (mayAdd is { } most
-            ? $"You may add to this plan's budget once, by at most {most} tokens and no more than the repository may still spend: call `{Core.Desk.AddPlanBudget}` with `plan` `{plan}` and `tokens`. Salon then has its stopped tasks go on. You have no other tool that acts on a plan or its tasks. If you do not add, say what you make of it, "
+            ? $"You may add to this plan's budget once, by at most {most} weighted tokens and no more than the repository may still spend: call `{Core.Desk.AddPlanBudget}` with `plan` `{plan}` and `tokens`. Salon then has its stopped tasks go on. You have no other tool that acts on a plan or its tasks. If you do not add, say what you make of it, "
             : "You have no tool that acts on a plan or its tasks. Say what you make of it, above all a cause that lies outside the plan, ")
         + $"and call `{Tool}` with `about` `{DeskAbout(plan, escalation.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without.";
 

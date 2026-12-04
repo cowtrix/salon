@@ -142,14 +142,27 @@ public class PlanTaskTests
         Assert.Equal(0, repo.WorkingCopyCount());
     }
 
+    [Fact]
+    public async Task A_long_output_of_a_check_failed_after_a_tasks_merge_is_recorded_with_its_start_and_end()
+    {
+        var said = $"the start{new string('x', 20_000)}the end";
+        using var repo = Approved();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        driver.Commands = new OnThePlansBranch(() => 3, said);
+
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] });
+
+        Assert.Equal(CheckOutput.Kept(said), Plan(repo).Escalation!.Output);
+    }
+
     /// <summary>Answers the checks run on the plan's branch as told, and every other as the simulation does.</summary>
-    private sealed class OnThePlansBranch(Func<int> exitCode) : ICommandRunner
+    private sealed class OnThePlansBranch(Func<int> exitCode, string said = "said\n") : ICommandRunner
     {
         private readonly SimulatedChecks _inner = new();
 
         public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
             Path.GetFileName(request.WorkingDirectory).StartsWith("plan-", StringComparison.Ordinal)
-                ? Task.FromResult(new ToolProcessResult(exitCode(), "said\n", TimeSpan.Zero, ToolProcessEnd.Completed))
+                ? Task.FromResult(new ToolProcessResult(exitCode(), said, TimeSpan.Zero, ToolProcessEnd.Completed))
                 : _inner.RunAsync(request, cancellationToken);
     }
 
@@ -473,23 +486,21 @@ public class PlanTaskTests
     }
 
     [Fact]
-    public async Task Work_that_conflicts_with_the_plans_branch_escalates_before_the_task_ends_and_is_not_merged()
+    public async Task Two_tasks_of_a_plan_that_change_the_same_lines_are_both_merged()
     {
         using var repo = Approved();
         var waits = await Start(repo, Templates.Load("reviewed"), "slow", Failing, "TST-PL-1c");
         Assert.Equal(TaskOutcome.Escalated, waits.Outcome);
         await Start(repo, "quick", Passing, "TST-PL-1b");
-        var tip = repo.Rev("tst/pl-1");
 
         var again = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, another way")))).RetryAsync("slow");
 
-        Assert.Equal(TaskOutcome.Escalated, again.Outcome);
-        var state = State(repo, "slow");
-        Assert.False(state.Finished);
-        Assert.Null(state.Merge);
-        Assert.Contains("conflicts with tst/pl-1 in src/ok.txt", repo.Events("slow").OfType<Escalated>().Last().Reason);
-        Assert.Equal(tip, repo.Rev("tst/pl-1"));
-        Assert.DoesNotContain("- [x] [[c]]", repo.Show("tst/pl-1", Document));
+        Assert.Equal(TaskOutcome.Approved, again.Outcome);
+        Assert.True(again.Merge!.Done);
+        Assert.Single(repo.Events("slow").OfType<ConflictBegun>());
+        Assert.Equal("pass, another way", repo.Show("tst/pl-1", "src/ok.txt").Split('\n')[0]);
+        Assert.Contains("- [x] [[b]]", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[c]]", repo.Show("tst/pl-1", Document));
     }
 
     [Fact]

@@ -34,6 +34,12 @@ public static class PlanCheck
                     output.WriteLine($"  {line}");
                 }
             }
+
+            var approved = OnBranches(repository, sourceControl, output);
+            foreach (var plan in unapproved)
+            {
+                WriteSideBySide(output, plan, plans, approved);
+            }
         }
 
         foreach (var edges in together.Edges)
@@ -57,6 +63,59 @@ public static class PlanCheck
         {
             return true;
         }
+    }
+
+    private static void WriteSideBySide(TextWriter output, PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PlanOnBranch> approved)
+    {
+        if (PlanSideBySide.Lines(plan, plans, approved) is { Count: > 0 } lines)
+        {
+            output.WriteLine($"{plan.Address}, side by side:");
+            foreach (var line in lines)
+            {
+                output.WriteLine($"  {line}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The approved plans that have not ended, each as its branch has it. One that cannot be read is said to be left
+    /// out. The repository is opened only where there is such a plan.
+    /// </summary>
+    private static List<PlanOnBranch> OnBranches(string folder, ISourceControl? sourceControl, TextWriter output)
+    {
+        var read = new List<PlanOnBranch>();
+        var repository = new Lazy<IRepository>(() => PlanLandings.Open(folder, sourceControl));
+        var runs = Path.Combine(folder, PlanRuns.Folder);
+        foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName).Order(StringComparer.Ordinal) : Enumerable.Empty<string?>())
+        {
+            if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
+            {
+                continue;
+            }
+
+            try
+            {
+                var state = new PlanLog(folder, plan).State();
+                if (state is not { Approved: true, Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
+                {
+                    continue;
+                }
+
+                if (repository.Value.ReadFileAt(repository.Value.ResolveBranch(branch), document) is { } text)
+                {
+                    read.Add(new PlanOnBranch(Plans.Read(plan, text), state));
+                    continue;
+                }
+
+                output.WriteLine($"{plan} is left out of what runs side by side: {document} is not on {branch}.");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SourceControlException or GitException)
+            {
+                output.WriteLine($"{plan} is left out of what runs side by side: {e.Message}");
+            }
+        }
+
+        return read;
     }
 
     /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
@@ -100,19 +159,24 @@ public static class PlanCheck
 
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan || flags.Count != given.Count * 2 || given.Count != (budget is null ? 0 : 1))
         {
-            output.WriteLine("A plan is approved by its address, with a budget in tokens where one is to be used in place of its document's or the one worked out from its steps: salon plan approve SAL-PL-1 [--budget 2000000]");
+            output.WriteLine("A plan is approved by its address, with a budget in weighted tokens where one is to be used in place of its document's or the one worked out from its steps: salon plan approve SAL-PL-1 [--budget 2000000]");
             return Program.Invalid;
         }
 
         var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
-        output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch} from {approved.Into}.");
+        output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch} from {approved.Into}.");
         output.WriteLine($"Its tasks may write: {string.Join(", ", approved.Territory)}");
         foreach (var line in written.BudgetAccount())
         {
             output.WriteLine(line);
         }
+
+        // Approving refuses a document with changes not committed, so the checkout's is the one approved.
+        var root = PlanLandings.Open(folder, sourceControl).MainRootFolder;
+        var plans = PlanFiles.Read(root);
+        WriteSideBySide(output, plans.Single(p => p.Address == plan), plans, OnBranches(root, sourceControl, output));
 
         return Program.Ok;
     }
@@ -152,7 +216,7 @@ public static class PlanCheck
         }
 
         var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
-        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} of that budget." : "")}");
+        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
@@ -222,7 +286,7 @@ public static class PlanCheck
         if (spent.Out)
         {
             output.WriteLine("The budget is used up: no step starts, and each task stops before its next agent step.");
-            output.WriteLine($"  salon plan budget {plan} <tokens to add>");
+            output.WriteLine($"  salon plan budget {plan} <weighted tokens to add>");
         }
 
         foreach (var waits in PlanEscalations.Current(new TaskArchive(repository.MainRootFolder, sourceControl), state, spent))
@@ -245,9 +309,30 @@ public static class PlanCheck
             output.WriteLine($"{into} conflicts with {branch} in {string.Join(", ", conflict.Paths)}.");
         }
 
+        var live = RunningChecks.Standing(state);
+        if (live.Restarted is { } restarted)
+        {
+            output.WriteLine(restarted.Said(into));
+        }
+
+        if (live.DroppedRun is { } dropped)
+        {
+            output.WriteLine(PlanChecksText.Dropped(dropped));
+        }
+
+        if (live.Checking is { } checking)
+        {
+            output.WriteLine($"{checking.Said(checking.At.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}");
+        }
+
+        foreach (var passed in state.PassedUnchanged.TakeLast(3))
+        {
+            output.WriteLine(passed.Said());
+        }
+
         if (state.Escalation is { } escalation)
         {
-            output.WriteLine($"The check '{escalation.Check}' failed on {branch} at {Short(escalation.Commit)}.");
+            output.WriteLine($"The check '{escalation.Check}' failed {(escalation.Rerun is null ? "" : "twice ")}on {branch} at {Short(escalation.Commit)}.");
             var of = state.TookInEscalation is not null ? BranchFailure.AfterTakingIn : state.LandingEscalation is not null ? BranchFailure.ForLanding : BranchFailure.AfterTask;
             WriteCarried(output, state.CarriedAt(of, escalation.Commit));
             if (state.Declined is null)
@@ -296,7 +381,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null)
+    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, IResourceQueue? resources = null, ISourceControl? sourceControl = null, TimeProvider? time = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -305,17 +390,24 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, time) { Resources = resources }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        using var recheck = new PlanBranches(repository, time) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
         }
 
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        var before = log.State().LastSeq;
         var recorded = await recheck.RunAsync();
+        foreach (var passed in log.State().PassedUnchanged.Where(passed => passed.Seq > before))
+        {
+            output.WriteLine(passed.Said());
+        }
+
         foreach (var ran in recorded)
         {
             output.WriteLine(ran.Failed is { } check
-                ? $"The check '{check}' failed at {Short(ran.Commit)}.\n{ran.Output}"
+                ? $"The check '{check}' failed {(ran.Rerun is { } twice ? $"twice at {Short(ran.Commit)}; the second run ran {twice.Again()}.\nThe first run:\n{twice.First}\nThe second run:\n{twice.Second}" : $"at {Short(ran.Commit)}.\n{ran.Output}")}"
                 : $"The checks passed at {Short(ran.Commit)}.{(ran.Gate is { } gate ? $" A landing waits at gate {gate}." : "")}");
         }
 
@@ -333,14 +425,25 @@ public static class PlanCheck
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
             || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var more) || more <= 0)
         {
-            output.WriteLine("A plan's budget is added to by its address, in tokens, more than none: salon plan budget SAL-PL-1 500000");
+            output.WriteLine("A plan's budget is added to by its address, in weighted tokens, more than none: salon plan budget SAL-PL-1 500000");
             return Program.Invalid;
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var state = PlanBudgets.Raise(repository, plan, more, time ?? TimeProvider.System);
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
-        output.WriteLine($"{plan}: {more} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.");
+        PlanSpent spent;
+        try
+        {
+            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        }
+        catch (SalonSetupException e)
+        {
+            // The tokens are recorded already, and must not be added twice.
+            output.WriteLine($"{plan}: {more} weighted tokens added. What the plan has used could not be counted: {e.Message}");
+            return Program.Ok;
+        }
+
+        output.WriteLine($"{plan}: {more} weighted tokens added. Budget: {spent.Used} of {spent.Budget} weighted tokens used.");
         if (spent.Out)
         {
             output.WriteLine("The budget is still used up.");

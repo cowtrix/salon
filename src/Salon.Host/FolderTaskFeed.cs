@@ -302,9 +302,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>
     /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
     /// or its branch's tip has changed; otherwise the view last made stands, so a quiet repository costs a look at each
-    /// log file's size and time and a resolve of each branch. What stands escalated also moves with the logs of the
-    /// plan's tasks and of its owner, which is what its spending is counted from: when one of those changes in size or
-    /// time, the escalations alone are read again.
+    /// log file's size and time and a resolve of each branch. What a running plan has used, and what stands escalated,
+    /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
+    /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder)
     {
@@ -361,16 +361,20 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     _repository ??= PlanLandings.Open(path);
                     var tip = _repository.ResolveBranch(branch);
                     var now = Environment.TickCount64;
+                    // What ran checks may be gone with nothing of the log moved.
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
+                        && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
-                        if (before.Escalations.Failed ? now - before.Escalations.At < UnmetLook : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths))
+                        // What could not be read or counted is also tried again with nothing moved.
+                        var lately = now - before.Escalations.At < UnmetLook;
+                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (before.Escalations.Spent is not null || lately))
                         {
                             continue;
                         }
 
                         var again = ReadEscalations(logger, name, plan, state, before.Document, before.Escalations);
-                        var updated = before.Plan.Plan with { Escalations = again.Views };
+                        var updated = With(before.Plan.Plan, again);
                         var moved = !Same(before.Plan.Plan, updated);
                         _read[name] = before with { Escalations = again, Plan = moved ? new RepositoryPlan(key, updated) : before.Plan };
                         changed |= moved;
@@ -398,7 +402,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = PlanView.Of(read, state, PlanView.TitleOf(text), Met, tip) with { Escalations = escalations.Views };
+                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip), escalations);
                     _warned.Remove(name);
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
@@ -413,7 +417,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, read, escalations) { Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -435,9 +439,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private string _unapprovedStamp = "";
         private IReadOnlyList<RepositoryPlan> _unapproved = [];
 
+        /// <summary>No budget could be worked out for them, since <c>salon.json</c> could not be read.</summary>
+        private bool _unpriced;
+
         /// <summary>
         /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
-        /// document, a finished one's, the logs there are, <c>salon.json</c> or the commit checked out has changed; with no plan's document, git is not asked.
+        /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
+        /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
+        /// document, git is not asked.
         /// </summary>
         private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
         {
@@ -448,8 +457,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _repository ??= PlanLandings.Open(path);
                 var files = PlanFiles.Stamp(path);
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
-                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head]);
-                if (stamp == _unapprovedStamp)
+                var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
+                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
+                // A file that was only held open reads again with its stamp unmoved.
+                if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {
                     return false;
                 }
@@ -459,7 +470,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 IReadOnlyList<string> guarded;
                 try
                 {
-                    guarded = Policy.ProtectedPaths(ConfigLoader.Load(path));
+                    guarded = Policy.ProtectedPaths(ConfigLoader.Weights(path));
                 }
                 catch (SalonSetupException)
                 {
@@ -467,12 +478,29 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
-                var pricing = unapproved.Count > 0 ? PlanPricing.Read(_repository) : null;
+                const string figures = "worked-out budgets";
+                PlanPricing? pricing = null;
+                _unpriced = false;
+                if (unapproved.Count > 0)
+                {
+                    try
+                    {
+                        pricing = PlanPricing.Read(_repository);
+                        _warned.Remove(figures);
+                    }
+                    catch (SalonSetupException e)
+                    {
+                        _unpriced = true;
+                        Warn(figures, e.Message, () => logger.LogWarning("No budget is worked out for the plans of {Path} that are not approved: {Reason}", path, e.Message));
+                    }
+                }
+
+                IReadOnlyList<PlanOnBranch> approved = [.. _read.Values.Select(r => new PlanOnBranch(r.Document, r.State))];
                 _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing!.Of(r.Document)));
+                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved));
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);
@@ -487,9 +515,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
         }
 
+        private static PlanView With(PlanView plan, EscalationRead read) =>
+            plan with { Escalations = read.Views, Spent = plan.Runs ? read.Spent : null };
+
         /// <summary>
-        /// What stands escalated, read as <c>salon plan show</c> reads it. Where it cannot be read the last reading
-        /// stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
+        /// What the plan has used and what stands escalated, read as <c>salon plan show</c> reads them. Where they cannot
+        /// be read the last reading stands, the plan stays on the page, and it is tried again after <see cref="UnmetLook"/>.
+        /// Where only the weights in <c>salon.json</c> cannot be read, what was used is unknown and the budget raises
+        /// nothing, and the rest is read as ever.
         /// </summary>
         private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
         {
@@ -499,18 +532,28 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var root = _repository!.MainRootFolder;
                 _tasks ??= new TaskArchive(root);
                 _spending ??= SpendingLimit.ForPlans(root, dataFolder, key);
-                var paths = _spending.PlanLogs(plan, state);
+                IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
 
-                // Looked at before the logs are read, so that what is written meanwhile is seen next time.
-                var logs = SpendingLimit.Stamps(paths);
-                var standing = PlanEscalations.Current(_tasks, state, _spending.Plan(plan, state));
-                _warned.Remove(warning);
-                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, logs);
+                // Looked at before the files are read, so that what is written meanwhile is seen next time.
+                var stamps = SpendingLimit.Stamps(paths);
+                PlanSpent? spent = null;
+                try
+                {
+                    spent = _spending.Plan(plan, state);
+                    _warned.Remove(warning);
+                }
+                catch (SalonSetupException e)
+                {
+                    Warn(warning, e.Message, () => logger.LogWarning("What plan {Plan} of {Path} has used could not be counted: {Reason}", name, path, e.Message));
+                }
+
+                var standing = PlanEscalations.Current(_tasks, state, spent);
+                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, At = Environment.TickCount64 };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "What waits of plan {Plan} of {Path} could not be read: {Reason}", name, path, e.Message));
-                return new EscalationRead(last?.Views ?? [], [], "") { Failed = true, At = Environment.TickCount64 };
+                return new EscalationRead(last?.Views ?? [], [], "") { Spent = last?.Spent, Failed = true, At = Environment.TickCount64 };
             }
         }
 
@@ -534,7 +577,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private static bool Same(PlanView a, PlanView b) =>
             a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
-            && a.FailedChecks.SequenceEqual(b.FailedChecks)
+            && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
+            && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
+            && a.SideBySide.SequenceEqual(b.SideBySide)
+            && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))
             && a.Escalations.Count == b.Escalations.Count
@@ -545,14 +591,20 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
         private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan, PlanDocument Document, EscalationRead Escalations)
         {
+            /// <summary>The plan's state as its log had it when <see cref="Document"/> was read.</summary>
+            public required PlanState State { get; init; }
+
             public bool Unmet { get; init; }
 
             public long At { get; init; }
         }
 
-        /// <param name="Paths">The logs the reading depends on, and <paramref name="Logs"/> how they stood before it.</param>
+        /// <param name="Paths">The files the reading depends on, the logs and <c>salon.json</c>, and <paramref name="Logs"/> how they stood before it.</param>
         private sealed record EscalationRead(IReadOnlyList<PlanEscalationView> Views, IReadOnlyList<string> Paths, string Logs)
         {
+            /// <summary>What the plan had used and its budget; null where never read or not to be counted.</summary>
+            public PlanSpent? Spent { get; init; }
+
             /// <summary>It could not be read; <see cref="At"/> is when that was found.</summary>
             public bool Failed { get; init; }
 
@@ -579,6 +631,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     {
         private readonly Dictionary<string, Followed> _followed = [];
 
+        /// <summary>
+        /// The repository's salon.json, whose weights the views are counted with; null while it cannot be read. A listed
+        /// repository is its own main checkout.
+        /// </summary>
+        private SalonConfig? _weights;
+
+        /// <summary>The same as it last could be read, which names the readers of check output.</summary>
+        private SalonConfig? _readers;
+
+        private string? _configStamp;
+
         public TaskArchive Archive => archive;
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
@@ -588,6 +651,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             var ids = archive.TaskIds();
             var changed = false;
+            var reconfigured = ReadConfig();
             foreach (var gone in _followed.Keys.Except(ids).ToList())
             {
                 _followed.Remove(gone);
@@ -602,7 +666,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     changed = true;
                 }
 
-                changed |= Read(id, task);
+                changed |= Read(id, task, reconfigured);
             }
 
             if (changed)
@@ -613,20 +677,28 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
-        private SalonConfig? LoadConfig()
+        /// <summary>
+        /// Reads salon.json again when it has been written to, and while it cannot be read. Returns whether the views
+        /// are to be built again.
+        /// </summary>
+        private bool ReadConfig()
         {
-            try
+            // Looked at before it is read, so that what is written meanwhile is seen next time.
+            var stamp = SpendingLimit.Stamps([Path.Combine(archive.Root, SalonConfig.RelativePath)]);
+            if (stamp == _configStamp && _weights is not null)
             {
-                return ConfigLoader.Load(archive.Root);
+                return false;
             }
-            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
+
+            var weights = ConfigLoader.TryWeights(archive.Root);
+            var changed = stamp != _configStamp || weights is not null;
+            (_weights, _configStamp) = (weights, stamp);
+            _readers = weights ?? _readers;
+            return changed;
         }
 
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
-        private bool Read(string id, Followed task)
+        private bool Read(string id, Followed task, bool reconfigured)
         {
             var events = task.Events.Count;
             var problem = task.ReadProblem;
@@ -640,14 +712,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     replaced = true;
                     task.Workflow = null;
-                    task.Config = null;
                     task.Events.Clear();
                     task.Offset = 0;
                 }
 
                 task.Identity = identity;
                 task.Workflow ??= archive.Workflow(id);
-                task.Config ??= LoadConfig();
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
                 {
@@ -665,14 +735,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.ReadProblem = e.Message;
             }
 
-            if (task.View is not null && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
+            if (task.View is not null && !reconfigured && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
             {
                 return false;
             }
 
             try
             {
-                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, task.Config) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
+                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
             }
             catch (Exception e)
             {
@@ -686,9 +756,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private sealed class Followed
     {
         public Workflow? Workflow;
-
-        /// <summary>The repository's salon.json, which names the readers of check output. Null when it cannot be read.</summary>
-        public SalonConfig? Config;
         public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";

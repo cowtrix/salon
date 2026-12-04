@@ -19,6 +19,117 @@ public static class TaskPlanChanges
     }
 
     /// <summary>
+    /// The document as <paramref name="theirs"/> has it, with what the task did between <paramref name="before"/>
+    /// and <paramref name="after"/> to its steps and parts made again. No document, and why, where the other side
+    /// changed the same step or part, or what comes of it is not a change the task may keep.
+    /// </summary>
+    public static (string? Text, string? Why) Redo(Address plan, string before, string after, string theirs, IReadOnlyCollection<string> steps, Address? task)
+    {
+        // A task with no steps of the plan ticks and splits nothing.
+        if (steps.Count == 0)
+        {
+            return (theirs, null);
+        }
+
+        var was = Plans.Read(plan, before);
+        var now = Plans.Read(plan, after);
+        var eol = theirs.Contains("\r\n", StringComparison.Ordinal) ? "\r" : "";
+        var lines = theirs.Split('\n').ToList();
+        PlanDocument There() => Plans.Read(plan, string.Join('\n', lines));
+        List<string> Written(PlanStep step) => [.. after.Split('\n')[(step.Line - 1)..step.Last].Select(line => line.TrimEnd('\r') + eol)];
+        void Replace(PlanStep old, IEnumerable<string> by)
+        {
+            lines.RemoveRange(old.Line - 1, old.Last - old.Line + 1);
+            lines.InsertRange(old.Line - 1, by);
+        }
+
+        foreach (var group in steps.Select(letter => StepLetters.StepOf(letter) ?? letter).Distinct())
+        {
+            if (was.Find(group) is not { } step || now.Find(group) is not { } done)
+            {
+                return (null, $"Step {group} is missing from the plan's document.");
+            }
+
+            var partsWere = was.PartsOf(group);
+            var partsNow = now.PartsOf(group);
+            if (partsWere.Count == 0 && partsNow.Count == 0)
+            {
+                if (Same(step, done))
+                {
+                    continue;
+                }
+
+                if (There().Find(group) is not { } there || There().PartsOf(group).Count > 0 || !(Same(there, step) || Same(there, done)))
+                {
+                    return (null, $"Step {group} was changed on both sides.");
+                }
+
+                Replace(there, Written(done));
+                continue;
+            }
+
+            if (There().Find(group) is null)
+            {
+                return (null, $"Step {group} is not in the branch's document.");
+            }
+
+            // A step split here and ticked whole there has no place for the parts.
+            if (partsWere.Count == 0 && There().Find(group) is { Ticked: true } && There().PartsOf(group).Count == 0)
+            {
+                return (null, $"Step {group} was changed on both sides.");
+            }
+
+            foreach (var part in partsWere)
+            {
+                var kept = partsNow.FirstOrDefault(p => p.Letter == part.Letter);
+                if (kept is not null && Same(part, kept))
+                {
+                    continue;
+                }
+
+                var there = There().Find(part.Letter);
+                if (there is null ? kept is not null : !(Same(there, part) || (kept is not null && Same(there, kept))))
+                {
+                    return (null, $"Part {part.Letter} was changed on both sides.");
+                }
+
+                if (there is not null)
+                {
+                    Replace(there, kept is null ? [] : Written(kept));
+                }
+            }
+
+            var previous = group;
+            foreach (var part in partsNow)
+            {
+                if (partsWere.All(p => p.Letter != part.Letter))
+                {
+                    if (There().Find(part.Letter) is { } taken)
+                    {
+                        if (!Same(taken, part))
+                        {
+                            return (null, $"Part {part.Letter} was written on both sides.");
+                        }
+                    }
+                    else
+                    {
+                        lines.InsertRange(There().Find(previous)!.Last, Written(part));
+                    }
+                }
+
+                if (There().Find(part.Letter) is not null)
+                {
+                    previous = part.Letter;
+                }
+            }
+        }
+
+        // The box of a step that has parts follows them.
+        var result = Plans.Tick(plan, string.Join('\n', lines), []);
+        return Refusals(plan, theirs, result, steps, task) is { Count: > 0 } refusals ? (null, string.Join(' ', refusals)) : (result, null);
+    }
+
+    /// <summary>
     /// Why a plan, read before and after it was rewritten, may not be kept as rewritten: each step and part ticked
     /// before that is not there after as it was, under its letter. Whatever was not ticked may be changed.
     /// </summary>

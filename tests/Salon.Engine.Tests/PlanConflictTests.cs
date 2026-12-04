@@ -1,0 +1,275 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+using Salon.SourceControl;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class PlanConflictTests
+{
+    private static readonly Workflow Reviewed = Templates.Load("reviewed");
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {gate} Land.\n";
+
+    private static readonly FakeToolCall TickC = new() { Tool = PlanStepTool.Tool, Select = [PlanStepTool.Tick, "c", ""] };
+
+    private static SimulatedTestRepo Approved()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**", "docs/notes/**"], TimeProvider.System);
+        return repo;
+    }
+
+    /// <summary>The plan's branch gains a commit, as another task's merge would give it.</summary>
+    private static void Meanwhile(SimulatedTestRepo repo, string path, string text) =>
+        repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [path] = text }, "Meanwhile"));
+
+    /// <summary>A driver under whose first attempt of a step the plan's branch gains a commit.</summary>
+    private static Driver Moving(SimulatedTestRepo repo, FakeProvider provider, string path, string text, string step = "implement")
+    {
+        var driver = repo.DriverWithChecks(provider);
+        driver.Probe = (point, id, attempt) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == step && attempt == 1)
+            {
+                Meanwhile(repo, path, text);
+            }
+
+            return false;
+        };
+        return driver;
+    }
+
+    private static Task<TaskResult> Start(Driver driver, Workflow workflow, params string[] steps) =>
+        driver.StartAsync(workflow, new TaskOptions { TaskId = "t", Steps = steps });
+
+    private static TaskState State(SimulatedTestRepo repo) => TaskState.Fold(repo.Events("t"));
+
+    private static string Reason(SimulatedTestRepo repo) => repo.Events("t").OfType<Escalated>().Last().Reason;
+
+    [Fact]
+    public async Task A_task_whose_work_conflicts_resolves_it_and_is_merged()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass, both ways")));
+
+        var result = await Start(Moving(repo, provider, "src/ok.txt", "pass, their way\n"), Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        var begun = Assert.Single(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal(("implement", "tst/pl-1"), (begun.StepId, begun.With));
+        Assert.Equal(["src/ok.txt"], begun.Marked);
+        Assert.Equal(begun.Base, State(repo).BaseCommit);
+        Assert.Equal(begun.Base, repo.Parents(begun.Head)[1]);
+        Assert.Equal("pass, both ways", repo.Show("tst/pl-1", "src/ok.txt"));
+        Assert.Contains("- [x] [[b]] {by TST-TK-1}", repo.Show("tst/pl-1", Document));
+
+        var prompts = provider.Requests.Select(r => r.Prompt).ToList();
+        var author = prompts[2];
+        Assert.Contains("Your work conflicts with `tst/pl-1`, the branch of plan `TST-PL-1`, in: `src/ok.txt`.", author);
+        Assert.DoesNotContain("Why the last attempt was sent back", author);
+        Assert.Contains("`tst/pl-1` was merged into this work, and these files were in conflict: `src/ok.txt`.", prompts[3]);
+        Assert.DoesNotContain("was merged into this work", prompts[1]);
+    }
+
+    [Fact]
+    public async Task Ticks_of_adjacent_steps_are_written_by_salon_and_an_author_with_nothing_to_change_comes_to_a_merge()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [TickC] }, new FakeAttempt()));
+        var theirs = Text.Replace("- [ ] [[b]] Two.", "- [x] [[b]] {by TST-TK-9} Two.");
+
+        var result = await Start(Moving(repo, provider, Document, theirs), Reviewed, "TST-PL-1c");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        var begun = Assert.Single(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal([Document], begun.Files);
+        Assert.Empty(begun.Marked);
+        var document = repo.Show("tst/pl-1", Document);
+        Assert.Contains("- [x] [[b]] {by TST-TK-9} Two.", document);
+        Assert.Contains("- [x] [[c]]", document);
+        Assert.DoesNotContain("<<<<<<<", document);
+    }
+
+    [Fact]
+    public async Task An_end_with_a_mark_still_in_a_file_is_refused()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(Passing, Writes("src/other.txt", "other")));
+
+        var result = await Start(Moving(repo, provider, "src/ok.txt", "pass, their way\n"), Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Equal("The marks of the merge are still in src/ok.txt.", Reason(repo));
+    }
+
+    [Fact]
+    public async Task A_task_resolves_its_own_conflict_twice_and_escalates_the_third_time()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again"), Writes("src/ok.txt", "pass once more")));
+        var driver = repo.DriverWithChecks(provider);
+        driver.Probe = (point, id, attempt) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == "implement")
+            {
+                Meanwhile(repo, "src/ok.txt", $"pass, their way {attempt}\n");
+            }
+
+            return false;
+        };
+
+        var result = await Start(driver, Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Equal(2, repo.Events("t").OfType<ConflictBegun>().Count());
+        Assert.Contains("conflicts with tst/pl-1 in src/ok.txt. It has set out to resolve its own conflict twice already", Reason(repo));
+        Assert.Equal("review", repo.Events("t").OfType<Escalated>().Last().StepId);
+        AssertMayBeMergedByHand(repo);
+    }
+
+    [Fact]
+    public async Task A_workflow_whose_last_step_has_no_loop_to_an_author_escalates()
+    {
+        using var repo = Approved();
+        var unlooped = Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "review")] };
+
+        var result = await Start(Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "theirs\n"), unlooped, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("has no loop to an author", Reason(repo));
+        AssertMayBeMergedByHand(repo);
+        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
+    }
+
+    [Fact]
+    public async Task A_conflict_resolved_by_hand_is_recorded_and_the_retried_task_is_merged()
+    {
+        using var repo = Approved();
+        var unlooped = Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "review")] };
+        var driver = Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "pass, their way\n");
+        await Start(driver, unlooped, "TST-PL-1b");
+        var theirs = repo.Rev("tst/pl-1");
+        var merge = repo.MakeMerge(State(repo).Head!, theirs, new Dictionary<string, string?> { ["src/ok.txt"] = "pass, both ways\n" }, "Resolved");
+        repo.MoveBranch(repo.Branch("t"), merge);
+
+        await driver.BringUpToDateAsync("t");
+
+        var brought = Assert.Single(repo.Events("t").OfType<BroughtUpToDate>());
+        Assert.Equal(("tst/pl-1", theirs, merge), (brought.With, brought.Base, brought.Head));
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t");
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal("pass, both ways", repo.Show("tst/pl-1", "src/ok.txt"));
+    }
+
+    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo) => Assert.EndsWith(
+        $"It may be merged by hand: merge tst/pl-1 into {repo.Branch("t")} in one merge commit, record that with 'salon update {State(repo).Address}', then retry the task.",
+        Reason(repo));
+
+    [Fact]
+    public async Task A_conflicted_file_the_author_may_not_write_escalates()
+    {
+        using var repo = Approved();
+        var implement = Reviewed.Steps.First(s => s.Id == "implement");
+        var answered = Reviewed with
+        {
+            Steps = [implement with { Id = "answer", WriteScope = [] }, .. Reviewed.Steps],
+            Loops = [.. Reviewed.Loops.Select(l => l.From == "review" ? l with { BackTo = "answer" } : l)],
+        };
+        var script = Script(Passing);
+        script.Steps["answer"] = [new FakeAttempt()];
+
+        var result = await Start(Moving(repo, new FakeProvider(script), "src/ok.txt", "pass, their way\n"), answered, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("Its author may not write src/ok.txt.", Reason(repo));
+        AssertMayBeMergedByHand(repo);
+    }
+
+    [Fact]
+    public async Task A_conflicted_file_in_the_territory_is_the_authors_to_resolve_whatever_its_workflow_lets_it_write()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(
+            new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["docs/notes/a.md"] = "ours" } },
+            Writes("docs/notes/a.md", "both ways")));
+
+        var result = await Start(Moving(repo, provider, "docs/notes/a.md", "theirs\n"), Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal("both ways", repo.Show("tst/pl-1", "docs/notes/a.md"));
+    }
+
+    [Fact]
+    public async Task A_document_that_cannot_be_written_with_the_tasks_ticks_escalates()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [TickC] }));
+        var theirs = Text.Replace("- [ ] [[c]] {after b}", "- [x] [[c]] {after b} {by TST-TK-9}");
+
+        var result = await Start(Moving(repo, provider, Document, theirs), Reviewed, "TST-PL-1c");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("The plan's document cannot be written", Reason(repo));
+        AssertMayBeMergedByHand(repo);
+    }
+
+    [Fact]
+    public async Task A_conflict_git_cannot_say_anything_of_escalates()
+    {
+        using var repo = Approved();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        driver.Probe = (point, id, _) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == "review")
+            {
+                var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
+                source.DeleteBranch("tst/pl-1", source.ResolveBranch("tst/pl-1"));
+            }
+
+            return false;
+        };
+
+        var result = await Start(driver, Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.StartsWith("git could not say whether its work conflicts with tst/pl-1", Reason(repo));
+    }
+
+    [Fact]
+    public async Task A_driver_that_dies_between_moving_the_branch_and_saying_so_leaves_a_task_that_goes_on()
+    {
+        using var repo = Approved();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [TickC] }, Writes("src/ok.txt", "pass, both ways"))));
+        driver.Probe = (point, id, attempt) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == "implement" && attempt == 1)
+            {
+                var from = repo.Rev("tst/pl-1");
+                repo.MoveBranch("tst/pl-1", repo.MakeCommit(from, new Dictionary<string, string?> { ["src/ok.txt"] = "theirs\n", [Document] = Text.Replace("- [ ] [[b]] Two.", "- [x] [[b]] {by TST-TK-9} Two.") }, "Meanwhile"));
+            }
+
+            return point == DriverPoint.AfterConflictBranch;
+        };
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => Start(driver, Reviewed, "TST-PL-1c"));
+        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
+
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, both ways")))).ResumeAsync("t");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        var begun = Assert.Single(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal(["src/ok.txt"], begun.Marked);
+        Assert.Contains(Document, begun.Files);
+    }
+}

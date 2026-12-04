@@ -91,7 +91,7 @@ public class PlanMovesTests
         Refused("has no budget", await Moves(repo).ApprovePlanAsync(Key, One, null));
         var outcome = await Moves(repo, changed: () => told++).ApprovePlanAsync(Key, One, 50_000);
 
-        Done("TST-PL-1 approved: 4 steps, 50000 tokens, on branch tst/pl-1. Its tasks may write: src/**, tests/**", outcome);
+        Done("TST-PL-1 approved: 4 steps, 50000 weighted tokens, on branch tst/pl-1. Its tasks may write: src/**, tests/**", outcome);
         Assert.Equal((true, 50_000L), (State(repo).Approved, State(repo).Budget));
         Assert.Equal(1, told);
         Refused("approved already", await Moves(repo).ApprovePlanAsync(Key, One, 50_000));
@@ -101,7 +101,7 @@ public class PlanMovesTests
     public async Task A_plan_is_approved_with_its_documents_budget_and_one_the_check_refuses_is_not()
     {
         using var repo = Committed("Territory: src/**\nBudget: 7,000\n\n" + Text);
-        Done("7000 tokens", await Moves(repo).ApprovePlanAsync(Key, One, null));
+        Done("7000 weighted tokens", await Moves(repo).ApprovePlanAsync(Key, One, null));
 
         using var bare = Committed("Budget: 7,000\n\n- [ ] [[a]] One.\n");
         Refused("names no territory", await Moves(bare).ApprovePlanAsync(Key, One, null));
@@ -113,15 +113,15 @@ public class PlanMovesTests
     {
         using var repo = Committed("Territory: src/**\n\n" + Text);
         const string Summary = "docs/salon/tasks/past/summary.md";
-        repo.Write(Summary, "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.Write(Summary, "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.CommitPath(Summary, "A past task");
 
         var outcome = await Moves(repo).ApprovePlanAsync(Key, One, null);
 
         // Two steps of 600, and a sixth more.
-        Done("TST-PL-1 approved: 4 steps, 1400 tokens", outcome);
+        Done("TST-PL-1 approved: 4 steps, 1400 weighted tokens", outcome);
         Done("The budget is the one worked out from the steps:", outcome);
-        Done("Budget: 1,400 tokens.", outcome);
+        Done("Budget: 1,400 weighted tokens.", outcome);
         Assert.Equal(1400, State(repo).Budget);
     }
 
@@ -231,12 +231,24 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task Tokens_added_while_salon_json_cannot_be_read_are_said_to_be_added_with_the_files_error()
+    {
+        using var repo = Approved();
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+
+        var outcome = await Moves(repo).AddPlanBudgetAsync(Key, One, 500);
+
+        Done("500 weighted tokens added. What the plan has used could not be read: docs/salon/salon.json is not valid", outcome);
+        Assert.Equal(100_500, State(repo).Budget);
+    }
+
+    [Fact]
     public async Task Tokens_are_added_to_a_plans_budget_when_more_than_none()
     {
         using var repo = Approved();
         var moves = Moves(repo);
 
-        Done("500 tokens added. Budget: 0 of 100500 tokens used.", await moves.AddPlanBudgetAsync(Key, One, 500));
+        Done("500 weighted tokens added. Budget: 0 of 100500 weighted tokens used.", await moves.AddPlanBudgetAsync(Key, One, 500));
         Refused("more than none", await moves.AddPlanBudgetAsync(Key, One, 0));
         Refused("more than none", await moves.AddPlanBudgetAsync(Key, One, -1));
         Refused("cannot be added", await moves.AddPlanBudgetAsync(Key, One, long.MaxValue));

@@ -25,7 +25,7 @@ public static class PromptBuilder
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
     /// <param name="tools">The tools of salon's that the step can call, the one that names the task among them when this step is to name it. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
-    /// <param name="config">Names the reader of each check's output. Null gives the prompt as it was before reports: the tail of a failed check's output.</param>
+    /// <param name="config">Names the reader of each check's output. Null gives no report of a check: of a failed one, the start and end of its output alone.</param>
     /// <param name="workflow">The workflow as the task runs it, whose standing text then begins the prompt. Null leaves it out.</param>
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
     public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false)
@@ -83,6 +83,8 @@ public static class PromptBuilder
             sb.Append($"It was given on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
         }
 
+        RetryNotes(sb, step, state, note);
+
         if (step.Kind == StepKind.Author)
         {
             sb.Append("\n## Where you may write\n\n");
@@ -92,11 +94,9 @@ public static class PromptBuilder
             }
             else
             {
-                sb.Append($"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
-                if (state.Territory is { } territory)
-                {
-                    sb.Append($"Of those, only paths within the plan's territory may be changed: {Listed(territory)}.\n");
-                }
+                sb.Append(state.Territory is { } territory
+                    ? $"You may create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n"
+                    : $"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
 
                 if (state.Plan is { } ofPlan)
                 {
@@ -112,6 +112,17 @@ public static class PromptBuilder
             }
 
             sb.Append("If anything else is created or changed, the whole attempt is discarded.\n");
+
+            if (state.Conflict is { } conflict && conflict.StepId == step.Id)
+            {
+                // The plan's document is salon's to write, so it is named only where there is nothing else to name.
+                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("step-conflict", new Dictionary<string, string>
+                {
+                    ["branch"] = conflict.With,
+                    ["plan"] = state.Plan!,
+                    ["files"] = Listed(conflict.Marked.Count > 0 ? conflict.Marked : conflict.Files),
+                })).Append('\n');
+            }
 
             if (attempt > 1 && state.SentBackBy is { } from)
             {
@@ -135,9 +146,23 @@ public static class PromptBuilder
             sb.Append("\n## Where you may write\n\n");
             sb.Append("You may create or change no file of the project. If any is created or changed, the whole attempt is discarded.\n");
 
+            if (state.Territory is { } territory)
+            {
+                CouldWrite(sb, step, state, territory, config, workflow);
+            }
+
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
+
+            if (state.Conflict is { } merged)
+            {
+                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("review-conflict", new Dictionary<string, string>
+                {
+                    ["branch"] = merged.With,
+                    ["files"] = Listed(merged.Files),
+                })).Append('\n');
+            }
 
             if (StepStanding.BuiltPlan(state) is { } built)
             {
@@ -153,11 +178,28 @@ public static class PromptBuilder
                 foreach (var check in state.Checks.Values.OrderBy(c => c.Seq))
                 {
                     sb.Append($"- `{check.Name}` exited with {check.ExitCode}\n");
-                    if (ReportText.Of(config, check.Name, check.Output) is { } report)
+                    if (check.PassedUnchanged)
                     {
-                        sb.Append($"  - what its output said: {ReportText.Line(report)}\n");
+                        sb.Append($"  - {FailedCheckText.Twice(check)}\n");
+                    }
+
+                    if (check.ExitCode == 0 && ReportText.Of(config, check.Name, check.Output) is { } report)
+                    {
+                        sb.Append($"  - what {(check.PassedUnchanged ? "the second run's" : "its")} output said: {ReportText.Line(report)}\n");
                     }
                 }
+
+                foreach (var check in state.Checks.Values.Where(c => c.ExitCode != 0).OrderBy(c => c.Seq))
+                {
+                    Failure(sb, check, config);
+                }
+            }
+
+            if (tools?.Contains(ToolCommands.Look) == true && state.Looks.Where(look => step.Verifies.Contains(look.StepId)).ToList() is { Count: > 0 } looks)
+            {
+                sb.Append("\n## What was looked at\n\n");
+                sb.Append($"The calls to `{ToolCommands.Look}` that {Listed(step.Verifies)} made in this task, in order. You can look at the same pages:\n\n");
+                sb.Append(Fenced(string.Join('\n', looks.Select(look => $"{(look.View.Length > 0 ? $"view {look.View}, " : "")}paths {string.Join(' ', look.Paths)}")))).Append('\n');
             }
 
             if (state.Threads.Count > 0)
@@ -198,6 +240,13 @@ public static class PromptBuilder
                 sb.Append("Do not finish as though the work were done: a step that changes nothing has failed.\n");
             }
 
+            if (tools.Contains(DescribeChange.Tool))
+            {
+                sb.Append("\n## Saying what you changed\n\n");
+                sb.Append($"Before you end, call `{DescribeChange.Tool}`. Give `text` what your change does, for its commit message: ");
+                sb.Append($"at most {DescribeChange.MostWords} words of plain text, with no line beginning `Salon-`. A later call replaces an earlier one.\n");
+            }
+
             if (tools.Contains(PlanNotes.Tool))
             {
                 sb.Append("\n## A note for the plan's owner\n\n");
@@ -230,7 +279,7 @@ public static class PromptBuilder
                     : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
@@ -241,7 +290,70 @@ public static class PromptBuilder
         return sb.ToString();
     }
 
-    private static void Tools(StringBuilder sb, IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config)
+    /// <summary>
+    /// The retry notes a Verify step is held to, or an author that one was first given to.
+    /// <paramref name="shown"/>, the note the prompt has printed already, is not printed again.
+    /// </summary>
+    private static void RetryNotes(StringBuilder sb, Step step, TaskState state, StepNote? shown)
+    {
+        var held = state.RetryNotes.Where(n => step.Kind == StepKind.Verify || (step.Kind == StepKind.Author && n.StepId == step.Id)).Select(n => n.Note).ToList();
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("\n## Notes the task was retried with\n\n");
+        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands.\n");
+        if (shown is not null && held.Contains(shown))
+        {
+            sb.Append("The note above, on why this step runs again, is one of them.\n");
+        }
+
+        // The same words given again are printed once, at the latest date, so the order still tells which came after which.
+        foreach (var note in held.Where(n => n.Text != shown?.Text).Reverse().DistinctBy(n => n.Text).Reverse())
+        {
+            sb.Append($"\nGiven on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
+        }
+    }
+
+    /// <summary>Tells a Verify step of a task with a territory where the authors it verifies could write, as they were told.</summary>
+    private static void CouldWrite(StringBuilder sb, Step step, TaskState state, IReadOnlyList<string> territory, SalonConfig? config, Workflow? workflow)
+    {
+        sb.Append("\n## Where the author could write\n\n");
+        var authors = workflow?.Steps.Where(s => s.Kind == StepKind.Author && (step.Verifies.Count == 0 || step.Verifies.Contains(s.Id))).ToList() ?? [];
+        if (authors.Count == 0)
+        {
+            sb.Append($"Only paths within the plan's territory could be changed: {Listed(territory)}.\n");
+        }
+
+        foreach (var author in authors)
+        {
+            if (author.WriteScope.Count == 0)
+            {
+                sb.Append($"Step `{author.Id}` could not create or change any file.\n");
+                continue;
+            }
+
+            sb.Append($"Step `{author.Id}` could create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n");
+            if (state.Plan is { } plan)
+            {
+                // As the driver offers the tool: to a task with an address that builds steps of the plan.
+                var ticks = state.Address is not null && state.PlanSteps.Any(s => Addresses.ParseStep(s)?.Plan.ToString() == plan) && PlanStepTool.OfferedTo(author);
+                sb.Append(ticks
+                    ? $"It could change the plan's own document, `{Plans.Folder}/{plan}-*.md`, only through `{PlanStepTool.Tool}`.\n"
+                    : $"It could not change the plan's own document, `{Plans.Folder}/{plan}-*.md`.\n");
+            }
+        }
+
+        if (config is not null)
+        {
+            sb.Append($"These could never be changed: {Listed(Policy.ProtectedPaths(config))}.\n");
+        }
+
+        sb.Append("Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, say so in your findings.\n");
+    }
+
+    private static void Tools(StringBuilder sb,IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config)
     {
         string Runs(string tool) => config is not null && ToolCommands.Command(config, tool) is { } command ? $" It runs `{command}`." : "";
         string RunsSelected() => config is not null && ToolCommands.SelectedCommand(config) is { } selected ? $": it then runs `{selected}`" : "";
@@ -262,7 +374,7 @@ public static class PromptBuilder
                 ToolCommands.Test when selectTests => $"- `test` runs the project's tests.{Runs(tool)} Give `select` a list of test class or method names to run only those{RunsSelected()}. It returns a report of what failed, where one can be made from its output, and the whole output where not. Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Test => $"- `test` runs all of the project's tests.{Runs(tool)} It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not. Call it only where you need to know before you finish: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Report => "- `report` gives one failed test's whole message, trace and output from a `build` or `test` call you have made. Give `test` the name of a failed test as the report lists it, and optionally `call`, the number of the call in this attempt (the latest by default). Give `log` as true for the tail of that call's log instead, which is how to see the log of a run that has no report or broke off. It runs nothing.\n",
-                ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served.\n",
+                ToolCommands.Look => $"- `look` takes pictures of pages the project serves from your working directory, as a browser shows them. Give `paths`, 1 to {ToolCommands.MostPaths} of them, each beginning with '/'{(lookTakesView ? ", and `view`, the name of what is to be served" : "")}. It returns the file of each picture: read a file to see it. Build first where the project must be built to be served. Give `steps` to act on each path once it has loaded, in order, each an object with `do` and what that needs: `click` and `hover` a target; `type` `text`, into a target or, with none, what has the focus; `press` a `key`, such as `Enter` or `Shift+Tab`; `wheel` and `drag` a target and `by` as `[x, y]`; `wait` `ms`, 1 to {ToolCommands.LongestWait}; `picture` nothing, and takes a picture. A target is `name`, the spoken name whole, with `role` where wanted, or `css`, a selector. A call has at most {ToolCommands.MostSteps} steps and gives at most {ToolCommands.MostPictures} pictures; where the last step is not `picture`, salon waits one second and takes one. A step that cannot be done ends that path's steps, and the pictures taken before it are kept.\n",
                 _ => $"- `{tool}`\n",
             });
         }
@@ -287,17 +399,12 @@ public static class PromptBuilder
         var last = state.FinishedAttempts.GetValueOrDefault(from);
         foreach (var check in state.Checks.Values.Where(c => c.StepId == from && c.Attempt == last && c.ExitCode != 0).OrderBy(c => c.Seq))
         {
-            if (ReportText.Of(config, check.Name, check.Output) is { } report && !(report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason)))
-            {
-                sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. What its output said:\n\n");
-                sb.Append(Fenced(ReportText.Full(report))).Append('\n');
-                continue;
-            }
-
-            sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. The end of its output:\n\n");
-            sb.Append(Fenced(Clip.Tail(check.Output, CheckOutputLimit))).Append('\n');
+            Failure(sb, check, config);
         }
     }
+
+    private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>
+        sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. {(check.Rerun is null ? "" : FailedCheckText.Twice(check) + " ")}{FailedCheckText.OfStep(config, check.Name, check.Output)}".TrimEnd()).Append('\n');
 
     /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
     /// <param name="asker">Who put them, as the reader is to be told: "You" to the step that asked.</param>
@@ -373,7 +480,7 @@ public static class PromptBuilder
     private static string Listed(IEnumerable<string> patterns) => string.Join(", ", patterns.Select(p => $"`{p}`"));
 
     /// <summary>Text from outside salon goes in a fence longer than any in the text, so it cannot pass for a section of the prompt.</summary>
-    private static string Fenced(string text)
+    internal static string Fenced(string text)
     {
         var body = Body(text);
         var longest = 0;

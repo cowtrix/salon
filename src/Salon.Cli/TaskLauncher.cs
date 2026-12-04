@@ -29,6 +29,34 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             : Enumerable.Empty<string>(),
     ];
 
+    /// <summary>
+    /// A proposal's named workflow as the repository has it now, to be started as read here. Refused where its steps carry
+    /// other rights than the proposal showed, or it cannot be read. Neither for a name that is no workflow of the
+    /// repository, which <see cref="StartAsync"/> refuses.
+    /// </summary>
+    /// <param name="shown">The workflow the proposal showed. Null where it showed no right.</param>
+    public (Workflow? Now, string? Refusal) AsShown(string name, Workflow? shown)
+    {
+        if (!Workflows.Contains(name))
+        {
+            return (null, null);
+        }
+
+        Workflow now;
+        try
+        {
+            now = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(WorkflowFolder, name));
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return (null, $"The workflow '{name}' could not be read: {e.Message}");
+        }
+
+        return Rights.SameGrants(shown, now)
+            ? (now, null)
+            : (null, $"The workflow '{name}' changed since it was shown: its steps carry other rights. Turn the proposal down and have it proposed again.");
+    }
+
     /// <summary>Has the repository's Desk take its turns on whatever has been said to it, in a process of its own.</summary>
     public async Task<CommandOutcome> DeskTurnAsync(string repository) =>
         (await LaunchAsync([Detached, "desk", "turn", repository])).Outcome;
@@ -94,7 +122,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
 
         if (budget < 0)
         {
-            return new CommandOutcome(false, "A budget is a whole number of tokens, zero or more.");
+            return new CommandOutcome(false, "A budget is a whole number of weighted tokens, zero or more.");
         }
 
         SalonConfig config;

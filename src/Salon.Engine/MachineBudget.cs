@@ -19,6 +19,13 @@ public static class MachineBudget
 
     public const int ShareDenominator = 4;
 
+    /// <summary>As <see cref="ResourceQueue.Stamp"/>, of the budget file.</summary>
+    public static (long Length, DateTime Written)? Stamp(string dataFolder)
+    {
+        var file = new FileInfo(Path.Combine(dataFolder, FileName));
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc) : null;
+    }
+
     /// <param name="dataFolder">The machine's data folder, given as to <see cref="ArchivedTasks"/>.</param>
     /// <param name="memoryBytes">What the machine reports; the system is asked when left out. Tests give their own.</param>
     /// <param name="processors">As <paramref name="memoryBytes"/>.</param>

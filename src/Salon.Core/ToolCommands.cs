@@ -65,7 +65,11 @@ public sealed record LookRequest(
     int Height,
     bool Dark,
     int Settle,
-    string? Browser);
+    string? Browser)
+{
+    /// <summary>What is done on each path once it has loaded and settled, in order. Empty takes one picture of it.</summary>
+    public IReadOnlyList<LookStep> Steps { get; init; } = [];
+}
 
 /// <summary>What a call to <c>look</c> comes to: a request, or the reason it is refused.</summary>
 public sealed record LookPlan(LookRequest? Request, string? Refusal);
@@ -91,6 +95,12 @@ public static class ToolCommands
     public const int LongestPath = 500;
     public const int DefaultWidth = 1440;
     public const int DefaultHeight = 900;
+    public const int MostSteps = 20;
+    public const int MostPictures = 12;
+    public const int LongestWait = 10000;
+
+    /// <summary>Opens the string that carries the steps of a call to <c>look</c>, as JSON, after its paths. No path begins so.</summary>
+    public const string StepsPrefix = "steps:";
     public const string NamePlaceholder = "{name}";
     public const string SelectionPlaceholder = "{selection}";
     public const int LongestName = 200;
@@ -118,7 +128,7 @@ public static class ToolCommands
 
     /// <summary>
     /// A call to <c>look</c>, as the tool server hands it over: the view, "true" for dark, the width and the height,
-    /// each empty where not given, and then the paths.
+    /// each empty where not given, then the paths, and last, where steps are given, <see cref="StepsPrefix"/> and the steps.
     /// </summary>
     public static LookPlan Looking(SalonConfig config, IReadOnlyList<string> given)
     {
@@ -129,9 +139,8 @@ public static class ToolCommands
             return No("This project serves no page to look at.");
         }
 
-        var view = (given.ElementAtOrDefault(0) ?? "").Trim();
+        var (view, paths) = ViewAndPaths(given);
         var dark = string.Equals((given.ElementAtOrDefault(1) ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
-        var paths = given.Skip(4).Select(p => (p ?? "").Trim()).ToList();
         var hasView = look.Serve.Contains(ViewPlaceholder, StringComparison.Ordinal);
         if (hasView && !IsViewName(view))
         {
@@ -165,10 +174,34 @@ public static class ToolCommands
             return No($"'{Shown(bad)}' is not a path. A path begins with one '/', has no space or backslash, and is at most {LongestPath} characters.");
         }
 
+        IReadOnlyList<LookStep> steps = [];
+        if (StepsGiven(given) is { } json)
+        {
+            (steps, var refusal) = LookSteps.Read(json);
+            if (refusal is not null)
+            {
+                return No(refusal);
+            }
+        }
+
+        // Where the last step is not a picture, one more is taken after it.
+        var pictures = paths.Count * (steps.Count(s => s.Do == LookStep.Picture) + (steps.LastOrDefault()?.Do == LookStep.Picture ? 0 : 1));
+        if (pictures > MostPictures)
+        {
+            return No($"A call gives at most {MostPictures} pictures; these steps on {paths.Count} path{(paths.Count == 1 ? "" : "s")} would give {pictures}.");
+        }
+
         return new LookPlan(
-            new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser),
+            new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser) { Steps = steps },
             null);
     }
+
+    /// <summary>The view and the paths of a call to <c>look</c>, as <see cref="Looking"/> is handed it.</summary>
+    public static (string View, IReadOnlyList<string> Paths) ViewAndPaths(IReadOnlyList<string> given) =>
+        ((given.ElementAtOrDefault(0) ?? "").Trim(), given.Skip(4).SkipLast(StepsGiven(given) is null ? 0 : 1).Select(p => (p ?? "").Trim()).ToList());
+
+    private static string? StepsGiven(IReadOnlyList<string> given) =>
+        given.Count > 4 && given[^1] is { } last && last.StartsWith(StepsPrefix, StringComparison.Ordinal) ? last[StepsPrefix.Length..] : null;
 
     private static int? Size(string? text, int otherwise, int least, int most) =>
         string.IsNullOrWhiteSpace(text) ? otherwise
@@ -367,7 +400,7 @@ public static class ToolCommands
 
     private static bool IsTemplateCharacter(char c) => char.IsAsciiLetterOrDigit(c) || TemplatePunctuation.Contains(c);
 
-    private static string Shown(string? name) => name is null ? "" : name.Length <= 40 ? name : name[..40] + "…";
+    internal static string Shown(string? name) => name is null ? "" : name.Length <= 40 ? name : name[..40] + "…";
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;
 }

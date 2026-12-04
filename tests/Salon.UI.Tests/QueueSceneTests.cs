@@ -125,7 +125,7 @@ public class QueueSceneTests : BunitContext
     }
 
     [Fact]
-    public void An_idle_scene_reports_an_idle_machine_and_hides_the_block()
+    public void An_idle_scene_reports_an_idle_machine_with_its_budget_all_free()
     {
         var world = Load("quiet-task");
         Services.AddSingleton<IMachineFeed>(new MockMachineFeed(world));
@@ -134,7 +134,27 @@ public class QueueSceneTests : BunitContext
         var block = Render<MachineBlock>();
 
         Assert.True(world.Machine.Idle);
-        Assert.Equal("", block.Markup.Trim());
+        Assert.Equal((8192, 8), (world.Machine.MemoryMb, world.Machine.Processors));
+        Assert.All(block.FindAll(".meter .salon"), s => Assert.Equal("width: 0%", s.GetAttribute("style")));
+    }
+
+    [Theory]
+    [InlineData("half-held", "width: 25%", 1)]
+    [InlineData("fully-held", "width: 50%", 2)]
+    [InlineData("queue", "width: 50%", 2)]
+    public void A_scene_shows_salons_share_of_its_machine_and_still_does_after_a_while(string scene, string salon, int held)
+    {
+        var world = Load(scene);
+        world.Advance(Clock);
+        world.Advance(Clock.AddSeconds(8));
+        Services.AddSingleton<IMachineFeed>(new MockMachineFeed(world));
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var block = Render<MachineBlock>();
+
+        Assert.Equal(held, world.Machine.Claims.Count);
+        Assert.Equal([salon, salon], block.FindAll(".meter .salon").Select(s => s.GetAttribute("style")));
+        Assert.Equal(2, block.FindAll(".meter .other").Count);
     }
 
     [Fact]
@@ -144,6 +164,7 @@ public class QueueSceneTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var block = Render<MachineBlock>();
+        block.Find(".machine-toggle").Click();
 
         Assert.Equal(2, block.FindAll(".machine-claims li").Count);
         Assert.Single(block.FindAll(".machine-waiters li"));

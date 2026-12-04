@@ -1,0 +1,61 @@
+---
+plan: SAL-PL-12
+outcome: finished
+approved: 2026-12-03T13:14:43Z
+ended: 2026-12-04T05:11:04Z
+branch: sal/pl-12
+into: main
+base: aae5ca7e7d06213fad6ebd6aeb7a7d73a8f67402
+tokens: 2282798
+budget: 4571964
+---
+
+# Plan SAL-PL-12
+
+Finished: its last gate, f, landed in main.
+
+## Steps
+
+- **a** **A plan's budget is weighted.** `Salon.Core` defines, in `Spending.cs`, the weighted count of a list of `Spent` under a `SalonConfig`. The weighted count is the sum of each report's tokens times its model's weight, rounded up once to a whole token, and cached tokens count for nothing. `SpendingLimit.Plan` and `SpendingLimit.EachTask` give the weighted count, with the weights the main checkout's `salon.json` gives at the time of counting, for past spends as for new ones, and nothing new is recorded in a log. A plan's budget keeps its number, which is read as weighted tokens, as is what the plan has already used, and a plan that is thereby used up stops until budget is added. `PlanSpent` is therefore weighted wherever a plan is held to its budget, stopped, topped up or reported, and `DeskRoom.AddPlanBudget` compares weighted tokens with the weighted remainder of the repository's limit. A `SpendingLimit` that remembers logs keeps unweighted tokens by model and weighs them on each read. The page reads a plan's escalations again when `salon.json` changes. While the main checkout's `salon.json` cannot be read, `PlanScheduler`, `Driver`, `OwnerNews` and the page stop nothing and raise no escalation for a plan's budget. In that state `add_budget`, `add_plan_budget` and `salon plan show` fail with the file's error, and `salon plan budget` and `PlanMoves.AddPlanBudgetAsync` say that the tokens were added and give the file's error. A plan's summary written in that state leaves its `tokens:` line empty and says that what the plan and each task used is unknown, so a broken file stops no landing or decline. SAL-PL-12a changes `src/Salon.Core/Spending.cs`, `PlanSummary.cs`, `src/Salon.Engine/SpendingLimit.cs`, `Driver.cs`, `PlanScheduler.cs`, `DeskRoom.cs`, `OwnerRoom.cs`, `OwnerNews.cs`, `PlanSummaries.cs`, `src/Salon.Cli/PlanCheck.cs`, `src/Salon.Host/FolderTaskFeed.cs` and `PlanMoves.cs`. Tests in `Salon.Core.Tests`, `Salon.Engine.Tests` (`SpendingLimitTests`, `SpendingLimitSimulatedTests`, `PlanBudgetTests`) and `Salon.Host.Tests` cover that a verifier's tokens count double and a cheap model's a twentieth, that a changed weight changes a remembered plan's count, that a plan stops at its budget in weighted tokens, and each behaviour above while `salon.json` cannot be read.
+  Size: large. SAL-TK-163 (440,245 tokens): merged.
+- **b** **A task's budget is weighted.** `TaskState` keeps a task's unweighted tokens by model and gives the task's weighted use in place of `TokensUsed`, using the weighted count that SAL-PL-12a defines. `Planner` and `Driver` hold a task's budget against the weighted use under the weights the main checkout's `salon.json` gives at the time of counting. A task's budget keeps its number, which is read as weighted tokens, as is what the task has already used, and a task that is thereby used up stops until budget is added. `Driver.RaiseBudgetAsync` and the owner's `add_budget` refuse an addition that does not cover what the task has used when the addition is asked for, whatever the log's `BudgetExceeded` recorded. `TaskView` gives the weighted use of the task, of each model and of each step, beside the unweighted in and out of each attempt. Every builder of a view that reports use passes the configuration, among them `OwnerRoom`, `PlanEscalations`, `DeskRoom` and the Desk's task status. `FolderTaskFeed` builds the page's views again when the main checkout's `salon.json` changes. While that file cannot be read, a view gives no weighted use, `Planner` stops no task for its budget, `salon budget` and `add_budget` fail with the file's error, and the Desk's task status and the page give no used figure. SAL-PL-12b changes `src/Salon.Core/TaskState.cs`, `Planner.cs`, `TaskView.cs`, `Desk.cs`, `src/Salon.Engine/Driver.cs`, `OwnerRoom.cs`, `PlanEscalations.cs`, `DeskRoom.cs`, `src/Salon.Host/FolderTaskFeed.cs`, and the uses of `TokensUsed` in `src/Salon.UI/` and `src/Salon.Mock/` as far as the build needs. Tests in `Salon.Core.Tests`, `Salon.Engine.Tests` and `Salon.Host.Tests` cover that a task stops at its budget in weighted tokens, that a task whose steps run on two models counts each at its weight, that a log already written counts weighted, that a changed weight changes a task's view, each refusal of too small an addition, and each behaviour above while `salon.json` cannot be read.
+  Size: large. SAL-TK-167 (505,661 tokens): merged.
+- **c** **Summaries and figures are weighted.** `SummaryWriter` writes a task's `tokens:` head line and table of steps in weighted tokens, at the weights the main checkout's `salon.json` gives at the time of writing. `SummaryWriter` also writes a new head line, `by-model:`, which holds the unweighted tokens of each model. The same log under the same weights gives the same text. While `salon.json` cannot be read, a task's summary leaves the `tokens:` line and the token cells of the table empty and still has the `by-model:` line, so a broken file stops no task's end. A plan's summary gives each task's weighted tokens from `SpendingLimit`. `PlanPricing` works out the size figures from every committed past task that can be weighed from its record, counted in weighted tokens at the weights the checkout's `salon.json` gives at the time of counting. `PlanPricing` weighs a past task from the `by-model:` line of its summary, or, where the summary has none, from the task's log where the log is on the machine and reads to its end, and otherwise leaves the task out. Earlier hand-reckoned estimates, the unweighted `tokens:` line of an older summary and its table of steps are used nowhere. While `salon.json` cannot be read, `PlanPricing` works out no figure, and a command that would report a worked-out budget fails with the file's error. The rules by which `PlanBudget` turns past tasks into figures do not change. The page works the figures out again when `salon.json` changes. SAL-PL-12c changes `src/Salon.Engine/SummaryWriter.cs`, `PlanPricing.cs`, `PlanSummaries.cs` and `src/Salon.Host/FolderTaskFeed.cs`. Tests in `Salon.Engine.Tests` (`PlanPricingTests` and the summaries' tests) cover a past task weighed from its `by-model:` line, one weighed from its log and one left out, that a changed weight changes a figure, the `by-model:` line of a summary, and each behaviour above while `salon.json` cannot be read.
+  Size: unmarked. SAL-TK-170 (324,575 tokens): merged.
+- **d** **Salon says the unit.** Weighted tokens are the only unit of every budget given, held or reported, and every sentence salon writes or tells that gives or asks for such a number says "weighted tokens". Such sentences are in the usage and refusals of `salon task`, `salon start`, `salon budget`, `salon allow`, `salon plan approve`, `salon plan budget` and `salon plan show`, in the account of a worked-out budget (`PlanBudget.Account`), in the refusal of a `Budget:` line, in the summaries of tasks and plans, in what the owner and the Desk are told, and in the descriptions of `add_budget`, `add_plan_budget`, `propose_change` and `propose_task`. A `Budget:` line, `--budget`, `salon.json`'s `budget` and a proposal's budget keep their form. A `BudgetExceeded` already in a log is shown with the figures it recorded. A step attempt's in and out, the sizes of sessions and contexts, and `compressAt` stay unweighted and are still said as tokens. SAL-PL-12d changes `src/Salon.Core/PlanBudget.cs`, `PlanSummary.cs`, `Plans.cs`, `PlanRun.cs`, `Owner.cs`, `Escalations.cs`, `Desk.cs`, `src/Salon.Engine/Driver.cs`, `SpendingLimit.cs`, `DeskRoom.cs`, `OwnerRoom.cs`, `OwnerNews.cs`, `PlanBudgets.cs`, `PlanChanges.cs`, `PlanLog.cs`, `SummaryWriter.cs`, `src/Salon.Cli/PlanCheck.cs`, `Program.cs`, `TaskLauncher.cs`, `src/Salon.Host/PlanMoves.cs` and `src/Salon.Tools.Mcp/McpToolServer.cs`, in each only where the file holds such a sentence. Tests that hold those sentences expect the new words.
+  Size: unmarked. SAL-TK-174 (507,532 tokens): merged.
+- **e** **The page shows weighted budgets.** In `BudgetPanel`, a task's tokens used and budget, the budget meter, the per-model table and the total column of the per-step table are weighted, and the per-step in and out columns are unweighted. A plan's used and budget are weighted on the page. The usage page's Input, Output and Tokens columns stay unweighted. The page's short labels stay as they are, and a tip of a few words says "Weighted tokens" where a budget is shown or typed. Where there is no weighted use to show, the page draws no used figure and no meter. The scenes of `serve --mock` build with weighted use. SAL-PL-12e changes `src/Salon.UI/Components/BudgetPanel.razor`, `TaskDetail.razor`, `InterveneCommands.razor`, `PlanCommands.razor`, `StartTask.razor`, `src/Salon.UI/World/Widgets/ProposalView.razor` and `src/Salon.Mock/`. Tests in `Salon.UI.Tests` cover the panel of a task that ran on two models, the panel where there is no weighted use, and the tip.
+  Size: small. SAL-TK-171 (179,425 tokens): merged.
+- **f** **Landing.** The work of SAL-PL-12a, SAL-PL-12b, SAL-PL-12c, SAL-PL-12d and SAL-PL-12e lands, and the person looks at it.
+  Landed 2026-12-04T05:11:04Z.
+
+## Landings
+
+- 2026-12-04T05:11:01Z gate f: approved by cowtrix.
+- 2026-12-04T05:11:04Z gate f: landed.
+
+## Carried after taking in
+
+- 2026-12-04T03:02:27Z checks at d64910a88c9d. No check was run there. Carried: 'build' passed at f831834438d0 (1 path changed since); 'test' passed at f831834438d0 (1 path changed since).
+- 2026-12-04T03:12:53Z checks at 57102836e9ec. No check was run there. Carried: 'build' passed at f831834438d0 (4 paths changed since); 'test' passed at f831834438d0 (4 paths changed since).
+- 2026-12-04T03:16:55Z checks at 596544999bb9. No check was run there. Carried: 'build' passed at f831834438d0 (5 paths changed since); 'test' passed at f831834438d0 (5 paths changed since).
+
+## Escalations
+
+- The landing's check `process` failed on the plan's branch at 596544999bb9. No gate is shown until the checks pass, on the branch once it has moved or on that commit run again. Where it failed for nothing in the code, running it again on that commit is the user's to do, with `salon plan recheck SAL-PL-12`, and you have no tool for it. If a change to the plan's files would mend it, call `mend` with what the mend's task is to be told. You may do that only so often.
+  It went as far as the user.
+  The plan's owner passed it up, saying: "Check `process` at 596544999bb9 was stopped after 60 min. Listed failures look like an overloaded machine (a queue timeout; one-task feed tests taking minutes, then finding no tasks; usage page lacking its task data), though I ran nothing to prove it. I see nothing to mend. Please run `salon plan recheck SAL-PL-12`, ideally on a quieter machine; if the same tests fail again, it needs a code look."
+  The Desk passed it up, saying: "Don't mend. With nothing else running, run `salon plan recheck SAL-PL-12` first, on its own, and approve its gate if it passes. SAL-PL-16 needs no recheck before that: it should take in the new main and run its checks again. Load is the likely cause but unproven; the same timeout hit earlier plans. If it fails again, run the process tier on sal/pl-12 by hand with `--blame-hang` and `--logger 'console;verbosity=normal'`, saving the output, to get a hung test or per-test times."
+
+## Budget
+
+2,282,798 of 4,571,964 tokens used: 1,957,438 by its tasks, 325,360 by its owner's turns.
+- Approved with 4,571,964 by cowtrix.
+
+## Friction
+
+- The checks for the landing at gate f were stopped: the branch moved from f831834438d0 to d64910a88c9d.
+- The checks for the landing at gate f were stopped: the branch moved from d64910a88c9d to 57102836e9ec.
+- The checks for the landing at gate f were stopped: the branch moved from 57102836e9ec to 596544999bb9.
+- The check 'process' failed for the landing at gate f.
+- The check 'process' was run again on asking by cowtrix, and passed.

@@ -139,6 +139,9 @@ public class CommandRunnerSeamTests
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Dictionary<string, int> Small = new() { [ResourceNames.Memory] = 100, [ResourceNames.Processors] = 1 };
 
+    // Only ends a hung test: under the whole tier, work that takes seconds alone has taken minutes.
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
+
     private sealed class Claim(Queue queue) : IResourceClaim
     {
         public string Id { get; } = Guid.NewGuid().ToString("N");
@@ -294,7 +297,7 @@ public class CommandRunnerSeamTests
         Assert.Empty(table.Requests);
 
         queue.Free.Release(10);
-        var result = await running.WaitAsync(TimeSpan.FromSeconds(120));
+        var result = await running.WaitAsync(Hung);
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
@@ -315,12 +318,12 @@ public class CommandRunnerSeamTests
         var held = table.Holds(Build);
 
         var running = DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
-        await table.ArrivedAsync(TimeSpan.FromSeconds(120));
+        await table.ArrivedAsync(Hung);
         await Task.Delay(300);
         Assert.False(running.IsCompleted);
 
         held.Release();
-        var result = await running.WaitAsync(TimeSpan.FromSeconds(120));
+        var result = await running.WaitAsync(Hung);
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         AssertNoProcessWasStarted(table);

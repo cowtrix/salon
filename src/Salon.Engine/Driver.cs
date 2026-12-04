@@ -85,6 +85,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>Why the task escalated, where it did for a check that was a fault both times; null otherwise.</summary>
+    public string? Fault { get; init; }
+
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 }
@@ -95,6 +98,9 @@ internal enum DriverPoint
     AfterProvider,
     AfterCommit,
     DuringToolCall,
+
+    /// <summary>The task's branch holds the merge of its plan's branch, and nothing says so yet.</summary>
+    AfterConflictBranch,
 }
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
@@ -114,7 +120,7 @@ public sealed class Driver
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl);
+        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -221,7 +227,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(plan?.State.Territory), config);
         if (HoldsMore(task.Directory))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
@@ -361,16 +367,18 @@ public sealed class Driver
         }
         else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
         {
-            if (task.PlanSpent() is not { } spent)
+            // Where the weights cannot be read nothing is held to a plan's budget, and the task goes on.
+            var spent = task.PlanSpent(out var unweighed);
+            if (spent is null && !unweighed)
             {
                 throw new SalonSetupException(SetupError.LimitReached,
                     $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
             }
 
-            if (spent.Out)
+            if (spent is { Out: true })
             {
                 throw new SalonSetupException(SetupError.LimitReached,
-                    $"Plan {task.State.Plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <tokens>");
+                    $"Plan {task.State.Plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <weighted tokens>");
             }
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
@@ -509,11 +517,16 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return Retry(task.Workflow, failed, (note ?? "").Trim(), _repo.UserName());
+            return Retry(task.Workflow, task.State, failed, (note ?? "").Trim(), _repo.UserName());
         });
 
-    private static Retried Retry(Workflow workflow, string failed, string note, string by) =>
-        new() { StepId = workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed, From = failed, Note = note, By = by };
+    // A check that faulted said nothing of the work, so it is the check that runs again.
+    private static Retried Retry(Workflow workflow, TaskState state, string failed, string note, string by)
+    {
+        var faulted = state is { Faulted: true, Phase: StepPhase.Failed };
+        var back = faulted ? null : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo;
+        return new() { StepId = back ?? failed, From = failed, Note = note, By = by };
+    }
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
@@ -557,7 +570,8 @@ public sealed class Driver
     /// <summary>
     /// Brings a task that waits after escalating up to the commit the repository is on, or for a task of a plan
     /// the commit the plan's branch is at, which is its base from then on. A task that has changed nothing has its branch moved there; one with work of its own has that
-    /// commit merged into its branch, unless that would conflict. The task goes on waiting either way.
+    /// commit merged into its branch, unless that would conflict. A branch already moved to a merge of such a commit
+    /// into the task's work, made by hand or by salon, is recorded as it is. The task goes on waiting either way.
     /// </summary>
     public Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
     {
@@ -621,7 +635,7 @@ public sealed class Driver
         }
 
         var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(Retry(task.Workflow, failed, note, _repo.UserName()));
+        task.Append(Retry(task.Workflow, task.State, failed, note, _repo.UserName()));
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
 
@@ -650,13 +664,16 @@ public sealed class Driver
             if (task.State.PlanStop)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <tokens>', then resume the task.");
+                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <weighted tokens>', then resume the task.");
             }
 
-            if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
+            // What the task has used now, under the weights now, whatever the log's stop recorded.
+            var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            // A sum past the largest number wraps below what is used, and is refused with the rest.
+            if (tokens <= 0 || task.State.Budget + tokens <= used)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {task.State.TokensUsed} tokens of a budget of {task.State.Budget}. Raise it by more than {task.State.TokensUsed - task.State.Budget}.");
+                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -756,16 +773,17 @@ public sealed class Driver
         + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
     /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null) =>
-        changedPaths
+    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
+    {
+        var scope = step.WithinTerritory(territory).WriteScope;
+        return changedPaths
             .Where(path => document is not null && document.Holds(path)
-                ? step.WriteScope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(step.WriteScope, path)
-                    || Policy.IsProtected(protectedPaths, path)
-                    || (territory is not null && !Globs.MatchesAny(territory, path)))
+                ? scope.Count == 0 || document.Refusals(path).Count > 0
+                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
             .ToList();
+    }
 
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
     internal static void CutTo(string path, int limit)
@@ -835,7 +853,7 @@ public sealed class Driver
         var config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
         ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Replay();
         return task;
     }
@@ -898,12 +916,26 @@ public sealed class Driver
             }
         }
 
-        /// <summary>How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log cannot be read just now.</summary>
-        public PlanSpent? PlanSpent()
+        /// <summary>
+        /// How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log or
+        /// the weights it is counted with cannot be read just now.
+        /// </summary>
+        public PlanSpent? PlanSpent() => PlanSpent(out _);
+
+        /// <param name="unweighed">It is null for the weights: the main checkout's salon.json cannot be read.</param>
+        public PlanSpent? PlanSpent(out bool unweighed)
         {
+            unweighed = false;
             try
             {
-                return Plan is { } log && log.State() is { Approved: true } state ? driver.Limit.Plan(log.Plan, state) : null;
+                if (Plan is not { } log || log.State() is not { Approved: true } state)
+                {
+                    return null;
+                }
+
+                var spent = driver.Limit.TryPlan(log.Plan, state);
+                unweighed = spent is null;
+                return spent;
             }
             catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
             {
@@ -916,7 +948,7 @@ public sealed class Driver
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                switch (Planner.Next(State, workflow))
+                switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
@@ -942,8 +974,10 @@ public sealed class Driver
                     case StopForBudget stop:
                         Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
                         break;
-                    case Finish { Outcome: TaskOutcome.Approved } when (MarksLeft() ?? PlanConflicts()) is { } conflicts:
-                        Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = conflicts });
+                    case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
+                        Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
+                        break;
+                    case Finish { Outcome: TaskOutcome.Approved } when TakeInConflict():
                         break;
                     case Finish finish:
                         Append(new TaskFinished { Outcome = finish.Outcome });
@@ -1024,6 +1058,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
         /// <summary>
@@ -1067,7 +1102,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.Merge(tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}") is { } said)
+                else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
                 }
@@ -1082,42 +1117,187 @@ public sealed class Driver
             }
         }
 
+        /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
+        private const int ConflictsResolved = 2;
+
         /// <summary>
-        /// Why the task's work cannot be merged into its plan's branch as that now stands; null when it can, when
-        /// the repository cannot say, or for a task that has no plan.
+        /// Where the work of a task of a plan, about to end approved, conflicts with the plan's branch: merges that
+        /// branch into the task's with the marks left and has an author run again, or escalates the task saying why
+        /// it cannot. False where there is no such conflict, and the task may end.
         /// </summary>
-        private string? PlanConflicts()
+        private bool TakeInConflict()
         {
+            string? branch;
+            string? document;
             try
             {
-                return Plan?.State().Branch is { } branch && Repo.Conflicts(Repo.ResolveBranch(branch), State.Head!) is { Count: > 0 } conflicts
-                    ? $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}."
-                    : null;
+                var plan = Plan?.State();
+                (branch, document) = (plan?.Branch, plan?.Document);
             }
-            catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
+            catch (Exception e) when (e is IOException or JsonException)
             {
-                return null;
+                // The merge reads the same log, and says why it was not made.
+                return false;
+            }
+
+            if (branch is null)
+            {
+                return false;
+            }
+
+            var step = workflow.Steps[^1].Id;
+            bool Escalates(string reason)
+            {
+                Append(new Escalated { StepId = step, Reason = reason });
+                return true;
+            }
+
+            try
+            {
+                var head = State.Head!;
+                var tip = Repo.ResolveBranch(State.TaskBranch!);
+                if (tip != head)
+                {
+                    // Cut off between moving the branch and saying so. A branch moved by anyone else is the merge's to refuse.
+                    if (ConflictMergeAt(tip, head, branch) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
+                    {
+                        return false;
+                    }
+
+                    Append(Begun(again.Id, branch, begun, tip, found, document));
+                    return true;
+                }
+
+                var at = Repo.ResolveBranch(branch);
+                if (Repo.Conflicts(head, at) is not { } conflicts)
+                {
+                    return Escalates($"git could not say whether its work conflicts with {branch}. It needs git 2.38 or later, and a history shared with the branch.");
+                }
+
+                if (conflicts.Count == 0)
+                {
+                    return false;
+                }
+
+                bool Unresolved(string why) => Escalates(
+                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task.");
+
+                if (State.ConflictsBegun >= ConflictsResolved)
+                {
+                    return Unresolved("It has set out to resolve its own conflict twice already, and does not a third time.");
+                }
+
+                if (AuthorToResolve() is not { } author)
+                {
+                    return Unresolved("The last step of its workflow has no loop to an author, so no step can resolve them.");
+                }
+
+                var theirs = conflicts.Where(path => path != document).ToList();
+                if (OutsideScope(author, _protectedPaths, theirs, State.Territory) is { Count: > 0 } barred)
+                {
+                    return Unresolved($"Its author may not write {string.Join(", ", barred)}.");
+                }
+
+                string? rewritten = null;
+                if (document is not null && conflicts.Contains(document))
+                {
+                    var (text, why) = DocumentAgain(document, head, at);
+                    if (text is null)
+                    {
+                        return Unresolved($"The plan's document cannot be written as the branch has it with the task's ticks and splits made again: {why}");
+                    }
+
+                    rewritten = text;
+                }
+
+                if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
+                {
+                    return Unresolved("git could not say how to merge them with the marks left.");
+                }
+
+                if (rewritten is not null)
+                {
+                    merged = Written(merged, document!, rewritten, ConflictMessage(branch));
+                }
+
+                Advance(Repo, State.TaskBranch!, merged, head);
+                if (driver.Probe?.Invoke(DriverPoint.AfterConflictBranch, author.Id, State.ConflictsBegun + 1) == true)
+                {
+                    throw new DriverInterruptedException();
+                }
+
+                Append(Begun(author.Id, branch, at, merged, conflicts, document));
+                return true;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Escalates($"git could not say whether its work conflicts with {branch}, or merge it: {e.Message}");
             }
         }
 
+        /// <summary>The author the last step's loop goes back to; null where there is none.</summary>
+        private Step? AuthorToResolve() =>
+            workflow.Loops.FirstOrDefault(l => l.From == workflow.Steps[^1].Id) is { } loop
+                ? workflow.Steps.FirstOrDefault(s => s.Id == loop.BackTo && s.Kind == StepKind.Author)
+                : null;
+
+        private static ConflictBegun Begun(string author, string branch, string at, string head, IReadOnlyList<string> files, string? document) =>
+            new() { StepId = author, With = branch, Base = at, Head = head, Files = files, Marked = [.. files.Where(path => path != document)] };
+
         /// <summary>
-        /// Which files of a mend still hold a mark of the merge it began with, in words, or that they could not be
-        /// read; null when none does, or for a task that mends nothing.
+        /// The message of the merge of <paramref name="branch"/> for a conflict of this task's, and of the commit that
+        /// writes the plan's document on it: their parents tell the two apart.
+        /// </summary>
+        private CommitMessage ConflictMessage(string branch) =>
+            TaskMessage(CommitKind.BeginMerge, $"of {branch}") with { Plan = TaskAddress is null ? Addresses.Parse(State.Plan) : null };
+
+        /// <summary>
+        /// The commit that was merged into <paramref name="head"/> where <paramref name="tip"/> is salon's merge for
+        /// a conflict of this task's, with or without the plan's document written on it; null where it is not.
+        /// </summary>
+        private string? ConflictMergeAt(string tip, string head, string branch)
+        {
+            var message = ConflictMessage(branch);
+            var (top, merge) = (tip, Repo.Describe(tip));
+            if (merge.Parents.Count == 1 && Repo.Carries(tip, message))
+            {
+                top = merge.Parents[0];
+                merge = Repo.Describe(top);
+            }
+
+            return merge.Parents.Count == 2 && merge.Parents[0] == head && Repo.Carries(top, message) ? merge.Parents[1] : null;
+        }
+
+        /// <summary>The plan's document as the plan's branch has it, with the task's ticks and splits made again; or why there is none.</summary>
+        private (string? Text, string? Why) DocumentAgain(string document, string head, string at)
+        {
+            if (Addresses.Parse(State.Plan) is not { } plan
+                || Repo.ReadFileAt(State.BaseCommit!, document) is not { } before
+                || Repo.ReadFileAt(head, document) is not { } after
+                || Repo.ReadFileAt(at, document) is not { } theirs)
+            {
+                return (null, "it is not there on every side.");
+            }
+
+            var letters = State.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter).ToList();
+            return TaskPlanChanges.Redo(plan, before, after, theirs, letters, Addresses.Parse(State.Address));
+        }
+
+        /// <summary>
+        /// Which files salon began a merge in still hold a mark of it, in words, or that they could not be read; null
+        /// when none does, or where salon began none for the task.
         /// </summary>
         private string? MarksLeft()
         {
-            if (State.Mend is null)
+            if (State.Mend is null && State.ConflictMarked.Count == 0)
             {
                 return null;
             }
 
             try
             {
-                var marked = Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [];
-                var left = marked
-                    .Where(path => Repo.ReadFileAt(State.Head!, path) is { } text
-                        && text.Split('\n').Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line.StartsWith(">>>>>>> ", StringComparison.Ordinal)))
-                    .ToList();
+                var mend = State.Mend is null ? [] : Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [];
+                var left = Marked(State.Head!, mend.Union(State.ConflictMarked, StringComparer.Ordinal));
                 return left.Count > 0 ? $"The marks of the merge are still in {string.Join(", ", left)}." : null;
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
@@ -1125,6 +1305,11 @@ public sealed class Driver
                 return $"The files of the merge could not be read for its marks: {e.Message}";
             }
         }
+
+        /// <summary>Which of the files hold a mark of a merge in the commit; one that is not there holds none.</summary>
+        private List<string> Marked(string commit, IEnumerable<string> paths) =>
+            [.. paths.Where(path => Repo.ReadFileAt(commit, path) is { } text
+                && text.Split('\n').Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line.StartsWith(">>>>>>> ", StringComparison.Ordinal)))];
 
         /// <summary>
         /// Merges the task's work into its plan's branch, ticks its steps in the plan's document there, and moves
@@ -1195,7 +1380,7 @@ public sealed class Driver
                     {
                         held = $"Conflicts with {branch} in {string.Join(", ", conflicts)}.";
                     }
-                    else if ((within ? at : Repo.MergeCommits(at, tip, $"{Engine.Git.CommitPrefix}merge {State.Address ?? taskId}")) is not { } merged)
+                    else if ((within ? at : Repo.MergeCommits(at, tip, TaskMessage(CommitKind.Merge, $"into {branch}"))) is not { } merged)
                     {
                         held = $"The task's work could not be merged into {branch}.";
                     }
@@ -1248,18 +1433,18 @@ public sealed class Driver
         }
 
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as ticked; the commit itself when nothing was ticked.</summary>
-        private string Ticked(string commit, string document, string text, string ticked)
-        {
-            if (ticked == text)
-            {
-                return commit;
-            }
+        private string Ticked(string commit, string document, string text, string ticked) =>
+            ticked == text ? commit : Written(commit, document, ticked,
+                CommitLines.Message(CommitKind.Tick, $"{string.Join(", ", State.PlanSteps)} by {State.Address ?? taskId}") with { Plan = Addresses.Parse(State.Plan) });
 
+        /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as given.</summary>
+        private string Written(string commit, string document, string text, CommitMessage message)
+        {
             var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"tick-{Guid.NewGuid():N}"[..13]), commit);
             try
             {
-                File.WriteAllText(Path.Combine(worktree.Folder, document), ticked);
-                return Repo.CommitFile(worktree, document, $"{Engine.Git.CommitPrefix}tick {string.Join(", ", State.PlanSteps)}");
+                File.WriteAllText(Path.Combine(worktree.Folder, document), text);
+                return Repo.CommitFile(worktree, document, message);
             }
             finally
             {
@@ -1288,17 +1473,33 @@ public sealed class Driver
             {
                 string? failed = null;
                 var said = "";
+                FailureReport? report = null;
+                CheckRerun? rerun = null;
+                IReadOnlyList<string>? failedTests = null;
                 List<string> passed = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
                     foreach (var name in names)
                     {
-                        var (exitCode, output, _) = await RunCheckAsync(name, worktree.Folder, null, cancellationToken);
-                        if (exitCode != 0)
+                        RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
+                        var outcome = await CheckReruns.RunAsync(
+                            config,
+                            name,
+                            selected => RunCheckAsync(name, worktree.Folder, null, cancellationToken, selected),
+                            () => CheckReruns.Changed(Repo, log.State(), commit));
+                        if (outcome.ExitCode != 0)
                         {
-                            (failed, said) = (name, output.Length > PlanTasks.OutputKept ? output[^PlanTasks.OutputKept..] : output);
+                            report = FailureReport.Of(config, name, outcome.Output);
+                            (failed, said, rerun) = (name, CheckOutput.Kept(outcome.Output), outcome.Rerun);
+                            failedTests = outcome.Tests.Count > 0 ? outcome.Tests : null;
                             break;
+                        }
+
+                        if (outcome.PassedUnchanged)
+                        {
+                            log.Append(driver._time, _ => new CheckPassedUnchanged { Commit = commit, Rerun = outcome.Rerun! });
+                            KeepPasses(name, outcome, commit);
                         }
 
                         passed.Add(name);
@@ -1318,12 +1519,19 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Output = said,
+                    Report = report,
+                    Rerun = rerun,
+                    FailedTests = failedTests,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
                 // Not recorded, so `salon merge` runs them again.
+            }
+            finally
+            {
+                RunningChecks.End(log, driver._time, commit);
             }
         }
 
@@ -1362,20 +1570,23 @@ public sealed class Driver
                 var unchanged = head == State.BaseCommit;
                 if (tip != head)
                 {
-                    // Cut off between moving the branch and saying so: the branch is already where this would put it.
-                    var merge = Repo.Describe(tip);
+                    // Moved by hand, or by salon when it was cut off before saying so.
                     if (unchanged && Repo.IsAncestor(tip, target))
                     {
                         Append(new BroughtUpToDate { With = with, Base = tip, Head = tip, By = by });
                     }
-                    else if (merge.Parents.Count == 2 && merge.Parents[0] == head && merge.Subject == UpToDateMessage
-                        && merge.Author.Name == Engine.Git.AuthorName && merge.Author.Email == Engine.Git.AuthorEmail)
+                    else if (Repo.Describe(tip).Parents is [var first, var second] && first == head
+                        && Repo.IsAncestor(second, target) && !Repo.IsAncestor(second, head))
                     {
-                        Append(new BroughtUpToDate { With = with, Base = merge.Parents[1], Head = tip, By = by });
+                        RecordMerge(with, tip, head, second, by);
                     }
                     else
                     {
-                        Append(new UpToDateHeld { With = with, Reason = $"Branch {branch} was moved outside salon: it is at {tip[..Math.Min(12, tip.Length)]}, and the task expects {head[..Math.Min(12, head.Length)]}." });
+                        Append(new UpToDateHeld
+                        {
+                            With = with,
+                            Reason = $"Branch {branch} was moved outside salon: it is at {Short(tip)}, and the task expects {Short(head)}. A merge by hand is recorded where {branch} is at one merge commit whose first parent is {Short(head)} and whose second is a commit that {with} holds and the task did not.",
+                        });
                     }
 
                     return null;
@@ -1404,7 +1615,7 @@ public sealed class Driver
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.MergeCommits(head, target, UpToDateMessage) is not { } merged)
+                else if (Repo.MergeCommits(head, target, TaskMessage(CommitKind.UpToDate, $"with {with}")) is not { } merged)
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
                 }
@@ -1422,7 +1633,74 @@ public sealed class Driver
             return null;
         }
 
-        private string UpToDateMessage => $"{Engine.Git.CommitPrefix}bring {State.Address ?? taskId} up to date";
+        /// <summary>
+        /// Records that the task's branch is at a merge of <paramref name="second"/> into its work, which is its base
+        /// from then on; or why not, where a file the two conflicted in still has a mark.
+        /// </summary>
+        private void RecordMerge(string with, string tip, string head, string second, string by)
+        {
+            var at = $"Branch {State.TaskBranch} is at the merge {Short(tip)}";
+            if (Repo.Conflicts(head, second) is not { } conflicts)
+            {
+                Append(new UpToDateHeld { With = with, Reason = $"{at}, and git could not say which files conflicted in it, so they cannot be read for marks. It needs git 2.38 or later, and a history shared with the branch." });
+            }
+            else if (Marked(tip, conflicts) is { Count: > 0 } left)
+            {
+                Append(new UpToDateHeld { With = with, Reason = $"{at}, and the marks of the merge are still in {string.Join(", ", left)}." });
+            }
+            else
+            {
+                Append(new BroughtUpToDate { With = with, Base = second, Head = tip, By = by });
+            }
+        }
+
+        private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
+
+        /// <summary>The task's address as a commit's field; null where it has none.</summary>
+        private Address? TaskAddress => Addresses.Parse(State.Address) is { Kind: Addresses.Task } task ? task : null;
+
+        private CommitMessage TaskMessage(CommitKind kind, string line, string suffix = "") =>
+            CommitLines.Message(kind, line, suffix) with { Task = TaskAddress };
+
+        private CommitMessage AuthorMessage(Step step, int attempt, string suffix = "")
+        {
+            var kind = step.Id switch
+            {
+                "implement" => CommitKind.Implement,
+                "write" => CommitKind.Write,
+                "plan" => CommitKind.Plan,
+                _ => CommitKind.Work,
+            };
+            List<StepAddress> steps = [.. State.PlanSteps.Select(Addresses.ParseStep).OfType<StepAddress>().Distinct()];
+            return TaskMessage(kind, TitleText(), suffix) with { Steps = [.. steps.Where(s => s.Plan == steps[0].Plan)], Attempt = attempt, Body = State.ChangeOf(step.Id, attempt) };
+        }
+
+        /// <summary>
+        /// What the line of a commit of the task's own work is made of: the written title of its one plan step, where
+        /// there is one, ahead of its description.
+        /// </summary>
+        private string TitleText() => $"{StepTitle()}\n{State.Description}\ntask {taskId}";
+
+        private string? StepTitle()
+        {
+            if (State.PlanSteps is not [var only] || Addresses.ParseStep(only) is not { } step || State.BaseCommit is not { } at)
+            {
+                return null;
+            }
+
+            try
+            {
+                var document = (Addresses.Parse(State.Plan) == step.Plan ? Plan?.State().Document : null)
+                    ?? (PlanFiles.PathsOf(Repo.RootFolder, step.Plan) is [var path] ? path : null);
+                return document is not null && Repo.ReadFileAt(at, document) is { } text && Plans.Read(step.Plan, text).Find(step.Letter) is { } found
+                    ? StepTitles.Written(found.Text)
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
+        }
 
         private async Task RunStepAsync(RunStep action, CancellationToken cancellationToken)
         {
@@ -1436,7 +1714,7 @@ public sealed class Driver
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
             Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
-            if (step.Rights is { Count: > 0 } rights)
+            if (Rights.HeldBy(step) is { Count: > 0 } rights)
             {
                 // Only what the approved workflow's step carries; a right is never added here.
                 Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
@@ -1478,7 +1756,7 @@ public sealed class Driver
         /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
         /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
@@ -1507,30 +1785,49 @@ public sealed class Driver
                 },
                 cancellationToken,
                 Addresses.Parse(State.WritesPlan),
-                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null);
+                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
+                selected);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
         {
-            var failed = new List<string>();
-            var what = "";
+            var head = State.Head!;
+            var result = "checks passed";
+            var succeeded = true;
+            var faulted = false;
             foreach (var name in step.Checks)
             {
-                var (exitCode, output, usage) = await RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken);
+                var outcome = await CheckReruns.RunAsync(
+                    config,
+                    name,
+                    selected => RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken, selected),
+                    () => ChangedUpTo(head));
+                // What a run of named tests used is not what the check uses.
+                var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
                 Append(new CheckResult
                 {
                     StepId = step.Id,
                     Attempt = attempt,
                     Name = name,
-                    ExitCode = exitCode,
-                    Output = output,
+                    ExitCode = outcome.ExitCode,
+                    Output = outcome.Output,
                     PeakMemoryMb = usage?.PeakMemoryMb,
                     ProcessorMs = usage?.ProcessorMs,
+                    Rerun = outcome.Rerun,
+                    Commit = outcome.Rerun is null ? null : head,
                 });
-                if (exitCode != 0)
+                if (outcome.PassedUnchanged)
                 {
-                    failed.Add(name);
-                    what = ReportText.Of(config, name, output) is { } report ? $": {ReportText.Line(report)}" : "";
+                    KeepPasses(name, outcome, head);
+                }
+
+                if (outcome.ExitCode != 0)
+                {
+                    succeeded = false;
+                    faulted = outcome.Rerun is { FaultAgain: not null };
+                    result = faulted
+                        ? FailedCheckText.Faulted(outcome.Rerun!)
+                        : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
                     break;
                 }
             }
@@ -1539,9 +1836,27 @@ public sealed class Driver
             {
                 StepId = step.Id,
                 Attempt = attempt,
-                Succeeded = failed.Count == 0,
-                Result = failed.Count == 0 ? "checks passed" : $"check failed: {failed[0]}{what}",
+                Succeeded = succeeded,
+                Result = result,
+                Faulted = faulted,
             });
+        }
+
+        private void KeepPasses(string check, CheckOutcome outcome, string commit) =>
+            UnchangedPassStore.Keep(driver.DataFolder, Repo.MainRootFolder, check, outcome.Tests, commit, taskId, driver._time);
+
+        // The files the task changed up to a commit, with anything it was brought up to date with; null where that
+        // cannot be told.
+        private IReadOnlyList<string>? ChangedUpTo(string commit)
+        {
+            try
+            {
+                return State.StartCommit is { } start && Repo.IsAncestor(start, commit) ? Repo.PathsChanged(start, commit) : null;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)
@@ -1582,7 +1897,8 @@ public sealed class Driver
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
-                planDocument: PlanDocumentIn(worktree));
+                planDocument: PlanDocumentIn(worktree),
+                fetched: State.Fetches.GetValueOrDefault(step.Id));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -1714,7 +2030,7 @@ public sealed class Driver
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
             if (stopped)
             {
-                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt}, stopped at its time)\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, " (stopped at its time)"));
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
@@ -1723,7 +2039,7 @@ public sealed class Driver
             }
             else if (succeeded)
             {
-                commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
                 if (commit is not null)
                 {
                     Advance(Repo,State.TaskBranch!, commit, head);
@@ -1757,7 +2073,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll(), config);
+                var text = SummaryWriter.Write(_store.ReadAll(), ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -1785,7 +2101,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, config));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 
@@ -1838,7 +2154,8 @@ public sealed class Driver
                 var full = Path.Combine(worktree.Folder, relative);
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllText(full, text);
-                var commit = Repo.CommitFile(worktree, relative, $"{Engine.Git.CommitPrefix}{Path.GetFileNameWithoutExtension(fileName)} of task {taskId}");
+                var kind = fileName == "outcome.md" ? CommitKind.Outcome : CommitKind.Summary;
+                var commit = Repo.CommitFile(worktree, relative, TaskMessage(kind, TitleText()));
                 Advance(Repo,branch, commit, head);
                 return commit;
             }

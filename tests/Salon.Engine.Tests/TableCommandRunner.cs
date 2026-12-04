@@ -29,6 +29,7 @@ internal sealed class TableCommandRunner : ICommandRunner
     private readonly object _lock = new();
     private readonly Dictionary<string, Answer> _exact = new(StringComparer.Ordinal);
     private readonly List<(Regex Pattern, Answer Answer)> _patterns = [];
+    private readonly Dictionary<string, Queue<Answer>> _once = new(StringComparer.Ordinal);
     private readonly List<CommandRequest> _requests = [];
     private readonly SemaphoreSlim _arrived = new(0);
 
@@ -72,14 +73,39 @@ internal sealed class TableCommandRunner : ICommandRunner
         return new Held(gate);
     }
 
+    /// <summary>Answers one request of the line, before its standing answer; several are given in the order added.</summary>
+    public TableCommandRunner AnswersOnce(string commandLine, int exitCode = 0, string output = "") =>
+        InTurn(commandLine, Result(exitCode, output, null, ToolProcessEnd.Completed));
+
+    /// <summary>As <see cref="AnswersOnce"/>, of a command that ran past its timeout.</summary>
+    public TableCommandRunner TimesOutOnce(string commandLine, string output = "") =>
+        InTurn(commandLine, Result(-1, output, null, ToolProcessEnd.TimedOut));
+
+    private TableCommandRunner InTurn(string commandLine, ToolProcessResult result)
+    {
+        lock (_lock)
+        {
+            if (!_once.TryGetValue(commandLine, out var waiting))
+            {
+                _once[commandLine] = waiting = new Queue<Answer>();
+            }
+
+            waiting.Enqueue(new Answer(result, null));
+        }
+
+        return this;
+    }
+
     public async Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken)
     {
         Answer? answer;
         lock (_lock)
         {
             _requests.Add(request);
-            answer = _exact.GetValueOrDefault(request.CommandLine)
-                ?? _patterns.FirstOrDefault(p => p.Pattern.IsMatch(request.CommandLine)).Answer;
+            answer = _once.TryGetValue(request.CommandLine, out var waiting) && waiting.Count > 0
+                ? waiting.Dequeue()
+                : _exact.GetValueOrDefault(request.CommandLine)
+                    ?? _patterns.FirstOrDefault(p => p.Pattern.IsMatch(request.CommandLine)).Answer;
         }
 
         _arrived.Release();

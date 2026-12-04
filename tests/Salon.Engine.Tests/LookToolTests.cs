@@ -10,7 +10,7 @@ public sealed class LookToolTests
         public List<LookJob> Jobs { get; } = [];
 
         public Func<LookJob, LookResult> Gives { get; set; } = job => new LookResult(
-            [.. job.Request.Paths.Select((path, i) => new LookedPage(path, Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png"), "Title", [], null))],
+            [.. job.Request.Paths.Select((path, i) => new LookedPage(path, [Path.Combine(job.Folder, "looks", $"{job.Call}-{i + 1}.png")], "Title", [], null))],
             null, "", TimeSpan.FromSeconds(2), ToolProcessEnd.Completed);
 
         public Task<LookResult> LookAsync(LookJob job, CancellationToken cancellationToken)
@@ -131,6 +131,62 @@ public sealed class LookToolTests
     }
 
     [Fact]
+    public async Task The_steps_reach_the_looker_and_each_paths_pictures_are_named_in_order_with_the_step_that_could_not_be_done()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+        const string Undone = "Step 2 (click): nothing is named \"Pin it\". Buttons on the page: \"Pin\".";
+        looker.Gives = _ => new LookResult(
+            [new LookedPage("/a", ["a-1.png", "a-2.png"], "A", [], null), new LookedPage("/b", ["b-1.png"], "B", [], null) { Undone = Undone }],
+            null, "", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed);
+        const string Steps = """steps:[{"do":"picture"},{"do":"click","name":"Pin it"}]""";
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/a", "/b", Steps], CancellationToken.None);
+
+        var job = Assert.Single(looker.Jobs);
+        Assert.Equal(["/a", "/b"], job.Request.Paths);
+        Assert.Equal([LookStep.Picture, LookStep.Click], job.Request.Steps.Select(s => s.Do));
+        Assert.Equal(Steps, Assert.Single(log.OfType<ToolCallStarted>()).Select[^1]);
+        Assert.Contains($"/a\n  Picture: a-1.png\n  Picture: a-2.png\n  Title: A\n/b\n  Picture: b-1.png\n  Title: B\n  {Undone}\n", result.Text, StringComparison.Ordinal);
+        Assert.Equal(1, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task Steps_that_are_not_well_made_are_refused_and_nothing_is_started()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/", """steps:[{"do":"swipe"}]"""], CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Contains("'swipe' is not something a step does", result.Text, StringComparison.Ordinal);
+        Assert.Empty(looker.Jobs);
+        Assert.Empty(log.OfType<ToolCallStarted>());
+    }
+
+    [Theory]
+    [InlineData("click", null, TargetRefusal.NoMatch, 0, "Step 2 (click): nothing is named \"Pin it\". Buttons on the page: \"Pin\", \"Close\", \"Send\".")]
+    [InlineData("type", null, TargetRefusal.NoMatch, 0, "Step 2 (type): nothing is named \"Pin it\". Textboxes on the page: \"Words\".")]
+    [InlineData("click", "link", TargetRefusal.NoMatch, 0, "Step 2 (click): nothing is named \"Pin it\". No link on the page has a name.")]
+    [InlineData("click", null, TargetRefusal.SeveralMatches, 3, "Step 2 (click): 3 things are named \"Pin it\".")]
+    [InlineData("hover", "button", TargetRefusal.NotInView, 1, "Step 2 (hover): \"Pin it\" is not in view.")]
+    [InlineData("drag", null, TargetRefusal.Covered, 1, "Step 2 (drag): \"Pin it\" is covered by div#veil.")]
+    public void A_step_whose_target_cannot_be_acted_on_is_said_with_why(string action, string? role, object refusal, int count, string said)
+    {
+        NamedThing[] others =
+        [
+            new("heading", "Pins"), new("button", "Pin"), new("textbox", "Words"), new("button", "Close"), new("button", "Send"), new("button", "Pin"),
+        ];
+        var refused = new TargetRefusedException(
+            PageTarget.Named("Pin it", role), (TargetRefusal)refusal, count, role is null ? others : [], "div#veil");
+
+        Assert.Equal(said, PageLooker.Said(2, new LookStep(action), refused));
+    }
+
+    [Fact]
     public async Task A_page_that_was_not_served_is_said_with_what_the_command_printed_and_the_call_has_failed()
     {
         using var repo = new SimulatedTestRepo();
@@ -147,6 +203,25 @@ public sealed class LookToolTests
         Assert.Equal(1, Assert.Single(log.OfType<ToolCallFinished>()).ExitCode);
     }
 
+    [Theory]
+    [InlineData("serve --no-build {view} {port}", true, true)]
+    [InlineData("serve --no-build {view} {port}", false, false)]
+    [InlineData("serve {view} {port}", true, false)]
+    public async Task A_serving_command_that_ended_is_said_to_need_a_build_first_only_where_it_runs_without_one(string serve, bool ended, bool told)
+    {
+        using var repo = new SimulatedTestRepo();
+        var config = Config with { Tools = new ToolsConfig { Look = new LookTool { Serve = serve } } };
+        var (tools, log, looker, _) = Make(repo, config, Author);
+        await using var _ = tools;
+        looker.Gives = _ => new LookResult([], "Not served.", "salon.exe was not found", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed, ended);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Contains("salon.exe was not found", result.Text, StringComparison.Ordinal);
+        Assert.Equal(told, result.Text.Contains("`build` must be called first in this worktree", StringComparison.Ordinal));
+        Assert.Equal(told, Assert.Single(log.OfType<ToolCallFinished>()).Output.Contains("must be called first", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_page_with_no_picture_fails_the_call_and_what_it_wrote_to_the_console_is_given()
     {
@@ -154,7 +229,7 @@ public sealed class LookToolTests
         var (tools, _, looker, _) = Make(repo, Config, Author);
         await using var _ = tools;
         looker.Gives = _ => new LookResult(
-            [new LookedPage("/a", "a.png", "A", ["TypeError: x\nat y"], null), new LookedPage("/b", null, "", [], "The page did not load: net::ERR_FAILED")],
+            [new LookedPage("/a", ["a.png"], "A", ["TypeError: x\nat y"], null), new LookedPage("/b", [], "", [], "The page did not load: net::ERR_FAILED")],
             null, "", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed);
 
         var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/a", "/b"], CancellationToken.None);

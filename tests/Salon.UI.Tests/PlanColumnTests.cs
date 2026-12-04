@@ -126,7 +126,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut(6_000) });
 
         Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("Budget: 7,000 tokens.", cut.Find(".plan-account").TextContent);
+        Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
 
         Press(cut, ".plan-approval", "Approve");
@@ -175,6 +175,24 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_plan_not_approved_shows_what_may_run_side_by_side()
+    {
+        var cut = Column(true, Unapproved(5_000) with { SideBySide = ["a: b, TST-PL-2c", "b: a"] });
+
+        Assert.Contains("Side by side", cut.FindAll(".plan-approval dt").Select(t => t.TextContent));
+        Assert.Equal(["a: b, TST-PL-2c", "b: a"], cut.FindAll(".plan-beside div").Select(d => d.TextContent));
+    }
+
+    [Fact]
+    public void A_plan_not_approved_with_nothing_side_by_side_shows_no_label_for_it()
+    {
+        var cut = Column(true, Unapproved(5_000));
+
+        Assert.DoesNotContain("Side by side", cut.Find(".plan-approval").TextContent);
+        Assert.Empty(cut.FindAll(".plan-beside"));
+    }
+
+    [Fact]
     public void A_plan_whose_document_names_no_budget_is_approved_only_once_one_is_given()
     {
         var cut = Column(true, Unapproved(null));
@@ -198,19 +216,183 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_waiting_landing_is_approved_sent_back_or_rejected_with_the_note_given()
+    public void A_waiting_landing_is_approved_sent_back_or_discarded_with_the_note_given()
     {
         var cut = Column(true, Running() with { Landing = Waiting });
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve", "Send back", "Reject", "Add budget", "Decline…"], Buttons(cut));
+        Assert.Equal(["Approve", "Send back", "Discard…", "Other…", "End plan…"], Buttons(cut));
+        Decides(cut);
+    }
 
+    [Fact]
+    public async Task The_step_a_landing_waits_at_decides_it_as_the_plans_node_does()
+    {
+        var cut = Column(true, Gated(Waiting));
+        await SelectStep(cut, "d");
+
+        Assert.Equal(["Approve", "Send back", "Discard…"], Buttons(cut));
+        Assert.Equal("Landing", cut.Find(".plan-landing h3").TextContent);
+        Assert.Empty(cut.FindAll(".plan-landing p"));
+        Assert.Single(cut.FindAll(".step-text"));
+        Assert.Empty(cut.FindAll(".plan-decline, .plan-budget"));
+        Decides(cut);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_of_the_landings_buttons_says_what_it_does_as_a_tip_and_to_a_screen_reader(bool atStep)
+    {
+        var cut = Column(true, Gated(Waiting));
+        if (atStep)
+        {
+            await SelectStep(cut, "d");
+        }
+
+        var buttons = cut.FindAll(".plan-landing button");
+        string[] tips =
+        [
+            "Lands this work on the repository's branch.",
+            "Keeps the work and gives the owner your note.",
+            "Throws away this stretch's work and holds the plan.",
+        ];
+        Assert.Equal(tips, buttons.Select(b => b.GetAttribute("data-tip")));
+        Assert.Equal(tips, buttons.Select(b => cut.Find($"#{b.GetAttribute("aria-describedby")}").TextContent));
+        Assert.Empty(cut.FindAll(".plan-landing details"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Discarding_asks_first_and_cancelling_sends_nothing(bool atStep)
+    {
+        var cut = Column(true, Gated(Waiting));
+        if (atStep)
+        {
+            await SelectStep(cut, "d");
+        }
+
+        Press(cut, ".plan-landing", "Discard…");
+        Assert.Equal("alertdialog", cut.Find(".plan-discard").GetAttribute("role"));
+        Assert.Equal(["Discard", "Cancel"], cut.FindAll(".plan-landing button").Select(b => b.TextContent));
+        Press(cut, ".plan-discard", "Cancel");
+
+        Assert.Empty(cut.FindAll(".plan-discard"));
+        Assert.Empty(_moves.Asked);
+    }
+
+    [Fact]
+    public async Task Only_the_step_the_landing_waits_at_shows_its_moves()
+    {
+        var cut = Column(true, Gated(Waiting));
+
+        await SelectStep(cut, "c");
+
+        Assert.Empty(cut.FindAll(".plan-moves"));
+    }
+
+    [Fact]
+    public async Task A_gate_with_no_landing_shows_no_moves()
+    {
+        var cut = Column(true, Gated(null));
+
+        await SelectStep(cut, "d");
+
+        Assert.Empty(cut.FindAll(".plan-moves"));
+    }
+
+    [Fact]
+    public async Task An_approved_landing_is_approved_again_from_its_step()
+    {
+        var cut = Column(true, Gated(Waiting with { Approved = true }));
+        await SelectStep(cut, "d");
+
+        Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
+        var again = cut.Find(".plan-landing button");
+        Assert.Equal("Lands this work on the repository's branch.", again.GetAttribute("data-tip"));
+        Press(cut, ".plan-landing", "Approve again");
+        Answers(cut, "Answered: approve demo TST-PL-1");
+    }
+
+    [Fact]
+    public async Task A_move_made_at_the_gate_is_busy_and_answered_on_the_plans_node_too_and_outlasts_the_landing()
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Gated(Waiting));
+        await SelectStep(cut, "d");
+
+        Press(cut, ".plan-landing", "Send back");
+        await Select(cut, First);
+        Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
+
+        await SelectStep(cut, "d");
+        Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
+        await Show(cut, Gated(null));
+        await cut.InvokeAsync(() => _moves.Held.SetResult(new CommandOutcome(true, "Sent back.")));
+
+        Answers(cut, "Sent back.");
+        Assert.Empty(cut.FindAll(".plan-landing"));
+        await SelectStep(cut, "c");
+        Assert.Empty(cut.FindAll(".plan-moves"));
+        await Select(cut, First);
+        Answers(cut, "Sent back.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_note_and_a_question_do_not_pass_to_the_landing_that_takes_the_place_of_theirs(bool atStep)
+    {
+        var cut = Column(true, Gated(Waiting));
+        if (atStep)
+        {
+            await SelectStep(cut, "d");
+        }
+
+        cut.Find(".plan-landing input").Change("For the first.");
+        Press(cut, ".plan-landing", "Discard…");
+        await Show(cut, Gated(Waiting with { Commit = "def456" }));
+
+        Assert.Empty(cut.FindAll(".plan-discard"));
+        Press(cut, ".plan-landing", "Send back");
+        Answers(cut, $"Answered: send back TST-PL-1 ''");
+    }
+
+    private static PlanView Gated(PlanLandingView? landing) => Running() with
+    {
+        Steps =
+        [
+            new PlanStepView { Letter = "c", Text = "Three." },
+            new PlanStepView { Letter = "d", Text = "**The moves.** The moves land.", State = landing is null ? PlanStepState.Ready : PlanStepState.AtGate },
+        ],
+        Landing = landing,
+    };
+
+    private async Task SelectStep(IRenderedComponent<WorldColumn> cut, string letter)
+    {
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, letter)));
+        cut.Render();
+    }
+
+    private async Task Show(IRenderedComponent<WorldColumn> cut, PlanView plan)
+    {
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan)];
+        await cut.InvokeAsync(() => Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans)));
+        cut.Render();
+    }
+
+    /// <summary>Presses each of a waiting landing's moves and holds each to the command it asks for.</summary>
+    private void Decides(IRenderedComponent<WorldColumn> cut)
+    {
         Press(cut, ".plan-landing", "Approve");
         Answers(cut, "Answered: approve demo TST-PL-1");
         cut.Find(".plan-landing input").Change("Mend it.");
         Press(cut, ".plan-landing", "Send back");
         Answers(cut, "Answered: send back TST-PL-1 'Mend it.'");
-        Press(cut, ".plan-landing", "Reject");
+        Press(cut, ".plan-landing", "Discard…");
+        Assert.Equal(2, _moves.Asked.Count);
+        Press(cut, ".plan-discard", "Discard");
         Answers(cut, "Answered: reject TST-PL-1 'Mend it.'");
         Assert.Equal(3, _moves.Asked.Count);
     }
@@ -228,6 +410,18 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_landing_under_check_says_what_runs_before_there_is_a_landing()
+    {
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = "d", At = DateTimeOffset.UnixEpoch };
+        var cut = Column(true, Gated(null) with { Checks = new PlanChecksView("d", under, "Started again: main moved (fa03c14).", null) });
+
+        var said = cut.Find(".plan-checking").TextContent;
+        Assert.Contains("Checking on 867d777: build passed, process running since ", said);
+        Assert.Contains("Started again: main moved (fa03c14).", said);
+        Assert.Empty(cut.FindAll(".plan-landing"));
+    }
+
+    [Fact]
     public void A_landing_whose_checks_all_ran_says_nothing_of_carrying()
     {
         var cut = Column(true, Running() with { Landing = Waiting });
@@ -242,7 +436,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve again", "Add budget", "Decline…"], Buttons(cut));
+        Assert.Equal(["Approve again", "Other…", "End plan…"], Buttons(cut));
         Press(cut, ".plan-landing", "Approve again");
         Answers(cut, "Answered: approve demo TST-PL-1");
     }
@@ -274,30 +468,169 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
     }
 
-    [Fact]
-    public void The_budget_is_added_to_by_the_tokens_given()
-    {
-        var cut = Column(true, Running());
+    private static PlanView Counted(long used, long budget) => Running() with { Spent = new PlanSpent(used, 0, budget) };
 
-        Assert.Equal(["Add budget", "Decline…"], Buttons(cut));
-        cut.Find(".plan-budget input").Change("5000");
-        Press(cut, ".plan-budget", "Add budget");
+    /// <summary>Opens the number box and adds what is typed in it; with nothing typed, nought.</summary>
+    private static void AddOther(IRenderedComponent<WorldColumn> cut, string? typed = null)
+    {
+        Press(cut, ".plan-budget", "Other…");
+        if (typed is not null)
+        {
+            cut.Find(".plan-budget input").Change(typed);
+        }
+
+        Press(cut, ".plan-budget", "Add");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_plans_budget_says_its_unit_as_a_tip_and_to_a_screen_reader(bool unapproved)
+    {
+        var cut = Column(true, unapproved ? Unapproved(5_000) : Counted(100, 5_000));
+
+        var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
+        Assert.Equal("Weighted tokens", shown.GetAttribute("data-tip"));
+        Assert.Equal("Weighted tokens", cut.Find($"#{shown.GetAttribute("aria-describedby")}").TextContent);
+    }
+
+    [Fact]
+    public void What_a_running_plan_has_used_is_shown_as_a_bar_with_its_figures_as_a_tip()
+    {
+        var cut = Column(true, Running() with { Spent = new PlanSpent(1_000, 200, 5_000) });
+
+        var bar = cut.Find(".plan-budget .meter");
+        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("data-tip"));
+        Assert.Equal(bar.GetAttribute("data-tip"), bar.GetAttribute("aria-label"));
+        Assert.Equal("img", bar.GetAttribute("role"));
+        Assert.Equal("0", bar.GetAttribute("tabindex"));
+        Assert.Equal("width: 24%", bar.QuerySelector("span")!.GetAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData(749, "meter", "74.9%")]
+    [InlineData(750, "meter near", "75%")]
+    [InlineData(999, "meter near", "99.9%")]
+    [InlineData(1_000, "meter over", "100%")]
+    [InlineData(1_500, "meter over", "100%")]
+    public void The_bar_is_amber_from_three_quarters_red_when_used_up_and_never_past_full(long used, string classes, string width)
+    {
+        var cut = Column(true, Counted(used, 1_000));
+
+        var bar = cut.Find(".plan-budget .meter");
+        Assert.Equal(classes, bar.GetAttribute("class")!.Trim());
+        Assert.Equal($"width: {width}", bar.QuerySelector("span")!.GetAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData("+10%", 5_000, "Adds 500 tokens", 500)]
+    [InlineData("+25%", 5_000, "Adds 1,250 tokens", 1_250)]
+    [InlineData("+50%", 5_000, "Adds 2,500 tokens", 2_500)]
+    [InlineData("+10%", 1_005, "Adds 101 tokens", 101)]
+    [InlineData("+10%", 3, "Adds 1 tokens", 1)]
+    public void Each_share_of_the_budget_says_what_it_adds_and_adds_it(string label, long budget, string tip, long tokens)
+    {
+        var cut = Column(true, Counted(100, budget));
+
+        var button = cut.FindAll(".plan-budget button").Single(b => b.TextContent == label);
+        Assert.Equal(tip, button.GetAttribute("data-tip"));
+        Assert.Equal(tip, cut.Find($"#{button.GetAttribute("aria-describedby")}").TextContent);
+        button.Click();
+
+        Answers(cut, $"Answered: budget TST-PL-1 {tokens}");
+    }
+
+    [Fact]
+    public void Other_gives_a_box_for_a_number_to_add()
+    {
+        var cut = Column(true, Counted(100, 5_000));
+
+        Assert.Equal(["+10%", "+25%", "+50%", "Other…", "End plan…"], Buttons(cut));
+        Assert.Empty(cut.FindAll(".plan-budget input"));
+        AddOther(cut, "1234");
+
+        Answers(cut, "Answered: budget TST-PL-1 1234");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void With_no_figures_or_no_budget_no_share_is_offered_and_a_number_may_still_be_added(bool noBudget)
+    {
+        var cut = Column(true, noBudget ? Counted(0, 0) : Running());
+
+        Assert.Equal(["Other…", "End plan…"], Buttons(cut));
+        Assert.Equal(noBudget ? 1 : 0, cut.FindAll(".plan-budget .meter").Count);
+        AddOther(cut, "5000");
+
         Answers(cut, "Answered: budget TST-PL-1 5000");
     }
 
     [Fact]
-    public void Declining_asks_first_and_cancelling_sends_nothing()
+    public async Task A_number_typed_for_one_plan_is_not_sent_for_another()
+    {
+        var cut = Column(true, Running(), Running(Second));
+        Press(cut, ".plan-budget", "Other…");
+        cut.Find(".plan-budget input").Change("5000");
+
+        await Select(cut, Second);
+
+        Assert.Empty(cut.FindAll(".plan-budget input"));
+        AddOther(cut);
+        Answers(cut, "Answered: budget TST-PL-2 0");
+    }
+
+    [Fact]
+    public void While_a_move_is_under_way_nothing_may_be_added()
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Counted(100, 5_000));
+        Press(cut, ".plan-budget", "Other…");
+
+        Press(cut, ".plan-budget", "+10%");
+
+        Assert.All(cut.FindAll(".plan-budget button, .plan-budget input"), b => Assert.True(b.HasAttribute("disabled")));
+        Assert.Single(_moves.Asked);
+    }
+
+    [Fact]
+    public async Task A_gate_step_shows_nothing_of_the_budget()
+    {
+        var cut = Column(true, Gated(Waiting) with { Spent = new PlanSpent(100, 0, 5_000) });
+
+        await SelectStep(cut, "d");
+
+        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
+        Assert.DoesNotContain("+10%", Buttons(cut));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_that_does_not_run_shows_nothing_of_a_budget_used(bool unapproved)
+    {
+        var cut = Column(true, unapproved ? Unapproved(5_000) : new PlanView { Address = First, Finished = true, TasksUnderWay = true });
+
+        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
+    }
+
+    [Fact]
+    public void Ending_the_plan_asks_first_and_cancelling_sends_nothing()
     {
         var cut = Column(true, Running());
+        var end = cut.Find(".plan-decline button");
+        Assert.Equal("Ends the plan and every task of it still running.", end.GetAttribute("data-tip"));
+        Assert.Equal(end.GetAttribute("data-tip"), cut.Find($"#{end.GetAttribute("aria-describedby")}").TextContent);
 
-        Press(cut, ".plan-decline", "Decline…");
+        Press(cut, ".plan-decline", "End plan…");
         Assert.Equal("alertdialog", cut.Find(".plan-decline").GetAttribute("role"));
+        Assert.Contains("End the plan?", cut.Find(".plan-decline").TextContent);
         Press(cut, ".plan-decline", "Cancel");
         Assert.Empty(_moves.Asked);
 
-        Press(cut, ".plan-decline", "Decline…");
+        Press(cut, ".plan-decline", "End plan…");
         cut.Find(".plan-decline input").Change("Not wanted.");
-        Press(cut, ".plan-decline", "Decline");
+        Press(cut, ".plan-decline", "End plan");
         Answers(cut, "Answered: decline TST-PL-1 'Not wanted.'");
         Assert.Single(_moves.Asked);
     }
@@ -308,7 +641,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Refuses = true;
         var cut = Column(true, Running());
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         Answers(cut, "Answered: budget TST-PL-1 0");
         Assert.Equal("alert", cut.Find(".plan-answer").GetAttribute("role"));
         Assert.Contains("failed", cut.Find(".plan-answer").ClassList);
@@ -320,7 +653,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Held = new TaskCompletionSource<CommandOutcome>();
         var cut = Column(true, Running(), Running(Second));
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         Assert.All(cut.FindAll(".plan-moves button"), b => Assert.True(b.HasAttribute("disabled")));
 
         await Select(cut, Second);
@@ -349,7 +682,7 @@ public class PlanColumnTests : PlaneContext
         _moves.Held = new TaskCompletionSource<CommandOutcome>();
         var cut = Column(true, Running(), Running(Second));
 
-        Press(cut, ".plan-budget", "Add budget");
+        AddOther(cut);
         await Select(cut, Second);
         await Select(cut, First);
         await cut.InvokeAsync(() => _moves.Held.SetResult(new CommandOutcome(true, "Added.")));
@@ -372,9 +705,11 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, new PlanView { Address = First, Declined = true, TasksUnderWay = true });
 
-        Assert.Equal(["Decline…"], Buttons(cut));
-        Press(cut, ".plan-decline", "Decline…");
-        Press(cut, ".plan-decline", "Decline");
+        Assert.Equal(["End plan…"], Buttons(cut));
+        Assert.Equal("Ends every task of it still running.", cut.Find(".plan-decline button").GetAttribute("data-tip"));
+        Press(cut, ".plan-decline", "End plan…");
+        Assert.Contains("End its tasks?", cut.Find(".plan-decline").TextContent);
+        Press(cut, ".plan-decline", "End tasks");
         Answers(cut, "Answered: decline TST-PL-1 ''");
     }
 
@@ -447,6 +782,50 @@ public class PlanColumnTests : PlaneContext
         cut.Render();
 
         Assert.Empty(cut.FindAll(".step-parts"));
+    }
+
+    [Fact]
+    public async Task A_step_is_listed_by_letter_and_title_and_selected_shows_its_title_as_a_heading_with_the_rest_beneath()
+    {
+        var plan = Running() with
+        {
+            Steps =
+            [
+                new PlanStepView
+                {
+                    Letter = "b",
+                    Text = "**Retry after a merge.** The task runs again.",
+                    Parts = [new() { Letter = "b.1", Text = "**Find the break.** Half." }],
+                },
+                new PlanStepView { Letter = "c", Text = "The check runs over every plan there is, and refuses what it must." },
+            ],
+        };
+        var cut = Column(false, plan);
+
+        Assert.Equal(["b Retry after a merge", "c The check runs over every plan there…"], cut.FindAll(".plan-steps li .as-link").Select(b => b.TextContent.Trim()));
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
+        cut.Render();
+
+        Assert.Contains("b Retry after a merge", cut.Find("h2").TextContent);
+        Assert.Equal("The task runs again.", cut.Find(".step-text").TextContent);
+        Assert.Equal("b.1 Find the break Half.", cut.Find(".step-parts li span").TextContent);
+        Assert.DoesNotContain("**", cut.Markup);
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "c")));
+        cut.Render();
+
+        Assert.Contains("c The check runs over every plan there…", cut.Find("h2").TextContent);
+        Assert.Equal("The check runs over every plan there is, and refuses what it must.", cut.Find(".step-text").TextContent);
+    }
+
+    [Fact]
+    public void A_landing_names_its_gate_by_letter_and_title()
+    {
+        var cut = Column(true, Running() with { Landing = Waiting with { Text = "**The moves.** The moves land." } });
+
+        Assert.Equal("Landing at gate d The moves", cut.Find(".plan-landing h3").TextContent);
+        Assert.Equal("The moves land.", cut.Find(".plan-landing p").TextContent);
     }
 
     [Fact]

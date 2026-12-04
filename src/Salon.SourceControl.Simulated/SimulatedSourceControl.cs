@@ -114,6 +114,7 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
             var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
             var made = store.Make([parent.Id], author, message, tree);
             store.MoveHead(made.Id);
+            store.MainIndex.Staged.Clear();
             return made.Id;
         }
     }

@@ -9,8 +9,16 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed
 {
+    private readonly List<UnchangedPass> _passes = [];
+
+    public IReadOnlyList<UnchangedPass>? Passes() => _passes;
+
+    /// <summary>A test that failed a check and passed unchanged, that long before the scene begins.</summary>
+    internal void AddUnchangedPass(string repository, string check, string test, TimeSpan ago) =>
+        _passes.Add(new(repository, check, test, "4f2a9c1d7e3b5a8806c4", Start - ago));
+
     /// <summary>The moment every scene begins at.</summary>
     public static readonly DateTimeOffset Start = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
 
@@ -47,12 +55,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     public event Action? Changed;
 
-    /// <summary>The scene has tasks that wait for the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
+    /// <summary>The scene has checks that claim the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
     internal bool ShowsMachine { get; set; }
 
     private volatile MachineView _machine = MachineView.Empty;
 
-    /// <summary>The machine's budget as the scene plays it. Idle, which hides the page's block, unless the scene has queued work.</summary>
+    /// <summary>The machine's budget as the scene plays it.</summary>
     public MachineView Machine => _machine;
 
     /// <summary>The scene's own moment: where its events are dated, for reckoning what the page shows as elapsed.</summary>
@@ -427,8 +435,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return task;
     }
 
-    /// <summary>An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.</summary>
-    internal void AddPlan(string repository, string title, bool finished, params PlanStepView[] steps)
+    /// <summary>
+    /// An approved plan of the repository, numbered in the order added. Each step names the tasks that did it.
+    /// <paramref name="budget"/> is that of a plan that runs, with what its owner's turns have used of it in weighted
+    /// tokens, and is null for a finished one. What its tasks have used is counted from them as they are shown.
+    /// </summary>
+    internal void AddPlan(string repository, string title, bool finished, (long Owner, long Budget)? budget, params PlanStepView[] steps)
     {
         var number = 1 + _plans.Count(p => p.Repository == repository);
         _plans.Add(new RepositoryPlan(repository, new PlanView
@@ -437,10 +449,20 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             Title = title,
             Runs = !finished,
             Finished = finished,
+            Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
             TasksUnderWay = !finished,
         }));
+    }
+
+    /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
+    internal void CheckingLanding(string gate)
+    {
+        var plan = _plans[^1];
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3) };
+        var restarted = new LandingRestart(gate, LandingRestartCause.TookIn, "fa03c1490d2e", under.Commit).Said("main");
+        _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
     }
 
     /// <summary>The repository's Desk, which may be talked to.</summary>
@@ -596,7 +618,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var listed = _repositories.Select(r => r.Key).ToHashSet();
         TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
-        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, _plans);
+        RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))];
+        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, plans);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =
@@ -614,8 +637,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             nodes = [.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? n with { WaitsOnHuman = true } : n)];
         }
 
-        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. _plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = ShowsMachine ? MachineOf(tasks, codes) : MachineView.Empty;
+        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>
@@ -630,13 +653,18 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             {
                 var attempt = step.Attempts[^1];
                 var queued = attempt.QueuedCheck;
-                (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name));
+                (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name,
+                    queued is null ? Scenes.ClaimHoldsMb : null));
             }
         }
 
         MachineEntry[] claims = [.. held.OrderBy(e => e.Since)];
         MachineEntry[] waiters = [.. waiting.OrderBy(e => e.Since)];
-        return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters);
+        return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters)
+        {
+            MemoryLoad = new(Scenes.MachineMemoryMb, Scenes.OtherMemoryMb),
+            CpuLoad = new(Scenes.MachineCpus, Scenes.OtherCpus),
+        };
     }
 
     private Task<CommandOutcome> Do(Func<CommandOutcome> command)
@@ -671,6 +699,19 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         folder == "/" ? null : folder.LastIndexOf('/') is > 0 and var slash ? folder[..slash] : "/";
 
     private static string Name(string folder) => folder[(folder.LastIndexOf('/') + 1)..];
+
+    /// <summary>The plan with what the tasks of its steps have used, as their own views count it.</summary>
+    private static RepositoryPlan Counted(RepositoryPlan plan, IReadOnlyList<TaskView> tasks)
+    {
+        if (plan.Plan.Spent is not { } spent)
+        {
+            return plan;
+        }
+
+        var ids = plan.Plan.Steps.SelectMany(s => s.TaskIds).ToHashSet();
+        var used = tasks.Where(t => t.Repository == plan.Repository && ids.Contains(t.TaskId)).Sum(t => t.WeightedTokens ?? 0);
+        return plan with { Plan = plan.Plan with { Spent = spent with { Tasks = used } } };
+    }
 
     private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<RepositoryPlan> Plans, WorldView World);
 

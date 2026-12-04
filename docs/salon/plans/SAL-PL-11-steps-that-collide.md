@@ -177,7 +177,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] **The reviewer judges what is now asked.** `TaskState` keeps every note a task
+- [x] [[a]] {by SAL-TK-135} **The reviewer judges what is now asked.** `TaskState` keeps every note a task
   was retried with, with its date, for the life of the task. `PromptBuilder` shows them to
   each Verify step, and to each later attempt of the author they were first given to, saying
   that they may withdraw or correct what the task asked and that a plan's step line as
@@ -187,12 +187,12 @@ Nothing.
   `src/Salon.Core/PromptBuilder.cs`. Tests in `Salon.Core.Tests`: a note outlives the
   author's attempt and a loop back, reaches the reviewer, and a task of no plan is told of
   no territory.
-- [ ] [[b]] {after SAL-PL-9i} **The owner is told the territory.** What the owner is told
+- [x] [[b]] {after SAL-PL-9i; by SAL-TK-153} **The owner is told the territory.** What the owner is told
   of a ready step (`Owner.ReadyText`) lists the plan's territory, and the description of
   `brief` says that a brief asks for no change outside it and that such a change is to be
   passed up. No brief is refused for its paths. Changes `src/Salon.Core/Owner.cs` and
   `src/Salon.Engine/OwnerNews.cs`. Tests in `Salon.Core.Tests` and `Salon.Engine.Tests`.
-- [ ] [[c]] {after a, SAL-PL-9i} **A task resolves its own conflict.** Where a task of a
+- [x] [[c]] {after a, SAL-PL-9i; by SAL-TK-154} **A task resolves its own conflict.** Where a task of a
   plan would end approved and its work conflicts with the plan's branch, salon begins the
   merge of that branch into the task's with the marks left, records it in the task's log
   with the commit that is its base from then on and the marked files, and runs again the
@@ -210,7 +210,7 @@ Nothing.
   `Salon.Engine.Tests`: two tasks that change the same lines both merge; adjacent ticks in
   the document; a mark left; each way it escalates; what the author and the reviewer are
   told.
-- [ ] [[d]] {after c} **A merge by hand is recorded.** `salon update` records as brought up
+- [x] [[d]] {after c; by SAL-TK-158} **A merge by hand is recorded.** `salon update` records as brought up
   to date a task whose branch is at one merge commit whose first parent is the task's head
   and whose second is a commit that the plan's branch, or for a task of no plan the
   repository's, holds and the task did not, whatever its message and author; the second
@@ -220,11 +220,11 @@ Nothing.
   recorded as now. The escalation of a task whose work conflicts says that it may be merged by
   hand on the task's branch and recorded with `salon update`, then retried. Changes
   `src/Salon.Engine/Driver.cs`. Tests in `Salon.Engine.Tests`.
-- [ ] [[e]] {after SAL-PL-8d, SAL-PL-9c} **The planner orders and words steps.**
+- [x] [[e]] {after SAL-PL-8d, SAL-PL-9c; by SAL-TK-155} **The planner orders and words steps.**
   `plan.md` and `review-plan.md` hold the words under "The words". Changes
   `src/Salon.Core/Texts/plan.md` and `review-plan.md`. Tests in `PlanWorkflowTests` hold
   the words.
-- [ ] [[f]] {after SAL-PL-8c, SAL-PL-9a, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c}
+- [x] [[f]] {after SAL-PL-8c, SAL-PL-9a, SAL-PL-9b, SAL-PL-9d, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c; by SAL-TK-156}
   **The approval says what runs side by side.** `Salon.Core` works out, for a plan, the
   pairs of steps and parts that a task does, unticked and not dropped, where neither comes
   after the other, directly or through others, a part also coming after what its step does.
@@ -240,4 +240,4 @@ Nothing.
   `src/Salon.Host/FolderTaskFeed.cs` and `src/Salon.UI/Components/PlanCommands.razor`.
   Tests in `Salon.Core.Tests`, `Salon.Host.Tests`, `Salon.UI.Tests` and beside the tests of
   `PlanCheck`, one of which names a step of another, running plan.
-- [ ] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.
+- [x] [[g]] {after a, b, c, d, e, f; gate} **Landing.** What the plan built lands.

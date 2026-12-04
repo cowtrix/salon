@@ -126,6 +126,32 @@ internal sealed class CommandMeasure : IDisposable
         }
     }
 
+    /// <summary>The processor time, user and kernel, taken so far in the job of that name; null where it cannot be read.</summary>
+    public static long? CpuMs(string name)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        var job = OpenJobObjectW(JobObjectQuery, false, name);
+        if (job == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return QueryInformationJobObject(job, BasicAccountingInformation, out BasicAccounting accounting, Marshal.SizeOf<BasicAccounting>(), 0)
+                ? (accounting.TotalUserTime + accounting.TotalKernelTime) / 10_000
+                : null;
+        }
+        finally
+        {
+            CloseHandle(job);
+        }
+    }
+
     /// <summary>The ids of the processes in a job, asking again with room for more while the list grows.</summary>
     private static List<int>? ProcessIds(nint job)
     {

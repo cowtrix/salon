@@ -78,6 +78,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="planDocument">The task's plan's document, whose steps of the task's the step may tick and split. Null for a task of no plan.</param>
     /// <param name="callWait">How long a call waits in the machine's line before it is answered that it still waits.</param>
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
+    /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -101,8 +102,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string? noMoreQuestions = null,
         PlanDocumentChange? planDocument = null,
         TimeSpan? callWait = null,
-        TimeSpan? keptGrace = null)
+        TimeSpan? keptGrace = null,
+        int fetched = 0)
     {
+        _fetches = fetched;
         _callWait = callWait ?? ResourceQueue.CallWait;
         _places = new WaitingPlaces(keptGrace ?? ResourceQueue.KeptGrace);
         _planDocument = planDocument;
@@ -201,6 +204,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == CannotDo.Tool)
             {
                 return Refused(select);
+            }
+
+            if (tool == DescribeChange.Tool)
+            {
+                return Described(select);
             }
 
             if (tool == Rights.FetchTool)
@@ -385,13 +393,18 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _turn.Release();
     }
 
-    /// <summary>What a look came to, as a command's result: code 0 where every page has its picture.</summary>
-    private static ToolProcessResult Looked(LookResult looked)
+    /// <summary>What a look came to, as a command's result: code 0 where every page has its picture and every step was done.</summary>
+    private ToolProcessResult Looked(LookResult looked)
     {
         var text = new System.Text.StringBuilder();
         if (looked.Failure is { } failure)
         {
             text.Append($"No page was looked at: {failure}\n");
+            if (looked.ServingEnded && _config.Tools.Look?.Serve.Contains("--no-build", StringComparison.Ordinal) == true)
+            {
+                text.Append($"That command runs with --no-build: `{ToolCommands.Build}` must be called first in this worktree.\n");
+            }
+
             if (!string.IsNullOrWhiteSpace(looked.Served))
             {
                 text.Append($"\nWhat the command that serves the page printed:\n{Clip.Tail(looked.Served, PromptBuilder.CheckOutputLimit)}\n");
@@ -401,9 +414,15 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         foreach (var page in looked.Pages)
         {
             text.Append($"{page.Path}\n");
-            if (page.File is not null)
+            if (page.Files.Count > 0)
             {
-                text.Append($"  Picture: {page.File}\n  Title: {page.Title}\n");
+                text.Append(string.Concat(page.Files.Select(file => $"  Picture: {file}\n")));
+                text.Append($"  Title: {page.Title}\n");
+            }
+
+            if (page.Undone is not null)
+            {
+                text.Append($"  {page.Undone}\n");
             }
 
             if (page.Failure is not null)
@@ -417,12 +436,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             }
         }
 
-        if (looked.Pages.Any(p => p.File is not null))
+        if (looked.Pages.Any(p => p.Files.Count > 0))
         {
             text.Append("\nRead a picture's file to see it.\n");
         }
 
-        var seen = looked.Failure is null && looked.Pages.All(p => p.File is not null);
+        var seen = looked.Failure is null && looked.Pages.All(p => p.Files.Count > 0 && p.Undone is null);
         return new ToolProcessResult(seen ? 0 : 1, text.ToString(), looked.Duration, looked.End);
     }
 
@@ -680,6 +699,28 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         Cannot = reason;
         return new ToolCallResult("Taken. This attempt ends as one that could not be done, and nothing it wrote is kept. Stop now.", 0);
+    }
+
+    private ToolCallResult Described(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(DescribeChange.Tool))
+        {
+            return Refuse(DescribeChange.Tool, given, "Only an author says what its change does.");
+        }
+
+        if (given is not [{ } said])
+        {
+            return Refuse(DescribeChange.Tool, given, "Give the text.");
+        }
+
+        var text = DescribeChange.Text(said);
+        if (DescribeChange.Refusal(text) is { } why)
+        {
+            return Refuse(DescribeChange.Tool, given, why);
+        }
+
+        _append(new ChangeDescribed { StepId = _step.Id, Attempt = _attempt, Text = text });
+        return new ToolCallResult("Kept for the message of this attempt's commit. Calling again replaces it.", 0);
     }
 
     private ToolCallResult PlanNote(IReadOnlyList<string> given)

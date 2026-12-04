@@ -11,10 +11,13 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(TaskSentBack), "taskSentBack")]
 [JsonDerivedType(typeof(BranchChecked), "branchChecked")]
 [JsonDerivedType(typeof(BranchRechecked), "branchRechecked")]
+[JsonDerivedType(typeof(CheckPassedUnchanged), "checkPassedUnchanged")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
+[JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
+[JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
@@ -84,7 +87,7 @@ public sealed record PlanApproved : PlanEvent
     public required string Into { get; init; }
     public required IReadOnlyList<ApprovedStep> Steps { get; init; }
 
-    /// <summary>In tokens.</summary>
+    /// <summary>In weighted tokens.</summary>
     public required long Budget { get; init; }
 
     /// <summary>The paths the plan's tasks may write, as globs.</summary>
@@ -186,6 +189,46 @@ public sealed record CarriedRun(string Commit, IReadOnlyList<CarriedCheck> Check
     public string Said() => $"{(NoneRan ? "No check was run there. Carried" : "Carried, not run there")}: {string.Join("; ", Checks.Select(check => check.Said()))}.";
 }
 
+/// <summary>A check that failed and was run once more on the same commit: what each run said.</summary>
+public sealed record CheckRerun
+{
+    public required string Check { get; init; }
+
+    /// <summary>Why the first run was a fault; null where named tests failed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Fault { get; init; }
+
+    /// <summary>The tests run again alone; empty where the whole check was.</summary>
+    public IReadOnlyList<string> Tests { get; init; } = [];
+
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the first run said.</summary>
+    public required string First { get; init; }
+
+    /// <summary>The same of the second.</summary>
+    public required string Second { get; init; }
+
+    /// <summary>Why the second run was a fault too, the first having been one; null otherwise. Recorded of a task's check.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FaultAgain { get; init; }
+
+    /// <summary>What the second run ran.</summary>
+    public string Again() => Tests.Count == 0 ? "the whole check" : $"{string.Join(", ", Tests)} alone";
+}
+
+/// <summary>
+/// A check on the plan's branch failed, then passed unchanged. It is recorded as the second run ends, so that it is
+/// kept whatever becomes of the rest of the run; the run's own result counts the check as passed.
+/// </summary>
+public sealed record CheckPassedUnchanged : PlanEvent
+{
+    public required string Commit { get; init; }
+    public required CheckRerun Rerun { get; init; }
+
+    public string Said() =>
+        $"The check '{Rerun.Check}' failed, then passed unchanged, at {PlanChecksText.Short(Commit)}: run again {(Rerun.Tests.Count == 0 ? "was" : "were")} {Rerun.Again()}"
+        + (Rerun.Fault is { } fault ? $", the first run having been a fault ({fault})." : ".");
+}
+
 /// <summary>What the repository's checks said of the plan's branch after a merge, each run there or carried.</summary>
 public sealed record BranchChecked : PlanEvent
 {
@@ -203,8 +246,24 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
+
+    /// <summary>What the check's report says, made from all it printed; null where <see cref="FailureReport.Of"/> gives none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
+    /// <summary>The first errors found in all the check said, a line each. Only logs written before <see cref="Report"/> have them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
+
+    /// <summary>The two runs of the failed check, where it was run again and failed again; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary>The tests the failed check named as failed, in either run, read from all it printed; null where it named none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
 
     /// <summary>
     /// The checks of a commit that came after this one had already been recorded, so this neither raises an
@@ -245,8 +304,24 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary>The checks of those asked for that were run and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
+
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
+
+    /// <summary><see cref="BranchChecked.Rerun"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
 
     /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -279,12 +354,28 @@ public sealed record LandingChecked : PlanEvent
     /// <summary>The checks that were not run, being carried.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
-    /// <summary>The end of what the failed check said.</summary>
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
+
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Errors { get; init; }
+
+    /// <summary><see cref="BranchChecked.Rerun"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
 }
 
 /// <summary>
-/// A run of checks on the plan's branch, for a landing or after a taking in, was stopped: the branch had left the
+/// A run of checks on the plan's branch, for a landing or after a taking in, gave no result: the branch had left the
 /// commit it checked. It says nothing of how either commit stands.
 /// </summary>
 public sealed record ChecksStopped : PlanEvent
@@ -298,6 +389,10 @@ public sealed record ChecksStopped : PlanEvent
 
     /// <summary>The commit the plan's branch had moved to.</summary>
     public required string MovedTo { get; init; }
+
+    /// <summary>The run had ended before the move was seen, and its result was dropped.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ended { get; init; }
 }
 
 /// <summary>
@@ -382,7 +477,7 @@ public sealed record ChangeProposed : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Territory { get; init; }
 
-    /// <summary>The tokens to add to the plan's budget.</summary>
+    /// <summary>The weighted tokens to add to the plan's budget.</summary>
     public long Budget { get; init; }
 
     public string Why { get; init; } = "";
@@ -526,7 +621,17 @@ public sealed record PlanDecline(string By, string Reason, string Commit, string
 public sealed record StrandedStep(string Letter, string After);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
-public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output);
+public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output)
+{
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    public FailureReport? Report { get; init; }
+
+    /// <summary><see cref="BranchChecked.Errors"/>.</summary>
+    public string? Errors { get; init; }
+
+    /// <summary><see cref="BranchChecked.Rerun"/>.</summary>
+    public CheckRerun? Rerun { get; init; }
+}
 
 /// <summary>A mend of the plan's branch as it was merged: when, and the commit each check that then failed had failed at.</summary>
 public sealed record MendMerged(string TaskId, DateTimeOffset At, string? Task, string? TookIn, string? Landing);
@@ -548,6 +653,9 @@ public sealed record PlanState
 
     /// <summary>The commits of the plan's branch the checks were run on.</summary>
     public IReadOnlyList<string> Checked { get; init; } = [];
+
+    /// <summary>Every check of the plan's branch that failed, then passed unchanged, in the order recorded.</summary>
+    public IReadOnlyList<CheckPassedUnchanged> PassedUnchanged { get; init; } = [];
 
     /// <summary>What the last landing's checks of each commit carried; a commit they carried none to is not here.</summary>
     public IReadOnlyList<CarriedRun> LandingCarried { get; init; } = [];
@@ -696,7 +804,7 @@ public sealed record PlanState
             return this;
         }
 
-        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output };
+        var still = x.Failed is null ? null : standing with { Check = x.Failed, Output = x.Output, Report = x.Report, Errors = x.Errors, Rerun = x.Rerun };
         return x.Of switch
         {
             BranchFailure.AfterTask => this with { TaskEscalation = still },
@@ -744,7 +852,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
-                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output),
+                TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 Approving = x.Overtaken || x.Failed is null ? Approving : null,
             },
@@ -755,11 +863,12 @@ public sealed record PlanState
                 Checked = [.. Checked, x.Commit],
                 TookInCarried = WithRun(TookInCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 Owed = Owed == x.Commit ? null : Owed,
-                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
                 Approving = x.Failed is null ? Approving : null,
             },
             BranchRechecked x => Rechecked(x),
+            CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with
             {
@@ -771,7 +880,7 @@ public sealed record PlanState
             {
                 Landing = null,
                 Approving = null,
-                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output),
+                LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
             },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
@@ -822,8 +931,51 @@ public sealed record PlanState
             _ => this,
         };
 
-        return next with { LastSeq = e.Seq };
+        return next.Followed(e) with { LastSeq = e.Seq };
     }
+
+    /// <summary>The checks that began and have not ended. Whether what ran them still lives is not known here.</summary>
+    public ChecksBegun? Checking { get; init; }
+
+    /// <summary>The last run that gave no result because the branch moved, until a result is recorded.</summary>
+    public ChecksStopped? DroppedRun { get; init; }
+
+    /// <summary>Why the landing under way last went round again; null where it has not.</summary>
+    public LandingRestart? Restarted { get; init; }
+
+    /// <summary>The gate whose landing is being checked, shown or approved, or failed its checks; null when none is.</summary>
+    public string? Gating { get; init; }
+
+    private BranchTookIn? LastTakingIn { get; init; }
+
+    private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
+
+    private PlanState Followed(PlanEvent e) => e switch
+    {
+        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating },
+        ChecksCutOff x => this with { Checking = Unended(x.Commit) },
+        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
+        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
+        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate },
+        LandingApproved x => this with { Gating = x.Gate },
+        BranchTookIn x => this with
+        {
+            LastTakingIn = x,
+            Restarted = Gating is { } gate ? new LandingRestart(gate, LandingRestartCause.TookIn, x.From, x.Commit) : Restarted,
+        },
+        TaskMerged x when Gating is { } gate => this with { Restarted = new LandingRestart(gate, LandingRestartCause.TaskMerged, x.Commit, x.Commit) },
+        ChecksStopped x => this with
+        {
+            Checking = Unended(x.Commit),
+            DroppedRun = x,
+            Gating = x.Gate ?? Gating,
+            Restarted = (x.Gate ?? Gating) is not { } gate || Restarted?.To == x.MovedTo ? Restarted
+                : LastTakingIn is { } took && took.Commit == x.MovedTo ? new LandingRestart(gate, LandingRestartCause.TookIn, took.From, x.MovedTo)
+                : new LandingRestart(gate, LandingRestartCause.BranchMoved, x.MovedTo, x.MovedTo),
+        },
+        LandingMerged or LandingRevised or LandingRejected or PlanDeclined => this with { Checking = null, DroppedRun = null, Restarted = null, Gating = null },
+        _ => this,
+    };
 }
 
 /// <summary>Which steps of an approved plan may be started.</summary>
@@ -936,7 +1088,7 @@ public static class PlanRuns
 
         if (budget <= 0)
         {
-            refusals.Add("A plan is approved with a budget in tokens, more than none.");
+            refusals.Add("A plan is approved with a budget in weighted tokens, more than none.");
         }
 
         if (territory.Count == 0 || territory.Any(string.IsNullOrWhiteSpace))

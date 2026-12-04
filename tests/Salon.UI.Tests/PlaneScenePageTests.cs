@@ -278,18 +278,46 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task Selecting_a_step_that_has_tasks_draws_them_alone_inside_a_round_bound_named_by_the_steps_address_and_text()
+    public async Task Selecting_a_step_that_has_tasks_draws_them_alone_inside_a_round_bound_named_by_the_steps_address_and_title()
     {
         var cut = await Drawn("plans");
         var step = World.World.Nodes.First(n => n.Kind == NodeKind.PlanStep && World.World.Children(n.Id).Count() > 1);
 
         Enter(cut, step.Id);
 
-        var bound = AssertBound(cut, step, "planstep", $"{step.Address} {step.Text}");
+        var bound = AssertBound(cut, step, "planstep", $"{step.Address} {StepTitles.Of(step.Text!)}");
         Assert.NotNull(bound.QuerySelector("circle.bound-box"));
         Assert.Empty(bound.QuerySelectorAll("rect"));
         Assert.All(Marks(cut).Values, m => Assert.Equal("task", Kind(m)));
         Assert.All(Marks(cut).Keys, id => Assert.Equal(PlaneLayout.TaskRadius, cut.Instance.Layout.Find(id)!.R));
+    }
+
+    [Fact]
+    public void A_steps_mark_says_its_letter_once_and_its_title_and_no_bold_marks()
+    {
+        var world = WorldView.Of([new("a")], [], [new RepositoryPlan("a", new PlanView
+        {
+            Address = new Address("TST", "PL", 1),
+            Title = "A plan",
+            Runs = true,
+            Steps =
+            [
+                new PlanStepView { Letter = "a", Text = "**Retry.** The task runs again." },
+                new PlanStepView { Letter = "b", Text = "**Land.** It lands.", Gate = true },
+            ],
+        })]);
+        var cut = Draw(world);
+
+        Enter(cut, world.Nodes.Single(n => n.Kind == NodeKind.Plan).Id);
+
+        var marks = Marks(cut);
+        var step = marks[world.Nodes.Single(n => n.Letter == "a").Id];
+        var gate = marks[world.Nodes.Single(n => n.Letter == "b").Id];
+        Assert.Equal("a", step.QuerySelector("text.letter")!.TextContent);
+        Assert.Equal("Retry", step.QuerySelector("text.label")!.TextContent);
+        Assert.Null(gate.QuerySelector("text.letter"));
+        Assert.Equal("b Land", gate.QuerySelector("text.label")!.TextContent);
+        Assert.DoesNotContain("**", cut.Markup);
     }
 
     [Fact]
@@ -304,7 +332,7 @@ public class PlaneScenePageTests : PlaneContext
 
         Enter(cut, step.Id);
 
-        AssertBound(cut, step, "planstep", $"{step.Address} {step.Text}");
+        AssertBound(cut, step, "planstep", $"{step.Address} {StepTitles.Of(step.Text!)}");
         Assert.Equal(World.World.Children(step.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
         Assert.Equal(2, Marks(cut).Count);
     }
@@ -804,7 +832,7 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_step_is_labelled_with_the_start_of_its_text_and_a_gate_with_its_letter_before_it()
+    public async Task A_step_is_labelled_with_the_start_of_its_title_and_a_gate_with_its_letter_before_it()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
@@ -815,7 +843,7 @@ public class PlaneScenePageTests : PlaneContext
         {
             var gate = step.Marks.Contains("gate");
             var label = marks[step.Id].QuerySelector("text.label")!.TextContent;
-            var whole = gate ? $"{step.Letter} {step.Text}" : step.Text!;
+            var whole = gate ? step.Label : StepTitles.Of(step.Text!);
             Assert.InRange(label.Length, 2, 22);
             Assert.True(label == whole || whole.StartsWith(label[..^1], StringComparison.Ordinal), $"'{label}' is not the start of '{whole}'");
             Assert.Equal(gate, marks[step.Id].QuerySelector("text.letter") is null);
@@ -1197,7 +1225,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var holder = Assert.Single(Proxies(cut), p => p.Key == step.Id).Value;
         Assert.Contains("planstep", holder.ClassList);
-        Assert.Equal(step.Address, holder.QuerySelector(":scope > text.label")!.TextContent);
+        Assert.Equal(Format.Cut($"{step.Address} {StepTitles.Of(step.Text!)}", 28), holder.QuerySelector(":scope > text.label")!.TextContent);
         Assert.Empty(holder.QuerySelectorAll(".held"));
         Assert.NotEmpty(world.Children(step.Id));
 

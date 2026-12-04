@@ -5,6 +5,8 @@ namespace Salon.SourceControl.Simulated;
 /// <summary>A repository of the simulation, reached from one folder of it. Every member holds the store's lock while it runs.</summary>
 internal sealed class SimulatedRepository(Store store, string root, Signature author) : IRepository
 {
+    private const string SalonStart = "salon: ";
+
     public string RootFolder => root;
 
     public string MainRootFolder => store.MainRoot;
@@ -95,8 +97,14 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public CommitInfo Describe(string commit) => Locked(() =>
     {
         var found = store.Find(commit);
-        return new CommitInfo(found.Parents, found.Author, found.Subject);
+        return new CommitInfo(found.Parents, found.Author, found.Subject, found.Author == author && found.Subject.StartsWith(SalonStart, StringComparison.Ordinal));
     });
+
+    public bool Carries(string commit, CommitMessage message)
+    {
+        var text = Text(message);
+        return Locked(() => store.Find(commit) is var found && found.Author == author && found.Message.TrimEnd('\n', '\r') == text);
+    }
 
     public string? ResolveCommit(string name) => Locked<string?>(() =>
     {
@@ -147,7 +155,10 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
 
     public IReadOnlyList<string> UncommittedPaths() => Locked<IReadOnlyList<string>>(() => Store.Changed(store.MainRoot, store.Find(store.HeadId).Tree));
 
-    public string? Merge(string commit, string message) => Locked<string?>(() =>
+    public string? Merge(string commit, CommitMessage message) => MergeAs(commit, Text(message));
+
+    /// <summary><see cref="Merge"/> with the whole text of the message as it is to be written, which a person's merge is.</summary>
+    internal string? MergeAs(string commit, string message) => Locked<string?>(() =>
     {
         if (store.UnderWay is { } under)
         {
@@ -214,8 +225,52 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return null;
     });
 
-    public string? MergeCommits(string ours, string theirs, string message) => Locked<string?>(() =>
+    public string? CommitStaged(CommitMessage message) => Locked<string?>(() =>
     {
+        var text = CommitRenderer.Render(message, CommitBy.Hand);
+        var main = Store.PathComparer.Equals(root, store.MainRoot);
+        var copy = main ? null : store.Copies.GetValueOrDefault(root) ?? throw new SourceControlException($"There is no working copy in '{root}'.");
+        var index = copy?.Index ?? store.MainIndex;
+        var parent = store.Find(copy?.Commit ?? store.HeadId);
+        var tree = Store.Laid(parent.Tree, index.Staged);
+        var changed = tree.Count != parent.Tree.Count || tree.Any(e => parent.Tree.GetValueOrDefault(e.Key) != e.Value);
+        if (!changed && index.Merging is null)
+        {
+            return null;
+        }
+
+        if (index.Unmerged.Count > 0)
+        {
+            throw new SourceControlException($"The commit was not made: paths are left unmerged: {string.Join(", ", index.Unmerged.Order(StringComparer.Ordinal))}.");
+        }
+
+        if (store.UserName.Length == 0)
+        {
+            throw new SourceControlException("The commit was not made: no one is configured to commit as.");
+        }
+
+        IReadOnlyList<string> parents = index.Merging is { } merging ? [parent.Id, merging] : [parent.Id];
+        var made = store.Make(parents, new Signature(store.UserName, store.UserEmail), text, tree);
+        if (copy is not null)
+        {
+            copy.Commit = made.Id;
+        }
+        else
+        {
+            store.MoveHead(made.Id);
+            if (index.Merging is not null)
+            {
+                store.UnderWay = null;
+            }
+        }
+
+        index.Clear();
+        return made.Id;
+    });
+
+    public string? MergeCommits(string ours, string theirs, CommitMessage message) => Locked<string?>(() =>
+    {
+        var text = Text(message);
         var a = store.Find(ours);
         var b = store.Find(theirs);
         if (store.Ancestry(a.Id).Contains(b.Id))
@@ -229,11 +284,12 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         }
 
         var (merged, conflicts) = store.MergeTrees(a, b);
-        return merged is null || conflicts.Count > 0 ? null : store.Make([a.Id, b.Id], author, message, merged).Id;
+        return merged is null || conflicts.Count > 0 ? null : store.Make([a.Id, b.Id], author, text, merged).Id;
     });
 
-    public string? MergeMarked(string ours, string theirs, string message) => Locked<string?>(() =>
+    public string? MergeMarked(string ours, string theirs, CommitMessage message) => Locked<string?>(() =>
     {
+        var text = Text(message);
         var a = store.Find(ours);
         var b = store.Find(theirs);
         if (store.Ancestry(a.Id).Contains(b.Id) || store.Ancestry(b.Id).Contains(a.Id))
@@ -256,7 +312,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
                 : $"<<<<<<< {a.Id}\n{Ended(o)}=======\n{Ended(t)}>>>>>>> {b.Id}\n";
         }
 
-        return store.Make([a.Id, b.Id], author, message, merged).Id;
+        return store.Make([a.Id, b.Id], author, text, merged).Id;
 
         static string Ended(string text) => text.EndsWith('\n') || text.Length == 0 ? text : text + "\n";
     });
@@ -353,8 +409,9 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return Store.Ignored(state.Folder, store.Find(state.Commit).Tree);
     });
 
-    public string? CommitAll(WorkingCopy copy, string message) => Locked<string?>(() =>
+    public string? CommitAll(WorkingCopy copy, CommitMessage message) => Locked<string?>(() =>
     {
+        var text = Text(message);
         var state = Known(copy);
         var parent = store.Find(state.Commit);
         if (Store.Changed(state.Folder, parent.Tree).Count == 0)
@@ -365,12 +422,14 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         var disk = Store.Scan(state.Folder);
         var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
         var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
-        state.Commit = store.Make([parent.Id], author, message, tree).Id;
+        state.Commit = store.Make([parent.Id], author, text, tree).Id;
+        state.Index.Clear();
         return state.Commit;
     });
 
-    public string CommitFile(WorkingCopy copy, string relativePath, string message) => Locked(() =>
+    public string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message) => Locked(() =>
     {
+        var text = Text(message);
         var state = Known(copy);
         var path = relativePath.Replace('\\', '/').Trim('/');
         var file = Store.Full(Path.Combine(state.Folder, path));
@@ -386,9 +445,13 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             throw new SourceControlException($"The file '{relativePath}' is not changed.");
         }
 
-        state.Commit = store.Make([parent.Id], author, message, tree).Id;
+        state.Commit = store.Make([parent.Id], author, text, tree).Id;
+        state.Index.Staged.Remove(path);
         return state.Commit;
     });
+
+    /// <summary>The whole text of a commit of salon's. Throws <see cref="CommitMessageException"/> where the message does not hold together.</summary>
+    private static string Text(CommitMessage message) => SalonStart + CommitRenderer.Render(message, CommitBy.Salon);
 
     /// <summary>The copy the token says it is, or an exception: a folder that holds a different copy now does not redirect anything.</summary>
     private CopyState Known(WorkingCopy copy) =>

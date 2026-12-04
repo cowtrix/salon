@@ -25,6 +25,9 @@ public static class Rights
     /// <summary>Say the work cannot be done as asked, with <see cref="CannotDo.Tool"/>.</summary>
     public const string GiveUp = "give-up";
 
+    /// <summary>Say what the step's change does, for its commit message, with <see cref="DescribeChange.Tool"/>.</summary>
+    public const string Describe = "describe";
+
     /// <summary>Leave the note for the owner of a plan, with <see cref="PlanNotes.Tool"/>.</summary>
     public const string PlanNote = "plan-note";
 
@@ -50,6 +53,7 @@ public static class Rights
         new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
+        new(Describe, "Say what the step's change does, for its commit message."),
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
         new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
@@ -76,6 +80,11 @@ public static class Rights
     public static IReadOnlyList<string> Refusals(Step step, SalonConfig config)
     {
         var problems = new List<string>();
+        if (step.Rights is { Count: > 0 } && step.Kind != StepKind.Author)
+        {
+            problems.Add($"Step '{step.Id}' writes nothing, and may not be granted rights. Only an author may.");
+        }
+
         var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var right in step.Rights ?? [])
         {
@@ -160,6 +169,23 @@ public static class Rights
             + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
     }
 
+    /// <summary>The granted rights a step holds: an author's. A verifier holds none, whatever its step says.</summary>
+    public static IReadOnlyList<StepRight> HeldBy(Step step) => step.Kind == StepKind.Author ? step.Rights ?? [] : [];
+
+    /// <summary>
+    /// Whether two workflows grant the same: each step the same rights, reaching the same hosts. A null workflow, and a
+    /// step that holds none, grant nothing.
+    /// </summary>
+    public static bool SameGrants(Workflow? one, Workflow? other) => Grants(one).SetEquals(Grants(other));
+
+    private static HashSet<string> Grants(Workflow? workflow) =>
+    [
+        .. from step in workflow?.Steps ?? []
+           from right in step.Rights ?? []
+           select string.Join('\n', [step.Id, right.Name, right.Any ? "any" : "",
+               .. (right.Hosts ?? []).Select(h => h?.ToLowerInvariant() ?? "").Distinct().Order(StringComparer.Ordinal)]),
+    ];
+
     /// <summary>The rights a step holds, given whether it is offered checks, naming and questions, and whether its task builds steps of a plan.</summary>
     public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)
     {
@@ -182,6 +208,7 @@ public static class Rights
         if (step.Kind == StepKind.Author)
         {
             held.Add(GiveUp);
+            held.Add(Describe);
         }
 
         if (PlanNotes.OfferedTo(step))
@@ -226,6 +253,9 @@ public static class Rights
                     break;
                 case GiveUp:
                     tools.Add(CannotDo.Tool);
+                    break;
+                case Describe:
+                    tools.Add(DescribeChange.Tool);
                     break;
                 case PlanNote:
                     tools.Add(PlanNotes.Tool);

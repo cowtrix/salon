@@ -258,7 +258,7 @@ public sealed class WorldView
                     Id = stepId,
                     Kind = NodeKind.PlanStep,
                     Address = $"{plan.Address}{step.Letter}",
-                    Label = step.Letter,
+                    Label = $"{step.Letter} {step.Title}".TrimEnd(),
                     Letter = step.Letter,
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],

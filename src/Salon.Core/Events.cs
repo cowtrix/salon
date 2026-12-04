@@ -15,6 +15,7 @@ public enum TaskOutcome
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
+[JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -48,6 +49,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(Merged), "merged")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
+[JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
 [JsonDerivedType(typeof(UpToDateHeld), "upToDateHeld")]
 [JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
@@ -187,6 +189,14 @@ public sealed record TaskNamed : TaskEvent
 {
     public required string Name { get; init; }
     public required string Icon { get; init; }
+}
+
+/// <summary>An author said what its change does. A later one of the same attempt replaces an earlier.</summary>
+public sealed record ChangeDescribed : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Text { get; init; }
 }
 
 public sealed record StepStarted : TaskEvent
@@ -366,6 +376,17 @@ public sealed record CheckResult : TaskEvent
 
     /// <inheritdoc cref="ToolCallFinished.ProcessorMs"/>
     public long? ProcessorMs { get; init; }
+
+    /// <summary>The two runs, where the check was run once more; <see cref="Output"/> is then what the run that settled it said.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary>The commit checked, where the check was run once more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Commit { get; init; }
+
+    [JsonIgnore]
+    public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
 
 public sealed record StepFinished : TaskEvent
@@ -381,6 +402,10 @@ public sealed record StepFinished : TaskEvent
 
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
+
+    /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Faulted { get; init; }
 
     /// <summary>
     /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is
@@ -547,6 +572,32 @@ public sealed record BroughtUpToDate : TaskEvent
     /// <summary>Where the task's branch is now: <see cref="Base"/>, or a commit that merges it into the task's own work.</summary>
     public required string Head { get; init; }
     public string By { get; init; } = "";
+}
+
+/// <summary>
+/// The task's work, which would have ended approved, conflicted with its plan's branch. Salon merged that branch
+/// into the task's with the marks left, and an author runs again to resolve them. From here <see cref="Base"/> is
+/// the task's base.
+/// </summary>
+public sealed record ConflictBegun : TaskEvent
+{
+    /// <summary>The author that runs again.</summary>
+    public required string StepId { get; init; }
+
+    /// <summary>The plan's branch.</summary>
+    public required string With { get; init; }
+
+    /// <summary>The commit the plan's branch was at, which was merged.</summary>
+    public required string Base { get; init; }
+
+    /// <summary>Where the task's branch is now.</summary>
+    public required string Head { get; init; }
+
+    /// <summary>The files that were in conflict.</summary>
+    public required IReadOnlyList<string> Files { get; init; }
+
+    /// <summary>Those the author resolves, which may hold marks: all but the plan's document, which salon wrote.</summary>
+    public required IReadOnlyList<string> Marked { get; init; }
 }
 
 /// <summary>The task was not brought up to date, and its branch was left where it was.</summary>

@@ -67,11 +67,44 @@ public sealed class OwnerMendTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_is_told_the_first_errors_and_then_the_end()
+    {
+        var (repo, news) = await CheckFailed();
+        using var _ = repo;
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = "0123456789ab", TaskId = "u", Failed = "build", Output = "the end", Errors = "the first error" });
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo);
+
+        Assert.EndsWith("\n\nThe first errors it found:\n\n~~~\nthe first error\n~~~\n\nWhat it printed:\n\n~~~\nthe end\n~~~", SaidBySalon[^1]);
+    }
+
+    [Fact]
+    public async Task The_owner_and_the_mend_are_told_a_failed_test_and_the_start_of_a_long_output()
+    {
+        var (repo, news) = await CheckFailed();
+        using var _ = repo;
+        var output = $"The first line of the run\n{new string('\n', 20_000)}  Failed T.Broken [1 ms]\n  Error Message:\n   bad\n{new string('\n', 20_000)}Failed!  - Failed:     1, Passed:    1, Skipped:     0, Total:     2, Duration: 1 s - T.dll (net10.0)";
+        var config = new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName } };
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new BranchChecked { Commit = "0123456789ab", TaskId = "u", Failed = "test", Output = CheckOutput.Kept(output), Report = FailureReport.Of(config, "test", output) });
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo, "failed on the plan's branch", Mend("Mend the test."));
+        var (plan, ask) = Assert.Single(news.Asks());
+
+        Assert.All([SaidBySalon[^1], news.MendStep(plan, ask)!.Description], told =>
+        {
+            Assert.Contains("T.Broken", told);
+            Assert.Contains("The first line of the run", told);
+        });
+    }
+
+    [Fact]
     public async Task The_owner_dispatches_a_mend_for_a_check_that_fails_on_the_plans_branch_and_its_merge_ends_the_escalation()
     {
         var (repo, news) = await CheckFailed();
         using var _ = repo;
-        Assert.EndsWith(Owner.MayMend + Escalations.OwnerEnding("branch") + "\n\nThe end of what the check printed:\n\nerror CS1002: ; expected", SaidBySalon[^1]);
+        Assert.EndsWith(Owner.MayMend + Escalations.OwnerEnding("branch") + "\n\nWhat it printed:\n\n~~~\nerror CS1002: ; expected\n~~~", SaidBySalon[^1]);
 
         await OwnerTurn(repo, "failed on the plan's branch",
             Mend("  "),

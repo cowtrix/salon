@@ -35,7 +35,7 @@ public class MockTests
 
         foreach (var task in world.Tasks)
         {
-            text.AppendLine($"{task.Repository}/{task.TaskId} {task.Outcome} {task.Finished} {task.EventCount} {task.LastEventAt:o} {task.TokensUsed} {task.DrivenBy}");
+            text.AppendLine($"{task.Repository}/{task.TaskId} {task.Outcome} {task.Finished} {task.EventCount} {task.LastEventAt:o} {task.WeightedTokens} {task.DrivenBy}");
             foreach (var attempt in task.Steps.SelectMany(s => s.Attempts))
             {
                 text.AppendLine($"  {attempt.Number} {attempt.Succeeded} {attempt.Commit} {attempt.Result} {string.Join('|', attempt.Transcript.Select(t => t.Text))}");
@@ -69,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
+            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "merge-held"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }

@@ -20,6 +20,31 @@ public sealed class PageLookerTests : IDisposable
         </script></body></html>
         """;
 
+    /// <summary>A page that says in its title what has been done to it, and has a bar that moves for a while once asked.</summary>
+    private const string Acted = """
+        <!doctype html><html><head><title></title><style>
+          body { margin: 0 } #bar { width: 50px; height: 50px; background: #00a }
+          #bar.moving { animation: across 5s linear forwards } @keyframes across { to { margin-left: 700px } }
+          #pad { width: 200px; height: 100px; background: #ccc }
+        </style></head><body>
+          <div id="bar"></div><button id="go">Go</button><label for="words">Words</label><input id="words">
+          <a href="">Away</a><div id="pad"></div>
+          <script>
+            const done = [];
+            const say = what => { if (!done.includes(what)) { done.push(what); document.title = done.join(' '); } };
+            if (location.search === '?gone') { go.textContent = 'Other'; }
+            go.onclick = () => { bar.className = 'moving'; say('clicked'); };
+            words.onkeydown = e => { if (e.key === 'Enter') { say('typed:' + words.value); say('entered'); } };
+            pad.onmouseover = () => say('hovered');
+            pad.onwheel = () => say('wheeled');
+            let from = null;
+            pad.onmousedown = e => from = e.clientX;
+            addEventListener('mouseup', e => { if (from !== null && e.clientX - from === 30) { say('dragged'); } });
+            document.querySelector('a').href = 'http://127.0.0.2:' + location.port + '/';
+          </script>
+        </body></html>
+        """;
+
     private readonly string _folder = Directory.CreateTempSubdirectory("salon-looker-").FullName;
     private readonly HttpListener _listener = new();
     private readonly int _port;
@@ -50,7 +75,7 @@ public sealed class PageLookerTests : IDisposable
             while (true)
             {
                 var context = await _listener.GetContextAsync();
-                var body = Encoding.UTF8.GetBytes(Page);
+                var body = Encoding.UTF8.GetBytes(context.Request.Url?.AbsolutePath == "/act" ? Acted : Page);
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.OutputStream.WriteAsync(body);
                 context.Response.Close();
@@ -92,7 +117,7 @@ public sealed class PageLookerTests : IDisposable
     [Fact]
     public async Task Each_path_has_a_picture_of_the_size_asked_with_its_title_and_nothing_is_left_running_or_behind()
     {
-        Assert.NotNull(PageLooker.FindBrowser());
+        Assert.NotNull(HeadlessBrowser.FindBrowser());
         int? served = null;
         int? browser = null;
         var job = Job(StaysUp, "/one", "/two?at=x") with { Started = p => served = p.Id };
@@ -105,8 +130,8 @@ public sealed class PageLookerTests : IDisposable
         Assert.Equal(["light 800x600 /one", "light 800x600 /two?at=x"], result.Pages.Select(p => p.Title));
         Assert.All(result.Pages, p => Assert.Null(p.Failure));
         Assert.All(result.Pages, p => Assert.Empty(p.Errors));
-        Assert.Equal([Path.Combine(_folder, "looks", "7-1.png"), Path.Combine(_folder, "looks", "7-2.png")], result.Pages.Select(p => p.File));
-        Assert.All(result.Pages, p => Assert.Equal((800, 600), SizeOf(p.File!)));
+        Assert.Equal([Path.Combine(_folder, "looks", "7-1.png"), Path.Combine(_folder, "looks", "7-2.png")], result.Pages.SelectMany(p => p.Files));
+        Assert.All(result.Pages, p => Assert.Equal((800, 600), SizeOf(Assert.Single(p.Files))));
         Assert.True(Gone(served));
         Assert.True(Gone(browser));
         Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));
@@ -142,9 +167,10 @@ public sealed class PageLookerTests : IDisposable
         Assert.Equal(["salon", "All tasks · salon"], result.Pages.Select(p => p.Title));
         Assert.All(result.Pages, p => Assert.Null(p.Failure));
         Assert.All(result.Pages, p => Assert.Empty(p.Errors));
-        Assert.All(result.Pages, p => Assert.Equal((1200, 800), SizeOf(p.File!)));
+        Assert.All(result.Pages, p => Assert.Equal((1200, 800), SizeOf(Assert.Single(p.Files))));
         // A picture of the plane with its marks drawn is far larger than one of an empty page.
-        Assert.True(new FileInfo(result.Pages[0].File!).Length > 30_000, $"{new FileInfo(result.Pages[0].File!).Length} bytes");
+        var plane = new FileInfo(result.Pages[0].Files[0]);
+        Assert.True(plane.Length > 30_000, $"{plane.Length} bytes");
         Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));
     }
 
@@ -159,7 +185,80 @@ public sealed class PageLookerTests : IDisposable
         Assert.StartsWith("dark 800x600", page.Title, StringComparison.Ordinal);
         Assert.Contains(page.Errors, e => e.Contains("said aloud", StringComparison.Ordinal));
         Assert.Contains(page.Errors, e => e.Contains("thrown here", StringComparison.Ordinal));
-        Assert.NotNull(page.File);
+        Assert.Single(page.Files);
+    }
+
+    [Fact]
+    public async Task Steps_act_on_each_path_with_pictures_between_that_differ_while_something_moves()
+    {
+        var request = Stepping(
+            """
+            [{"do":"picture"},{"do":"click","name":"Go","role":"button"},{"do":"wait","ms":200},{"do":"picture"},
+             {"do":"wait","ms":400},{"do":"picture"},{"do":"type","text":"hi","name":"Words"},{"do":"press","key":"Enter"},
+             {"do":"hover","css":"#pad"},{"do":"wheel","css":"#pad","by":[0,40]},{"do":"drag","css":"#pad","by":[30,0]}]
+            """,
+            "/act", "/act?again");
+
+        var result = await new PageLooker(() => _port).LookAsync(request, CancellationToken.None);
+
+        Assert.Null(result.Failure);
+        Assert.All(result.Pages, p => Assert.Null(p.Undone));
+        Assert.All(result.Pages, p => Assert.Empty(p.Errors));
+        Assert.Equal(
+            Enumerable.Range(1, 4).Select(n => Path.Combine(_folder, "looks", $"7-2-{n}.png")),
+            result.Pages[1].Files);
+        var pictures = result.Pages[0].Files.Select(File.ReadAllBytes).ToList();
+        Assert.NotEqual(pictures[0], pictures[1]);
+        Assert.NotEqual(pictures[1], pictures[2]);
+        Assert.All(result.Pages, p => Assert.Equal("clicked typed:hi entered hovered wheeled dragged", p.Title));
+    }
+
+    [Fact]
+    public async Task A_step_that_cannot_be_done_ends_that_paths_steps_keeps_its_pictures_and_other_paths_go_on()
+    {
+        var request = Stepping(
+            """[{"do":"picture"},{"do":"click","name":"Go"},{"do":"picture"}]""",
+            "/act?gone", "/act");
+
+        var result = await new PageLooker(() => _port).LookAsync(request, CancellationToken.None);
+
+        Assert.Equal("Step 2 (click): nothing is named \"Go\". Buttons on the page: \"Other\".", result.Pages[0].Undone);
+        Assert.Single(result.Pages[0].Files);
+        Assert.Null(result.Pages[1].Undone);
+        Assert.Equal(2, result.Pages[1].Files.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"do":"click","css":"["}""", "Step 1 (click): ")]
+    [InlineData("""{"do":"press","key":"Nothing"}""", "Step 1 (press): \"Nothing\" is not a key.")]
+    public async Task A_step_the_browser_cannot_carry_out_is_one_that_cannot_be_done(string step, string said)
+    {
+        var result = await new PageLooker(() => _port).LookAsync(Stepping($"[{step}]", "/act"), CancellationToken.None);
+
+        Assert.Null(result.Failure);
+        var page = Assert.Single(result.Pages);
+        Assert.StartsWith(said, page.Undone, StringComparison.Ordinal);
+        Assert.Empty(page.Files);
+    }
+
+    [Fact]
+    public async Task A_step_does_not_act_once_the_tab_has_left_what_the_command_serves()
+    {
+        var result = await new PageLooker(() => _port).LookAsync(
+            Stepping("""[{"do":"click","name":"Away"},{"do":"wait","ms":1000},{"do":"press","key":"Enter"}]""", "/act"), CancellationToken.None);
+
+        var page = Assert.Single(result.Pages);
+        Assert.Equal("Step 3 (press): the page is no longer one that the repository's command serves.", page.Undone);
+        Assert.Empty(page.Files);
+    }
+
+    private LookJob Stepping(string steps, params string[] paths)
+    {
+        var read = ToolCommands.Looking(
+            new SalonConfig { Tools = new ToolsConfig { Look = new LookTool { Serve = StaysUp, Settle = 0 } } },
+            ["", "", "800", "600", .. paths, ToolCommands.StepsPrefix + steps]);
+        Assert.Null(read.Refusal);
+        return Job(StaysUp) with { Request = read.Request! };
     }
 
     [Fact]
@@ -171,6 +270,7 @@ public sealed class PageLookerTests : IDisposable
 
         Assert.Empty(result.Pages);
         Assert.Contains("ended with code 0 before the page answered", result.Failure);
+        Assert.True(result.ServingEnded);
         Assert.Contains("could not start on ", result.Served);
         Assert.DoesNotContain("{port}", result.Served);
         Assert.Equal(["looks"], Directory.GetDirectories(_folder).Select(Path.GetFileName));

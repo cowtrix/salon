@@ -249,9 +249,9 @@ public class ConversationFoldTests
         var together = TaskState.Fold(stamp(mixed));
 
         Assert.Equal(
-            (alone.TaskId, alone.Budget, alone.TokensUsed, alone.CurrentStep, alone.Phase, alone.Outcome, alone.Results["implement"], alone.FinishedAttempts["implement"]),
-            (together.TaskId, together.Budget, together.TokensUsed, together.CurrentStep, together.Phase, together.Outcome, together.Results["implement"], together.FinishedAttempts["implement"]));
-        Assert.Equal(35, together.TokensUsed);
+            (alone.TaskId, alone.Budget, alone.TokensByModel.Values.Sum(), alone.CurrentStep, alone.Phase, alone.Outcome, alone.Results["implement"], alone.FinishedAttempts["implement"]),
+            (together.TaskId, together.Budget, together.TokensByModel.Values.Sum(), together.CurrentStep, together.Phase, together.Outcome, together.Results["implement"], together.FinishedAttempts["implement"]));
+        Assert.Equal(35, together.TokensByModel.Values.Sum());
 
         var mine = ConversationState.Fold(stamp(conversation));
         var theirs = ConversationState.Fold(stamp(mixed));

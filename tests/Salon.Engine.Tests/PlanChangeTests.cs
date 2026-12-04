@@ -143,7 +143,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal((1, "It is needed."), (change!.Number, change.Why));
         Assert.Equal(["c", "d"], change.Touches);
         Assert.Equal(
-            ["Changed c, which was: - [ ] [[c]] Three.", "  and would be: - [ ] [[c]] Three, and more.", "Added: - [ ] [[e]] {after c} Five.", "Changed d, which was: - [ ] [[d]] {after c; gate} Land.", "  and would be: - [ ] [[d]] {after c, e; gate} Land.", "Territory: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 tokens more, 105000 in all."],
+            ["Changed c, which was: - [ ] [[c]] Three.", "  and would be: - [ ] [[c]] Three, and more.", "Added: - [ ] [[e]] {after c} Five.", "Changed d, which was: - [ ] [[d]] {after c; gate} Land.", "  and would be: - [ ] [[d]] {after c, e; gate} Land.", "Territory: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 weighted tokens more, 105000 in all."],
             change.Difference);
         Assert.Equal(["TST-PL-1a"], Next(scheduler));
         Assert.Contains("TST-PL-1c is altered by change 1 to the plan, which waits on the user.", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"))).Message);
@@ -222,7 +222,7 @@ public sealed class PlanChangeTests : IDisposable
         Propose(repo, "- [ ] [[c]] Three, and more.");
         var was = Tip(repo);
         var text = PlanChanges.Read(Source(repo), One, State(repo), "- [ ] [[c]] Three, and more.", null, 0).Text!;
-        var held = PlanLandings.Written(Source(repo), One, was, Document, text, "change by hand");
+        var held = PlanLandings.Written(Source(repo), One, was, Document, text, TestMessages.Said("change by hand"));
         Source(repo).AdvanceBranch("tst/pl-1", held, was);
 
         var approved = PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System);
@@ -289,7 +289,7 @@ public sealed class PlanChangeTests : IDisposable
         var answers = Said(Owner.ProposeChange);
         Assert.Equal(6, answers.Length);
         Assert.Contains("Say in a line, for the user, why the plan is to change.", answers[0]);
-        Assert.Contains("Give the tokens to add to the plan's budget as a whole number", answers[1]);
+        Assert.Contains("Give the weighted tokens to add to the plan's budget as a whole number", answers[1]);
         Assert.Contains("The change is not put to the user:", answers[2]);
         Assert.Contains("must be a gate", answers[2]);
         Assert.Contains("Recorded. Salon puts the change to the user, and tells you what they decide.", answers[3]);

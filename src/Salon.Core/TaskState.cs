@@ -56,6 +56,13 @@ public sealed record TaskState
     public string? Name { get; init; }
     public string? Icon { get; init; }
 
+    /// <summary>Per step, what an author last said its change does, and in which attempt.</summary>
+    public ImmutableDictionary<string, ChangeDescribed> ChangesDescribed { get; init; } = ImmutableDictionary<string, ChangeDescribed>.Empty;
+
+    /// <summary>What that attempt of the step said its change does; null where it said nothing.</summary>
+    public string? ChangeOf(string step, int attempt) =>
+        ChangesDescribed.TryGetValue(step, out var said) && said.Attempt == attempt ? said.Text : null;
+
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
 
@@ -105,8 +112,14 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>The calls to <c>look</c> that were carried out, in the order made, whatever came of them.</summary>
+    public ImmutableList<LookMade> Looks { get; init; } = [];
+
     /// <summary>Per step, the rights its latest attempt was granted. A step never granted any is not in it.</summary>
     public ImmutableDictionary<string, IReadOnlyList<StepRight>> Granted { get; init; } = ImmutableDictionary<string, IReadOnlyList<StepRight>>.Empty;
+
+    /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
+    public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
 
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
@@ -120,16 +133,42 @@ public sealed record TaskState
     /// <summary>Per step, what was said by whoever had it run again. Dropped once the step finishes an attempt.</summary>
     public ImmutableDictionary<string, StepNote> Notes { get; init; } = ImmutableDictionary<string, StepNote>.Empty;
 
+    /// <summary>Every note the task was retried with, in the order given. None is ever dropped: it may amend what the task asks.</summary>
+    public ImmutableList<RetryNote> RetryNotes { get; init; } = [];
+
+    /// <summary>The latest conflict with its plan's branch that the task set out to resolve; null when it has had none.</summary>
+    public ConflictBegun? Conflict { get; init; }
+
+    /// <summary>How many times, over its whole life, the task has set out to resolve its own conflict.</summary>
+    public int ConflictsBegun { get; init; }
+
+    /// <summary>Every file the task has had to resolve itself, none of which it may end with a mark in.</summary>
+    public ImmutableSortedSet<string> ConflictMarked { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
 
     /// <summary>The step last finished was one its agent said cannot be done.</summary>
     public bool Blocked { get; init; }
 
+    /// <summary>The step last finished had a check that was a fault both times it was run.</summary>
+    public bool Faulted { get; init; }
+
+    /// <summary>The commit the task started from, which bringing it up to date does not move.</summary>
+    public string? StartCommit { get; init; }
+
     /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
-    public long TokensUsed { get; init; }
+    /// <summary>The tokens the task's steps used, unweighted, by the model that used them: under the empty name where the log names none.</summary>
+    public ImmutableDictionary<string, long> TokensByModel { get; init; } = ImmutableDictionary<string, long>.Empty;
+
+    /// <summary>Per attempt of a step, the model it ran on, where the log names one.</summary>
+    private ImmutableDictionary<(string Step, int Attempt), string> AttemptModels { get; init; } = ImmutableDictionary<(string Step, int Attempt), string>.Empty;
+
+    /// <summary>What the task has used of its budget, in weighted tokens, under the weights given.</summary>
+    public long WeightedTokens(SalonConfig weights) => Spending.Weighted(TokensByModel, weights);
+
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
     public bool Finished { get; init; }
     public bool SummaryRecorded { get; init; }
@@ -168,6 +207,7 @@ public sealed record TaskState
                 WorkflowId = x.WorkflowId,
                 TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
+                StartCommit = x.BaseCommit,
                 Description = x.Description,
                 StartedAt = x.At,
                 DispatchedBy = x.DispatchedBy,
@@ -183,6 +223,7 @@ public sealed record TaskState
                 Head = x.BaseCommit,
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
+            ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
             StepStarted x => this with
@@ -193,16 +234,22 @@ public sealed record TaskState
                 CurrentBaseCommit = x.BaseCommit,
                 Head = x.BaseCommit,
                 QueuedSince = null,
+                AttemptModels = AttemptModels.SetItem((x.StepId, x.Attempt), x.Model ?? ""),
             },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
+            ToolCallStarted { Tool: ToolCommands.Look } x => this with { Looks = Looks.Add(LookMade.Of(x)) },
+            // A call answered that it still waits looked at nothing, and the call that takes up its place is recorded anew.
+            ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
-            UsageReported x => this with { TokensUsed = TokensUsed + Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens },
+            ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            UsageReported x => Counting(x),
             StepFinished x => this with
             {
                 CurrentStep = x.StepId,
                 Phase = x.Asking ? StepPhase.Asking : x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
                 Blocked = x.Blocked,
+                Faulted = x.Faulted,
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),
@@ -250,6 +297,7 @@ public sealed record TaskState
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
                 Notes = Noted(x.StepId, x.Note, x.At),
+                RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
                 NotUpToDate = null,
                 WaitsOn = null,
@@ -258,6 +306,21 @@ public sealed record TaskState
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
             BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
+            // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
+            ConflictBegun x => this with
+            {
+                BaseCommit = x.Base,
+                Head = x.Head,
+                CurrentStep = x.StepId,
+                Phase = StepPhase.Ready,
+                LoopCounts = ImmutableDictionary<string, int>.Empty,
+                TimeOuts = ImmutableDictionary<string, int>.Empty,
+                SentBackBy = null,
+                NotUpToDate = null,
+                Conflict = x,
+                ConflictsBegun = ConflictsBegun + 1,
+                ConflictMarked = ConflictMarked.Union(x.Marked),
+            },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
             BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written at a gate says the task waits there, so one declined there is summed up again.
@@ -274,9 +337,31 @@ public sealed record TaskState
         return next with { LastSeq = e.Seq };
     }
 
+    private TaskState Counting(UsageReported x)
+    {
+        var model = AttemptModels.GetValueOrDefault((x.StepId, x.Attempt), "");
+        var used = Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens;
+        return this with { TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used) };
+    }
+
     private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
         note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, new StepNote(note, at));
 }
 
+/// <summary>One carried-out call to <c>look</c>.</summary>
+/// <param name="Call">The sequence number of its <see cref="ToolCallStarted"/>.</param>
+/// <param name="View">Empty where the project's page takes none.</param>
+public sealed record LookMade(long Call, string StepId, string View, IReadOnlyList<string> Paths)
+{
+    public static LookMade Of(ToolCallStarted call)
+    {
+        var (view, paths) = ToolCommands.ViewAndPaths(call.Select);
+        return new LookMade(call.Seq, call.StepId, view, paths);
+    }
+}
+
 /// <summary>What was said to a step that was to run again, and when.</summary>
 public sealed record StepNote(string Text, DateTimeOffset At);
+
+/// <summary>A note a task was retried with, and the step the retry had run again.</summary>
+public sealed record RetryNote(string StepId, StepNote Note);

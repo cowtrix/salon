@@ -118,6 +118,13 @@ internal sealed partial class SimulatedTestRepo
     public string MakeCommit(string parent, IReadOnlyDictionary<string, string?> files, string message) =>
         _source.MakeCommit(Root, Resolve(parent), files, message, Author);
 
+    /// <summary>
+    /// Makes a merge of two commits as a person who resolved it would, the given files laid over what merged cleanly,
+    /// and returns its id. No branch moves.
+    /// </summary>
+    public string MakeMerge(string first, string second, IReadOnlyDictionary<string, string?> files, string message) =>
+        _source.MakeMerge(Root, Resolve(first), Resolve(second), files, message, new Signature("A Person", "person@localhost"));
+
     /// <summary>The simulation's text of what changed from one commit to another.</summary>
     public string Diff(string from, string to) =>
         _repository.ReadDiff(Resolve(from), Resolve(to)) ?? throw new InvalidOperationException("No diff.");

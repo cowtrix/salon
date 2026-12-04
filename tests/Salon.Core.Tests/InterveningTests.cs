@@ -112,7 +112,7 @@ public class InterveningPlannerTests
 
         var raised = state.Apply(new BudgetRaised { Tokens = 50 });
 
-        var run = Assert.IsType<RunStep>(Planner.Next(raised, Flow));
+        var run = Assert.IsType<RunStep>(Planner.Next(raised, Flow, new SalonConfig()));
         Assert.Equal(("implement", 1, "c0"), (run.Step.Id, run.Attempt, run.RewindTo));
     }
 
@@ -126,7 +126,7 @@ public class InterveningPlannerTests
             new BudgetExceeded { Used = 150, Budget = 100 },
             new BudgetRaised { Tokens = 10 });
 
-        Assert.IsType<StopForBudget>(Planner.Next(state, Flow));
+        Assert.IsType<StopForBudget>(Planner.Next(state, Flow, new SalonConfig()));
     }
 }
 
@@ -240,7 +240,7 @@ public class InterveningStateTests
 
         Assert.Equal(350, state.Budget);
         Assert.Equal((TaskOutcome.Running, StepPhase.InProgress, "implement", 1), (state.Outcome, state.Phase, state.CurrentStep, state.CurrentAttempt));
-        Assert.Equal(100, state.TokensUsed);
+        Assert.Equal(100, state.TokensByModel.Values.Sum());
     }
 
     [Fact]
@@ -395,8 +395,14 @@ public class InterveningPromptTests
 
     private const string Heading = "## A note on why this step runs again";
 
+    private const string Kept = "## Notes the task was retried with";
+
+    private const string Amends = "may withdraw or correct what the task asked";
+
+    private static int Times(string prompt, string text) => prompt.Split(text).Length - 1;
+
     [Fact]
-    public void The_step_that_runs_again_is_given_the_note_and_no_other_step_is()
+    public void Only_the_step_that_runs_again_is_told_the_note_is_why_it_does()
     {
         var state = State(Done("implement"), Done("check", false), new Retried { StepId = "implement", From = "check", Note = "use the other API" });
 
@@ -404,7 +410,58 @@ public class InterveningPromptTests
 
         Assert.Contains(Heading, prompt);
         Assert.Contains("It was given on 0001-01-01:\n\n~~~\nuse the other API\n~~~\n", prompt);
+        Assert.Contains(Amends, prompt);
+        Assert.Contains("a step line as approved still stands", prompt);
+        Assert.Equal(1, Times(prompt, "use the other API"));
         Assert.DoesNotContain(Heading, PromptBuilder.Build(Review, 1, state, [], "change.diff"));
+    }
+
+    [Fact]
+    public void A_retry_note_outlives_the_authors_attempt_and_a_loop_back_and_reaches_the_reviewer()
+    {
+        var at = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
+        var state = State(
+            Done("implement"), Done("review", false), new Retried { StepId = "implement", From = "review", Note = "leave that file", At = at },
+            Done("implement"), Done("review", false), new LoopIteration { From = "review", BackTo = "implement", Count = 1 });
+
+        Assert.Empty(state.Notes);
+        Assert.Equal([new RetryNote("implement", new StepNote("leave that file", at))], state.RetryNotes);
+        foreach (var prompt in new[] { PromptBuilder.Build(Implement, 3, state, []), PromptBuilder.Build(Review, 3, state, [], "change.diff") })
+        {
+            Assert.Contains(Kept, prompt);
+            Assert.Contains(Amends, prompt);
+            Assert.Contains("Given on 2026-12-03:\n\n~~~\nleave that file\n~~~\n", prompt);
+            Assert.DoesNotContain(Heading, prompt);
+        }
+    }
+
+    [Fact]
+    public void Every_retry_note_is_kept_through_later_retries_and_an_empty_one_adds_nothing()
+    {
+        var state = State(
+            new Retried { StepId = "implement", From = "check", Note = "first" },
+            new Retried { StepId = "implement", From = "check" },
+            new Retried { StepId = "review", From = "review", Note = "second" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "from the gate" });
+
+        Assert.Equal(["first", "second"], state.RetryNotes.Select(n => n.Note.Text));
+        var review = PromptBuilder.Build(Review, 2, state, [], "change.diff");
+        Assert.Equal((1, 1, 0), (Times(review, "first"), Times(review, "~~~\nsecond\n~~~"), Times(review, "from the gate")));
+        var author = PromptBuilder.Build(Implement, 2, state, []);
+        Assert.Equal((1, 0, 1), (Times(author, "~~~\nfirst\n~~~"), Times(author, "~~~\nsecond\n~~~"), Times(author, "from the gate")));
+    }
+
+    [Fact]
+    public void The_same_retry_note_given_twice_is_printed_once()
+    {
+        var state = State(
+            new Retried { StepId = "implement", From = "check", Note = "again" },
+            Done("implement"),
+            new Retried { StepId = "implement", From = "check", Note = "again" });
+
+        Assert.Equal(2, state.RetryNotes.Count);
+        Assert.Equal(1, Times(PromptBuilder.Build(Implement, 3, state, []), "~~~\nagain\n~~~"));
+        Assert.Equal(1, Times(PromptBuilder.Build(Review, 2, state, [], "change.diff"), "~~~\nagain\n~~~"));
     }
 
     [Fact]
@@ -416,9 +473,9 @@ public class InterveningPromptTests
     }
 
     [Fact]
-    public void The_note_is_gone_once_the_step_has_finished_an_attempt()
+    public void A_gates_note_is_gone_once_the_step_has_finished_an_attempt()
     {
-        var state = State(new Retried { StepId = "implement", From = "check", Note = "use the other API" }, Done("implement", ok: false));
+        var state = State(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "use the other API" }, Done("implement", ok: false));
 
         Assert.DoesNotContain(Heading, PromptBuilder.Build(Implement, 3, state, []));
         Assert.DoesNotContain("use the other API", PromptBuilder.Build(Implement, 3, state, []));

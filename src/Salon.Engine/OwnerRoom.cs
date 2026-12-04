@@ -209,20 +209,34 @@ public sealed class OwnerRoom
             long more = 0;
             if (kind == Owner.AddBudget)
             {
-                if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } stop })
+                if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } })
                 {
                     return Refused($"Task `{name}` does not wait after stopping at a budget of its own.");
                 }
 
-                if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= stop.Used - stop.Budget)
+                // The addition is held against what the task has used now, not what the log's stop recorded.
+                SalonConfig weights;
+                PlanSpent spent;
+                try
                 {
-                    return Refused($"Task `{name}` has used {stop.Used} tokens of a budget of {stop.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, stop.Used - stop.Budget)}.");
+                    weights = ConfigLoader.Weights(room._spending.MainRoot);
+                    spent = room._spending.Plan(room.Plan, state);
+                }
+                catch (SalonSetupException e)
+                {
+                    return Refused(e.Message);
                 }
 
-                var spent = room._spending.Plan(room.Plan, state);
+                var used = Spending.Weighted(view.Spending, weights);
+
+                if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= 0 || more <= used - view.Budget)
+                {
+                    return Refused($"Task `{name}` has used {used} weighted tokens of a budget of {view.Budget}. Give the weighted tokens to add as a whole number, more than {Math.Max(0, used - view.Budget)}.");
+                }
+
                 if (more > spent.Left)
                 {
-                    return Refused($"Plan {room.Plan} has {spent.Left} tokens left of its budget of {spent.Budget}, and {more} is more than that.");
+                    return Refused($"Plan {room.Plan} has {spent.Left} weighted tokens left of its budget of {spent.Budget}, and {more} is more than that.");
                 }
             }
             else if (view is not { Finished: false, Outcome: TaskOutcome.Escalated })
@@ -265,7 +279,7 @@ public sealed class OwnerRoom
                 }
             }
 
-            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).FirstOrDefault(e => e.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal));
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.TryPlan(room.Plan, state)).FirstOrDefault(e => e.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal));
             if (waits is not null && (Escalations.With(state.Passes, waits.Key) != Escalations.Owner || ConversationHost.Read(room.Settings.Directory).Passed.ContainsKey(waits.Key)))
             {
                 return Refused($"You passed up what waits on task `{name}`, or it went up when your turn on it ended. It is no longer yours to act on.");
@@ -274,7 +288,7 @@ public sealed class OwnerRoom
             var about = waits;
             host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "", Tokens = more, About = about?.Key ?? "" });
             return new ToolCallResult(kind == Owner.AddBudget
-                ? $"Recorded. Salon adds {more} tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
+                ? $"Recorded. Salon adds {more} weighted tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
                 : kind == Owner.UpdateTask
                 ? $"Recorded. Salon brings task `{name}` up to date and tells you how it went."
                 : other is { Merged: null }
@@ -318,7 +332,7 @@ public sealed class OwnerRoom
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
             var about = state.Conflict is not null ? Escalations.Conflict : Escalations.Branch;
-            var waits = PlanEscalations.Current(room._archive, state, room._spending.Plan(room.Plan, state)).Where(e => e.About == about).ToList();
+            var waits = PlanEscalations.Current(room._archive, state, room._spending.TryPlan(room.Plan, state)).Where(e => e.About == about).ToList();
             if (waits.Count == 0)
             {
                 return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing or task of it is sent back, and it is in no conflict that no task mends.");
@@ -375,7 +389,7 @@ public sealed class OwnerRoom
             var more = 0L;
             if (tokens.Trim().Length > 0 && (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more < 0))
             {
-                return Refused("Give the tokens to add to the plan's budget as a whole number, or leave them out.");
+                return Refused("Give the weighted tokens to add to the plan's budget as a whole number, or leave them out.");
             }
 
             var paths = PlanChanges.Paths(territory);
@@ -413,7 +427,7 @@ public sealed class OwnerRoom
             }
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
-            var named = PlanEscalations.Named(room._archive, state, room._spending.Plan(room.Plan, state), about)
+            var named = PlanEscalations.Named(room._archive, state, room._spending.TryPlan(room.Plan, state), about)
                 .Where(e => conversation.Told.TryGetValue(e.Key, out var told) && told > 0)
                 .ToList();
             if (named.Count == 0)

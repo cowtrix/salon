@@ -9,6 +9,8 @@ public static class PlanEscalations
     /// <summary>The plan's tasks that are neither merged nor ended, as their own logs have them. One that cannot be read is left out.</summary>
     public static IReadOnlyList<TaskView> Waiting(TaskArchive archive, PlanState state)
     {
+        // The archive is of the repository's main checkout, whose salon.json gives the weights.
+        var weights = ConfigLoader.TryWeights(archive.Root);
         var views = new List<TaskView>();
         foreach (var task in state.Tasks.Where(task => !task.Dropped && task.Merged is null))
         {
@@ -17,7 +19,7 @@ public static class PlanEscalations
                 var read = archive.Events(task.TaskId).ReadFrom(0);
                 if (read.Problem is null)
                 {
-                    views.Add(TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events));
+                    views.Add(TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

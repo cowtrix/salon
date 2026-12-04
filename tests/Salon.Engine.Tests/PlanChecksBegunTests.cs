@@ -1,0 +1,100 @@
+using Salon.Core;
+using Salon.Engine;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public class PlanChecksBegunTests
+{
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(30);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    private static SimulatedTestRepo Approved()
+    {
+        var repo = new SimulatedTestRepo(DefaultConfig with { CheckReaders = new Dictionary<string, string?> { ["build"] = DotnetBuildReader.ReaderName } });
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        repo.Write("src/ok.txt", "pass\n");
+        repo.CommitPath("src/ok.txt", "Change ok");
+        Assert.Empty(new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() }.Next(DateTimeOffset.UtcNow));
+        return repo;
+    }
+
+    private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
+
+    private static PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands) =>
+        new(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = commands };
+
+    [Fact]
+    public async Task A_begin_is_recorded_with_why_and_reads_as_under_way_until_the_run_is_cut_off()
+    {
+        using var repo = Approved();
+        var was = Log(repo).State().Owed!;
+        var checks = new SimulatedChecks();
+        checks.Table.Holds("echo ok");
+        using var stopping = new CancellationTokenSource();
+
+        var run = Branches(repo, checks).CheckAsync(Log(repo), stopping.Token);
+        await checks.Table.ArrivedAsync(Soon);
+        var under = RunningChecks.Standing(Log(repo).State()).Checking!;
+        await stopping.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Soon));
+
+        Assert.Equal((was, BranchFailure.AfterTakingIn), (under.Commit, under.Why));
+        Assert.NotNull(under.From);
+        Assert.Null(Log(repo).State().Checking);
+        Assert.Equal(was, Log(repo).State().Owed);
+    }
+
+    [Fact]
+    public void A_begin_whose_runner_is_gone_does_not_read_as_under_way()
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "abc", Checks = ["build"], Why = BranchFailure.AfterTakingIn, Runner = new ChecksRunner(int.MaxValue, null) });
+
+        Assert.NotNull(Log(repo).State().Checking);
+        Assert.Null(RunningChecks.Standing(Log(repo).State()).Checking);
+    }
+
+    [Fact]
+    public async Task A_failed_check_keeps_the_errors_from_the_removed_middle_of_a_long_output()
+    {
+        using var repo = Approved();
+
+        await Branches(repo, new Failing()).CheckAsync(Log(repo));
+
+        var failure = Log(repo).State().TookInEscalation!;
+        Assert.DoesNotContain("CS1002", failure.Output);
+        Assert.Contains("CS1002", PlanScheduler.FixText(Log(repo).State(), One, failure));
+        Assert.Contains("CS1002", FailedCheckText.ForOwner(failure));
+    }
+
+    [Fact]
+    public void Plan_show_says_what_is_under_way()
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.AfterTakingIn });
+
+        var shown = new StringWriter();
+        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+
+        Assert.Contains("Checking on 867d777: build passed, process running since ", shown.ToString());
+    }
+
+    private sealed class Failing : ICommandRunner
+    {
+        private readonly SimulatedChecks _checks = new();
+
+        public async Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
+            await _checks.RunAsync(request, cancellationToken) with
+            {
+                ExitCode = 1,
+                Output = new string('\n', CheckOutput.HeadKept) + "Program.cs(3,5): error CS1002: ; expected [/r/A.csproj]\n" + new string('\n', CheckOutput.TailKept) + "Build FAILED.\n\n    0 Warning(s)\n    1 Error(s)\n",
+            };
+    }
+}

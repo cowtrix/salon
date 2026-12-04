@@ -83,7 +83,7 @@ public static class PlanChanges
 
         if (budget > 0)
         {
-            difference.Add($"Budget: {budget} tokens more, {state.Budget + budget} in all.");
+            difference.Add($"Budget: {budget} weighted tokens more, {state.Budget + budget} in all.");
         }
 
         if (difference.Count == 0)
@@ -149,7 +149,7 @@ public static class PlanChanges
                     throw Refused($"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {state.Into}.");
                 }
 
-                commit = PlanLandings.Written(repository, plan, at, state.Document!, text, $"{Git.CommitPrefix}change {plan}, {number}");
+                commit = PlanLandings.Written(repository, plan, at, state.Document!, text, CommitLines.Message(CommitKind.Change, $"change {number}") with { Plan = plan });
                 repository.AdvanceBranch(branch, commit, at);
             }
 

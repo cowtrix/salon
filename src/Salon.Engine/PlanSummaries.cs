@@ -8,12 +8,21 @@ public static class PlanSummaries
 {
     /// <summary>The summary of a plan as its log stands, with what is about to be recorded.</summary>
     /// <param name="text">The plan's document where the plan ends.</param>
-    internal static string Text(PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming) => PlanSummary.Write(
-        log.Plan,
-        [.. log.Read(), .. coming],
-        text is null ? null : Plans.Read(log.Plan, text),
-        spending.Plan(log.Plan, state),
-        spending.EachTask(state));
+    internal static string Text(PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming)
+    {
+        // A salon.json that cannot be read leaves what was used unsaid, and holds up no landing or decline.
+        PlanSpent? spent = null;
+        IReadOnlyDictionary<string, long> used = new Dictionary<string, long>();
+        try
+        {
+            (spent, used) = (spending.Plan(log.Plan, state), spending.EachTask(state));
+        }
+        catch (SalonSetupException)
+        {
+        }
+
+        return PlanSummary.Write(log.Plan, [.. log.Read(), .. coming], text is null ? null : Plans.Read(log.Plan, text), spent, used);
+    }
 
     /// <summary>
     /// Commits the summary of a declined plan on the plan's branch, which is kept; where that branch is checked out
@@ -55,7 +64,7 @@ public static class PlanSummaries
             }
             else
             {
-                commit = PlanLandings.Written(repository, plan, at, path, text, $"{Git.CommitPrefix}summary of plan {plan}");
+                commit = PlanLandings.Written(repository, plan, at, path, text, Message(plan, written));
                 repository.AdvanceBranch(branch, commit, at);
             }
 
@@ -63,4 +72,8 @@ public static class PlanSummaries
         });
         return (commit, inFolder);
     }
+
+    /// <summary>The message of the commit of a plan's summary: its line is the first heading of the plan's document, where there is one.</summary>
+    internal static CommitMessage Message(Address plan, string? document) =>
+        CommitLines.Message(CommitKind.Summary, $"{PlanView.TitleOf(document ?? "")}\n{plan}") with { Plan = plan };
 }
