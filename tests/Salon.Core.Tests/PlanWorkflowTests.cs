@@ -76,6 +76,25 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void The_check_of_a_planning_task_that_leaves_an_answered_question_under_Open_is_refused()
+    {
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var task = Addresses.Parse("TST-TK-1")!.Value;
+        QuestionThread[] threads = [new(new QuestionAsked { Seq = 4, At = at, StepId = "plan", Attempt = 1, Question = "Who?", Blocks = "step a" }, [new QuestionReplied { Seq = 5, At = at, Question = 4, Text = "Us.", By = "sean" }], null)];
+        (bool Passed, string Output) Report(string section)
+        {
+            var text = $"{Good}\n## {section}\n\n- **Question 4 of TST-TK-1: Who reads it.** Us.\n";
+            return Plans.Report([Plans.Read(One, text)], One, asked: new AskedOfPlan(text, task, threads));
+        }
+
+        var (passed, output) = Report("Open");
+
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1: Question 4 of TST-TK-1 is answered and has an entry under \"Open\".", output, StringComparison.Ordinal);
+        Assert.Equal((true, "1 plan read, nothing refused."), Report("Decided"));
+    }
+
+    [Fact]
     public void Without_a_plan_of_its_own_the_check_holds_every_plan_as_salon_plan_check_does()
     {
         Assert.False(Plans.Report([Plans.Read(One, Good), Plans.Read(Two, NoGate)], null).Passed);

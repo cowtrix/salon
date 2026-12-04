@@ -164,7 +164,7 @@ public static class PlanApprovals
     /// there. Throws <see cref="SalonSetupException"/>, with nothing changed, when the plan may not be approved.
     /// </summary>
     public static PlanApproved Approve(string folder, ISourceControl? sourceControl, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time) =>
-        Approve(SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder), plan, budget, territory, time);
+        Approve(SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder), plan, budget, territory, time, sourceControl);
 
     /// <summary>
     /// Approves the plan with the territory its document names, and with the budget given, else the one the
@@ -180,7 +180,7 @@ public static class PlanApprovals
         if (document is null)
         {
             // There is nothing to work a budget out from, and the approval says why the plan is refused.
-            Approve(repository, plan, budget ?? 0, [], time);
+            Approve(repository, plan, budget ?? 0, [], time, sourceControl);
             throw Refused($"Plan {plan} has no committed document.");
         }
 
@@ -196,11 +196,12 @@ public static class PlanApprovals
         }
 
         var from = budget is not null ? BudgetFrom.Approval : document.Budget is not null ? BudgetFrom.Document : BudgetFrom.Steps;
-        return new(Approve(repository, plan, used, document.Territory, time), from, worked);
+        return new(Approve(repository, plan, used, document.Territory, time, sourceControl), from, worked);
     }
 
     /// <inheritdoc cref="Approve(string, ISourceControl?, Address, long, IReadOnlyList{string}, TimeProvider)"/>
-    public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time)
+    /// <param name="sourceControl">What <paramref name="repository"/> was opened with, by which the logs of its tasks are read; git when none is given.</param>
+    public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time, ISourceControl? sourceControl = null)
     {
         var into = repository.CheckedOutBranch() ?? throw Refused("The repository is on no branch, so a plan has nowhere to land.");
         var head = repository.Head();
@@ -218,7 +219,12 @@ public static class PlanApprovals
 
         var config = ConfigLoader.Load(root);
         var cleaned = territory.Select(t => t.Trim()).ToList();
-        if (PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config)) is { Count: > 0 } refusals)
+        List<string> refusals =
+        [
+            .. PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config)),
+            .. PlanFiles.PathsOf(root, plan).SelectMany(path => AnsweredOpen.Refusals(plan, System.IO.File.ReadAllText(Path.Combine(root, path)), () => new TaskArchive(root, sourceControl))),
+        ];
+        if (refusals.Count > 0)
         {
             throw Refused($"Plan {plan} is not approved:\n{string.Join("\n", refusals.Select(r => $"- {r}"))}");
         }
