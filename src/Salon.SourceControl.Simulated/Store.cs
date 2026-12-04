@@ -16,6 +16,27 @@ internal sealed class CopyState(string folder, string token, string commit)
     public string Folder { get; } = folder;
     public string Token { get; } = token;
     public string Commit { get; set; } = commit;
+    public CheckoutIndex Index { get; } = new();
+}
+
+/// <summary>What one checkout holds for its next commit.</summary>
+internal sealed class CheckoutIndex
+{
+    /// <summary>The staged text of each path, null for a staged deletion.</summary>
+    public Dictionary<string, string?> Staged { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The commit being merged in, while a merge is under way.</summary>
+    public string? Merging { get; set; }
+
+    /// <summary>The paths a conflicted merge left unmerged.</summary>
+    public HashSet<string> Unmerged { get; } = new(StringComparer.Ordinal);
+
+    public void Clear()
+    {
+        Staged.Clear();
+        Unmerged.Clear();
+        Merging = null;
+    }
 }
 
 /// <summary>
@@ -35,13 +56,12 @@ internal sealed class Store(string mainRoot, string sharedFolder)
     public Dictionary<string, CopyState> Copies { get; } = new(PathComparer);
     public string? CheckedOutBranch { get; set; }
     public string UserName { get; set; } = "";
+    public string UserEmail { get; set; } = "";
     public string? UnderWay { get; set; }
+    public CheckoutIndex MainIndex { get; } = new();
 
     /// <summary>The commit the head is at when no branch is checked out; null while a branch is.</summary>
     public string? DetachedId { get; set; }
-
-    /// <summary>The paths a conflicted merge left unmerged, while <see cref="UnderWay"/> says it is so.</summary>
-    public List<string> Unmerged { get; } = [];
 
     public string HeadId => DetachedId ?? Branches[CheckedOutBranch!];
 
@@ -146,6 +166,26 @@ internal sealed class Store(string mainRoot, string sharedFolder)
         }
 
         return (merged, conflicts);
+    }
+
+    /// <summary>A tree with files laid over it, a null text deleting the file.</summary>
+    public static Dictionary<string, string> Laid(IReadOnlyDictionary<string, string> under, IReadOnlyDictionary<string, string?> files)
+    {
+        var tree = new Dictionary<string, string>(under);
+        foreach (var (path, text) in files)
+        {
+            var clean = path.Replace('\\', '/').Trim('/');
+            if (text is null)
+            {
+                tree.Remove(clean);
+            }
+            else
+            {
+                tree[clean] = text;
+            }
+        }
+
+        return tree;
     }
 
     public static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));

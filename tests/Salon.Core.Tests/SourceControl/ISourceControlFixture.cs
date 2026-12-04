@@ -28,6 +28,15 @@ public interface ISourceControlFixture : IDisposable
     /// <summary>Configures the name the person has for their own commits in the repository made in <paramref name="repositoryFolder"/>.</summary>
     void ConfigureUserName(string repositoryFolder, string name);
 
+    /// <summary>Configures who the person's own commits are by in the repository made in <paramref name="repositoryFolder"/>.</summary>
+    void ConfigurePerson(string repositoryFolder, Signature person);
+
+    /// <summary>Stages files of a checkout (the main one or a working copy) as they are on disk, a deletion included, as no member of the contract can.</summary>
+    void Stage(string checkoutFolder, params string[] paths);
+
+    /// <summary>Begins merging a commit into a checkout and stops before the commit, with the conflicts, if any, left to be settled.</summary>
+    void BeginMerge(string checkoutFolder, string commit);
+
     /// <summary>
     /// Makes a commit on top of <paramref name="parent"/> with the files it has, the message as given and that author,
     /// as no member of the contract can. No branch moves. Returns its id.

@@ -250,6 +250,24 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return result.ExitCode == 0 ? "git said it merged, and the commit is not in what is checked out." : result.Output.Trim();
     }
 
+    public string? CommitStaged(CommitMessage message)
+    {
+        var text = CommitRenderer.Render(message, CommitBy.Hand);
+        if (!Holds("MERGE_HEAD", root) && git.Run(["diff", "--cached", "--quiet", "--ignore-submodules=none"], root).ExitCode == 0)
+        {
+            return null;
+        }
+
+        // No identity, hook or signing option of salon's: the commit is the person's, made as their configuration says.
+        var result = git.Run(["commit", "--cleanup=verbatim", "--message", text], root);
+        if (result.ExitCode != 0)
+        {
+            throw new SourceControlException($"The commit was not made: {result.Output.Trim()}");
+        }
+
+        return Must(root, null, "rev-parse", "HEAD").Trim();
+    }
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message)
     {
         var text = Text(message);
@@ -477,10 +495,11 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     private string Resolve(string commit) =>
         TryResolve(commit) ?? throw new SourceControlException($"There is no commit '{commit}'.");
 
-    /// <summary>Whether the main checkout's git folder holds the file or folder git names so.</summary>
-    private bool Holds(string name)
+    /// <summary>Whether a checkout's git folder, the main checkout's unless another is given, holds the file or folder git names so.</summary>
+    private bool Holds(string name, string? checkout = null)
     {
-        var path = Path.GetFullPath(Must(_main, null, "rev-parse", "--git-path", name).Trim(), _main);
+        var folder = checkout ?? _main;
+        var path = Path.GetFullPath(Must(folder, null, "rev-parse", "--git-path", name).Trim(), folder);
         return File.Exists(path) || Directory.Exists(path);
     }
 

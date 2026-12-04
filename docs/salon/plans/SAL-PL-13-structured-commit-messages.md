@@ -216,7 +216,7 @@ Nothing.
   the text it reads, `StepTools.cs`, `Driver.cs`, `McpToolServer.cs`. Tests cover the tool's
   refusals, the body in the commit of a run with the fake provider, a retried attempt that
   does not take the earlier attempt's text, and a resumed task that keeps the text.
-- [ ] [[d]] {after b} **A person commits the same way.**
+- [x] [[d]] {after b; by SAL-TK-187} **A person commits the same way.**
   `salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]` commits what is
   staged, with the person's own author, no `salon: `, and the prefix and trailers rendered by
   SAL-PL-13a's renderer. SAL-PL-13d adds to `IRepository`, and to both adapters, a method that

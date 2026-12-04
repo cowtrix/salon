@@ -110,7 +110,7 @@ public sealed partial class SimulatedSourceControl
             text.Append("head ").Append(store.HeadId).Append('\n');
             text.Append("branch ").Append(store.CheckedOutBranch ?? "(none)").Append('\n');
             text.Append("underway ").Append(store.UnderWay ?? "(nothing)").Append('\n');
-            foreach (var path in store.Unmerged.Order(StringComparer.Ordinal))
+            foreach (var path in store.MainIndex.Unmerged.Order(StringComparer.Ordinal))
             {
                 text.Append("unmerged ").Append(path).Append('\n');
             }
@@ -175,40 +175,158 @@ public sealed partial class SimulatedSourceControl
                 throw new SourceControlException("The merge would be clean.");
             }
 
-            var touched = ours.Tree.Keys.Concat(merged.Keys).Distinct().Where(p => ours.Tree.GetValueOrDefault(p) != merged.GetValueOrDefault(p)).Concat(conflicts).Distinct().ToList();
-            foreach (var path in touched)
+            StopInMerge(store.MainRoot, store.MainIndex, ours, theirs, merged, conflicts);
+            if (what != "a merge")
             {
-                var file = Path.Combine(store.MainRoot, path);
-                if ((File.Exists(file) ? File.ReadAllText(file) : null) != ours.Tree.GetValueOrDefault(path))
-                {
-                    throw new SourceControlException($"Changes in {path} would be overwritten.");
-                }
+                store.MainIndex.Merging = null;
             }
 
-            foreach (var path in touched.Except(conflicts))
-            {
-                if (merged.TryGetValue(path, out var content))
-                {
-                    Store.Write(store.MainRoot, path, content);
-                }
-                else
-                {
-                    Store.Delete(store.MainRoot, path);
-                }
-            }
-
-            foreach (var path in conflicts)
-            {
-                var o = ours.Tree.GetValueOrDefault(path) ?? "";
-                var t = theirs.Tree.GetValueOrDefault(path) ?? "";
-                Store.Write(store.MainRoot, path, $"<<<<<<< ours\n{o}\n=======\n{t}\n>>>>>>> theirs\n");
-            }
-
-            store.Unmerged.Clear();
-            store.Unmerged.AddRange(conflicts.Order(StringComparer.Ordinal));
             store.UnderWay = what;
-            return [.. store.Unmerged];
+            return [.. conflicts.Order(StringComparer.Ordinal)];
         }
+    }
+
+    /// <summary>
+    /// Outside the contract, for tests. Begins merging a commit into the checkout the folder is in, the main one or a
+    /// working copy, and stops before the commit: the clean changes are written and staged, and conflicted files are
+    /// written with conflict markers and left unmerged. Throws, changing nothing, when the commit is already in what is
+    /// checked out, the two share no history, a merge is under way, or a file it would write has changes of the person's.
+    /// </summary>
+    public void BeginMerge(string folder, string commit)
+    {
+        var (store, root) = Locate(folder);
+        lock (store.Gate)
+        {
+            var (copy, index) = Checkout(store, root);
+            if (index.Merging is not null || (copy is null && store.UnderWay is not null))
+            {
+                throw new SourceControlException("The checkout is in the middle of something.");
+            }
+
+            var theirs = store.Find(commit);
+            var ours = store.Find(copy?.Commit ?? store.HeadId);
+            if (store.Ancestry(ours.Id).Contains(theirs.Id))
+            {
+                throw new SourceControlException("That commit is already in what is checked out.");
+            }
+
+            var (merged, conflicts) = store.MergeTrees(ours, theirs);
+            if (merged is null)
+            {
+                throw new SourceControlException("The two have no history in common.");
+            }
+
+            StopInMerge(root, index, ours, theirs, merged, conflicts);
+            if (copy is null)
+            {
+                store.UnderWay = "a merge";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Outside the contract, for tests. Stages paths of the checkout the folder is in (a file, or a folder and what is
+    /// under it; changed, new or deleted) as they are on disk now, which also settles an unmerged one.
+    /// </summary>
+    public void Stage(string folder, IReadOnlyList<string> paths)
+    {
+        var (store, root) = Locate(folder);
+        lock (store.Gate)
+        {
+            var (copy, index) = Checkout(store, root);
+            var held = store.Find(copy?.Commit ?? store.HeadId).Tree;
+            var disk = Store.Scan(root);
+            var found = new List<string>();
+            foreach (var raw in paths)
+            {
+                var clean = raw.Replace('\\', '/').Trim('/');
+                var covered = disk.Keys.Concat(held.Keys).Concat(index.Staged.Keys).Distinct()
+                    .Where(p => p == clean || p.StartsWith(clean + "/", StringComparison.Ordinal)).ToList();
+                if (covered.Count == 0)
+                {
+                    throw new SourceControlException($"There is nothing at '{raw}'.");
+                }
+
+                found.AddRange(covered);
+            }
+
+            foreach (var path in found)
+            {
+                index.Staged[path] = disk.GetValueOrDefault(path);
+                index.Unmerged.Remove(path);
+            }
+        }
+    }
+
+    /// <summary>Outside the contract, for tests. Sets who the person's own commits are by.</summary>
+    public void ConfigurePerson(string folder, Signature person)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            store.UserName = person.Name;
+            store.UserEmail = person.Email;
+        }
+    }
+
+    /// <summary>Outside the contract, for tests. The whole message of a commit.</summary>
+    public string MessageOf(string folder, string commit)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            return store.Find(commit).Message;
+        }
+    }
+
+    /// <summary>The working copy whose folder is <paramref name="root"/>, null for the main checkout, and what it holds staged.</summary>
+    private static (CopyState? Copy, CheckoutIndex Index) Checkout(Store store, string root)
+    {
+        if (Store.PathComparer.Equals(root, store.MainRoot))
+        {
+            return (null, store.MainIndex);
+        }
+
+        var copy = store.Copies[root];
+        return (copy, copy.Index);
+    }
+
+    private static void StopInMerge(string root, CheckoutIndex index, Commit ours, Commit theirs, Dictionary<string, string> merged, List<string> conflicts)
+    {
+        var touched = ours.Tree.Keys.Concat(merged.Keys).Distinct().Where(p => ours.Tree.GetValueOrDefault(p) != merged.GetValueOrDefault(p)).Concat(conflicts).Distinct().ToList();
+        foreach (var path in touched)
+        {
+            var file = Path.Combine(root, path);
+            if ((File.Exists(file) ? File.ReadAllText(file) : null) != ours.Tree.GetValueOrDefault(path))
+            {
+                throw new SourceControlException($"Changes in {path} would be overwritten.");
+            }
+        }
+
+        foreach (var path in touched.Except(conflicts))
+        {
+            if (merged.TryGetValue(path, out var content))
+            {
+                Store.Write(root, path, content);
+                index.Staged[path] = content;
+            }
+            else
+            {
+                Store.Delete(root, path);
+                index.Staged[path] = null;
+            }
+        }
+
+        index.Unmerged.Clear();
+        foreach (var path in conflicts)
+        {
+            var o = ours.Tree.GetValueOrDefault(path) ?? "";
+            var t = theirs.Tree.GetValueOrDefault(path) ?? "";
+            Store.Write(root, path, $"<<<<<<< ours\n{o}\n=======\n{t}\n>>>>>>> theirs\n");
+            index.Unmerged.Add(path);
+        }
+
+        index.Merging = theirs.Id;
     }
 
     /// <summary>Outside the contract, for tests. The paths a merge left unmerged, in order; empty when none (<see cref="MarkUnderWay"/> leaves none).</summary>
@@ -217,7 +335,7 @@ public sealed partial class SimulatedSourceControl
         var store = Locate(folder).Store;
         lock (store.Gate)
         {
-            return [.. store.Unmerged.Order(StringComparer.Ordinal)];
+            return [.. store.MainIndex.Unmerged.Order(StringComparer.Ordinal)];
         }
     }
 
@@ -316,7 +434,7 @@ public sealed partial class SimulatedSourceControl
         var store = Locate(folder).Store;
         lock (store.Gate)
         {
-            var tree = Laid(store.Find(parent).Tree, files);
+            var tree = Store.Laid(store.Find(parent).Tree, files);
             return store.Make([store.Find(parent).Id], author, message, tree).Id;
         }
     }
@@ -334,27 +452,8 @@ public sealed partial class SimulatedSourceControl
         {
             var (a, b) = (store.Find(first), store.Find(second));
             var merged = store.MergeTrees(a, b).Tree ??throw new SourceControlException("The two have no history in common.");
-            return store.Make([a.Id, b.Id], author, message, Laid(merged, files)).Id;
+            return store.Make([a.Id, b.Id], author, message, Store.Laid(merged, files)).Id;
         }
-    }
-
-    private static Dictionary<string, string> Laid(IReadOnlyDictionary<string, string> under, IReadOnlyDictionary<string, string?> files)
-    {
-        var tree = new Dictionary<string, string>(under);
-        foreach (var (path, text) in files)
-        {
-            var clean = path.Replace('\\', '/').Trim('/');
-            if (text is null)
-            {
-                tree.Remove(clean);
-            }
-            else
-            {
-                tree[clean] = text;
-            }
-        }
-
-        return tree;
     }
 
     /// <summary>
@@ -392,6 +491,11 @@ public sealed partial class SimulatedSourceControl
 
             var made = store.Make([parent.Id], author, message, tree);
             store.MoveHead(made.Id);
+            foreach (var staged in store.MainIndex.Staged.Keys.Where(p => parent.Tree.GetValueOrDefault(p) != tree.GetValueOrDefault(p)).ToList())
+            {
+                store.MainIndex.Staged.Remove(staged);
+            }
+
             return made.Id;
         }
     }

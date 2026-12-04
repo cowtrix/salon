@@ -225,6 +225,49 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return null;
     });
 
+    public string? CommitStaged(CommitMessage message) => Locked<string?>(() =>
+    {
+        var text = CommitRenderer.Render(message, CommitBy.Hand);
+        var main = Store.PathComparer.Equals(root, store.MainRoot);
+        var copy = main ? null : store.Copies.GetValueOrDefault(root) ?? throw new SourceControlException($"There is no working copy in '{root}'.");
+        var index = copy?.Index ?? store.MainIndex;
+        var parent = store.Find(copy?.Commit ?? store.HeadId);
+        var tree = Store.Laid(parent.Tree, index.Staged);
+        var changed = tree.Count != parent.Tree.Count || tree.Any(e => parent.Tree.GetValueOrDefault(e.Key) != e.Value);
+        if (!changed && index.Merging is null)
+        {
+            return null;
+        }
+
+        if (index.Unmerged.Count > 0)
+        {
+            throw new SourceControlException($"The commit was not made: paths are left unmerged: {string.Join(", ", index.Unmerged.Order(StringComparer.Ordinal))}.");
+        }
+
+        if (store.UserName.Length == 0)
+        {
+            throw new SourceControlException("The commit was not made: no one is configured to commit as.");
+        }
+
+        IReadOnlyList<string> parents = index.Merging is { } merging ? [parent.Id, merging] : [parent.Id];
+        var made = store.Make(parents, new Signature(store.UserName, store.UserEmail), text, tree);
+        if (copy is not null)
+        {
+            copy.Commit = made.Id;
+        }
+        else
+        {
+            store.MoveHead(made.Id);
+            if (index.Merging is not null)
+            {
+                store.UnderWay = null;
+            }
+        }
+
+        index.Clear();
+        return made.Id;
+    });
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message) => Locked<string?>(() =>
     {
         var text = Text(message);
@@ -380,6 +423,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
         var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
         state.Commit = store.Make([parent.Id], author, text, tree).Id;
+        state.Index.Clear();
         return state.Commit;
     });
 
@@ -402,6 +446,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         }
 
         state.Commit = store.Make([parent.Id], author, text, tree).Id;
+        state.Index.Staged.Remove(path);
         return state.Commit;
     });
 

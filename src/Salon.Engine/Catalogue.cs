@@ -53,6 +53,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         try
         {
             var kept = StateFolder();
+            Directory.CreateDirectory(kept);
             using var held = Hold(kept);
             var next = Read();
             var mark = ReadMark(kept);
@@ -70,6 +71,28 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OverflowException)
         {
             throw new CatalogueException($"The catalogue at {FilePath} could not be read or written: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Whether an address has been given: it is of this prefix, and its number is below the next one of its kind as
+    /// the higher of the file and the mark has it. Nothing is given and nothing is written.
+    /// </summary>
+    public bool HasGiven(Address address)
+    {
+        if (address.Prefix != prefix)
+        {
+            return false;
+        }
+
+        try
+        {
+            var next = Math.Max(Read().GetValueOrDefault(address.Kind, 1), ReadMark(StateFolder()).GetValueOrDefault(address.Kind, 1));
+            return address.Number < next;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new CatalogueException($"The catalogue at {FilePath} could not be read: {e.Message}");
         }
     }
 
@@ -160,7 +183,6 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
             folder = Path.Combine(Path.GetTempPath(), "salon", "catalogues", name);
         }
 
-        Directory.CreateDirectory(folder);
         return folder;
     }
 
