@@ -149,6 +149,7 @@ public static class Scenes
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
+        (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
     ];
 
     private static readonly string[] Wanted =
@@ -537,6 +538,30 @@ public static class Scenes
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(45));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
+    }
+
+    private static void AtProviderLimit(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> Stopped(TimeSpan? resetsIn) =>
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Use(implement, 42_000, 6_000);
+                task.ReachProviderLimit(implement, resetsIn);
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), Stopped(Minutes(160)), 100, Minutes(20));
+        world.AddTask("demo", workflow, Want(1), Stopped(null), 100, Minutes(45));
+
+        // A third task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", workflow, Want(2), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     /// <summary>

@@ -18,6 +18,7 @@ public static class Program
     public const int Escalated = 2;
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
+    public const int ProviderLimit = 5;
 
     private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
@@ -829,7 +830,7 @@ public static class Program
 
     /// <summary>Ends a task as <c>salon abandon</c> does, by the build that started it.</summary>
     private static async Task<bool> EndTaskAsync(string taskId, string reason) =>
-        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded;
+        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
 
     private static Task<Driver> DriverFor(string taskId)
     {
@@ -870,6 +871,11 @@ public static class Program
             Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
         }
 
+        if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)
+        {
+            Console.Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
+        }
+
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {
@@ -890,6 +896,7 @@ public static class Program
         {
             TaskOutcome.Escalated => Escalated,
             TaskOutcome.BudgetExceeded => BudgetExceeded,
+            TaskOutcome.ProviderLimit => ProviderLimit,
             _ => Ok,
         };
     }

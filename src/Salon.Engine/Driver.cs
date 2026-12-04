@@ -386,6 +386,11 @@ public sealed class Driver
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
         }
+        else if (task.State is { Outcome: TaskOutcome.ProviderLimit, Finished: false, GivenUp: false })
+        {
+            // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
+            task.Append(new ProviderLimitResumed { By = _repo.UserName() });
+        }
 
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         Driving?.Invoke(taskId, task.Directory);
@@ -704,7 +709,7 @@ public sealed class Driver
             var given = new GivenUp { By = _repo.UserName(), Reason = (reason ?? "").Trim() };
             switch (task.State)
             {
-                case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
+                case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit, Finished: false }:
                 case { Outcome: TaskOutcome.Approved, Finished: true, GivenUp: false, Merge: { Done: false } }:
                     return given;
                 case { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }:
@@ -2136,6 +2141,7 @@ public sealed class Driver
             var result = "the provider ended without a result";
             var succeeded = false;
             var timedOut = false;
+            ProviderLimit? limit = null;
             try
             {
                 endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
@@ -2194,6 +2200,7 @@ public sealed class Driver
                             result = finished.Result;
                             succeeded = finished.Succeeded;
                             timedOut = finished.TimedOut;
+                            limit = finished.Limit;
                             break;
                     }
                 }
@@ -2220,6 +2227,14 @@ public sealed class Driver
             if (tools.Cannot is { } why)
             {
                 Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, StoppedAtTime = ranOut, Result = why });
+                return;
+            }
+
+            // Nothing is judged and the attempt is not finished, so it uses no loop count and cannot escalate. Resumed,
+            // it is run again from its base: what it had written goes with its working copy, and what it asked stays.
+            if (limit is not null)
+            {
+                Append(new ProviderLimitReached { StepId = step.Id, Attempt = action.Attempt, Until = limit.ResetsAt, Said = result });
                 return;
             }
 

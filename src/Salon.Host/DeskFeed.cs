@@ -275,7 +275,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// </summary>
     private void Wake(string repository, ConversationState state)
     {
-        if (_wake is null || state.OpenTurn is not null)
+        if (_wake is null || state.OpenTurn is not null || state.HeldAtLimit(DateTimeOffset.UtcNow))
         {
             return;
         }

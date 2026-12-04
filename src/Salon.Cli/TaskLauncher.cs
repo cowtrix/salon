@@ -100,7 +100,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// </summary>
     public async Task<bool> EndAsync(string taskId, string reason) =>
         Validator.IsValidTaskId(taskId)
-        && (await LaunchAsync(["abandon", taskId, "--reason", reason], ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded])).Outcome.Done;
+        && (await LaunchAsync(["abandon", taskId, "--reason", reason], ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded, Program.ProviderLimit])).Outcome.Done;
 
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
@@ -267,8 +267,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             arguments.Add(text);
         }
 
-        // A reply to a task that stands escalated or stopped for budget is recorded, and the command ends saying so.
-        return (await LaunchAsync(arguments, ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded])).Outcome;
+        // A reply to a task that stands escalated, or stopped for budget or at the provider's limit, is recorded, and the command ends saying so.
+        return (await LaunchAsync(arguments, ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded, Program.ProviderLimit])).Outcome;
     }
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>

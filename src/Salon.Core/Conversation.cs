@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Salon.Core;
 
@@ -41,6 +42,14 @@ public sealed record TurnFinished : TaskEvent
 
     /// <summary>Why a turn failed. Empty for one that succeeded: what the agent said is in what was said.</summary>
     public string Problem { get; init; } = "";
+
+    /// <summary>The provider's usage limit ended the turn. What it was told of is as if it had not been given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtLimit { get; init; }
+
+    /// <summary>When the provider said it may be used again; null where it did not say, or the turn did not end so.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Until { get; init; }
 }
 
 /// <summary>A turn was asked for and not given, as when the repository had reached its limit. What was said stays unanswered.</summary>
@@ -173,6 +182,11 @@ public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, s
     public string Territory { get; init; } = "";
 }
 
+/// <summary>A turn the provider's usage limit ended.</summary>
+/// <param name="Seq">The number of its ending in the log.</param>
+/// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
+public sealed record LimitedTurn(long Seq, DateTimeOffset At, DateTimeOffset? Until);
+
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
 
@@ -278,6 +292,23 @@ public sealed record ConversationState
     /// </summary>
     public long FailedUpTo { get; init; }
 
+    /// <summary>How long no turn is given after one the provider's limit ended without saying when it resets.</summary>
+    public static readonly TimeSpan UnknownLimitPause = TimeSpan.FromMinutes(15);
+
+    /// <summary>The turn the provider's limit ended, while no turn has been started since. Null otherwise.</summary>
+    public LimitedTurn? Limited { get; init; }
+
+    /// <summary>
+    /// Whether no turn is to be given yet because of the provider's limit: until the reset it named, or where it
+    /// named none for <see cref="UnknownLimitPause"/>, which the person saying something ends.
+    /// </summary>
+    public bool HeldAtLimit(DateTimeOffset now) => Limited switch
+    {
+        null => false,
+        { Until: { } until } => now < until,
+        { Seq: var seq, At: var at } => now < at + UnknownLimitPause && !Lines.Any(l => l.From == Human && l.Seq > seq),
+    };
+
     public long TokensUsed { get; init; }
 
     /// <summary>Every report of tokens, in the order of the log.</summary>
@@ -312,6 +343,18 @@ public sealed record ConversationState
                 SessionId = x.SessionId,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
                 SessionTokens = x.Fresh ? 0 : SessionTokens,
+                HandingOver = null,
+                Limited = null,
+            },
+            // Neither answered nor failed: what it was told of stays pending and still the agent's.
+            TurnFinished x when x.Turn == OpenTurn && x.AtLimit => this with
+            {
+                OpenTurn = null,
+                OpenSince = null,
+                ContextTokens = ContextTurn == x.Turn ? ContextTokens : 0,
+                LastProblem = x.Problem,
+                ProblemAt = x.Seq,
+                Limited = new LimitedTurn(x.Seq, x.At, x.Until),
                 HandingOver = null,
             },
             TurnFinished x when x.Turn == OpenTurn && x.Succeeded && HandingOver is { } over && over.Turn == x.Turn => this with

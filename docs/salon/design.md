@@ -700,6 +700,23 @@ Two families of adapter:
 - **Raw model APIs**, with no tools. Enough for classification, triage and review over supplied
   text.
 
+### The provider's usage limit
+
+A provider that refuses to go on because its usage limit is reached has found nothing wrong
+with the work. The adapter recognises that ending and says so on the finished event, with the
+reset time where it can be read; core holds no text of any provider. The Claude Code adapter
+takes only the harness's own line, whole, from a session that failed: an agent that mentions a
+limit has not hit one. A reset given as a time of day is read as the next such local time.
+
+- **A step** so ended is not finished. The task stops, not escalated, and no loop count or
+  time-out is counted. `salon resume` runs the same attempt again from its base: what the agent
+  had written is dropped, and what it asked stays. An agent that had already said the work
+  cannot be done is taken at its word. Nothing resumes the task by itself.
+- **A turn** of an owner or a Desk so ended neither answers nor fails what it was told: that
+  stays pending and still the agent's. No turn is given before the reset. Where no reset is
+  known, none is given for 15 minutes unless the person says something. A turn asked for in
+  that time records nothing.
+
 ### Initial agent state
 
 **Decided 2026-11-25:** salon manages an agent's starting state as far as it can. Context is

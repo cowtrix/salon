@@ -7,6 +7,7 @@
     var overBudget = Task.Outcome == TaskOutcome.BudgetExceeded;
     var atLimit = overBudget && Task.BudgetStop is { Until: not null };
     var atPlan = overBudget && Task.BudgetStop is { Until: null, Plan: not null };
+    var atProvider = Task.Outcome == TaskOutcome.ProviderLimit;
     var unmerged = Task.MergeWaits;
 }
 
@@ -26,6 +27,11 @@ else if (commands is null)
         else if (escalated)
         {
             <code>salon retry @Task.TaskId --note "&lt;what to do differently&gt;"</code>
+            <code>salon abandon @Task.TaskId</code>
+        }
+        else if (atProvider)
+        {
+            <code>salon resume @Task.TaskId</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (atLimit)
@@ -71,6 +77,13 @@ else if (escalated)
             <input type="text" class="after" aria-label="Task to wait for before retrying" placeholder="After task, if any" data-tip="Such as SAL-TK-7" @bind="_after" />
         }
         <button type="button" disabled="@_busy" data-tip="Run the failed step again" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
+        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+    </div>
+}
+else if (atProvider)
+{
+    <div class="commands">
+        <button type="button" disabled="@_busy" data-tip="Run the step again" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
 }

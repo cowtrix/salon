@@ -207,6 +207,7 @@ public static class SummaryWriter
     {
         TaskOutcome.Escalated => "escalated",
         TaskOutcome.BudgetExceeded => "budget",
+        TaskOutcome.ProviderLimit => "provider limit",
         TaskOutcome.Running => "running",
         _ => "gate",
     };

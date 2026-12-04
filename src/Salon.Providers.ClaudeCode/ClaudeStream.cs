@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Salon.Providers.ClaudeCode;
 
@@ -7,19 +9,28 @@ public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan
 
 /// <summary>
 /// Turns the lines of a stream-json session into provider events. Reads no files and starts nothing,
-/// so the same lines always give the same events.
+/// so the same lines at the same time always give the same events.
 /// </summary>
 /// <param name="workingDirectory">Where the agent works: a file it changes is named relative to this.</param>
 /// <param name="verdict">Whether the session is to end in a verdict, as a Verify step's does.</param>
-public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
+/// <param name="clock">What the time a usage limit resets is read against. The machine's when null.</param>
+public sealed partial class ClaudeStream(string workingDirectory, bool verdict = false, TimeProvider? clock = null)
 {
     private const int ErrorTail = 2_000;
 
     /// <summary>What the harness says of a session it was asked to continue and does not have.</summary>
     private const string NoSuchSession = "No conversation found with session ID";
 
-    public ClaudeStream(StepRequest request)
-        : this(request.WorkingDirectory, request.Kind == AgentStepKind.Verify)
+    /// <summary>The harness's own line for a usage limit, which is the whole line: text that only mentions a limit is none.</summary>
+    [GeneratedRegex(@"^\s*You(?:'|’)ve hit your (?:[\w-]+ ){0,3}limit(?:\s*[·∙•|-]\s*resets\s+(?<reset>[^\r\n]+?))?\s*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex LimitLine();
+
+    /// <summary>A time of day with no date. A zone after it may be named.</summary>
+    [GeneratedRegex(@"^(?<hour>1[0-2]|0?[1-9])(?::(?<minute>[0-5]\d))?\s*(?<half>[ap]m)(?:\s*\((?<zone>[^()]+)\))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ResetTime();
+
+    public ClaudeStream(StepRequest request, TimeProvider? clock = null)
+        : this(request.WorkingDirectory, request.Kind == AgentStepKind.Verify, clock)
     {
     }
 
@@ -95,6 +106,13 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
             return Failed($"claude was stopped after {limit.TotalMinutes:0.##} minutes without finishing.", end);
         }
 
+        var succeeded = end.ExitCode == 0 && _result is { } said
+            && said.TryGetProperty("is_error", out var flag) && flag.ValueKind == JsonValueKind.False;
+        if (!succeeded && Limit(end) is { } reached)
+        {
+            return reached;
+        }
+
         if (_result is not { } result)
         {
             return Failed($"claude ended without a result (exit code {end.ExitCode}).", end);
@@ -111,6 +129,65 @@ public sealed class ClaudeStream(string workingDirectory, bool verdict = false)
         }
 
         return verdict ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
+    }
+
+    // Which of these carries the line on a real limit ending is not known, so each is read.
+    private AgentFinished? Limit(ProcessEnd end)
+    {
+        var texts = new List<string>();
+        if (_result is { } result)
+        {
+            texts.Add(Text(result, "result"));
+            if (result.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+            {
+                texts.AddRange(errors.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!));
+            }
+        }
+
+        texts.Add(end.ErrorOutput);
+        foreach (var text in texts)
+        {
+            if (LimitLine().Match(text) is { Success: true } line)
+            {
+                return new AgentFinished(line.Value.Trim(), Succeeded: false, Limit: new ProviderLimit(NextReset(line.Groups["reset"].Value)));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The next time the clock shows what the reset names; null where it cannot be read.</summary>
+    private DateTimeOffset? NextReset(string reset)
+    {
+        if (ResetTime().Match(reset.Trim()) is not { Success: true } read)
+        {
+            return null;
+        }
+
+        var time = clock ?? TimeProvider.System;
+        var zone = time.LocalTimeZone;
+        if (read.Groups["zone"] is { Success: true } named && !TimeZoneInfo.TryFindSystemTimeZoneById(named.Value.Trim(), out zone))
+        {
+            return null;
+        }
+
+        var hour = int.Parse(read.Groups["hour"].Value, CultureInfo.InvariantCulture) % 12
+            + (read.Groups["half"].Value.Equals("pm", StringComparison.OrdinalIgnoreCase) ? 12 : 0);
+        var minute = read.Groups["minute"] is { Success: true } m ? int.Parse(m.Value, CultureInfo.InvariantCulture) : 0;
+        var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone!);
+        var at = now.Date.AddHours(hour).AddMinutes(minute);
+        if (at <= now.DateTime)
+        {
+            at = at.AddDays(1);
+        }
+
+        // A time the clocks skip over that night is taken an hour on.
+        if (zone!.IsInvalidTime(at))
+        {
+            at = at.AddHours(1);
+        }
+
+        return new DateTimeOffset(at, zone.GetUtcOffset(at));
     }
 
     private static AgentFinished Verdict(JsonElement result)

@@ -10,6 +10,9 @@ public enum TaskOutcome
     Rejected,
     Escalated,
     BudgetExceeded,
+
+    /// <summary>The provider's usage limit ended a step: nothing was found wrong, and the task waits to be resumed.</summary>
+    ProviderLimit,
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -44,6 +47,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
+[JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
+[JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
@@ -560,6 +565,28 @@ public sealed record BudgetExceeded : TaskEvent
     /// and <see cref="Budget"/> are then the plan's.
     /// </summary>
     public string? Plan { get; init; }
+}
+
+/// <summary>
+/// The provider's usage limit ended the step's agent. The attempt has not finished: resumed, it is run again from
+/// where it began, as an interrupted one is.
+/// </summary>
+public sealed record ProviderLimitReached : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>When the provider said it may be used again; null where it did not say so readably.</summary>
+    public DateTimeOffset? Until { get; init; }
+
+    /// <summary>What the provider said.</summary>
+    public string Said { get; init; } = "";
+}
+
+/// <summary>The human had a task stopped at the provider's limit go on.</summary>
+public sealed record ProviderLimitResumed : TaskEvent
+{
+    public string By { get; init; } = "";
 }
 
 public sealed record TaskFinished : TaskEvent

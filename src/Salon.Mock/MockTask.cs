@@ -165,6 +165,11 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
     public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
 
+    /// <summary>The step's agent is ended by the provider's usage limit.</summary>
+    /// <param name="resetsIn">How long from now the provider says it resets; null where it does not say.</param>
+    public void ReachProviderLimit(Step step, TimeSpan? resetsIn = null) =>
+        Add(new ProviderLimitReached { StepId = step.Id, Attempt = _attempts[step.Id], Until = _now + resetsIn });
+
     /// <summary>
     /// Makes one of the human's moves in the log and starts the step it leads to, which nothing then plays out.
     /// Null when it was made, or else why not.
@@ -177,9 +182,13 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         }
 
         var view = View;
-        var waits = view is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded };
+        var waits = view is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit };
         switch (what)
         {
+            case Intervention.Resume when view is { Finished: false, Outcome: TaskOutcome.ProviderLimit, CurrentStep: { } stopped }:
+                Add(new ProviderLimitResumed { By = by });
+                Start(workflow.FindStep(stopped)!);
+                return null;
             case Intervention.Resume when view is { Finished: false, Outcome: TaskOutcome.Running } && !Driven:
                 Driven = true;
                 _view = null;

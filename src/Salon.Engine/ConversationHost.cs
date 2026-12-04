@@ -92,6 +92,12 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
             state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
         }
 
+        // Ahead of everything that could record a refusal, which would end what the agent was told as a failed turn does.
+        if (state.HeldAtLimit(_time.GetUtcNow()))
+        {
+            return false;
+        }
+
         // Only the person gives a turn, unless the caller names something salon alone has to tell that cannot wait.
         if (!state.Asked && !(wakes?.Invoke() ?? false))
         {
@@ -133,7 +139,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
-        if (!succeeded && ConversationState.Fold(All(store)).SessionId is null)
+        if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
             await TurnAsync(conversations, settings, store, tools, cancellationToken);
         }
@@ -154,6 +160,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         ToolEndpoint? endpoint = null;
         var problem = "The provider ended the turn without saying how it went.";
         var succeeded = false;
+        ProviderLimit? limit = null;
         try
         {
             endpoint = tools is { Names.Count: > 0 } && provider!.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
@@ -191,6 +198,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
                         state = Append(store, new SessionLost { SessionId = session });
                         break;
                     case AgentFinished finished:
+                        limit = finished.Limit;
                         (succeeded, problem) = (finished.Succeeded, finished.Succeeded ? "" : finished.Result.Trim() is { Length: > 0 } why ? why : "The turn failed, and the provider did not say why.");
                         break;
                 }
@@ -213,7 +221,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
             }
         }
 
-        Append(store, new TurnFinished { Turn = turn, Succeeded = succeeded, Problem = problem });
+        Append(store, new TurnFinished { Turn = turn, Succeeded = succeeded, Problem = problem, AtLimit = limit is not null, Until = limit?.ResetsAt });
         return succeeded;
     }
 

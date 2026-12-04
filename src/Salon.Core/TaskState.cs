@@ -299,6 +299,8 @@ public sealed record TaskState
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
             Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
+            ProviderLimitReached => this with { Outcome = TaskOutcome.ProviderLimit },
+            ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,

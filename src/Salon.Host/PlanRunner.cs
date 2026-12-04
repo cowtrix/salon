@@ -64,8 +64,8 @@ public sealed class PlanRunner(
     string? dataFolder = null) : BackgroundService
 {
     private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn)> _asked = [];
-    private readonly Dictionary<string, (long UpTo, int? OpenTurn)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn, long Limited)> _asked = [];
+    private readonly Dictionary<string, (long UpTo, int? OpenTurn, long Limited)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
 
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
@@ -292,12 +292,12 @@ public sealed class PlanRunner(
 
         foreach (var owner in due)
         {
-            if (_asked.TryGetValue((repository.Path, owner.Plan), out var asked) && asked == (owner.UpTo, owner.OpenTurn))
+            if (_asked.TryGetValue((repository.Path, owner.Plan), out var asked) && asked == (owner.UpTo, owner.OpenTurn, owner.Limited))
             {
                 continue;
             }
 
-            _asked[(repository.Path, owner.Plan)] = (owner.UpTo, owner.OpenTurn);
+            _asked[(repository.Path, owner.Plan)] = (owner.UpTo, owner.OpenTurn, owner.Limited);
             CommandOutcome outcome;
             try
             {
@@ -329,7 +329,7 @@ public sealed class PlanRunner(
     /// </summary>
     private async Task PassAsync(ListedRepository repository, OwnerNews news)
     {
-        (long UpTo, int? OpenTurn)? due;
+        (long UpTo, int? OpenTurn, long Limited)? due;
         try
         {
             due = news.Pass();

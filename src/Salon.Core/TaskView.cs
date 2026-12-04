@@ -11,6 +11,9 @@ public enum StepStatus
 
     /// <summary>The step ended with a question to the person that blocks it, and runs again once it is answered.</summary>
     Asking,
+
+    /// <summary>The provider's usage limit ended the step's agent, and it runs again once the task is resumed.</summary>
+    AtLimit,
 }
 
 /// <summary>Waiting in the line for the machine's resources: the place when it began to wait (1 is first), how many waited, and since when.</summary>
@@ -132,6 +135,9 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 /// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
 public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null);
 
+/// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
+public sealed record ProviderStop(DateTimeOffset? Until);
+
 /// <summary>
 /// Where an approved task's branch stands after a merge was tried: in <paramref name="Into"/> as of
 /// <paramref name="Commit"/>, or not merged for the reason in <paramref name="Problem"/>.
@@ -199,6 +205,9 @@ public sealed record TaskView
     /// <summary>The step last finished was one its agent said cannot be done as asked.</summary>
     public bool Blocked { get; init; }
     public BudgetStop? BudgetStop { get; init; }
+
+    /// <summary>Set while the task is stopped at the provider's usage limit.</summary>
+    public ProviderStop? ProviderStop { get; init; }
 
     /// <summary>The human ended the task where it had stopped or while it ran. <see cref="GivenUpBy"/> is who.</summary>
     public bool GivenUp => GivenUpBy is not null;
@@ -300,6 +309,7 @@ public sealed record TaskView
         var provider = "";
         string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
+        ProviderStop? providerStop = null;
 
         StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
 
@@ -467,6 +477,18 @@ public sealed record TaskView
                 case BudgetExceeded x:
                     budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan);
                     break;
+                case ProviderLimitReached x:
+                    providerStop = new ProviderStop(x.Until);
+                    if (Find(x.StepId) is { } limited)
+                    {
+                        limited.Status = StepStatus.AtLimit;
+                    }
+
+                    break;
+                case ProviderLimitResumed:
+                    providerStop = null;
+                    (givenUpBy, givenUpReason) = (null, null);
+                    break;
                 case BudgetRaised:
                     budgetStop = null;
                     (givenUpBy, givenUpReason) = (null, null);
@@ -557,6 +579,7 @@ public sealed record TaskView
             Questions = state.Threads,
             QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],
             BudgetStop = budgetStop,
+            ProviderStop = providerStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",
             SummaryRecorded = state.SummaryRecorded,

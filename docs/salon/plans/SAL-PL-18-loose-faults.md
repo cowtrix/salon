@@ -174,7 +174,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   driver records no `RightsGranted` for the step. A scene of `Salon.Mock` has a step that
   holds a right. The agent looks at the "Rights" line of that step with `look`, and mends
   what looks wrong in `src/Salon.UI`.
-- [ ] [[g]] {after e, f, SAL-PL-14e, SAL-PL-15f; large} **Stop at the provider's limit.**
+- [x] [[g]] {after e, f, SAL-PL-14e, SAL-PL-15f; by SAL-TK-209; large} **Stop at the provider's limit.**
   `ClaudeStream.cs` in `src/Salon.Providers.ClaudeCode` recognises the provider's
   usage-limit ending, such as "You've hit your 5-hour limit · resets 5:50am".
   `AgentFinished` in `IAgentProvider.cs` of `src/Salon.Providers.Abstractions` carries the
