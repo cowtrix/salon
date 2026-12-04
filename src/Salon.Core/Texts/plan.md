@@ -4,7 +4,7 @@ Write the plan the task asks for. Change no code.
 
 A plan is a document that salon reads and carries out, one task for each step, and that the person approves before any of it starts. Write it for the agents who will carry it out, who begin with the plan and little else, and for the person who approves it.
 
-- A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date.
+- A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date. Leave the plan's address out of the title: the page writes it beside the title.
 - A line of its own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write.
 - "What is there already": the code the plan builds on, by file and type, each as it is now. Read the code before you say what it does, and say nothing it does not bear out.
 - "Decided": only what the person said or the request says, each quoted with the date.

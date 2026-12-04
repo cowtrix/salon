@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Salon.Core;
 
 /// <summary>Where a step of a plan stands.</summary>
@@ -244,7 +246,7 @@ public sealed record PlanView
         return new PlanView
         {
             Address = document.Address,
-            Title = title,
+            Title = WithoutAddress(title, document.Address),
             Runs = state.Approved && !declined && !finished,
             Finished = finished,
             Declined = declined,
@@ -351,5 +353,22 @@ public sealed record PlanView
         }
 
         return "";
+    }
+
+    /// <summary>
+    /// <paramref name="title"/> without <paramref name="plan"/>'s own address where it opens with that and then a colon or
+    /// a dash, since the page writes the address before the title. Another plan's address stays.
+    /// </summary>
+    private static string WithoutAddress(string title, Address plan)
+    {
+        var address = plan.ToString();
+        if (!title.StartsWith(address, StringComparison.Ordinal))
+        {
+            return title;
+        }
+
+        var rest = title[address.Length..].TrimStart();
+        var separator = rest.StartsWith(':') ? 1 : rest.TakeWhile(c => char.GetUnicodeCategory(c) == UnicodeCategory.DashPunctuation).Count();
+        return separator > 0 ? rest[separator..].TrimStart() : title;
     }
 }

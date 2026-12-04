@@ -223,7 +223,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   `design.md`, where "Sharing the machine" describes claims, says what the person chose for
   the build nodes point under "Decided". A choice to limit processors also changes the code
   that runs commands, with tests.
-- [ ] [[r]] {after q, h; small} **Show a plan's address once.**
+- [x] [[r]] {after q, h; by SAL-TK-216; small} **Show a plan's address once.**
   A heading that carries its plan's own address is dealt with as the person chose for the
   heading point under "Decided". A choice to drop the address changes `PlanView.cs` in
   `src/Salon.Core`, and its callers in `FolderTaskFeed.cs` as needed: the plan's own

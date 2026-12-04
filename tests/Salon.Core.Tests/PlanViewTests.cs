@@ -412,6 +412,34 @@ public class PlanViewTests
         Assert.Equal("", PlanView.TitleOf("no heading\n#nospace"));
     }
 
+    [Theory]
+    [InlineData("TST-PL-1: Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1 : Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1 - Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1-Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1 -- Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1 – Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1—Loose faults", "Loose faults")]
+    [InlineData("TST-PL-1 —", "")]
+    public void A_title_leaves_out_the_plans_own_address_before_a_colon_or_a_dash(string heading, string title)
+    {
+        Assert.Equal(title, PlanView.Of(Read(Text), PlanState.Initial, heading).Title);
+        Assert.Equal(title, PlanView.OfUnapproved(Read(Text), [Read(Text)], heading, [], uncommitted: false).Title);
+    }
+
+    [Theory]
+    [InlineData("Loose faults")]
+    [InlineData("TST-PL-2: Loose faults")]
+    [InlineData("TST-PL-12: Loose faults")]
+    [InlineData("TST-PL-12 - Loose faults")]
+    [InlineData("TST-PL-1 loose faults")]
+    [InlineData("TST-PL-1")]
+    [InlineData("Faults of TST-PL-1: the loose ones")]
+    public void A_title_keeps_another_plans_address_and_one_with_no_colon_or_dash_at_its_start(string heading)
+    {
+        Assert.Equal(heading, PlanView.Of(Read(Text), PlanState.Initial, heading).Title);
+    }
+
     [Fact]
     public void A_step_carries_the_letters_of_the_steps_of_its_own_plan_it_is_written_after_and_nothing_of_another_plan()
     {

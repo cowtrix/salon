@@ -234,6 +234,12 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       back where the paths or the configuration cannot be read, or the two branches
       conflict.
     - A run whose process is gone holds nothing back.
+14. **The page writes a plan's address once.** Changed 2026-12-05, SAL-TK-216. A plan's
+    first `#` heading is its title and need not hold its address, which the page writes
+    before the title; the planner is told to leave it out. Where a heading opens with the
+    plan's own address and then a colon or a dash, the page leaves both out of the title.
+    Another plan's address stays, as does one written anywhere else or with neither after
+    it. No plan is refused for its heading, and the document is not changed.
 
 Where plans and task state live is proposed in section 8.
 
