@@ -1094,6 +1094,12 @@ apart from what salon counted, it quotes whole what the agents of those tasks re
 its task, step and attempt. A task whose log is not on this machine or cannot be read is said to
 be unknown, and holds up no landing or decline.
 
+A repository's Desk reads friction when it has a turn, and friction alone gives it none.
+`list_friction` gives it the newest 50 items across tasks, counts the older ones and names the
+tasks whose logs could not be read; `task_status` gives a task's items in what room the rest of
+the status leaves; and salon's report of a task the Desk dispatched says how many there are.
+Every item is cut to a bound, and the log's free text in it stands quoted.
+
 ### Rules
 
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`

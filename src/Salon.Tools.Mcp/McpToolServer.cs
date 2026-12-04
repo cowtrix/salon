@@ -308,7 +308,7 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.ListTasks, [], cancellationToken);
 
     [McpServerTool(Name = Desk.TaskStatus)]
-    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, and why it stopped if it did. Given a step as well, what every attempt of that step said. Refused from anything else.")]
+    [Description("For a repository's Desk: what one task was asked, its steps and what each said at its end, where it may write, what it has changed, why it stopped if it did, and what got in its way. Given a step as well, what every attempt of that step said. Refused from anything else.")]
     public static Task<string> TaskStatus(
         IHttpContextAccessor accessor,
         [Description("The task's id, as list_tasks gives it.")] string task,
@@ -324,6 +324,11 @@ internal sealed class StepToolCalls
         [Description("A file, by its path from the repository's root. Leave out for the diff.")] string? file = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.TaskChanges, string.IsNullOrWhiteSpace(file) ? [task] : [task, file], cancellationToken);
+
+    [McpServerTool(Name = Desk.ListFriction)]
+    [Description("For a repository's Desk: lists what got in the way of the repository's tasks on this machine, newest first. Refused from anything else.")]
+    public static Task<string> ListFriction(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.ListFriction, [], cancellationToken);
 
     [McpServerTool(Name = Desk.ProposeTask)]
     [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. Refused from anything else.")]
