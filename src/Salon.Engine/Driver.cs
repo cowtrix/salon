@@ -2042,11 +2042,7 @@ public sealed class Driver
             }
             else if (succeeded)
             {
-<<<<<<< 833349ac5105cfe86deeedceeff3b0ed704e94a0
-                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
-=======
                 commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
->>>>>>> f71867715527a7fce7e4ec3e31ac4af4e227a93b
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);

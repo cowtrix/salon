@@ -69,12 +69,6 @@ internal static class CheckRuns
                 new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-<<<<<<< 833349ac5105cfe86deeedceeff3b0ed704e94a0
-            MeasuredClaims.Record(resources, repositoryRoot, kind, result);
-            return result.End == ToolProcessEnd.TimedOut
-                ? (-1, $"{result.Output}\n{CheckStop.Note(timeout)}", result.Usage)
-                : (result.ExitCode, result.Output, result.Usage);
-=======
             if (selected is null)
             {
                 MeasuredClaims.Record(resources, repositoryRoot, kind, result);
@@ -87,7 +81,6 @@ internal static class CheckRuns
 
             List<string> gave = [.. ReportText.Of(config, name, result.Output)?.Projects.Select(p => p.Name).Distinct() ?? []];
             return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], gave), result.Usage);
->>>>>>> f71867715527a7fce7e4ec3e31ac4af4e227a93b
         }
         finally
         {
