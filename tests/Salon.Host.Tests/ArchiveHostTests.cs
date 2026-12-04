@@ -76,6 +76,10 @@ public abstract class ArchiveHostContext : IDisposable
 
     internal string PathOf(string key) => List.Items.Single(i => i.Key == key).Path;
 
+    /// <summary>The feed looks for a repository with a few seconds' patience, which a loaded machine can outlast, so one look may show none of its tasks.</summary>
+    internal static void LookFor(FolderTaskFeed feed, int tasks) =>
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count + feed.Archived.Count >= tasks; }, "the feed to find the tasks");
+
     public void Dispose()
     {
         foreach (var app in _apps)
@@ -110,6 +114,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         var feed = Feed();
 
         Assert.True(feed.Refresh());
+        LookFor(feed, 2);
 
         Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
         Assert.Equal(["b-run"], feed.Archived.Select(t => t.TaskId));
@@ -127,7 +132,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         await Run(repo, "a-run");
         await Run(repo, "b-run");
         var feed = Feed();
-        feed.Refresh();
+        LookFor(feed, 2);
         var world = new TaskWorldFeed(feed);
         Assert.Equal(2, world.World.Nodes.Count(n => n.Kind == NodeKind.Task));
 
@@ -144,7 +149,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         var repo = Repo();
         await Run(repo, "a-run");
         var feed = Feed();
-        feed.Refresh();
+        LookFor(feed, 1);
         var told = 0;
         feed.Changed += () => told++;
 
@@ -170,7 +175,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         Archive.Set(PathOf("one"), "a-run", true);
         var feed = Feed(archive: false);
 
-        feed.Refresh();
+        LookFor(feed, 1);
 
         Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
         Assert.Empty(feed.Archived);
@@ -188,7 +193,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         Archive.Set(PathOf("two"), "missing", true);
         var feed = Feed();
 
-        feed.Refresh();
+        LookFor(feed, 3);
 
         Assert.Equal([("one", "same")], feed.Archived.Select(t => (t.Repository, t.TaskId)));
         Assert.Equal(["other", "same"], feed.Tasks.Where(t => t.Repository == "two").Select(t => t.TaskId).Order());
@@ -203,7 +208,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         Archive.Set(PathOf("one").ToUpperInvariant(), "a-run", true);
         var feed = Feed();
 
-        feed.Refresh();
+        LookFor(feed, 1);
 
         Assert.Equal(OperatingSystem.IsWindows() ? 1 : 0, feed.Archived.Count);
     }
@@ -216,7 +221,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         await Run(repo, "b-run");
         Archive.Set(PathOf("one"), "b-run", true);
         var feed = Feed();
-        feed.Refresh();
+        LookFor(feed, 2);
 
         File.WriteAllText(Archive.FilePath, "{ not json");
         feed.Refresh();
@@ -239,7 +244,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         File.WriteAllText(Archive.FilePath, "garbage");
         var feed = Feed();
 
-        feed.Refresh();
+        LookFor(feed, 1);
 
         Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
         Assert.Empty(feed.Archived);
@@ -253,7 +258,7 @@ public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
         await Run(repo, "a-run");
         var feed = Feed();
 
-        feed.Refresh();
+        LookFor(feed, 1);
         feed.Refresh();
 
         Assert.False(Directory.Exists(Home));
@@ -276,14 +281,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
         }
 
         var host = Host(inner ?? _inner);
-
-        // The feed looks for a repository with a few seconds' patience, which a loaded machine can outlast; the page offers only the tasks it shows.
-        var deadline = DateTime.UtcNow.AddMinutes(1);
-        while (host.Feed.Tasks.Count + host.Feed.Archived.Count < tasks.Length && DateTime.UtcNow < deadline)
-        {
-            host.Feed.Refresh();
-        }
-
+        LookFor(host.Feed, tasks.Length);
         return host;
     }
 
@@ -334,7 +332,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
         using var held = new HeldTask();
         List.Add(held.Repo, "held");
         var (feed, commands) = Host(_inner);
-        feed.Refresh();
+        LookFor(feed, 1);
         Assert.NotNull(feed.Find("held", HeldTask.Id)!.DrivenBy);
 
         var refused = await commands.ArchiveAsync("held", HeldTask.Id, true);
