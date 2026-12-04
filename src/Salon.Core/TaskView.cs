@@ -157,6 +157,9 @@ public sealed record TaskView
     /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
     public string? Plan { get; init; }
 
+    /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
+    public IReadOnlyList<string>? Territory { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
     public string? Address { get; init; }
 
@@ -281,6 +284,7 @@ public sealed record TaskView
     public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events, SalonConfig? config = null, SalonConfig? weights = null)
     {
         var state = TaskState.Fold(events);
+        workflow = workflow.WithinTerritory(state.Territory);
         var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
         var byId = new Dictionary<string, StepBuilder>();
         foreach (var each in steps)
@@ -512,6 +516,7 @@ public sealed record TaskView
             DispatchedBy = state.DispatchedBy,
             PlanSteps = state.PlanSteps,
             Plan = state.Plan,
+            Territory = state.Territory,
             Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,

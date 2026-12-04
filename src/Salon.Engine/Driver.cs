@@ -227,7 +227,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(plan?.State.Territory), config);
         if (HoldsMore(task.Directory))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
@@ -773,16 +773,17 @@ public sealed class Driver
         + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
+    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
     /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null) =>
-        changedPaths
+    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
+    {
+        var scope = step.WithinTerritory(territory).WriteScope;
+        return changedPaths
             .Where(path => document is not null && document.Holds(path)
-                ? step.WriteScope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(step.WriteScope, path)
-                    || Policy.IsProtected(protectedPaths, path)
-                    || (territory is not null && !Globs.MatchesAny(territory, path)))
+                ? scope.Count == 0 || document.Refusals(path).Count > 0
+                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
             .ToList();
+    }
 
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
     internal static void CutTo(string path, int limit)
@@ -852,7 +853,7 @@ public sealed class Driver
         var config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
         ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
 
-        var task = new Work(this, taskId, workflow, config);
+        var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Replay();
         return task;
     }

@@ -153,7 +153,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
 
 ## Steps
 
-- [ ] [[a]] {large} **Salon has one browser driver.** A test can run a script in it. A new
+- [x] [[a]] {by SAL-TK-161; large} **Salon has one browser driver.** A test can run a script in it. A new
   `Salon.Engine/HeadlessBrowser.cs` takes over what `PageLooker` now holds (finding,
   starting and ending the browser, and `Cdp`) and defines, on a tab: loading an address, emulating size,
   colour scheme and reduced motion, evaluating an expression, waiting until one is true, taking
@@ -169,7 +169,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   existing `PageLookerTests` pass, changed only where what they name has moved; each way of finding and each refusal; each input reaching a
   page that records it, with Tab moving the focus and Enter pressing a button; and `plane.js`
   loaded and started on a fixture page.
-- [ ] [[b]] {after a} **The plane's view is tested by running it.** Using the fixture of
+- [x] [[b]] {after a; by SAL-TK-164} **The plane's view is tested by running it.** Using the fixture of
   SAL-PL-16a, tests of `plane.js` hold: the first view taken from `show`, else what the tab kept,
   else `first` or the bounds; the view kept in `sessionStorage` under the key and nothing in
   `localStorage`; what `ViewSettled` is told, and whether by the wheel; a wheel turn zooming
@@ -184,7 +184,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   `PlaneScriptSecondPassTests`, the tests of the report and of the key in `PlaneScriptFixTests`,
   and the script assertions of the dashes-of-focus test in `PlanePageTests`, whose stylesheet
   assertions stay.
-- [ ] [[c]] {after b} **The plane's motion and stopping.** Both are tested by running it. Tests of
+- [x] [[c]] {after b; by SAL-TK-168} **The plane's motion and stopping.** Both are tested by running it. Tests of
   `plane.js` hold: `moveTo` passing through views between and ending on the box; a later move or
   wheel turn replacing one under way; a wheel turn closing on its zoom over several frames, and
   ending where the zoom can go no further; with reduced motion, each arriving at once; a press
@@ -199,7 +199,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   shows is restated as behaviour, or dropped and listed in the last message. No test then claims
   anything of the text of `plane.js`, save `PublishedBuildTests`, which asks that the published
   file is served.
-- [ ] [[d]] {after a} **The bar is tested by running it.** Using the fixture of SAL-PL-16a, with
+- [x] [[d]] {after a; by SAL-TK-165} **The bar is tested by running it.** Using the fixture of SAL-PL-16a, with
   markup like `CommandBar.razor`'s and `salon.css`, tests of `bar.js` hold: the panel opening on
   focus from outside and on a press of the stand-in, with the box focused; closing when Shift+Tab
   returns to the stand-in, and on a press or focus elsewhere; staying open when the focus is lost
@@ -209,7 +209,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   empty one with its input event; `/` alone ignored while writing elsewhere, and Ctrl+K taken
   everywhere; neither taken with a modal open or when already taken; `open`; `start` twice doing
   once; and no key from the page is heard after `stop`.
-- [ ] [[e]] {after a; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as
+- [x] [[e]] {after a; by SAL-TK-166; large} **`look` takes steps.** `ToolCommands.Looking` reads `steps` as
   "The words" give them into the `LookRequest`, and refuses, before anything starts, an unknown `do`,
   a missing or extra field, a target with both `name` and `css`, `ms` out of range, more than 20
   steps and more than 12 pictures over the paths. `McpToolServer.Look` has the parameter with its
@@ -222,14 +222,14 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   Tests: the reading and each refusal in `Salon.Core.Tests`; `StepTools` with a looker that
   starts nothing; the tool server's parameter; and, in the `process` tier, a looker acting on a
   page of the test's own, with pictures between short waits that differ while something moves.
-- [ ] [[f]] {after c, d; small} **Salon's own page is driven.** Tests in `Salon.Engine.Tests`,
+- [x] [[f]] {after c, d; by SAL-TK-173; small} **Salon's own page is driven.** Tests in `Salon.Engine.Tests`,
   `Tier=process`, serve `serve --mock` from the built `salon.dll` as `PageLookerTests` does, and
   with the driver of SAL-PL-16a hold: the bar's panel opens on its stand-in, closes on Escape and
   opens on `/`; a click on a mark, found by its spoken name, selects it; a wheel turn and a drag
   change the plane's view, and the drag selects nothing; going into a task passes to its scene
   and comes to rest with the task's parts in view; and the page throws no error through any of
   them.
-- [ ] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
+- [x] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
   `look` takes steps. The person looks at the work and, once the salon that runs holds it, has an
   agent take a `look` whose steps open the bar and go into a task, and sees its pictures.
 - [ ] [[h]] {after g; human} Bring the documents in line. In `AGENTS.md`, say that the `process`

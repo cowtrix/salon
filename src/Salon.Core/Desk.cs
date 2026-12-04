@@ -601,7 +601,7 @@ public static class Desk
         sb.Append($"\nAsked:\n{SetIn(task.Description, DescriptionLimit)}\n\nSteps:\n");
         foreach (var step in task.Steps)
         {
-            var scope = workflow?.FindStep(step.Step.Id)?.WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
+            var scope = workflow?.FindStep(step.Step.Id)?.WithinTerritory(task.Territory).WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
             sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {step.Status}, {step.Attempts.Count} attempt(s){scope}\n");
             if (step.Attempts.LastOrDefault() is not { } last)
             {
