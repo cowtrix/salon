@@ -134,7 +134,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-14b, SAL-PL-15a, SAL-PL-17j; small} **A title may wrap.**
+- [x] [[a]] {after SAL-PL-14b, SAL-PL-15a, SAL-PL-17j; by SAL-TK-203; small} **A title may wrap.**
   `Plans.Read` and `Plans.Check` in `src/Salon.Core/Plans.cs` accept a title whose bold run
   continues on a following line of the same step. The 40-character limit applies to the
   joined title. `StepTitles.Form` and `design.md` no longer ask for one line. Tests in

@@ -157,11 +157,13 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
 7. **Small tasks get no plan.** The existing threshold (multi-file, multi-concept or
    multi-session) is a ready-made triage rule.
 8. **A step's structure is written apart from its text.** A step of a plan with an address
-   is one line, `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its label in double square
-   brackets, its marks in braces, and no Markdown that dresses text, such as bold, carries
-   anything salon reads. The human, 2026-12-02: "just not using bold markdown to delimit
-   structured data in the text". Plans written in the bold form were rewritten once, and
-   salon refuses that form, saying the new one.
+   is written `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`, and may run on over indented
+   lines beneath, which salon reads joined as one: its label in double square brackets, its
+   marks in braces, and no Markdown that dresses text, such as bold, carries any of that
+   structure. The human, 2026-12-02: "just not using bold markdown to delimit structured data
+   in the text". Plans written in the bold form were rewritten once, and salon refuses that
+   form, saying the new one. A title is part of the text: a bold run the text begins with,
+   ending in a full stop. It may wrap, and its limit of 40 characters counts it joined.
 9. **A task keeps its plan in step with its code.** A task that builds a step ticks it, and
    where it built only some of it, splits the step into parts beneath it and ticks those it
    built. It does this through salon's `plan_step` tool, not by writing the file. The human,

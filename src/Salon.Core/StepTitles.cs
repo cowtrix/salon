@@ -9,7 +9,7 @@ public static partial class StepTitles
     public const int Longest = TaskNames.Longest;
 
     /// <summary>The right form of a written title, as refusals give it.</summary>
-    public const string Form = "A title is a few words in bold, ending in a full stop, on one line, written first in the step's text: `**Retry after a merge.**`.";
+    public const string Form = "A title is a few words in bold, ending in a full stop, written first in the step's text: `**Retry after a merge.**`.";
 
     [GeneratedRegex(@"^\*\*(?!\s)((?:(?!\*\*).)+?)\.\*\*", RegexOptions.Singleline)]
     private static partial Regex Run();

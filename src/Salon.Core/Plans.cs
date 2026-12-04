@@ -47,9 +47,6 @@ public sealed record PlanStep
     /// <summary>The title written first in <see cref="Text"/>, or its first words: see <see cref="StepTitles"/>.</summary>
     public string Title => StepTitles.Of(Text);
 
-    /// <summary>The written title begins on one line of the document and ends on a later one, which <see cref="Text"/> no longer shows.</summary>
-    public bool TitleBroken { get; init; }
-
     /// <summary>The line of the document it is written on, from 1.</summary>
     public int Line { get; init; }
 
@@ -400,11 +397,6 @@ public static partial class Plans
                     $"Step {letter} has its marks after its text, where they are not read. They are written before it: `[[{letter}]] {{after b; gate}} text`."));
             }
 
-            if (StepTitles.RunOf(step.Text) is { } title)
-            {
-                step = step with { TitleBroken = !lines[(read.Line - 1)..read.Last].Any(line => line.Contains(title, StringComparison.Ordinal)) };
-            }
-
             step = ReadMarks(step, written.Groups[2].Value, address, problems);
             if (of is not null && (step.Gate || step.Planning || step.Dropped))
             {
@@ -683,19 +675,10 @@ public static partial class Plans
                 problems.Add(new(PlanProblemCode.TwoSizes, at, step.Letter, step.Line, $"Step {step.Letter} is marked both small and large. A step has one size."));
             }
 
-            if (StepTitles.Written(step.Text) is { } title)
+            if (StepTitles.Written(step.Text) is { Length: > StepTitles.Longest } title)
             {
-                var whose = $"{(step.Of is null ? "Step" : "Part")} {step.Letter}'s title";
-                if (title.Length > StepTitles.Longest)
-                {
-                    problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line,
-                        $"{whose} is {title.Length} characters long, and the most is {StepTitles.Longest}. {StepTitles.Form}"));
-                }
-
-                if (step.TitleBroken || title.ReplaceLineEndings("") != title)
-                {
-                    problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line, $"{whose} is not on one line. {StepTitles.Form}"));
-                }
+                problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line,
+                    $"{(step.Of is null ? "Step" : "Part")} {step.Letter}'s title is {title.Length} characters long, and the most is {StepTitles.Longest}. {StepTitles.Form}"));
             }
 
             if (step.By is { } by && !step.Ticked)
