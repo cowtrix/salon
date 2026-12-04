@@ -229,7 +229,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   change the plane's view, and the drag selects nothing; going into a task passes to its scene
   and comes to rest with the task's parts in view; and the page throws no error through any of
   them.
-- [ ] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
+- [x] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
   `look` takes steps. The person looks at the work and, once the salon that runs holds it, has an
   agent take a `look` whose steps open the bar and go into a task, and sees its pictures.
 - [ ] [[h]] {after g; human} Bring the documents in line. In `AGENTS.md`, say that the `process`
