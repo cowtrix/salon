@@ -173,6 +173,25 @@ public static class Questions
         : !thread.Open ? $"Question {number} is answered, and an answered question is not withdrawn."
         : null;
 
+    /// <summary>What a step sent back for replies is told: each question of <paramref name="left"/>, and what was replied.</summary>
+    public static string SendBackNote(TaskState state, IReadOnlyList<QuestionMove> left)
+    {
+        var lines = left.GroupBy(move => move.Question).Select(moves =>
+        {
+            var put = state.Questions.First(q => q.Seq == moves.Key);
+            var choice = put as ChoicesOffered;
+            var said = moves.Select(move => move switch
+            {
+                QuestionReplied { Option: { } id } reply => $"Took option {id}, \"{choice!.Options.First(o => o.Id == id).Label}\"."
+                    + (reply.Text.Length > 0 ? $" In words: \"{reply.Text}\"" : ""),
+                QuestionReplied reply => $"Replied: \"{reply.Text}\"",
+                _ => "Withdrew it.",
+            });
+            return $"- {(choice is null ? "Question" : "Choice")} {put.Seq}: {choice?.Fork ?? ((QuestionAsked)put).Question}\n  {string.Join("\n  ", said)}";
+        });
+        return $"These replies are not in the plan. Bring the plan up to date with each.\n\n{string.Join('\n', lines)}";
+    }
+
     private static string? Thread(TaskState state, long number, out QuestionThread? thread)
     {
         thread = state.Threads.FirstOrDefault(t => t.Number == number);

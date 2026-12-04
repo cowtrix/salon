@@ -13,6 +13,7 @@ internal static class CheckRuns
     /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
     /// <param name="rewritten">That plan as it stood before, where the task rewrites it.</param>
     /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
+    /// <param name="asked">The address of the task that writes the plan and what it asked, which the plan's document is held to.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
@@ -28,11 +29,15 @@ internal static class CheckRuns
         CancellationToken cancellationToken,
         Address? writes = null,
         RewrittenPlan? rewritten = null,
-        string? selected = null)
+        string? selected = null,
+        (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null)
     {
         if (name == Plans.CheckName)
         {
-            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes, rewritten);
+            var listed = asked is var (task, threads) && writes is { } plan && PlanFiles.PathsOf(folder, plan) is [var path, ..]
+                ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
+                : null;
+            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes, rewritten, listed);
             return (passed ? 0 : 1, output, null);
         }
 

@@ -5,7 +5,14 @@
 {
     <div class="commands">
         <span class="muted">Decide in a terminal in @(Feed.Repositories.FirstOrDefault(r => r.Key == Repository)?.Path ?? Repository):</span>
-        <code>salon decide @TaskId approve</code>
+        @if (NotInPlan.Count > 0)
+        {
+            @Waits
+        }
+        else
+        {
+            <code>salon decide @TaskId approve</code>
+        }
         <code>salon decide @TaskId reject --reason "&lt;why&gt;"</code>
         <code>salon decide @TaskId revise --reason "&lt;what to change&gt;"</code>
     </div>
@@ -26,7 +33,14 @@ else
 {
     <div class="commands">
         <input type="text" aria-label="Note" placeholder="Note, if any" @bind="_reason" />
-        <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
+        @if (NotInPlan.Count > 0)
+        {
+            @Waits
+        }
+        else
+        {
+            <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
+        }
         <button type="button" disabled="@_busy" data-tip="The note goes to the agent" @onclick="SendBackAsync">Send back</button>
         <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
     </div>
@@ -56,6 +70,12 @@ else
     /// <summary>The gate, named when asking whether to reject.</summary>
     [Parameter]
     public string? Step { get; set; }
+
+    /// <summary>The questions with a reply that is not in the plan the task writes. Approval is not offered while there is one.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<long> NotInPlan { get; set; } = [];
+
+    private RenderFragment Waits => @<span data-tip="@($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")">Answers not in the plan</span>;
 
     protected override void OnInitialized() => _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
 

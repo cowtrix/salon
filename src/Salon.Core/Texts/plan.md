@@ -10,6 +10,9 @@ A plan is a document that salon reads and carries out, one task for each step, a
 - "Decided": only what the person said or the request says, each quoted with the date.
 - "The author's choices": what you chose where the person would not mind which way, each with what it rests on.
 - "Open": what is still undecided, each with what it holds up.
+
+  A question or choice you put to the person has an entry headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`: under "Open" while unanswered, saying `Written on option a.` where you wrote the plan on it, and under "Decided" once answered. Salon moves an entry itself where the person takes that option and adds nothing.
+
 - "Steps": one line each.
 
 ## Steps

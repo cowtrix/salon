@@ -264,6 +264,23 @@ public class WorldColumnTests : PlaneContext
         Assert.Contains(Column(cut).QuerySelectorAll(".banner.awaiting button"), b => b.TextContent == "Approve");
     }
 
+    [Theory]
+    [InlineData(NodeKind.Gate)]
+    [InlineData(NodeKind.Task)]
+    public async Task A_planning_tasks_gate_with_an_answer_not_in_its_plan_offers_no_approval_in_the_column(NodeKind selected)
+    {
+        var cut = List("answer-not-in-plan");
+        var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.AwaitingHuman);
+        await Select(cut, selected == NodeKind.Gate ? gate.Id : gate.Parent!);
+
+        var task = World.Find(gate.Repository!, gate.TaskId!)!;
+        var answered = Assert.Single(task.Questions, q => q.Replies.Count > 0);
+        Assert.Equal([answered.Number], task.QuestionsNotInPlan);
+        var banner = Assert.Single(Column(cut).QuerySelectorAll(".banner.awaiting"));
+        Assert.Equal($"Question {answered.Number}", banner.QuerySelector(".commands span[data-tip]")!.GetAttribute("data-tip"));
+        Assert.Equal(["Send back", "Reject…"], banner.QuerySelectorAll(".commands button").Select(b => b.TextContent));
+    }
+
     [Fact]
     public async Task A_gate_not_yet_reached_offers_no_decision()
     {

@@ -76,6 +76,25 @@ public class PlanWorkflowTests
     }
 
     [Fact]
+    public void The_check_of_a_planning_task_that_leaves_an_answered_question_under_Open_is_refused()
+    {
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var task = Addresses.Parse("TST-TK-1")!.Value;
+        QuestionThread[] threads = [new(new QuestionAsked { Seq = 4, At = at, StepId = "plan", Attempt = 1, Question = "Who?", Blocks = "step a" }, [new QuestionReplied { Seq = 5, At = at, Question = 4, Text = "Us.", By = "sean" }], null)];
+        (bool Passed, string Output) Report(string section)
+        {
+            var text = $"{Good}\n## {section}\n\n- **Question 4 of TST-TK-1: Who reads it.** Us.\n";
+            return Plans.Report([Plans.Read(One, text)], One, asked: new AskedOfPlan(text, task, threads));
+        }
+
+        var (passed, output) = Report("Open");
+
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1: Question 4 of TST-TK-1 is answered and has an entry under \"Open\".", output, StringComparison.Ordinal);
+        Assert.Equal((true, "1 plan read, nothing refused."), Report("Decided"));
+    }
+
+    [Fact]
     public void Without_a_plan_of_its_own_the_check_holds_every_plan_as_salon_plan_check_does()
     {
         Assert.False(Plans.Report([Plans.Read(One, Good), Plans.Read(Two, NoGate)], null).Passed);
@@ -143,6 +162,19 @@ public class PlanWorkflowTests
         Assert.DoesNotContain("where the request leaves it open", reviewer, StringComparison.Ordinal);
         Assert.DoesNotContain("what more or fewer tokens buy", reviewer, StringComparison.Ordinal);
         Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_planner_is_told_the_form_of_a_questions_entry_and_the_reviewer_that_salon_may_have_written_one()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("A question or choice you put to the person has an entry headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`: under \"Open\" while unanswered, saying `Written on option a.` where you wrote the plan on it, and under \"Decided\" once answered. Salon moves an entry itself where the person takes that option and adds nothing.", planner, StringComparison.Ordinal);
+        Assert.Contains("Leave what salon has already put under \"Decided\". Write each other answer there under its heading, quoting the person's words and giving the date, and take its entry out of \"Open\". Where the person took an option, record the option and any words they added.", Texts.Template("answers"), StringComparison.Ordinal);
+        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log.", Texts.Template("asked"), StringComparison.Ordinal);
+        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log", reviewer, StringComparison.Ordinal);
+        Assert.Contains("Hold such an entry to the log, whose record of the question and of what the person said is given further on, and do not fail it for quoting no words of the person's.", reviewer, StringComparison.Ordinal);
     }
 
     [Fact]

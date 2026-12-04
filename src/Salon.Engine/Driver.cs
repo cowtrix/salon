@@ -101,6 +101,9 @@ internal enum DriverPoint
 
     /// <summary>The task's branch holds the merge of its plan's branch, and nothing says so yet.</summary>
     AfterConflictBranch,
+
+    /// <summary>The task's branch holds a reply written into the plan, and nothing says so yet.</summary>
+    AfterRecordCommit,
 }
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
@@ -402,6 +405,11 @@ public sealed class Driver
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         task.Settle();
         task.RequireBranchAtHead();
+        if (approve)
+        {
+            task.RequireRepliesInPlan();
+        }
+
         task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" });
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
@@ -409,8 +417,10 @@ public sealed class Driver
 
     /// <summary>
     /// Records the person's reply to question <paramref name="question"/> of a task, or with <paramref name="withdraw"/>
-    /// their withdrawal of it. Where the task waited on its answers and now waits on none, it is driven on: the
-    /// step that asked runs again. Refused while a process drives the task.
+    /// their withdrawal of it, and for a task that writes a plan writes it into the plan where salon can. Where the task
+    /// waited on its answers and now waits on none, it is driven on: the step that asked runs again. So it is where the
+    /// task stands at its gate with a reply that is not in the plan and no choice the plan was written on still open:
+    /// the work is sent back to the step that asked. Refused while a process drives the task.
     /// </summary>
     public async Task<TaskResult> AnswerAsync(string taskId, long question, string text, string? option = null, bool withdraw = false, CancellationToken cancellationToken = default)
     {
@@ -426,8 +436,17 @@ public sealed class Driver
         task.Append(withdraw
             ? new QuestionWithdrawn { Question = question, By = _repo.UserName() }
             : new QuestionReplied { Question = question, Text = text, Option = option, By = _repo.UserName() });
-        if (!before.WaitsOnAnswers || task.State.WaitsOnAnswers)
+        var answered = before.WaitsOnAnswers && !task.State.WaitsOnAnswers;
+        if (task.State.WritesPlan is not null)
         {
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            // What cannot be committed stays in the log, and approving the gate says why.
+            task.RecordReplies();
+        }
+
+        if (!answered && !(task.State.Outcome == TaskOutcome.AwaitingGate && task.DueBack(task.State.CurrentStep!) is not null))
+        {
+            task.RemoveEmptyWorktreeFolders();
             return task.Result();
         }
 
@@ -855,6 +874,7 @@ public sealed class Driver
 
         var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Replay();
+        task.TakeUpRecord();
         return task;
     }
 
@@ -962,8 +982,12 @@ public sealed class Driver
                     case RunStep step:
                         await RunStepAsync(step, cancellationToken);
                         break;
+                    case OpenGate gate when SendBackForReplies(gate.Step.Id):
+                        break;
                     case OpenGate gate:
                         Append(new GateOpened { StepId = gate.Step.Id });
+                        break;
+                    case WaitForGate wait when SendBackForReplies(wait.StepId):
                         break;
                     case LoopBack back:
                         Append(new LoopIteration { From = back.Loop.From, BackTo = back.Loop.BackTo, Count = back.Count });
@@ -985,11 +1009,169 @@ public sealed class Driver
                     default:
                         Settle();
                         await CheckPlanBranchAsync(cancellationToken);
-                        RemoveIfEmpty(WorktreeRoot);
-                        RemoveIfEmpty(Path.GetDirectoryName(WorktreeRoot)!);
+                        RemoveEmptyWorktreeFolders();
                         return Result();
                 }
             }
+        }
+
+        public void RemoveEmptyWorktreeFolders()
+        {
+            RemoveIfEmpty(WorktreeRoot);
+            RemoveIfEmpty(Path.GetDirectoryName(WorktreeRoot)!);
+        }
+
+        /// <summary>
+        /// Writes into the plan's document on the task's branch each first reply and withdrawal that code can move
+        /// there and no earlier try did. Returns why one could not be committed; null where none failed.
+        /// </summary>
+        public string? RecordReplies()
+        {
+            // An interrupted attempt is rewound to where it began, which would drop the commit.
+            if (State is { Phase: StepPhase.InProgress, Outcome: not TaskOutcome.AwaitingGate })
+            {
+                return null;
+            }
+
+            try
+            {
+                foreach (var thread in Unwritten())
+                {
+                    var head = State.Head!;
+                    if (PlanDocument(head) is not { } document
+                        || Repo.ReadFileAt(head, document) is not { } text
+                        || PlanQuestions.Move(text, TaskAddress!.Value, thread) is var moved && moved == text)
+                    {
+                        continue;
+                    }
+
+                    RequireBranchAtHead();
+                    var commit = Written(head, document, moved, RecordMessage(thread));
+                    Advance(Repo, State.TaskBranch!, commit, head);
+                    if (driver.Probe?.Invoke(DriverPoint.AfterRecordCommit, State.CurrentStep ?? "", State.CurrentAttempt) == true)
+                    {
+                        throw new DriverInterruptedException();
+                    }
+
+                    Append(new QuestionRecorded { Question = thread.Number, Commit = commit });
+                }
+
+                return null;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return e.Message;
+            }
+        }
+
+        /// <summary>Records a reply's commit that the task's branch holds and the log does not, left by a try cut off between the two.</summary>
+        public void TakeUpRecord()
+        {
+            try
+            {
+                if (!Unwritten().Any() || !Repo.BranchExists(State.TaskBranch!))
+                {
+                    return;
+                }
+
+                var tip = Repo.ResolveBranch(State.TaskBranch!);
+                if (tip != State.Head && Repo.IsSalonChildOf(tip, State.Head!)
+                    && Unwritten().FirstOrDefault(thread => Repo.Carries(tip, RecordMessage(thread))) is { } written)
+                {
+                    Append(new QuestionRecorded { Question = written.Number, Commit = tip });
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException)
+            {
+                // Left unrecorded: whatever needs the branch next says what is wrong with it.
+            }
+        }
+
+        /// <summary>The threads whose first reply or withdrawal is not in the plan, and that salon might yet write there.</summary>
+        private IEnumerable<QuestionThread> Unwritten()
+        {
+            if (TaskAddress is null || State.Head is null)
+            {
+                return [];
+            }
+
+            var left = State.NotInPlan;
+            return State.Threads.Where(thread =>
+                thread.Put is ChoicesOffered { ProceedsMeanwhile: true, Elevated: not null }
+                && !State.Recorded.Contains(thread.Number)
+                && ((QuestionMove?)thread.Replies.FirstOrDefault() ?? thread.Withdrawn) is { } first
+                && left.Contains(first));
+        }
+
+        private CommitMessage RecordMessage(QuestionThread thread) =>
+            TaskMessage(CommitKind.Record, $"choice {thread.Number}, option {((ChoicesOffered)thread.Put).Elevated}")
+                with { Plan = Addresses.Parse(State.WritesPlan) };
+
+        /// <summary>The document of the plan the task writes, as committed at <paramref name="commit"/>; null where none is yet.</summary>
+        private string? PlanDocument(string commit) =>
+            State.RewrittenDocument
+            ?? (Addresses.Parse(State.WritesPlan) is { } plan
+                ? Repo.PathsChanged(State.BaseCommit!, commit).FirstOrDefault(path =>
+                    path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal)
+                    && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan
+                    && Repo.FileExistsAt(commit, path))
+                : null);
+
+        /// <summary>Refuses to go on while a reply is not in the plan the task writes.</summary>
+        public void RequireRepliesInPlan()
+        {
+            if (RecordReplies() is { } failure)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Not approved: a reply could not be committed to the plan. {failure}");
+            }
+
+            if (State.NotInPlan is [var first, ..])
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"Not approved: question {first.Question} has a reply that is not in the plan. To send the work back now: salon decide {taskId} revise --reason \"...\"");
+            }
+        }
+
+        /// <summary>
+        /// The send-back that is due at <paramref name="gate"/>: a reply is not in the plan, salon cannot write it
+        /// there, and no choice the plan was written on is still open. Null where none is due.
+        /// </summary>
+        public GateSentBack? DueBack(string gate)
+        {
+            if (RecordReplies() is not null
+                || State.NotInPlan is not { Count: > 0 } left
+                || State.Threads.Any(t => t.Open && t.Put is ChoicesOffered { ProceedsMeanwhile: true }))
+            {
+                return null;
+            }
+
+            var asked = State.Questions.Where(q => left.Any(move => move.Question == q.Seq)).Select(q => q.StepId).ToHashSet();
+            if (workflow.Steps.Take(workflow.IndexOf(gate)).FirstOrDefault(s => s.Kind == StepKind.Author && asked.Contains(s.Id)) is not { } back)
+            {
+                return null;
+            }
+
+            try
+            {
+                RequireBranchAtHead();
+            }
+            catch (Exception e) when (e is GitException or SourceControlException)
+            {
+                return null;
+            }
+
+            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = Questions.SendBackNote(State, left), By = left[^1].By };
+        }
+
+        private bool SendBackForReplies(string gate)
+        {
+            if (DueBack(gate) is not { } back)
+            {
+                return false;
+            }
+
+            Append(back);
+            return true;
         }
 
         private bool _admitted;
@@ -1786,7 +1968,8 @@ public sealed class Driver
                 cancellationToken,
                 Addresses.Parse(State.WritesPlan),
                 State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
-                selected);
+                selected,
+                Addresses.Parse(State.Address) is { } own ? (own, State.Threads) : null);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
