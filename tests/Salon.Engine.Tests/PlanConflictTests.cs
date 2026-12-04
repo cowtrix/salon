@@ -180,18 +180,34 @@ public class PlanConflictTests
     {
         using var repo = Approved();
         var implement = Reviewed.Steps.First(s => s.Id == "implement");
-        var noted = Reviewed with
+        var answered = Reviewed with
         {
-            Steps = [implement with { Id = "notes", WriteScope = ["docs/notes/**"] }, .. Reviewed.Steps.Select(s => s.Id == "review" ? s with { Verifies = ["notes", "implement"] } : s)],
+            Steps = [implement with { Id = "answer", WriteScope = [] }, .. Reviewed.Steps],
+            Loops = [.. Reviewed.Loops.Select(l => l.From == "review" ? l with { BackTo = "answer" } : l)],
         };
         var script = Script(Passing);
-        script.Steps["notes"] = [Writes("docs/notes/a.md", "ours")];
+        script.Steps["answer"] = [new FakeAttempt()];
 
-        var result = await Start(Moving(repo, new FakeProvider(script), "docs/notes/a.md", "theirs\n"), noted, "TST-PL-1b");
+        var result = await Start(Moving(repo, new FakeProvider(script), "src/ok.txt", "pass, their way\n"), answered, "TST-PL-1b");
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.Contains("Its author may not write docs/notes/a.md.", Reason(repo));
+        Assert.Contains("Its author may not write src/ok.txt.", Reason(repo));
         AssertMayBeMergedByHand(repo);
+    }
+
+    [Fact]
+    public async Task A_conflicted_file_in_the_territory_is_the_authors_to_resolve_whatever_its_workflow_lets_it_write()
+    {
+        using var repo = Approved();
+        var provider = new FakeProvider(Script(
+            new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["docs/notes/a.md"] = "ours" } },
+            Writes("docs/notes/a.md", "both ways")));
+
+        var result = await Start(Moving(repo, provider, "docs/notes/a.md", "theirs\n"), Reviewed, "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal("both ways", repo.Show("tst/pl-1", "docs/notes/a.md"));
     }
 
     [Fact]

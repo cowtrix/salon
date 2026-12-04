@@ -94,11 +94,9 @@ public static class PromptBuilder
             }
             else
             {
-                sb.Append($"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
-                if (state.Territory is { } territory)
-                {
-                    sb.Append($"Of those, only paths within the plan's territory may be changed: {Listed(territory)}.\n");
-                }
+                sb.Append(state.Territory is { } territory
+                    ? $"You may create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n"
+                    : $"You may create or change files only where these patterns match: {Listed(step.WriteScope)}.\n");
 
                 if (state.Plan is { } ofPlan)
                 {
@@ -319,8 +317,7 @@ public static class PromptBuilder
                 continue;
             }
 
-            sb.Append($"Step `{author.Id}` could create or change files only where these patterns match: {Listed(author.WriteScope)}.\n");
-            sb.Append($"Of those, only paths within the plan's territory could be changed: {Listed(territory)}.\n");
+            sb.Append($"Step `{author.Id}` could create or change files only within the plan's territory, where these patterns match: {Listed(territory)}.\n");
             if (state.Plan is { } plan)
             {
                 // As the driver offers the tool: to a task with an address that builds steps of the plan.
