@@ -105,6 +105,23 @@ public sealed class CatalogueSimulatedTests : IDisposable
     }
 
     [Theory]
+    [InlineData("sal/tk-9")]
+    [InlineData("sal/pl-2")]
+    public void With_a_tasks_or_a_plans_branch_checked_out_it_is_not_moved(string branch)
+    {
+        var head = _world.Open().Head();
+        _world.Open().CreateBranch(branch, head);
+        _world.Source.CheckOutBranch(_world.Root, branch);
+        var catalogue = Fresh();
+
+        Assert.Equal(1, catalogue.Mint(Addresses.Task).Number);
+
+        Assert.Null(catalogue.LeftUncommitted);
+        Assert.Equal(head, _world.Open().Head());
+        Assert.Equal([Catalogue.RelativePath], Changed);
+    }
+
+    [Theory]
     [InlineData("a merge")]
     [InlineData("a rebase")]
     [InlineData("a cherry-pick")]

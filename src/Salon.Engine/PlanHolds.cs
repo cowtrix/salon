@@ -23,7 +23,8 @@ public sealed partial class PlanBranches
         try
         {
             var config = ConfigLoader.Load(repository.MainRootFolder);
-            return Incoming(tip, from) is { } paths
+            return Incoming(tip, from) is { } incoming
+                && BearingOnChecks(incoming) is var paths
                 && config.LandingChecks.All(check => config.CheckIgnores.TryGetValue(check, out var ignores) && paths.All(path => Globs.MatchesAny(ignores, path)));
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)
@@ -37,7 +38,11 @@ public sealed partial class PlanBranches
     /// commit itself, or everything but the catalogue, which moves the repository's branch with each address given.
     /// </summary>
     public bool HoldsAllOf(string tip, string from) =>
-        repository.IsAncestor(from, tip) || Incoming(tip, from) is { Count: > 0 } paths && paths.All(path => path == Catalogue.RelativePath);
+        repository.IsAncestor(from, tip) || Incoming(tip, from) is { Count: > 0 } paths && BearingOnChecks(paths).Count == 0;
+
+    // Salon's catalogue changes with each address given, so no check's result is taken to rest on it.
+    private static IReadOnlyList<string> BearingOnChecks(IReadOnlyList<string> paths) =>
+        [.. paths.Where(path => path != Catalogue.RelativePath)];
 
     // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.
     private IReadOnlyList<string>? Incoming(string tip, string from)

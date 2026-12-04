@@ -33,8 +33,9 @@ public class SimulatedTestRepoDriverTests
         Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
         Assert.Equal(result.TaskBranch, repo.Branch(result.TaskId));
         Assert.Contains(result.TaskBranch, repo.SalonBranches());
-        Assert.Equal(head, repo.Head());
-        Assert.All(repo.StatusBesidesCatalogue(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
+        Assert.Equal([head], repo.Parents(repo.Head()));
+        Assert.Equal([Catalogue.RelativePath], repo.ChangedIn(repo.Head()));
+        Assert.All(repo.Status(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
         Assert.True(File.Exists(Path.Combine(repo.TasksDirectory, result.TaskId, "task.json")));
         Assert.Equal(0, repo.WorkingCopyCount());
         Assert.Equal(["build", "test"], repo.Events(result.TaskId).OfType<CheckResult>().Select(c => c.Name));

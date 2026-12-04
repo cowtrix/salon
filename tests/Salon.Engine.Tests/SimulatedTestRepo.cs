@@ -145,7 +145,7 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             : $" D {path}")];
     }
 
-    /// <summary>What changed, without the catalogue that a started task leaves uncommitted in the main checkout.</summary>
+    /// <summary>What changed, without the catalogue, which is left uncommitted where it could not be committed.</summary>
     public string[] StatusBesidesCatalogue() =>
         [.. Status().Where(l => !l.EndsWith("docs/salon/catalogue.json", StringComparison.Ordinal))];
 

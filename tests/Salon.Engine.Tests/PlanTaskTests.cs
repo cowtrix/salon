@@ -94,7 +94,8 @@ public class PlanTaskTests
         Assert.Equal([Document], repo.ChangedIn(tip));
         Assert.Equal(tip, Assert.Single(Plan(repo).Tasks).Merged);
 
-        Assert.Equal(head, repo.Head());
+        Assert.Equal([head], repo.Parents(repo.Head()));
+        Assert.Equal([Catalogue.RelativePath], repo.ChangedIn(repo.Head()));
         Assert.False(repo.HeadHas("src/ok.txt"));
         Assert.Equal(Text, File.ReadAllText(Path.Combine(repo.Root, Document)));
         Assert.Equal(0, repo.WorkingCopyCount());

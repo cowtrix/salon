@@ -21,7 +21,8 @@ public class DriverTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
         Assert.NotEqual(head, repo.Rev(result.TaskBranch));
-        Assert.Equal(head, repo.Head());
+        Assert.Equal([head], repo.Parents(repo.Head()));
+        Assert.Equal([Catalogue.RelativePath], repo.ChangedIn(repo.Head()));
         Assert.Equal("main", repo.CheckedOutBranch());
         Assert.All(repo.StatusBesidesCatalogue(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
         Assert.True(File.Exists(Path.Combine(repo.Root, "docs", "salon", "tasks", result.TaskId, "task.json")));
@@ -305,15 +306,15 @@ public class DriverTests
     public async Task Rejecting_the_gate_ends_the_task_and_merges_nothing()
     {
         using var repo = new SimulatedTestRepo();
-        var head = repo.Head();
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
+        var started = repo.Head();
 
         var result = await driver.DecideAsync(task.TaskId, approve: false);
 
         Assert.Equal(TaskOutcome.Rejected, result.Outcome);
         Assert.Equal(TaskOutcome.Rejected, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
-        Assert.Equal(head, repo.Rev("main"));
+        Assert.Equal(started, repo.Rev("main"));
         Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
         await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: false));
     }

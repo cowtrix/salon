@@ -94,7 +94,8 @@ public class PlanBuildingTests
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         var started = Assert.IsType<TaskStarted>(repo.Events("t")[0]);
-        Assert.Equal((head, null, null), (started.BaseCommit, started.Plan, started.Territory));
+        Assert.Equal([head], repo.Parents(started.BaseCommit!));
+        Assert.Equal((null, null), (started.Plan, started.Territory));
         Assert.Equal(["TST-PL-3c"], started.Steps);
         var finished = Assert.Single(repo.Events("t").OfType<ToolCallFinished>());
         Assert.Equal((0, "Step c is ticked, by TST-TK-1."), (finished.ExitCode, finished.Output));

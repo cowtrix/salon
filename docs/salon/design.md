@@ -2102,7 +2102,8 @@ main checkout has. What a person has staged stays staged, and their other change
 touched. A task that is not of a plan starts from that commit.
 
 The file is left uncommitted, and the address given all the same, where no branch is checked
-out; where anything is under way (a merge, a rebase, a cherry-pick, a revert, a run of
+out; where the branch is a task's or a plan's, which a commit would move from where salon
+left it; where anything is under way (a merge, a rebase, a cherry-pick, a revert, a run of
 picks, or paths left unmerged); where the address is asked for from a linked worktree and
 not the main checkout; and where the commit cannot be made (an index lock, a refusal by git,
 an ignore rule over a file not yet committed). Only the last is reported: with the task's
@@ -2112,7 +2113,9 @@ number from being given twice.
 
 The repository's branch therefore moves with each address. A plan's branch that is behind it
 by this file alone counts as holding it: nothing is taken in, no check runs again, and an
-approved landing still lands, by a merge where the branch is not checked out.
+approved landing still lands, by a merge where the branch is not checked out. Where it is
+taken in with other changes, it counts against no check's carrying, and holds no taking in
+back from a landing's checks.
 
 | Kind | Code | What it is |
 |---|---|---|

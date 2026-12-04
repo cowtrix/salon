@@ -45,7 +45,8 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     /// The next address of a kind: above every number of that kind this has given, and above
     /// <paramref name="inUse"/>, the highest the caller knows to be in use, so that counters which were lost
     /// or put back cannot give an address a second time. The file is written before the address is given, and
-    /// committed alone where the main checkout has a branch checked out and nothing under way.
+    /// committed alone where the main checkout has a branch checked out, other than a task's or a plan's, and
+    /// nothing under way.
     /// </summary>
     public Address Mint(string kind, long inUse = 0)
     {
@@ -120,7 +121,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         try
         {
             var repository = SourceRepositories.Open(_sourceControl, mainCheckout);
-            if (!SamePath(repository.RootFolder, repository.MainRootFolder) || repository.CheckedOutBranch() is null || repository.UnderWay() is not null)
+            if (!SamePath(repository.RootFolder, repository.MainRootFolder) || repository.CheckedOutBranch() is not { } branch || IsOfAnAddress(branch) || repository.UnderWay() is not null)
             {
                 return null;
             }
@@ -138,6 +139,13 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
             return $"{RelativePath} was not committed with {given}: {(why.Length > 300 ? $"{why[..300]}…" : why)}";
         }
     }
+
+    // A task's or a plan's branch. A commit would move it from where salon left it, and the task would be
+    // refused as moved outside salon, or a landing's approval withdrawn.
+    private bool IsOfAnAddress(string branch) =>
+        branch.Split('/') is [_, var rest]
+        && Addresses.Parse($"{prefix}-{rest.ToUpperInvariant()}") is { Kind: Addresses.Task or Addresses.Plan } named
+        && named.Branch == branch;
 
     private bool CanOpen()
     {
