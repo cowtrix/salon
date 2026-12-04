@@ -14,7 +14,7 @@ public static class PlanCheck
         var plans = current.Documents;
         WriteUnread(output, current);
         var together = Plans.CheckTogether(plans);
-        var problems = plans.SelectMany(Plans.Check).Concat(together.Problems).ToList();
+        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
         foreach (var problem in problems)
         {
             output.WriteLine($"{problem.Plan}: {problem.Message}");

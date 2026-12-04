@@ -209,6 +209,19 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       so, checks the checkout's copy where there is one and names none of its steps as
       running side by side. A plan that needs it is not approved or changed, and the page
       lists that among what its approval would be refused for.
+12. **A rule added later binds new approvals and changes.** Changed 2026-12-05, SAL-TK-206.
+    The human, 2026-12-04: "A rule added later should bind new approvals and changes, not
+    hold approved plans."
+    - A plan whose approval is recorded, ended since or not, is not refused for a rule about
+      that plan alone (`Plans.Check`), whether `salon plan check`, the `plans` check or the
+      approval of a plan that needs it reads it. The `plans` check asks the logs under the
+      repository's root, since a worktree's are not current.
+    - What plans are refused for together (`Plans.CheckTogether`), such as a circle through
+      two of them, binds approved plans too.
+    - A change to an approved plan is refused for what it adds under today's rules, told
+      apart by the kind of problem and the step's letter, against the plan's document as it
+      stood on its branch. A document that holds the change already adds nothing.
+    - A plan not approved is held to every rule, as is one whose log cannot be read.
 
 Where plans and task state live is proposed in section 8.
 

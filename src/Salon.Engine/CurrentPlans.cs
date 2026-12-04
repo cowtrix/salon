@@ -56,7 +56,14 @@ public static class CurrentPlans
             try
             {
                 var state = new PlanLog(checkout, plan).State();
-                if (state is not { Approved: true, Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
+                if (!state.Approved)
+                {
+                    continue;
+                }
+
+                // Said of the checkout's copy too, which stands where the plan has ended or its branch cannot be read.
+                plans = [.. plans.Select(p => p.Document.Address == plan ? p with { Document = p.Document with { Approved = true } } : p)];
+                if (state is not { Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
                 {
                     continue;
                 }
@@ -82,5 +89,25 @@ public static class CurrentPlans
             unread);
     }
 
-    private static CurrentPlan Of(string path, Address plan, string text, PlanState? state) => new(path, text, Plans.Read(plan, text), state);
+    /// <summary>
+    /// Plans read from a folder, each marked approved where the logs under <paramref name="root"/> record its
+    /// approval. One whose log cannot be read is left unmarked.
+    /// </summary>
+    public static IReadOnlyList<PlanDocument> Marked(string root, IReadOnlyList<PlanDocument> plans) =>
+        [.. plans.Select(plan => plan with { Approved = Approved(root, plan.Address) })];
+
+    private static bool Approved(string root, Address plan)
+    {
+        try
+        {
+            return new PlanLog(root, plan).State().Approved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static CurrentPlan Of(string path, Address plan, string text, PlanState? state) =>
+        new(path, text, Plans.Read(plan, text) with { Approved = state is not null }, state);
 }

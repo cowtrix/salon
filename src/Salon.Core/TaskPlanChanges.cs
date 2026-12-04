@@ -170,9 +170,7 @@ public static class TaskPlanChanges
 
         var was = Plans.Read(plan, before);
         var now = Plans.Read(plan, after);
-        var refusals = new List<string>();
-        var problems = Plans.Check(was).Select(p => (p.Code, p.Letter)).ToHashSet();
-        refusals.AddRange(Plans.Check(now).Where(p => !problems.Contains((p.Code, p.Letter))).Select(p => p.Message));
+        var refusals = Plans.Brought(was, now).Select(p => p.Message).ToList();
         if (refusals.Count > 0)
         {
             return refusals;

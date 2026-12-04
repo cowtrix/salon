@@ -37,7 +37,8 @@ internal static class CheckRuns
             var listed = asked is var (task, threads) && writes is { } plan && PlanFiles.PathsOf(folder, plan) is [var path, ..]
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
-            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes, rewritten, listed);
+            // Approval is recorded under the repository's root, which a worktree is not.
+            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed);
             return (passed ? 0 : 1, output, null);
         }
 

@@ -66,12 +66,14 @@ public static class PlanChanges
         }
 
         var before = Plans.AsApproved(plan, state.Steps);
-        var after = Plans.Read(plan, changedText);
+        var after = Plans.Read(plan, changedText) with { Approved = true };
         var root = repository.MainRootFolder;
         var current = CurrentPlans.Read(root, () => repository);
         IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), after];
         List<string> refusals =
         [
+            // Against the document as it stood, not the approved steps, which hold nothing of what could not be read.
+            .. Plans.Brought(Plans.Read(plan, text), after).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root))),
             .. current.Refusals(plan, plans),
         ];

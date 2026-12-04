@@ -147,7 +147,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   is not refused for uncommitted changes to the checkout's copy of a plan read from a
   branch. `design.md` says which copy is read. Tests cover an approval that passes because
   of a change that only the needed plan's branch holds.
-- [ ] [[c]] {after b} **New rules spare approved plans.**
+- [x] [[c]] {after b; by SAL-TK-206} **New rules spare approved plans.**
   `PlanRuns.Refusals`, `salon plan check` and the `plans` check do not refuse an approved
   plan for a rule of `Plans.Check` about that plan alone. Problems between plans, such as a
   cycle, are still refused. `PlanChanges.Read` refuses the problems that are new, by code

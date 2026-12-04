@@ -1064,7 +1064,8 @@ public static class PlanRuns
 
     /// <summary>
     /// What stands in the way of approving a plan, each in words; empty when nothing does. The plan is one of
-    /// <paramref name="plans"/>, which are every plan of the repository as committed.
+    /// <paramref name="plans"/>, which are every plan of the repository as committed. Each is held by itself to what
+    /// <see cref="Plans.Binding"/> holds against it, and all of them to what they are refused for together.
     /// </summary>
     public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths)
     {
@@ -1077,7 +1078,7 @@ public static class PlanRuns
 
         // A plan that waits on one that is refused could never finish.
         var needed = Needed(plan, plans);
-        refusals.AddRange(plans.Where(p => needed.Contains(p.Address)).SelectMany(Plans.Check)
+        refusals.AddRange(plans.Where(p => needed.Contains(p.Address)).SelectMany(Plans.Binding)
             .Concat(Plans.CheckTogether(plans).Problems.Where(p => needed.Contains(p.Plan)))
             .Select(p => p.Plan == plan ? p.Message : $"{p.Plan}: {p.Message}")
             .Distinct());
