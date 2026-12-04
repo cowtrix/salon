@@ -241,7 +241,7 @@ internal sealed class StepToolCalls
     public static Task<string> AddBudget(
         IHttpContextAccessor accessor,
         [Description("The task, by its address or its id.")] string task,
-        [Description("How many tokens to add, a whole number.")] long tokens,
+        [Description("How many weighted tokens to add, a whole number.")] long tokens,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.AddBudget, [task, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
@@ -260,7 +260,7 @@ internal sealed class StepToolCalls
         [Description("The step lines to change or add, each as the plan's document writes a step. Empty to change none.")] string lines,
         [Description("One line for the user, saying why.")] string why,
         [Description("The paths the plan's tasks may write, separated by commas. Leave out to keep them.")] string? territory = null,
-        [Description("Tokens to add to the plan's budget, a whole number. Leave out to add none.")] long? tokens = null,
+        [Description("Weighted tokens to add to the plan's budget, a whole number. Leave out to add none.")] long? tokens = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
@@ -278,7 +278,7 @@ internal sealed class StepToolCalls
     public static Task<string> AddPlanBudget(
         IHttpContextAccessor accessor,
         [Description("The plan, by its address.")] string plan,
-        [Description("How many tokens to add, a whole number.")] long tokens,
+        [Description("How many weighted tokens to add, a whole number.")] long tokens,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.AddPlanBudget, [plan, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
@@ -311,7 +311,7 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("A few plain words that say what the task is.")] string name,
         [Description("What the task is to do, written for an agent that knows nothing of this conversation: what is wanted, where, and how to tell it is done.")] string description,
-        [Description("The most tokens it may use, or 0 for the repository's own budget.")] long budget,
+        [Description("The most weighted tokens it may use, or 0 for the repository's own budget.")] long budget,
         [Description("The tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted.")] string why,
         [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
         [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\", \"goesTo\" }, as your instructions describe.")] JsonElement? steps = null,

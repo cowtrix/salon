@@ -36,7 +36,53 @@ public class FolderTaskFeedTests
 
     private static string Json(TaskView view) => JsonSerializer.Serialize(view);
 
-    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
+    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
+
+    private static void Weigh(TestRepo repo, SalonConfig config, double weight) =>
+        repo.WriteConfig(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => weight) });
+
+    [Fact]
+    public async Task A_changed_weight_changes_a_tasks_view_with_nothing_else_changed()
+    {
+        using var repo = new TestRepo();
+        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        feed.Refresh();
+        Assert.Equal(100, feed.Find("r")!.WeightedTokens);
+        Assert.False(feed.Refresh());
+
+        Weigh(repo, config, 2.5);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(250, feed.Find("r")!.WeightedTokens);
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public async Task While_salon_json_cannot_be_read_a_view_gives_no_weighted_use_and_gives_it_again_once_it_reads()
+    {
+        using var repo = new TestRepo();
+        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        feed.Refresh();
+
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+
+        Assert.True(feed.Refresh());
+        var broken = feed.Find("r")!;
+        Assert.Null(broken.WeightedTokens);
+        Assert.Null(broken.WeightedByModel);
+        Assert.All(broken.Steps, step => Assert.Null(step.WeightedTokens));
+        Assert.Equal(100, broken.TokensByModel.Values.Sum());
+        Assert.False(feed.Refresh());
+
+        Weigh(repo, config, 3);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(300, feed.Find("r")!.WeightedTokens);
+    }
 
     [Fact]
     public async Task It_lists_the_tasks_of_the_repository_newest_first()
@@ -375,7 +421,7 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
-        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.Commit("A plan and a past task");
         var feed = Feed(repo);
 
@@ -386,6 +432,32 @@ public class FolderTaskFeedTests
         var approval = PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), null, TimeProvider.System);
         Assert.Equal(shown.Account(), approval.Worked.Account());
         Assert.Equal(700, approval.Approved.Budget);
+    }
+
+    [Fact]
+    public void The_page_works_a_budget_out_again_when_a_weight_changes_and_keeps_the_plan_while_salon_json_cannot_be_read()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
+        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
+        repo.Commit("A plan and a past task");
+        var feed = Feed(repo);
+        PlanView Shown()
+        {
+            feed.Refresh();
+            return Assert.Single(feed.Plans).Plan;
+        }
+
+        Assert.Equal(700, Shown().WorkedOut!.Total);
+
+        repo.WriteConfig(TestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["strong"] = 2 } });
+        Assert.Equal(1400, Shown().WorkedOut!.Total);
+
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+        Assert.Null(Shown().WorkedOut);
+
+        repo.WriteConfig(TestRepo.DefaultConfig);
+        Assert.Equal(700, Shown().WorkedOut!.Total);
     }
 
     [Fact]
@@ -569,6 +641,42 @@ public class FolderTaskFeedTests
 
         Assert.True(feed.Refresh());
         Assert.DoesNotContain(Assert.Single(feed.Plans).Plan.Escalations, e => e.TaskId == "of-plan");
+    }
+
+    [Fact]
+    public async Task A_plans_view_is_weighted_anew_as_salon_json_changes_and_raises_nothing_for_the_budget_while_it_cannot_be_read()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+        var config = ConfigLoader.Load(repo.Root);
+        var feed = Feed(repo);
+        PlanView Shown() => Assert.Single(feed.Plans).Plan;
+        feed.Refresh();
+        var used = Shown().Spent!.Used;
+        Assert.True(used > 0);
+        Assert.Single(Shown().Escalations, e => e.About == Escalations.Budget);
+
+        void Write(string text) => repo.Write(SalonConfig.RelativePath, text);
+        var tripled = SalonJson.Serialize(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => 3.0) });
+        Write(tripled);
+        Assert.True(feed.Refresh());
+        Assert.Equal(used * 3, Shown().Spent!.Used);
+
+        Write("{ not json");
+        Assert.True(feed.Refresh());
+        Assert.Null(Shown().Spent);
+        Assert.DoesNotContain(Shown().Escalations, e => e.About == Escalations.Budget);
+        Assert.Single(Shown().Escalations, e => e.TaskId == "of-plan");
+
+        Write(tripled);
+        Assert.True(feed.Refresh());
+        Assert.Equal(used * 3, Shown().Spent!.Used);
+        Assert.Single(Shown().Escalations, e => e.About == Escalations.Budget);
     }
 
     [Fact]

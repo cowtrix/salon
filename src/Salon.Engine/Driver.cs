@@ -120,7 +120,7 @@ public sealed class Driver
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl);
+        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -367,16 +367,18 @@ public sealed class Driver
         }
         else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
         {
-            if (task.PlanSpent() is not { } spent)
+            // Where the weights cannot be read nothing is held to a plan's budget, and the task goes on.
+            var spent = task.PlanSpent(out var unweighed);
+            if (spent is null && !unweighed)
             {
                 throw new SalonSetupException(SetupError.LimitReached,
                     $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
             }
 
-            if (spent.Out)
+            if (spent is { Out: true })
             {
                 throw new SalonSetupException(SetupError.LimitReached,
-                    $"Plan {task.State.Plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <tokens>");
+                    $"Plan {task.State.Plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <weighted tokens>");
             }
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
@@ -662,13 +664,16 @@ public sealed class Driver
             if (task.State.PlanStop)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <tokens>', then resume the task.");
+                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <weighted tokens>', then resume the task.");
             }
 
-            if (tokens <= 0 || task.State.Budget + tokens <= task.State.TokensUsed)
+            // What the task has used now, under the weights now, whatever the log's stop recorded.
+            var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            // A sum past the largest number wraps below what is used, and is refused with the rest.
+            if (tokens <= 0 || task.State.Budget + tokens <= used)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {task.State.TokensUsed} tokens of a budget of {task.State.Budget}. Raise it by more than {task.State.TokensUsed - task.State.Budget}.");
+                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -910,12 +915,26 @@ public sealed class Driver
             }
         }
 
-        /// <summary>How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log cannot be read just now.</summary>
-        public PlanSpent? PlanSpent()
+        /// <summary>
+        /// How the task's plan stands against its budget. Null for a task of no plan, and where the plan's log or
+        /// the weights it is counted with cannot be read just now.
+        /// </summary>
+        public PlanSpent? PlanSpent() => PlanSpent(out _);
+
+        /// <param name="unweighed">It is null for the weights: the main checkout's salon.json cannot be read.</param>
+        public PlanSpent? PlanSpent(out bool unweighed)
         {
+            unweighed = false;
             try
             {
-                return Plan is { } log && log.State() is { Approved: true } state ? driver.Limit.Plan(log.Plan, state) : null;
+                if (Plan is not { } log || log.State() is not { Approved: true } state)
+                {
+                    return null;
+                }
+
+                var spent = driver.Limit.TryPlan(log.Plan, state);
+                unweighed = spent is null;
+                return spent;
             }
             catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
             {
@@ -928,7 +947,7 @@ public sealed class Driver
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                switch (Planner.Next(State, workflow))
+                switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
                         Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
@@ -2006,7 +2025,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll(), config);
+                var text = SummaryWriter.Write(_store.ReadAll(), ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -2034,7 +2053,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, config));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 

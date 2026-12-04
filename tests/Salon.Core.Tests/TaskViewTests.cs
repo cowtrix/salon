@@ -105,9 +105,9 @@ public class TaskViewTests
         [.. Logs[name].Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })];
 
     internal static TaskView ViewOf(params TaskEvent[] events) =>
-        TaskView.Build("r", Workflow, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })]);
+        TaskView.Build("r", Workflow, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i) })], weights: new SalonConfig());
 
-    internal static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name));
+    internal static TaskView View(string name) => TaskView.Build("r", Workflow, Stamped(name), weights: new SalonConfig());
 
     private static StepStatus[] Statuses(TaskView view) => [.. view.Steps.Select(s => s.Status)];
 
@@ -385,12 +385,44 @@ public class TaskViewTests
     public void Tokens_by_step_and_by_model_each_add_up_to_the_tasks_total(string name)
     {
         var events = Stamped(name);
-        var view = TaskView.Build("r", Workflow, events);
-        var total = TaskState.Fold(events).TokensUsed;
+        var view = TaskView.Build("r", Workflow, events, weights: new SalonConfig());
+        var total = TaskState.Fold(events).TokensByModel.Values.Sum();
 
-        Assert.Equal(total, view.TokensUsed);
+        Assert.Equal(total, view.WeightedTokens);
         Assert.Equal(total, view.Steps.Sum(s => s.Tokens));
+        Assert.Equal(total, view.Steps.Sum(s => s.WeightedTokens));
         Assert.Equal(total, view.TokensByModel.Values.Sum());
+        Assert.Equal(total, view.WeightedByModel!.Values.Sum());
+    }
+
+    [Fact]
+    public void A_log_already_written_counts_weighted_for_the_task_each_model_and_each_step()
+    {
+        var weights = new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "model-s", ["verifier"] = "model-v" },
+            Weights = new Dictionary<string, double> { ["strong"] = 0.05, ["verifier"] = 3 },
+        };
+
+        var view = TaskView.Build("r", Workflow, Stamped("at the gate"), weights: weights);
+
+        Assert.Equal(114, view.WeightedTokens);
+        Assert.Equal(9, view.WeightedByModel!["model-s"]);
+        Assert.Equal(105, view.WeightedByModel["model-v"]);
+        Assert.Equal([9L, 0, 105, 0], view.Steps.Select(s => s.WeightedTokens!.Value));
+        Assert.Equal([180, 0, 35, 0], view.Steps.Select(s => s.Tokens));
+        Assert.Equal(215, view.Steps.SelectMany(s => s.Attempts).Sum(a => a.InputTokens + a.OutputTokens));
+    }
+
+    [Fact]
+    public void A_view_given_no_weights_gives_no_weighted_use()
+    {
+        var view = TaskView.Build("r", Workflow, Stamped("at the gate"));
+
+        Assert.Null(view.WeightedTokens);
+        Assert.Null(view.WeightedByModel);
+        Assert.All(view.Steps, s => Assert.Null(s.WeightedTokens));
+        Assert.Equal(215, view.TokensByModel.Values.Sum());
     }
 
     [Fact]

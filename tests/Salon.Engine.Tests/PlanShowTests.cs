@@ -34,7 +34,7 @@ public sealed class PlanShowTests
     {
         using var repo = Approved();
 
-        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main: 0 of 2 steps done.", "Budget: 0 of 1000 tokens used."], Shown(repo));
+        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main: 0 of 2 steps done.", "Budget: 0 of 1000 weighted tokens used."], Shown(repo));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class PlanShowTests
                 "Errors in TST-PL-1 on tst/pl-1:",
                 "  Line 3 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
                 "  Line 4 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
-                "Budget: 0 of 1000 tokens used.",
+                "Budget: 0 of 1000 weighted tokens used.",
             ],
             Shown(repo));
     }
@@ -60,6 +60,6 @@ public sealed class PlanShowTests
         using var repo = Approved();
         OnBranch(repo, null);
 
-        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main: docs/salon/plans/TST-PL-1-a-plan.md is not on tst/pl-1.", "Budget: 0 of 1000 tokens used."], Shown(repo));
+        Assert.Equal(["TST-PL-1 on tst/pl-1, landing in main: docs/salon/plans/TST-PL-1-a-plan.md is not on tst/pl-1.", "Budget: 0 of 1000 weighted tokens used."], Shown(repo));
     }
 }

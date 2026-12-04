@@ -47,8 +47,8 @@
     <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
     <div>
         <dt>Tokens</dt>
-        <dd>
-            @Format.Tokens(task.TokensUsed)
+        <dd data-tip="Weighted tokens">
+            @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
             @if (task.Budget > 0)
             {
                 <span class="muted"> of @Format.Tokens(task.Budget)</span>
@@ -110,7 +110,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+            <p class="muted note" data-tip="Weighted tokens">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
         }
     </div>
 }
@@ -133,15 +133,15 @@ else if (task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
         }
         else if (stop.Plan is { } plan)
         {
-            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
+            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
         }
         else
         {
-            <b>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
+            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
         }
         @if (!task.Finished)
         {

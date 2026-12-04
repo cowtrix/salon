@@ -42,7 +42,7 @@ public class ToolsTests
         Assert.Contains("git version", finished[0].Output);
         Assert.Contains(Texts(events), t => t.StartsWith("fake: build said: build exited with code 0 after ", StringComparison.Ordinal) && t.Contains("git version"));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events));
+        Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events, new SalonConfig()));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class ToolsTests
         Assert.Equal((tool, "Some.Test"), (refused.Tool, Assert.Single(refused.Select)));
         Assert.Contains(reason, refused.Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
-        Assert.Contains($"- implement attempt 1: none carried out, 1 refused", SummaryWriter.Write(events));
+        Assert.Contains($"- implement attempt 1: none carried out, 1 refused", SummaryWriter.Write(events, new SalonConfig()));
     }
 
     [Fact]

@@ -111,7 +111,7 @@ internal static class Samples
     ];
 
     public static TaskView Build(string taskId, params TaskEvent[] events) =>
-        TaskView.Build(taskId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })]) with { Repository = FakeFeed.Demo };
+        TaskView.Build(taskId, Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1, At = Start.AddSeconds(i * 10) })], weights: new SalonConfig()) with { Repository = FakeFeed.Demo };
 
     public static TaskView AtGate(string taskId = "20261125-0900-reviewed", string description = "Add a greeting") => Build(taskId, ToTheGate(taskId, description));
 

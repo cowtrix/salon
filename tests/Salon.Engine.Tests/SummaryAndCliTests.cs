@@ -38,7 +38,7 @@ public class SummaryTests
     {
         var approved = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Approved", "summary.md")).ReplaceLineEndings("\n");
 
-        var actual = SummaryWriter.Write(RecordedLog());
+        var actual = SummaryWriter.Write(RecordedLog(), new SalonConfig());
         if (actual != approved)
         {
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "Approved", "summary.received.md"), actual);
@@ -58,7 +58,107 @@ public class SummaryTests
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "2222222222", Result = "done" },
         ];
 
-        Assert.Contains("| 30 | 22222222", SummaryWriter.Write(events));
+        Assert.Contains("| 30 | 22222222", SummaryWriter.Write(events, new SalonConfig()));
+    }
+
+    /// <summary>Two finished attempts on two models, and one that never finished on a model no role level names.</summary>
+    private static IReadOnlyList<TaskEvent> OnSeveralModels() =>
+    [
+        new TaskStarted { TaskId = "r", WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = "salon/r" },
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "1111111111", Model = "model-b" },
+        new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100, OutputTokens = 1 },
+        new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "2222222222", Result = "done" },
+        new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "2222222222", Model = "model-a" },
+        new UsageReported { StepId = "review", Attempt = 1, InputTokens = 200, OutputTokens = 10 },
+        new StepFinished { StepId = "review", Attempt = 1, Succeeded = false, Result = "no" },
+        new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "2222222222", Model = "model-z" },
+        new UsageReported { StepId = "implement", Attempt = 2, InputTokens = 7, OutputTokens = 0 },
+        new UsageReported { StepId = "elsewhere", Attempt = 1, InputTokens = 3, OutputTokens = 0 },
+    ];
+
+    private static readonly SalonConfig Weighing = new()
+    {
+        Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b" },
+        Weights = new Dictionary<string, double> { ["cheap"] = 0.05, ["strong"] = 2 },
+    };
+
+    [Fact]
+    public void A_summary_gives_its_tokens_weighted_and_each_models_unweighted()
+    {
+        var summary = SummaryWriter.Write(OnSeveralModels(), Weighing);
+
+        // 101 doubled, 210 at a twentieth, and 7 and 3 as they are: 222.5, rounded up once.
+        Assert.Contains("\ntokens: 223\nby-model: =3, model-a=210, model-b=101, model-z=7\n", summary);
+        Assert.Contains("| implement | 1 | model-b | passed: done | 202 |", summary);
+        Assert.Contains("| review | 1 | model-a | failed: no | 11 |", summary);
+        Assert.Equal(summary, SummaryWriter.Write(OnSeveralModels(), Weighing));
+    }
+
+    [Fact]
+    public void A_summary_written_without_weights_leaves_its_tokens_unsaid_and_still_gives_each_models()
+    {
+        var summary = SummaryWriter.Write(OnSeveralModels(), null);
+
+        Assert.Contains("\ntokens: \nby-model: =3, model-a=210, model-b=101, model-z=7\n", summary);
+        Assert.Contains("| implement | 1 | model-b | passed: done |  | 22222222 |", summary);
+        Assert.Contains("| review | 1 | model-a | failed: no |  |  |", summary);
+    }
+
+    [Theory]
+    [InlineData(true, "=3, model-a=210, model-b=101, model-z=7")]
+    [InlineData(false, "none")]
+    public void What_a_summary_writes_of_its_models_is_read_back(bool used, string line)
+    {
+        IReadOnlyList<TaskEvent> log = used ? OnSeveralModels() : [OnSeveralModels()[0]];
+
+        var summary = SummaryWriter.Write(log, Weighing);
+
+        Assert.Contains($"\nby-model: {line}\n", summary);
+        Assert.Equal(TaskState.Fold(log).TokensByModel.OrderBy(m => m.Key, StringComparer.Ordinal), SummaryWriter.ReadByModel(line)!.OrderBy(m => m.Key, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("many")]
+    [InlineData("model-a")]
+    [InlineData("model-a=")]
+    [InlineData("model-a=-1")]
+    [InlineData("model-a=1,")]
+    [InlineData("model-a=1, model-a=2")]
+    public void A_garbled_line_of_models_is_not_read(string line) => Assert.Null(SummaryWriter.ReadByModel(line));
+
+    [Fact]
+    public async Task A_tasks_summary_is_weighted_as_the_main_checkouts_salon_json_says_when_it_is_written()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var main = new TempFolder();
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { InputTokens = 100 })));
+        Directory.CreateDirectory(Path.Combine(main.Path, "docs", "salon"));
+        var config = SimulatedTestRepo.DefaultConfig;
+        File.WriteAllText(Path.Combine(main.Path, SalonConfig.RelativePath), SalonJson.Serialize(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => 3.0) }));
+        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = main.Path };
+
+        var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
+        Assert.Contains("\ntokens: 300\nby-model: model-b=100\n", written);
+    }
+
+    [Fact]
+    public async Task A_task_ends_with_its_summary_while_salon_json_cannot_be_read()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var main = new TempFolder();
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { InputTokens = 100 })));
+        Directory.CreateDirectory(Path.Combine(main.Path, "docs", "salon"));
+        File.WriteAllText(Path.Combine(main.Path, SalonConfig.RelativePath), "{ not json");
+        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = main.Path };
+
+        var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
+        Assert.Contains("\ntokens: \nby-model: model-b=100\n", written);
     }
 
     [Fact]
@@ -70,7 +170,7 @@ public class SummaryTests
             new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
         ];
 
-        var lines = SummaryWriter.Write(events).Split('\n');
+        var lines = SummaryWriter.Write(events, new SalonConfig()).Split('\n');
 
         Assert.Equal(["---", "task: r", "address: SAL-TK-7", "workflow: direct"], lines.Take(4));
     }
@@ -84,7 +184,7 @@ public class SummaryTests
             new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
         ];
 
-        var summary = SummaryWriter.Write(events);
+        var summary = SummaryWriter.Write(events, new SalonConfig());
 
         Assert.DoesNotContain("address:", summary);
         Assert.Equal(["---", "task: r", "workflow: direct"], summary.Split('\n').Take(3));
@@ -104,7 +204,7 @@ public class SummaryTests
     [Fact]
     public void The_same_log_always_gives_the_same_summary()
     {
-        Assert.Equal(SummaryWriter.Write(RecordedLog()), SummaryWriter.Write(RecordedLog()));
+        Assert.Equal(SummaryWriter.Write(RecordedLog(), new SalonConfig()), SummaryWriter.Write(RecordedLog(), new SalonConfig()));
     }
 
     [Fact]
@@ -115,7 +215,7 @@ public class SummaryTests
         var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
-        Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId)).Trim(), written);
+        Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId), SimulatedTestRepo.DefaultConfig).Trim(), written);
         Assert.Contains("stopped: gate", written);
     }
 }
@@ -315,7 +415,7 @@ public class CliTests
         Assert.Equal(1, shown.ExitCode);
         Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
         Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
-        Assert.Contains("salon budget <task-id> <tokens>", shown.Output);
+        Assert.Contains("salon budget <task-id> <weighted tokens>", shown.Output);
         Assert.Contains("salon update <task-id>", shown.Output);
         Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
         Assert.Contains("salon answer <task-id> <question> --option <letter> [<text>]", shown.Output);
@@ -381,7 +481,7 @@ public class CliTests
         var raised = Salon(repo, "budget", taskId, tokens);
 
         Assert.Equal(1, raised.ExitCode);
-        Assert.Contains("salon budget <task-id> <tokens>", raised.Output);
+        Assert.Contains("salon budget <task-id> <weighted tokens>", raised.Output);
         Assert.Equal(before, repo.Events(taskId).Count);
     }
 

@@ -87,7 +87,7 @@ public sealed record PlanApproved : PlanEvent
     public required string Into { get; init; }
     public required IReadOnlyList<ApprovedStep> Steps { get; init; }
 
-    /// <summary>In tokens.</summary>
+    /// <summary>In weighted tokens.</summary>
     public required long Budget { get; init; }
 
     /// <summary>The paths the plan's tasks may write, as globs.</summary>
@@ -477,7 +477,7 @@ public sealed record ChangeProposed : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Territory { get; init; }
 
-    /// <summary>The tokens to add to the plan's budget.</summary>
+    /// <summary>The weighted tokens to add to the plan's budget.</summary>
     public long Budget { get; init; }
 
     public string Why { get; init; } = "";
@@ -1088,7 +1088,7 @@ public static class PlanRuns
 
         if (budget <= 0)
         {
-            refusals.Add("A plan is approved with a budget in tokens, more than none.");
+            refusals.Add("A plan is approved with a budget in weighted tokens, more than none.");
         }
 
         if (territory.Count == 0 || territory.Any(string.IsNullOrWhiteSpace))

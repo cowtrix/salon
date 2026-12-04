@@ -159,14 +159,14 @@ public static class PlanCheck
 
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan || flags.Count != given.Count * 2 || given.Count != (budget is null ? 0 : 1))
         {
-            output.WriteLine("A plan is approved by its address, with a budget in tokens where one is to be used in place of its document's or the one worked out from its steps: salon plan approve SAL-PL-1 [--budget 2000000]");
+            output.WriteLine("A plan is approved by its address, with a budget in weighted tokens where one is to be used in place of its document's or the one worked out from its steps: salon plan approve SAL-PL-1 [--budget 2000000]");
             return Program.Invalid;
         }
 
         var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
-        output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch} from {approved.Into}.");
+        output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch} from {approved.Into}.");
         output.WriteLine($"Its tasks may write: {string.Join(", ", approved.Territory)}");
         foreach (var line in written.BudgetAccount())
         {
@@ -216,7 +216,7 @@ public static class PlanCheck
         }
 
         var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
-        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} of that budget." : "")}");
+        output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
@@ -286,7 +286,7 @@ public static class PlanCheck
         if (spent.Out)
         {
             output.WriteLine("The budget is used up: no step starts, and each task stops before its next agent step.");
-            output.WriteLine($"  salon plan budget {plan} <tokens to add>");
+            output.WriteLine($"  salon plan budget {plan} <weighted tokens to add>");
         }
 
         foreach (var waits in PlanEscalations.Current(new TaskArchive(repository.MainRootFolder, sourceControl), state, spent))
@@ -425,14 +425,25 @@ public static class PlanCheck
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
             || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var more) || more <= 0)
         {
-            output.WriteLine("A plan's budget is added to by its address, in tokens, more than none: salon plan budget SAL-PL-1 500000");
+            output.WriteLine("A plan's budget is added to by its address, in weighted tokens, more than none: salon plan budget SAL-PL-1 500000");
             return Program.Invalid;
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var state = PlanBudgets.Raise(repository, plan, more, time ?? TimeProvider.System);
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
-        output.WriteLine($"{plan}: {more} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.");
+        PlanSpent spent;
+        try
+        {
+            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl: sourceControl)).Plan(plan, state);
+        }
+        catch (SalonSetupException e)
+        {
+            // The tokens are recorded already, and must not be added twice.
+            output.WriteLine($"{plan}: {more} weighted tokens added. What the plan has used could not be counted: {e.Message}");
+            return Program.Ok;
+        }
+
+        output.WriteLine($"{plan}: {more} weighted tokens added. Budget: {spent.Used} of {spent.Budget} weighted tokens used.");
         if (spent.Out)
         {
             output.WriteLine("The budget is still used up.");

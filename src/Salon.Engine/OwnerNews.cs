@@ -81,7 +81,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 var settings = Settings(plan);
                 var conversation = Begun(plan, settings);
                 var waiting = Waiting(state);
-                foreach (var (key, text) in Owner.Events(state, waiting, Spending.Plan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                foreach (var (key, text) in Owner.Events(state, waiting, Spending.TryPlan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -294,7 +294,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 {
                     why = !state.Approved || state.Declined is not null ? "the plan has ended."
                         : state.DeskAdded > 0 ? "the Desk has added to this plan's budget once already."
-                        : ask.Tokens <= 0 || ask.Tokens > Escalations.TopUp(state.Budget, part) ? $"it is more than the Desk may add, which is {Escalations.TopUp(state.Budget, part)} tokens."
+                        : ask.Tokens <= 0 || ask.Tokens > Escalations.TopUp(state.Budget, part) ? $"it is more than the Desk may add, which is {Escalations.TopUp(state.Budget, part)} weighted tokens."
                         : null;
                     return why is null ? new PlanBudgetRaised { Tokens = ask.Tokens, By = "the Desk", Desk = true } : null;
                 });
@@ -312,7 +312,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         _host.Record(desk, new OwnerAskSettled { Ask = ask.Seq, Done = why is null, Message = why ?? "" });
         if (why is not null)
         {
-            _host.Say(desk, ConversationState.Salon, $"Plan {ask.Task} was not given {ask.Tokens} more tokens, as you asked: {why}");
+            _host.Say(desk, ConversationState.Salon, $"Plan {ask.Task} was not given {ask.Tokens} more weighted tokens, as you asked: {why}");
         }
 
         return stopped;
@@ -325,7 +325,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         {
             var state = log.State();
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            return Spending.Plan(plan, state).Out ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
+            return Spending.TryPlan(plan, state) is { Out: true } ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
         {
@@ -428,7 +428,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         var state = new PlanLog(repositoryRoot, plan).State();
-        foreach (var (key, _) in Owner.Events(state, Waiting(state), Spending.Plan(plan, state)))
+        foreach (var (key, _) in Owner.Events(state, Waiting(state), Spending.TryPlan(plan, state)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }
@@ -464,7 +464,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 var log = new PlanLog(repositoryRoot, plan);
                 var settings = Settings(plan);
                 var conversation = ConversationHost.Read(settings.Directory);
-                var escalations = PlanEscalations.Current(Archive, state, Spending.Plan(plan, state));
+                var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state));
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner))
                 {
                     if (!conversation.Told.TryGetValue(escalation.Key, out var line) || line == 0)

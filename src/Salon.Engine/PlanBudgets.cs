@@ -15,7 +15,7 @@ public static class PlanBudgets
     {
         if (tokens <= 0)
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"A plan's budget is added to in tokens, more than none, not {tokens}.");
+            throw new SalonSetupException(SetupError.NothingToActOn, $"A plan's budget is added to in weighted tokens, more than none, not {tokens}.");
         }
 
         var log = new PlanLog(repository.MainRootFolder, plan);
@@ -33,7 +33,7 @@ public static class PlanBudgets
 
             if (tokens > long.MaxValue - state.Budget)
             {
-                throw new SalonSetupException(SetupError.NothingToActOn, $"Plan {plan} has a budget of {state.Budget} tokens, and that many more cannot be added to it.");
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Plan {plan} has a budget of {state.Budget} weighted tokens, and that many more cannot be added to it.");
             }
 
             return new PlanBudgetRaised { Tokens = tokens, By = repository.UserName() };
