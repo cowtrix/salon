@@ -58,13 +58,21 @@ public sealed class ScriptFixture : IAsyncLifetime
     /// </summary>
     internal async Task RunAsync(string page, Func<BrowserTab, Task> test, int width = 800, int height = 600, bool dark = false, bool reducedMotion = false)
     {
-        var browser = await BrowserAsync();
+        // The pages are served only once there is a browser to ask for them.
+        await BrowserAsync();
         var path = $"/page-{Interlocked.Increment(ref _last)}";
         _pages[path] = page;
+        await VisitAsync(_origin + path, test, width, height, dark, reducedMotion);
+    }
+
+    /// <summary>As <see cref="RunAsync"/>, on a page that something else on this machine serves.</summary>
+    internal async Task VisitAsync(string url, Func<BrowserTab, Task> test, int width = 800, int height = 600, bool dark = false, bool reducedMotion = false)
+    {
+        var browser = await BrowserAsync();
         using var deadline = new CancellationTokenSource(TestWait);
         await using var tab = await browser.OpenTabAsync(deadline.Token);
         await tab.EmulateAsync(width, height, dark, reducedMotion);
-        Assert.Null(await tab.LoadAsync(_origin + path, LoadWait));
+        Assert.Null(await tab.LoadAsync(url, LoadWait));
         try
         {
             Assert.True(tab.Loaded, $"The page had not finished loading after {LoadWait.TotalSeconds:0} seconds.");

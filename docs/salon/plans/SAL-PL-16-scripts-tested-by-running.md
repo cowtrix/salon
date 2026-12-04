@@ -222,7 +222,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   Tests: the reading and each refusal in `Salon.Core.Tests`; `StepTools` with a looker that
   starts nothing; the tool server's parameter; and, in the `process` tier, a looker acting on a
   page of the test's own, with pictures between short waits that differ while something moves.
-- [ ] [[f]] {after c, d; small} **Salon's own page is driven.** Tests in `Salon.Engine.Tests`,
+- [x] [[f]] {after c, d; by SAL-TK-173; small} **Salon's own page is driven.** Tests in `Salon.Engine.Tests`,
   `Tier=process`, serve `serve --mock` from the built `salon.dll` as `PageLookerTests` does, and
   with the driver of SAL-PL-16a hold: the bar's panel opens on its stand-in, closes on Escape and
   opens on `/`; a click on a mark, found by its spoken name, selects it; a wheel turn and a drag
