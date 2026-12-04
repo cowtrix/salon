@@ -412,6 +412,34 @@ public class CliTests
     }
 
     [Fact]
+    public void An_answer_to_a_task_another_process_holds_ends_saying_it_is_kept_and_the_next_holder_records_it_once()
+    {
+        using var repo = new TestRepo();
+        var workflow = Path.Combine(repo.Root, ".git", "plan.json");
+        File.WriteAllText(workflow, SalonJson.Serialize(Templates.Load("direct") with { Id = Plans.Workflow }));
+        var ask = new FakeToolCall { Tool = Questions.Ask, Select = ["Who reads it?", "", "Step b"] };
+        var script = WriteScript(repo, Script(Passing with { ToolCalls = [ask] }, Passing));
+        var taskId = TaskIdFrom(Salon(repo, "task", workflow, "--provider", "fake", "--script", script).Output);
+        var number = repo.Events(taskId).OfType<QuestionAsked>().Single().Seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var directory = Path.Combine(Driver.TasksDirectory(repo.Root), taskId);
+
+        using (TaskLock.Take(directory, taskId))
+        {
+            var kept = Salon(repo, "--detached", "answer", taskId, number, "Me.");
+            var second = Salon(repo, "answer", taskId, number, "--withdraw");
+
+            Assert.Equal(0, kept.ExitCode);
+            Assert.Contains("Kept, and not yet recorded.", kept.Output);
+            Assert.Equal(4, second.ExitCode);
+            Assert.Empty(repo.Events(taskId).OfType<QuestionMove>());
+        }
+
+        Salon(repo, "resume", taskId);
+
+        Assert.Equal("Me.", Assert.Single(repo.Events(taskId).OfType<QuestionReplied>()).Text);
+    }
+
+    [Fact]
     public void The_usage_lists_every_move_of_the_human()
     {
         using var repo = new TestRepo();

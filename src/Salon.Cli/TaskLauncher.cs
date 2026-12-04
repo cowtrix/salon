@@ -239,8 +239,9 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     }
 
     /// <summary>
-    /// A reply to a task's question, an option of it taken, or its withdrawal. Done once it is recorded, and where
-    /// that leaves the task waiting on no answer, once the task is driven on.
+    /// A reply to a task's question, an option of it taken, or its withdrawal. Done once it is recorded, or kept for
+    /// the process that holds the task, and where it leaves a task nobody holds waiting on no answer, once that is
+    /// driven on.
     /// </summary>
     public async Task<CommandOutcome> AnswerAsync(string taskId, long question, string text, string? option, bool withdraw)
     {

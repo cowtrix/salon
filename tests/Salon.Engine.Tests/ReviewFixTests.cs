@@ -17,7 +17,7 @@ public class ReviewFixTests
         repo.ConfigureUserName("test");
         // The simulation reads only the top .gitignore and has no negation: the run state docs/salon/.gitignore ignores,
         // named file by file, with the summary and the outcome left out as that file leaves them.
-        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
+        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/replies.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
         repo.Commit("ignore run state");
         return repo;
     }

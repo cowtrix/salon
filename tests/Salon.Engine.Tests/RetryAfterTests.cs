@@ -27,12 +27,8 @@ public class RetryAfterTests
     private static Driver DriverOf(SimulatedTestRepo repo, FakeScript? script = null) =>
         repo.DriverWithChecks(new FakeProvider(script ?? Script(new FakeAttempt())));
 
-    /// <summary>The move is refused before it returns a task.</summary>
-    private static string Refusal(Func<Task<TaskResult>> move)
-    {
-        Action act = () => move();
-        return Assert.Throws<SalonSetupException>(act).Message;
-    }
+    private static async Task<string> Refusal(Func<Task<TaskResult>> move) =>
+        (await Assert.ThrowsAsync<SalonSetupException>(move)).Message;
 
     [Fact]
     public async Task Retry_after_records_the_address_and_leaves_the_task_escalated_with_nothing_run()
@@ -159,7 +155,7 @@ public class RetryAfterTests
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "other" });
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
 
         Assert.Equal("Task 'r' is not waiting after escalating.", message);
     }
@@ -172,7 +168,7 @@ public class RetryAfterTests
         await driver.GiveUpAsync("other");
         var before = repo.Events("r").Count;
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
 
         Assert.Contains("TST-TK-2", message);
         Assert.Equal(before, repo.Events("r").Count);
@@ -188,7 +184,7 @@ public class RetryAfterTests
         var failing = DriverOf(repo);
         await failing.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
 
-        var message = Refusal(() => failing.RetryAfterAsync("r", "TST-TK-1"));
+        var message = await Refusal(() => failing.RetryAfterAsync("r", "TST-TK-1"));
 
         Assert.Contains("TST-TK-1", message);
         Assert.Empty(repo.Events("r").OfType<WaitSet>());
@@ -223,7 +219,7 @@ public class RetryAfterTests
 
         var driver = DriverOf(repo);
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", given));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", given));
 
         Assert.Contains(said, message);
         Assert.Contains(given.Length > 8 ? given[..8] : given, message);

@@ -741,6 +741,9 @@ public static class Scenes
             },
         ];
         world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 2, Minutes(5));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>
