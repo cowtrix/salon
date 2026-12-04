@@ -169,7 +169,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   note, and an escalation for merge marks left in files, go back to the author as now. The
   files are `Events.cs`, `TaskState.cs`, `Driver.cs`, the unresolved-conflict message and
   `design.md`. Driver tests count the attempts in each case.
-- [ ] [[f]] {after SAL-PL-14e, SAL-PL-15f, SAL-PL-17j; small} **Show that a verifier has no right.**
+- [x] [[f]] {after SAL-PL-14e, SAL-PL-15f, SAL-PL-17j; by SAL-TK-204; small} **Show that a verifier has no right.**
   `RightsGrantDriverTests` gains a test in which a verifier step names a right and the
   driver records no `RightsGranted` for the step. A scene of `Salon.Mock` has a step that
   holds a right. The agent looks at the "Rights" line of that step with `look`, and mends
