@@ -204,7 +204,7 @@ public static class Program
     private static async Task<int> RecheckAsync(string plan)
     {
         ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root));
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
@@ -862,6 +862,11 @@ public static class Program
     {
         Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
+        if (result.Fault is { } fault)
+        {
+            Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {

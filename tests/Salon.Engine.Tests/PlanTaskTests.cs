@@ -142,14 +142,27 @@ public class PlanTaskTests
         Assert.Equal(0, repo.WorkingCopyCount());
     }
 
+    [Fact]
+    public async Task A_long_output_of_a_check_failed_after_a_tasks_merge_is_recorded_with_its_start_and_end()
+    {
+        var said = $"the start{new string('x', 20_000)}the end";
+        using var repo = Approved();
+        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        driver.Commands = new OnThePlansBranch(() => 3, said);
+
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] });
+
+        Assert.Equal(CheckOutput.Kept(said), Plan(repo).Escalation!.Output);
+    }
+
     /// <summary>Answers the checks run on the plan's branch as told, and every other as the simulation does.</summary>
-    private sealed class OnThePlansBranch(Func<int> exitCode) : ICommandRunner
+    private sealed class OnThePlansBranch(Func<int> exitCode, string said = "said\n") : ICommandRunner
     {
         private readonly SimulatedChecks _inner = new();
 
         public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
             Path.GetFileName(request.WorkingDirectory).StartsWith("plan-", StringComparison.Ordinal)
-                ? Task.FromResult(new ToolProcessResult(exitCode(), "said\n", TimeSpan.Zero, ToolProcessEnd.Completed))
+                ? Task.FromResult(new ToolProcessResult(exitCode(), said, TimeSpan.Zero, ToolProcessEnd.Completed))
                 : _inner.RunAsync(request, cancellationToken);
     }
 

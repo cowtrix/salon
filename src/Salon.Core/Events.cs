@@ -376,6 +376,17 @@ public sealed record CheckResult : TaskEvent
 
     /// <inheritdoc cref="ToolCallFinished.ProcessorMs"/>
     public long? ProcessorMs { get; init; }
+
+    /// <summary>The two runs, where the check was run once more; <see cref="Output"/> is then what the run that settled it said.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary>The commit checked, where the check was run once more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Commit { get; init; }
+
+    [JsonIgnore]
+    public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
 
 public sealed record StepFinished : TaskEvent
@@ -391,6 +402,10 @@ public sealed record StepFinished : TaskEvent
 
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
+
+    /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Faulted { get; init; }
 
     /// <summary>
     /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is

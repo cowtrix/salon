@@ -48,7 +48,8 @@ public sealed partial class DotnetBuildReader : ICommandReader
         var failed = false;
         string? couldNotStart = null;
 
-        foreach (var raw in output.Split('\n'))
+        var stopped = CheckOutput.StopOf(output);
+        foreach (var raw in (stopped?.Before ?? output).Split('\n'))
         {
             var line = raw.TrimEnd('\r');
             var trimmed = line.Trim();
@@ -114,12 +115,13 @@ public sealed partial class DotnetBuildReader : ICommandReader
         }
 
         var crash = errors.Count == 0 ? CrashOf(uncoded, framesIn) : null;
-        if (!succeeded && !failed && errors.Count == 0 && uncoded.Count == 0 && warnings.Count == 0 && crash is null)
+        if (stopped is null && !succeeded && !failed && errors.Count == 0 && uncoded.Count == 0 && warnings.Count == 0 && crash is null)
         {
             return null;
         }
 
-        var reason = couldNotStart is not null ? $"the build could not start: {couldNotStart}"
+        var reason = stopped is not null ? stopped.Reason
+            : couldNotStart is not null ? $"the build could not start: {couldNotStart}"
             : crash is not null ? $"the build broke off: {crash}"
             : null;
         var end = reason is not null ? ReportEnd.BrokenOff

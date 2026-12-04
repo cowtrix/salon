@@ -126,7 +126,7 @@ public class PromptTests
     }
 
     [Fact]
-    public void A_retry_after_a_failed_check_names_the_check_and_shows_the_end_of_its_output()
+    public void A_retry_after_a_failed_check_names_the_check_and_shows_what_it_printed()
     {
         var state = State(
             "Do it.",
@@ -155,7 +155,7 @@ public class PromptTests
             check failed: test
             ~~~
 
-            Check `test` exited with 7. The end of its output:
+            Check `test` exited with 7. What it printed:
 
             ~~~
             one
@@ -186,34 +186,75 @@ public class PromptTests
         new LoopIteration { From = "check", BackTo = "implement", Count = 1 });
 
     [Fact]
-    public void A_retry_after_a_check_with_a_report_is_given_the_report_and_not_the_tail()
+    public void A_retry_after_a_check_with_a_report_is_given_the_report_and_then_what_it_printed()
     {
         var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(FailedRun), [], config: Reading);
 
-        Assert.Contains("Check `test` exited with 1. What its output said:", prompt);
-        Assert.Contains("Salon.Host.Tests.MachineFeedTests.A_folder", prompt);
-        Assert.Contains("Assert.Equal() Failure: Values differ", prompt);
-        Assert.Contains(@"C:\repo\tests\MachineFeedTests.cs:57", prompt);
-        Assert.DoesNotContain("The end of its output", prompt);
-        Assert.DoesNotContain("Starting test execution", prompt);
+        var (report, printed) = Parted(prompt);
+        Assert.Contains("Check `test` exited with 1. What its output said:", report);
+        Assert.Contains("Salon.Host.Tests.MachineFeedTests.A_folder", report);
+        Assert.Contains("Assert.Equal() Failure: Values differ", report);
+        Assert.Contains(@"C:\repo\tests\MachineFeedTests.cs:57", report);
+        Assert.DoesNotContain("Starting test execution", report);
+        Assert.Contains("Starting test execution", printed);
+    }
+
+    private static (string Before, string Printed) Parted(string prompt)
+    {
+        var at = prompt.IndexOf("What it printed:", StringComparison.Ordinal);
+        Assert.True(at >= 0, prompt);
+        return (prompt[..at], prompt[at..]);
+    }
+
+    /// <summary>A failed run whose failed test's block is in the middle of a long output.</summary>
+    private static readonly string LongRun = $"The first line of the run\n{new string('\n', 20_000)}{FailedRun}\n{new string('\n', 20_000)}the last line of the run";
+
+    private static void ReadsAsAFailedCheck(string prompt)
+    {
+        Assert.Contains("Salon.Host.Tests.MachineFeedTests.A_folder", Parted(prompt).Before);
+        Assert.Contains("The first line of the run", Parted(prompt).Printed);
+        Assert.Contains("[the middle of the output is removed here]", prompt);
+        Assert.Contains("the last line of the run", prompt);
+        Assert.True(prompt.Length < FailedCheckText.HeadShown + FailedCheckText.TailShown + ReportText.FullLimit + 2_000, $"{prompt.Length}");
     }
 
     [Fact]
-    public void A_retry_with_no_reader_or_no_configuration_is_given_the_tail_as_before()
+    public void An_author_sent_back_is_told_the_failed_test_and_the_start_and_end_of_a_long_output() =>
+        ReadsAsAFailedCheck(PromptBuilder.Build(Implement, 2, FailedCheck(LongRun), [], config: Reading));
+
+    [Fact]
+    public void A_reviewer_is_told_the_failed_test_and_the_start_and_end_of_a_long_output() =>
+        ReadsAsAFailedCheck(PromptBuilder.Build(Review, 1, FailedCheck(LongRun), [], "S/change.diff", config: Reading));
+
+    [Fact]
+    public void A_stopped_run_is_told_with_why_it_stopped()
+    {
+        var output = CheckOutput.Stopped("started", TimeSpan.FromMinutes(30), [TimeSpan.FromMinutes(12)], ["Salon.Ready.Tests"]);
+
+        var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(output), [], config: Reading);
+
+        Assert.Contains("Reason: stopped at its limit of 30 minutes; recent completed runs took ", Parted(prompt).Before);
+        Assert.Contains("Salon.Ready.Tests", Parted(prompt).Before);
+        Assert.Contains("started", Parted(prompt).Printed);
+    }
+
+    [Fact]
+    public void A_retry_with_no_reader_or_no_configuration_is_given_what_was_printed_alone()
     {
         var state = FailedCheck(FailedRun);
         var unconfigured = PromptBuilder.Build(Implement, 2, state, []);
         var plain = PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig());
 
-        Assert.Contains("The end of its output:", unconfigured);
+        Assert.Contains("Check `test` exited with 1. What it printed:", unconfigured);
         Assert.Contains("Starting test execution", unconfigured);
-        Assert.Contains("The end of its output:", plain);
-        Assert.Contains("Starting test execution", plain);
+        Assert.DoesNotContain("What its output said", unconfigured);
+        Assert.Contains("Check `test` exited with 1. What it printed:", plain);
+        Assert.DoesNotContain("What its output said", plain);
         Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" } }));
     }
 
     [Fact]
-    public void A_retry_whose_output_the_reader_does_not_know_is_given_the_tail()
+    public void A_retry_whose_output_the_reader_does_not_know_is_given_what_was_printed_alone()
     {
         var state = FailedCheck("one\ntwo\n");
 
@@ -228,24 +269,28 @@ public class PromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(output), [], config: Reading);
 
-        Assert.Contains($"and {40 - ReportText.FailedTestsShown} more failed tests", prompt);
-        Assert.DoesNotContain("T.Test40", prompt);
+        var report = Parted(prompt).Before;
+        Assert.Contains($"and {40 - ReportText.FailedTestsShown} more failed tests", report);
+        Assert.DoesNotContain("T.Test40", report);
     }
 
     [Fact]
-    public void The_verifier_is_given_one_line_of_each_checks_report()
+    public void The_verifier_is_given_one_line_of_a_passed_checks_report_and_the_whole_of_a_failed_ones()
     {
         var state = State(
             "Do it.",
             Finished("implement", true, "done"),
             Checked("build", 0),
-            Checked("test", 1, FailedRun),
-            Finished("check", false, "check failed: test"));
+            Checked("test", 0, "Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 12 s - T.dll (net10.0)"),
+            Checked("other", 1, FailedRun),
+            Finished("check", false, "check failed: other"));
+        var config = new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test", ["other"] = "dotnet-test" } };
 
-        var prompt = PromptBuilder.Build(Review, 1, state, [], "S/change.diff", config: Reading);
+        var prompt = PromptBuilder.Build(Review, 1, state, [], "S/change.diff", config: config);
 
-        Assert.Contains("- `build` exited with 0\n- `test` exited with 1\n  - what its output said: 1 test failed: `Salon.Host.Tests.MachineFeedTests.A_folder`\n", prompt);
-        Assert.DoesNotContain("what its output said", PromptBuilder.Build(Review, 1, state, [], "S/change.diff"));
+        Assert.Contains("- `build` exited with 0\n- `test` exited with 0\n  - what its output said: ", prompt);
+        Assert.Contains("- `other` exited with 1\n\nCheck `other` exited with 1. What its output said:\n\n~~~", prompt);
+        Assert.DoesNotContain("What its output said", PromptBuilder.Build(Review, 1, state, [], "S/change.diff"), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -359,20 +404,16 @@ public class PromptTests
     }
 
     [Fact]
-    public void Long_check_output_keeps_its_end_in_the_prompt()
+    public void Long_check_output_keeps_its_start_and_its_end_in_the_prompt()
     {
-        var output = new string('a', 50) + new string('z', PromptBuilder.CheckOutputLimit);
-        var state = State(
-            "Do it.",
-            Checked("test", 1, output),
-            Finished("check", false, "check failed: test"),
-            new LoopIteration { From = "check", BackTo = "implement", Count = 1 });
+        var start = new string('a', FailedCheckText.HeadShown);
+        var end = new string('z', FailedCheckText.TailShown);
 
-        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+        var cut = PromptBuilder.Build(Implement, 2, FailedCheck(start + new string('m', 50) + end), []);
+        var whole = PromptBuilder.Build(Implement, 2, FailedCheck(start + end), []);
 
-        Assert.Contains("~~~\n[50 earlier characters removed]\nzzz", prompt);
-        Assert.DoesNotContain("a\n", prompt);
-        Assert.DoesNotContain("az", prompt);
+        Assert.Contains($"~~~\n{start}\n[the middle of the output is removed here]\n{end}\n~~~", cut);
+        Assert.Contains($"~~~\n{start}{end}\n~~~", whole);
     }
 
     [Fact]

@@ -124,5 +124,6 @@ Territory: src/**, tests/**
   crash's cause is not cut off; the owner is told those first. Tests in
   `Salon.Core.Tests`, `Salon.Engine.Tests` and `Salon.UI.Tests`.
 - [x] [[f]] {after a, b, c, d, e, h, i; gate} **Landing.** The page as a whole.
-- [ ] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
-  page with a plan at a gate.
+- [x] [[g]] {after f; human} **Look at the page.** The person uses each of the five on the
+  page with a plan at a gate. The person, 2026-12-04: "9g also seems to be working ok so we
+  can check it off."

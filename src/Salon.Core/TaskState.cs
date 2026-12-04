@@ -151,6 +151,12 @@ public sealed record TaskState
     /// <summary>The step last finished was one its agent said cannot be done.</summary>
     public bool Blocked { get; init; }
 
+    /// <summary>The step last finished had a check that was a fault both times it was run.</summary>
+    public bool Faulted { get; init; }
+
+    /// <summary>The commit the task started from, which bringing it up to date does not move.</summary>
+    public string? StartCommit { get; init; }
+
     /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
@@ -201,6 +207,7 @@ public sealed record TaskState
                 WorkflowId = x.WorkflowId,
                 TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
+                StartCommit = x.BaseCommit,
                 Description = x.Description,
                 StartedAt = x.At,
                 DispatchedBy = x.DispatchedBy,
@@ -242,6 +249,7 @@ public sealed record TaskState
                 CurrentStep = x.StepId,
                 Phase = x.Asking ? StepPhase.Asking : x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
                 Blocked = x.Blocked,
+                Faulted = x.Faulted,
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),

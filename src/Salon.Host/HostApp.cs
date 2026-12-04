@@ -88,6 +88,7 @@ public static class HostApp
             if (desks is not null)
             {
                 services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks));
+                services.AddSingleton<IUnchangedPassFeed>(provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), desks));
             }
 
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
@@ -96,7 +97,8 @@ public static class HostApp
                 services.AddHostedService(provider => new PlanRunner(
                     repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>(),
                     resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
-                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path)));
+                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path),
+                    dataFolder: desks));
             }
 
             if (commands is not null)
@@ -136,6 +138,11 @@ public static class HostApp
             if (clock is not null)
             {
                 services.AddSingleton(clock);
+            }
+
+            if (feed is IUnchangedPassFeed passes)
+            {
+                services.AddSingleton(passes);
             }
 
             if (commands is not null)

@@ -2,7 +2,7 @@
     @if (Report.End == ReportEnd.BrokenOff)
     {
         <p class="broken"><span aria-hidden="true">@ReportWords.Sign(Report.End)</span> Broken off, not failed: the run did not finish.
-            @if (!string.IsNullOrWhiteSpace(Report.RunningTest)) { <span> Running: <code>@Report.RunningTest</code></span> }
+            @if (!string.IsNullOrWhiteSpace(Report.RunningTest)) { <span> Running: <code>@Report.RunningTest</code>@foreach (var other in Report.AlsoRunning) {<text>, <code>@other</code></text>}</span> }
         </p>
     }
 

@@ -9,7 +9,7 @@ namespace Salon.Host;
 /// Makes a page's moves on the plans of the listed repositories, with the engine code the <c>salon plan</c>
 /// commands use. A task of a declined plan is ended by <paramref name="ending"/>.
 /// </summary>
-/// <param name="dataFolder">Salon's data folder, where what a plan's owner used is counted. Without it the plan's tasks alone are counted.</param>
+/// <param name="dataFolder">Salon's data folder, where what a plan's owner used is counted and tests that passed unchanged are kept. Without it the plan's tasks alone are counted, and no test is kept.</param>
 /// <param name="changed">Told after each move, whatever became of it, so that the page that asked finds what changed.</param>
 public sealed class PlanMoves(
     IRepositorySource repositories,
@@ -29,7 +29,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke() };
+        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder };
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.

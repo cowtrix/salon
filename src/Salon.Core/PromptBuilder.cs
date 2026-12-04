@@ -25,7 +25,7 @@ public static class PromptBuilder
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
     /// <param name="tools">The tools of salon's that the step can call, the one that names the task among them when this step is to name it. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
-    /// <param name="config">Names the reader of each check's output. Null gives the prompt as it was before reports: the tail of a failed check's output.</param>
+    /// <param name="config">Names the reader of each check's output. Null gives no report of a check: of a failed one, the start and end of its output alone.</param>
     /// <param name="workflow">The workflow as the task runs it, whose standing text then begins the prompt. Null leaves it out.</param>
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
     public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false)
@@ -178,10 +178,20 @@ public static class PromptBuilder
                 foreach (var check in state.Checks.Values.OrderBy(c => c.Seq))
                 {
                     sb.Append($"- `{check.Name}` exited with {check.ExitCode}\n");
-                    if (ReportText.Of(config, check.Name, check.Output) is { } report)
+                    if (check.PassedUnchanged)
                     {
-                        sb.Append($"  - what its output said: {ReportText.Line(report)}\n");
+                        sb.Append($"  - {FailedCheckText.Twice(check)}\n");
                     }
+
+                    if (check.ExitCode == 0 && ReportText.Of(config, check.Name, check.Output) is { } report)
+                    {
+                        sb.Append($"  - what {(check.PassedUnchanged ? "the second run's" : "its")} output said: {ReportText.Line(report)}\n");
+                    }
+                }
+
+                foreach (var check in state.Checks.Values.Where(c => c.ExitCode != 0).OrderBy(c => c.Seq))
+                {
+                    Failure(sb, check, config);
                 }
             }
 
@@ -389,17 +399,12 @@ public static class PromptBuilder
         var last = state.FinishedAttempts.GetValueOrDefault(from);
         foreach (var check in state.Checks.Values.Where(c => c.StepId == from && c.Attempt == last && c.ExitCode != 0).OrderBy(c => c.Seq))
         {
-            if (ReportText.Of(config, check.Name, check.Output) is { } report && !(report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason)))
-            {
-                sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. What its output said:\n\n");
-                sb.Append(Fenced(ReportText.Full(report))).Append('\n');
-                continue;
-            }
-
-            sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. The end of its output:\n\n");
-            sb.Append(Fenced(Clip.Tail(check.Output, CheckOutputLimit))).Append('\n');
+            Failure(sb, check, config);
         }
     }
+
+    private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>
+        sb.Append($"\nCheck `{check.Name}` exited with {check.ExitCode}. {(check.Rerun is null ? "" : FailedCheckText.Twice(check) + " ")}{FailedCheckText.OfStep(config, check.Name, check.Output)}".TrimEnd()).Append('\n');
 
     /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
     /// <param name="asker">Who put them, as the reader is to be told: "You" to the step that asked.</param>
@@ -475,7 +480,7 @@ public static class PromptBuilder
     private static string Listed(IEnumerable<string> patterns) => string.Join(", ", patterns.Select(p => $"`{p}`"));
 
     /// <summary>Text from outside salon goes in a fence longer than any in the text, so it cannot pass for a section of the prompt.</summary>
-    private static string Fenced(string text)
+    internal static string Fenced(string text)
     {
         var body = Body(text);
         var longest = 0;

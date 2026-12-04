@@ -142,7 +142,9 @@ approved change of territory is written into that line. An approved plan has a b
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an
-approved plan. It starts from the plan's branch and may write only within the plan's territory.
+approved plan. It starts from the plan's branch and may write only within the plan's territory. A step of it
+that may write anything may write the whole territory, whatever its workflow's own scope; a
+step that may write nothing still may not, and protected paths are refused as before.
 Its workflow runs without the gate at its end, so it must have a review of its own (SAL011,
 SAL012). When the review passes, the task's own process merges its branch into the plan's
 branch, ticks there the task's steps it neither ticked nor split, with `by`, and runs the
@@ -385,7 +387,9 @@ The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `test
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
 none before its review. Such an author, and the reviewer of nothing but such authors, is
-offered no `build`, `test` or `report`. A concept ticket is
+offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
+approved plan the author writes the plan's territory instead, and what it is offered is judged
+by that territory. A concept ticket is
 `docs/salon/concepts/<address>.md`.
 
 `plan` writes a new plan: `docs/salon/plans/**` and `docs/salon/concepts/**`, not
