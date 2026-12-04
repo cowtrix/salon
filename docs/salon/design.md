@@ -2111,6 +2111,10 @@ start, in the answer to a Desk's proposal, and by `plan address`. The next addre
 be committed takes the file as it then stands. The mark, not the commit, is what keeps a
 number from being given twice.
 
+The lock orders one address's commit against another's, not against salon's other git
+commands in the main checkout. A task's merge or a landing's there at the same moment may
+find git's lock taken and fail, as may the catalogue's commit.
+
 The repository's branch therefore moves with each address. A plan's branch that is behind it
 by this file alone counts as holding it: nothing is taken in, no check runs again, and an
 approved landing still lands, by a merge where the branch is not checked out. Where it is

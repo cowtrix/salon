@@ -1261,7 +1261,7 @@ public sealed class Driver
             Merge = State.Merge,
             Declined = State.GivenUp,
             CatalogueUncommitted = State.CatalogueUncommitted,
-            Fault =State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
+            Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
         /// <summary>

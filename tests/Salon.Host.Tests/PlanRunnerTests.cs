@@ -262,7 +262,10 @@ public class PlanRunnerTests
         Assert.Contains("the plan's\n=======\nthe repository's\n>>>>>>> ", begun.ReplaceLineEndings("\n"));
         Assert.Equal(main, launch.Repo.Git("merge-base", main, "tst/pl-1").Trim());
         Assert.Equal("both", launch.Repo.Show("tst/pl-1", "src/existing.txt").Trim());
-        Assert.Equal(main, launch.Repo.Git("rev-parse", "HEAD").Trim());
+
+        // The mend's own address moved the repository's branch, by the catalogue alone.
+        Assert.Equal(main, launch.Repo.Git("rev-parse", "HEAD^").Trim());
+        Assert.Equal(Catalogue.RelativePath, launch.Repo.Git("diff", "--name-only", main, "HEAD").Trim());
 
         Assert.Equal(0, await runner.RunOnceAsync());
         var log = new PlanLog(launch.Repo.Root, One);
