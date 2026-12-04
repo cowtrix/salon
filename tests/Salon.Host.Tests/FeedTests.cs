@@ -421,7 +421,7 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
-        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.Commit("A plan and a past task");
         var feed = Feed(repo);
 
@@ -432,6 +432,32 @@ public class FolderTaskFeedTests
         var approval = PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), null, TimeProvider.System);
         Assert.Equal(shown.Account(), approval.Worked.Account());
         Assert.Equal(700, approval.Approved.Budget);
+    }
+
+    [Fact]
+    public void The_page_works_a_budget_out_again_when_a_weight_changes_and_keeps_the_plan_while_salon_json_cannot_be_read()
+    {
+        using var repo = new TestRepo();
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
+        repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
+        repo.Commit("A plan and a past task");
+        var feed = Feed(repo);
+        PlanView Shown()
+        {
+            feed.Refresh();
+            return Assert.Single(feed.Plans).Plan;
+        }
+
+        Assert.Equal(700, Shown().WorkedOut!.Total);
+
+        repo.WriteConfig(TestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["strong"] = 2 } });
+        Assert.Equal(1400, Shown().WorkedOut!.Total);
+
+        repo.Write(SalonConfig.RelativePath, "{ not json");
+        Assert.Null(Shown().WorkedOut);
+
+        repo.WriteConfig(TestRepo.DefaultConfig);
+        Assert.Equal(700, Shown().WorkedOut!.Total);
     }
 
     [Fact]

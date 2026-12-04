@@ -16,6 +16,8 @@ public class HumanMovesSummaryTests
         return [.. all.Select((e, i) => e with { Seq = i + 1, At = at.AddSeconds(i) })];
     }
 
+    private static string Summary(params TaskEvent[] events) => SummaryWriter.Write(Log(events), new SalonConfig());
+
     private static string Section(string summary)
     {
         var start = summary.IndexOf(Heading, StringComparison.Ordinal);
@@ -28,10 +30,10 @@ public class HumanMovesSummaryTests
     [Fact]
     public void A_task_the_human_made_no_move_on_has_no_such_section()
     {
-        var summary = SummaryWriter.Write(Log(
+        var summary = Summary(
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Result = "r" },
             new GateOpened { StepId = "approve" },
-            new GateDecided { StepId = "approve", Approved = true, By = "sean" }));
+            new GateDecided { StepId = "approve", Approved = true, By = "sean" });
 
         Assert.DoesNotContain(Heading, summary);
     }
@@ -39,7 +41,7 @@ public class HumanMovesSummaryTests
     [Fact]
     public void Each_send_back_retry_budget_raise_and_give_up_is_listed_in_order_with_its_note_on_one_line()
     {
-        var summary = SummaryWriter.Write(Log(
+        var summary = Summary(
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Result = "r" },
             new GateOpened { StepId = "approve" },
             new GateSentBack { StepId = "approve", BackTo = "implement", Note = "make it\nsmaller\r\nplease  ", By = "sean" },
@@ -51,7 +53,7 @@ public class HumanMovesSummaryTests
             new BudgetRaised { Tokens = 500, By = "sean" },
             new BudgetExceeded { Used = 700, Budget = 600 },
             new GivenUp { By = "sean", Reason = "not worth\nit" },
-            new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }));
+            new TaskFinished { Outcome = TaskOutcome.BudgetExceeded });
 
         Assert.Equal(
             """
@@ -67,7 +69,7 @@ public class HumanMovesSummaryTests
     [Fact]
     public void A_give_up_with_no_reason_is_listed_without_one()
     {
-        var summary = SummaryWriter.Write(Log(new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }));
+        var summary = Summary(new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated });
 
         Assert.Equal("- declined the task", Section(summary));
     }
@@ -75,11 +77,11 @@ public class HumanMovesSummaryTests
     [Fact]
     public void The_section_sits_after_the_gate_decisions_and_before_the_files()
     {
-        var summary = SummaryWriter.Write(Log(
+        var summary = Summary(
             new FileChanged { StepId = "implement", Attempt = 1, Path = "a.txt" },
             new Escalated { StepId = "check", Reason = "limit" },
             new GivenUp { By = "sean", Reason = "no" },
-            new TaskFinished { Outcome = TaskOutcome.Escalated }));
+            new TaskFinished { Outcome = TaskOutcome.Escalated });
 
         Assert.True(summary.IndexOf("## Escalations", StringComparison.Ordinal) < summary.IndexOf(Heading, StringComparison.Ordinal));
         Assert.True(summary.IndexOf(Heading, StringComparison.Ordinal) < summary.IndexOf("## Files reported changed", StringComparison.Ordinal));

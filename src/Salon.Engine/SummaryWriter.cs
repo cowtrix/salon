@@ -4,11 +4,17 @@ using Salon.Core;
 
 namespace Salon.Engine;
 
-/// <summary>Builds summary.md from the event log alone. The same log always gives the same text.</summary>
+/// <summary>Builds summary.md from the event log. The same log under the same configurations always gives the same text.</summary>
 public static class SummaryWriter
 {
+    /// <summary>The head line that holds the unweighted tokens of each model, which can be weighed again at any later time.</summary>
+    internal const string ByModelKey = "by-model";
+
+    private const string NoModels = "none";
+
+    /// <param name="weights">The main checkout's configuration as it is now, whose weights the tokens are counted with. Null where it cannot be read, which leaves them unsaid.</param>
     /// <param name="config">Names the reader of each check's output, so that a failed check says what failed. Null leaves each check as its exit code alone.</param>
-    public static string Write(IReadOnlyList<TaskEvent> log, SalonConfig? config = null)
+    public static string Write(IReadOnlyList<TaskEvent> log, SalonConfig? weights, SalonConfig? config = null)
     {
         var events = Process(log);
         var state = TaskState.Fold(events);
@@ -32,7 +38,8 @@ public static class SummaryWriter
         sb.Append($"ended: {Stamp(events.LastOrDefault()?.At)}\n");
         sb.Append($"branch: {state.TaskBranch}\n");
         sb.Append($"base: {state.BaseCommit}\n");
-        sb.Append($"tokens: {state.TokensByModel.Values.Sum()}\n");
+        sb.Append($"tokens: {Weighted(state.TokensByModel, weights)}\n");
+        sb.Append($"{ByModelKey}: {ByModelText(state.TokensByModel)}\n");
         sb.Append($"budget: {state.Budget}\n");
         sb.Append("---\n\n");
         sb.Append($"# Task {state.TaskId}\n\n");
@@ -55,7 +62,8 @@ public static class SummaryWriter
             var usage = events.OfType<UsageReported>()
                 .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
                 .ToList();
-            var tokens = usage.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens);
+            var unweighted = usage.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens);
+            var tokens = Weighted([KeyValuePair.Create(model ?? "", unweighted)], weights);
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
@@ -128,6 +136,40 @@ public static class SummaryWriter
 
         return events;
     }
+
+    /// <summary>
+    /// What a <see cref="ByModelKey"/> line holds, as <c>model=tokens, model=tokens</c> in the order of the models'
+    /// names. Tokens of no named model have an empty name, as <c>=120</c>. Null where the text is not such a line.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, long>? ReadByModel(string text)
+    {
+        var byModel = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (text == NoModels)
+        {
+            return byModel;
+        }
+
+        foreach (var entry in text.Split(',', StringSplitOptions.TrimEntries))
+        {
+            var at = entry.LastIndexOf('=');
+            if (at < 0
+                || !long.TryParse(entry[(at + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var tokens)
+                || !byModel.TryAdd(entry[..at], tokens))
+            {
+                return null;
+            }
+        }
+
+        return byModel;
+    }
+
+    private static string ByModelText(IReadOnlyDictionary<string, long> byModel) =>
+        byModel.Count == 0
+            ? NoModels
+            : string.Join(", ", byModel.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.Key}={m.Value}")));
+
+    private static long? Weighted(IEnumerable<KeyValuePair<string, long>> byModel, SalonConfig? weights) =>
+        weights is null ? null : Spending.Weighted(byModel, weights);
 
     private static string Right(StepRight right) =>
         right.Any ? $"`{right.Name}` (any host)"

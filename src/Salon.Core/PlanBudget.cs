@@ -10,9 +10,9 @@ public enum StepSize
     Large,
 }
 
-/// <summary>What a task's committed summary gives of it that a budget is worked out from.</summary>
+/// <summary>What the record of a task whose summary is committed gives of it that a budget is worked out from.</summary>
 /// <param name="Workflow">The name of the workflow it ran.</param>
-/// <param name="Tokens">The tokens it used.</param>
+/// <param name="Tokens">What it used, in weighted tokens.</param>
 /// <param name="Ended">When it ended.</param>
 /// <param name="Steps">The steps of plans, or parts of them, that it was to build; empty where it built none.</param>
 public sealed record PastTask(string Workflow, long Tokens, DateTimeOffset Ended, IReadOnlyList<StepAddress> Steps);

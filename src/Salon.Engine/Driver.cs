@@ -1964,7 +1964,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll(), config);
+                var text = SummaryWriter.Write(_store.ReadAll(), ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -1992,7 +1992,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, config));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 

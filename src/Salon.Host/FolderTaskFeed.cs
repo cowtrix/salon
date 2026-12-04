@@ -439,10 +439,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private string _unapprovedStamp = "";
         private IReadOnlyList<RepositoryPlan> _unapproved = [];
 
+        /// <summary>No budget could be worked out for them, since <c>salon.json</c> could not be read.</summary>
+        private bool _unpriced;
+
         /// <summary>
         /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
         /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
-        /// branch or whether that plan has ended has changed; with no plan's document, git is not asked.
+        /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
+        /// document, git is not asked.
         /// </summary>
         private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
         {
@@ -455,7 +459,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
                 var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
-                if (stamp == _unapprovedStamp)
+                // A file that was only held open reads again with its stamp unmoved.
+                if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {
                     return false;
                 }
@@ -465,7 +470,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 IReadOnlyList<string> guarded;
                 try
                 {
-                    guarded = Policy.ProtectedPaths(ConfigLoader.Load(path));
+                    guarded = Policy.ProtectedPaths(ConfigLoader.Weights(path));
                 }
                 catch (SalonSetupException)
                 {
@@ -473,13 +478,29 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
-                var pricing = unapproved.Count > 0 ? PlanPricing.Read(_repository) : null;
+                const string figures = "worked-out budgets";
+                PlanPricing? pricing = null;
+                _unpriced = false;
+                if (unapproved.Count > 0)
+                {
+                    try
+                    {
+                        pricing = PlanPricing.Read(_repository);
+                        _warned.Remove(figures);
+                    }
+                    catch (SalonSetupException e)
+                    {
+                        _unpriced = true;
+                        Warn(figures, e.Message, () => logger.LogWarning("No budget is worked out for the plans of {Path} that are not approved: {Reason}", path, e.Message));
+                    }
+                }
+
                 IReadOnlyList<PlanOnBranch> approved = [.. _read.Values.Select(r => new PlanOnBranch(r.Document, r.State))];
                 _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing!.Of(r.Document), approved));
+                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved));
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);

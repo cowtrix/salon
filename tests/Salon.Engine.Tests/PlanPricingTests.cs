@@ -24,7 +24,29 @@ public class PlanPricingTests
     }
 
     private static string Summary(long tokens, string workflow = "reviewed", string? steps = null) =>
-        $"---\ntask: t\nworkflow: {workflow}\n{(steps is null ? "" : $"steps: {steps}\n")}ended: 2026-12-01T10:00:00Z\ntokens: {tokens}\n---\n\n# Task t\n";
+        Headed($"by-model: model-b={tokens}\n", workflow, steps);
+
+    /// <summary>A summary whose head has these lines for its tokens, after an unweighted figure that is never to be read.</summary>
+    private static string Headed(string lines, string workflow = "reviewed", string? steps = null) =>
+        $"---\ntask: t\nworkflow: {workflow}\n{(steps is null ? "" : $"steps: {steps}\n")}ended: 2026-12-01T10:00:00Z\ntokens: 999999\n{lines}---\n\n# Task t\n";
+
+    private static void Weigh(SimulatedTestRepo repo, double weight) =>
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["strong"] = weight } });
+
+    private static void Break(SimulatedTestRepo repo) => repo.Write(SalonConfig.RelativePath, "{ not json");
+
+    /// <summary>The log of a task, not committed, whose one attempt ran on a model and used these tokens.</summary>
+    private static void Log(SimulatedTestRepo repo, string id, string model, long tokens, string after = "")
+    {
+        TaskEvent[] events =
+        [
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", Model = model },
+            new UsageReported { StepId = "implement", Attempt = 1, InputTokens = tokens, OutputTokens = 0 },
+        ];
+        repo.Write($"docs/salon/tasks/{id}/events.jsonl", string.Concat(events.Select(e => SalonJson.SerializeEvent(e) + "\n")) + after);
+    }
+
+    private static long[] Past(SimulatedTestRepo repo) => [.. PlanPricing.Read(repo.Root, repo.Source).Past.Select(t => t.Tokens)];
 
     private static string SummaryOf(string id) => $"docs/salon/tasks/{id}/summary.md";
 
@@ -115,9 +137,8 @@ public class PlanPricingTests
     {
         using var repo = WithPast("Territory: src/**\n\n" + Steps);
         Commit(repo, SummaryOf("built"), Summary(500, "fix", "TST-PL-9a, TST-PL-9b.1"));
-        Commit(repo, SummaryOf("no-head"), "# Task\n\ntokens: 5\n");
-        Commit(repo, SummaryOf("no-tokens"), "---\nworkflow: reviewed\nended: 2026-12-01T10:00:00Z\n---\n");
-        Commit(repo, SummaryOf("no-end"), "---\nworkflow: reviewed\nended: \ntokens: 5\n---\n");
+        Commit(repo, SummaryOf("no-head"), "# Task\n\nby-model: model-b=5\n");
+        Commit(repo, SummaryOf("no-end"), "---\nworkflow: reviewed\nended: \nby-model: model-b=5\n---\n");
         Commit(repo, SummaryOf("bad-step"), Summary(5, steps: "nonsense"));
         repo.Write(SummaryOf("not-committed"), Summary(5));
 
@@ -126,6 +147,72 @@ public class PlanPricingTests
         Assert.Equal([500, 100, 200, 300, 400], past.Select(t => t.Tokens));
         Assert.Equal(["TST-PL-9a", "TST-PL-9b.1"], past[0].Steps.Select(s => s.ToString()));
         Assert.Equal(("fix", new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero)), (past[0].Workflow, past[0].Ended));
+    }
+
+    [Fact]
+    public void A_past_task_is_weighed_from_its_summarys_line_of_models_and_not_from_its_log()
+    {
+        using var repo = Written(Steps);
+        Commit(repo, SummaryOf("t"), Headed("by-model: =3, model-a=10, model-b=101\n"));
+        Log(repo, "t", "model-b", 7000);
+        Weigh(repo, 2);
+
+        Assert.Equal([215L], Past(repo));
+    }
+
+    [Fact]
+    public void A_past_task_whose_summary_has_no_line_of_models_is_weighed_from_its_log()
+    {
+        using var repo = Written(Steps);
+        Commit(repo, SummaryOf("t"), Headed(""));
+        Log(repo, "t", "model-b", 70);
+        Weigh(repo, 2);
+
+        Assert.Equal([140L], Past(repo));
+    }
+
+    [Fact]
+    public void A_past_task_that_cannot_be_weighed_is_left_out()
+    {
+        using var repo = Written(Steps);
+        Commit(repo, SummaryOf("no-log"), Headed(""));
+        Commit(repo, SummaryOf("bad-log"), Headed(""));
+        Log(repo, "bad-log", "model-b", 70, "not an event\n");
+        Commit(repo, SummaryOf("empty-line"), Headed("by-model: \n"));
+        Log(repo, "empty-line", "model-b", 70);
+        Commit(repo, SummaryOf("garbled-line"), Headed("by-model: lots\n"));
+        Log(repo, "garbled-line", "model-b", 70);
+        Commit(repo, SummaryOf("none-used"), Headed("by-model: none\n"));
+
+        Assert.Equal([0L], Past(repo));
+    }
+
+    [Fact]
+    public void A_changed_weight_changes_the_worked_out_budget()
+    {
+        using var repo = WithPast("Territory: src/**\n\n" + Steps);
+        var before = Check(repo);
+
+        Weigh(repo, 2);
+
+        Assert.Contains("  Budget: 234 tokens.\n", before);
+        Assert.Contains("  Budget: 467 tokens.\n", Check(repo));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Budget: 900\n")]
+    public void While_salon_json_cannot_be_read_no_figure_is_worked_out_and_check_and_approval_give_the_files_error(string line)
+    {
+        using var repo = WithPast("Territory: src/**\n" + line + "\n" + Steps);
+        Break(repo);
+
+        var read = Assert.Throws<SalonSetupException>(() => PlanPricing.Read(repo.Root, repo.Source));
+        var check = Assert.Throws<SalonSetupException>(() => Check(repo));
+        var approval = Assert.Throws<SalonSetupException>(() => Approve(repo, "--budget", "70"));
+
+        Assert.All([read, check, approval], refused => Assert.Contains("docs/salon/salon.json is not valid", refused.Message));
+        Assert.False(State(repo).Approved);
     }
 
     [Fact]

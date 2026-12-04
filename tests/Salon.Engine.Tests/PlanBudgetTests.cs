@@ -708,6 +708,20 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
+    public async Task A_plans_summary_gives_each_task_in_weighted_tokens()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a", Costly);
+        Weigh(repo, 2);
+
+        await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+
+        var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
+        Assert.Contains("\ntokens: 1100\n", summary);
+        Assert.Contains("(1,100 tokens)", summary);
+    }
+
+    [Fact]
     public void The_desk_is_told_in_one_line_when_a_plan_waits_lands_or_is_declined_and_is_given_no_turn_for_it()
     {
         using var repo = Approved();

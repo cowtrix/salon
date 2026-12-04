@@ -113,7 +113,7 @@ public class PlanMovesTests
     {
         using var repo = Committed("Territory: src/**\n\n" + Text);
         const string Summary = "docs/salon/tasks/past/summary.md";
-        repo.Write(Summary, "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\ntokens: 600\n---\n");
+        repo.Write(Summary, "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.CommitPath(Summary, "A past task");
 
         var outcome = await Moves(repo).ApprovePlanAsync(Key, One, null);

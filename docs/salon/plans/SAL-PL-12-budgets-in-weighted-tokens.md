@@ -176,7 +176,7 @@ Nothing.
   tokens, that a task whose steps run on two models counts each at its weight, that a log
   already written counts weighted, that a changed weight changes a task's view, each refusal of
   too small an addition, and each behaviour above while `salon.json` cannot be read.
-- [ ] [[c]] {after b}
+- [x] [[c]] {after b; by SAL-TK-170}
   **Summaries and figures are weighted.** `SummaryWriter` writes a task's `tokens:` head line and
   table of steps in weighted tokens, at the weights the main checkout's `salon.json` gives at the
   time of writing. `SummaryWriter` also writes a new head line, `by-model:`, which holds the

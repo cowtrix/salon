@@ -7,6 +7,7 @@ ended: 2026-11-24T09:02:30Z
 branch: salon/20261124-0900-reviewed
 base: 1111111111
 tokens: 120
+by-model: model-b=120
 budget: 1000
 ---
 
