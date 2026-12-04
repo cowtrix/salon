@@ -9,7 +9,10 @@ public static class PlanCheck
 {
     public static int Run(string repository, TextWriter output, ISourceControl? sourceControl = null)
     {
-        var plans = PlanFiles.Read(repository);
+        var opened = new Lazy<IRepository>(() => PlanLandings.Open(repository, sourceControl));
+        var current = CurrentPlans.Read(repository, () => opened.Value);
+        var plans = current.Documents;
+        WriteUnread(output, current);
         var together = Plans.CheckTogether(plans);
         var problems = plans.SelectMany(Plans.Check).Concat(together.Problems).ToList();
         foreach (var problem in problems)
@@ -17,9 +20,9 @@ public static class PlanCheck
             output.WriteLine($"{problem.Plan}: {problem.Message}");
         }
 
-        var tasks = new Lazy<TaskArchive>(() => new TaskArchive(PlanLandings.Open(repository, sourceControl).MainRootFolder, sourceControl));
-        var behind = PlanFiles.Texts(repository)
-            .SelectMany(document => AnsweredOpen.Refusals(Plans.AddressOf(document.Name)!.Value, document.Text, () => tasks.Value))
+        var tasks = new Lazy<TaskArchive>(() => new TaskArchive(opened.Value.MainRootFolder, sourceControl));
+        var behind = current.Plans
+            .SelectMany(plan => AnsweredOpen.Refusals(plan.Document.Address, plan.Text, () => tasks.Value))
             .ToList();
         foreach (var refusal in behind)
         {
@@ -44,10 +47,9 @@ public static class PlanCheck
                 }
             }
 
-            var approved = OnBranches(repository, sourceControl, output);
             foreach (var plan in unapproved)
             {
-                WriteSideBySide(output, plan, plans, approved);
+                WriteSideBySide(output, plan, plans, current.OnBranches);
             }
         }
 
@@ -87,45 +89,13 @@ public static class PlanCheck
         }
     }
 
-    /// <summary>
-    /// The approved plans that have not ended, each as its branch has it. One that cannot be read is said to be left
-    /// out. The repository is opened only where there is such a plan.
-    /// </summary>
-    private static List<PlanOnBranch> OnBranches(string folder, ISourceControl? sourceControl, TextWriter output)
+    private static void WriteUnread(TextWriter output, CurrentPlansRead current)
     {
-        var read = new List<PlanOnBranch>();
-        var repository = new Lazy<IRepository>(() => PlanLandings.Open(folder, sourceControl));
-        var runs = Path.Combine(folder, PlanRuns.Folder);
-        foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName).Order(StringComparer.Ordinal) : Enumerable.Empty<string?>())
+        foreach (var unread in current.Unread)
         {
-            if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
-            {
-                continue;
-            }
-
-            try
-            {
-                var state = new PlanLog(folder, plan).State();
-                if (state is not { Approved: true, Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
-                {
-                    continue;
-                }
-
-                if (repository.Value.ReadFileAt(repository.Value.ResolveBranch(branch), document) is { } text)
-                {
-                    read.Add(new PlanOnBranch(Plans.Read(plan, text), state));
-                    continue;
-                }
-
-                output.WriteLine($"{plan} is left out of what runs side by side: {document} is not on {branch}.");
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SourceControlException or GitException)
-            {
-                output.WriteLine($"{plan} is left out of what runs side by side: {e.Message}");
-            }
+            var instead = current.Plans.Any(p => p.Document.Address == unread.Plan) ? ", and read as the checkout has it" : "";
+            output.WriteLine($"{unread.Plan} is left out of what runs side by side{instead}: {unread.Why}");
         }
-
-        return read;
     }
 
     /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
@@ -183,10 +153,11 @@ public static class PlanCheck
             output.WriteLine(line);
         }
 
-        // Approving refuses a document with changes not committed, so the checkout's is the one approved.
-        var root = PlanLandings.Open(folder, sourceControl).MainRootFolder;
-        var plans = PlanFiles.Read(root);
-        WriteSideBySide(output, plans.Single(p => p.Address == plan), plans, OnBranches(root, sourceControl, output));
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var current = CurrentPlans.Read(repository.MainRootFolder, () => repository);
+        WriteUnread(output, current);
+        var plans = current.Documents;
+        WriteSideBySide(output, plans.Single(p => p.Address == plan), plans, current.OnBranches);
 
         return Program.Ok;
     }

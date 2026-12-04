@@ -77,7 +77,7 @@ public class PlanTerritoryTests
         Assert.Contains("Its tasks may write: src/**, tests/**", output.ToString());
         repo.Write(Document, "# A plan\n\n" + Steps);
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, said));
+        Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, said, repo.Source));
         Assert.DoesNotContain("names no territory", said.ToString());
         Assert.Equal(["src/**", "tests/**"], State(repo).Territory);
         Assert.Equal(300_000, State(repo).Budget);

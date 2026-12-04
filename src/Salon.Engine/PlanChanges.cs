@@ -68,8 +68,13 @@ public static class PlanChanges
         var before = Plans.AsApproved(plan, state.Steps);
         var after = Plans.Read(plan, changedText);
         var root = repository.MainRootFolder;
-        IReadOnlyList<PlanDocument> plans = [.. PlanFiles.Read(root).Where(other => other.Address != plan), after];
-        var refusals = PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)));
+        var current = CurrentPlans.Read(root, () => repository);
+        IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), after];
+        List<string> refusals =
+        [
+            .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root))),
+            .. current.Refusals(plan, plans),
+        ];
         if (refusals.Count > 0)
         {
             return new(null, changed.Touched, [], refusals);

@@ -200,14 +200,18 @@ public static class PlanApprovals
     }
 
     /// <inheritdoc cref="Approve(string, ISourceControl?, Address, long, IReadOnlyList{string}, TimeProvider)"/>
+    /// <remarks>The plans it needs are read as <see cref="CurrentPlans"/> reads them.</remarks>
     /// <param name="sourceControl">What <paramref name="repository"/> was opened with, by which the logs of its tasks are read; git when none is given.</param>
     public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time, ISourceControl? sourceControl = null)
     {
         var into = repository.CheckedOutBranch() ?? throw Refused("The repository is on no branch, so a plan has nowhere to land.");
         var head = repository.Head();
         var root = repository.MainRootFolder;
-        var plans = PlanFiles.Read(root);
-        var needed = PlanRuns.Needed(plan, plans);
+        var current = CurrentPlans.Read(root, () => repository);
+        var plans = current.Documents;
+        // The checkout's copy of a plan read from its branch is not what is judged, committed or not.
+        var branches = current.OnBranches.Select(p => p.Document.Address).ToHashSet();
+        var needed = PlanRuns.Needed(plan, plans).Where(p => p == plan || !branches.Contains(p));
         foreach (var path in needed.SelectMany(p => PlanFiles.PathsOf(root, p)).Append(SalonConfig.RelativePath))
         {
             var file = Path.Combine(root, path);
@@ -222,6 +226,7 @@ public static class PlanApprovals
         List<string> refusals =
         [
             .. PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config)),
+            .. current.Refusals(plan, plans),
             .. PlanFiles.PathsOf(root, plan).SelectMany(path => AnsweredOpen.Refusals(plan, System.IO.File.ReadAllText(Path.Combine(root, path)), () => new TaskArchive(root, sourceControl))),
         ];
         if (refusals.Count > 0)

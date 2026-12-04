@@ -194,6 +194,21 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       those the task's workflow names. The change is checked only by a later run on the
       branch: after the merge of a task whose workflow has checks, when the branch takes in
       the repository's branch, or before a landing, at a gate.
+11. **An approved plan is read from its branch.** Changed 2026-12-05, SAL-TK-205. Its tasks
+    are merged there, so the checkout's copy falls behind. Until it ends, by being declined
+    or by its last gate landing, an approved plan's document is its branch's. Every other
+    plan's is the checkout's.
+    - `salon plan check`, an approval, a change to an approved plan and the page's view of a
+      plan not approved read plans so (`CurrentPlans` in `Salon.Engine`). The `plans` check
+      of a task reads the plans of its worktree, and a budget is worked out from the
+      checkout's.
+    - A plan is approved as it is committed where the repository stands. That is asked of
+      the plan named, of `salon.json` and of each plan it needs that is read from the
+      checkout, not of the checkout's copy of one read from its branch.
+    - Where a plan's log, branch or document there cannot be read, `salon plan check` says
+      so, checks the checkout's copy where there is one and names none of its steps as
+      running side by side. A plan that needs it is not approved or changed, and the page
+      lists that among what its approval would be refused for.
 
 Where plans and task state live is proposed in section 8.
 
@@ -465,9 +480,10 @@ be capable of rendering mcp-driven widgets like threads and choices."
   waiting on the user, with its steps, its territory and budget, and what approving it
   would be refused for. Approve does what `salon plan approve` does, with a budget asked
   for where the document names none, and is disabled while anything is refused. What the
-  page cannot see from the checkout, such as a plan it comes after with uncommitted
-  changes or a branch of the plan's name already there, the approval refuses with its
-  own message.
+  page does not look for, such as uncommitted changes to the checkout's copy of a plan
+  it needs that is not approved, or a branch of the plan's name already there, the
+  approval refuses with its own message. The other plans are read as section 2, point 11,
+  says.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.
