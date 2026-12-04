@@ -106,10 +106,11 @@ preflight, and a broken rule refuses the start with a `SalonSetupException` nami
 broken, before any branch or folder is made. The repository's own workflows, the built-in
 templates, and a workflow file given to `salon task` without the flag are not held to these
 rules. A task that has started is not held again: `Driver.Open` applies only the validator and
-preflight, so it keeps the write scope recorded in its workflow.json even if the repository's
-scopes have changed since. Why: the assembler cannot loosen a rule, and what was true when the
-Desk proposed may not be true at start (the territories or checks in salon.json, or the file
-itself, may have changed).
+preflight to the workflow recorded in workflow.json. A task of no plan therefore keeps the write
+scopes recorded there even if the repository's scopes have changed since. In a task of an
+approved plan, the plan's territory takes their place (section 2, point 10). Why the second
+hold: the assembler cannot loosen a rule, and what was true when the Desk proposed may not be
+true at start (the territories or checks in salon.json, or the file itself, may have changed).
 
 ## 2. Plan documents
 
@@ -168,6 +169,26 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
    beside a tick is state, written by salon: what the task did is in its summary, not in the
    plan. The change is held by what it is, ticks and splits of the task's own steps, and the
    reviewer judges it. `plans/done/plan_step_tool_plan.md` has the rest.
+10. **A plan's territory is what its tasks may write.** Changed 2026-12-04, SAL-TK-184. The
+    plan's document names the territory in a line of its own, `Territory: src/**, tests/**`,
+    and approving the plan grants it. In a task of an approved plan, a step that may write
+    anything may write every path in the territory: the territory takes the place of the
+    step's own write scope, and does not only narrow it. A step that may write nothing still
+    may not. Protected paths are refused, and the plan's own document is held to point 9,
+    whatever the territory says. A task of no plan, which includes one that builds steps of
+    a plan not approved, is held to its workflow's scopes.
+    - The task keeps the territory it started with. The driver applies it when the task
+      starts and when it is opened again (`Step.WithinTerritory`,
+      `Workflow.WithinTerritory`). workflow.json is kept, and validated, with the
+      workflow's own scopes.
+    - Whether a step is offered `build`, `test` and `report` is judged by the territory.
+      They are not offered to an author that may write only under `docs/`, nor to a
+      verifier of nothing but such authors.
+    - Open: the validator asks for a check by the workflow's own scopes. A workflow with no
+      check, such as `docs`, started by hand on a step of a plan whose territory reaches
+      code, may therefore change code with only a review before its merge into the plan's
+      branch. No check runs on that branch after the merge either, since those run there are
+      the ones the task's workflow names.
 
 Where plans and task state live is proposed in section 8.
 
@@ -298,6 +319,8 @@ changes.**
   `docs/salon/plans/**`, `docs/salon/design.md` and `docs/salon/README.md`, and no code.
   It has no check: an author whose every write pattern begins `docs/` needs none before its
   review (`Validator.IsDocumentationScope`). A concept ticket is `docs/salon/concepts/<address>.md`.
+  In a task of an approved plan its author writes the plan's territory instead, which may
+  reach code (section 2, point 10).
 - A task the human gave up is labelled so and drawn as failed, with the step it had
   stopped at. A log from before giving up was recorded, ended where it escalated, is
   still drawn as escalated.
@@ -411,7 +434,8 @@ be capable of rendering mcp-driven widgets like threads and choices."
   after that `ask` and `choose` are refused and it is told to put what is undecided under
   "Open" (P5).
 - `plan` is a built-in workflow (P6). Its planner, on the strong model, writes
-  `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md`, and its standing
+  `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md` (in a task of an
+  approved plan, that plan's territory: section 2, point 10), and its standing
   text (`Texts/plan.md`) says what a plan is here and that it may change as much of the
   behaviour as the request needs. A check step runs `plans`, salon's own check, which a
   repository may not define: what `salon plan check` says of the plans in the worktree,
