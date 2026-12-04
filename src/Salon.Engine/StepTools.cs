@@ -897,8 +897,31 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var what = tool == Questions.Ask ? "question" : "choice";
-        return new ToolCallResult(
-            $"Put to the person as {what} {put.Seq.ToString(CultureInfo.InvariantCulture)}. Go on with the plan as far as it does not depend on the answer.", 0);
+        var number = put.Seq.ToString(CultureInfo.InvariantCulture);
+        var of = "";
+        var listed = "";
+        if (TaskAddress() is { } task)
+        {
+            var writtenOn = put is ChoicesOffered { ProceedsMeanwhile: true, Elevated: { } option } ? $" Written on option {option}." : "";
+            of = $" of {task}";
+            listed = $" Its entry in the plan is headed `{PlanQuestions.Heading(put, task, "<title>")}{writtenOn}`, with a title of your own.";
+        }
+
+        return new ToolCallResult($"Put to the person as {what} {number}{of}.{listed} Go on with the plan as far as it does not depend on the answer.", 0);
+    }
+
+    /// <summary>The task's address, from its own file; null where it has none or the file cannot be read.</summary>
+    private Address? TaskAddress()
+    {
+        try
+        {
+            var file = Path.Combine(Driver.TasksDirectory(_repository.RootFolder), _taskId, "task.json");
+            return Addresses.Parse(TaskInfoJson.Read(File.ReadAllText(file)).Address);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
+        {
+            return null;
+        }
     }
 
     private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)
