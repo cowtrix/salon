@@ -196,38 +196,6 @@ public class SurvivingSelectionTests
     }
 }
 
-public class PlaneScriptPressTests
-{
-    private static readonly string Script = File.ReadAllText(Path.Combine(Root(), "src", "Salon.UI", "wwwroot", "plane.js"));
-
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "Salon.slnx")))
-        {
-            dir = dir.Parent;
-        }
-
-        return dir.FullName;
-    }
-
-    [Fact]
-    public void A_press_reports_a_wheel_turn_not_yet_reported_and_clears_its_timer_before_the_press_is_handled()
-    {
-        var down = Script[Script.IndexOf("state.onDown = (e) =>", StringComparison.Ordinal)..];
-        down = down[..down.IndexOf("state.onMove", StringComparison.Ordinal)];
-
-        var branch = down[down.IndexOf("else if (state.byWheel)", StringComparison.Ordinal)..];
-        var clear = branch.IndexOf("clearTimeout(state.settle)", StringComparison.Ordinal);
-        var report = branch.IndexOf("report();", StringComparison.Ordinal);
-        var press = down.IndexOf("state.drag = {", StringComparison.Ordinal);
-
-        Assert.True(clear >= 0 && report > clear, "the timer is cleared and then the turn reported");
-        Assert.True(down.IndexOf("else if (state.byWheel)", StringComparison.Ordinal) < press);
-        Assert.True(report < branch.IndexOf("state.drag = {", StringComparison.Ordinal));
-    }
-}
-
 public class MockTaskNamesTests
 {
     public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];

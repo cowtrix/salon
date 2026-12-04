@@ -169,7 +169,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
   existing `PageLookerTests` pass, changed only where what they name has moved; each way of finding and each refusal; each input reaching a
   page that records it, with Tab moving the focus and Enter pressing a button; and `plane.js`
   loaded and started on a fixture page.
-- [ ] [[b]] {after a} **The plane's view is tested by running it.** Using the fixture of
+- [x] [[b]] {after a; by SAL-TK-164} **The plane's view is tested by running it.** Using the fixture of
   SAL-PL-16a, tests of `plane.js` hold: the first view taken from `show`, else what the tab kept,
   else `first` or the bounds; the view kept in `sessionStorage` under the key and nothing in
   `localStorage`; what `ViewSettled` is told, and whether by the wheel; a wheel turn zooming

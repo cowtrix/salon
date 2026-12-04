@@ -490,21 +490,6 @@ public class PlaneScriptSecondPassTests
     private static readonly string Script = Sources.Wwwroot("plane.js");
 
     [Fact]
-    public void The_grid_is_drawn_from_the_view_by_the_background_it_moves_with_the_view_and_steps_to_coarser_lines()
-    {
-        var apply = Sources.Block(Script, "const apply = () =>");
-
-        Assert.Contains("element.style.backgroundPosition = `${-state.x * state.zoom}px ${-state.y * state.zoom}px`", apply);
-        Assert.Contains("let cell = state.grid * state.zoom", apply);
-        Assert.Contains("while (cell > 0 && cell < 24)", apply);
-        Assert.Contains("cell *= 5", apply);
-        Assert.Contains("element.style.backgroundSize = `${cell}px ${cell}px`", apply);
-        Assert.Contains("element.classList.toggle('far', state.zoom < FAR)", apply);
-        Assert.Contains("const FAR = 0.3", Script);
-        Assert.Contains("grid: options.grid > 0 ? options.grid : 100", Script);
-    }
-
-    [Fact]
     public void A_glide_moves_the_centre_and_the_zoom_together_a_frame_at_a_time_and_a_new_one_stops_the_last()
     {
         var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");

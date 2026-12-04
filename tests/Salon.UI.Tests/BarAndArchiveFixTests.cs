@@ -147,18 +147,6 @@ public class PlaneScriptFixTests
     private static readonly string Script = Sources.Wwwroot("plane.js");
 
     [Fact]
-    public void The_report_passes_whether_the_wheel_was_turned_and_forgets_it()
-    {
-        var report = Sources.Block(Script, "const report = () =>");
-
-        var taken = report.IndexOf("const byWheel = state.byWheel;", StringComparison.Ordinal);
-        var cleared = report.IndexOf("state.byWheel = false;", StringComparison.Ordinal);
-        var told = report.IndexOf("'ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage)", StringComparison.Ordinal);
-
-        Assert.True(taken >= 0 && cleared > taken && told > cleared, report);
-    }
-
-    [Fact]
     public void The_wheel_sets_the_flag_and_a_glide_clears_the_flag_and_the_report_waiting_to_be_sent()
     {
         var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
@@ -170,22 +158,6 @@ public class PlaneScriptFixTests
         Assert.True(glide.IndexOf("state.byWheel = false;", StringComparison.Ordinal) < glide.IndexOf("still.matches", StringComparison.Ordinal));
         Assert.True(glide.IndexOf("clearTimeout(state.settle);", StringComparison.Ordinal) < glide.IndexOf("still.matches", StringComparison.Ordinal));
         Assert.Contains("byWheel: false", Script);
-    }
-
-    [Fact]
-    public void The_wheel_and_a_press_that_land_on_the_key_return_before_they_do_anything()
-    {
-        var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
-        var down = Sources.Block(Script, "state.onDown = (e) =>");
-
-        var guard = wheel.IndexOf("e.target.closest('.plane-key')", StringComparison.Ordinal);
-        Assert.True(guard >= 0);
-        Assert.True(guard < wheel.IndexOf("e.preventDefault()", StringComparison.Ordinal));
-        Assert.True(guard < wheel.IndexOf("state.byWheel = true", StringComparison.Ordinal));
-        Assert.Matches(@"if \(e\.target\.closest\('\.plane-key'\)\) \{\s*return;", wheel);
-
-        Assert.Matches(@"if \(e\.button !== 0 \|\| e\.target\.closest\('\.plane-key'\)\) \{\s*return;", down);
-        Assert.True(down.IndexOf("closest('.plane-key')", StringComparison.Ordinal) < down.IndexOf("state.drag = ", StringComparison.Ordinal));
     }
 }
 
