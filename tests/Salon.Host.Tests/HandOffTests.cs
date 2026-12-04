@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.TestRepo;
+
+namespace Salon.Host.Tests;
+
+/// <summary>The commands that drive a task hand over to a process of their own, unless they are told to wait.</summary>
+[Trait("Tier", "process")]
+public class HandOffTests
+{
+    private static (int ExitCode, string Output) Salon(string folder, params string[] arguments) => Commands.Run("dotnet", folder, [], [HeldTask.Cli, .. arguments]);
+
+    private static string ScriptIn(TestRepo repo, FakeScript script)
+    {
+        var path = Path.Combine(repo.Root, ".git", "fake-script.json");
+        File.WriteAllText(path, script.ToJson());
+        return path;
+    }
+
+    private static string[] Task(string workflow, string script, string id, params string[] more) =>
+        ["task", workflow, "--provider", "fake", "--script", script, "--task-id", id, .. more];
+
+    [Fact]
+    public async Task A_command_returns_once_the_task_is_under_way_and_the_task_goes_on_without_it()
+    {
+        using var launch = new LaunchRepo(held: true);
+        ScriptIn(launch.Repo, Script(Passing));
+        File.WriteAllText(Path.Combine(launch.Repo.Root, ".git", "words.txt"), "Hold on");
+        var folder = Directory.CreateDirectory(Path.Combine(launch.Repo.Root, "from-here")).FullName;
+        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in (string[])[HeldTask.Cli, .. Task("direct", "../.git/fake-script.json", "away", "--description-file", "../.git/words.txt")])
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var caller = Process.Start(info)!;
+        var output = caller.StandardOutput.ReadToEndAsync();
+        var error = caller.StandardError.ReadToEndAsync();
+
+        // Both streams end while the task is held, so the process that goes on has neither of them.
+        await System.Threading.Tasks.Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(60));
+        await caller.WaitForExitAsync();
+
+        Assert.True(caller.ExitCode == 0, await output + await error);
+        Assert.Contains("task away: under way", await output);
+        Assert.Contains("driver.out", await output);
+        HeldTask.WaitFor(() => launch.Waiting, "the task to reach its test check");
+        var driver = TaskLock.Driver(launch.Folder("away"));
+        Assert.NotNull(driver);
+        Assert.NotEqual(caller.Id, driver.ProcessId);
+        Assert.Equal("Hold on", Assert.IsType<TaskStarted>(launch.LiveEvents("away")[0]).Description);
+
+        launch.LetGo();
+        launch.WaitUntilAtRest("away");
+
+        Assert.Contains(launch.Repo.Events("away"), e => e is GateOpened);
+        HeldTask.WaitFor(() => launch.DriverOutput("away").Contains("task away: AwaitingGate"), "the driver to say how the task stands");
+    }
+
+    [Fact]
+    public void Wait_given_first_or_last_gives_how_the_task_stopped_and_without_it_only_that_it_was_taken_in_hand()
+    {
+        using var launch = new LaunchRepo();
+        var script = ScriptIn(launch.Repo, Script(Failing));
+
+        var first = Salon(launch.Repo.Root, ["--wait", .. Task("reviewed", script, "first")]);
+        var last = Salon(launch.Repo.Root, [.. Task("reviewed", script, "last"), "--wait"]);
+        var returned = Salon(launch.Repo.Root, Task("reviewed", script, "returned"));
+        launch.WaitUntilAtRest("returned");
+
+        Assert.Equal((2, 2, 0), (first.ExitCode, last.ExitCode, returned.ExitCode));
+        Assert.Contains("task first: Escalated", first.Output);
+        Assert.Contains("task last: Escalated", last.Output);
+        Assert.Contains("task returned: under way", returned.Output);
+        Assert.Contains("task returned: Escalated", launch.DriverOutput("returned"));
+    }
+
+    [Fact]
+    public void A_refusal_before_the_task_is_in_hand_reaches_the_caller_with_its_own_exit_code()
+    {
+        using var launch = new LaunchRepo();
+        var direct = Templates.Load("direct");
+        var noGate = Path.Combine(launch.Repo.Root, ".git", "no-gate.json");
+        File.WriteAllText(noGate, SalonJson.Serialize(direct with { Steps = [.. direct.Steps.Take(3)] }));
+        var script = ScriptIn(launch.Repo, Script(Passing));
+
+        var invalid = Salon(launch.Repo.Root, Task(noGate, script, "never"));
+        var missing = Salon(launch.Repo.Root, "resume", "no-such-task");
+        var misused = Salon(launch.Repo.Root, "decide", "no-such-task", "maybe");
+
+        Assert.Equal((1, 4, 1), (invalid.ExitCode, missing.ExitCode, misused.ExitCode));
+        Assert.Contains("SAL007", invalid.Output);
+        Assert.Contains("Task 'no-such-task' was not found.", missing.Output);
+        Assert.Contains("salon decide <task-id> approve|reject", misused.Output);
+        Assert.DoesNotContain(": under way", invalid.Output + missing.Output + misused.Output);
+    }
+
+    [Fact]
+    public void A_command_that_drives_nothing_says_what_it_did_and_returns_its_own_exit_code()
+    {
+        using var launch = new LaunchRepo();
+        var workflow = Path.Combine(launch.Repo.Root, ".git", "plan.json");
+        File.WriteAllText(workflow, SalonJson.Serialize(Templates.Load("direct") with { Id = Plans.Workflow }));
+        FakeToolCall Ask(string question) => new() { Tool = Questions.Ask, Select = [question, "", "Step b"] };
+        var script = ScriptIn(launch.Repo, Script(Passing with { ToolCalls = [Ask("Who?"), Ask("When?")] }, Passing));
+        Assert.Equal(0, Salon(launch.Repo.Root, [.. Task(workflow, script, "asks"), "--wait"]).ExitCode);
+        var number = launch.Repo.Events("asks").OfType<QuestionAsked>().First().Seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var recorded = Salon(launch.Repo.Root, "answer", "asks", number, "Me.");
+        var refused = Salon(launch.Repo.Root, "answer", "asks", "99", "Me.");
+
+        Assert.Equal((0, 4), (recorded.ExitCode, refused.ExitCode));
+        Assert.Contains($"question {number}: replied to", recorded.Output);
+        Assert.Contains("no question 99", refused.Output);
+        Assert.DoesNotContain("under way", recorded.Output);
+        Assert.Equal("Me.", Assert.Single(launch.Repo.Events("asks").OfType<QuestionReplied>()).Text);
+    }
+
+    [Theory]
+    [InlineData("abandon", "r", "--wait")]
+    [InlineData("--wait", "validate", "direct")]
+    [InlineData("--detached", "resume", "r", "--wait")]
+    public void Wait_is_refused_where_it_means_nothing(params string[] command)
+    {
+        using var repo = new TestRepo();
+
+        var (exitCode, output) = Salon(repo.Root, command);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("salon decide <task-id> approve|reject", output);
+    }
+}

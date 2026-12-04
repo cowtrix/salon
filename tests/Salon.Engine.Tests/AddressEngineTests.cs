@@ -340,7 +340,7 @@ public class TaskAddressCliTests
     {
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
+        foreach (var argument in arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..] ? [.. arguments, "--wait"] : arguments)
         {
             info.ArgumentList.Add(argument);
         }

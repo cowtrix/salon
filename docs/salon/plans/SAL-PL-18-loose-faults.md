@@ -209,7 +209,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   with no known reset time waits for the person. A task that stops again waits for the new
   time. `design.md` says so. Tests in `Salon.Engine.Tests` and `Salon.Host.Tests` use a
   made clock.
-- [ ] [[n]] {after m, h} **Commands outlive the shell.**
+- [x] [[n]] {after m, h; by SAL-TK-213} **Commands outlive the shell.**
   `Program.cs` and `TaskLauncher.cs` in `src/Salon.Cli` do what the person chose for the
   detached commands point under "Decided". The usage text and `design.md` say which commands
   return at once, how to wait, and what each exit code means. Tests in `Salon.Cli.Tests`

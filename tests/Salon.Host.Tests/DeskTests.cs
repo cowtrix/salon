@@ -369,7 +369,7 @@ public class DeskCliTests
         using var world = new DeskWorld();
         var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
 
-        var (exit, output) = Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-desk", "--dispatched-by", "desk");
+        var (exit, output) = Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-desk", "--dispatched-by", "desk", "--wait");
 
         Assert.True(Directory.Exists(world.Launch.Folder("by-desk")), output);
         Assert.DoesNotContain("dispatched", File.ReadAllText(Path.Combine(world.Launch.Folder("by-desk"), "task.json")));
@@ -384,7 +384,7 @@ public class DeskCliTests
         using var world = new DeskWorld();
         var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
 
-        Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-human");
+        Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-human", "--wait");
 
         Assert.Equal("", Assert.IsType<TaskStarted>(world.Launch.Repo.Events("by-human")[0]).DispatchedBy);
     }
@@ -833,7 +833,7 @@ public class DeskWholeRunTests
         Assert.DoesNotContain("Task `", gateTurn);
         Assert.Contains("The user approved proposal TST-TK-1", gateTurn);
 
-        var decide = world.Salon("decide", taskId, "approve");
+        var decide = world.Salon("decide", taskId, "approve", "--wait");
         Assert.Equal(Program.Ok, decide.ExitCode);
         Assert.Empty(world.State.Reported);
 
@@ -863,7 +863,7 @@ public class DeskWholeRunTests
         using var world = new DeskWorld();
         var started = await world.Launch.Launcher.StartAsync("mine", "direct", null);
         world.Launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal(Program.Ok, world.Salon("decide", started.TaskId!, "approve").ExitCode);
+        Assert.Equal(Program.Ok, world.Salon("decide", started.TaskId!, "approve", "--wait").ExitCode);
 
         var said = world.Salon("desk", "say", world.Key, "hello");
 

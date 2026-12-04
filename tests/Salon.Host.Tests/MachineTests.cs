@@ -405,7 +405,7 @@ public class MachineCommandsTests
     private static void TaskToTheGate(LaunchRepo launch, string taskId)
     {
         var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
-        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId);
+        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId, "--wait");
         Assert.True(Directory.Exists(launch.Folder(taskId)), output);
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(launch, taskId));
     }

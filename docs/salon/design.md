@@ -1503,7 +1503,30 @@ replaces the picture above in one respect: the driver does not live inside `Salo
 - **Live control of a running step** (stopping it, for one) needs a channel from the service
   to the task's process. Not designed yet.
 
-Headless use is unchanged: the CLI drives a task directly, with no service present.
+Headless use needs no service: the CLI has a task driven with none present.
+
+Changed 2026-12-04, chosen by the person: **commands outlive the shell**, because a closed shell
+should not end a task. `salon task`, `resume`, `retry`, `decide`, `budget` and `answer` hand
+over to a process of their own, which runs in the caller's folder with pipes of its own, and on
+Windows a console of its own, elsewhere a session of its own.
+
+- **They return once that process has the task in hand,** and print its id. `salon serve` shows
+  how it stands, and what the process writes from then on goes to `driver.out` in the task folder.
+- **A command that drives no task returns when its work is done,** with what it said and its own
+  exit code: `retry --after`, which only records; a wait that ends without a retry; an answer
+  that leaves the task waiting; `decide revise` for a task merged into its plan's branch; and any
+  command refused before the task is in hand.
+- **`--wait`,** first or last, keeps the command in the shell until the task stops.
+- **Exit codes:** 0 done, or without `--wait` the task is in hand; 1 the command or the workflow
+  is not valid; 2 the task is escalated; 3 its budget stopped it; 4 refused, or salon could not
+  be set up to do it; 5 the provider's usage limit stopped it. A script that reads how a task
+  ended must give `--wait`.
+- **`--detached`,** given first, is for a program that starts salon with pipes of its own, as
+  the server and `salon start` do. The command runs in that process, which prints
+  `driving <task-id>` once the task is in hand. A task of another installed build is handed to
+  that build in this form, never with `--wait`, which an older build does not know.
+
+`abandon`, `merge`, `update` and the `plan` commands run in the shell as before.
 
 ### Two rules of state
 
@@ -1692,7 +1715,8 @@ which is what "Installing and updating" above already said of the service.
   are unique only within a repository.
 - The page is no longer read-only: it starts tasks, decides gates and changes the list.
 - A repository whose folder has gone stays listed and is shown as missing.
-- `salon task`, `decide` and `resume` in a terminal are unchanged and need no server.
+- `salon task`, `decide` and `resume` in a terminal need no server. (Changed since: they return
+  once the task is in hand, as under "a task is its own process".)
 
 Changed 2026-11-25 and 26, in `plans/done/canvas_plan.md`: **two feeds, one source, and a made-up
 world.**

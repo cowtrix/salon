@@ -235,7 +235,7 @@ public class ReviewFixGitTests
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.Environment["SALON_HOME"] = Path.Combine(repo.Root, ".git", "salon-home");
         info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
+        foreach (var argument in arguments is ["task" or "decide", ..] ? [.. arguments, "--wait"] : arguments)
         {
             info.ArgumentList.Add(argument);
         }

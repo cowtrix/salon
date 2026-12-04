@@ -239,7 +239,11 @@ public class CliTests
         return Path.Combine(root, "src", "Salon.Cli", "bin", configuration, output.Name, "salon.dll");
     }
 
-    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments)
+    /// <summary>Runs salon, and waits for a command that drives a task until the task stops.</summary>
+    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments) =>
+        Run(repo, arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..] ? [.. arguments, "--wait"] : arguments);
+
+    private static (int ExitCode, string Output) Run(TestRepo repo, params string[] arguments)
     {
         var info = new ProcessStartInfo("dotnet")
         {

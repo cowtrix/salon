@@ -24,7 +24,7 @@ internal sealed class HeldTask : IDisposable
         });
         Script = Path.Combine(Repo.Root, ".git", "fake-script.json");
         File.WriteAllText(Script, Script(Passing).ToJson());
-        Driver = Start("task", "direct", "--provider", "fake", "--script", Script, "--task-id", Id);
+        Driver = Start("task", "direct", "--provider", "fake", "--script", Script, "--task-id", Id, "--wait");
         WaitFor(() => File.Exists(_gate + ".waiting"), "the task to reach its test check");
     }
 
@@ -213,7 +213,7 @@ public class TaskLockTests
 
         Assert.Null(TaskLock.Driver(held.Folder));
         Assert.False(File.Exists(Path.Combine(held.Folder, TaskLock.OwnerFile)));
-        Assert.Equal(0, held.Salon("decide", HeldTask.Id, "approve").ExitCode);
+        Assert.Equal(0, held.Salon("decide", HeldTask.Id, "approve", "--wait").ExitCode);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class TaskLockTests
         Assert.Null(TaskLock.Driver(held.Folder));
 
         held.LetGo();
-        var (exitCode, output) = held.Salon("resume", HeldTask.Id);
+        var (exitCode, output) = held.Salon("resume", HeldTask.Id, "--wait");
 
         Assert.True(exitCode == 0, output);
         Assert.Contains("task held: AwaitingGate", output);

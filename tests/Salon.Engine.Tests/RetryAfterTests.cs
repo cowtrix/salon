@@ -251,7 +251,7 @@ public class RetryAfterCliTests
     {
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
+        foreach (var argument in (string[])[.. arguments, "--wait"])
         {
             info.ArgumentList.Add(argument);
         }

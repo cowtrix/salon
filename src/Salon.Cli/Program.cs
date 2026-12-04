@@ -94,9 +94,18 @@ public static class Program
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
+        task, resume, retry, decide, budget and answer return once a process of their own has the task in hand, and the task
+        goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it writes
+        to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves the
+        task waiting, and decide revise for a task merged into its plan's branch do, it returns when it has done its work,
+        with what it said and the exit code it has with --wait.
+        --wait, given first or last to one of the six, keeps it in the shell until the task stops.
+        Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
+        escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
+        stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
-        --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
-        the task is in hand, and from then on writes to driver.out in the task folder.
+        --detached, given first, is for a program that starts salon with pipes of its own, as the server does: the command runs
+        in that process, which prints "driving <task-id>" once the task is in hand and from then on writes to driver.out.
         install builds a commit of salon's own repository (HEAD unless told otherwise) and makes it the version in use.
         It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
@@ -107,10 +116,19 @@ public static class Program
         {
             _detachedAs = args;
             args = args[1..];
+            ChildProcesses.LeaveTerminal();
         }
+
+        var waits = _detachedAs is null ? WithoutWait(args) : null;
+        args = waits ?? args;
 
         try
         {
+            if (waits is null && _detachedAs is null && Drives(args))
+            {
+                return await HandOffAsync(args);
+            }
+
             // A task may be named by its address wherever it is named by its id.
             if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update" or "answer", var named, ..] && Addresses.Parse(named) is { } address)
             {
@@ -203,6 +221,37 @@ public static class Program
                 await server.DisposeAsync();
             }
         }
+    }
+
+    private const string Wait = "--wait";
+
+    /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
+    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..];
+
+    /// <summary>A command that may drive a task without the --wait given first or last; null where none was given to one.</summary>
+    private static string[]? WithoutWait(string[] args) => args switch
+    {
+        [Wait, .. var rest] when Drives(rest) => rest,
+        [.. var rest, Wait] when Drives(rest) => rest,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Has a process of its own run the command, which goes on when this one ends. Returns once that one has the task in
+    /// hand, and where it drives none, once it has ended, with what it said and its exit code.
+    /// </summary>
+    private static async Task<int> HandOffAsync(string[] args)
+    {
+        var (fileName, leading) = Self();
+        var (taskId, exitCode) = await TaskLauncher.DetachAsync(fileName, leading, Directory.GetCurrentDirectory(), args, Console.Out, Console.Error);
+        if (taskId is null)
+        {
+            return exitCode;
+        }
+
+        Console.Out.WriteLine($"task {taskId}: under way");
+        Console.Out.WriteLine($"salon serve shows how it stands; what drives it writes to {Driver.RecordPath(taskId, "driver.out")}");
+        return Ok;
     }
 
     private static async Task<int> RecheckAsync(string plan)

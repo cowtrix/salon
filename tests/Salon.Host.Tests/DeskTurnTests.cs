@@ -70,7 +70,7 @@ public class DeskReportsAtTurnTests
         var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         world.Launch.WaitUntilAtRest(approved.TaskId!);
-        Assert.Equal(Program.Ok, world.Salon("decide", approved.TaskId!, "approve").ExitCode);
+        Assert.Equal(Program.Ok, world.Salon("decide", approved.TaskId!, "approve", "--wait").ExitCode);
         return (world, approved.TaskId!);
     }
 

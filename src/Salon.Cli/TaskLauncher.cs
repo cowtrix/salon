@@ -16,6 +16,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     public const string DescriptionFolderPrefix = "salon-start-";
 
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Drain = TimeSpan.FromMilliseconds(250);
 
     public string Root => repositoryRoot;
 
@@ -295,41 +296,110 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     }
 
     /// <summary>
-    /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
-    /// false when neither happened in time and the process may still be starting.
+    /// Runs a command given in a terminal in a process of its own, in <paramref name="folder"/>, which goes on when this one
+    /// and its shell end. What it says is passed on until it says it is driving a task, or until it ends, however long that
+    /// takes. TaskId is the task it drives; null where it drove none, and ExitCode is then the one it ended with.
     /// </summary>
-    /// <param name="ends">For a command that drives nothing: the exit codes it is done with.</param>
-    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, IReadOnlyList<int>? ends = null)
+    public static async Task<(string? TaskId, int ExitCode)> DetachAsync(string fileName, IReadOnlyList<string> leading, string folder, IReadOnlyList<string> arguments, TextWriter output, TextWriter error)
     {
-        // The process gets pipes of its own: handles shared with this one would tie the two together.
+        Process process;
+        try
+        {
+            process = Begin(fileName, [.. leading, Detached, .. arguments], folder);
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            error.WriteLine(NotStarted(fileName, e));
+            return (null, Program.SetupFailed);
+        }
+
+        using (process)
+        {
+            var errors = PassOnAsync(process.StandardError, error);
+            var said = false;
+            while (await process.StandardOutput.ReadLineAsync() is { } line)
+            {
+                if (line.StartsWith(DrivingPrefix, StringComparison.Ordinal))
+                {
+                    // The error pipe stays open as long as the task is driven; what was written to it before this line is read in this time.
+                    await Task.WhenAny(errors, Task.Delay(Drain));
+                    return (line[DrivingPrefix.Length..].Trim(), Program.Ok);
+                }
+
+                said = true;
+                output.WriteLine(line);
+            }
+
+            await process.WaitForExitAsync();
+            if (!await errors && !said && process.ExitCode != Program.Ok)
+            {
+                error.WriteLine(SaidNothing(process.ExitCode));
+            }
+
+            return (null, process.ExitCode);
+        }
+    }
+
+    /// <summary>True when there was a line to pass on.</summary>
+    private static async Task<bool> PassOnAsync(StreamReader from, TextWriter to)
+    {
+        var any = false;
+        while (await from.ReadLineAsync() is { } line)
+        {
+            any = true;
+            to.WriteLine(line);
+        }
+
+        return any;
+    }
+
+    /// <exception cref="System.ComponentModel.Win32Exception">The program could not be started.</exception>
+    private static Process Begin(string fileName, IEnumerable<string> arguments, string folder)
+    {
+        // The process gets pipes of its own, and on Windows no console of this one: either would tie the two together.
         var info = new ProcessStartInfo(fileName)
         {
-            WorkingDirectory = repositoryRoot,
+            WorkingDirectory = folder,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var argument in leading.Concat(arguments))
+        foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
         }
 
+        ChildProcesses.KeepStandardHandles();
+        var process = Process.Start(info)!;
+        process.StandardInput.Close();
+        return process;
+    }
+
+    private static string NotStarted(string fileName, Exception e) => $"salon could not be started from {fileName}: {e.Message}";
+
+    private static string SaidNothing(int exitCode) => $"salon ended with exit code {exitCode} and said nothing.";
+
+    /// <summary>
+    /// Starts the command and waits until it says it is driving a task, or ends, whichever is first. Settled is
+    /// false when neither happened in time and the process may still be starting.
+    /// </summary>
+    /// <param name="ends">For a command that drives nothing: the exit codes it is done with.</param>
+    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, IReadOnlyList<int>? ends = null)
+    {
         Process process;
         try
         {
-            ChildProcesses.KeepStandardHandles();
-            process = Process.Start(info)!;
+            process = Begin(fileName, leading.Concat(arguments), repositoryRoot);
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            return (new CommandOutcome(false, $"salon could not be started from {fileName}: {e.Message}"), true);
+            return (new CommandOutcome(false, NotStarted(fileName, e)), true);
         }
 
         using (process)
         {
-            process.StandardInput.Close();
             var error = process.StandardError.ReadToEndAsync();
             using var limit = new CancellationTokenSource(Patience);
             try
@@ -350,7 +420,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 }
 
                 var said = (await error).Trim();
-                return (new CommandOutcome(false, said.Length > 0 ? said : $"salon ended with exit code {process.ExitCode} and said nothing."), true);
+                return (new CommandOutcome(false, said.Length > 0 ? said : SaidNothing(process.ExitCode)), true);
             }
             catch (OperationCanceledException)
             {
