@@ -525,6 +525,13 @@ be capable of rendering mcp-driven widgets like threads and choices."
   at most two rounds, an attempt that asks being one, or as many as its `limit` says;
   after that `ask` and `choose` are refused and it is told to put what is undecided under
   "Open" (P5).
+  A reply or withdrawal made while a process holds the task is not refused for that. It
+  is kept at once in the task's folder (`replies.jsonl`, only added to), and what would
+  be refused is refused counting what is kept. Only the holder of the task's lock writes
+  the log: it records what is kept while it runs, before it opens or approves a gate or
+  finishes, and before it lets the task go; where it is gone, the next holder records it
+  first. The attempt under way is not changed: a reply recorded while it ran does not
+  count as seen by it, so a step asking still runs again.
 - `plan` is a built-in workflow (P6). Its planner, on the strong model, writes
   `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md` (in a task of an
   approved plan, that plan's territory: section 2, point 10), and its standing

@@ -734,6 +734,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Events.AddRange(read.Events);
                 task.Offset = read.Offset;
                 task.ReadProblem = read.Problem;
+                var kept = archive.Kept(id);
+                replaced |= kept.Count != task.Kept.Count;
+                task.Kept = kept;
             }
             catch (Exception e)
             {
@@ -748,6 +751,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
+                task.View = task.View.WithKept(task.Kept);
             }
             catch (Exception e)
             {
@@ -766,6 +770,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public string Identity = "";
         public string? ReadProblem;
         public int? DrivenBy;
+        public IReadOnlyList<QuestionMove> Kept = [];
         public TaskView? View;
     }
 }

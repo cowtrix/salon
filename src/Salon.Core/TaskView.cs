@@ -263,6 +263,28 @@ public sealed record TaskView
     /// <summary>The numbers of the questions with a reply or withdrawal that is not in the plan the task writes. Its gate is not approved while there is one.</summary>
     public IReadOnlyList<long> QuestionsNotInPlan { get; init; } = [];
 
+    /// <summary>The numbers of the questions with a recorded reply or withdrawal that no attempt of the asking step has begun after.</summary>
+    public IReadOnlyList<long> QuestionsNotSeen { get; init; } = [];
+
+    /// <summary>The numbers of the questions with a reply or withdrawal that is kept and not yet recorded in the task's log.</summary>
+    public IReadOnlyList<long> QuestionsNotRecorded { get; init; } = [];
+
+    /// <summary>The view with the kept moves its log does not hold yet shown in their threads, as taken.</summary>
+    public TaskView WithKept(IReadOnlyList<QuestionMove> kept)
+    {
+        var recorded = Questions.SelectMany(t => t.Replies.Cast<QuestionMove>().Append(t.Withdrawn!)).Select(move => move?.KeptAs).ToHashSet();
+        var pending = kept.Where(move => !recorded.Contains(move.KeptAs)).ToList();
+        return pending.Count == 0 ? this : this with
+        {
+            Questions = [.. Questions.Select(t => t with
+            {
+                Replies = [.. t.Replies, .. pending.OfType<QuestionReplied>().Where(m => m.Question == t.Number)],
+                Withdrawn = t.Withdrawn ?? pending.OfType<QuestionWithdrawn>().FirstOrDefault(m => m.Question == t.Number),
+            })],
+            QuestionsNotRecorded = [.. pending.Select(move => move.Question).Distinct().Order()],
+        };
+    }
+
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
 
@@ -592,6 +614,7 @@ public sealed record TaskView
             RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
             QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],
+            QuestionsNotSeen = state.Finished ? [] : state.NotSeen,
             BudgetStop = budgetStop,
             ProviderStop = providerStop,
             GivenUpBy = givenUpBy,

@@ -18,6 +18,15 @@
             AnswerWidget answer = (option, text) => AnswerAsync(commands, number, option, text);
             <li @key="number" class="holds-widget" data-question="@number">
                 <span class="who">@thread.Put.StepId</span> <time class="muted">@Format.Time(thread.Put.At)</time> <span class="muted" data-tip="Its number">#@number</span>
+                @if (Task.QuestionsNotRecorded.Contains(number))
+                {
+                    <span class="tag" data-tip="Kept; the task's process records it">Not yet recorded</span>
+                }
+                else if (Task.QuestionsNotSeen.Contains(number))
+                {
+                    <span class="tag" data-tip="The step is told at its next attempt">Not yet seen</span>
+                }
+
                 <DynamicComponent Type="@WidgetTable.Default.For(item.Widget!.Tool)" Parameters="@(new Dictionary<string, object?>
                 {
                     ["Item"] = item,

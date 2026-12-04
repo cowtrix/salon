@@ -154,7 +154,8 @@ public static class Scenes
             world.LeftToYou("b");
         }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
-        (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
+        (new("answer-not-in-plan","a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
@@ -715,6 +716,31 @@ public static class Scenes
 
         // A second task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void KeptReply(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        List<Beat> script =
+        [
+            task => task.Begin("DEM-PL-1"),
+            task =>
+            {
+                task.Start(write);
+                var offered = task.Offer(
+                    write,
+                    "Where should an export record how far it got?",
+                    [
+                        new("a", "Beside the export", "A progress file is written next to each export", "A move"),
+                        new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
+                    ],
+                    "a");
+                task.KeepTaken(offered, "b", "you");
+                task.Say(write, "Writing the plan on option a meanwhile.");
+            },
+        ];
+        world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 2, Minutes(5));
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

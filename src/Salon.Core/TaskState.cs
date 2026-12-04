@@ -78,6 +78,36 @@ public sealed record TaskState
         [.. Answers.OfType<QuestionReplied>().Where(a => a.Question == q.Seq)],
         Answers.OfType<QuestionWithdrawn>().FirstOrDefault(a => a.Question == q.Seq)))];
 
+    /// <summary>The moves among <paramref name="kept"/> that the log does not hold.</summary>
+    public IReadOnlyList<QuestionMove> NotRecordedOf(IEnumerable<QuestionMove> kept)
+    {
+        var recorded = Answers.Select(move => move.KeptAs).ToHashSet();
+        return [.. kept.Where(move => !recorded.Contains(move.KeptAs))];
+    }
+
+    /// <summary>The state as it will be once <paramref name="kept"/> is recorded, for what a further move is held to.</summary>
+    public TaskState WithKept(IEnumerable<QuestionMove> kept) => this with { Answers = Answers.AddRange(NotRecordedOf(kept)) };
+
+    /// <summary>
+    /// Whether the step has put something that blocks and that its latest attempt began without an answer to. A reply
+    /// recorded while that attempt ran does not count: the step has not seen it.
+    /// </summary>
+    public bool AsksStill(string step) => Questions.Any(q =>
+        q.StepId == step && Salon.Core.Questions.Blocks(q) && !Answers.Any(a => a.Question == q.Seq && a.Seq < Began.GetValueOrDefault(step)));
+
+    /// <summary>The threads without the replies and withdrawals that no attempt of the asking step has begun after, unless salon wrote them into the plan.</summary>
+    public IReadOnlyList<QuestionThread> ThreadsSeen => [.. Threads.Select(t => Recorded.Contains(t.Number) ? t : t with
+    {
+        Replies = [.. t.Replies.Where(Seen)],
+        Withdrawn = t.Withdrawn is { } withdrawn && Seen(withdrawn) ? withdrawn : null,
+    })];
+
+    private bool Seen(QuestionMove move) =>
+        Questions.FirstOrDefault(q => q.Seq == move.Question) is { } put && move.Seq < Began.GetValueOrDefault(put.StepId);
+
+    /// <summary>The numbers of the questions with a reply or withdrawal that no attempt of the asking step has begun after.</summary>
+    public IReadOnlyList<long> NotSeen => [.. Answers.Where(move => !Seen(move)).Select(move => move.Question).Distinct().Order()];
+
     /// <summary>The numbers of the questions whose first reply or withdrawal salon wrote into the plan's document.</summary>
     public ImmutableHashSet<long> Recorded { get; init; } = [];
 

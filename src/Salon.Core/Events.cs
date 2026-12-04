@@ -181,6 +181,10 @@ public abstract record QuestionMove : TaskEvent
 {
     public required long Question { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>The name the move was kept under before it was recorded; null for one that was not kept.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? KeptAs { get; init; }
 }
 
 /// <summary>A reply in the question's thread. The first answers it; a later one follows it up.</summary>

@@ -161,6 +161,12 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     /// <summary>The person takes an option of a choice.</summary>
     public void Take(long question, string option, string by) => Add(new QuestionReplied { Question = question, Option = option, By = by });
 
+    private readonly List<QuestionMove> _kept = [];
+
+    /// <summary>An option taken that is kept and not yet recorded in the log.</summary>
+    public void KeepTaken(long question, string option, string by) =>
+        _kept.Add(new QuestionReplied { Question = question, Option = option, By = by, At = _now, KeptAs = $"kept-{_kept.Count + 1}" });
+
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
     public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
@@ -324,7 +330,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     private TaskView Fold()
     {
         var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository };
-        return view with { DrivenBy = Driven && !view.Finished ? 1 : null };
+        return view.WithKept(_kept) with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 
     /// <summary>A commit hash that says which task and which point of its log it stands for.</summary>

@@ -669,6 +669,12 @@ public static class Program
     {
         var result = await (await DriverFor(taskId)).AnswerAsync(taskId, question, text, option, withdraw);
         Console.Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
+        if (result.KeptFor is { } holder)
+        {
+            Console.Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            return Ok;
+        }
+
         return Report(result);
     }
 

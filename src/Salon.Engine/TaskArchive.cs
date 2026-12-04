@@ -90,6 +90,9 @@ public sealed class TaskArchive
     public EventStore Events(string taskId) => new(Path.Combine(Folder(taskId), "events.jsonl"));
 
     /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
+    /// <summary>The replies and withdrawals kept for a task, recorded in its log or not yet.</summary>
+    public IReadOnlyList<QuestionMove> Kept(string taskId) => new KeptReplies(Folder(taskId)).All();
+
     public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
 
     /// <summary>The last line the task's process wrote of its own before it stopped, cut to 300 characters; null when it wrote none.</summary>
