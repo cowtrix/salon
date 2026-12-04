@@ -31,11 +31,9 @@ public class CheckStepRerunTests
         var repo = new SimulatedTestRepo(Config);
         repo.ConfigureUserName("test");
         checks.Table.Answers(Build, 0, "built");
-        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Reviewed,new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
         return (repo, result);
     }
-
-    private static IReadOnlyList<TaskEvent> Events(SimulatedTestRepo repo) => new TaskArchive(repo.Root, repo.Source).Events("t").ReadFrom(0).Events;
 
     [Fact]
     public async Task A_check_step_that_faults_and_then_passes_counts_as_passed_with_both_runs_recorded()
@@ -48,12 +46,12 @@ public class CheckStepRerunTests
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, Tests(checks));
-        var check = Assert.Single(Events(repo).OfType<CheckResult>(), c => c.Name == "test");
+        var check = Assert.Single(repo.Events("t").OfType<CheckResult>(), c => c.Name == "test");
         Assert.True(check.PassedUnchanged);
         Assert.NotNull(check.Commit);
         Assert.Contains("slow", check.Rerun!.First);
         Assert.Contains("Passed!", check.Rerun.Second);
-        Assert.Empty(Events(repo).OfType<LoopIteration>());
+        Assert.Empty(repo.Events("t").OfType<LoopIteration>());
     }
 
     [Fact]
@@ -69,14 +67,14 @@ public class CheckStepRerunTests
         Assert.Equal(2, Tests(checks));
         Assert.Contains("First run: stopped at its limit", result.Fault);
         Assert.Contains("Second run: stopped at its limit", result.Fault);
-        Assert.Empty(Events(repo).OfType<LoopIteration>());
-        var escalated = Assert.Single(Events(repo).OfType<Escalated>());
+        Assert.Empty(repo.Events("t").OfType<LoopIteration>());
+        var escalated = Assert.Single(repo.Events("t").OfType<Escalated>());
         Assert.Equal(result.Fault, escalated.Reason);
 
         var retried = await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).RetryAsync("t");
 
         Assert.Equal(TaskOutcome.AwaitingGate, retried.Outcome);
-        Assert.Equal(escalated.StepId, Assert.Single(Events(repo).OfType<Retried>()).StepId);
+        Assert.Equal(escalated.StepId, Assert.Single(repo.Events("t").OfType<Retried>()).StepId);
         Assert.Equal(3, Tests(checks));
     }
 
@@ -91,7 +89,7 @@ public class CheckStepRerunTests
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, Tests(checks));
-        var check = Assert.Single(Events(repo).OfType<CheckResult>(), c => c.Name == "test");
+        var check = Assert.Single(repo.Events("t").OfType<CheckResult>(), c => c.Name == "test");
         Assert.True(check.PassedUnchanged);
         Assert.Equal(["A.FooTests.One"], check.Rerun!.Tests);
     }
@@ -105,7 +103,7 @@ public class CheckStepRerunTests
         var (repo, result) = await Run(checks);
         using var _ = repo;
 
-        Assert.Single(Events(repo).OfType<LoopIteration>());
+        Assert.Single(repo.Events("t").OfType<LoopIteration>());
         Assert.Null(result.Fault);
         // The failed check ran twice, and the one after the work was sent back once.
         Assert.Equal(3, Tests(checks));
