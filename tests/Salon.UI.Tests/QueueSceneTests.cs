@@ -135,14 +135,14 @@ public class QueueSceneTests : BunitContext
 
         Assert.True(world.Machine.Idle);
         Assert.Equal((8192, 8), (world.Machine.MemoryMb, world.Machine.Processors));
-        Assert.Equal(["meter ", "meter "], block.FindAll(".meter").Select(m => m.GetAttribute("class")));
+        Assert.All(block.FindAll(".meter .salon"), s => Assert.Equal("width: 0%", s.GetAttribute("style")));
     }
 
     [Theory]
-    [InlineData("half-held", "meter ", 1)]
-    [InlineData("fully-held", "meter near", 2)]
-    [InlineData("queue", "meter over", 2)]
-    public void A_scene_shows_each_colour_of_the_bars_and_still_does_after_a_while(string scene, string bar, int held)
+    [InlineData("half-held", "width: 25%", 1)]
+    [InlineData("fully-held", "width: 50%", 2)]
+    [InlineData("queue", "width: 50%", 2)]
+    public void A_scene_shows_salons_share_of_its_machine_and_still_does_after_a_while(string scene, string salon, int held)
     {
         var world = Load(scene);
         world.Advance(Clock);
@@ -153,7 +153,8 @@ public class QueueSceneTests : BunitContext
         var block = Render<MachineBlock>();
 
         Assert.Equal(held, world.Machine.Claims.Count);
-        Assert.Equal([bar, bar], block.FindAll(".meter").Select(m => m.GetAttribute("class")));
+        Assert.Equal([salon, salon], block.FindAll(".meter .salon").Select(s => s.GetAttribute("style")));
+        Assert.Equal(2, block.FindAll(".meter .other").Count);
     }
 
     [Fact]
@@ -163,6 +164,7 @@ public class QueueSceneTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var block = Render<MachineBlock>();
+        block.Find(".machine-toggle").Click();
 
         Assert.Equal(2, block.FindAll(".machine-claims li").Count);
         Assert.Single(block.FindAll(".machine-waiters li"));
