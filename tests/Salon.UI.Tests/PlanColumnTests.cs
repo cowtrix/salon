@@ -482,6 +482,18 @@ public class PlanColumnTests : PlaneContext
         Press(cut, ".plan-budget", "Add");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_plans_budget_says_its_unit_as_a_tip_and_to_a_screen_reader(bool unapproved)
+    {
+        var cut = Column(true, unapproved ? Unapproved(5_000) : Counted(100, 5_000));
+
+        var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
+        Assert.Equal("Weighted tokens", shown.GetAttribute("data-tip"));
+        Assert.Equal("Weighted tokens", cut.Find($"#{shown.GetAttribute("aria-describedby")}").TextContent);
+    }
+
     [Fact]
     public void What_a_running_plan_has_used_is_shown_as_a_bar_with_its_figures_as_a_tip()
     {

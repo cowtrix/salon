@@ -216,7 +216,7 @@ Nothing.
   `src/Salon.Cli/PlanCheck.cs`, `Program.cs`, `TaskLauncher.cs`, `src/Salon.Host/PlanMoves.cs`
   and `src/Salon.Tools.Mcp/McpToolServer.cs`, in each only where the file holds such a sentence.
   Tests that hold those sentences expect the new words.
-- [ ] [[e]] {after b, SAL-PL-9b, SAL-PL-9d; small}
+- [x] [[e]] {after b, SAL-PL-9b, SAL-PL-9d; by SAL-TK-171; small}
   **The page shows weighted budgets.** In `BudgetPanel`, a task's tokens used and budget, the
   budget meter, the per-model table and the total column of the per-step table are weighted, and
   the per-step in and out columns are unweighted. A plan's used and budget are weighted on the
