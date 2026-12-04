@@ -179,6 +179,13 @@ public static class Scenes
     internal const int BudgetMemoryMb = 8192;
     internal const int BudgetCpus = 8;
 
+    /// <summary>The whole machine of a scene, what the rest of it uses, and what a check holding a claim holds of memory.</summary>
+    internal const int MachineMemoryMb = 16384;
+    internal const int MachineCpus = 16;
+    internal const int OtherMemoryMb = 5120;
+    internal const double OtherCpus = 3.5;
+    internal const int ClaimHoldsMb = 2816;
+
     /// <summary>
     /// Three tasks of one repository that build and test. Two hold the machine; the third has a check queued at
     /// the third place, and is granted when the first of them ends.

@@ -1,0 +1,42 @@
+@using System.Globalization
+
+@* One resource of the machine: what salon's commands hold, then what the rest of the machine uses, with a mark where
+   salon's budget ends. Each colour says whose the use is and nothing else. Where the machine's load was not read, the
+   whole bar is salon's budget. *@
+<span class="meter machine-bar" role="img" tabindex="@(Focusable ? "0" : null)" aria-label="@Tip" data-tip="@Tip">
+    <i class="salon" style="width: @Percent(SalonShare)"></i>
+    @if (Load is not null)
+    {
+        <i class="other" style="width: @Percent(Math.Min(Share(Load.Other), 100 - SalonShare))"></i>
+        @if (Budget > 0 && Budget < Load.Total)
+        {
+            <i class="budget-mark" style="left: @Percent(Share(Budget))"></i>
+        }
+    }
+</span>
+
+@code {
+    /// <summary>What salon's commands hold.</summary>
+    [Parameter, EditorRequired]
+    public int Held { get; set; }
+
+    /// <summary>Salon's budget; 0 where it is unknown.</summary>
+    [Parameter, EditorRequired]
+    public int Budget { get; set; }
+
+    [Parameter]
+    public MachineLoad? Load { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Tip { get; set; } = "";
+
+    /// <summary>False where the bar stands inside a control, which takes the focus itself.</summary>
+    [Parameter]
+    public bool Focusable { get; set; }
+
+    private double SalonShare => Share(Held);
+
+    private double Share(double amount) => (Load?.Total ?? Budget) is > 0 and var whole ? Math.Clamp(100 * amount / whole, 0, 100) : 0;
+
+    private static string Percent(double share) => share.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+}

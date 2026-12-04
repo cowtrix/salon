@@ -1,51 +1,96 @@
+@using System.Globalization
 @implements IDisposable
 @inject IServiceProvider Services
 
 @if (Feed?.Machine is { } machine)
 {
     <section class="machine @(Collapsed ? "thin" : "")" aria-label="Machine">
-        @if (!Collapsed)
+        @if (Collapsed)
         {
-            <h2 class="side-heading">Machine</h2>
+            <div class="machine-meters">
+                @foreach (var (_, held, budget, load, tip) in Meters(machine))
+                {
+                    <MachineMeter Held="held" Budget="budget" Load="load" Tip="@tip" Focusable="true" />
+                }
+            </div>
+        }
+        else
+        {
             @if (machine.Problem is { } problem)
             {
                 <p class="problem" role="alert">@problem</p>
             }
-        }
 
-        <div class="machine-meters">
-            @foreach (var (label, used, total, tip) in Meters(machine))
-            {
-                <div class="machine-meter">
-                    @if (!Collapsed)
+            <button type="button" class="machine-toggle" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">
+                <span class="machine-head">
+                    <span class="side-heading">Machine</span>
+                    @if (!_open && machine.Waiters.Count > 0)
                     {
-                        <span class="machine-label">@label</span>
+                        <span class="machine-waiting count">@machine.Waiters.Count waiting</span>
                     }
-                    <UsageMeter Used="used" Limit="total" Waiting="machine.Waiters.Count > 0" Tip="@tip" />
+                    <span class="machine-chevron" aria-hidden="true">@(_open ? "▾" : "▸")</span>
+                </span>
+                <span class="machine-meters">
+                    @foreach (var (label, held, budget, load, tip) in Meters(machine))
+                    {
+                        <span class="machine-meter">
+                            <span class="machine-label">@label</span>
+                            <MachineMeter Held="held" Budget="budget" Load="load" Tip="@tip" />
+                        </span>
+                    }
+                </span>
+                <span class="machine-key">
+                    <span class="salon">Salon</span>
+                    @if (machine.MemoryLoad is not null || machine.CpuLoad is not null)
+                    {
+                        <span class="other">Other</span>
+                    }
+                </span>
+            </button>
+
+            @if (_open)
+            {
+                <div class="machine-detail">
+                    @if (machine.Claims.Count > 0)
+                    {
+                        <h3 class="machine-heading">Holding</h3>
+                        <ul class="machine-list machine-claims">
+                            @foreach (var claim in machine.Claims)
+                            {
+                                <li class="machine-entry">
+                                    <div class="machine-line">
+                                        @TaskLink(claim)
+                                        <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span>
+                                    </div>
+                                    @Rest(claim)
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    @if (machine.Waiters.Count > 0)
+                    {
+                        <h3 class="machine-heading">Waiting</h3>
+                        <ol class="machine-list machine-waiters">
+                            @foreach (var (waiter, place) in machine.Waiters.Select((w, i) => (w, i + 1)))
+                            {
+                                <li class="machine-entry">
+                                    <div class="machine-line">
+                                        @TaskLink(waiter)
+                                        <span class="machine-place" data-tip="Place in line">@Ordinal(place)</span>
+                                    </div>
+                                    @Rest(waiter)
+                                </li>
+                            }
+                        </ol>
+                    }
+
+                    @if (machine.Claims.Count == 0 && machine.Waiters.Count == 0)
+                    {
+                        <p class="side-note muted">Idle</p>
+                    }
                 </div>
             }
-        </div>
-
-        @if (!Collapsed && machine.Claims.Count > 0)
-        {
-            <h3 class="machine-heading">Holding</h3>
-            <ul class="machine-list machine-claims">
-                @foreach (var claim in machine.Claims)
-                {
-                    <li>@TaskText(claim)<span class="machine-size" data-tip="@(claim.HoldsMb is null ? null : "Held now, of the claim")">@Size(claim)</span> <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span></li>
-                }
-            </ul>
-        }
-
-        @if (!Collapsed && machine.Waiters.Count > 0)
-        {
-            <h3 class="machine-heading">Waiting</h3>
-            <ol class="machine-list machine-waiters">
-                @foreach (var (waiter, place) in machine.Waiters.Select((w, i) => (w, i + 1)))
-                {
-                    <li><span class="machine-place">@Ordinal(place):</span> @TaskText(waiter) <span class="machine-size">@Size(waiter)</span></li>
-                }
-            </ol>
         }
     </section>
 }
@@ -57,6 +102,7 @@
 
     private IMachineFeed? Feed => Services.GetService(typeof(IMachineFeed)) as IMachineFeed;
 
+    private bool _open;
     private IMachineFeed? _watching;
     private bool _disposed;
 
@@ -86,14 +132,18 @@
         }
     });
 
-    private static (string Label, int Used, int Total, string Tip)[] Meters(MachineView m) =>
+    private static (string Label, int Held, int Budget, MachineLoad? Load, string Tip)[] Meters(MachineView m) =>
     [
-        ("Memory", m.UsedMemoryMb, m.MemoryMb, Tip(m, m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")),
-        ("Processors", m.UsedProcessors, m.Processors, Tip(m, m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")),
+        ("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad,
+            (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")
+            + OtherUse(m.MemoryLoad, " MB")),
+        ("Processors", m.UsedProcessors, m.Processors, m.CpuLoad,
+            (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")
+            + OtherUse(m.CpuLoad, "")),
     ];
 
-    // The red of a bar says that something waits, so the tip says it too.
-    private static string Tip(MachineView m, string figures) => m.Waiters.Count > 0 ? $"{figures}, {m.Waiters.Count} waiting" : figures;
+    private static string OtherUse(MachineLoad? load, string unit) =>
+        load is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; other use {load.Other:0.#}{unit}; machine {load.Total:0.#}{unit}");
 
     private static string Size(MachineEntry entry)
     {
@@ -109,35 +159,20 @@
         return $"{n}{suffix}";
     }
 
-    private RenderFragment TaskText(MachineEntry entry) => builder =>
-    {
-        if (entry.Repository is { } repository)
-        {
-            builder.OpenElement(0, "a");
-            builder.AddAttribute(1, "class", "machine-task");
-            builder.AddAttribute(2, "href", Format.Address(repository, entry.TaskId));
-            builder.AddContent(3, entry.Reference);
-            builder.CloseElement();
-        }
-        else
-        {
-            builder.OpenElement(4, "span");
-            builder.AddAttribute(5, "class", "machine-task");
-            builder.AddContent(6, entry.Reference);
-            builder.CloseElement();
-        }
+    private static RenderFragment TaskLink(MachineEntry entry) => entry.Repository is { } repository
+        ? @<a class="machine-task" href="@Format.Address(repository, entry.TaskId)">@entry.Reference</a>
+        : @<span class="machine-task">@entry.Reference</span>;
 
-        if (entry.Name is { Length: > 0 } name)
-        {
-            builder.OpenElement(7, "span");
-            builder.AddAttribute(8, "class", "machine-name");
-            builder.AddContent(9, " " + name);
-            builder.CloseElement();
-        }
-
-        builder.OpenElement(10, "span");
-        builder.AddAttribute(11, "class", "machine-step");
-        builder.AddContent(12, " " + entry.Step);
-        builder.CloseElement();
-    };
+    /// <summary>What an entry shows under its first line.</summary>
+    private static RenderFragment Rest(MachineEntry entry) =>
+        @<text>
+            @if (entry.Name is { Length: > 0 } name)
+            {
+                <div class="machine-name" data-tip="@name">@name</div>
+            }
+            <div class="machine-line">
+                <span class="machine-step" data-tip="@entry.Step">@entry.Step</span>
+                <span class="machine-size" data-tip="@(entry.HoldsMb is null ? null : "Held now, of the claim")">@Size(entry)</span>
+            </div>
+        </text>;
 }

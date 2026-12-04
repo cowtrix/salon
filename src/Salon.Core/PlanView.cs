@@ -146,6 +146,9 @@ public sealed record PlanView
     /// <summary>For a plan not approved: the paths its document asks its tasks may write; empty where it names none.</summary>
     public IReadOnlyList<string> Territory { get; init; } = [];
 
+    /// <summary>For a plan not approved: what may run side by side, as <see cref="PlanSideBySide.Lines"/> says it.</summary>
+    public IReadOnlyList<string> SideBySide { get; init; } = [];
+
     public IReadOnlyList<PlanStepView> Steps { get; init; } = [];
 
     /// <summary>
@@ -264,8 +267,9 @@ public sealed record PlanView
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
     /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
     /// given at the approval or worked out. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null)
     {
         var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
         if (uncommitted)
@@ -280,6 +284,7 @@ public sealed record PlanView
             Budget = document.Budget,
             WorkedOut = workedOut,
             Territory = document.Territory ?? [],
+            SideBySide = PlanSideBySide.Lines(document, plans, approved ?? []),
         };
     }
 

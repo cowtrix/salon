@@ -39,7 +39,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     /// </summary>
     public bool Holds(StepToStart step)
     {
-        if (step.Mend || Live(step.Plan) is null)
+        if (step.Mend || Live(step.Plan) is not { } state)
         {
             return false;
         }
@@ -49,7 +49,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         var key = Owner.ReadyKey(step.Step);
         if (!conversation.Told.ContainsKey(key))
         {
-            Tell(settings, key, Owner.ReadyText(step.Step, step.Text, step.Of));
+            Tell(settings, key, Owner.ReadyText(step.Step, step.Text, state.Territory, step.Of));
             return true;
         }
 

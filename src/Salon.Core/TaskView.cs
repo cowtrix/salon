@@ -463,6 +463,11 @@ public sealed record TaskView
                 case BroughtUpToDate x:
                     workHead = x.Head;
                     break;
+                case ConflictBegun x:
+                    workHead = x.Head;
+                    // The author and what follows it are to run again.
+                    Again(x.StepId, steps[^1].Step.Id);
+                    break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
                     Again(x.StepId, x.From);

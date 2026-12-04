@@ -643,13 +643,18 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             {
                 var attempt = step.Attempts[^1];
                 var queued = attempt.QueuedCheck;
-                (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name));
+                (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name,
+                    queued is null ? Scenes.ClaimHoldsMb : null));
             }
         }
 
         MachineEntry[] claims = [.. held.OrderBy(e => e.Since)];
         MachineEntry[] waiters = [.. waiting.OrderBy(e => e.Since)];
-        return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters);
+        return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters)
+        {
+            MemoryLoad = new(Scenes.MachineMemoryMb, Scenes.OtherMemoryMb),
+            CpuLoad = new(Scenes.MachineCpus, Scenes.OtherCpus),
+        };
     }
 
     private Task<CommandOutcome> Do(Func<CommandOutcome> command)

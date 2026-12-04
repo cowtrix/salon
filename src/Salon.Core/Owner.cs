@@ -107,11 +107,13 @@ public static class Owner
 
     /// <summary>What the owner is told when a step is ready for a brief.</summary>
     /// <param name="step">The step's address, as <c>SAL-PL-1b</c>.</param>
+    /// <param name="territory">The paths the plan's tasks may change, as they stand now.</param>
     /// <param name="of">For a part, its step's line; null for a step.</param>
-    public static string ReadyText(string step, string line, string? of = null) =>
+    public static string ReadyText(string step, string line, IReadOnlyList<string> territory, string? of = null) =>
         (of is null
             ? $"Step {step} is ready to start. Its line, as the user approved it: \"{Quoted(line)}\". "
             : $"Part {step} is ready to start. Its line, as the task that split its step wrote it: \"{Quoted(line)}\". Its step's line, as the user approved it: \"{Quoted(of)}\". ")
+        + $"The plan's territory, outside which its brief asks for no change: {string.Join(", ", territory.Select(path => $"`{path}`"))}. "
         + $"Call `{Brief}` with what its task is to be told, written from the plan's branch as it now stands. "
         + $"If you end this turn without, salon starts the {(of is null ? "step" : "part")} with that line as its brief.";
 
@@ -300,7 +302,7 @@ public static class Owner
 
     private static string ToolLine(string tool) => tool switch
     {
-        Brief => $"- `{Brief}` gives a step that salon has told you is ready its brief. Give `step` the step and `text` what the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of this conversation. Salon then starts the step's task with it, as soon as the step may start and there is room. The step's line as approved is added for them, and a brief may not ask for more or less than that line does. A brief given again before the task starts replaces the last.",
+        Brief => $"- `{Brief}` gives a step that salon has told you is ready its brief. Give `step` the step and `text` what the task's agents are to be told: what is wanted, where in the code, and how to tell it is done. They know nothing of this conversation. Salon then starts the step's task with it, as soon as the step may start and there is room. The step's line as approved is added for them, and a brief may not ask for more or less than that line does. A brief asks for no change outside the plan's territory, which salon lists when it says a step is ready. It may name a file outside it to be read. Such a change is to be passed up with `{Core.Escalations.Tool}`. A brief given again before the task starts replaces the last.",
         RetryTask => $"- `{RetryTask}` has a task of your plan that waits escalated run its failed work again. Give `task` the task, `note` what its agent is to be told this time, and, where the work needs what another task of your plan is doing, `after` that task: salon then waits until that one is merged into the plan's branch, brings this task up to date with it, and retries it. Salon tells you only if it could not.",
         UpdateTask => $"- `{UpdateTask}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.",
         AddBudget => $"- `{AddBudget}` adds to the budget of a task of your plan that stopped at a budget of its own. Give `task` the task and `tokens` how many to add, a whole number: more than the task is over by, and no more than your plan has left of its own budget. Salon then has the task go on, and tells you only if it could not. It is not for a task that stopped because the plan's budget was used up, or at the repository's limit.",

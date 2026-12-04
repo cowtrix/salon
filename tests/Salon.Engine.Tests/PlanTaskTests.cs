@@ -486,23 +486,21 @@ public class PlanTaskTests
     }
 
     [Fact]
-    public async Task Work_that_conflicts_with_the_plans_branch_escalates_before_the_task_ends_and_is_not_merged()
+    public async Task Two_tasks_of_a_plan_that_change_the_same_lines_are_both_merged()
     {
         using var repo = Approved();
         var waits = await Start(repo, Templates.Load("reviewed"), "slow", Failing, "TST-PL-1c");
         Assert.Equal(TaskOutcome.Escalated, waits.Outcome);
         await Start(repo, "quick", Passing, "TST-PL-1b");
-        var tip = repo.Rev("tst/pl-1");
 
         var again = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, another way")))).RetryAsync("slow");
 
-        Assert.Equal(TaskOutcome.Escalated, again.Outcome);
-        var state = State(repo, "slow");
-        Assert.False(state.Finished);
-        Assert.Null(state.Merge);
-        Assert.Contains("conflicts with tst/pl-1 in src/ok.txt", repo.Events("slow").OfType<Escalated>().Last().Reason);
-        Assert.Equal(tip, repo.Rev("tst/pl-1"));
-        Assert.DoesNotContain("- [x] [[c]]", repo.Show("tst/pl-1", Document));
+        Assert.Equal(TaskOutcome.Approved, again.Outcome);
+        Assert.True(again.Merge!.Done);
+        Assert.Single(repo.Events("slow").OfType<ConflictBegun>());
+        Assert.Equal("pass, another way", repo.Show("tst/pl-1", "src/ok.txt").Split('\n')[0]);
+        Assert.Contains("- [x] [[b]]", repo.Show("tst/pl-1", Document));
+        Assert.Contains("- [x] [[c]]", repo.Show("tst/pl-1", Document));
     }
 
     [Fact]
