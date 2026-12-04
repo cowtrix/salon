@@ -1077,6 +1077,15 @@ characters.
 The thresholds (3 repeats, 4 attempts, 5 minutes) are constants in code, with no setting.
 Tokens are weighted as elsewhere in the summary, and left out where the weights cannot be read.
 
+### Friction across tasks
+
+`salon friction` lists the items of every task on this machine, newest first by each item's time.
+It works them out from the logs each time it is run and keeps no store of its own. A task whose
+log or workflow cannot be read is left out and named. A plan's summary gives under `## Friction`,
+beside what the plan's log has, the count of each kind for each of the plan's tasks. A task whose
+log is not on this machine or cannot be read is said to be unknown, and holds up no landing or
+decline.
+
 ### Rules
 
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`

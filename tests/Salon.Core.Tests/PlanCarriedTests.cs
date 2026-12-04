@@ -38,7 +38,7 @@ public class PlanCarriedTests
         .. then.Select((e, index) => e with { Seq = index + 2, At = Noon }),
     ];
 
-    private static string Summary(params PlanEvent[] then) => PlanSummary.Write(One, Log(then), Document, new PlanSpent(0, 0, 1000), new Dictionary<string, long>());
+    private static string Summary(params PlanEvent[] then) => PlanSummary.Write(One, Log(then), Document, new PlanSpent(0, 0, 1000), new Dictionary<string, long>(), new Dictionary<string, IReadOnlyList<FrictionItem>>());
 
     private static PlanLandingView Landing(params PlanEvent[] then) => PlanView.Of(Document, PlanState.Fold(Log(then)), "", tip: Commit).Landing!;
 

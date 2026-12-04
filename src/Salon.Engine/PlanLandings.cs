@@ -216,7 +216,7 @@ public static class PlanLandings
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
-                var summary = PlanSummaries.Text(log, state, marked, spending ?? new SpendingLimit(repository.MainRootFolder, time),
+                var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, time),
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }

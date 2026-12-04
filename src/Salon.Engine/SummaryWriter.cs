@@ -106,7 +106,7 @@ public static class SummaryWriter
             _ => "",
         });
 
-        var friction = Friction.Of(events, workflow).Select(item => FrictionLine(item, weights, config)).ToList();
+        var friction = Friction.Of(events, workflow).Select(item => $"- {FrictionText.Line(item, weights, config)}").ToList();
         Section(sb, "Friction", friction.Count > 0 ? friction : ["None the log has."], line => line);
 
         var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
@@ -180,46 +180,6 @@ public static class SummaryWriter
         right.Any ? $"`{right.Name}` (any host)"
         : right.Hosts is { Count: > 0 } hosts ? $"`{right.Name}` ({string.Join(", ", hosts)})"
         : $"`{right.Name}`";
-
-    /// <summary>The most of a repeated call, or of why a call broke off, that a line of friction quotes.</summary>
-    private const int CallQuoted = 300;
-
-    private static string FrictionLine(FrictionItem item, SalonConfig? weights, SalonConfig? config)
-    {
-        var line = new StringBuilder($"- {Friction.Name(item.Kind)}: ");
-        if (item.StepId is { } step)
-        {
-            line.Append(step).Append(item.Attempt is { } attempt ? $" attempt {attempt}: " : ": ");
-        }
-
-        line.Append(OneLine(item.What));
-        if (item.Check is { } check && ReportText.Of(config, check, item.Output) is { FailedTests: { Count: > 0 } tests })
-        {
-            line.Append("; failed tests: ").AppendJoin(", ", tests.Take(ReportText.FailedTestsShown).Select(t => $"`{OneLine(t.Name)}`"));
-            if (tests.Count > ReportText.FailedTestsShown)
-            {
-                line.Append($" and {tests.Count - ReportText.FailedTestsShown} more");
-            }
-        }
-
-        if (item.TokensByModel is { } byModel && Weighted(byModel, weights) is { } tokens)
-        {
-            line.Append($"; {tokens} weighted tokens");
-        }
-
-        if (item.Quote is { } quote)
-        {
-            var text = OneLine(quote);
-            if (item.Kind is FrictionKind.Repeated or FrictionKind.BrokeOff && text.Length > CallQuoted)
-            {
-                text = $"{text[..CallQuoted]}…";
-            }
-
-            line.Append($": \"{text}\"");
-        }
-
-        return line.ToString();
-    }
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 

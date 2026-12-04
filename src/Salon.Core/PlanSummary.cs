@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Salon.Core;
 
-/// <summary>Builds a plan's summary from its log. The same log, document and spending always give the same text.</summary>
+/// <summary>Builds a plan's summary from its log. The same logs, document and spending always give the same text.</summary>
 public static class PlanSummary
 {
     public const string FileName = "summary.md";
@@ -14,7 +14,8 @@ public static class PlanSummary
     /// <param name="document">The plan as it stands where it ended; null where it could not be read.</param>
     /// <param name="spent">What the plan used; null where the weights it is counted with could not be read.</param>
     /// <param name="used">The weighted tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
-    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent? spent, IReadOnlyDictionary<string, long> used)
+    /// <param name="friction">The items of each task's log, by its id. A task whose log could not be had is not in it.</param>
+    public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent? spent, IReadOnlyDictionary<string, long> used, IReadOnlyDictionary<string, IReadOnlyList<FrictionItem>> friction)
     {
         var state = PlanState.Fold(events);
         var steps = document?.Steps ?? Plans.AsApproved(plan, state.Steps).Steps;
@@ -86,19 +87,36 @@ public static class PlanSummary
         }
 
         sb.Append("\n## Friction\n\n");
-        var friction = events.Select(e => Friction(state, e)).Where(line => line is not null).ToList();
-        if (friction.Count == 0)
+        var ofPlan = events.Select(e => OfPlan(state, e)).Where(line => line is not null).ToList();
+        // A task that never began and has no log had nothing to get in the way of.
+        var tasks = state.Tasks.DistinctBy(task => task.TaskId).Where(task => !task.NeverBegan || friction.ContainsKey(task.TaskId)).ToList();
+        var ofTasks = tasks.Any(task => !friction.TryGetValue(task.TaskId, out var items) || items.Count > 0);
+        if (ofPlan.Count == 0 && !ofTasks)
         {
             sb.Append("None the plan's log has.\n");
         }
 
-        foreach (var line in friction)
+        foreach (var line in ofPlan)
         {
             sb.Append($"- {line}\n");
         }
 
+        if (ofTasks)
+        {
+            sb.Append(ofPlan.Count > 0 ? "\n" : "").Append("By task, as each task's log shows it:\n\n");
+            foreach (var task in tasks)
+            {
+                sb.Append($"- {Name(task)}: {Counts(friction.GetValueOrDefault(task.TaskId))}\n");
+            }
+        }
+
         return sb.ToString();
     }
+
+    private static string Counts(IReadOnlyList<FrictionItem>? items) =>
+        items is null ? "unknown: its log is not on this machine or could not be read."
+        : items.Count == 0 ? "none."
+        : $"{string.Join(", ", items.GroupBy(item => item.Kind).OrderBy(kind => kind.Key).Select(kind => $"{Friction.Name(kind.Key)} {Number(kind.Count())}"))}.";
 
     private static string Became(PlanState state, PlanStep step, IReadOnlyList<PlanEvent> events, IReadOnlyDictionary<string, long> used)
     {
@@ -161,7 +179,7 @@ public static class PlanSummary
         _ => null,
     };
 
-    private static string? Friction(PlanState state, PlanEvent e) => e switch
+    private static string? OfPlan(PlanState state, PlanEvent e) => e switch
     {
         BranchChecked { Failed: { } check, Overtaken: false, TaskId.Length: > 0 } x =>
             $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.{Twice(x.Rerun)}",

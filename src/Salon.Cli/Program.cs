@@ -43,6 +43,7 @@ public static class Program
         salon answer <task-id> <question> --withdraw
         salon allow <weighted tokens>
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
+        salon friction
         salon plan check
         salon plan address <file>
         salon plan approve <address> [--budget <weighted tokens>]
@@ -82,6 +83,7 @@ public static class Program
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
         merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
         line of what changed, a second is the body.
+        friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
@@ -163,6 +165,7 @@ public static class Program
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out),
+                ["friction"] => FrictionCommand.Run(Directory.GetCurrentDirectory(), Console.Out),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
